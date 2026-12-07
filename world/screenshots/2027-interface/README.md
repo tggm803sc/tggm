@@ -66,3 +66,41 @@ is correct — the first story offer needs Moving Day complete and a set-up 2B,
 and a new life starts with $1,100 against a $1,720 lease. The success branch
 (mission hand-off) was **not** reproduced in the browser; it is covered by
 `world-story-journey.test.js`.
+
+## Batch 3 — interactive experience
+
+Batch 3 turns the batch-2 surfaces into working systems. Captured with
+`world/scripts/capture-batch3-2027.mjs` against `http://127.0.0.1:5173/world.html`
+(Chrome, 1440×900 unless noted), on a fresh career created through the menu.
+
+| Surface | Shot |
+| --- | --- |
+| Production card through the cinematic engine | `b3-credits-desktop.png` |
+| Opening, now a preset on the same engine | `b3-opening-engine-desktop.png` |
+| Cinematic timeline editor | `b3-timeline-editor-desktop.png` |
+| First Key leasing path in Life & World | `b3-first-key-desktop.png` |
+| Universe selector under keyboard/D-pad focus | `b3-universe-keyboard-desktop.png` |
+| Enter on the focused Atlas door | `b3-universe-enter-desktop.png` |
+
+What the run actually measured, not what it was meant to do:
+
+- The engine player built `2 shots · 4.6s` for the production card and `5 shots`
+  for the opening; the editor listed the same `2 shots · 4.6s` and edited the
+  timeline the player plays (`world-cinematics.test.js` covers the model).
+- ArrowRight moved focus from `Universe 01 · the living` to
+  `Universe 02 · the mythic`, and Enter opened the Atlas (`.w-mystic-grid`
+  present, header read `0 of 17 Realm Seals carried`).
+- The First Key panel is visible where the player leases, with the measured CTA
+  `Sign 2B under First Key · $0 at signing`; the paid lease buttons are unchanged.
+
+Limitations recorded for the next batch:
+
+- The phone-viewport capture of the new player and editor did not complete: the
+  mobile career hand-off stops before the showroom with this harness, so the
+  script records `captured: false` rather than claiming a mobile pass. The batch-2
+  opening shot (`b2-opening-mobile.png`) still covers the previous player.
+- Voice-over is opt-in `speechSynthesis` (no recorded VO assets exist) and was not
+  exercised in the browser.
+- Mission intro and completion timelines exist as engine presets (validated by
+  test) but are not auto-played, because the scene card and results card already
+  present those beats; playing both would double the cards.

@@ -12,7 +12,7 @@ import './ui/menu-2027.css';
 // Browser-only stylesheets. They live here, in the single application entry,
 // rather than inside gameplay modules: the session and its overlays are loaded
 // directly by the Node test runner, which cannot resolve a `.css` import.
-import './ui/opening-2027.css';
+import './ui/cinematics-2027.css';
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
 import { app, loadPrefs } from '../core/state.js';
@@ -90,7 +90,8 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { openMysticAdventure } from './ui/mystic.js';
-import { playOpening, openingSeen } from './ui/opening.js';
+import { playOpening, openingSeen, playCredits, playMissionIntro, playMissionComplete } from './ui/opening.js';
+import { openTimelineEditor, playCinematic, createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import {
   defaultWildRun,
@@ -2136,6 +2137,13 @@ function startGame(missionId, options = {}) {
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
     playOpening: (options = {}) => playOpening({ save: RUNTIME.save, ...options }),
+    playCredits: (options = {}) => playCredits({ save: RUNTIME.save, ...options }),
+    playCinematic: (timeline, options = {}) => playCinematic({ timeline, save: RUNTIME.save, ...options }),
+    playMissionIntro: (missionId, options = {}) =>
+      playMissionIntro({ mission: missionById(missionId), save: RUNTIME.save, ...options }),
+    playMissionComplete: (missionId, rewards = {}, options = {}) =>
+      playMissionComplete({ mission: missionById(missionId), rewards, save: RUNTIME.save, ...options }),
+    openCinematicEditor: (timeline = null) => openTimelineEditor({ timeline: timeline || creditsTimeline() }),
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
