@@ -9,6 +9,11 @@ import './world.css';
 import './visual-2027.css';
 import './ui/tgg-theme.css';
 import './ui/menu-2027.css';
+// Browser-only stylesheets. They live here, in the single application entry,
+// rather than inside gameplay modules: the session and its overlays are loaded
+// directly by the Node test runner, which cannot resolve a `.css` import.
+import './ui/mystic-2027.css';
+import './game/studio-2027.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
@@ -84,6 +89,7 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { openMysticAdventure } from './ui/mystic.js';
+
 import { openLifeHub } from './ui/life-hub.js';
 import {
   defaultWildRun,
@@ -102,6 +108,7 @@ import {
 } from './life/apartments.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { continueDecision } from './entry.js';
+import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -122,6 +129,11 @@ import { openInventory } from './ui/inventory.js';
 import { openCareerSelect } from './ui/career-select.js';
 import { openSettings } from './ui/settings-2027.js';
 import { playSceneCard, sceneCardFor } from './ui/scene-transition.js';
+import './ui/cinematic-2027.css';
+import './ui/photo-2027.css';
+import { CINEMATIC_SEQUENCES, identSequenceFor, missionIntroSequence } from './game/cinematic-sequences.js';
+import { installController } from './game/controller.js';
+import { openPhotoMode } from './ui/photo-mode.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { openAssetLibrary } from './ui/asset-library.js';
 import { wardrobeToSave } from './avatar/wardrobe.js';
@@ -183,6 +195,8 @@ const RUNTIME = {
   staleWarned: false,
   lifeHub: null,
   wild: null,
+  photo: null,
+  controller: null,
 };
 
 import { recordMayaTerms } from './maya-story.js';
@@ -558,6 +572,7 @@ function applyLifeAction(result) {
     persistSave();
     RUNTIME.hud?.setSave?.(RUNTIME.save);
   }
+  if (result.save) syncInterfaceSave(RUNTIME.session, RUNTIME.save);
   if (result.line) RUNTIME.hud?.showToast?.(result.line, 4);
 }
 
@@ -618,6 +633,7 @@ function showLifeHub(initialTab = 'home') {
       RUNTIME.save = next;
       persistSave();
       RUNTIME.hud?.setSave?.(next);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       return next;
     },
     onClose: () => {
@@ -628,6 +644,10 @@ function showLifeHub(initialTab = 'home') {
       else RUNTIME.hud?.setPaused?.(false);
     },
     onEnterScene: (sceneId) => {
+      if (RUNTIME.session?.missionId) {
+        RUNTIME.hud?.showToast?.('Finish or leave the current mission before travelling.', 4);
+        return;
+      }
       const hub = RUNTIME.lifeHub;
       RUNTIME.lifeHub = null;
       hub?.root?.remove?.();
@@ -700,6 +720,10 @@ function showWorldMap(initialLayer = 'meridian') {
       showLifeHub('travel');
     },
     onEnterScene: (sceneId) => {
+      if (RUNTIME.session?.missionId) {
+        RUNTIME.hud?.showToast?.('Finish or leave the current mission before travelling.', 4);
+        return;
+      }
       RUNTIME.worldMap?.close?.();
       RUNTIME.worldMap = null;
       if (RUNTIME.session) {
@@ -738,6 +762,7 @@ function showInventory(category = 'all') {
       RUNTIME.save = picked.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
       RUNTIME.inventory?.close?.();
       RUNTIME.inventory = null;
@@ -762,7 +787,8 @@ function showCareerSelect() {
   const panel = openCareerSelect({
     save: RUNTIME.save,
     onClose: () => {
-      panel?.close?.();
+      // The panel closes itself before this runs; calling close again re-entered
+      // this handler and overflowed the stack.
       if (inGame) RUNTIME.hud?.setPaused?.(true);
       else showMenu();
     },
@@ -779,6 +805,7 @@ function showCareerSelect() {
       RUNTIME.save = result.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       RUNTIME.hud?.showToast?.(`Now working the ${result.label} track.`, 3.4);
       panel?.close?.();
       if (inGame) RUNTIME.hud?.setPaused?.(true);
@@ -813,9 +840,12 @@ function showSettingsScreen() {
       applyAccessibility();
       applyDisplaySettings();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+      applyLiveSetting({ session: RUNTIME.session, audio: RUNTIME.audio, hud: RUNTIME.hud }, id, value);
     },
     onClose: () => {
-      panel?.close?.();
+      // The panel closes itself before this runs; calling close again re-entered
+      // this handler and overflowed the stack.
       if (inGame) RUNTIME.hud?.setPaused?.(true);
       else showMenu();
     },
@@ -953,7 +983,7 @@ function showVehicleCollection(mode = 'change') {
         // A new life opens inside the family home, in the bedroom. The first
         // Moving Day step (getting out of bed) belongs to the player, not the
         // menu, so nothing is ticked here.
-        startGame('family-home');
+        startGame('family-home', { opening: true });
         return;
       }
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
@@ -993,6 +1023,114 @@ function handleRecovery(id) {
     return;
   }
   showMenu();
+}
+
+/** Has a one-time story cinematic already played on this save? */
+function cinematicSeen(id) {
+  return Boolean(RUNTIME.save?.world?.cinematics?.seen?.[id]);
+}
+
+function markCinematicSeen(ids = []) {
+  if (!RUNTIME.save || !ids.length) return;
+  const seen = { ...(RUNTIME.save.world?.cinematics?.seen || {}) };
+  ids.forEach((id) => { seen[id] = Date.now(); });
+  RUNTIME.save = {
+    ...RUNTIME.save,
+    world: {
+      ...(RUNTIME.save.world || {}),
+      cinematics: { ...(RUNTIME.save.world?.cinematics || {}), seen },
+    },
+    modified: Date.now(),
+  };
+  persistSave();
+  RUNTIME.hud?.setSave?.(RUNTIME.save);
+}
+
+/** Photo mode over the live renderer, from the pause menu, V or a controller. */
+function openPhotoModeInGame() {
+  if (!RUNTIME.session) return null;
+  if (RUNTIME.photo) return RUNTIME.photo;
+  if (RUNTIME.session.cinematicActive) {
+    RUNTIME.hud?.showToast?.('Let the scene finish before taking a photo.', 3);
+    return null;
+  }
+  RUNTIME.hud?.setPaused?.(false);
+  RUNTIME.photo = openPhotoMode({
+    session: RUNTIME.session,
+    hud: RUNTIME.hud,
+    onClose: () => {
+      RUNTIME.photo = null;
+      RUNTIME.hud?.setPaused?.(false);
+    },
+  });
+  return RUNTIME.photo;
+}
+
+/**
+ * The first entry into a place or a mission may have a scene authored for it.
+ * Only the flags decide: a replay is not forced through the opening again, and
+ * a skip still records the scene as seen.
+ */
+function entryCinematicsFor(sceneId, missionId) {
+  if (missionId) {
+    const mission = missionById(missionId);
+    if (!mission || cinematicSeen(`intro-${mission.id}`)) return null;
+    const sequence = missionIntroSequence(mission);
+    return sequence ? { list: [sequence], ids: [`intro-${mission.id}`] } : null;
+  }
+  if (sceneId === 'scene-family-home' && isNewLife(RUNTIME.save)) {
+    const list = [];
+    const ids = [];
+    if (!cinematicSeen('tgg-ident')) {
+      list.push(identSequenceFor(RUNTIME.save));
+      ids.push('tgg-ident');
+    }
+    if (!cinematicSeen('awakening')) {
+      list.push(CINEMATIC_SEQUENCES.awakening);
+      ids.push('awakening');
+    }
+    return list.length ? { list, ids } : null;
+  }
+  if (sceneId === 'scene-neighborhood' && isNewLife(RUNTIME.save) && !cinematicSeen('departure')) {
+    return { list: [CINEMATIC_SEQUENCES.departure], ids: ['departure'] };
+  }
+  if (sceneId === 'scene-corridor' && !cinematicSeen('interstate')) {
+    return { list: [CINEMATIC_SEQUENCES.interstate], ids: ['interstate'] };
+  }
+  if (sceneId === 'scene-apartments') {
+    const list = [];
+    const ids = [];
+    if (!cinematicSeen('charlotte-arrival')) {
+      list.push(CINEMATIC_SEQUENCES['charlotte-arrival']);
+      ids.push('charlotte-arrival');
+    }
+    if (!cinematicSeen('apartment-intro')) {
+      list.push(CINEMATIC_SEQUENCES['apartment-intro']);
+      ids.push('apartment-intro');
+    }
+    return list.length ? { list, ids } : null;
+  }
+  return null;
+}
+
+function installSceneCinematics(session) {
+  session.onSceneChange?.(({ sceneId, missionId }) => {
+    // A travel sequence belongs to driving. Entering the corridor on foot (a
+    // map jump, a debug spawn) must not cut to a car that is parked.
+    if (sceneId === 'scene-corridor' && session.debugDriveState?.().mode !== 'vehicle') return;
+    const pick = entryCinematicsFor(sceneId, missionId);
+    if (!pick) return;
+    // Let the scene's first frame land first: the camera should move from the
+    // world the player just arrived in, not from the loading card.
+    setTimeout(() => {
+      if (RUNTIME.session !== session || session.cinematicActive) return;
+      if (session.sceneName && session.sceneName !== String(sceneId).replace(/^scene-/, '')) return;
+      const started = session.playCinematic(pick.list.length === 1 ? pick.list[0] : pick.list, {
+        onEnd: () => markCinematicSeen(pick.ids),
+      });
+      if (!started?.ok) markCinematicSeen(pick.ids);
+    }, 480);
+  });
 }
 
 function startGame(missionId, options = {}) {
@@ -1047,6 +1185,9 @@ function startGame(missionId, options = {}) {
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
+  // The opening is the one session cinematic (ident + awakening), not a
+  // separate DOM title card. #290's personal beats now live inside that
+  // sequence, so a new life cannot stack two openings.
   // A scene card over the first frames names where the player just arrived. It
   // is pointer-transparent and removes itself; Reduced Motion skips it entirely.
   if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard) {
@@ -2035,9 +2176,11 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onExit: showMenu,
+      onPhotoMode: () => openPhotoModeInGame(),
     },
   });
   RUNTIME.session = session;
+  installSceneCinematics(session);
 
   hud.bind({
     phoneAction: (action, payload) => session.phoneAction(action, payload),
@@ -2052,6 +2195,7 @@ function startGame(missionId, options = {}) {
       hud.showToast(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
     },
     atlas: () => openAtlasInWorld(),
+    studio: () => session.openStudioConsole(),
     life: () => showLifeHub('home'),
     map: () => showWorldMap('meridian'),
     inventory: () => showInventory('all'),
@@ -2059,6 +2203,7 @@ function startGame(missionId, options = {}) {
     garage: () => showInventory('garage'),
     career: () => showCareerSelect(),
     settings: () => showSettingsScreen(),
+    photo: () => openPhotoModeInGame(),
     // Permanent recovery. Each of these leaves money, career, garage, seals and
     // profile untouched; only the entry stage or the checklist changes.
     unstuck: () => session.unstuck(),
@@ -2116,11 +2261,20 @@ function startGame(missionId, options = {}) {
     },
     graphics: () => RUNTIME.session?.graphics?.() || null,
     startGame,
+    cinematics: Object.keys(CINEMATIC_SEQUENCES),
+    playCinematic: (id) => session.playCinematicById(id),
+    skipCinematic: () => session.skipCinematic(),
+    seekCinematic: (seconds) => session.seekCinematic(seconds),
+    get controllerDebug() {
+      return RUNTIME.controller?.debug || null;
+    },
+    photo: () => openPhotoModeInGame(),
     // Acceptance routes: the same functions the menu, pause menu and Atlas use.
     life: (tab) => showLifeHub(tab || 'home'),
     atlas: () => openAtlasInWorld(),
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
+    playOpening: () => session.playCinematic(identSequenceFor(RUNTIME.save)),
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
@@ -2813,6 +2967,15 @@ function boot() {
     showLaunch();
     return;
   }
+  RUNTIME.controller = installController({
+    onPhoto: () => openPhotoModeInGame(),
+    onMap: () => {
+      if (RUNTIME.save) showWorldMap('meridian');
+      else RUNTIME.hud?.showToast?.('Start a life before opening the map.', 3);
+    },
+    onInteract: () => RUNTIME.session?.tapInteract?.(),
+    onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y photo · Start pause', 4),
+  });
   showMenu();
   console.info('[TGG World]', booted.message, worldSummary(RUNTIME.project));
 }

@@ -26,6 +26,7 @@ import { chainForQuality } from './asset-loader.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
+import { attachRealPlace } from '../geo/district.js';
 import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
@@ -2715,6 +2716,20 @@ export function buildDistrict({
     { minX: -230, maxX: 230, minZ: -210, maxZ: 250, top: GROUND_Y, kind: 'ground' },
   ];
 
+  // Downtown Charlotte from the real extract, surrounding the authored Meridian
+  // district. The clearing rectangle is the district footprint, so the real
+  // fabric can never grow through a building the story uses.
+  const geo = attachRealPlace(root, 'charlotte', {
+    quality: settings?.detail === 'low' ? 'low' : settings?.detail === 'high' ? 'high' : 'balanced',
+    radius: 1250,
+    transform: { x: 0, z: 0 },
+    layers: {
+      flatten: [{ x: 0, z: 0, r: 170 }],
+      clearings: [{ minX: -290, maxX: 290, minZ: -270, maxZ: 310 }],
+      exaggerate: 1.2,
+    },
+  });
+
   return {
     root,
     detailLod,
@@ -2730,6 +2745,7 @@ export function buildDistrict({
     // The reality layer: facade detail, planting and rain-on-the-ground. `stats`
     // carries its counts and draw calls so QA can read them without a walk.
     reality,
+    geo,
     streetFurniture: streetFurniture.stats,
     npcs,
     landmarks,

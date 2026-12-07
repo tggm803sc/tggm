@@ -73,6 +73,30 @@ export function buildFootprints(data, {
   let heightSum = 0;
   let tallest = 0;
 
+  // A deterministic tone per building. Without it every footprint is the same
+  // flat pale mass, which is exactly the look the brief asked to avoid.
+  const tone = (id) => {
+    let hash = 0;
+    const text = String(id);
+    for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) % 100000;
+    return { warm: 0.86 + (hash % 11) / 100, cool: 0.9 + (hash % 7) / 100 };
+  };
+  const paint = (geometry, id, height) => {
+    const position = geometry.attributes.position;
+    const count = position.count;
+    const colors = new Float32Array(count * 3);
+    const { warm, cool } = tone(id);
+    // Taller buildings lean cooler and greyer, low ones warmer and browner.
+    const mix = Math.min(1, height / 40);
+    const base = new THREE.Color('#b0a695').lerp(new THREE.Color('#8e99a3'), mix);
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = base.r * warm * 0.92;
+      colors[i * 3 + 1] = base.g * (warm + cool) / 2 * 0.93;
+      colors[i * 3 + 2] = base.b * cool * 0.95;
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  };
+
   for (const { building } of chosen) {
     const ring = ringOf(building);
     if (ring.length < 3) continue;
@@ -87,6 +111,7 @@ export function buildFootprints(data, {
     geometry.translate(world.x, 0, world.z);
     const groundY = heightAt ? heightAt(world.x, world.z) : 0;
     geometry.translate(0, groundY, 0);
+    paint(geometry, building.id, height);
     buckets[height > 42 ? 'tall' : height > 16 ? 'mid' : 'low'].push(geometry);
     heightSum += height;
     tallest = Math.max(tallest, height);
@@ -104,7 +129,7 @@ export function buildFootprints(data, {
     }
 
     // Glazing strips on the two longest walls of anything tall enough to read.
-    if (preset.glazing && glazing.length / 18 < preset.maxWindows && height > 10) {
+    if (preset.glazing && glazing.length / 18 < preset.maxWindows && height > 6) {
       let best = [-1, -1, 0];
       for (let i = 1; i < ring.length; i++) {
         const len = Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1]);
@@ -150,7 +175,8 @@ export function buildFootprints(data, {
     if (!merged) continue;
     merged.computeBoundingSphere();
     const material = new THREE.MeshStandardMaterial({
-      color: BAND_MATERIALS[band][0],
+      color: 0xffffff,
+      vertexColors: true,
       roughness: band === 'tall' ? 0.62 : 0.88,
       metalness: band === 'tall' ? 0.18 : 0.04,
     });

@@ -140,6 +140,62 @@ LOD and budget maths and interiors.
   already carries hand-authored kitchen, bath, bedroom and studio furniture from
   an earlier phase; replacing it risks regressions that were not worth the
   remaining time this batch.
-* **Only three of six datasets are live.** `charlotte`, `rock-hill` and
-  `fort-mill` are committed and tested but not yet attached to a scene.
 * **No hardware FPS.** See §4.
+
+## 8. Phase 24 — all six places, one road graph
+
+Rock Hill now surrounds Exit 82 on the corridor, Fort Mill sits by the state
+line, and downtown Charlotte surrounds the Meridian district, so all six
+datasets are live in a scene.
+
+`geo/route.js` builds a navigable graph from the same data and `geo/navigation.js`
+places the six places in one compressed world frame joined by I-77. Three
+topology repairs make routing possible at all, because the fetch simplifies
+polylines and loses the shared vertex at a junction:
+
+1. crossings split segments into shared nodes;
+2. a road end within 3 m of another segment splits it (T junctions);
+3. components that nearly touch at 30 m are stitched together.
+
+Largest connected component: **25 % → 94 %** of nodes. `planJourney(graph,
+'family-home', '721-east')` returns one route over 40 km with named steps, and
+each city is reachable from the family home.
+
+Limits added by this phase: the journey is navigable and measured but not yet
+driven end to end in-world (scene entry still happens at scene boundaries), and
+traffic signals, the map UI, interiors placement and streaming LOD are not in
+this increment.
+
+## 9. Phase 25 — the graph drives the car
+
+`geo/guidance.js` turns the graph into instructions: the spine is the longest
+road polyline a scene already publishes, so guidance can only ever name a street
+that scene built. Each frame reports the next named milestone ahead, the
+distance to the destination anchor, the lateral offset (45 m off the spine is
+`offRoute`) and whether the car has arrived.
+
+The corridor HUD now reads from it instead of from hardcoded z-offsets:
+`Exit 82 · Rock Hill in 475 m · 905 m to Charlotte · 721 East`.
+
+Scene edges are gates, and a gate is a handoff: crossing it loads the next built
+place with the speed and heading carried across, no menu and no keypress.
+
+| Gate | Crossing | Carries |
+| --- | --- | --- |
+| Chester | Main Street `x ≥ 52` | into `scene-corridor`, speed preserved |
+| Charlotte | corridor `z ≥ 908` | into `scene-apartments`, trip recorded, parked |
+| Chester (return) | corridor `z ≤ 12` | into `scene-neighborhood`, speed preserved |
+
+Direction comes from the journey: `session.setJourney('chester')` swaps the
+gates, so the same corridor is the drive home rather than a second road.
+
+Verified in the running build, not only in tests: outbound gate
+(neighborhood → corridor), Charlotte gate (corridor → 721 East parking lot,
+player on foot beside the car) and the inbound gate (corridor → Main Street),
+with the HUD reading `Main Street · I-77 on-ramp in 47 m` on arrival in Chester.
+
+Still missing: the corridor has no junction to the Meridian district, so the
+city drive stops at the apartment gate until the Connected World road links
+land; straying past 45 m reports `offRoute` and uses the car's own heading to say turn left, right, straight ahead or turn back, though that is not yet a full re-plan;
+the minimap draws the active route but there is no destination picker in the
+phone.
