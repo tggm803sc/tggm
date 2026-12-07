@@ -27,7 +27,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * production. The 1k originals stay in `src/world/assets/2026` for the builder
  * and for archiving.
  */
-const ASSET = (file) => `/assets/2026/web/${file}`;
+/**
+ * The texture URL must stay relative to the deployed page.
+ *
+ * It used to be `/assets/2026/web/...`, which resolves to the domain root. That
+ * works on a dev server and 404s under the GitHub Pages project path
+ * (`/tggm/world/`), so the live district has been drawing plain untextured
+ * asphalt, pavement and concrete while every local check passed. Vite's BASE_URL
+ * is `./` for this build, which resolves next to `world.html` on any host.
+ */
+export function streetTextureUrl(file) {
+  const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || './';
+  return `${base.replace(/\/?$/, '/')}assets/2026/web/${file}`;
+}
+
+const ASSET = (file) => streetTextureUrl(file);
 
 export const STREET_TEXTURES = {
   asphalt: {
