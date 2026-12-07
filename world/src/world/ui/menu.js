@@ -63,7 +63,7 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
     { class: 'w-hero' },
     h('span', { class: 'w-kicker', text: 'A TGG CREATIVE UNIVERSE PRODUCTION' }),
     h('h1', { class: 'w-title' }, 'TGG ', h('span', { text: 'WORLD' })),
-    h('p', { class: 'w-hero-logline', text: 'One contact. One crate. One night to prove the city’s sound belongs to the world.' }),
+    h('p', { class: 'w-hero-logline', text: 'Your life. Your career. Your city. Explore freely or choose the original story.' }),
     h(
       'div',
       { class: 'w-hero-chips' },
@@ -82,6 +82,7 @@ export function mountMenu(root, { save, project, onNewCareer, onContinue, onPlay
           }, summary ? `Continue · ${summary.name}` : 'Continue')
         : null,
       h('button', { class: 'w-btn large', type: 'button', onclick: onNewCareer }, save ? 'New career' : 'Start career'),
+      save ? h('button', { class: 'w-btn large', type: 'button', onclick: () => onContinue('free-roam') }, 'Free Roam · Leave Mission') : null,
       h('button', { class: 'w-btn large ghost', type: 'button', onclick: onProduction }, 'Enter production'),
     ),
     save
