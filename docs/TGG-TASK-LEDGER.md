@@ -181,7 +181,17 @@ Additive environment layer on `96a7bef9`. No session/entry/UI file touched.
 | RE-09 | Matched before/after captures | `scripts/capture-reality.mjs` | 6 paired frames in `screenshots/reality-2027/`; day pair differs on 50,631 sampled pixels | verified |
 | RE-10 | Hardware-independent cost measurement | `scripts/measure-reality.mjs` | PC High meshes 1,218→1,237, triangles 401,222→637,162; Mobile Low 391,842→453,826 | verified |
 | RE-11 | Frame rate on hardware | — | software rasteriser sat at the 50 ms cap on both builds | **not verified** |
-| RE-12 | Terrain, elevation and waterways | — | not built in this pass; district is still a flat authored plane | **not implemented** |
+| RE-12 | Terrain, elevation and waterways | `src/world/geo/terrain.js`, `water.js` | real DEM terrain with 34.4 / 25.9 / 40.4 m of relief in the three live scenes; 33 streams + 4 ponds at 721 East, 52 streams on I-77 | **implemented for the real-geography scenes**; the fabric district still stands on its authored plane |
+| RE-13 | Real licensed datasets for six places | `scripts/fetch-geo.mjs`, `public/geo/*.json` | OSM ODbL + Terrarium DEM; Chester 236 roads/123 buildings, Rock Hill 861/614, Fort Mill 409/480, Charlotte 2,651/1,186, 721 East 451/1,672, I-77 6,417/5,683 | verified (counts, licence gate test) |
+| RE-14 | Provenance gate refuses unlicensed geography | `src/world/geo/dataset.js` | non-ODbL licence, missing source and missing terrain grid all throw | verified by test |
+| RE-15 | Real street network with kerbs, sidewalks, markings and bridge decks | `src/world/geo/streets.js` | 170 roads / 14,860 m at Chester, 172 at 721 East; 3 draws | verified by test + live report |
+| RE-16 | Real building footprints extruded to tagged heights | `src/world/geo/buildings.js` | 120 / 700 / 310 real buildings in the three scenes, 3 draws each, colliders per footprint | verified by test + live report |
+| RE-17 | Residential realism kit (porch, gable, garage, driveway, fence, mailbox, trees) | `src/world/geo/residential.js` | 18 homes, 14 draws, 10,420 tris at Rock Hill r=500 | verified by 9 tests; **not yet placed in a scene** |
+| RE-18 | Real interstate kit (44 bridge ways, ramps, gore, signs, fuel, rest area) | `src/world/geo/interstate.js` | 16 bridges, 42 ramps, 5 draws, 41,178 tris | verified by 7 tests; **not overlaid on the authored corridor** |
+| RE-19 | Interior kits (kitchen, bedroom, bathroom, studio, living) | `src/world/geo/interiors.js` | 7,756 tris for a whole floor, 96 draws | verified by 10 tests; **not placed** (721 East has authored furniture) |
+| RE-20 | Distance LOD, budgets, adaptive quality, GPU harness | `src/world/geo/lod.js`, `scripts/measure-gpu.mjs` | budget/cull/quality maths tested; harness reports renderer + frame times + memory | logic verified; **hardware run not verified** |
+| RE-21 | Scene wiring of the real fabric | `game/chester.js`, `game/apartment-scene.js`, `game/corridor-scene.js` | live report: chester ok 7 draws/9,012 tris, 721-east ok 11/22,082, i77 ok 6/8,166 | verified in the running scene |
+| RE-22 | Matched geography on/off captures | `scripts/capture-real-cities.mjs` | 7 pairs; aerial 52.5 %, rooftop 34.0 %, verge 33.2 %, street 12.9 % of sampled pixels changed | verified |
 
 ## Blocked
 

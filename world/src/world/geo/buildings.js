@@ -1,0 +1,200 @@
+/**
+ * Real building footprints, extruded to the heights OSM reports.
+ *
+ * Footprints come from OSM building ways (ODbL). Where a height or level count
+ * is tagged we use it; where it is not, `buildingHeight` estimates from the
+ * footprint area and records that it did. Geometry is merged into three height
+ * bands so thousands of real buildings cost three draw calls instead of
+ * thousands.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildingBounds, buildingCentre, buildingHeight, ringOf } from './dataset.js';
+
+const QUALITY = {
+  high: { max: 1400, cap: 600, glazing: true, parapet: true, maxWindows: 900 },
+  balanced: { max: 700, cap: 320, glazing: true, parapet: false, maxWindows: 320 },
+  low: { max: 260, cap: 120, glazing: false, parapet: false, maxWindows: 0 },
+};
+
+const BAND_MATERIALS = {
+  low: ['#b3ac9e', '#a8a196', '#9d978c'],
+  mid: ['#9aa0a2', '#8f979b', '#a3a7a5'],
+  tall: ['#8c98a2', '#7f8d99', '#95a1aa'],
+};
+
+function shapeFromRing(ring, originX, originZ) {
+  const shape = new THREE.Shape();
+  ring.forEach(([x, z], index) => {
+    const px = x - originX;
+    const pz = -(z - originZ);
+    if (index === 0) shape.moveTo(px, pz);
+    else shape.lineTo(px, pz);
+  });
+  shape.closePath();
+  return shape;
+}
+
+export function buildFootprints(data, {
+  transform = {},
+  quality = 'balanced',
+  radius = 900,
+  heightAt = null,
+  skip = null,
+} = {}) {
+  const preset = QUALITY[quality] || QUALITY.balanced;
+  const scale = transform.scale ?? 1;
+  const rotation = transform.rotation ?? 0;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const toScene = (x, z) => {
+    const sx = x * scale;
+    const sz = z * scale;
+    return {
+      x: (transform.x ?? 0) + sx * cos - sz * sin,
+      z: (transform.z ?? 0) + sx * sin + sz * cos,
+    };
+  };
+
+  const candidates = [];
+  for (const building of data.buildings) {
+    const centre = buildingCentre(building);
+    const distance = Math.hypot(centre.x, centre.z);
+    if (distance > radius) continue;
+    if (skip && skip(building, centre)) continue;
+    candidates.push({ building, centre, distance });
+  }
+  candidates.sort((a, b) => a.distance - b.distance);
+  const chosen = candidates.slice(0, preset.max);
+
+  const buckets = { low: [], mid: [], tall: [] };
+  const colliders = [];
+  const glazing = [];
+  let heightSum = 0;
+  let tallest = 0;
+
+  for (const { building } of chosen) {
+    const ring = ringOf(building);
+    if (ring.length < 3) continue;
+    const height = buildingHeight(building) * scale;
+    const origin = ring[0];
+    const shape = shapeFromRing(ring, origin[0], origin[1]);
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 });
+    geometry.rotateX(-Math.PI / 2);
+    // The shape is built in a frame anchored at the ring origin and mirrored in z,
+    // so re-anchoring here keeps the extrusion on top of its own footprint.
+    const world = toScene(origin[0], origin[1]);
+    geometry.translate(world.x, 0, world.z);
+    const groundY = heightAt ? heightAt(world.x, world.z) : 0;
+    geometry.translate(0, groundY, 0);
+    buckets[height > 42 ? 'tall' : height > 16 ? 'mid' : 'low'].push(geometry);
+    heightSum += height;
+    tallest = Math.max(tallest, height);
+
+    const bounds = buildingBounds(building);
+    if (colliders.length < preset.cap) {
+      const a = toScene(bounds.minX, bounds.minZ);
+      const b = toScene(bounds.maxX, bounds.maxZ);
+      colliders.push({
+        minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
+        minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z),
+        tag: building.kind === 'house' ? 'house' : 'building',
+        maxY: groundY + height,
+      });
+    }
+
+    // Glazing strips on the two longest walls of anything tall enough to read.
+    if (preset.glazing && glazing.length / 18 < preset.maxWindows && height > 10) {
+      let best = [-1, -1, 0];
+      for (let i = 1; i < ring.length; i++) {
+        const len = Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1]);
+        if (len > best[2]) best = [i - 1, i, len];
+      }
+      if (best[2] > 4) {
+        const [ax, az] = ring[best[0]];
+        const [bx, bz] = ring[best[1]];
+        const len = best[2];
+        const ux = (bx - ax) / len;
+        const uz = (bz - az) / len;
+        const nx = -uz;
+        const nz = ux;
+        for (let y = 3.0; y + 1.6 < height; y += 3.4) {
+          for (let d = 1.6; d + 1.8 < len; d += 3.4) {
+            const px = ax + ux * d + nx * 0.06;
+            const pz = az + uz * d + nz * 0.06;
+            const q = toScene(px, pz);
+            const ex = ux * 1.9 * scale;
+            const ez = uz * 1.9 * scale;
+            const y0 = groundY + y * scale;
+            const y1 = y0 + 1.5 * scale;
+            glazing.push(
+              q.x, y0, q.z, q.x + ex, y0, q.z + ez, q.x, y1, q.z,
+              q.x + ex, y0, q.z + ez, q.x + ex, y1, q.z + ez, q.x, y1, q.z,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const group = new THREE.Group();
+  group.name = 'geo-buildings';
+  const materials = [];
+  const geometries = [];
+  let draws = 0;
+  let triangles = 0;
+  for (const [band, list] of Object.entries(buckets)) {
+    if (!list.length) continue;
+    const merged = mergeGeometries(list, false);
+    for (const geometry of list) geometry.dispose();
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const material = new THREE.MeshStandardMaterial({
+      color: BAND_MATERIALS[band][0],
+      roughness: band === 'tall' ? 0.62 : 0.88,
+      metalness: band === 'tall' ? 0.18 : 0.04,
+    });
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.name = `buildings:${band}`;
+    mesh.castShadow = quality === 'high';
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    materials.push(material);
+    geometries.push(merged);
+    draws += 1;
+    triangles += merged.index ? merged.index.count / 3 : merged.attributes.position.count / 3;
+  }
+
+  if (glazing.length) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(glazing, 3));
+    geometry.computeVertexNormals();
+    const material = new THREE.MeshStandardMaterial({ color: '#2b3d4c', roughness: 0.22, metalness: 0.45 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'buildings:glazing';
+    group.add(mesh);
+    materials.push(material);
+    geometries.push(geometry);
+    draws += 1;
+    triangles += glazing.length / 9;
+  }
+
+  return {
+    group,
+    colliders,
+    buildings: chosen.map(c => c.building),
+    stats: {
+      draws,
+      triangles: Math.round(triangles),
+      buildings: chosen.length,
+      considered: candidates.length,
+      tallest: Math.round(tallest),
+      meanHeight: chosen.length ? Math.round((heightSum / chosen.length) * 10) / 10 : 0,
+      glazingQuads: glazing.length / 18,
+    },
+    dispose() {
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of materials) material.dispose();
+    },
+  };
+}
