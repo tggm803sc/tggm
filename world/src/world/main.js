@@ -463,7 +463,10 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'exit') {
-      RUNTIME.session?.enterScene('scene-neighborhood');
+      // The lobby and courtyard are already in one scene. Never send the
+      // player back to Chester just for interacting with the front path.
+      RUNTIME.session?.navigateTo?.('road:apartments-meridian');
+      RUNTIME.hud?.showToast?.('Walk to your car in the parking lot. Drive east to Meridian Main City.', 6);
       return;
     }
   }
