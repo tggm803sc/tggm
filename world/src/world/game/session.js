@@ -6405,6 +6405,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
+    } else if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && !currentMissionId) {
+      const gap = Math.round(Math.hypot(58 - vanState.x, 12 - vanState.z));
+      const angle = Math.atan2(58 - vanState.x, 12 - vanState.z);
+      const turn = Math.atan2(Math.sin(angle - vanState.heading), Math.cos(angle - vanState.heading));
+      const direction = Math.abs(turn) < 0.4 ? 'straight ahead' : Math.abs(turn) > 2.6 ? 'turn around' : turn > 0 ? 'turn left' : 'turn right';
+      setPrompt('I-77 NORTH / CHARLOTTE · ' + gap + ' M · ' + direction + ' · follow Main Street east' + (Math.abs(vanState.speed) < 1.5 ? ' · E to get out' : ''));
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives();
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
