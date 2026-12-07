@@ -164,6 +164,25 @@ nothing here is padded to reach a round number.
 | WU-0123 | First studio project can be created, bounced, released and reloaded | existing `studio-console-ui.js`, `releases.js` | 5/5 MediaRecorder self-test; 1.3 s vocal; 0.2 MB WAV bounce; “First Night” released as `master-001`, saved in `world.music.tracks`, survived a real reload | verified in browser |
 | WU-0124 | Full suite and production build after Batch 16 | — | `npm test` 2,112 tests, 2,109 pass, 0 fail, 3 skipped; `npm run build` exit 0 | verified |
 
+## Phase 22 — Reality Engine (feat/world-environment-reality-2027)
+
+Additive environment layer on `96a7bef9`. No session/entry/UI file touched.
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| RE-01 | 3D window surrounds, sills, lintels and mullions aligned to the painted facade grid | `src/world/reality/architecture.js`, `game/city.js` | 1,755 surrounds on PC High; tests recover every painted pane row; before/after frame shows the projection | verified |
+| RE-02 | Planted window boxes, service doors, cornice brackets and chimneys | same | 146 boxes, 342 brackets, 22 chimneys, 1 door in the measured district | verified in measurement + screenshot |
+| RE-03 | Planting layer: grass, shrubs, park trees | `src/world/reality/vegetation.js` | 226 grass / 120 shrubs / 12 trees, 4 instanced meshes, 38,728 tris on PC High | verified by tests and screenshots |
+| RE-04 | Rain ripples on the carriageway tied to the session wetness | `src/world/reality/weather.js` | 182 active at wetness 0.7 (28 on mobile-low), instances on the road (y 0.05), zero and hidden when dry (test) | implemented; not readable at grazing camera angles |
+| RE-05 | Quality profiles for PC High / Mobile Balanced / Mobile Low | `src/world/reality/profiles.js` | mobile-low caps at 26 windows/building; measured 494 surrounds vs 1,755 | verified |
+| RE-06 | Licensed-geography tile streaming join + provenance gate | `src/world/reality/geo-tiles.js` | unlicensed collection throws; licensed fixture streams within 4 tiles on mobile-low | verified |
+| RE-07 | Skyline rebuilt as stepped towers with crowns and spires | `game/city.js` | visible in `after-avenue-dusk.png` | verified visually, not measured |
+| RE-08 | Full suite and runtime build | — | `node --test test/*.test.js` 2,143 tests, 2,140 pass, 0 fail, 3 skipped; `npm run build:runtime` exit 0 | verified |
+| RE-09 | Matched before/after captures | `scripts/capture-reality.mjs` | 6 paired frames in `screenshots/reality-2027/`; day pair differs on 50,631 sampled pixels | verified |
+| RE-10 | Hardware-independent cost measurement | `scripts/measure-reality.mjs` | PC High meshes 1,218→1,237, triangles 401,222→637,162; Mobile Low 391,842→453,826 | verified |
+| RE-11 | Frame rate on hardware | — | software rasteriser sat at the 50 ms cap on both builds | **not verified** |
+| RE-12 | Terrain, elevation and waterways | — | not built in this pass; district is still a flat authored plane | **not implemented** |
+
 ## Blocked
 
 | ID | Unit | Why |
