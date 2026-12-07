@@ -158,6 +158,56 @@ function drawCluster(screen, { speed, fuel, direction, engine, brake }) {
   texture.needsUpdate = true;
 }
 
+/**
+ * Reversing replaces the big speed readout with the camera view: a road wedge,
+ * two guide lines and distance ticks. The centre display is the one screen the
+ * driver's eye already rests on, so the reversing aid belongs here rather than
+ * on a new panel that would sit in the windscreen sightline.
+ */
+function drawReverseView(ctx, width, height, speed) {
+  ctx.fillStyle = '#05080a';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#131a1f';
+  ctx.beginPath();
+  ctx.moveTo(width * 0.16, height);
+  ctx.lineTo(width * 0.84, height);
+  ctx.lineTo(width * 0.63, 28);
+  ctx.lineTo(width * 0.37, 28);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#e8b46a';
+  ctx.lineWidth = 2;
+  [0.16, 0.3].forEach((inset) => {
+    ctx.beginPath();
+    ctx.moveTo(width * (0.5 - (0.5 - inset) * 0.42), height);
+    ctx.lineTo(width * (0.5 - (0.5 - inset) * 0.15), 28);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(width * (0.5 + (0.5 - inset) * 0.42), height);
+    ctx.lineTo(width * (0.5 + (0.5 - inset) * 0.15), 28);
+    ctx.stroke();
+  });
+  ctx.strokeStyle = 'rgba(232, 180, 106, 0.5)';
+  ctx.lineWidth = 1;
+  [0.62, 0.8].forEach((row) => {
+    ctx.beginPath();
+    ctx.moveTo(width * (0.5 - 0.26 * (1 - row)), height * row);
+    ctx.lineTo(width * (0.5 + 0.26 * (1 - row)), height * row);
+    ctx.stroke();
+  });
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffb36b';
+  ctx.font = '700 13px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('REV CAM', 22, 28);
+  ctx.fillStyle = '#9fb7b3';
+  ctx.font = '600 11px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('GUIDE', 22, 44);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#e8f2f6';
+  ctx.font = '700 20px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText(`${speed} KM/H`, width - 22, height - 12);
+}
+
 function drawCentre(screen, { speed, fuel, direction, engine, brake }) {
   const { ctx, canvas, texture } = screen;
   const width = canvas.width;
@@ -169,16 +219,20 @@ function drawCentre(screen, { speed, fuel, direction, engine, brake }) {
   glow.addColorStop(1, 'rgba(6, 10, 15, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = '#c8a96a';
-  ctx.textAlign = 'left';
-  ctx.font = '700 12px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('MERIDIAN GT', 22, 32);
-  ctx.fillStyle = '#e8f2f6';
-  ctx.font = '700 54px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText(String(speed), 22, 92);
-  ctx.fillStyle = '#7e98a4';
-  ctx.font = '600 12px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText('KM/H', 24, 112);
+  if (direction === 'R') {
+    drawReverseView(ctx, width, 132, speed);
+  } else {
+    ctx.fillStyle = '#c8a96a';
+    ctx.textAlign = 'left';
+    ctx.font = '700 12px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('MERIDIAN GT', 22, 32);
+    ctx.fillStyle = '#e8f2f6';
+    ctx.font = '700 54px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText(String(speed), 22, 92);
+    ctx.fillStyle = '#7e98a4';
+    ctx.font = '600 12px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('KM/H', 24, 112);
+  }
   ctx.strokeStyle = '#24323c';
   ctx.beginPath();
   ctx.moveTo(22, 132);
@@ -232,6 +286,7 @@ export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, 
   instruments.direction = drive;
   instruments.engine = engineState;
   instruments.brake = brakeOn;
+  instruments.reversing = drive === 'R';
   return true;
 }
 
@@ -621,6 +676,37 @@ export function buildSedanCockpit() {
     group.add(matMesh);
   });
 
+  // Wipers parked on the cowl: the blade line is what tells the eye where the
+  // glass ends from inside, especially at night.
+  const wipers = new THREE.Group();
+  wipers.name = 'sedan-wipers';
+  [-0.6, -0.24].forEach((x, index) => {
+    const pivot = new THREE.Group();
+    pivot.name = `sedan-wiper-${index === 0 ? 'left' : 'right'}`;
+    pivot.position.set(x, 1.01, 1.0);
+    const armMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.012, 0.012), rubber);
+    armMesh.position.x = 0.2;
+    pivot.add(armMesh);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.01), rubber);
+    blade.position.set(0.38, 0.01, 0.004);
+    pivot.add(blade);
+    wipers.add(pivot);
+  });
+  group.add(wipers);
+
+  // Passenger grab handle, hung where a hand can reach it from the seat.
+  const grab = new THREE.Group();
+  grab.name = 'sedan-grab-handle';
+  grab.position.set(0.62, 1.24, 0.52);
+  const grabBar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), dash);
+  grab.add(grabBar);
+  [-0.08, 0.08].forEach((dy) => {
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.03), dash);
+    mount.position.set(0, dy, 0.02);
+    grab.add(mount);
+  });
+  group.add(grab);
+
   const cabinLight = new THREE.PointLight('#ffd9b0', 1.0, 2.8, 2);
   cabinLight.name = 'sedan-cabin-light';
   cabinLight.position.set(0.05, 1.28, 0.2);
@@ -650,6 +736,7 @@ export function buildSedanCockpit() {
       direction: 'N',
       engine: 'off',
       brake: false,
+      reversing: false,
       key: '',
     },
     cockpitHands,

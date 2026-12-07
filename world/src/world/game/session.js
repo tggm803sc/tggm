@@ -6497,6 +6497,66 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         colliders: sceneInfo?.colliders?.length ?? 0,
       };
     },
+    /**
+     * QA hook: the cast standing on this floor, with the pose a camera needs.
+     * Position and facing come from the live meshes, so a closeup frames the
+     * person the game actually put in the room.
+     */
+    debugNpcs() {
+      return (npcs || []).map(({ data, mesh }) => ({
+        id: data.id,
+        name: data.name,
+        x: Number(mesh.position.x.toFixed(2)),
+        z: Number(mesh.position.z.toFixed(2)),
+        heading: Number(mesh.rotation.y.toFixed(3)),
+        height: Number((mesh.userData?.rig?.height || 1.8).toFixed(2)),
+        body: mesh.userData?.studio2026?.outfitId || null,
+      }));
+    },
+    /**
+     * QA hook: head pose of the player or a named NPC in world space. A closeup
+     * camera is built from this rather than a height multiplier, and forward is
+     * the head's local +z (the face), so a lens placed along it is in front of
+     * the face instead of behind the skull.
+     */
+    debugHead(id = null) {
+      const entry = id ? (npcs || []).find((npc) => npc.data.id === id) : null;
+      const mesh = id ? entry?.mesh : playerMesh;
+      if (!mesh) return null;
+      mesh.updateWorldMatrix(true, true);
+      const head = mesh.userData?.rig?.headGroup || null;
+      const point = new THREE.Vector3();
+      const dir = new THREE.Vector3(0, 0, 1);
+      if (head) {
+        head.getWorldPosition(point);
+        head.getWorldDirection(dir);
+      } else {
+        // A licensed GLB has no studio head group. Take the top of its bounds
+        // and its world yaw instead of the root origin, which sits at the feet.
+        const bounds = new THREE.Box3().setFromObject(mesh);
+        point.set(
+          (bounds.min.x + bounds.max.x) / 2,
+          bounds.min.y + (bounds.max.y - bounds.min.y) * 0.93,
+          (bounds.min.z + bounds.max.z) / 2,
+        );
+        dir.applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+      }
+      // Flatten to the ground plane: a face normal must not aim at the floor.
+      dir.y = 0;
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      dir.normalize();
+      return {
+        id: id || 'player',
+        name: id ? entry?.data?.name || id : 'player',
+        x: Number(point.x.toFixed(3)),
+        y: Number(point.y.toFixed(3)),
+        z: Number(point.z.toFixed(3)),
+        fx: Number(dir.x.toFixed(3)),
+        fy: Number(dir.y.toFixed(3)),
+        fz: Number(dir.z.toFixed(3)),
+        height: Number((mesh.userData?.rig?.height || 1.8).toFixed(2)),
+      };
+    },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {
       enterVenue(venueId);
@@ -7140,13 +7200,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /**
      * QA hook: what is actually under a screen point. Used to identify a
-     * surface by name and material instead of guessing from a screenshot.
+     * surface by name and material instead of guessing from a screenshot. It
+     * casts against the whole scene, not only the environment root, so a
+     * character closeup can prove the pixel is a face rather than the wall
+     * behind it.
      */
     debugPick({ x = 0.5, y = 0.5 } = {}) {
-      if (!sceneInfo?.root) return [];
+      const scene = engine.scene || sceneInfo?.root;
+      if (!scene) return [];
       const raycaster = new THREE.Raycaster();
       raycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, -(y * 2 - 1)), engine.camera);
-      return raycaster.intersectObject(sceneInfo.root, true).slice(0, 4).map((hit) => {
+      return raycaster.intersectObject(scene, true).slice(0, 4).map((hit) => {
         const trail = [];
         for (let node = hit.object; node && trail.length < 5; node = node.parent) {
           if (node.name) trail.push(node.name);

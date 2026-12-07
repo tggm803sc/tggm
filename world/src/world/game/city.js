@@ -28,6 +28,7 @@ import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
 import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
+import { buildStreetDetail } from './world-detail.js';
 /**
  * Shared surface materials.
  *
@@ -2001,6 +2002,23 @@ export function buildDistrict({
   // reads as asphalt → wet channel → granite → paving, in that order.
   root.add(mergedSlab(gutterRects(), ROAD_Y + 0.008, ROAD_TILE, gutterMaterial(), 'gutter-channels'));
 
+  // Street-level detail: covers, tar repairs, gum, cracks, standing water and a
+  // grime band under the kerb. Five merged decal layers instead of one mesh per
+  // mark, no colliders and no lights. The water is built from the same weather
+  // the sky reads, so a rainy load starts with puddles that match.
+  const streetDetail = buildStreetDetail({
+    carriageways: carriagewayRects(),
+    footways: footwayRects(),
+    gutters: gutterRects(),
+    roadY: ROAD_Y,
+    footwayY: FOOTWAY_Y,
+    quality,
+    wetness: weather?.wetness ?? 0,
+    seed: 808,
+  });
+  root.add(streetDetail.group);
+  let detailWetness = Number(weather?.wetness ?? 0);
+
   // Tactile pads on all four corners of every junction, where the dropped kerb
   // and the crosswalk meet. Mustard is deliberate: it is the one saturated
   // colour on the footway, which is how a crossing announces itself.
@@ -2556,6 +2574,13 @@ export function buildDistrict({
     day = nextDay;
     weather = nextWeather;
     quality = nextQuality;
+    // Standing water follows the forecast without rebuilding anything. The
+    // guard keeps a 2 Hz clock tick from touching material uniforms.
+    const nextWetness = Number(weather?.wetness ?? 0);
+    if (Math.abs(nextWetness - detailWetness) > 0.01) {
+      detailWetness = nextWetness;
+      streetDetail.setWetness(nextWetness);
+    }
     // Rebuilt only when the signature changes, so a 2 Hz clock tick is cheap.
     if (!streetLife) return [];
     return streetLife.setPlan(streetLifeAt({ hour, day, weather, quality }));
@@ -2593,6 +2618,9 @@ export function buildDistrict({
     studioRow,
     sky,
     roads,
+    // Surface detail is exposed so weather refreshes can update the water
+    // without rebuilding the district.
+    streetDetail,
     npcs,
     landmarks,
     rings: { venue: venueRing, booth: boothRing },

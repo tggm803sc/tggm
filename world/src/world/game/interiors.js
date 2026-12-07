@@ -11,6 +11,7 @@ import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
 import { dressInterior } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
+import { buildInteriorDetail } from './interior-detail.js';
 
 const WIDTH = 26;
 const DEPTH = 18;
@@ -60,7 +61,7 @@ function panel(root, w, h, d, mat, position, rotationY = 0) {
   return mesh;
 }
 
-export function buildInterior(venue, { settings } = {}) {
+export function buildInterior(venue, { settings, detail = true } = {}) {
   if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
   const palette = PALETTES[venue.kind] || PALETTES.club;
   const root = new THREE.Group();
@@ -577,6 +578,20 @@ export function buildInterior(venue, { settings } = {}) {
     profile: settings?.id || settings?.profile || 'pc',
   });
 
+  // Per-venue working detail: the door furniture, ceiling services and the
+  // clutter each trade leaves behind. Decoration only — no light, no collider,
+  // and no change to spawn, exit, activity or shift, so the room still plays
+  // exactly as it did before it was dressed.
+  const interiorDetail = detail
+    ? buildInteriorDetail(venue, {
+      bounds,
+      ceiling: HEIGHT,
+      palette,
+      profile: settings?.id || settings?.profile || 'pc',
+    })
+    : null;
+  if (interiorDetail) root.add(interiorDetail.group);
+
   // Activity marker --------------------------------------------------------
   const activityRing = objectiveRing(2.1);
   activityRing.position.set(venue.activity.x, 0, venue.activity.z);
@@ -617,6 +632,7 @@ export function buildInterior(venue, { settings } = {}) {
     activity: venue.activity,
     shift: venue.shift,
     bounds,
+    interiorDetail,
     rings: { exit: exitRing, activity: activityRing, shift: shiftRing },
     map: {
       roads: [],

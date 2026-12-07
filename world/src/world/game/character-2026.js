@@ -356,9 +356,78 @@ function irisTexture() {
   ctx.beginPath();
   ctx.arc(c, c, 20, 0, Math.PI * 2);
   ctx.fill();
+  // Wet catchlight, baked into the iris rather than added as a mesh. The head
+  // triangle budget is 9,500 and already 9,256 used, so the read that makes an
+  // eye alive has to come from the texture, not another sphere. It sits high
+  // and slightly inboard, the way a room light lands on a real cornea.
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.arc(c - 15, c - 17, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath();
+  ctx.arc(c + 13, c + 14, 3, 0, Math.PI * 2);
+  ctx.fill();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   IRIS_TEXTURES.set('iris', texture);
+  return texture;
+}
+
+const SKIN_TEXTURES = new Map();
+
+/**
+ * A skin tone map, not a pore map. The stylised pass cut pore normal maps on
+ * purpose; what a closeup still cannot forgive is a face made of one flat
+ * value, so this adds low-contrast warmth and blotching that survives at
+ * gameplay distance. Multiplied by the palette colour, so every skin tone in
+ * the cast keeps its identity instead of being tinted toward one reference.
+ */
+function skinToneTexture(tone) {
+  const key = String(tone || 'default');
+  if (SKIN_TEXTURES.has(key)) return SKIN_TEXTURES.get(key);
+  if (!HAS_CANVAS) {
+    SKIN_TEXTURES.set(key, null);
+    return null;
+  }
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    SKIN_TEXTURES.set(key, null);
+    return null;
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  const random = rngFrom(`skin:${key}`);
+  // Broad warm/cool patches, then fine mottling. Both are deliberately weak:
+  // anything stronger reads as a rash rather than skin.
+  for (let i = 0; i < 70; i += 1) {
+    const x = random() * size;
+    const y = random() * size;
+    const r = 6 + random() * 26;
+    const warm = random() > 0.42;
+    const alpha = 0.018 + random() * 0.03;
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
+    gradient.addColorStop(0, warm ? `rgba(255,214,196,${alpha})` : `rgba(190,170,170,${alpha})`);
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 2600; i += 1) {
+    const shade = 232 + Math.round(random() * 23);
+    ctx.fillStyle = `rgba(${shade},${shade - 4},${shade - 6},${0.05 + random() * 0.08})`;
+    ctx.fillRect(random() * size, random() * size, 1 + random() * 1.6, 1 + random() * 1.6);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  SKIN_TEXTURES.set(key, texture);
   return texture;
 }
 
@@ -380,14 +449,16 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   const sclera = new THREE.Mesh(
     new THREE.SphereGeometry(r, 18, 12),
     new THREE.MeshPhysicalMaterial({
-      color: '#d6d0c4',
-      roughness: 0.36,
+      // Real sclera is not paper white: a warm grey with a wet coat. The old
+      // #d6d0c4 read as two bright beads in every closeup.
+      color: '#b7ad9d',
+      roughness: 0.3,
       metalness: 0,
-      clearcoat: 0.4,
-      clearcoatRoughness: 0.2,
-      sheen: 0.2,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.14,
+      sheen: 0.18,
       sheenColor: new THREE.Color('#ffe9dc'),
-      envMapIntensity: 1.05,
+      envMapIntensity: 0.9,
     }),
   );
   sclera.scale.set(1, 0.84, 0.5);
@@ -430,7 +501,7 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
 
   // The lash line along the top of the aperture. The separate lid-crease tube
   // was cut: it sat a millimetre proud of the skull and read as a drawn line.
-  const lashMaterial = new THREE.MeshStandardMaterial({ color: '#2a1a13', roughness: 0.85 });
+  const lashMaterial = new THREE.MeshStandardMaterial({ color: '#140d0a', roughness: 0.78 });
   const lash = curveTube(
     [
       [-openingW * 0.95, r * 0.02, r * 0.5],
@@ -464,12 +535,46 @@ function buildHead(params, materials) {
   // Brows are not scalp hair: tinting them toward the skin stops them reading
   // as two ink strokes drawn on the forehead.
   const browMaterial = new THREE.MeshStandardMaterial({
-    color: mixColor(materials.hairColor, materials.skinColor, 0.3),
-    roughness: 0.92,
+    // Closer to the hair than the skin: a brow tinted 30% toward skin reads as
+    // two drawn lines rather than hair sitting on the brow ridge.
+    color: mixColor(materials.hairColor, materials.skinColor, 0.16),
+    roughness: 0.9,
     metalness: 0,
   });
 
-  const skull = new THREE.Mesh(buildHeadGeometry({ headW, headH, headD, face, rig: faceRig }), skin);
+  // Form shading, baked into vertex colours. A single matte material on a
+  // smooth skull is what makes a closeup read as clay: real skin falls away at
+  // the temples, under the jaw and inside the eye sockets. This costs no extra
+  // triangles or meshes — the head budget is already at 9,256 of 9,500 — and it
+  // gives the sockets enough depth that the eyes sit in the face.
+  const skullGeometry = buildHeadGeometry({ headW, headH, headD, face, rig: faceRig });
+  const skullSkin = skin.clone();
+  skullSkin.vertexColors = true;
+  const position = skullGeometry.attributes.position;
+  const colors = new Float32Array(position.count * 3);
+  const eyeX = headW * 0.222 * (faceRig.eyeSpacing || 1);
+  const eyeY = headW * 0.016;
+  const cheekY = -headH * 0.06;
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    // Front of the face carries the light; the sides and crown fall away.
+    let shade = 0.7 + 0.3 * clamp((z / (headD * 0.5)) * 0.5 + 0.5, 0, 1);
+    shade *= 0.8 + 0.2 * clamp((y / (headH * 0.5)) * 0.5 + 0.5, 0, 1);
+    for (const side of [-1, 1]) {
+      const socket = gauss(x - side * eyeX, headW * 0.13) * gauss(y - eyeY, headH * 0.1);
+      shade *= 1 - 0.32 * socket;
+    }
+    const cheeks = gauss(Math.abs(x) - headW * 0.2, headW * 0.1)
+      * gauss(y - cheekY, headH * 0.09)
+      * clamp(z / (headD * 0.4), 0, 1);
+    colors[i * 3] = clamp(shade + cheeks * 0.08, 0, 1);
+    colors[i * 3 + 1] = clamp(shade, 0, 1);
+    colors[i * 3 + 2] = clamp(shade - cheeks * 0.03, 0, 1);
+  }
+  skullGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const skull = new THREE.Mesh(skullGeometry, skullSkin);
   skull.castShadow = true;
   skull.receiveShadow = true;
   group.add(skull);
@@ -629,6 +734,10 @@ function buildHead(params, materials) {
     // A canthal tilt, not a roll of the eyeball: the whole aperture turns with
     // the lid, which is what makes an eye read as narrow or open.
     eye.rotation.z = side * ((faceRig.eyeAngle || 1) - 1) * 0.6;
+    // Narrow the palpebral opening vertically. The old round aperture was the
+    // single strongest cartoon cue left in the face; 0.84 keeps the same lid
+    // geometry and reads as an adult eye instead of a bead.
+    eye.scale.y = 0.84;
     eye.userData.side = side;
     eye.userData.baseX = eye.position.x;
     eye.userData.baseY = eye.position.y;
@@ -637,14 +746,14 @@ function buildHead(params, materials) {
     group.add(eye);
     eyeParts.push(eye);
     const arch = brow.arch;
-    const browY = headH * 0.082;
+    const browY = headH * 0.072;
     const browPoints = [
       [side * headW * 0.085, browY - headH * 0.005, headD * 0.465],
       [side * headW * 0.2, browY + headH * (0.012 + arch * 0.02), headD * 0.482],
       [side * headW * 0.33, browY + headH * (0.012 + arch * 0.012), headD * 0.462],
       [side * headW * 0.43, browY - headH * 0.012, headD * 0.42],
     ];
-    const browMesh = curveTube(browPoints, headH * 0.0058 * brow.thick, browMaterial, 14, 6);
+    const browMesh = curveTube(browPoints, headH * 0.012 * brow.thick, browMaterial, 14, 6);
     browMesh.userData.baseY = browMesh.position.y;
     browMesh.userData.side = side;
     group.add(browMesh);
@@ -687,7 +796,7 @@ function buildHead(params, materials) {
       // Stylised hair is clumps, not strands: a few hundred wide cards read as
       // a hairstyle, where 1,150 narrow ones read as fur and cost a full
       // instanced pass of alpha-tested geometry. Still one instanced draw.
-      const cardCount = style === 'curls' ? 300 : style === 'waves' ? 280 : style === 'locs' ? 220 : style === 'bun' ? 240 : 260;
+      const cardCount = style === 'curls' ? 380 : style === 'waves' ? 340 : style === 'locs' ? 260 : style === 'bun' ? 300 : 360;
       const cardMaterial = new THREE.MeshStandardMaterial({
         color: materials.hairColor,
         map: strandMask,
@@ -749,7 +858,9 @@ function buildHead(params, materials) {
         const sideBias = 1 - Math.pow(Math.abs(Math.sin(theta)), 2) * (style === 'fade' ? 0.4 : 0.16);
         // Cards rooted at the hairline are kept short so they do not hang over
         // the forehead; the crown carries the length.
-        const length = headH * lengthBase * sideBias * (0.18 + spread * 0.95) * (0.7 + random() * 0.55);
+        // Hairline cards hang a little over the forehead now: at 0.18 they
+        // stopped exactly on the cap edge and the hairline read as a cut line.
+        const length = headH * lengthBase * sideBias * (0.34 + spread * 0.95) * (0.7 + random() * 0.55);
         const width = headW * widthBase * (0.7 + random() * 0.6);
         cardPosition.copy(root).addScaledVector(flow, length * 0.32);
         cardScale.set(width, length, 1);
@@ -776,12 +887,20 @@ function buildHead(params, materials) {
       hairGroup.add(tie);
     }
     if (style === 'locs') {
-      // Long locs fall past the jaw instead of stopping at the skull.
+      // Nine locs, wrapped from temple to temple so they frame the face instead
+      // of hanging in a bunch behind it. The old arc put every loc behind the
+      // skull, which is why a locs wearer read as a short crop from the front.
       for (let i = 0; i < 9; i += 1) {
-        const t = (i / 8) * Math.PI - Math.PI / 2;
-        const lock = new THREE.Mesh(new THREE.CapsuleGeometry(headW * 0.022, headH * 0.3, 4, 6), materials.hair);
-        lock.position.set(Math.sin(t) * headW * 0.46, -headH * 0.26, Math.cos(t) * -headD * 0.34);
-        lock.rotation.z = Math.sin(t) * 0.12;
+        const t = -Math.PI * 0.78 + (i / 8) * Math.PI * 1.56;
+        const reach = Math.cos(t);
+        const lock = new THREE.Mesh(new THREE.CapsuleGeometry(headW * 0.036, headH * 0.55, 4, 6), materials.hair);
+        lock.position.set(
+          Math.sin(t) * headW * 0.52,
+          -headH * (0.34 + 0.06 * Math.max(0, reach)),
+          -reach * headD * 0.34,
+        );
+        lock.rotation.z = Math.sin(t) * 0.16;
+        lock.rotation.x = Math.max(0, -reach) * 0.1;
         hairGroup.add(lock);
       }
     }
@@ -925,11 +1044,59 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
     });
   }
 
-  // Collar and waistband.
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(shoulderW * 0.14, shoulderW * 0.036, 10, 30), clothing.kind === 'suit' ? clothing.shirt : clothing.accent);
+  // Collar and waistband. The old collar was a fat accent torus that read as a
+  // life ring under the chin; a slimmer garment-coloured ring with an inner rib
+  // reads as a crew neck instead.
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(shoulderW * 0.145, shoulderW * 0.02, 10, 32),
+    clothing.kind === 'suit' ? clothing.shirt : clothing.jacket,
+  );
   collar.rotation.x = Math.PI / 2;
-  collar.position.y = half * 0.96;
+  collar.position.y = half * 0.965;
   torso.add(collar);
+  const neckRib = new THREE.Mesh(
+    new THREE.TorusGeometry(shoulderW * 0.115, shoulderW * 0.012, 8, 26),
+    clothing.kind === 'suit' ? clothing.shirt : clothing.accent,
+  );
+  neckRib.rotation.x = Math.PI / 2;
+  neckRib.position.y = half * 0.975;
+  torso.add(neckRib);
+
+  // Garment construction: shoulder seams, a zip, the pocket lip and hem
+  // ribbing. A smooth lathe is what reads as a mannequin in closeup, so the
+  // clothing carries the same construction lines a real hoodie or jacket has.
+  const seamMat = clothing.jacketEdge;
+  [-1, 1].forEach((side) => {
+    const seam = curveTube([
+      [side * shoulderW * 0.2, half * 0.92, shoulderW * 0.2],
+      [side * shoulderW * 0.34, half * 0.86, shoulderW * 0.26],
+      [side * shoulderW * 0.43, half * 0.78, shoulderW * 0.14],
+    ], 0.006, seamMat, 10, 5);
+    seam.name = 'garment-shoulder-seam';
+    torso.add(seam);
+  });
+  if (clothing.kind !== 'suit') {
+    const zip = new THREE.Mesh(new THREE.BoxGeometry(0.012, torsoLength * 0.5, 0.012), clothing.waist);
+    zip.name = 'garment-zip';
+    zip.position.set(0, half * 0.22, shoulderW * 0.318);
+    torso.add(zip);
+    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.008), clothing.accent);
+    pull.name = 'garment-zip-pull';
+    pull.position.set(0, half * 0.47, shoulderW * 0.325);
+    torso.add(pull);
+  }
+  if (clothing.kind === 'hoodie') {
+    const pocketLip = new THREE.Mesh(new THREE.BoxGeometry(shoulderW * 0.32, 0.012, 0.018), clothing.jacketEdge);
+    pocketLip.name = 'garment-pocket-lip';
+    pocketLip.position.set(0, -half * 0.36, shoulderW * 0.315);
+    torso.add(pocketLip);
+  }
+  const hemRib = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.545, 0.011, 8, 32), clothing.waist);
+  hemRib.name = 'garment-hem-rib';
+  hemRib.rotation.x = Math.PI / 2;
+  hemRib.scale.z = 0.66;
+  hemRib.position.y = -half * 0.99;
+  torso.add(hemRib);
   const waistband = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.5, 0.012, 10, 36), clothing.waist);
   waistband.rotation.x = Math.PI / 2;
   waistband.scale.z = 0.66;
@@ -1106,21 +1273,31 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
    */
   const skin = new THREE.MeshStandardMaterial({
     color: skinColor,
-    roughness: clamp(finish.roughness + 0.16, 0.55, 0.96),
+    map: skinToneTexture(skinColor),
+    roughness: clamp(finish.roughness + 0.14, 0.55, 0.96),
     metalness: 0,
-    envMapIntensity: 0.5,
+    // A lower environment response keeps a face from reading as porcelain under
+    // the studio rim while still catching a highlight on the nose and brow.
+    envMapIntensity: 0.42,
   });
-  const hair = new THREE.MeshStandardMaterial({
+  const hair = new THREE.MeshPhysicalMaterial({
     color: palette.hairColor.color,
-    roughness: 0.62,
+    roughness: 0.58,
     metalness: 0.03,
+    // Hair is a dielectric with a forward sheen lobe; the standard material made
+    // it read as a moulded plastic cap under the same lights as the skin.
+    sheen: 0.32,
+    sheenRoughness: 0.62,
+    sheenColor: new THREE.Color(mixColor(palette.hairColor.color, '#ffffff', 0.22)),
     // A high environment response turned dark hair mint under the teal rim.
-    envMapIntensity: 0.8,
+    envMapIntensity: 0.7,
   });
-  const hairHighlight = new THREE.MeshStandardMaterial({
-    color: mixColor(palette.hairColor.color, '#ffffff', 0.06),
-    roughness: 0.6,
+  const hairHighlight = new THREE.MeshPhysicalMaterial({
+    color: mixColor(palette.hairColor.color, '#ffffff', 0.1),
+    roughness: 0.52,
     metalness: 0.03,
+    sheen: 0.4,
+    sheenRoughness: 0.5,
   });
 
   const clothing = {
@@ -1217,6 +1394,14 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   neck.position.y = legLength + torsoLength + neckLength * 0.35;
   neck.castShadow = true;
   root.add(neck);
+  // Trapezius wedges. The neck used to meet the shoulders in a hard step that
+  // read as a doll joint whenever the collar sat low.
+  [-1, 1].forEach((side) => {
+    const trap = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.26, 12, 8), skin);
+    trap.scale.set(1.15, 0.46, 0.8);
+    trap.position.set(side * shoulderW * 0.22, legLength + torsoLength - headW * 0.02, 0);
+    root.add(trap);
+  });
 
   const headGroup = new THREE.Group();
   headGroup.position.y = legLength + torsoLength + neckLength + headH * 0.5;

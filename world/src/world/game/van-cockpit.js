@@ -159,6 +159,97 @@ function makeClusterScreen() {
   return { canvas, ctx, texture, mesh };
 }
 
+/**
+ * The centre-stack display doubles as the reversing camera. It is its own
+ * small screen rather than an overlay on the cluster: a driver reversing needs
+ * the guide lines where the eye already goes, and the cluster keeps the speed.
+ */
+function makeReverseScreen() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.16),
+    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
+  );
+  mesh.name = 'van-reverse-screen';
+  return { canvas, ctx, texture, mesh };
+}
+
+/** Camera feed, or the radio when the van is not reversing. */
+export function drawReverseScreen(screen, { direction = 'D', speed = 0 } = {}) {
+  const { ctx, canvas, texture } = screen;
+  const width = canvas.width;
+  const height = canvas.height;
+  ctx.fillStyle = '#05080a';
+  ctx.fillRect(0, 0, width, height);
+  if (direction === 'R') {
+    // A road wedge in perspective with two amber guide lines and distance
+    // ticks: enough to place the rear corners against a kerb at night.
+    ctx.fillStyle = '#131a1f';
+    ctx.beginPath();
+    ctx.moveTo(width * 0.2, height);
+    ctx.lineTo(width * 0.8, height);
+    ctx.lineTo(width * 0.62, 26);
+    ctx.lineTo(width * 0.38, 26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#e8b46a';
+    ctx.lineWidth = 1.5;
+    [0.5, 0.68].forEach((inset) => {
+      ctx.beginPath();
+      ctx.moveTo(width * (0.5 - (0.5 - inset) * 0.35), height);
+      ctx.lineTo(width * (0.5 - (0.5 - inset) * 0.14), 26);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(width * (0.5 + (0.5 - inset) * 0.35), height);
+      ctx.lineTo(width * (0.5 + (0.5 - inset) * 0.14), 26);
+      ctx.stroke();
+    });
+    ctx.strokeStyle = 'rgba(232, 180, 106, 0.55)';
+    ctx.lineWidth = 1;
+    [0.68, 0.86].forEach((row) => {
+      ctx.beginPath();
+      ctx.moveTo(width * (0.5 - 0.3 * (1 - row)), height * row);
+      ctx.lineTo(width * (0.5 + 0.3 * (1 - row)), height * row);
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#ffb36b';
+    ctx.textAlign = 'left';
+    ctx.font = '700 12px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('REV CAM', 8, 16);
+    ctx.fillStyle = '#9fb7b3';
+    ctx.font = '600 10px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText(`${speed} KM/H`, width - 52, 16);
+  } else {
+    ctx.fillStyle = '#0b1116';
+    ctx.fillRect(6, 6, width - 12, height - 12);
+    ctx.fillStyle = '#d8cfbd';
+    ctx.textAlign = 'left';
+    ctx.font = '700 15px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('91.7', 16, 34);
+    ctx.fillStyle = '#7e98a4';
+    ctx.font = '600 10px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('THE CURRENT · MERIDIAN', 16, 50);
+    ctx.fillStyle = '#c8a96a';
+    ctx.fillRect(16, 60, 34, 2);
+    ctx.fillRect(56, 60, 18, 2);
+    ctx.fillRect(80, 60, 8, 2);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#5d747c';
+    ctx.fillText('AUX', width - 16, 34);
+    ctx.fillText(direction === 'D' ? 'PARK BRAKE OFF' : 'NEUTRAL', width - 16, 50);
+  }
+  ctx.strokeStyle = '#24343a';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+  texture.needsUpdate = true;
+}
+
 export function drawClusterScreen(screen, speed, fuel, direction, engine, brake) {
   const { ctx, canvas, texture } = screen;
   ctx.fillStyle = '#071014';
@@ -208,22 +299,30 @@ export function updateVanInstruments(van, { speed = 0, fuel = 0, brake = 0, dire
   const drive = direction === 'D' || direction === 'R' ? direction : 'N';
   const engineState = engine === 'running' ? 'running' : engine === 'stalled' ? 'stalled' : 'off';
   const brakeOn = Number(brake) > 0.05;
+  const reversing = drive === 'R';
   instruments.speedNeedle.rotation.z = 2.2 - (kmh / 120) * 4.4;
   instruments.fuelNeedle.rotation.z = 2.2 - (fuelAmount / 100) * 4.4;
   instruments.brakeLampMaterial.color.set(brakeOn ? '#ff5a4f' : '#3a1312');
   instruments.engineLampMaterial.color.set(
     engineState === 'running' ? '#5fe0a0' : engineState === 'stalled' ? '#ffb36b' : '#3a2a18',
   );
+  // The gauge haloes are backlit trim, not a lamp: they lift the printed faces
+  // out of the dash at night without adding a light to the cab budget.
+  if (instruments.backlightMaterial) {
+    instruments.backlightMaterial.color.set(engineState === 'running' ? '#ffb36b' : '#3a2a18');
+  }
   const key = `${kmh}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}`;
   if (key !== instruments.key) {
     instruments.key = key;
     drawClusterScreen(instruments.screen, kmh, fuelAmount, drive, engineState, brakeOn);
+    if (instruments.reverseScreen) drawReverseScreen(instruments.reverseScreen, { direction: drive, speed: kmh });
   }
   instruments.speedKmh = kmh;
   instruments.fuel = Math.round(fuelAmount);
   instruments.direction = drive;
   instruments.engine = engineState;
   instruments.brake = brakeOn;
+  instruments.reversing = reversing;
   return true;
 }
 
@@ -308,6 +407,9 @@ export function buildVanCockpit() {
   addShell(1.88, 0.014, 0.022, 0.005, chrome, [0, 1.185, 1.885]);
 
   // Gauge binnacle. The faces are printed canvases now, not bare circles.
+  // The amber halo is unlit trim around each face; it is what makes the printed
+  // scale readable at night without adding a PointLight to the cab.
+  const backlightMaterial = new THREE.MeshBasicMaterial({ color: '#3a2a18', toneMapped: false });
   const buildGauge = (x, kind, needleColor, name) => {
     const gauge = new THREE.Group();
     gauge.name = `van-gauge-${name}`;
@@ -321,6 +423,10 @@ export function buildVanCockpit() {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.101, 0.006, 6, 32), chrome);
     ring.position.z = 0.004;
     gauge.add(ring);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.114, 0.004, 6, 32), backlightMaterial);
+    halo.name = `van-gauge-backlight-${name}`;
+    halo.position.z = 0.006;
+    gauge.add(halo);
     const needle = new THREE.Mesh(
       new THREE.BoxGeometry(0.006, 0.082, 0.003),
       new THREE.MeshBasicMaterial({ color: needleColor, toneMapped: false }),
@@ -350,6 +456,18 @@ export function buildVanCockpit() {
   const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.02), piano);
   screenBezel.position.set(0.04, 1.385, 1.85);
   dashboard.add(screenBezel);
+
+  // Reversing camera display in the centre stack. It sits proud of the blank
+  // radio panel by a few millimetres so the merged dash shell cannot eat it.
+  const reverseScreen = makeReverseScreen();
+  reverseScreen.mesh.position.set(0.62, 1.03, 1.8615);
+  reverseScreen.mesh.rotation.y = Math.PI;
+  dashboard.add(reverseScreen.mesh);
+  const reverseBezel = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.02), piano);
+  reverseBezel.name = 'van-reverse-bezel';
+  reverseBezel.position.set(0.62, 1.03, 1.874);
+  dashboard.add(reverseBezel);
+  drawReverseScreen(reverseScreen, { direction: 'N', speed: 0 });
 
   const brakeLampMaterial = new THREE.MeshBasicMaterial({ color: '#3a1312', toneMapped: false });
   const engineLampMaterial = new THREE.MeshBasicMaterial({ color: '#3a2a18', toneMapped: false });
@@ -676,6 +794,40 @@ export function buildVanCockpit() {
     group.add(pillar);
   });
 
+  // Wipers parked at the base of the windscreen. They are geometry, not an
+  // effect: from the cockpit eye the blades are the only thing marking where
+  // the glass ends when the weather turns.
+  const wipers = new THREE.Group();
+  wipers.name = 'van-wipers';
+  [-0.62, -0.22].forEach((x, index) => {
+    const pivot = new THREE.Group();
+    pivot.name = `van-wiper-${index === 0 ? 'left' : 'right'}`;
+    pivot.position.set(x, 1.305, 2.19);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.014, 0.014), rubber);
+    arm.position.x = 0.21;
+    pivot.add(arm);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.022, 0.012), rubber);
+    blade.position.set(0.4, 0.012, 0.004);
+    pivot.add(blade);
+    wipers.add(pivot);
+  });
+  group.add(wipers);
+
+  // Passenger grab handle on the A-pillar, at the height a hand actually
+  // reaches when the cab is moving.
+  const grab = new THREE.Group();
+  grab.name = 'van-grab-handle';
+  grab.position.set(0.95, 1.66, 2.12);
+  const grabBar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 8), dashMat);
+  grabBar.rotation.x = Math.PI / 2;
+  grab.add(grabBar);
+  [-0.1, 0.1].forEach((dz) => {
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.02), dashMat);
+    mount.position.set(-0.03, 0, dz);
+    grab.add(mount);
+  });
+  group.add(grab);
+
   const cabinLight = new THREE.PointLight('#ffd6a4', 0.8, 3.0, 2);
   cabinLight.name = 'van-cabin-light';
   cabinLight.position.set(0.1, 1.98, 1.3);
@@ -710,6 +862,9 @@ export function buildVanCockpit() {
       speedNeedle,
       fuelNeedle,
       screen: clusterScreen,
+      reverseScreen,
+      backlightMaterial,
+      reversing: false,
       speedKmh: 0,
       fuel: 0,
       direction: 'N',

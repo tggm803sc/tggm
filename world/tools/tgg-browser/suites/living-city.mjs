@@ -411,6 +411,79 @@ export const livingCity = {
       }));
     }
 
+    if (enabled('characters')) {
+      /**
+       * Character evidence. A closeup is only evidence when the camera is in
+       * front of the face, so the pose is derived from the live mesh: forward is
+       * (sin h, cos h) for a body rotated by h, and the lens sits 1.35 m along
+       * it at eye height. The centre pixel is raycast afterwards and has to be
+       * the head, not a wall behind it.
+       */
+      const faceOf = async (session, id, label) => {
+        const head = await session.evaluate((actorId) => window.__TGG_WORLD__.session.debugHead(actorId), id);
+        if (!head) throw new Error(`no body for ${id || 'the player'}`);
+        // 0.85 m along the face normal, at the head's own height. The ray then
+        // looks back at the head, so the centre pixel is the face.
+        const from = { x: head.x + head.fx * 0.85, y: head.y + head.fy * 0.85, z: head.z + head.fz * 0.85 };
+        await session.evaluate((args) => {
+          const world = window.__TGG_WORLD__;
+          world.hud.setPaused(false);
+          world.session.debugObserve({ x: args.from.x, y: args.from.y, z: args.from.z, tx: args.head.x, ty: args.head.y, tz: args.head.z });
+        }, { from, head });
+        await session.page.waitForTimeout(650);
+        const hits = await session.evaluate(() => window.__TGG_WORLD__.session.debugPick({ x: 0.5, y: 0.5 }));
+        await session.screenshot(label);
+        await session.saveText(`${label}-pick`, JSON.stringify(hits, null, 2));
+        // A scene marker can share the centre pixel with the head, so the head
+        // has to be among the intersections rather than necessarily the first.
+        const onHead = (name) => name === 'studio-head-group' || name.startsWith('studio-character') || name === 'player-identity';
+        const hit = hits.find((entry) => (entry.trail || []).some(onHead)) || null;
+        if (!hit) throw new Error(`centre of frame is ${(hits[0]?.trail || []).join(' > ') || 'empty'}, not a head`);
+        return `${head.name} face centred · head hit ${hit.geometry} at y ${hit.point.y} · lens ${from.x.toFixed(2)}, ${from.y.toFixed(2)}, ${from.z.toFixed(2)}`;
+      };
+
+      report.add(await agent.run({
+        name: 'characters-signature',
+        viewport: 'desktop',
+        video,
+        setup: async ({ session }) => { await createCareer(session, baseURL, 'Character QA'); },
+        steps: [
+          { label: 'close the gate conversation', check: async ({ session }) => {
+            const clicks = await closeDialogue(session);
+            await session.evaluate(() => window.__TGG_WORLD__.hud.setPaused(false));
+            return `simulation unpaused after ${clicks} click(s)`;
+          } },
+          { label: 'the opening cast', check: async ({ session }) => {
+            const cast = await session.evaluate(() => window.__TGG_WORLD__.session.debugNpcs());
+            await session.saveText('character-cast', JSON.stringify(cast, null, 2));
+            if (!cast.length) throw new Error('no cast on the opening floor');
+            const tariq = cast.find((npc) => /tariq/i.test(npc.name));
+            if (!tariq) throw new Error(`Tariq is not on the floor (${cast.map((npc) => npc.name).join(', ')})`);
+            return await faceOf(session, tariq.id, 'character-tariq');
+          } },
+          { label: 'the player closeup', check: async ({ session }) => {
+            await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              const spot = world.session.debugPosition;
+              world.session.debugTeleport(spot.x, spot.z, 0);
+            });
+            return await faceOf(session, null, 'character-player');
+          } },
+          { label: 'Maya closeup in Studio 808', check: async ({ session }) => {
+            await session.evaluate(() => {
+              window.__TGG_WORLD__.debugStartMission('m1-02-the-room');
+              window.__TGG_WORLD__.hud.setPaused(false);
+            });
+            await session.page.waitForTimeout(2500);
+            const cast = await session.evaluate(() => window.__TGG_WORLD__.session.debugNpcs());
+            const maya = cast.find((npc) => /maya/i.test(npc.name));
+            if (!maya) throw new Error(`Maya is not in the room (${cast.map((npc) => npc.name).join(', ')})`);
+            return await faceOf(session, maya.id, 'character-maya');
+          } },
+        ],
+      }));
+    }
+
     if (enabled('vehicle')) {
       report.add(await agent.run({
         name: 'vehicle-controls',
