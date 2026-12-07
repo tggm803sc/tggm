@@ -17,6 +17,8 @@ import { buildApartments } from './apartment-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
+import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
+import { dressRoadLinks } from './road-link-dressing.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -1112,7 +1114,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null } = {}) {
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null } = {}) {
     clearScene();
     completed = false;
     holdProgress = 0;
@@ -1162,7 +1164,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // kerb by the vista and stands the player at its door; missions keep the
     // spawn their scripts expect.
     const ownCar = freeRoam && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
-    if (ownCar) spawnVan(ownCar, activeVehicleType);
+    if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
+    else if (ownCar) spawnVan(ownCar, activeVehicleType);
     else if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
     spawnPlayer(
@@ -1733,6 +1736,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
+    dressRoadLinks(sceneId, sceneInfo);
     engine.scene.add(sceneInfo.root);
     // Walkable surfaces belong to the scene that was just attached, so the solver
     // is rebuilt with it: a footway, a venue floor and the airport apron are
@@ -3118,6 +3122,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot') return;
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
+    if (currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
+      setPrompt('Press E to get in your car · drive east to the Main City');
+      if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
+      return;
+    }
     let near = null;
     let best = Infinity;
     for (const anchor of anchors) {
@@ -3229,15 +3238,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * player back in the driver's seat with the speed they arrived with instead of
    * asking them to get out and walk onto the interstate.
    */
-  function enterCorridorFromNeighborhood() {
-    const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
-    loadScene('scene-corridor', null, { freeRoam: true, intro: false });
-    updateCamera(1 / 60, true);
+  function transferRoadLink(link) {
+    const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
+    callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
+    loadScene(link.to, null, { freeRoam: true, intro: false,
+      spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
     enterVehicle('driver');
     vanState.speed = arrivingSpeed;
-    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    updateCamera(1 / 60, true);
+    hud.showTutorial(link.to === 'scene-corridor'
+      ? 'I-77 North · keep driving to Charlotte · follow the arrival signs'
+      : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
+      : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
-    return { scene: 'scene-corridor', speed: arrivingSpeed };
+    return { scene: link.to, speed: arrivingSpeed };
   }
 
   /**
@@ -3753,7 +3767,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? mapPoints({ save, player, van, objective, opportunities }) : [];
     return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo, save, player, van,
       objective, districtPoints, districtBounds: DISTRICT_BOUNDS,
-      vehicleName: currentVehicleConfig().shortName || 'Your vehicle' });
+      vehicleName: currentVehicleConfig().shortName || 'Your vehicle',
+      roadLinks: currentMissionId ? [] : roadLinksFor(currentSceneId).map(roadLinkPoint),
+      driving: mode === 'vehicle' });
   }
 
   function navigateTo(pointId) {
@@ -6389,12 +6405,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, vehicle: mode === 'vehicle' ? vanState : null });
-    if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && vanState.x > 55) {
-      // Main Street runs out at the east edge of the block. Beyond it is SC-9 and
-      // the I-77 on-ramp, so the drive continues in the corridor scene.
-      enterCorridorFromNeighborhood();
-      return;
-    }
+    const link = crossedRoadLink(currentSceneId, vanState, {
+      driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
+      missionId: currentMissionId,
+    });
+    if (link) { transferRoadLink(link); return; }
     if (sceneInfo?.wild) {
       wildTickAccumulator += delta;
       if (wildTickAccumulator >= 0.4) {
@@ -6406,6 +6421,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
+    else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
+      const route = roadLinksFor(currentSceneId)[0];
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
+      if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
+    }
     else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives();
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
