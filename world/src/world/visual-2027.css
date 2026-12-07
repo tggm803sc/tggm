@@ -116,3 +116,50 @@
  .w-create-preview{height:300px}
  .w-steps .w-step span{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.w-btn,.w-card-choice{transition:none}}
+
+
+/* Game presentation pass: preserve every existing command and input target.
+   Original TGG styling; not a copy of an uninspected local workstation build. */
+.w-menu:not(.w-vehicles) {overflow:auto; isolation:isolate; background:#090d15;}
+.w-menu:not(.w-vehicles) .w-menu-sky {position:fixed;pointer-events:none;
+ background:radial-gradient(ellipse at 76% 30%,#526175 0,transparent 33%),linear-gradient(160deg,#090d15 16%,#1a2535 65%,#080c13 100%);}
+.w-menu:not(.w-vehicles) .w-menu-sky::before {
+ content:"";position:absolute;right:0;bottom:12%;width:68%;height:68%;
+ background:repeating-linear-gradient(90deg,transparent 0 12px,#0a101c 12px 17px),
+ repeating-linear-gradient(0deg,#182331 0 9px,#ac8f53 9px 11px,#1a2535 11px 20px);
+ clip-path:polygon(0 100%,0 67%,7% 67%,7% 42%,14% 42%,14% 58%,22% 58%,22% 24%,31% 24%,31% 47%,40% 47%,40% 13%,45% 13%,45% 0,48% 0,48% 13%,53% 13%,53% 38%,62% 38%,62% 23%,70% 23%,70% 53%,79% 53%,79% 34%,86% 34%,86% 64%,93% 64%,93% 45%,100% 45%,100% 100%);
+ opacity:.5;filter:drop-shadow(0 0 30px #0a101d);
+}
+.w-menu:not(.w-vehicles) .w-menu-sky::after {content:"";position:absolute;inset:0;
+ background:linear-gradient(90deg,#080b12 0%,rgba(8,11,18,.91) 28%,rgba(8,11,18,.28) 76%),
+ linear-gradient(0deg,#080b12 3%,transparent 50%); }
+.w-menu:not(.w-vehicles) .w-runway,.w-menu:not(.w-vehicles) .w-terminal {opacity:.12}
+.w-menu:not(.w-vehicles) .w-menu-main {gap:clamp(24px,5vw,80px);grid-template-columns:minmax(0,1fr) minmax(280px,.72fr);align-items:start}
+.w-menu:not(.w-vehicles) .w-hero {padding-top:clamp(8px,3vh,32px)}
+.w-menu:not(.w-vehicles) .w-title {font-size:clamp(48px,7vw,112px);line-height:.95;letter-spacing:-.065em;margin-bottom:12px;}
+.w-menu:not(.w-vehicles) .w-title span {color:#f3e4c3;-webkit-text-stroke:0;}
+.w-menu:not(.w-vehicles) .w-title-year {display:block;font-size:.43em;letter-spacing:.24em;color:#d6b36a;margin-top:10px;}
+.w-menu:not(.w-vehicles) .w-menu-grid {display:flex;flex-direction:column;gap:3px;max-width:590px;}
+.w-menu:not(.w-vehicles) .w-menu-entry {min-height:48px;position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;padding:9px 16px 9px 20px;
+ border:0;border-left:2px solid transparent;border-radius:0;background:linear-gradient(90deg,rgba(18,24,35,.76),transparent);box-shadow:none;text-align:left;}
+.w-menu:not(.w-vehicles) .w-menu-entry.primary {border-left-color:#d6b36a;background:linear-gradient(90deg,rgba(214,179,106,.23),rgba(11,16,25,.15));}
+.w-menu:not(.w-vehicles) .w-menu-entry:hover:not(.is-disabled),.w-menu:not(.w-vehicles) .w-menu-entry:focus-visible:not(.is-disabled) {border-left-color:#d6b36a;background:linear-gradient(90deg,rgba(214,179,106,.28),transparent);transform:none;}
+.w-menu:not(.w-vehicles) .w-menu-entry-label {font-size:clamp(15px,1.5vw,21px);font-weight:750;letter-spacing:.01em;color:#f3f0e8;}
+.w-menu:not(.w-vehicles) .w-menu-entry-sub {font-size:12px;color:#b4c0d1;line-height:1.35;}
+.w-menu:not(.w-vehicles) .w-menu-entry-tag {font-size:9px;color:#d6b36a;position:static;align-self:flex-start;max-width:100%;white-space:normal;}
+.w-menu:not(.w-vehicles) .w-menu-side-wrap {background:rgba(8,12,19,.74);padding:16px;border-top:2px solid #d6b36a;min-width:0;}
+.w-menu:not(.w-vehicles) .w-chapter {border-radius:3px;box-shadow:none;background:rgba(13,20,30,.83);}
+.w-menu:not(.w-vehicles) .w-continue-card {border-radius:4px;border-left:2px solid #d6b36a;}
+.w-menu:not(.w-vehicles) .w-menu-top .w-btn {background:transparent;border-radius:4px;}
+.w-menu:not(.w-vehicles) .w-hero-chips {margin-bottom:16px}
+.w-vehicles .w-menu-entry {border-radius:6px;background:linear-gradient(145deg,#1c2837,#101722);border-color:#41516a;}
+.w-vehicles .w-menu-entry.primary {border-color:#d6b36a;box-shadow:inset 3px 0 #d6b36a;}
+.w-game .w-objectives {border:0;border-left:2px solid #d6b36a;border-radius:2px;box-shadow:none;background:linear-gradient(90deg,rgba(8,12,19,.84),rgba(8,12,19,.28));backdrop-filter:none;}
+.w-game .w-objective-head {border-bottom-color:rgba(214,179,106,.36);}
+.w-game .w-objective.active .w-objective-mark {color:#d6b36a;}
+.w-pause .w-modal {background:linear-gradient(135deg,rgba(12,17,26,.97),rgba(22,30,43,.9));border-radius:6px;border-top:2px solid #d6b36a;}
+.w-pause .w-pause-actions .w-btn {border-radius:4px;text-align:left;min-height:44px;}
+.w-pause .w-pause-actions .w-btn.primary {color:#18150e;background:linear-gradient(90deg,#d6b36a,#f0ddae);}
+@media(max-width:900px){.w-menu:not(.w-vehicles) .w-menu-main{grid-template-columns:1fr;gap:24px}.w-menu:not(.w-vehicles) .w-menu-grid{max-width:none}.w-menu:not(.w-vehicles) .w-menu-side-wrap{padding:12px}.w-menu:not(.w-vehicles) .w-menu-sky::before{width:95%;height:50%;opacity:.32}}
+@media(max-width:420px){.w-menu:not(.w-vehicles) .w-menu-entry-label{font-size:16px}.w-menu:not(.w-vehicles) .w-menu-entry-sub{font-size:11px}.w-menu:not(.w-vehicles) .w-title{font-size:clamp(42px,12vw,54px)}}
+@media(prefers-reduced-motion:reduce){.w-menu:not(.w-vehicles) .w-menu-entry{transition:none}}
