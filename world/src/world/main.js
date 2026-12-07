@@ -117,6 +117,11 @@ import {
 } from './entry.js';
 import { recoveryState, restartTarget, resumeMission, suspendMission } from './mission-recovery.js';
 import { mountCreation } from './ui/creation.js';
+import { openWorldMap } from './ui/world-map.js';
+import { openInventory } from './ui/inventory.js';
+import { openCareerSelect } from './ui/career-select.js';
+import { openSettings } from './ui/settings-2027.js';
+import { playSceneCard, sceneCardFor } from './ui/scene-transition.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { openAssetLibrary } from './ui/asset-library.js';
 import { wardrobeToSave } from './avatar/wardrobe.js';
@@ -653,6 +658,170 @@ function markMovingDay(id) {
   RUNTIME.hud?.showToast?.(result.line, 3.6);
 }
 
+/**
+ * The world map, at every scale.
+ *
+ * Opened from the menu it replaces the menu; opened from the pause screen it
+ * sits over the frozen session, and closing it puts the pause panel back. GPS
+ * and 'step inside' go through the session that already owns navigation and
+ * scene entry, so the map never invents a position.
+ */
+function showWorldMap(initialLayer = 'meridian') {
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  RUNTIME.worldMap?.close?.();
+  const inGame = Boolean(RUNTIME.session);
+  RUNTIME.worldMap = openWorldMap({
+    save: RUNTIME.save,
+    initialLayer,
+    onClose: () => {
+      RUNTIME.worldMap = null;
+      if (inGame) RUNTIME.hud?.setPaused?.(true);
+      else showMenu();
+    },
+    onNavigate: (pointId) => {
+      RUNTIME.worldMap?.close?.();
+      RUNTIME.worldMap = null;
+      if (RUNTIME.session) {
+        RUNTIME.hud?.setPaused?.(false);
+        RUNTIME.session.navigateTo(pointId);
+        return;
+      }
+      startGame('free-roam');
+      RUNTIME.session?.navigateTo?.(pointId);
+    },
+    onTravel: () => {
+      RUNTIME.worldMap?.close?.();
+      RUNTIME.worldMap = null;
+      if (inGame) RUNTIME.hud?.setPaused?.(true);
+      showLifeHub('travel');
+    },
+    onEnterScene: (sceneId) => {
+      RUNTIME.worldMap?.close?.();
+      RUNTIME.worldMap = null;
+      if (RUNTIME.session) {
+        RUNTIME.hud?.setPaused?.(false);
+        RUNTIME.session.enterScene(sceneId);
+        if (!RUNTIME.save?.settings?.reducedMotion) playSceneCard(sceneCardFor(sceneId));
+      } else {
+        startGame(sceneId);
+      }
+    },
+  });
+}
+
+/** Inventory, properties and business in one ledger. */
+function showInventory(category = 'all') {
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  RUNTIME.inventory?.close?.();
+  const inGame = Boolean(RUNTIME.session);
+  RUNTIME.inventory = openInventory({
+    save: RUNTIME.save,
+    category,
+    onClose: () => {
+      RUNTIME.inventory = null;
+      if (inGame) RUNTIME.hud?.setPaused?.(true);
+      else showMenu();
+    },
+    onSelectVehicle: (id) => {
+      const picked = chooseVehicle(RUNTIME.save, id, { purchase: false });
+      if (!picked.ok) {
+        RUNTIME.hud?.showToast?.(picked.reason, 4);
+        return picked;
+      }
+      RUNTIME.save = picked.save;
+      persistSave();
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      RUNTIME.hud?.showToast?.(picked.line, 3.2);
+      RUNTIME.inventory?.close?.();
+      RUNTIME.inventory = null;
+      showInventory(category);
+      return picked;
+    },
+    onOpenMap: () => {
+      RUNTIME.inventory?.close?.();
+      RUNTIME.inventory = null;
+      showWorldMap('meridian');
+    },
+  });
+}
+
+/** The seven careers as a board; switching is the same save writer as work. */
+function showCareerSelect() {
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  const inGame = Boolean(RUNTIME.session);
+  const panel = openCareerSelect({
+    save: RUNTIME.save,
+    onClose: () => {
+      panel?.close?.();
+      if (inGame) RUNTIME.hud?.setPaused?.(true);
+      else showMenu();
+    },
+    onCreate: () => {
+      panel?.close?.();
+      showCreation();
+    },
+    onChoose: (id) => {
+      const result = switchCareer(RUNTIME.save, id, { day: RUNTIME.save?.world?.day });
+      if (!result.ok) {
+        RUNTIME.hud?.showToast?.(result.reason, 4);
+        return result;
+      }
+      RUNTIME.save = result.save;
+      persistSave();
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      RUNTIME.hud?.showToast?.(`Now working the ${result.label} track.`, 3.4);
+      panel?.close?.();
+      if (inGame) RUNTIME.hud?.setPaused?.(true);
+      else showMenu();
+      return result;
+    },
+  });
+  return panel;
+}
+
+/** Full settings and accessibility, over the menu or the frozen world. */
+function showSettingsScreen() {
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  const inGame = Boolean(RUNTIME.session);
+  const panel = openSettings({
+    save: RUNTIME.save,
+    onChange: (id, value) => {
+      if (id === '__save') {
+        const result = persistSave();
+        RUNTIME.hud?.showToast?.(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
+        return;
+      }
+      RUNTIME.save = {
+        ...RUNTIME.save,
+        settings: { ...RUNTIME.save.settings, [id]: value },
+        modified: Date.now(),
+      };
+      persistSave();
+      applyAccessibility();
+      applyDisplaySettings();
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+    },
+    onClose: () => {
+      panel?.close?.();
+      if (inGame) RUNTIME.hud?.setPaused?.(true);
+      else showMenu();
+    },
+  });
+  return panel;
+}
+
 function showMenu() {
   clearRoot();
   applyAccessibility();
@@ -677,6 +846,10 @@ function showMenu() {
       startGame(missionId);
     },
     onLife: () => showLifeHub('home'),
+    onMap: () => showWorldMap('meridian'),
+    onInventory: () => showInventory('all'),
+    onCareerSelect: () => showCareerSelect(),
+    onSettingsScreen: () => showSettingsScreen(),
     onAtlas: () => {
       if (!save) return;
       // The Atlas is read before a life exists in the session, so it persists
@@ -873,6 +1046,14 @@ function startGame(missionId, options = {}) {
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
+  // A scene card over the first frames names where the player just arrived. It
+  // is pointer-transparent and removes itself; Reduced Motion skips it entirely.
+  if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard) {
+    const card = requestedMission
+      ? { label: requestedMission.title, sub: 'Chapter mission · Meridian' }
+      : sceneCardFor(missionId);
+    playSceneCard(card);
+  }
 
   const display = applyDisplaySettings();
   const session = createSession({
@@ -1865,6 +2046,12 @@ function startGame(missionId, options = {}) {
     },
     atlas: () => openAtlasInWorld(),
     life: () => showLifeHub('home'),
+    map: () => showWorldMap('meridian'),
+    inventory: () => showInventory('all'),
+    properties: () => showInventory('properties'),
+    garage: () => showInventory('garage'),
+    career: () => showCareerSelect(),
+    settings: () => showSettingsScreen(),
     // Permanent recovery. Each of these leaves money, career, garage, seals and
     // profile untouched; only the entry stage or the checklist changes.
     unstuck: () => session.unstuck(),
