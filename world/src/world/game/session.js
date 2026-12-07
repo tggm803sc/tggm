@@ -3328,7 +3328,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loadScene('scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
-      spawn: { x: 44, z: 0, heading: -Math.PI / 2 },
+      spawn: { x: 44, z: 12, heading: -Math.PI / 2 },
+      vehicleSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
     });
     updateCamera(1 / 60, true);
     enterVehicle('driver');
