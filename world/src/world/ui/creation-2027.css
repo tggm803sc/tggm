@@ -1,0 +1,1089 @@
+/**
+ * TGG World 2027 — Character Studio.
+ *
+ * The creator is a place in the game, not a form on a website: a full-bleed
+ * obsidian stage with the live figure at the centre, a vignette and a gold
+ * plate under their feet, and a slim rail of game controls on the right.
+ *
+ * Loaded from creation.js so the studio travels with its own screen.
+ */
+
+/* Local tokens so the studio is self-sufficient even before the shell theme
+   loads, and so a missing token can never invalidate a font shorthand. */
+.w-creation.w-create-2027 {
+  --tgg-obsidian: #05070c;
+  --tgg-obsidian-2: #0a0e16;
+  --tgg-gold: #d8a850;
+  --tgg-gold-hi: #f4d391;
+  --tgg-gold-dim: rgba(216, 168, 80, 0.42);
+  --tgg-platinum: #ece8dd;
+  --tgg-muted: #9c978c;
+  --tgg-blue: #5f8bff;
+  --tgg-line: rgba(236, 232, 221, 0.14);
+  --tgg-line-soft: rgba(236, 232, 221, 0.07);
+  --tgg-display: 'Bahnschrift', 'DIN Alternate', 'Franklin Gothic Medium', 'Arial Narrow', system-ui, sans-serif;
+  --tgg-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tgg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--tgg-platinum);
+  background:
+    radial-gradient(90% 70% at 22% 8%, rgba(216, 168, 80, 0.12), transparent 58%),
+    radial-gradient(70% 65% at 88% 88%, rgba(95, 139, 255, 0.1), transparent 64%),
+    var(--tgg-obsidian);
+}
+
+/* The studio floor: a perspective grid that reads as a lit stage, not a page. */
+.w-create-2027::before {
+  content: '';
+  position: absolute;
+  inset: auto -20% -32% -20%;
+  height: 62%;
+  background:
+    repeating-linear-gradient(90deg, rgba(236, 232, 221, 0.055) 0 1px, transparent 1px 96px),
+    repeating-linear-gradient(0deg, rgba(236, 232, 221, 0.045) 0 1px, transparent 1px 72px);
+  transform: perspective(520px) rotateX(66deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(180deg, transparent, #000 45%, rgba(0, 0, 0, 0.35));
+  pointer-events: none;
+}
+
+/* Film grain / lens edge. */
+.w-create-2027::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ------------------------------------------------------------------ header */
+
+.w-create-2027 .w-create-head {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px clamp(14px, 2.4vw, 32px);
+  background: linear-gradient(180deg, rgba(5, 7, 12, 0.94), rgba(5, 7, 12, 0.38));
+  border-bottom: 1px solid var(--tgg-line-soft);
+}
+
+.w-create-2027 .w-create-back.w-btn {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--tgg-platinum);
+  font: 600 10.5px/1 var(--tgg-body);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 180ms var(--tgg-ease), background 180ms var(--tgg-ease);
+}
+
+.w-create-2027 .w-create-back.w-btn:hover {
+  border-color: var(--tgg-gold);
+  background: rgba(216, 168, 80, 0.08);
+  color: var(--tgg-gold-hi);
+}
+
+.w-create-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.w-create-monogram {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: 1px solid var(--tgg-gold-dim);
+  color: var(--tgg-gold);
+  font: 800 15px/1 var(--tgg-display);
+  letter-spacing: 0.04em;
+  background: linear-gradient(160deg, rgba(216, 168, 80, 0.16), transparent);
+}
+
+.w-create-brand-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.w-create-brand-copy strong {
+  font: 600 13px/1 var(--tgg-display);
+  letter-spacing: 0.24em;
+  color: var(--tgg-platinum);
+  white-space: nowrap;
+}
+
+.w-create-brand-copy span {
+  font-size: 9px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--tgg-muted);
+  white-space: nowrap;
+}
+
+.w-create-meta {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.w-create-2027 .w-create-meta-label {
+  font-size: 8.5px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--tgg-muted);
+}
+
+.w-create-2027 .w-create-step-label {
+  justify-self: end;
+  font: 600 22px/1 var(--tgg-display);
+  letter-spacing: 0.06em;
+  color: var(--tgg-gold);
+}
+
+/* -------------------------------------------------------------------- body */
+
+.w-create-2027 .w-create-body {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(370px, 0.72fr);
+  gap: 0;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  align-items: stretch;
+}
+
+/* ------------------------------------------------------------------- stage */
+
+.w-create-stage {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding: 18px clamp(14px, 2.4vw, 34px) 22px;
+  overflow: hidden;
+}
+
+/* A giant outlined year sits in the stage like a set wall. */
+.w-create-stage::before {
+  content: '2027';
+  position: absolute;
+  left: -0.5vw;
+  bottom: -4.5vw;
+  font: 800 clamp(120px, 19vw, 300px) / 0.8 var(--tgg-display);
+  letter-spacing: -0.04em;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(236, 232, 221, 0.055);
+  pointer-events: none;
+  user-select: none;
+}
+
+.w-create-2027 .w-create-preview-card {
+  position: absolute;
+  inset: 0;
+  top: 0;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.w-create-2027 .w-create-preview {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+  background:
+    radial-gradient(46% 40% at 50% 62%, rgba(216, 168, 80, 0.18), transparent 72%),
+    radial-gradient(58% 48% at 50% 100%, rgba(95, 139, 255, 0.12), transparent 76%);
+}
+
+/* The gold plate the figure stands on. */
+.w-create-preview::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 15%;
+  width: min(46%, 460px);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border: 1px solid rgba(216, 168, 80, 0.16);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 90px rgba(216, 168, 80, 0.06),
+    0 0 120px rgba(216, 168, 80, 0.05);
+  pointer-events: none;
+}
+
+.w-create-preview::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  width: min(64%, 620px);
+  height: 34px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse, rgba(216, 168, 80, 0.28), transparent 70%);
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+.w-create-preview canvas {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.w-create-preview canvas:active {
+  cursor: grabbing;
+}
+
+/* Stage chrome: live badge, framing and turntable controls. */
+.w-create-2027 .w-stage-top,
+.w-create-2027 .w-stage-bottom {
+  z-index: 2;
+  padding: clamp(12px, 1.8vw, 22px);
+}
+
+.w-create-2027 .w-stage-label {
+  color: var(--tgg-gold-hi);
+  background: rgba(5, 7, 12, 0.72);
+  border: 1px solid rgba(216, 168, 80, 0.35);
+  border-radius: 2px;
+  padding: 7px 10px;
+  font: 700 9px/1 var(--tgg-body);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  backdrop-filter: blur(6px);
+}
+
+.w-create-2027 .w-stage-label::before {
+  content: '●';
+  margin-right: 7px;
+  color: var(--tgg-blue);
+  animation: tgg-studio-pulse 2.4s ease-in-out infinite;
+}
+
+.w-create-2027 .w-stage-control-group {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 2px;
+  background: rgba(5, 7, 12, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.w-create-2027 .w-stage-control {
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 1px;
+  background: transparent;
+  color: var(--tgg-muted);
+  font: 600 10px/1.1 var(--tgg-body);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 160ms var(--tgg-ease), background 160ms var(--tgg-ease);
+}
+
+.w-create-2027 .w-stage-control:hover {
+  color: var(--tgg-platinum);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.w-create-2027 .w-stage-control[aria-pressed='true'] {
+  color: #14100a;
+  background: var(--tgg-gold);
+}
+
+.w-create-2027 .w-stage-bottom p {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: rgba(236, 232, 221, 0.55);
+  text-shadow: 0 1px 2px #000;
+}
+
+/* -------------------------------------------------------------------- rail */
+
+.w-create-2027 .w-create-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 20px clamp(16px, 1.9vw, 28px) 22px;
+  overflow-y: auto;
+  border-left: 1px solid var(--tgg-line-soft);
+  background: linear-gradient(180deg, rgba(10, 14, 22, 0.94), rgba(5, 7, 12, 0.97));
+  backdrop-filter: blur(16px);
+}
+
+.w-create-rail-head {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--tgg-line-soft);
+}
+
+.w-create-rail-kicker {
+  font: 600 10px/1 var(--tgg-body);
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--tgg-gold);
+}
+
+/* Steps become a vertical chapter list. */
+.w-create-2027 .w-steps {
+  display: grid;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+
+.w-create-2027 .w-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  color: var(--tgg-muted);
+  font: 500 12px/1.1 var(--tgg-body);
+  letter-spacing: 0.06em;
+  transition: color 160ms var(--tgg-ease), background 160ms var(--tgg-ease);
+}
+
+.w-create-2027 .w-step i {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  display: block;
+  background: none;
+  font: 600 10px/1 var(--tgg-body);
+  letter-spacing: 0.12em;
+  color: rgba(236, 232, 221, 0.32);
+}
+
+.w-create-2027 .w-step.active {
+  color: var(--tgg-platinum);
+  border-left-color: var(--tgg-gold);
+  background: linear-gradient(90deg, rgba(216, 168, 80, 0.14), transparent 85%);
+}
+
+.w-create-2027 .w-step.active i {
+  color: var(--tgg-gold);
+  background: none;
+}
+
+.w-create-2027 .w-step.done {
+  color: rgba(236, 232, 221, 0.62);
+}
+
+.w-create-2027 .w-step.done i {
+  color: var(--tgg-blue);
+  background: none;
+}
+
+/* The form is not a card: it is the rail's content. */
+.w-create-2027 .w-create-form {
+  max-width: none;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.w-create-2027 .w-create-title {
+  margin: 0 0 8px;
+  font: 600 clamp(26px, 2.2vw, 34px) / 0.98 var(--tgg-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--tgg-platinum);
+}
+
+.w-create-2027 .w-create-copy {
+  margin: 0 0 18px;
+  max-width: 46ch;
+  color: var(--tgg-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.w-create-2027 .w-kicker {
+  display: block;
+  margin-bottom: 10px;
+  font: 600 9px/1 var(--tgg-body);
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: var(--tgg-gold);
+}
+
+/* Fields: dark instrument surfaces with a gold reading edge. */
+.w-create-2027 .w-field {
+  display: block;
+  margin: 0 0 14px;
+}
+
+.w-create-2027 .w-label {
+  display: block;
+  margin-bottom: 6px;
+  color: rgba(236, 232, 221, 0.62);
+  font: 600 9px/1 var(--tgg-body);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+
+.w-create-2027 .w-input,
+.w-create-2027 .w-create-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--tgg-line);
+  border-bottom-color: rgba(216, 168, 80, 0.4);
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--tgg-platinum);
+  font: 500 13.5px/1.2 var(--tgg-body);
+  color-scheme: dark;
+  transition: border-color 160ms var(--tgg-ease), background 160ms var(--tgg-ease);
+}
+
+.w-create-2027 .w-input.large {
+  min-height: 52px;
+  font: 500 20px/1 var(--tgg-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.w-create-2027 .w-input:hover,
+.w-create-2027 .w-create-form select:hover {
+  border-color: rgba(216, 168, 80, 0.55);
+}
+
+.w-create-2027 .w-input:focus,
+.w-create-2027 .w-create-form select:focus {
+  outline: none;
+  border-color: var(--tgg-gold);
+  background: rgba(216, 168, 80, 0.06);
+}
+
+.w-create-2027 .w-range {
+  width: 100%;
+  accent-color: var(--tgg-gold);
+}
+
+/* Compact segmented appearance controls. */
+.w-create-2027 .w-look-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin: 14px 0 12px;
+  padding: 3px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.w-create-2027 .w-look-tab {
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 1px;
+  background: transparent;
+  color: var(--tgg-muted);
+  font: 600 10px/1 var(--tgg-body);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.w-create-2027 .w-look-tab:hover {
+  color: var(--tgg-platinum);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.w-create-2027 .w-look-tab[aria-pressed='true'] {
+  color: #14100a;
+  background: var(--tgg-gold);
+}
+
+.w-create-2027 .w-look-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.w-create-2027 .w-look-fields[hidden] {
+  display: none;
+}
+
+.w-create-2027 .w-create-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.w-create-2027 .w-create-extra .w-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 1px;
+  background: transparent;
+  color: rgba(236, 232, 221, 0.7);
+  font: 600 9.5px/1 var(--tgg-body);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.w-create-2027 .w-create-extra .w-btn:hover {
+  border-color: var(--tgg-gold);
+  color: var(--tgg-gold-hi);
+}
+
+/* Choice cards become selectable mission rows. */
+.w-create-2027 .w-choice-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+
+.w-create-2027 .w-card-choice {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid var(--tgg-line-soft);
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--tgg-platinum);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms var(--tgg-ease), background 150ms var(--tgg-ease), transform 150ms var(--tgg-ease);
+}
+
+.w-create-2027 .w-card-choice::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: transparent;
+  transition: background 150ms var(--tgg-ease);
+}
+
+.w-create-2027 .w-card-choice:hover {
+  border-color: rgba(216, 168, 80, 0.4);
+  background: rgba(216, 168, 80, 0.05);
+  transform: translateX(2px);
+}
+
+.w-create-2027 .w-card-choice.active,
+.w-create-2027 .w-card-choice[aria-pressed='true'] {
+  border-color: rgba(216, 168, 80, 0.55);
+  background: linear-gradient(90deg, rgba(216, 168, 80, 0.16), rgba(216, 168, 80, 0.02) 70%);
+}
+
+.w-create-2027 .w-card-choice.active::before,
+.w-create-2027 .w-card-choice[aria-pressed='true']::before {
+  background: var(--tgg-gold);
+}
+
+.w-create-2027 .w-card-choice::after {
+  display: none;
+}
+
+.w-create-2027 .w-card-kicker {
+  grid-column: 1 / -1;
+  font: 600 8.5px/1 var(--tgg-body);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(216, 168, 80, 0.8);
+}
+
+.w-create-2027 .w-card-choice strong {
+  grid-column: 1;
+  font: 600 15px/1.15 var(--tgg-display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.w-create-2027 .w-card-choice p {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--tgg-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.w-create-2027 .w-card-bonus {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: rgba(95, 139, 255, 0.85);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.w-create-2027 .w-card-check {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: var(--tgg-gold);
+  font: 600 12px/1 var(--tgg-body);
+}
+
+.w-create-2027 .w-choice-hint {
+  margin: 0 0 10px;
+  color: var(--tgg-muted);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.w-create-2027 .w-choice-hint.done {
+  color: var(--tgg-blue);
+}
+
+/* Career rows already carry their price at the top-right; a tick there would
+   sit on top of it. The gold border is the selection state. */
+.w-create-2027 .w-choice-grid.careers .w-card-check {
+  display: none;
+}
+
+/* Career rows keep their skill meters, tightened. */
+.w-create-2027 .w-career-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.w-create-2027 .w-career-cash {
+  color: var(--tgg-gold);
+  font: 600 12px/1 var(--tgg-body);
+  letter-spacing: 0.06em;
+}
+
+.w-create-2027 .w-skill-row {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.w-create-2027 .w-skill {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.w-create-2027 .w-skill em {
+  font: 600 8.5px/1 var(--tgg-body);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.45);
+  font-style: normal;
+}
+
+.w-create-2027 .w-skill i {
+  display: block;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tgg-gold), rgba(216, 168, 80, 0.15));
+}
+
+/* Profile confirmation reads as a dossier, not a form result. */
+.w-create-2027 .w-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 4px 0 18px;
+  background: var(--tgg-line-soft);
+  border: 1px solid var(--tgg-line-soft);
+}
+
+.w-create-2027 .w-profile-stat {
+  padding: 10px 12px;
+  border-radius: 0;
+  background: var(--tgg-obsidian);
+}
+
+.w-create-2027 .w-profile-stat span {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--tgg-muted);
+  font: 600 8px/1 var(--tgg-body);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.w-create-2027 .w-profile-stat strong {
+  color: var(--tgg-platinum);
+  font: 600 16px/1.1 var(--tgg-display);
+  letter-spacing: 0.02em;
+}
+
+.w-create-2027 .w-create-sub {
+  margin: 0 0 8px;
+  color: var(--tgg-gold);
+  font: 600 10px/1 var(--tgg-body);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+
+.w-create-2027 .w-skill-list {
+  display: grid;
+  gap: 6px;
+}
+
+.w-create-2027 .w-skill-line {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--tgg-muted);
+}
+
+.w-create-2027 .w-skill-bar {
+  height: 2px;
+  background: rgba(236, 232, 221, 0.1);
+}
+
+.w-create-2027 .w-skill-bar i {
+  display: block;
+  height: 100%;
+  background: var(--tgg-gold);
+}
+
+.w-create-2027 .w-fineprint {
+  margin: 14px 0 0;
+  color: rgba(236, 232, 221, 0.38);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.w-create-2027 .w-error {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-left: 2px solid #e2695c;
+  background: rgba(226, 105, 92, 0.1);
+  color: #ffb4a2;
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ footer */
+
+.w-create-2027 .w-create-foot {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px clamp(14px, 2.4vw, 32px);
+  border-top: 1px solid var(--tgg-line-soft);
+  background: linear-gradient(0deg, rgba(5, 7, 12, 0.96), rgba(5, 7, 12, 0.6));
+}
+
+.w-create-2027 .w-create-foot .w-fineprint {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.5);
+}
+
+.w-create-2027 .w-create-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.w-create-2027 .w-create-actions .w-btn {
+  min-height: 46px;
+  min-width: 120px;
+  padding: 0 22px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--tgg-platinum);
+  font: 600 11px/1 var(--tgg-display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 160ms var(--tgg-ease), background 160ms var(--tgg-ease), color 160ms var(--tgg-ease);
+}
+
+.w-create-2027 .w-create-actions .w-btn:hover {
+  border-color: var(--tgg-gold);
+}
+
+.w-create-2027 .w-create-actions .w-btn.primary {
+  border-color: var(--tgg-gold);
+  background: linear-gradient(160deg, var(--tgg-gold-hi), var(--tgg-gold));
+  color: #14100a;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+.w-create-2027 .w-create-actions .w-btn.primary:hover {
+  background: var(--tgg-gold-hi);
+  color: #14100a;
+}
+
+.w-create-2027 .w-create-actions .w-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@keyframes tgg-studio-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* --------------------------------------------------------------- responsive */
+
+@media (max-width: 1080px) {
+  .w-create-2027 .w-create-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+  }
+
+  .w-create-2027 .w-look-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .w-create-2027 {
+    overflow-y: auto;
+  }
+
+  .w-create-2027 .w-create-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(280px, 44dvh) auto;
+    min-height: 0;
+  }
+
+  .w-create-stage {
+    min-height: 280px;
+  }
+
+  .w-create-2027 .w-create-rail {
+    border-left: 0;
+    border-top: 1px solid var(--tgg-line-soft);
+    overflow: visible;
+  }
+
+  .w-create-2027 .w-steps {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .w-create-2027 .w-steps::-webkit-scrollbar {
+    display: none;
+  }
+
+  .w-create-2027 .w-step {
+    grid-template-columns: auto minmax(0, 1fr);
+    flex: none;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    padding: 6px 10px;
+  }
+
+  .w-create-2027 .w-step.active {
+    border-left-color: transparent;
+    border-bottom-color: var(--tgg-gold);
+    background: linear-gradient(0deg, rgba(216, 168, 80, 0.14), transparent 80%);
+  }
+
+  .w-create-2027 .w-choice-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+
+  .w-create-2027 .w-create-title {
+    font-size: clamp(24px, 5vw, 32px);
+  }
+}
+
+@media (max-width: 560px) {
+  /* The live badge is redundant at this width; without it the framing
+     controls and the turntable fit on one line and never cover the face. */
+  .w-create-2027 .w-create-meta-label {
+    display: none;
+  }
+
+  .w-create-2027 .w-stage-label {
+    display: none;
+  }
+
+  .w-create-2027 .w-stage-top {
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .w-create-2027 .w-stage-control {
+    min-height: 30px;
+    padding: 5px 7px;
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+  }
+
+  .w-create-2027 .w-stage-bottom {
+    justify-content: center;
+  }
+
+  .w-create-2027 .w-stage-bottom p {
+    display: none;
+  }
+
+  .w-create-2027 .w-create-head {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  /* At 320 px the back button, monogram and step counter need the whole bar;
+     the wordmark would wrap the counter onto a second line. */
+  @media (max-width: 380px) {
+    .w-create-2027 .w-create-brand-copy {
+      display: none;
+    }
+
+    .w-create-2027 .w-create-meta {
+      white-space: nowrap;
+    }
+  }
+
+  .w-create-2027 .w-create-back.w-btn {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 9px;
+  }
+
+  .w-create-monogram {
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+  }
+
+  .w-create-brand-copy strong {
+    font-size: 11px;
+    letter-spacing: 0.16em;
+  }
+
+  .w-create-brand-copy span {
+    display: none;
+  }
+
+  .w-create-2027 .w-create-step-label {
+    font-size: 17px;
+  }
+
+  .w-create-2027 .w-create-body {
+    grid-template-rows: minmax(230px, 38dvh) auto;
+  }
+
+  .w-create-2027 .w-create-rail {
+    padding: 14px 12px 18px;
+  }
+
+  .w-create-2027 .w-create-preview-card {
+    inset: 0;
+  }
+
+  .w-create-2027 .w-create-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .w-create-2027 .w-create-foot .w-fineprint {
+    text-align: center;
+  }
+
+  .w-create-2027 .w-create-actions {
+    justify-content: stretch;
+  }
+
+  .w-create-2027 .w-create-actions .w-btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  .w-create-2027 .w-look-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .w-create-2027 .w-profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-create-2027 *,
+  .w-create-2027 *::before,
+  .w-create-2027 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .w-create-2027 .w-card-choice:hover {
+    transform: none;
+  }
+}

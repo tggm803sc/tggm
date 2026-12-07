@@ -8,6 +8,8 @@ import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
 import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
+import '../ui/pause-2027.css';
+import '../ui/hud-2027.css';
 import { enterFullscreen, isFullscreen, toggleFullscreen } from '../fullscreen.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
@@ -153,36 +155,183 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Pause overlay.
   const fullscreenButton = createFullscreenButton();
+  const pauseName = h('strong', { class: 'tgg-pause-player-name', text: 'Newcomer' });
+  const pauseRole = h('span', { class: 'tgg-pause-player-role', text: 'Freelance · LV 1' });
+  const pauseMonogram = h('span', { class: 'tgg-pause-monogram', text: 'T' });
+  const pauseCash = h('b', { text: '$0' });
+  const pauseRep = h('b', { text: '0' });
+  const pauseLevel = h('b', { text: 'LV 1' });
+  const pauseMission = h('strong', { text: 'Free roam' });
+  const pauseObjective = h('span', { text: 'Nothing pinned. The city is yours.' });
+  const pauseResume = h('button', {
+    class: 'tgg-pause-item is-primary',
+    type: 'button',
+    onclick: () => setPaused(false),
+  }, h('span', { class: 'tgg-pause-index', text: '01' }), h('span', { class: 'tgg-pause-copy' }, h('strong', { text: 'Resume' }), h('span', { class: 'tgg-pause-sub', text: 'Back to the street' })), h('span', { class: 'tgg-pause-badge', text: 'ESC' }));
+
+  // Phone tabs are real in-game surfaces: Map, Profile, Jobs and Garage already
+  // exist, so the pause menu opens them instead of duplicating their data or
+  // leaving a row that does nothing.
+  const openPhoneTab = (tab) => {
+    setPaused(false);
+    togglePhone(true, tab);
+  };
+  const pauseItem = (index, label, sub, onclick, { badge = '', disabled = false, danger = false } = {}) => h(
+    'button',
+    {
+      class: `tgg-pause-item${disabled ? ' is-soon' : ''}${danger ? ' is-danger' : ''}`,
+      type: 'button',
+      disabled,
+      'aria-disabled': disabled ? 'true' : 'false',
+      onclick: disabled ? null : onclick,
+    },
+    h('span', { class: 'tgg-pause-index', text: index }),
+    h('span', { class: 'tgg-pause-copy' }, h('strong', { text: label }), h('span', { class: 'tgg-pause-sub', text: sub })),
+    badge ? h('span', { class: 'tgg-pause-badge', text: badge }) : null,
+  );
+  const pauseAction = (label, onclick, { wide = false } = {}) => h('button', {
+    class: `tgg-pause-action${wide ? ' is-wide' : ''}`,
+    type: 'button',
+    text: label,
+    onclick,
+  });
+
   const pauseOverlay = h(
     'div',
-    { class: 'w-overlay w-pause', role: 'dialog', 'aria-label': 'Paused', hidden: true },
+    {
+      class: 'w-overlay w-pause',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'Paused',
+      hidden: true,
+    },
     h(
       'div',
-      { class: 'w-modal' },
-      h('span', { class: 'w-kicker', text: 'TGG WORLD' }),
-      h('h2', { text: 'Paused' }),
+      { class: 'tgg-pause-panel' },
+      h(
+        'header',
+        { class: 'tgg-pause-top' },
+        h('span', { class: 'tgg-pause-brand' }, 'TGG WORLD ', h('em', { text: '2027' })),
+        h('span', { class: 'tgg-pause-live', text: 'LIVE SESSION' }),
+        h('span', { class: 'tgg-pause-top-spacer' }),
+        h('span', { class: 'tgg-pause-esc', text: 'ESC · RESUME' }),
+      ),
       h(
         'div',
-        { class: 'w-pause-actions' },
-        h('button', { class: 'w-btn primary', type: 'button', text: 'Resume', onclick: () => setPaused(false) }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Continue Story', onclick: () => call('continueStory') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Unstuck Player', onclick: () => call('unstuck') }),
-        h('button', { class: 'w-btn', type: 'button', text: "Leave Parents' House", onclick: () => call('leaveParentsHouse') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Skip Moving Day', onclick: () => call('skipMovingDay') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Enter Free Roam', onclick: () => call('freeRoam') }),
-        fullscreenButton,
-        h('button', { class: 'w-btn', type: 'button', text: 'Phone', onclick: () => { setPaused(false); togglePhone(true); } }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Life & World', onclick: () => call('life') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Atlas of Echoes', onclick: () => call('atlas') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => call('save') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Production dashboard', onclick: () => call('dashboard') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Settings', onclick: () => togglePhone(true, 'settings') }),
-        h('button', { class: 'w-btn danger', type: 'button', text: 'Main menu', onclick: () => call('menu') }),
+        { class: 'tgg-pause-grid' },
+        h(
+          'section',
+          { class: 'tgg-pause-left' },
+          h('span', { class: 'tgg-pause-eyebrow', text: 'GAME PAUSED' }),
+          h('h2', { class: 'tgg-pause-title' }, 'PAUSED', h('span', { text: '.' })),
+          h('p', {
+            class: 'tgg-pause-lede',
+            text: 'The city waits. Your career, your cars and this exact moment are held where you left them.',
+          }),
+          h(
+            'nav',
+            { class: 'tgg-pause-nav', 'aria-label': 'Pause menu' },
+            h('span', { class: 'tgg-pause-group', text: 'PLAY' }),
+            pauseResume,
+            pauseItem('01b', 'Continue story', 'Pick up the next written scene', () => call('continueStory')),
+            pauseItem('02', 'Map', 'World map and GPS', () => openPhoneTab('map')),
+            h('span', { class: 'tgg-pause-group', text: 'LIFE' }),
+            pauseItem('03', 'Character', 'Profile and appearance', () => openPhoneTab('profile')),
+            pauseItem('04', 'Career', 'Jobs, bookings and records', () => openPhoneTab('jobs')),
+            pauseItem('05', 'Inventory', 'Items you carry', null, { badge: 'SOON', disabled: true }),
+            pauseItem('06', 'Vehicles', 'Your garage and active ride', () => openPhoneTab('garage')),
+            pauseItem('07', 'Properties', 'Homes and business holdings', null, { badge: 'SOON', disabled: true }),
+            h('span', { class: 'tgg-pause-group', text: 'SYSTEM' }),
+            pauseItem('08', 'Settings', 'Display, audio and controls', () => openPhoneTab('settings')),
+            pauseItem('09', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
+            pauseItem('10', 'Photo mode', 'Free camera and filters', null, { badge: 'SOON', disabled: true }),
+            pauseItem('11', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
+            h('span', { class: 'tgg-pause-group', text: 'SAVE & EXIT' }),
+            pauseItem('12', 'Main menu', 'Save first; this career stays loaded', () => call('menu'), { badge: 'EXIT', danger: true }),
+          ),
+        ),
+        h(
+          'aside',
+          { class: 'tgg-pause-card' },
+          h('span', { class: 'tgg-pause-card-label', text: 'LIVE SESSION' }),
+          h('div', { class: 'tgg-pause-player' }, pauseMonogram, h('div', {}, pauseName, pauseRole)),
+          h(
+            'div',
+            { class: 'tgg-pause-stats' },
+            h('div', { class: 'tgg-pause-stat' }, h('em', { text: 'CASH' }), pauseCash),
+            h('div', { class: 'tgg-pause-stat' }, h('em', { text: 'REP' }), pauseRep),
+            h('div', { class: 'tgg-pause-stat' }, h('em', { text: 'LEVEL' }), pauseLevel),
+          ),
+          h('div', { class: 'tgg-pause-objective' }, pauseMission, pauseObjective),
+          h('span', { class: 'tgg-pause-card-label', text: 'WORLD' }),
+          h(
+            'div',
+            { class: 'tgg-pause-actions' },
+            pauseAction('Phone', () => openPhoneTab('messages')),
+            pauseAction('Life & World', () => call('life')),
+            pauseAction('Atlas of Echoes', () => call('atlas')),
+            pauseAction('Production', () => call('dashboard')),
+            fullscreenButton,
+          ),
+          h('span', { class: 'tgg-pause-card-label', text: 'RECOVERY' }),
+          h(
+            'div',
+            { class: 'tgg-pause-actions' },
+            pauseAction("Unstuck player", () => call('unstuck')),
+            pauseAction("Leave Parents' House", () => call('leaveParentsHouse')),
+            pauseAction('Skip Moving Day', () => call('skipMovingDay')),
+            pauseAction('Enter free roam', () => call('freeRoam')),
+          ),
+        ),
       ),
-      h('p', { class: 'w-fineprint', text: 'Progress saves when you complete a mission or press Save career.' }),
+      h(
+        'footer',
+        { class: 'tgg-pause-foot' },
+        h('span', { text: 'Progress saves when you complete a mission or press Save career.' }),
+        h('span', { text: 'TGG WORLD 2027 · Meridian' }),
+      ),
     ),
   );
   overlayHost.appendChild(pauseOverlay);
+
+  let pauseReturnFocus = null;
+
+  /**
+   * Refresh the contextual column from the running session. The HUD already owns
+   * the save, the mission title and the objective list, so the pause menu reads
+   * them instead of keeping a second copy that could disagree.
+   */
+  function refreshPause() {
+    const save = state.save;
+    const name = save?.profile?.name || 'Newcomer';
+    const level = save?.progress?.level || 1;
+    pauseName.textContent = name;
+    pauseMonogram.textContent = (String(name).trim()[0] || 'T').toUpperCase();
+    pauseRole.textContent = `${save?.profile?.careerLabel || 'Freelance'} · ${save?.profile?.rank || rankFor(level)} · LV ${level}`;
+    pauseCash.textContent = fmtMoney(save?.profile?.cash || 0);
+    pauseRep.textContent = String(save?.profile?.reputation || 0);
+    pauseLevel.textContent = `LV ${level}`;
+    pauseMission.textContent = missionTitle.textContent?.trim() || 'Free roam';
+    const active = objectiveList.querySelector('.w-objective.active span:last-child')?.textContent?.trim();
+    pauseObjective.textContent = active || 'Nothing pinned. The city is yours.';
+  }
+
+  // Keep keyboard travel inside the overlay while it is open, so Tab cannot
+  // walk onto the live HUD behind the glass.
+  pauseOverlay.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const focusable = [...pauseOverlay.querySelectorAll('button:not(:disabled)')];
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
 
   // Phone overlay.
   const phoneHost = h('div', { class: 'w-phone-body' });
@@ -317,8 +466,23 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     state.pauseOpen = paused;
     pauseOverlay.hidden = !paused;
     hud.classList.toggle('paused', paused);
-    if (paused) call('pause');
-    else call('resume');
+    if (paused) {
+      refreshPause();
+      pauseReturnFocus = typeof document !== 'undefined' ? document.activeElement : null;
+      call('pause');
+      // Focus the first action after the overlay is visible, so the menu is
+      // usable from a controller/keyboard without hunting for it first.
+      const focusResume = () => {
+        if (paused) pauseResume.focus();
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusResume);
+      else setTimeout(focusResume, 0);
+    } else {
+      call('resume');
+      // Hand focus back to whatever the player was using before the pause.
+      pauseReturnFocus?.focus?.();
+      pauseReturnFocus = null;
+    }
   }
 
   function setStats(summary) {
