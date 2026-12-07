@@ -98,7 +98,8 @@ import {
   setupStudio as apartmentSetupStudio,
   signLease as apartmentSignLease,
 } from './life/apartments.js';
-import { completeTrip, createTrip, runTrip } from './life/travel.js';
+import { completeTrip, createTrip, runTrip, returnToChester } from './life/travel.js';
+import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -175,6 +176,7 @@ const RUNTIME = {
   staleWarned: false,
   lifeHub: null,
   wild: null,
+  wildReturn: null,
 };
 
 import { recordMayaTerms } from './maya-story.js';
@@ -391,6 +393,29 @@ function handleHomeAction(action, context = {}) {
 
   // --- 721 East Apartments ---------------------------------------------------
   if (sceneId === 'scene-apartments') {
+    if (action.startsWith('neighbor:')) {
+      const id = action.slice('neighbor:'.length);
+      const greeted = greetApartmentNeighbor(RUNTIME.save, id);
+      if (!greeted.ok) { applyLifeAction(greeted); return; }
+      applyLifeAction(greeted);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      RUNTIME.session?.syncPhone?.();
+      RUNTIME.hud?.showSubtitle?.(greeted.person.name, greeted.line, 5);
+      if (greeted.already && greeted.apartment.studio) {
+        const session = RUNTIME.session;
+        void RUNTIME.hud?.choose?.({
+          speaker: greeted.person.name,
+          line: greeted.person.lines.studio,
+          options: [{ id: 'invite', label: 'Invite to a recording session' }, { id: 'leave', label: 'Talk later' }],
+        }).then(choice => {
+          if (choice !== 'invite' || RUNTIME.session !== session || session?.sceneName !== 'apartments') return;
+          applyLifeAction(inviteApartmentNeighbor(RUNTIME.save, id));
+          session.syncSave(RUNTIME.save);
+          session.syncPhone();
+        });
+      }
+      return;
+    }
     if (action === 'office') {
       // The leasing office is where the story's 2B becomes real. A new life with
       // no lease signs under the first-key programme and collects the keys here;
@@ -432,7 +457,14 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'studio') {
+      if (readApartment(RUNTIME.save).studio) {
+        RUNTIME.session?.syncSave?.(RUNTIME.save);
+        void RUNTIME.session?.openStudioConsole?.();
+        return;
+      }
       applyLifeAction(apartmentSetupStudio(RUNTIME.save));
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
       return;
     }
     if (['laundry', 'courtyard', 'roof', 'parking'].includes(action)) {
@@ -440,7 +472,35 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'exit') {
-      RUNTIME.session?.enterScene('scene-neighborhood');
+      const session = RUNTIME.session;
+      // The Charlotte scene has no connected street network yet. Label the
+      // existing scene handoffs explicitly instead of pretending Chester is outside.
+      void RUNTIME.hud?.choose?.({
+        speaker: 'Travel',
+        line: 'Where are you going?',
+        detail: 'Choose a destination. These are scene transfers, not continuous drives.',
+        options: [
+          { id: 'meridian', label: 'Visit Meridian · fast travel' },
+          { id: 'chester', label: 'Return to Chester · fast travel' },
+          { id: 'stay', label: 'Stay at 721 East' },
+        ],
+      }).then(choice => {
+        if (!session || RUNTIME.session !== session || session.sceneName !== 'apartments') return;
+        if (choice === 'meridian') {
+          const entry = readEntry(RUNTIME.save);
+          RUNTIME.save = { ...RUNTIME.save, world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'city' } } };
+          persistSave();
+          session.syncSave(RUNTIME.save);
+          session.enterScene('scene-district');
+        } else if (choice === 'chester') {
+          const trip = returnToChester(RUNTIME.save);
+          if (!trip.ok) { applyLifeAction(trip); return; }
+          const entry = readEntry(trip.save);
+          applyLifeAction({ ...trip, save: { ...trip.save, world: { ...trip.save.world, entry: { ...entry, stage: 'chester' } } } });
+          session.syncSave(RUNTIME.save);
+          session.enterScene('scene-neighborhood');
+        }
+      });
       return;
     }
   }
@@ -492,8 +552,11 @@ function handleHomeAction(action, context = {}) {
           return;
         }
         RUNTIME.wild = null;
-        RUNTIME.session?.enterScene('scene-family-home');
-        RUNTIME.hud?.showToast?.('Home. The Atlas is on the coffee table where you left it.', 5);
+        const destination = adventureReturnScene(RUNTIME.save, RUNTIME.wildReturn);
+        RUNTIME.wildReturn = null;
+        RUNTIME.session?.syncSave?.(RUNTIME.save);
+        RUNTIME.session?.enterScene(destination);
+        RUNTIME.hud?.showToast?.('Back in your world. Your adventure seal is saved.', 5);
         return;
       }
       const result = wildActivatePedestal(RUNTIME.wild, id);
@@ -567,12 +630,18 @@ function openAtlasInWorld() {
 /** Enter Wild Kingdom as a real 3D place, with its own adventure run. */
 function enterWildKingdom() {
   if (!RUNTIME.save) return;
+  if (RUNTIME.session?.missionId) {
+    RUNTIME.hud?.showToast?.('Finish or leave your current mission before entering the Atlas.', 4);
+    return;
+  }
+  RUNTIME.wildReturn = adventureReturnScene(RUNTIME.save, RUNTIME.session ? 'scene-' + RUNTIME.session.sceneName : null);
   RUNTIME.save = markMysticDiscovered(RUNTIME.save);
   RUNTIME.wild = defaultWildRun();
   persistSave();
   RUNTIME.hud?.setSave?.(RUNTIME.save);
   if (RUNTIME.session) {
     RUNTIME.hud?.setPaused?.(false);
+    RUNTIME.session.syncSave(RUNTIME.save);
     RUNTIME.session.enterScene('scene-wild-kingdom');
     RUNTIME.session.applyWildState?.(RUNTIME.wild);
   } else {
