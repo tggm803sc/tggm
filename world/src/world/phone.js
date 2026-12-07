@@ -20,6 +20,7 @@ export const PHONE_SECTIONS = [
   { id: 'contacts', label: 'Contacts', icon: '☰' },
   { id: 'messages', label: 'Messages', icon: '✉' },
   { id: 'map', label: 'Map', icon: '◎' },
+  { id: 'ride', label: 'TGG RIDE', icon: '⇄' },
   { id: 'missions', label: 'Missions', icon: '▣' },
   { id: 'jobs', label: 'Jobs', icon: '⌂' },
   { id: 'bookings', label: 'Bookings', icon: '✦' },

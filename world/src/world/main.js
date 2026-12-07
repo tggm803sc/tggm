@@ -42,6 +42,28 @@ import {
   greetBookingArrival,
 } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
+import {
+  acceptRequest as acceptRideRequest,
+  arrivePickup,
+  bookPassengerRide,
+  cancelActive as cancelActiveRide,
+  completeActiveRide,
+  refreshBoard as refreshRideBoard,
+  setOnline as setRideOnline,
+} from './tgg-ride.js';
+import { endRush, readRush, recordRushFare, startRush } from './city-rush.js';
+import {
+  acceptContract,
+  assignDriver,
+  buyVehicle as buyTransportVehicle,
+  chargeVehicle as chargeTransportVehicle,
+  completeContract,
+  foundCompany,
+  readEmpire,
+  recruitDriver,
+  runPayroll,
+  serviceVehicle as serviceTransportVehicle,
+} from './transport-empire.js';
 import { applyAvatarToSave, levelForXp } from './avatar-config.js';
 import {
   acceptOpportunity,
@@ -973,6 +995,177 @@ function startGame(missionId, options = {}) {
             next = result.save;
             session.setVehiclePaint(result.paint.hex);
             hud.showToast(`Van painted ${result.paint.label.toLowerCase()}.`, 2.6);
+          }
+        } else if (action === 'rideOnline') {
+          const result = setRideOnline(save, !!payload.online, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.6);
+          }
+        } else if (action === 'rideRefresh') {
+          const result = refreshRideBoard(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`${result.board.length} request${result.board.length === 1 ? '' : 's'} on the board.`, 2.6);
+          } else {
+            hud.showToast(result.reason, 3);
+          }
+        } else if (action === 'rideAccept') {
+          const result = acceptRideRequest(save, payload.id, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'rideCancel') {
+          const result = cancelActiveRide(save, { reason: 'Cancelled by driver', day: save.world?.day ?? 1 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.4);
+          } else {
+            hud.showToast(result.reason, 3);
+          }
+        } else if (action === 'rideArrive') {
+          const result = arrivePickup(save);
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          }
+        } else if (action === 'rideComplete') {
+          const result = completeActiveRide(save, {
+            elapsedSeconds: Math.max(0, Number(payload.elapsedSeconds) || 0),
+            collisions: Math.max(0, Number(payload.collisions) || 0),
+            day: save.world?.day ?? 1,
+          });
+          if (!result.ok) {
+            hud.showToast(result.reason, 3);
+          } else {
+            next = result.save;
+            // A fare driven during a City Rush run scores on the arcade card,
+            // never on the realistic meter.
+            if (readRush(next).active) {
+              const scored = recordRushFare(next, {
+                elapsedSeconds: Math.max(0, Number(payload.elapsedSeconds) || 0),
+                estimateSeconds: Math.round((result.row?.minutes || 1) * 60),
+                collisions: Math.max(0, Number(payload.collisions) || 0),
+                satisfaction: result.satisfaction,
+              });
+              if (scored.ok) {
+                next = scored.save;
+                hud.showToast(scored.line, 3.2);
+              }
+            }
+            hud.showToast(result.line, 4.4);
+          }
+        } else if (action === 'rideBook') {
+          const result = bookPassengerRide(save, {
+            fromId: payload.fromId,
+            toId: payload.toId,
+            classId: payload.classId || 'city-taxi',
+            hour: save.world?.hour ?? 12,
+            day: save.world?.day ?? 1,
+          });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          } else {
+            hud.showToast(result.reason, 3.6);
+          }
+        } else if (action === 'rushStart') {
+          const result = startRush(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast('City Rush live · five fares on the clock.', 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'rushEnd') {
+          const result = endRush(save, { reason: 'Ended from the phone' });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(`Run banked · ${Math.round(result.score).toLocaleString('en-US')} pts.`, 3.4);
+          } else {
+            hud.showToast(result.reason, 3);
+          }
+        } else if (action === 'empireFound') {
+          const result = foundCompany(save, { name: payload.name || `${save.profile?.name || 'TGG'} Transportation` });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          } else {
+            hud.showToast(result.reason, 3.6);
+          }
+        } else if (action === 'empireBuy') {
+          const result = buyTransportVehicle(save, payload.classId);
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.6);
+          } else {
+            hud.showToast(result.reason, 3.6);
+          }
+        } else if (action === 'empireHire') {
+          const result = recruitDriver(save);
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.6);
+          } else {
+            hud.showToast(result.reason, 3.6);
+          }
+        } else if (action === 'empireAssign') {
+          const empire = readEmpire(save);
+          const freeDriver = empire.drivers.find((entry) => !entry.vehicleId);
+          const freeCar = empire.fleet.find((entry) => !entry.driverId);
+          if (!freeDriver) hud.showToast('Every driver already has a car.', 3);
+          else if (!freeCar) hud.showToast('No unassigned vehicle in the fleet.', 3);
+          else {
+            const result = assignDriver(save, freeDriver.id, freeCar.id);
+            if (result.ok) {
+              next = result.save;
+              hud.showToast(result.line, 3.4);
+            } else {
+              hud.showToast(result.reason, 3);
+            }
+          }
+        } else if (action === 'empireService') {
+          const result = serviceTransportVehicle(save, payload.id);
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'empireCharge') {
+          const result = chargeTransportVehicle(save, payload.id);
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'empirePayroll') {
+          const result = runPayroll(save, { day: save.world?.day ?? 1 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4.4);
+          } else {
+            hud.showToast(result.reason, 3.4);
+          }
+        } else if (action === 'empireContract') {
+          const result = acceptContract(save, payload.id, { day: save.world?.day ?? 1 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 3.8);
+          } else {
+            hud.showToast(result.reason, 3.6);
+          }
+        } else if (action === 'empireDeliver') {
+          const result = completeContract(save, payload.id, { day: save.world?.day ?? 1 });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          } else {
+            hud.showToast(result.reason, 3.6);
           }
         } else if (action === 'setting') {
           next = { ...save, settings: { ...(save.settings || {}), [payload.key]: payload.value } };

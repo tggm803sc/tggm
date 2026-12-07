@@ -145,6 +145,12 @@ import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
+import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
+import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
+import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
+import { dispatchBoard } from '../transport-ai.js';
+import { rushSummary } from '../city-rush.js';
+import { availableContracts, empireSummary } from '../transport-empire.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
@@ -327,6 +333,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let vanState = createVehicleState();
   let vanDistance = 0;
   let collisionCooldown = 0;
+  // TGG RIDE: the live fare, the seconds it has been running and the hard hits
+  // it has taken. The world observes all three; the phone only opens the ride.
+  let transportRideMark = null;
+  let transportRideTick = 0;
+  let transportRideElapsed = 0;
+  let transportRideCollisions = 0;
   let driveWarningShown = false;
   let npcs = [];
   let mode = 'foot';
@@ -3349,6 +3361,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         nav: navTarget,
       },
       garage: garageVehicles(view),
+      ride: transportPhoneView(view),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
@@ -3455,6 +3468,92 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       studioConsoleOpen = false;
       syncPhone();
     }
+  }
+
+  /** The stop the player would be collected from right now. */
+  function nearestTransportStop() {
+    const origin = mode === 'vehicle' ? { x: vanState.x, z: vanState.z } : player;
+    let best = null;
+    TRANSPORT_STOPS.forEach((stop) => {
+      const metres = Math.hypot(stop.x - origin.x, stop.z - origin.z);
+      if (!best || metres < best.metres) best = { ...stop, metres: Math.round(metres) };
+    });
+    return best;
+  }
+
+  /** Everything the TGG RIDE app renders, read from the save in one place. */
+  function transportPhoneView(current) {
+    const here = nearestTransportStop();
+    const trips = here
+      ? TRANSPORT_STOPS.filter((stop) => stop.id !== here.id)
+          .map((stop) => ({
+            id: stop.id,
+            name: stop.name,
+            kind: stop.kind,
+            quote: quoteFare({ fromId: here.id, toId: stop.id, classId: 'city-taxi', hour: cityHour }),
+          }))
+          .filter((row) => row.quote.ok)
+          .sort((a, b) => a.quote.metres - b.quote.metres)
+          .slice(0, 3)
+      : [];
+    return {
+      career: transportSummary(current),
+      driver: rideSummary(current),
+      here,
+      trips,
+      board: dispatchBoard({ save: current, day: cityDay, hour: cityHour, count: RIDE_BOARD_LIMIT }),
+      rush: rushSummary(current),
+      empire: empireSummary(current),
+      contracts: availableContracts(current),
+      showroom: showroomRows(current),
+    };
+  }
+
+  /**
+   * A live fare resolves against the world, not a button: reach the pick-up and
+   * the passenger boards, reach the destination and the fare is paid. The phone
+   * opens the ride; driving it is what finishes it.
+   */
+  function updateTransportRide(delta) {
+    transportRideElapsed += delta;
+    transportRideTick += delta;
+    if (transportRideTick < 0.2) return;
+    transportRideTick = 0;
+    const active = readRide(save).active;
+    if (!active) {
+      transportRideMark = null;
+      transportRideElapsed = 0;
+      transportRideCollisions = 0;
+      return;
+    }
+    // A fare belongs to the street: an interior scene has no road to drive.
+    if (sceneInfo?.venue || mode !== 'vehicle') return;
+    const key = `${active.request.id}:${active.phase}`;
+    if (transportRideMark === key) return;
+    const target = stopById(active.phase === 'pickup' ? active.request.fromId : active.request.toId);
+    if (!target) return;
+    const radius = active.phase === 'pickup' ? PICKUP_RADIUS : DROPOFF_RADIUS;
+    if (Math.hypot(vanState.x - target.x, vanState.z - target.z) > radius) return;
+    transportRideMark = key;
+    if (active.phase === 'pickup') {
+      const updated = callbacks.onPhone?.('rideArrive', {});
+      if (updated) {
+        save = updated;
+        hud.setSave(save);
+      }
+      transportRideElapsed = 0;
+      return;
+    }
+    const updated = callbacks.onPhone?.('rideComplete', {
+      elapsedSeconds: Math.max(1, Math.round(transportRideElapsed)),
+      collisions: transportRideCollisions,
+    });
+    if (updated) {
+      save = updated;
+      hud.setSave(save);
+    }
+    transportRideElapsed = 0;
+    transportRideCollisions = 0;
   }
 
   function phoneAction(action, payload = {}) {
@@ -4333,6 +4432,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // wall scrape cannot shred the whole body in a single second.
     if (resolved.impact >= 4 && collisionCooldown <= 0) {
       collisionCooldown = 1.4;
+      // A hit taken while carrying a passenger is the passenger's problem too.
+      if (readRide(save).active) transportRideCollisions += 1;
       const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact: resolved.impact });
       if (updated) {
         save = updated;
@@ -5807,6 +5908,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
+    updateTransportRide(delta);
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);

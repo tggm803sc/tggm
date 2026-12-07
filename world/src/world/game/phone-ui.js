@@ -18,6 +18,7 @@ const ICONS = {
   contacts: '☰',
   messages: '✉',
   map: '◎',
+  ride: '⇄',
   missions: '▣',
   jobs: '⌂',
   bookings: '✦',
@@ -32,6 +33,7 @@ export const PHONE_TABS = [
   { id: 'contacts', label: 'Contacts' },
   { id: 'messages', label: 'Messages' },
   { id: 'map', label: 'Map' },
+  { id: 'ride', label: 'TGG RIDE' },
   { id: 'missions', label: 'Missions' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
@@ -100,6 +102,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     else body.appendChild(renderContacts({ data, act, state }));
   } else if (section === 'map') {
     body.appendChild(renderMap({ data, nav, state }));
+  } else if (section === 'ride') {
+    body.appendChild(renderRide({ data, act, nav }));
   } else if (section === 'missions') {
     body.appendChild(renderMissions({ data, act }));
   } else if (section === 'jobs') {
@@ -1470,6 +1474,318 @@ function renderGarage({ data, act, nav }) {
   wrap.appendChild(
     h('p', { class: 'w-phone-empty', text: 'Retrieval brings the van to the nearest curb. Repair and refuel are paid from your cash; driving burns fuel and traffic fines wear the van.' }),
   );
+  return wrap;
+}
+
+// ------------------------------------------------------------ TGG RIDE ---
+
+/**
+ * The transportation app.
+ *
+ * Three jobs in one section: work as a driver, book a car as a passenger, and
+ * run the business. Every button is a real save action — nothing here is a
+ * mock, so a fare accepted here is paid by driving to the two addresses.
+ */
+function renderRide({ data, act, nav }) {
+  const app = data.ride;
+  const wrap = h('div', {});
+  if (!app) {
+    wrap.appendChild(emptyNote('The transportation app is not loaded.'));
+    return wrap;
+  }
+  const career = app.career;
+  const driver = app.driver;
+  wrap.append(sectionHead('TGG RIDE', `${career.rankName} · level ${career.level} · ${career.ratingLabel}`));
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-phone-stats' },
+      phoneStat('Rides', career.rides),
+      phoneStat('Earned', money(career.earnings)),
+      phoneStat('Cancelled', career.cancelled),
+    ),
+  );
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-phone-actions' },
+      h('button', {
+        class: `w-btn ${driver.online ? '' : 'primary'}`,
+        type: 'button',
+        text: driver.online ? 'Go offline' : 'Go online',
+        onclick: () => act('rideOnline', { online: !driver.online }),
+      }),
+      h('button', { class: 'w-btn', type: 'button', text: 'Refresh requests', onclick: () => act('rideRefresh', {}) }),
+    ),
+  );
+
+  // ------------------------------------------------------------- live fare
+  if (driver.active) {
+    const request = driver.active.request;
+    const pickingUp = driver.active.phase === 'pickup';
+    wrap.appendChild(
+      h(
+        'div',
+        { class: 'w-phone-card' },
+        h(
+          'div',
+          { class: 'w-vehicle-head' },
+          h('strong', { text: pickingUp ? 'Collect passenger' : 'Passenger aboard' }),
+          h('span', { class: 'w-plate', text: money(request.fare) }),
+        ),
+        h('p', { class: 'w-phone-sub', text: `${request.passengerLabel} · “${request.line}”` }),
+        h(
+          'div',
+          { class: 'w-phone-stats' },
+          phoneStat('Collect at', request.fromName),
+          phoneStat('Take to', request.toName),
+          phoneStat('Trip', `${request.minutes} min`),
+        ),
+        h(
+          'div',
+          { class: 'w-phone-actions' },
+          h('button', {
+            class: 'w-btn primary',
+            type: 'button',
+            text: pickingUp ? 'Route to pick-up' : 'Route to destination',
+            onclick: () => nav(`venue:${pickingUp ? request.fromId : request.toId}`),
+          }),
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: 'Cancel ride',
+            onclick: () => act('rideCancel', {}),
+          }),
+        ),
+      ),
+    );
+  } else if (driver.online) {
+    const requests = app.board.requests;
+    if (!requests.length) wrap.appendChild(emptyNote('No requests at this hour. Refresh in a few minutes.'));
+    requests.forEach((request) => {
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-phone-card' },
+          h(
+            'div',
+            { class: 'w-vehicle-head' },
+            h('strong', { text: request.passengerLabel }),
+            h('span', { class: 'w-plate', text: money(request.fare) }),
+          ),
+          h('p', { class: 'w-phone-sub', text: `“${request.line}”` }),
+          h(
+            'div',
+            { class: 'w-phone-stats' },
+            phoneStat('From', request.fromName),
+            phoneStat('To', request.toName),
+            phoneStat('Trip', `${request.minutes} min · ×${request.surge}`),
+          ),
+          h(
+            'div',
+            { class: 'w-phone-actions' },
+            h('button', {
+              class: 'w-btn primary',
+              type: 'button',
+              text: 'Accept ride',
+              onclick: () => act('rideAccept', { id: request.id }),
+            }),
+          ),
+        ),
+      );
+    });
+  } else {
+    wrap.appendChild(emptyNote('You are offline. Go online to receive requests, or book a car below.'));
+  }
+
+  // ------------------------------------------------------------ City Rush
+  const rush = app.rush;
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-phone-card' },
+      h(
+        'div',
+        { class: 'w-vehicle-head' },
+        h('strong', { text: 'TGG CITY RUSH' }),
+        h('span', { class: 'w-plate', text: rush.unlocked ? rush.bestGrade : 'LOCKED' }),
+      ),
+      h('p', {
+        class: 'w-phone-sub',
+        text: rush.unlocked
+          ? `Arcade mode · best ${Math.round(rush.best).toLocaleString('en-US')} pts · streak ${rush.bestStreak}`
+          : 'Opens at Rush Specialist · career level 10.',
+      }),
+      rush.active
+        ? h(
+            'div',
+            { class: 'w-phone-stats' },
+            phoneStat('Score', Math.round(rush.active.score).toLocaleString('en-US')),
+            phoneStat('Fares', `${rush.active.fares}/${rush.active.target}`),
+            phoneStat('Clock', `${Math.round(rush.active.remaining)}s`),
+          )
+        : null,
+      rush.unlocked
+        ? h(
+            'div',
+            { class: 'w-phone-actions' },
+            rush.active
+              ? h('button', { class: 'w-btn', type: 'button', text: 'End run', onclick: () => act('rushEnd', {}) })
+              : h('button', { class: 'w-btn primary', type: 'button', text: 'Start City Rush', onclick: () => act('rushStart', {}) }),
+          )
+        : null,
+    ),
+  );
+
+  // ------------------------------------------------------------- passenger
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-phone-card' },
+      h('strong', { text: 'Book a ride' }),
+      h('p', {
+        class: 'w-phone-sub',
+        text: app.here ? `Collecting from ${app.here.name} · ${app.here.metres} m` : 'No licensed stop nearby.',
+      }),
+      app.trips.map((trip) =>
+        h(
+          'div',
+          { class: 'w-phone-actions' },
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: `${trip.name} · ${money(trip.quote.fare)} · ${Number(trip.quote.minutes).toFixed(1)} min`,
+            onclick: () => act('rideBook', { fromId: app.here.id, toId: trip.id, classId: 'city-taxi' }),
+          }),
+        ),
+      ),
+    ),
+  );
+
+  // -------------------------------------------------------------- business
+  const empire = app.empire;
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-phone-card' },
+      h(
+        'div',
+        { class: 'w-vehicle-head' },
+        h('strong', { text: empire.founded ? empire.companyName : 'Transportation business' }),
+        h('span', { class: 'w-plate', text: empire.founded ? `rep ${empire.reputation}` : 'unregistered' }),
+      ),
+      h('p', {
+        class: 'w-phone-sub',
+        text: empire.founded
+          ? `${empire.fleet.length} vehicles · ${empire.drivers.length} drivers · day net ${money(empire.daily.net)}`
+          : 'Buy cars, hire drivers and take contracts. Registers at Business Owner · career level 40.',
+      }),
+      !empire.founded && empire.canFound
+        ? h(
+            'div',
+            { class: 'w-phone-actions' },
+            h('button', {
+              class: 'w-btn primary',
+              type: 'button',
+              text: 'Register company · $2,500',
+              onclick: () => act('empireFound', {}),
+            }),
+          )
+        : null,
+      app.showroom
+        .filter((row) => row.unlocked)
+        .slice(0, 3)
+        .map((row) =>
+          h(
+            'div',
+            { class: 'w-phone-actions' },
+            h('button', {
+              class: 'w-btn',
+              type: 'button',
+              text: `Buy ${row.name} · ${row.price ? money(row.price) : 'free'}`,
+              disabled: empire.founded ? false : row.price > 0,
+              onclick: () => act('empireBuy', { classId: row.id }),
+            }),
+          ),
+        ),
+      h(
+        'div',
+        { class: 'w-phone-actions' },
+        empire.canHire
+          ? h('button', { class: 'w-btn', type: 'button', text: 'Hire driver · $900', onclick: () => act('empireHire', {}) })
+          : null,
+        empire.founded
+          ? h('button', { class: 'w-btn', type: 'button', text: 'Assign free driver', onclick: () => act('empireAssign', {}) })
+          : null,
+        empire.founded
+          ? h('button', { class: 'w-btn', type: 'button', text: 'Settle the day', onclick: () => act('empirePayroll', {}) })
+          : null,
+      ),
+      empire.fleet.slice(0, 2).map((vehicle) =>
+        h(
+          'div',
+          { class: 'w-phone-actions' },
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: `Service ${vehicle.name} · ${vehicle.condition}%`,
+            onclick: () => act('empireService', { id: vehicle.id }),
+          }),
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: `Fuel · ${vehicle.charge}%`,
+            onclick: () => act('empireCharge', { id: vehicle.id }),
+          }),
+        ),
+      ),
+      app.contracts
+        .filter((contract) => contract.available || contract.active)
+        .slice(0, 3)
+        .map((contract) =>
+          h(
+            'div',
+            { class: 'w-phone-actions' },
+            h('button', {
+              class: 'w-btn',
+              type: 'button',
+              text: contract.active ? `Deliver · ${contract.title}` : `Sign · ${contract.title} · ${money(contract.pay)}`,
+              onclick: () => act(contract.active ? 'empireDeliver' : 'empireContract', { id: contract.id }),
+            }),
+          ),
+        ),
+    ),
+  );
+
+  // --------------------------------------------------------------- history
+  const history = driver.history || [];
+  if (history.length) {
+    const list = h('div', { class: 'w-phone-threads' });
+    history.slice(0, 4).forEach((row) => {
+      list.appendChild(
+        h(
+          'div',
+          { class: 'w-phone-card' },
+          h(
+            'div',
+            { class: 'w-vehicle-head' },
+            h('strong', { text: row.kind === 'passenger' ? `Booked · ${row.toName}` : row.toName || row.reason || 'Fare' }),
+            h('span', { class: 'w-plate', text: money(row.total || 0) }),
+          ),
+          h('p', {
+            class: 'w-phone-sub',
+            text:
+              row.kind === 'passenger'
+                ? `${row.fromName} → ${row.toName} · ${row.className}`
+                : row.kind === 'cancel'
+                  ? `${row.reason} · no fare paid`
+                  : `${row.fromName} → ${row.toName} · ${row.stars || 0}★ · ${row.satisfaction || 0}%`,
+          }),
+        ),
+      );
+    });
+    wrap.appendChild(list);
+  }
   return wrap;
 }
 

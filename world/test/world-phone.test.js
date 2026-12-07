@@ -55,11 +55,13 @@ function baseSave() {
   }).save;
 }
 
-test('phone has all eleven sections with real labels', () => {
-  assert.equal(PHONE_SECTIONS.length, 11);
+test('phone has every section with real labels', () => {
+  // TGG RIDE is a section of its own, between the map that routes to a stop and
+  // the mission list that does not care about fares.
+  assert.equal(PHONE_SECTIONS.length, 12);
   assert.deepEqual(
     PHONE_SECTIONS.map((section) => section.id),
-    ['contacts', 'messages', 'map', 'missions', 'jobs', 'bookings', 'records', 'profile', 'garage', 'settings', 'alerts'],
+    ['contacts', 'messages', 'map', 'ride', 'missions', 'jobs', 'bookings', 'records', 'profile', 'garage', 'settings', 'alerts'],
   );
   PHONE_SECTIONS.forEach((section) => assert.ok(section.label && section.icon));
 });
