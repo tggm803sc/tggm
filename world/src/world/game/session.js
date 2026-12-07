@@ -3124,6 +3124,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         near = anchor;
       }
     }
+    if (!near && currentSceneId === 'scene-apartments') {
+      const npc = nearestNpc(2.6);
+      if (npc) {
+        setPrompt(`Press E to talk to ${npc.data.name}`);
+        if (interactPressed) {
+          interactPressed = false;
+          callbacks.onHomeAction?.('neighbor:' + npc.data.id, { save, sceneId: currentSceneId });
+        }
+        return;
+      }
+    }
     if (!near) {
       setPrompt('WASD to walk · E to interact · P for the phone');
       return;
@@ -6288,7 +6299,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || completed || hud.state.completeOpen;
+    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     npcs.forEach((npc, index) => {
       const near = distance(player, npc.mesh.position);
       if (near < 7) {
@@ -6400,6 +6411,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       currentMissionId === CHAPTER_EIGHT_PRODUCER_MISSION ||
       currentMissionId === CHAPTER_NINE_PRODUCER_MISSION
     ) studioObjectives(delta);
+    else if (!currentMissionId && currentSceneId === 'scene-studio') {
+      if (mode === 'foot' && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius) {
+        setPrompt('Press E to open the recording console');
+        if (interactPressed) { interactPressed = false; void openStudioConsole(); }
+      } else ambientNpcTalk();
+    }
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
