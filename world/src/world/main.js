@@ -44,6 +44,7 @@ import {
   greetBookingArrival,
 } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
+import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
   arrivePickup,
@@ -1701,6 +1702,12 @@ function startGame(missionId, options = {}) {
             body: `${venueById(payload.venueId)?.name || 'Midtown'} · $${payload.pay}`,
             section: 'jobs',
           });
+        } else if (action === 'buyVehicle' || action === 'sellVehicle') {
+          const result = dealershipAction(save, action, payload.id, { missionId: session.missionId });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          } else hud.showToast(result.reason, 4);
         } else if (action === 'repairVehicle' || action === 'refuelVehicle') {
           const result = action === 'repairVehicle' ? applyRepair(save, payload.id) : applyRefuel(save, payload.id);
           if (result) {
