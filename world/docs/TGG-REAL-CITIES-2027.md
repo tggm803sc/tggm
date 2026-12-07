@@ -165,3 +165,37 @@ Limits added by this phase: the journey is navigable and measured but not yet
 driven end to end in-world (scene entry still happens at scene boundaries), and
 traffic signals, the map UI, interiors placement and streaming LOD are not in
 this increment.
+
+## 9. Phase 25 — the graph drives the car
+
+`geo/guidance.js` turns the graph into instructions: the spine is the longest
+road polyline a scene already publishes, so guidance can only ever name a street
+that scene built. Each frame reports the next named milestone ahead, the
+distance to the destination anchor, the lateral offset (45 m off the spine is
+`offRoute`) and whether the car has arrived.
+
+The corridor HUD now reads from it instead of from hardcoded z-offsets:
+`Exit 82 · Rock Hill in 475 m · 905 m to Charlotte · 721 East`.
+
+Scene edges are gates, and a gate is a handoff: crossing it loads the next built
+place with the speed and heading carried across, no menu and no keypress.
+
+| Gate | Crossing | Carries |
+| --- | --- | --- |
+| Chester | Main Street `x ≥ 52` | into `scene-corridor`, speed preserved |
+| Charlotte | corridor `z ≥ 908` | into `scene-apartments`, trip recorded, parked |
+| Chester (return) | corridor `z ≤ 12` | into `scene-neighborhood`, speed preserved |
+
+Direction comes from the journey: `session.setJourney('chester')` swaps the
+gates, so the same corridor is the drive home rather than a second road.
+
+Verified in the running build, not only in tests: outbound gate
+(neighborhood → corridor), Charlotte gate (corridor → 721 East parking lot,
+player on foot beside the car) and the inbound gate (corridor → Main Street),
+with the HUD reading `Main Street · I-77 on-ramp in 47 m` on arrival in Chester.
+
+Still missing: the corridor has no junction to the Meridian district, so the
+city drive stops at the apartment gate until the Connected World road links
+land; rerouting is reported (`offRoute`) but does not yet re-plan automatically;
+the minimap draws the active route but there is no destination picker in the
+phone.
