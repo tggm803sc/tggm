@@ -4,6 +4,9 @@ export function createGeoScene(world){
  const root=new THREE.Group();root.name='geographic-district';
  root.userData.provenance=world.provenance;
  const roadMat=new THREE.MeshStandardMaterial({color:0x35383b,roughness:.94,side:THREE.DoubleSide});
+ const markings=[],windows=[];
+ const markMat=new THREE.MeshStandardMaterial({color:0xe8dfb6,roughness:.8,side:THREE.DoubleSide});
+ const windowMat=new THREE.MeshStandardMaterial({color:0x344b60,roughness:.32,metalness:.25,side:THREE.DoubleSide});
  const buildingMat=new THREE.MeshStandardMaterial({color:0xa7a39b,roughness:.85});
  for(const road of world.roads){
  const width=road.lanes*3.5,positions=[],indices=[];
@@ -11,7 +14,12 @@ export function createGeoScene(world){
  const [ax,az]=road.points[i-1],[bx,bz]=road.points[i],len=Math.hypot(bx-ax,bz-az);if(len<.001)continue;
  const nx=-(bz-az)/len*width/2,nz=(bx-ax)/len*width/2,k=positions.length/3;
  positions.push(ax+nx,.02,az+nz,ax-nx,.02,az-nz,bx+nx,.02,bz+nz,bx-nx,.02,bz-nz);
- indices.push(k,k+2,k+1,k+1,k+2,k+3);
+ indices.push(k,k+1,k+2,k+1,k+3,k+2);
+ for(let lane=1;lane<road.lanes;lane++){
+ const offset=(lane-road.lanes/2)*3.5,ux=(bx-ax)/len,uz=(bz-az)/len,px=-uz,pz=ux;
+ for(let d=2;d+2<len;d+=9){const x=ax+ux*d+px*offset,z=az+uz*d+pz*offset;markings.push(x+px*.07,.035,z+pz*.07,x-px*.07,.035,z-pz*.07,x+ux*2+px*.07,.035,z+uz*2+pz*.07,x-px*.07,.035,z-pz*.07,x+ux*2-px*.07,.035,z+uz*2-pz*.07,x+ux*2+px*.07,.035,z+uz*2+pz*.07);}
+ }
+
  }
  if(!indices.length)continue;
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
@@ -23,7 +31,14 @@ export function createGeoScene(world){
  const shape=ring(new THREE.Shape(),b.rings[0]);for(const hole of b.rings.slice(1))shape.holes.push(ring(new THREE.Path(),hole));
  const g=new THREE.ExtrudeGeometry(shape,{depth:b.height,bevelEnabled:false});g.rotateX(-Math.PI/2);
  const mesh=new THREE.Mesh(g,buildingMat);mesh.position.set(ox,0,oz);mesh.name='building:'+b.id;mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
+ // Decorative glazing on exterior walls, capped to control geometry cost.
+ const exterior=b.rings[0];let count=0;
+ for(let i=1;i<exterior.length;i++){const [ax,az]=exterior[i-1],[bx,bz]=exterior[i],len=Math.hypot(bx-ax,bz-az);if(len<3)continue;const ux=(bx-ax)/len,uz=(bz-az)/len;
+ for(let y=1.4;y+1.4<b.height&&count<240;y+=3.2)for(let d=1.5;d+1.2<len&&count<240;d+=3){const x=ax+ux*d,z=az+uz*d;for(const side of [-1,1]){const a=x-uz*.025*side,c=z+ux*.025*side,ex=a+ux*1.2,ez=c+uz*1.2;windows.push(a,y,c,ex,y,ez,a,y+1.4,c,ex,y,ez,ex,y+1.4,ez,a,y+1.4,c);}count++;}
  }
- root.userData.dispose=()=>{root.traverse(o=>o.geometry?.dispose());roadMat.dispose();buildingMat.dispose();};
+ }
+ function detail(name,positions,material){if(!positions.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const mesh=new THREE.Mesh(g,material);mesh.name=name;root.add(mesh);}
+ detail('road-markings',markings,markMat);detail('facade-glazing',windows,windowMat);
+ root.userData.dispose=()=>{root.traverse(o=>o.geometry?.dispose());roadMat.dispose();buildingMat.dispose();markMat.dispose();windowMat.dispose();};
  return root;
 }
