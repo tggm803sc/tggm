@@ -52,6 +52,7 @@ import { mountStudioConsole } from './studio-console-ui.js';
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
+import { readStudioSessions } from '../studio-sessions.js';
 import {
   SECOND_SINGLE,
   SECOND_SINGLE_COMPLETE_LINE,
@@ -3810,12 +3811,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           rate,
         });
       }
+      const deskSessions = readStudioSessions(save);
       await mountStudioConsole({
         root: hud.overlayRoot || container,
-        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92 },
+        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
         selfTest,
         release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
         onRelease: (payload) => callbacks.onStudioRelease?.(payload) || { ok: false, reason: 'No catalog is open.' },
+        sessions: {
+          list: deskSessions,
+          onSave: (record) => callbacks.onStudioSession?.(record) || { ok: false, reason: 'No session book is open.' },
+        },
       });
     } finally {
       studioConsoleOpen = false;

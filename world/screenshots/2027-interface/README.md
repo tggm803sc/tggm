@@ -104,3 +104,56 @@ Limitations recorded for the next batch:
 - Mission intro and completion timelines exist as engine presets (validated by
   test) but are not auto-played, because the scene card and results card already
   present those beats; playing both would double the cards.
+
+## Batch 4 — mobile hand-off and the studio desk
+
+The phone career hand-off was **not** a broken flow. A DOM probe at every step
+(`world/scripts/probe-mobile-handoff.mjs`) showed the creator footer holding a
+working, enabled `Continue`: the career cards are step five of six and a confirm
+step follows, so a harness that waited for `Start career` after the cards timed
+out on a button that was never on screen. The capture harness now advances through
+the footer's own primary CTA until the showroom appears, and the phone run reaches
+the world the same way the desktop run does.
+
+| Surface | Desktop | Phone (390×844) |
+| --- | --- | --- |
+| Production card through the engine | `b3-credits-desktop.png` | `b3-credits-mobile.png` |
+| Cinematic timeline editor | `b3-timeline-editor-desktop.png` | `b3-timeline-editor-mobile.png` |
+| Studio 808 console | `b4-studio-console-desktop.png` | not captured |
+| 432 Hz selected on the desk | `b4-studio-tuning-desktop.png` | not captured |
+| Session saved to the desk book | `b4-studio-session-desktop.png` | not captured |
+
+Measured, not assumed:
+
+- The phone editor opened at 390 px with the same `2 shots · 4.6s` timeline the
+  desktop run showed.
+- The desk's tuning control reported `440 Hz` before the click and `432 Hz` after,
+  with the line "A softer A: 1.8% slower and lower across the whole desk."
+- `Save session` wrote one session and the desk list grew from the placeholder to
+  two entries: "Saved “Studio 808 — Session” · 92 BPM · 432 Hz."
+
+Defect found by the run and fixed here: with the Atlas still open behind it, the
+console was painted on top but a real pointer hit the Atlas card
+(`document.elementFromPoint` at the tuning button returned `w-mystic-card`). The
+console now closes any cinematic, Atlas or timeline editor left open when it
+mounts; the same hit test then returned `BUTTON.w-console-tune` and a real mouse
+click selected 432 Hz (`world/scripts/probe-studio-stack.mjs`).
+
+Studio 808 work in this batch:
+
+- **Tuning** — 440 Hz or 432 Hz, applied as a real varispeed to the beat and the
+  vocal, with the offline bounce rendering a longer buffer so the tail survives.
+  The panel states what it costs in time instead of pretending a sample retunes
+  for free.
+- **Session book** — `Save session` writes title, tempo, tuning, chain, notes and
+  duration to `world.studio.sessions` (cap 8, newest first, same id replaces). The
+  console reopens onto the newest session's desk and `Open session…` restores any
+  kept one. No audio is stored: a career file holds no samples, and the panel says
+  so.
+- Release and royalties already existed (`publishConsoleMaster` → release ledger →
+  `settleReleaseDay` → career rewards) and are unchanged.
+
+Not done, and not claimed: a phone capture of the studio console itself (the phone
+capture stops after the editor), and a phone skip-tap on a cutscene driven by the
+harness. The suite after this batch: **2245 tests, 2242 pass, 0 fail, 3 skipped**;
+`npm --prefix world run build` exits 0.

@@ -197,6 +197,7 @@ import { recordMayaTerms } from './maya-story.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
 import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
 import { publishConsoleMaster } from './releases.js';
+import { saveStudioSession } from './studio-sessions.js';
 import { syncMayaThread } from './maya-phone.js';
 
 function withStoryFlags(save, flags) {
@@ -2021,6 +2022,16 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
         }
       },
+      onStudioSession: (record) => {
+        // The desk keeps its own book: title, tempo, tuning and chain, so the
+        // console reopens onto the same session. No audio and no payout.
+        const result = saveStudioSession(RUNTIME.save, record);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave?.(RUNTIME.save);
+        return { ok: true, session: result.session };
+      },
       onStudioRelease: (payload) => {
         // A bounced console session is a record: it joins the same portfolio and
         // the same royalty ledger as everything else, and pays nothing until the
@@ -2137,6 +2148,7 @@ function startGame(missionId, options = {}) {
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
     playOpening: (options = {}) => playOpening({ save: RUNTIME.save, ...options }),
+    studio: (options = {}) => session.openStudioConsole(options),
     playCredits: (options = {}) => playCredits({ save: RUNTIME.save, ...options }),
     playCinematic: (timeline, options = {}) => playCinematic({ timeline, save: RUNTIME.save, ...options }),
     playMissionIntro: (missionId, options = {}) =>

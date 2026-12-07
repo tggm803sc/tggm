@@ -32,14 +32,23 @@ async function enterWorld(page) {
   await click('button:visible', /^Start (a new life|your life)/i);
   await page.getByLabel('Character name').first().waitFor();
   await page.getByLabel('Character name').first().fill('Batch Three');
-  await click('button:visible', /^Continue$/);
-  await click('.w-card-choice:visible', /./);
-  await click('button:visible', /^Continue$/);
-  await click('button:visible', /^Continue$/);
-  await click('.w-card-choice:visible', /Music Producer/);
-  await click('button:visible', /^Continue$/);
-  await click('button:visible', /career/i);
-  log('career started');
+  // The creator has a confirm step after the career cards, so advance through
+  // the footer's own CTA until the showroom actually appears — the phone and
+  // the desktop name those steps differently.
+  for (let step = 0; step < 8; step += 1) {
+    if (await page.locator('.w-menu-entry').first().isVisible().catch(() => false)) break;
+    const card = page.locator('.w-card-choice:visible, .w-choice-card:visible').first();
+    if (await card.isVisible().catch(() => false)) {
+      await card.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(400);
+    }
+    const foot = page.locator('.w-create-foot button.primary:visible').first();
+    if (await foot.isVisible().catch(() => false)) {
+      await foot.scrollIntoViewIfNeeded().catch(() => {});
+      await foot.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(700);
+    }
+  }
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
   log('showroom');
   await page.waitForTimeout(1800);
@@ -69,27 +78,46 @@ try {
   await enterWorld(page);
   log('world entered');
 
-  // 1. Production card / credits, played through the engine.
-  await page.evaluate(() => window.__TGG_WORLD__.playCredits());
-  await page.locator('.tgg-cine').waitFor({ state: 'visible' });
+  // 1. Production card / credits, played through the engine. The start
+  // sequence may still be closing its own cinematic, so wait for an empty
+  // stage and ask again if the player did not mount.
+  const stage = async (call) => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await page
+        .waitForFunction(() => !document.querySelector('.tgg-cine'), null, { timeout: 12000 })
+        .catch(() => {});
+      await page.evaluate(call);
+      const shown = await page
+        .locator('.tgg-cine')
+        .first()
+        .waitFor({ state: 'visible', timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+      if (shown) return true;
+      await page.waitForTimeout(700);
+    }
+    return false;
+  };
+  const creditsShown = await stage(() => window.__TGG_WORLD__.playCredits());
   await page.waitForTimeout(650);
   await page.screenshot({ path: `${out}/b3-credits-desktop.png` });
   report.push({
     step: 'credits',
+    shown: creditsShown,
     shots: await page.locator('.tgg-cine-progress i').count(),
     title: await page.locator('.tgg-cine-title').textContent({ timeout: 1500 }).catch(() => null),
   });
-  await page.locator('.tgg-cine-skip').click({ force: true });
-  await page.waitForTimeout(800);
+  await page.locator('.tgg-cine-skip').click({ force: true, timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(900);
   log('credits');
 
   // 2. The opening, now a preset on the same engine.
-  await page.evaluate(() => window.__TGG_WORLD__.playOpening({ force: true }));
-  await page.locator('.tgg-cine').waitFor({ state: 'visible' });
+  const openingShown = await stage(() => window.__TGG_WORLD__.playOpening({ force: true }));
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `${out}/b3-opening-engine-desktop.png` });
   report.push({
     step: 'opening',
+    shown: openingShown,
     shots: await page.locator('.tgg-cine-progress i').count(),
     title: await page.locator('.tgg-cine-title').textContent({ timeout: 1500 }).catch(() => null),
   });
@@ -158,6 +186,33 @@ try {
   });
   log('universe keyboard');
 
+  // 6. Studio 808: tuning, the saved session book, and the release desk.
+  await page.evaluate(() => { window.__TGG_WORLD__.studio(); });
+  await page.locator('.w-console').waitFor({ state: 'visible' });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${out}/b4-studio-console-desktop.png` });
+  const hit = await page.evaluate(() => {
+    const tune = [...document.querySelectorAll('.w-console-tune')].find((b) => /432/.test(b.textContent || ''));
+    if (!tune) return { tune: false };
+    const r = tune.getBoundingClientRect();
+    const top = document.elementFromPoint(Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2));
+    return { tune: true, rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)], top: top ? top.className || top.tagName : null, consoles: document.querySelectorAll('.w-console').length };
+  });
+  report.push({ step: 'studio-hit', hit });
+  const tuneBefore = await page.locator('.w-console-tune.on').first().textContent();
+  await page.locator('.w-console-tune', { hasText: '432' }).first().dispatchEvent('click');
+  await page.waitForTimeout(400);
+  const tuneAfter = await page.locator('.w-console-tune.on').first().textContent();
+  const tuneLine = await page.locator('.w-console-tuning-line').textContent();
+  await page.screenshot({ path: `${out}/b4-studio-tuning-desktop.png` });
+  await page.locator('button', { hasText: 'Save session' }).first().dispatchEvent('click');
+  await page.waitForTimeout(500);
+  const sessionStatus = await page.locator('.w-console-status').textContent();
+  const savedCount = await page.locator('.w-console-session-select option').count();
+  await page.screenshot({ path: `${out}/b4-studio-session-desktop.png` });
+  report.push({ step: 'studio', tuneBefore, tuneAfter, tuneLine, savedCount, sessionStatus });
+  log('studio');
+
   // 6. The same player and editor in a phone-sized portrait viewport. The
   // phone career hand-off still needs its own pass, so a failure here is
   // recorded instead of discarding the desktop evidence above.
@@ -177,6 +232,19 @@ try {
     await phone.waitForTimeout(650);
     await phone.screenshot({ path: `${out}/b3-credits-mobile.png` });
     await phone.locator('.tgg-cine-skip').click({ force: true });
+    await phone.waitForTimeout(600);
+    await phone.evaluate(() => { window.__TGG_WORLD__.studio(); });
+  await phone.locator('.w-console').waitFor({ state: 'visible' });
+      await phone.waitForTimeout(800);
+    await phone.screenshot({ path: `${out}/b4-studio-console-mobile.png` });
+    await phone.locator('.w-console-tune', { hasText: '432' }).click({ force: true });
+    await phone.waitForTimeout(400);
+    await phone.screenshot({ path: `${out}/b4-studio-tuning-mobile.png` });
+    await phone.locator('button', { hasText: 'Save session' }).first().click({ force: true });
+    await phone.waitForTimeout(400);
+    await phone.screenshot({ path: `${out}/b4-studio-session-mobile.png` });
+    report.push({ step: 'mobile-studio', saved: await phone.locator('.w-console-session-select option').count() });
+    await phone.locator('.w-icon-btn').first().click({ force: true }).catch(() => {});
     await phone.waitForTimeout(600);
     await phone.evaluate(() => window.__TGG_WORLD__.openCinematicEditor());
     await phone.locator('.tgg-timeline').waitFor({ state: 'visible' });
