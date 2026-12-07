@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "status": "design-only",
+  "franchise": "TGG Mystic Realms 2027",
+  "integration": {
+    "world": "optional entertainment franchise",
+    "entry": "explicit opt-in",
+    "preserveFreeRoam": true,
+    "sharedProfile": true,
+    "separateAdventureSave": true
+  },
+  "projects": [
+    {
+      "title": "Mystic Realms: The Awakening",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Wild Kingdom",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Beyond the Stars",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: The Hollow House",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Forgotten Island",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: City of Gold",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Temple of Time",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Tiny World",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Lost Dimensions",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: World Party",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Expedition",
+      "status": "proposed"
+    },
+    {
+      "title": "Mystic Realms: Infinite Worlds",
+      "status": "proposed"
+    }
+  ],
+  "artifact": "Atlas of Echoes",
+  "realms": [
+    "Wild Kingdom",
+    "The Forgotten Sands",
+    "The Outer Reach",
+    "Frozen Dominion",
+    "The Sunken Realm",
+    "The Hollow Realm",
+    "Ember Valley",
+    "Sky Kingdom",
+    "Giant's Garden",
+    "Neon Dimension",
+    "Shadow City",
+    "Nexus of Time"
+  ],
+  "systems": [
+    "seeded-dice",
+    "cooperative-turns",
+    "threat-meter",
+    "realm-seals",
+    "environmental-puzzles",
+    "hazard-state-machine",
+    "solo-companions",
+    "local-multiplayer",
+    "adventure-save",
+    "safe-return-to-city"
+  ],
+  "constraints": [
+    "original IP and licensed assets",
+    "no forced mission or portal",
+    "no edits to active FreeBuff or Kilo branches",
+    "offline solo first",
+    "online multiplayer future",
+    "separate Unreal and browser implementations"
+  ],
+  "firstSlice": [
+    "optional board interaction",
+    "seeded roll",
+    "hazard",
+    "cooperative puzzle",
+    "realm seal",
+    "return to city",
+    "save reload"
+  ],
+  "releaseGates": [
+    "deterministic tests",
+    "normal gameplay acceptance",
+    "save isolation",
+    "mobile and desktop controls",
+    "production deployment"
+  ]
+}
