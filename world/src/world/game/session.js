@@ -104,6 +104,7 @@ import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } 
 const DELIVERY_BASE = 'tgg-delivery';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
 import { activeVehicleId } from '../garage.js';
+import { dealershipStock } from '../dealership.js';
 import {
   QUICK_REPLIES,
   contactRecords,
@@ -3712,6 +3713,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget },
       garage: garageVehicles(view),
+      garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
@@ -3989,6 +3991,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (action === 'retrieveVehicle') {
+      const id = payload.id || activeVehicleId(save);
+      if (!garageVehicles(save).some(vehicle => vehicle.id === id)) {
+        hud.showToast('That vehicle is not in your garage.', 3);
+        return;
+      }
+      if (id !== activeVehicleType) {
+        if (currentMissionId || mode !== 'foot' || !vanMesh ||
+            !['scene-district', 'scene-neighborhood', 'scene-apartments'].includes(currentSceneId)) {
+          hud.showToast('Switch vehicles while on foot in free roam near your parked car.', 4);
+          return;
+        }
+        const result = switchVehicleType(id);
+        if (!result.ok) { hud.showToast('Vehicle unavailable.', 3); return; }
+        hud.togglePhone(false);
+        drawMap();
+        syncPhone();
+        return;
+      }
       retrieveVehicle();
       return;
     }
