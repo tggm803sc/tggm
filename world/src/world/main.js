@@ -102,6 +102,7 @@ import {
 } from './life/apartments.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { continueDecision } from './entry.js';
+import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -558,6 +559,7 @@ function applyLifeAction(result) {
     persistSave();
     RUNTIME.hud?.setSave?.(RUNTIME.save);
   }
+  if (result.save) syncInterfaceSave(RUNTIME.session, RUNTIME.save);
   if (result.line) RUNTIME.hud?.showToast?.(result.line, 4);
 }
 
@@ -618,6 +620,7 @@ function showLifeHub(initialTab = 'home') {
       RUNTIME.save = next;
       persistSave();
       RUNTIME.hud?.setSave?.(next);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       return next;
     },
     onClose: () => {
@@ -628,6 +631,10 @@ function showLifeHub(initialTab = 'home') {
       else RUNTIME.hud?.setPaused?.(false);
     },
     onEnterScene: (sceneId) => {
+      if (RUNTIME.session?.missionId) {
+        RUNTIME.hud?.showToast?.('Finish or leave the current mission before travelling.', 4);
+        return;
+      }
       const hub = RUNTIME.lifeHub;
       RUNTIME.lifeHub = null;
       hub?.root?.remove?.();
@@ -700,6 +707,10 @@ function showWorldMap(initialLayer = 'meridian') {
       showLifeHub('travel');
     },
     onEnterScene: (sceneId) => {
+      if (RUNTIME.session?.missionId) {
+        RUNTIME.hud?.showToast?.('Finish or leave the current mission before travelling.', 4);
+        return;
+      }
       RUNTIME.worldMap?.close?.();
       RUNTIME.worldMap = null;
       if (RUNTIME.session) {
@@ -738,6 +749,7 @@ function showInventory(category = 'all') {
       RUNTIME.save = picked.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
       RUNTIME.inventory?.close?.();
       RUNTIME.inventory = null;
@@ -779,6 +791,7 @@ function showCareerSelect() {
       RUNTIME.save = result.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       RUNTIME.hud?.showToast?.(`Now working the ${result.label} track.`, 3.4);
       panel?.close?.();
       if (inGame) RUNTIME.hud?.setPaused?.(true);
@@ -813,6 +826,8 @@ function showSettingsScreen() {
       applyAccessibility();
       applyDisplaySettings();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+      applyLiveSetting({ session: RUNTIME.session, audio: RUNTIME.audio, hud: RUNTIME.hud }, id, value);
     },
     onClose: () => {
       panel?.close?.();
