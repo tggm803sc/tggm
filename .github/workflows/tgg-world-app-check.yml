@@ -4,13 +4,14 @@ name: TGG World App Check
 # installs, tests and builds on its own; the canonical platform `npm run check`
 # is unrelated and does not run it.
 
+# The `pull_request` trigger is deliberately unfiltered. This job is a required
+# status check on main, and GitHub cannot require a check that a path filter may
+# never report: a docs-only PR would wait forever. Push builds stay filtered so
+# unrelated merges do not re-run the World suite.
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - "world/**"
-      - ".github/workflows/tgg-world-app-check.yml"
   push:
     branches:
       - main

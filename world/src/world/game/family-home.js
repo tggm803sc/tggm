@@ -530,6 +530,21 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
     bounds: { minX: -9, maxX: 9, minZ: -7, maxZ: 13 },
+    // The front door leads out of the scene. The house is an interior with a
+    // strip of porch; there is no Chester around it, so a player who walks out
+    // is handed to the neighbourhood with the car in the drive instead of
+    // standing on a porch slab under empty sky.
+    exit: {
+      z: 7.2,
+      minX: -0.95,
+      maxX: 0.95,
+      scene: 'scene-neighborhood',
+      // Facing west, down the porch toward the driveway: the chase camera then
+      // sits over open lawn instead of burying itself in the house behind you,
+      // so the first thing out of the door is the street and the car.
+      spawn: { x: 0, z: 9.2, heading: -Math.PI / 2 },
+      label: 'Moving Day · your car is in the driveway · drive toward Charlotte',
+    },
     homeAnchors: HOME_ANCHORS,
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.

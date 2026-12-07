@@ -30,3 +30,46 @@ test('a new life starts inside the family home and can walk it', () => {
   // district's cast, traffic and showcase are all absent here.
   for (let i = 0; i < 5; i += 1) session.debugTick(1 / 60);
 });
+
+test('walking straight out of the front door lands in the Chester block', () => {
+  const actions = [];
+  const { session, tutorials } = createHeadlessSession({
+    dom,
+    save: save(),
+    callbacks: { onHomeAction: (action) => actions.push(action) },
+  });
+  session.start('family-home');
+  assert.equal(session.debugScene().sceneId, 'scene-family-home');
+
+  // The doorway itself is still the house: the E prompt there has to keep
+  // working, and the continuous acceptance run acts from z = 6.4.
+  session.debugTeleport(0, 6.6, 0);
+  session.debugTick(1 / 60);
+  assert.equal(session.debugScene().sceneId, 'scene-family-home', 'standing in the doorway is not the exit');
+
+  // One step past the door line and the house hands over to the street, with
+  // the player on the porch facing Main Street.
+  session.debugTeleport(0, 7.4, 0);
+  session.debugTick(1 / 60);
+  assert.equal(session.debugScene().sceneId, 'scene-neighborhood', 'the front door opens into the city');
+  const foot = session.debugFoot();
+  assert.ok(foot.z > 8 && foot.z < 11, `spawned on the porch outside the house (${foot.z})`);
+  assert.ok(Math.abs(foot.x) < 1.5, 'in front of the door, not across the block');
+  assert.ok(tutorials.some((line) => /driveway|drive/i.test(line)), 'the street says where the car is');
+  assert.deepEqual(actions, ['leave'], 'walking out is the same event as pressing E at the door');
+});
+
+test('coming back in through the front door stands in the living room', () => {
+  const { session } = createHeadlessSession({ dom, save: save() });
+  session.start('family-home');
+  session.enterScene('scene-neighborhood');
+  assert.equal(session.debugScene().sceneId, 'scene-neighborhood');
+  session.enterScene('scene-family-home', { spawn: { x: 0, z: 5.6, heading: Math.PI } });
+  assert.equal(session.debugScene().sceneId, 'scene-family-home');
+  const foot = session.debugFoot();
+  assert.ok(foot.z > 4.5 && foot.z < 6.6, `inside by the front door (${foot.z})`);
+  // Just inside the door is still inside: one tick must not bounce the player
+  // straight back out to the street.
+  session.debugTick(1 / 60);
+  assert.equal(session.debugScene().sceneId, 'scene-family-home', 'the entry spawn is inside the house');
+});

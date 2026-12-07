@@ -59,46 +59,95 @@ const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
 
 async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {}) {
   const start = Date.now();
+  const name = label || `${x},${z}`;
   let left = false;
   let right = false;
-  let last = null;
+  let walking = false;
+  let nudges = 0;
+  let nudgeRight = false;
+  let closest = Infinity;
   let stalled = 0;
-  await page.keyboard.down('w');
+
+  // Steering is corrected on every poll, including the short steps used near the
+  // target. Correcting only while walking a long leg made the pulsed approach
+  // march straight into whatever wall its last heading pointed at.
+  const steer = async (delta) => {
+    const wantLeft = delta > 0.25;
+    const wantRight = delta < -0.25;
+    if (wantLeft && !left) { await page.keyboard.down('a'); left = true; }
+    if (!wantLeft && left) { await page.keyboard.up('a'); left = false; }
+    if (wantRight && !right) { await page.keyboard.down('d'); right = true; }
+    if (!wantRight && right) { await page.keyboard.up('d'); right = false; }
+  };
+  const hold = async () => { if (!walking) { await page.keyboard.down('w'); walking = true; } };
+  const release = async () => { if (walking) { await page.keyboard.up('w'); walking = false; } };
+  const arrived = (now) => {
+    const distance = Math.hypot(x - now.player.x, z - now.player.z);
+    record(`walk:${name}`, { x: now.player.x, z: now.player.z, distance: Number(distance.toFixed(2)) });
+    return { ok: true, ...now.player, distance };
+  };
+
   try {
     while (Date.now() - start < timeout) {
       const now = await pose();
       const dx = x - now.player.x;
       const dz = z - now.player.z;
       const distance = Math.hypot(dx, dz);
-      if (distance <= tolerance) {
-        record(`walk:${label || `${x},${z}`}`, { x: now.player.x, z: now.player.z, distance: Number(distance.toFixed(2)) });
-        return { ok: true, ...now.player, distance };
+      if (distance <= tolerance) return arrived(now);
+      await steer(norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw));
+
+      // Near the point, walk in short steps: one poll of held W at the software
+      // renderer's frame rate covers half a metre, more than the tolerance, so a
+      // held approach can overshoot and circle a reachable target.
+      if (distance <= 1.5) {
+        await release();
+        await page.waitForTimeout(100);
+        const fine = await pose();
+        if (Math.hypot(x - fine.player.x, z - fine.player.z) <= tolerance) return arrived(fine);
+        await hold();
+        await page.waitForTimeout(80);
+        await release();
+      } else {
+        await hold();
+        await page.waitForTimeout(140);
       }
-      const target = Math.atan2(dx, dz);
-      const delta = norm(target - now.player.orbitYaw - now.player.yaw);
-      const wantLeft = delta > 0.25;
-      const wantRight = delta < -0.25;
-      if (wantLeft && !left) { await page.keyboard.down('a'); left = true; }
-      if (!wantLeft && left) { await page.keyboard.up('a'); left = false; }
-      if (wantRight && !right) { await page.keyboard.down('d'); right = true; }
-      if (!wantRight && right) { await page.keyboard.up('d'); right = false; }
-      if (last && Math.hypot(now.player.x - last.x, now.player.z - last.z) < 0.02) stalled += 1;
-      else stalled = 0;
-      last = now.player;
-      if (stalled >= 24) {
-        const stuck = { x: now.player.x, z: now.player.z, target: { x, z }, prompt: await prompt() };
-        fail(`walk:${label || `${x},${z}`}`, `stuck at ${stuck.x},${stuck.z}`);
+
+      // Progress is measured against the closest approach, so a pulse that creeps
+      // forward is not a stall and a body pinned on a jamb is.
+      const probe = await pose();
+      const probeDistance = Math.hypot(x - probe.player.x, z - probe.player.z);
+      if (probeDistance <= tolerance) return arrived(probe);
+      if (probeDistance < closest - 0.05) {
+        closest = probeDistance;
+        stalled = 0;
+      } else {
+        stalled += 1;
+      }
+      if (stalled >= 14) {
+        if (nudges < 4) {
+          nudges += 1;
+          nudgeRight = !nudgeRight;
+          const side = nudgeRight ? 'd' : 'a';
+          await hold();
+          await page.keyboard.down(side);
+          await page.waitForTimeout(420);
+          await page.keyboard.up(side);
+          stalled = 0;
+          closest = Infinity;
+          continue;
+        }
+        const stuck = { x: probe.player.x, z: probe.player.z, target: { x, z }, prompt: await prompt() };
+        fail(`walk:${name}`, `stuck at ${stuck.x},${stuck.z}`);
         return { ok: false, stuck };
       }
-      await page.waitForTimeout(140);
     }
   } finally {
     if (left) await page.keyboard.up('a');
     if (right) await page.keyboard.up('d');
-    await page.keyboard.up('w');
+    await release();
   }
   const now = await pose();
-  fail(`walk:${label || `${x},${z}`}`, `timeout at ${now.player.x},${now.player.z}`);
+  fail(`walk:${name}`, `timeout at ${now.player.x},${now.player.z}`);
   return { ok: false, timeout: now.player };
 }
 
@@ -273,9 +322,16 @@ async function apartmentAndStudio() {
   record('apartment:boxes', { movedIn: boxed?.movedIn || [] });
   if (!boxed?.movedIn?.includes('boxes')) fail('apartment:boxes', 'boxes were not carried in');
 
+  // Into the unit through the middle of its opening, then around the east end of
+  // the studio desk. The old first point (17.2, -0.4) sat 0.8 m from the x = 18
+  // wall and the old last point was behind the desk (13.7..15.9 / -1.75..-1.05),
+  // so a straight walk pinned itself on the re-entrant corner or the desk. The
+  // anchor itself is unchanged and still has to be reached by walking.
   for (const [x, z, label] of [
-    [17.2, -0.4, 'desk east'],
-    [14.8, -0.3, 'recording corner'],
+    [14.8, -3.2, '2B opening'],
+    [16.7, -2.6, 'studio east'],
+    [16.4, -0.4, 'studio aisle'],
+    [15.2, -0.4, 'recording corner'],
   ]) {
     await walkTo(x, z, { tolerance: 0.65, timeout: 35000, label });
   }

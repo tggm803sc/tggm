@@ -361,7 +361,9 @@ function handleHomeAction(action, context = {}) {
   // --- Chester neighbourhood -------------------------------------------------
   if (sceneId === 'scene-neighborhood') {
     if (action === 'home-door') {
-      RUNTIME.session?.enterScene('scene-family-home');
+      // Back in through the front door, not into the bedroom: the door opens from
+      // the living room, so that is where stepping inside puts you.
+      RUNTIME.session?.enterScene('scene-family-home', { spawn: { x: 0, z: 5.6, heading: Math.PI } });
       return;
     }
     if (action === 'drive') {
