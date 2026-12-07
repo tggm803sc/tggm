@@ -92,6 +92,7 @@ import {
 } from './mystic/wild3d.js';
 import { markDiscovered as markMysticDiscovered, recordClear as recordMysticClear } from './mystic/save.js';
 import { moveInStep as apartmentMoveInStep, setupStudio as apartmentSetupStudio } from './life/apartments.js';
+import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { continueDecision } from './entry.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -299,6 +300,36 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+
+  // --- Manually driven I-77 corridor -----------------------------------------
+  if (sceneId === 'scene-corridor') {
+    if (action === 'drive-car') {
+      RUNTIME.session?.debugEnterVehicle?.('driver');
+      RUNTIME.hud?.showTutorial?.('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · C camera · E to get out', 7);
+      return;
+    }
+    if (action === 'fuel-stop') {
+      RUNTIME.hud?.showToast?.('Rock Hill Fuel & Go · pumps, coffee, a bathroom. The tank is fine either way.', 4);
+      return;
+    }
+    if (action === 'arrive-charlotte') {
+      const started = createTrip(RUNTIME.save, { mode: 'drive' });
+      if (!started.ok) {
+        RUNTIME.hud?.showToast?.(started.reason || 'The drive could not start.', 4);
+        return;
+      }
+      const traveled = runTrip(started.trip, { stopAtFuel: false });
+      const done = completeTrip(RUNTIME.save, traveled);
+      if (!done.ok) {
+        RUNTIME.hud?.showToast?.(done.reason || 'The arrival could not be saved.', 4);
+        return;
+      }
+      applyLifeAction(done);
+      RUNTIME.session?.enterScene('scene-apartments');
+      return;
+    }
+    return;
+  }
 
   // --- Chester neighbourhood -------------------------------------------------
   if (sceneId === 'scene-neighborhood') {

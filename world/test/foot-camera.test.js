@@ -38,6 +38,17 @@ const run = (colliders = [], shoulder = false, target = TARGET) => resolveFootCa
 /** The boom a wall at `meters` behind the player leaves, for choosing fixtures. */
 const boomAt = (meters) => run([wallBehind(TARGET, HEADING, meters)]).collision.boom;
 
+test('a parked car with maxY does not collapse the boom like a wall', () => {
+  const car = { ...wallBehind(TARGET, HEADING, 0.8, { halfWidth: 1.2 }), maxY: 1.45, tag: 'vehicle' };
+  const rig = run([car]);
+  assert.equal(rig.collision.collided, false, 'the camera clears a low car');
+  assert.equal(rig.collision.boom, 5.8);
+  assert.equal(rig.tier, 'boom');
+  // The same footprint at wall height still blocks.
+  const wall = { ...wallBehind(TARGET, HEADING, 0.8), maxY: 4 };
+  assert.equal(run([wall]).collision.collided, true);
+});
+
 test('open street: the boom is used untouched', () => {
   const rig = run();
   assert.equal(rig.tier, 'boom');

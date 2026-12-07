@@ -309,8 +309,15 @@ export function resolveCameraCollision(target, desired, colliders = []) {
     // below it. Colliders without one still mean "solid all the way up", so a
     // building behaves exactly as before, while a parked car, a bench or a
     // placed crate stops dragging the lens in every time the walker passes it.
-    const top = Number(box.top);
-    if (Number.isFinite(top) && ty + dy * hit > top) continue;
+    // Scenes publish obstacle height as either `top` or `maxY`. Reading only
+    // `top` treated every parked car (maxY 1.4) as a wall reaching the sky, so
+    // the camera collapsed to a 0.5 m boom whenever the player stood beside one.
+    const top = Number.isFinite(Number(box.top)) ? Number(box.top) : Number(box.maxY);
+    // The camera rides near 2.5 m. Anything shorter than a person-plus-head is
+    // something the lens looks over, not a wall: cars, benches, rails and crates
+    // must not drag the boom into the player's collar.
+    if (Number.isFinite(top) && top < 1.9) continue;
+    if (Number.isFinite(top) && ty + dy * hit > top + 0.05) continue;
     best = hit;
   }
   if (best >= 1) {

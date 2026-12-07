@@ -465,6 +465,14 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
                 render();
               },
             }),
+            option.id === 'drive' && option.enabled && !status
+              ? h('button', {
+                  class: 'w-life-btn ghost',
+                  type: 'button',
+                  text: 'Drive the corridor yourself',
+                  onclick: () => onEnterScene?.('scene-corridor'),
+                })
+              : null,
           ),
         ),
       ),

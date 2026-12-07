@@ -12,6 +12,7 @@ import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
 import { buildNeighbourhood } from './chester.js';
+import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
@@ -1073,7 +1074,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // lens inside a wall and the room reads as a grey slab.
       return { distance: cinematic ? 2.9 : 2.5, pitch: 0.14, yaw: 0 };
     }
-    if (sceneId === 'scene-neighborhood') return { distance: cinematic ? 8.2 : 6.4, pitch: 0.12, yaw: -0.1 };
+    if (sceneId === 'scene-neighborhood' || sceneId === 'scene-corridor') return { distance: cinematic ? 8.2 : 6.4, pitch: 0.12, yaw: -0.1 };
     if (sceneId === 'scene-wild-kingdom') return { distance: cinematic ? 6.8 : 5.4, pitch: 0.2, yaw: 0 };
     return { distance: cinematic ? 7.6 : 5.8, pitch: cinematic ? 0.08 : 0.16, yaw: cinematic ? 0.24 : 0 };
   }
@@ -1674,6 +1675,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildFamilyHome({ settings: engine.settings });
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
+    } else if (sceneId === 'scene-corridor') {
+      sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
     } else if (sceneId === 'scene-wild-kingdom') {
@@ -3137,6 +3140,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /**
+   * The manually driven corridor while the player is in the car: stop to get
+   * out, and complete the trip at the Charlotte gate. On foot the scene's
+   * ordinary anchors handle the car, fuel stop and arrival.
+   */
+  function corridorObjectives() {
+    const arrival = sceneInfo?.arrival;
+    if (arrival && Math.hypot(vanState.x - arrival.x, vanState.z - arrival.z) <= arrival.radius) {
+      setPrompt('Press E to arrive at 721 East Apartments');
+      if (interactPressed) {
+        interactPressed = false;
+        callbacks.onHomeAction?.('arrive-charlotte', { save, sceneId: currentSceneId });
+      }
+      return;
+    }
+    const stopped = Math.abs(vanState.speed) < 1.5;
+    setPrompt(stopped ? 'Press E to get out' : 'Stop the car to get out');
+    if (stopped && interactPressed) {
+      interactPressed = false;
+      exitVehicle();
+    }
+  }
+
+  /**
    * Enter a non-mission scene directly.
    *
    * The Life hub, the neighbourhood doors and the Atlas all need to move the
@@ -3152,6 +3178,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'scene-family-home': 'Home · Moving Day · E to interact',
       'scene-neighborhood': 'Downtown Chester · your car is in the drive · E to interact',
       'scene-apartments': '721 East Apartments · the leasing office is in the lobby',
+      'scene-corridor': 'I-77 North · E to get in and drive · SC-9 → Rock Hill → Charlotte',
       'scene-wild-kingdom': 'Wild Kingdom · three runes, a shrine, and a portal home',
       'scene-district': 'Free roam · your car is at the kerb · P for the phone',
     };
@@ -6278,7 +6305,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
-    } else if (sceneInfo?.homeAnchors?.length) homeObjectives();
+    } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
+    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives();
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
       currentMissionId === 'm1-02-the-room' ||

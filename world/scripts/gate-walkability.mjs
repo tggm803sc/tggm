@@ -8,6 +8,7 @@ import { buildFamilyHome } from '../src/world/game/family-home.js';
 import { buildApartments } from '../src/world/game/apartment-scene.js';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { buildWildKingdom } from '../src/world/game/wild-kingdom-3d.js';
+import { buildCorridor } from '../src/world/game/corridor-scene.js';
 import { auditEnvironment } from '../src/world/game/walkability-gate.js';
 
 const entries = [
@@ -15,6 +16,7 @@ const entries = [
   ['apartments', buildApartments({ settings: { dynamicLights: 0 } })],
   ['chester', buildNeighbourhood({ settings: { dynamicLights: 0 } })],
   ['wild-kingdom', buildWildKingdom({ settings: { dynamicLights: 0 } })],
+  ['i77-corridor', buildCorridor({ settings: { dynamicLights: 0 } })],
 ];
 
 let failed = 0;

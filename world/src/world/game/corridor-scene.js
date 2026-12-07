@@ -1,0 +1,263 @@
+/**
+ * I-77 North, Chester → Charlotte: a manually drivable corridor.
+ *
+ * This is not the travel planner's progress bar. It is a real scene with a
+ * divided carriageway, three lanes each way, shoulders, lane markings, an
+ * overpass, a Rock Hill exit and fuel stop, a state-line sign and a Charlotte
+ * arrival gate. The selected vehicle is spawned at the Chester end, so the
+ * player gets in with E and drives it with the normal vehicle controls.
+ *
+ * Distances are compressed for play (900 m of scene stands for the corridor's
+ * 26 playable miles), and the arrival anchor completes the same travel record
+ * the planner writes.
+ */
+import * as THREE from 'three';
+import { box, material } from './meshes.js';
+
+const LENGTH = 900;
+const NORTH = { minX: 0.4, maxX: 13.6 };
+const SOUTH = { minX: 18.4, maxX: 31.6 };
+const LANES_N = [2.6, 6.6, 10.6];
+const LANES_S = [21.4, 25.4, 29.4];
+
+function signTexture(label, { bg = '#1d5a38', fg = '#f2f1e8', width = 512, height = 192 } = {}) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, width - 24, height - 24);
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = String(label).split('\n');
+  const size = Math.min(76, Math.floor((height - 44) / Math.max(1, lines.length)));
+  ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
+  lines.forEach((line, index) => {
+    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 6));
+  });
+  return new THREE.CanvasTexture(canvas);
+}
+
+function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rotation = 0 } = {}) {
+  const texture = signTexture(label, { bg });
+  const front = texture
+    ? new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.05 })
+    : material(bg, { roughness: 0.55 });
+  const board = box(w, h, 0.14, front, [x, y, z]);
+  board.rotation.y = rotation;
+  root.add(board);
+  // White edge returns so the panel reads as a sign from behind too.
+  const back = box(w, h, 0.08, material('#5b6166', { metalness: 0.4 }), [x, y, z]);
+  back.rotation.y = rotation;
+  back.position.z += 0.08;
+  root.add(back);
+  return board;
+}
+
+function laneDash(root, x, z, length = 3.2) {
+  root.add(box(0.14, 0.02, length, material('#e7e2cf', { roughness: 0.7 }), [x, 0.075, z]));
+}
+
+function guardRail(root, x, fromZ, toZ, color = '#9aa1a6') {
+  const length = toZ - fromZ;
+  root.add(box(0.12, 0.28, length, material(color, { metalness: 0.55, roughness: 0.4 }), [x, 0.62, (fromZ + toZ) / 2]));
+  for (let z = fromZ; z <= toZ; z += 18) {
+    root.add(box(0.1, 0.72, 0.1, material('#6e7479', { metalness: 0.4 }), [x, 0.36, z]));
+  }
+}
+
+function lightPole(root, x, z, side = 1) {
+  root.add(box(0.16, 9.2, 0.16, material('#6f767c', { metalness: 0.4 }), [x, 4.6, z]));
+  const arm = box(2.6, 0.14, 0.14, material('#6f767c', { metalness: 0.4 }), [x + side * 1.3, 9.1, z]);
+  root.add(arm);
+  root.add(box(0.7, 0.12, 0.34, material('#f3e2b6', { roughness: 0.4 }), [x + side * 2.5, 9.02, z]));
+}
+
+function trafficCar(color, truck = false) {
+  const group = new THREE.Group();
+  if (truck) {
+    group.add(box(2.5, 1.1, 4.2, material(color, { roughness: 0.55, metalness: 0.25 }), [0, 0.85, 2.4]));
+    group.add(box(2.3, 2.2, 2.4, material('#d7d9da', { roughness: 0.6 }), [0, 1.5, -1.0]));
+    group.add(box(2.2, 0.7, 1.6, material('#20262c', { roughness: 0.25 }), [0, 2.3, -0.1]));
+    group.add(box(2.55, 0.5, 6.6, material('#2c3135'), [0, 0.3, 0.4]));
+  } else {
+    group.add(box(1.9, 0.62, 4.3, material(color, { roughness: 0.35, metalness: 0.4 }), [0, 0.55, 0]));
+    group.add(box(1.66, 0.58, 2.2, material('#1a2229', { roughness: 0.12, metalness: 0.2 }), [0, 1.12, -0.1]));
+    group.add(box(1.96, 0.22, 4.34, material('#14181c'), [0, 0.3, 0]));
+  }
+  return group;
+}
+
+export function buildCorridor({ settings = {} } = {}) {
+  const root = new THREE.Group();
+  root.name = 'scene-corridor';
+  const colliders = [];
+  const grounds = [];
+  const traffic = [];
+
+  // Land either side of the road.
+  root.add(box(320, 0.1, LENGTH + 240, material('#40503a', { roughness: 1 }), [10, -0.07, LENGTH / 2]));
+  grounds.push({ minX: -150, maxX: 170, minZ: -40, maxZ: LENGTH + 80, top: 0, y: 0, tag: 'verge' });
+
+  // Chester street, then the on-ramp.
+  root.add(box(10, 0.08, 86, material('#303439', { roughness: 0.96 }), [0, 0.02, 40]));
+  root.add(box(10.5, 0.08, 50, material('#303439', { roughness: 0.96 }), [2.4, 0.03, 92]));
+  grounds.push({ minX: -5.2, maxX: 5.2, minZ: 0, maxZ: 86, top: 0.06, y: 0.06, tag: 'sc9' });
+  grounds.push({ minX: -2.8, maxX: 7.8, minZ: 80, maxZ: 118, top: 0.06, y: 0.06, tag: 'on-ramp' });
+
+  // Divided carriageway: two 13.2 m roadways with a 4.8 m median.
+  const roadMat = material('#2c3034', { roughness: 0.93 });
+  root.add(box(NORTH.maxX - NORTH.minX, 0.08, LENGTH - 80, roadMat, [(NORTH.minX + NORTH.maxX) / 2, 0.03, 80 + (LENGTH - 80) / 2]));
+  root.add(box(SOUTH.maxX - SOUTH.minX, 0.08, LENGTH - 80, roadMat, [(SOUTH.minX + SOUTH.maxX) / 2, 0.03, 80 + (LENGTH - 80) / 2]));
+  root.add(box(4.4, 0.12, LENGTH - 80, material('#53604c', { roughness: 1 }), [16, 0.06, 80 + (LENGTH - 80) / 2]));
+  grounds.push({ minX: NORTH.minX - 1.6, maxX: NORTH.maxX + 1.6, minZ: 74, maxZ: LENGTH, top: 0.07, y: 0.07, tag: 'i77-north' });
+  grounds.push({ minX: SOUTH.minX - 1.6, maxX: SOUTH.maxX + 1.6, minZ: 74, maxZ: LENGTH, top: 0.07, y: 0.07, tag: 'i77-south' });
+
+  // Edge lines and dashed lane lines.
+  for (const x of [NORTH.minX + 0.2, NORTH.maxX - 0.2, SOUTH.minX + 0.2, SOUTH.maxX - 0.2]) {
+    root.add(box(0.16, 0.02, LENGTH - 84, material('#ded9c5', { roughness: 0.8 }), [x, 0.078, 82 + (LENGTH - 84) / 2]));
+  }
+  for (let z = 90; z < LENGTH; z += 14) {
+    for (const x of [3.9, 7.9, 22.1, 26.1]) laneDash(root, x, z);
+  }
+  guardRail(root, -0.9, 78, LENGTH);
+  guardRail(root, 32.9, 78, LENGTH);
+  guardRail(root, 15.9, 120, LENGTH, '#b9bdc0');
+
+  // Street lights every 70 m.
+  for (let z = 140; z < LENGTH; z += 70) {
+    lightPole(root, -1.5, z, 1);
+    lightPole(root, 33.6, z + 30, -1);
+  }
+
+  // Overhead gantry and I-77 shield at the start of the interstate.
+  root.add(box(0.3, 7.2, 0.3, material('#767d83', { metalness: 0.4 }), [-0.9, 3.6, 190]));
+  root.add(box(0.3, 7.2, 0.3, material('#767d83', { metalness: 0.4 }), [33.4, 3.6, 190]));
+  root.add(box(35, 0.35, 0.35, material('#767d83', { metalness: 0.4 }), [16.2, 7.2, 190]));
+  signBoard(root, 'I-77 NORTH\nCharlotte', { x: 12.2, y: 5.95, z: 189, w: 6.8, h: 2.3 });
+  signBoard(root, 'Rock Hill  12\nFort Mill  20', { x: 25.4, y: 5.95, z: 189, w: 6.4, h: 2.1 });
+
+  // Bridges over the carriageway, with abutments clear of the lanes.
+  for (const overpassZ of [360, 640]) {
+    root.add(box(62, 0.75, 10, material('#8b8f90', { roughness: 0.85 }), [8, 6.3, overpassZ]));
+    root.add(box(62, 0.9, 0.55, material('#a6a9a8', { roughness: 0.8 }), [8, 6.95, overpassZ - 4.8]));
+    root.add(box(62, 0.9, 0.55, material('#a6a9a8', { roughness: 0.8 }), [8, 6.95, overpassZ + 4.8]));
+    for (const pierX of [-18, 42]) {
+      root.add(box(2.4, 6.0, 3.2, material('#9b9c96', { roughness: 0.9 }), [pierX, 3.0, overpassZ]));
+      colliders.push({ minX: pierX - 1.2, maxX: pierX + 1.2, minZ: overpassZ - 1.6, maxZ: overpassZ + 1.6, tag: 'overpass-pier', maxY: 6 });
+    }
+    signBoard(root, 'BRIDGE\nROAD', { x: 8, y: 8.0, z: overpassZ, w: 3.4, h: 1.4, bg: '#22492f' });
+  }
+
+  // Rock Hill exit: deceleration lane, ramp and the Fuel & Go.
+  signBoard(root, 'EXIT 82\nRock Hill', { x: 11.6, y: 3.6, z: 486, w: 5.0, h: 1.9 });
+  root.add(box(0.2, 4.6, 0.2, material('#767d83'), [5.2, 2.3, 486]));
+  const ramp = box(6.0, 0.08, 120, roadMat, [24, 0.03, 530]);
+  ramp.rotation.y = -0.52;
+  root.add(ramp);
+  grounds.push({ minX: 14, maxX: 62, minZ: 470, maxZ: 590, top: 0.05, y: 0.05, tag: 'exit-ramp' });
+  root.add(box(34, 0.09, 46, material('#35393d', { roughness: 0.95 }), [58, 0.02, 604]));
+  // Canopy, pumps, store.
+  root.add(box(18, 0.6, 12, material('#d8dcdd', { roughness: 0.55 }), [58, 4.4, 602]));
+  root.add(box(0.4, 4.1, 0.4, material('#7b8288', { metalness: 0.4 }), [50, 2.05, 597]));
+  root.add(box(0.4, 4.1, 0.4, material('#7b8288', { metalness: 0.4 }), [66, 2.05, 597]));
+  for (const x of [53, 58, 63]) {
+    root.add(box(0.7, 1.8, 0.7, material('#c4c9cb', { roughness: 0.5 }), [x, 0.9, 602]));
+    root.add(box(0.42, 0.7, 0.2, material('#1d2328'), [x, 1.35, 602.4]));
+  }
+  root.add(box(13, 4.2, 9, material('#d7d0bf', { roughness: 0.85 }), [72, 2.1, 606]));
+  root.add(box(11, 1.1, 0.14, material('#20323a', { metalness: 0.3, roughness: 0.2 }), [72, 2.5, 601.4]));
+  root.add(box(1.4, 2.4, 0.14, material('#404a50'), [68, 1.2, 601.4]));
+  signBoard(root, 'FUEL & GO\nRock Hill', { x: 58, y: 5.0, z: 596, w: 7.2, h: 1.6, bg: '#7c2f24' });
+  colliders.push({ minX: 65, maxX: 79, minZ: 601, maxZ: 611, tag: 'fuel-store', maxY: 4.2 });
+  colliders.push({ minX: 49, maxX: 67, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
+
+  // State line.
+  signBoard(root, 'WELCOME TO\nNORTH CAROLINA', { x: 8, y: 4.4, z: 700, w: 6.6, h: 2.3, bg: '#274a7a' });
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, 700]));
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, 700]));
+
+  // Charlotte skyline and the arrival gate.
+  const towerColors = ['#7e8c96', '#6e7c88', '#8a949c', '#67737d', '#94a0a7'];
+  for (let i = 0; i < 11; i += 1) {
+    const x = -34 + i * 9.2;
+    const height = 18 + ((i * 13) % 38);
+    const depth = 8 + (i % 3) * 3;
+    root.add(box(7.2, height, depth, material(towerColors[i % towerColors.length], { roughness: 0.7, metalness: 0.15 }), [x, height / 2, 880 + (i % 2) * 12]));
+    for (let row = 2; row < height - 2; row += 3.2) {
+      root.add(box(6.4, 0.55, 0.06, material('#243440', { roughness: 0.25, metalness: 0.2 }), [x, row, 880 + (i % 2) * 12 - depth / 2 - 0.04]));
+    }
+    colliders.push({ minX: x - 3.6, maxX: x + 3.6, minZ: 880 + (i % 2) * 12 - depth / 2, maxZ: 880 + (i % 2) * 12 + depth / 2, tag: 'tower', maxY: height });
+  }
+  root.add(box(3.0, 11, 3.0, material('#c9b16a', { metalness: 0.5, roughness: 0.35 }), [-4, 5.5, 930]));
+  signBoard(root, '721 EAST\nAPARTMENTS', { x: 7, y: 6.0, z: 924, w: 10.0, h: 2.6, bg: '#6b3f2a' });
+  root.add(box(0.5, 9.2, 0.5, material('#6b4f34'), [-1, 4.6, 924]));
+  root.add(box(0.5, 9.2, 0.5, material('#6b4f34'), [15, 4.6, 924]));
+  root.add(box(17, 0.5, 0.6, material('#6b4f34'), [7, 9.2, 924]));
+
+  // Moving traffic: northbound and southbound, cars and two trucks.
+  const colors = ['#8c4a45', '#3f5f7a', '#6d7175', '#b8b3a3', '#2f4a3d', '#7a5c3e'];
+  for (let i = 0; i < 9; i += 1) {
+    const northbound = i % 2 === 0;
+    const truck = i === 3 || i === 7;
+    const car = trafficCar(colors[i % colors.length], truck);
+    root.add(car);
+    traffic.push({
+      mesh: car,
+      x: northbound ? LANES_N[i % 3] : LANES_S[i % 3],
+      z: 60 + i * 88,
+      speed: truck ? 15 + (i % 3) : 21 + (i % 4) * 2,
+      direction: northbound ? 1 : -1,
+    });
+  }
+
+  const npcs = [];
+
+  return {
+    root,
+    colliders,
+    npcs,
+    spawn: { x: -1.2, z: 9, heading: 0 },
+    freeRoamSpawn: { x: -1.2, z: 9, heading: 0 },
+    // The selected vehicle waits in the near lane at the Chester end.
+    vanSpawn: { x: 2.6, z: 9, heading: 0 },
+    bounds: { minX: -60, maxX: 100, minZ: -10, maxZ: 960 },
+    grounds,
+    homeAnchors: [
+      { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
+      { id: 'fuel-stop', label: 'Fuel & Go', prompt: 'Pull in at the Rock Hill fuel stop', x: 58, z: 604, radius: 9 },
+      { id: 'arrive-charlotte', label: 'Charlotte', prompt: 'Arrive in Charlotte · 721 East Apartments', x: 7, z: 916, radius: 11 },
+    ],
+    traffic,
+    arrival: { x: 7, z: 916, radius: 18 },
+    update(delta) {
+      for (const car of traffic) {
+        car.z += car.speed * delta * car.direction;
+        if (car.direction > 0 && car.z > LENGTH + 20) car.z = 40;
+        if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
+        car.mesh.position.set(car.x, 0.04, car.z);
+        car.mesh.rotation.y = car.direction > 0 ? 0 : Math.PI;
+      }
+    },
+    map: {
+      roads: [
+        { from: { x: 0, z: 0 }, to: { x: 0, z: 86 }, width: 10 },
+        { from: { x: 7, z: 86 }, to: { x: 7, z: LENGTH }, width: 13 },
+        { from: { x: 25, z: 86 }, to: { x: 25, z: LENGTH }, width: 13 },
+      ],
+      buildings: [
+        { x: 58, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
+        { x: 72, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
+      ],
+      zones: [
+        { x: 58, z: 604, r: 9, label: 'Fuel & Go' },
+        { x: 7, z: 916, r: 11, label: '721 East Apartments' },
+      ],
+    },
+  };
+}
