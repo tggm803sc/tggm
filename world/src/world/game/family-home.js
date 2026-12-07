@@ -257,6 +257,162 @@ function garden(root) {
   root.add(box(2.4, 1.6, 2.4, material('#2c3f2a', { roughness: 1 }), [-7.0, 2.9, -10.4]));
 }
 
+/**
+ * Interior finishings. Everything here is decoration: no colliders, so the
+ * verified bedroom -> hall -> porch -> drive route cannot change.
+ */
+function finishings(root, withPracticals) {
+  const trimMat = material('#efe6d6', { roughness: 0.62 });
+  const darkTrim = material('#6d5a46', { roughness: 0.7 });
+  const fabric = material('#7d6b5c', { roughness: 1 });
+  const steel = material('#b9c2c9', { metalness: 0.75, roughness: 0.28 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#cfe3ea', metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.35 });
+  const practical = (x, y, z, color = '#ffd9a2', intensity = 7, distance = 6) => {
+    if (!withPracticals) return;
+    const light = new THREE.PointLight(color, intensity, distance, 2);
+    light.position.set(x, y, z);
+    root.add(light);
+  };
+  const add = (w, h, d, mat, x, y, z, ry = 0) => {
+    const mesh = box(w, h, d, mat, [x, y, z]);
+    mesh.rotation.y = ry;
+    root.add(mesh);
+    return mesh;
+  };
+
+  // Baseboards and crown moulding make the rooms read as plaster, not slabs.
+  HOME_ROOMS.forEach((room) => {
+    const w = room.maxX - room.minX;
+    const d = room.maxZ - room.minZ;
+    const cx = (room.minX + room.maxX) / 2;
+    const cz = (room.minZ + room.maxZ) / 2;
+    [[cx, room.minZ + 0.06, w, 0.09], [cx, room.maxZ - 0.06, w, 0.09], [room.minX + 0.06, cz, 0.09, d], [room.maxX - 0.06, cz, 0.09, d]].forEach(([x, z, sw, sd]) => {
+      add(sw, 0.13, sd, trimMat, x, 0.065, z);
+      add(sw, 0.08, sd, trimMat, x, CEILING - 0.1, z);
+    });
+  });
+
+  // Door casings around every opening, including the front door.
+  [[-3, -3.9, -2.1], [-3, 1.1, 2.7], [3, 1.0, 2.2]].forEach(([x, z1, z2]) => {
+    add(0.42, 2.2, 0.12, trimMat, x, 1.1, z1 - 0.06);
+    add(0.42, 2.2, 0.12, trimMat, x, 1.1, z2 + 0.06);
+    add(0.42, 0.14, z2 - z1 + 0.24, trimMat, x, 2.27, (z1 + z2) / 2);
+  });
+  add(2.0, 0.16, 0.42, trimMat, 0, 2.3, 7.15);
+  add(0.12, 2.3, 0.42, trimMat, -0.9, 1.15, 7.15);
+  add(0.12, 2.3, 0.42, trimMat, 0.9, 1.15, 7.15);
+
+  // Curtains: two panels per window, hung just inside the room.
+  const curtain = (x, z) => {
+    add(0.34, 2.05, 0.09, fabric, x, 1.5, z);
+    add(0.42, 0.06, 0.12, darkTrim, x, 2.55, z);
+  };
+  curtain(-7.15, -6.76);
+  curtain(-4.85, -6.76);
+  curtain(-0.75, 6.76);
+  curtain(1.55, 6.76);
+  curtain(4.05, 6.76);
+  curtain(5.95, 6.76);
+
+  // --- Bedroom: recording corner, soft goods, personal objects -------------
+  add(1.9, 0.03, 1.7, material('#6a7486', { roughness: 1 }), -6, 0.73, -5.3);
+  add(0.7, 0.16, 0.4, material('#f0ece2', { roughness: 0.95 }), -6.55, 0.68, -6.08);
+  add(0.7, 0.16, 0.4, material('#e6e1d6', { roughness: 0.95 }), -5.45, 0.68, -6.08);
+  add(1.9, 0.5, 0.06, material('#8d94a6', { roughness: 1 }), -6, 0.52, -4.27);
+  add(1.5, 1.0, 0.06, material('#2e3a40', { roughness: 0.9 }), -8.9, 1.65, -4.4);
+  for (let i = 0; i < 6; i += 1) {
+    add(0.42, 0.42, 0.06, material('#3b4a50', { roughness: 1 }), -8.82, 2.05 - Math.floor(i / 3) * 0.48, -4.9 + (i % 3) * 0.5);
+  }
+  // Microphone on a boom and two near-field monitors on the desk.
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.03, 16), steel).translateX(-3.2).translateY(0.80).translateZ(-5.7));
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 10), steel).translateX(-3.2).translateY(1.11).translateZ(-5.7));
+  const mic = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.12, 4, 12), material('#1d2126', { roughness: 0.4 }));
+  mic.position.set(-3.2, 1.46, -5.7);
+  root.add(mic);
+  add(0.24, 0.34, 0.22, material('#23272c'), -4.62, 1.11, -5.92);
+  add(0.24, 0.34, 0.22, material('#23272c'), -3.16, 1.11, -5.92);
+  add(0.34, 0.05, 0.24, material('#121417'), -4.62, 0.81, -5.7);
+  add(0.34, 0.05, 0.24, material('#121417'), -3.16, 0.81, -5.7);
+  add(0.5, 0.34, 0.05, material('#22262b'), -8.9, 1.32, -5.6);
+  add(0.4, 0.5, 0.04, material('#c9a25c', { roughness: 0.8 }), -3.19, 1.75, -4.7);
+  practical(-6, 2.25, -3.4, '#ffe0b5', 8, 7);
+  practical(-3.3, 1.35, -5.8, '#9fe8ff', 3, 3);
+
+  // --- Bathroom: mirror, vanity, fixtures, towels -------------------------
+  add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
+  add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.725);
+  add(0.72, 0.62, 0.42, material('#e8e4dc', { roughness: 0.55 }), -5.6, 0.34, 1.16);
+  add(0.18, 0.04, 0.04, steel, -5.6, 0.97, 0.98);
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 10), steel).translateX(-5.78).translateY(1.02).translateZ(0.92));
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), steel).translateX(-7.9).translateY(2.25).translateZ(2.75));
+  add(0.04, 0.3, 0.04, steel, -7.9, 2.38, 2.75);
+  add(0.34, 0.5, 0.06, material('#d9e2e6', { roughness: 1 }), -4.4, 1.28, 2.9);
+  add(0.34, 0.5, 0.06, material('#c9d6dc', { roughness: 1 }), -4.05, 1.28, 2.9);
+  add(0.7, 0.04, 0.4, material('#dfe5e8', { roughness: 1 }), -7.9, 0.16, 2.6);
+  practical(-5.6, 2.1, 1.5, '#fff0d8', 5, 4);
+
+  // --- Living room: frames, cushions, plant, clock, console -----------------
+  add(1.0, 0.7, 0.04, darkTrim, -8.7, 1.75, 5.7, Math.PI / 2);
+  add(0.86, 0.56, 0.02, material('#8fa3ad', { roughness: 0.9 }), -8.67, 1.75, 5.7, Math.PI / 2);
+  add(0.5, 0.38, 0.04, darkTrim, 2.9, 1.8, 5.2, Math.PI / 2);
+  add(0.4, 0.28, 0.02, material('#c9b089', { roughness: 0.9 }), 2.87, 1.8, 5.2, Math.PI / 2);
+  add(0.44, 0.16, 0.16, material('#7d8a92', { roughness: 1 }), -6.9, 0.76, 4.7);
+  add(0.44, 0.16, 0.16, material('#c1a06c', { roughness: 1 }), -5.1, 0.76, 4.7);
+  add(0.9, 0.62, 0.05, material('#3f4b52', { roughness: 1 }), -5.2, 0.55, 4.95);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.38, 12), material('#9a5f45', { roughness: 0.8 }));
+  pot.position.set(2.4, 0.35, 4.8);
+  root.add(pot);
+  for (let i = 0; i < 5; i += 1) {
+    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), material('#3f6b42', { roughness: 1 }));
+    leaf.position.set(2.4 + Math.cos(i * 1.3) * 0.24, 0.75 + (i % 3) * 0.16, 4.8 + Math.sin(i * 1.3) * 0.24);
+    root.add(leaf);
+  }
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 24), material('#efe9db') ).translateX(-1.8).translateY(2.15).translateZ(6.86));
+  add(0.04, 0.16, 0.02, material('#2b2b2b'), -1.8, 2.2, 6.84);
+  add(0.04, 0.12, 0.02, material('#2b2b2b'), -1.8, 2.09, 6.84);
+  add(0.5, 0.06, 0.32, material('#1a1d21'), -6, 1.63, 6.3);
+  practical(2.4, 1.95, 6.3, '#ffd7a0', 9, 7);
+
+  // --- Kitchen: cabinets, backsplash, hood, small appliances, sink ----------
+  add(3.1, 0.78, 0.34, material('#dcd5c6', { roughness: 0.65 }), 7.35, 1.94, 6.58);
+  add(3.1, 0.75, 0.03, material('#cfc8bb', { roughness: 0.85 }), 7.35, 1.32, 6.83);
+  add(0.66, 0.34, 0.5, steel, 5.9, 2.1, 6.55);
+  add(0.3, 0.62, 0.3, steel, 5.9, 2.62, 6.75);
+  add(0.5, 0.3, 0.32, material('#2c3136', { roughness: 0.4 }), 3.8, 1.55, 6.72);
+  add(0.48, 0.34, 0.36, material('#d7dbde', { roughness: 0.5 }), 8.0, 1.17, 6.5);
+  add(0.24, 0.02, 0.24, material('#8e979e', { metalness: 0.4 }), 6.4, 0.985, 6.5);
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10), steel).translateX(6.4).translateY(1.12).translateZ(6.3));
+  add(0.7, 0.02, 0.02, material('#c9f4ff'), 7.35, 1.72, 6.78);
+  add(0.16, 0.2, 0.16, material('#31363b'), 6.9, 1.08, 6.5);
+  add(0.3, 0.1, 0.3, material('#d9d3c4'), 7.7, 1.02, 6.5);
+  practical(7.35, 2.05, 6.3, '#ffe6c0', 6, 5);
+  practical(6.0, 2.2, 3.2, '#ffdca8', 9, 7);
+
+  // --- Hall and laundry -----------------------------------------------------
+  add(2.0, 0.05, 0.44, darkTrim, 0.5, 0.95, 1.8);
+  add(0.06, 0.93, 0.06, darkTrim, -0.4, 0.46, 1.8);
+  add(0.06, 0.93, 0.06, darkTrim, 1.4, 0.46, 1.8);
+  add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, 1.9, Math.PI / 2);
+  add(0.02, 0.8, 0.6, glass, -2.8, 1.55, 1.9, Math.PI / 2);
+  add(0.7, 0.32, 0.34, material('#5b4b3c'), 7.9, 1.05, -2.0);
+  add(0.32, 0.24, 0.28, material('#c96f4a'), 8.0, 1.35, -2.0);
+  add(0.3, 0.22, 0.26, material('#e0d8c8'), 7.6, 1.35, -2.0);
+  practical(0, 2.2, 0.6, '#ffe2b8', 5, 5);
+
+  // --- Porch and garden -----------------------------------------------------
+  add(0.26, 0.26, 0.26, material('#ffdCA8', { roughness: 0.5 }), 0, 2.3, 8.0);
+  practical(0, 2.15, 8.0, '#ffd39a', 10, 8);
+  add(0.34, 0.22, 0.04, material('#2f3236'), 1.2, 1.65, 7.31);
+  add(0.06, 0.32, 0.06, material('#2f3236'), -2.2, 0.16, 9.7);
+  add(0.32, 0.22, 0.22, material('#35393e'), -2.2, 0.42, 9.7);
+  [[-2.6, 10.6], [2.6, 10.6], [-3.9, 7.9], [3.8, 8.4]].forEach(([x, z]) => {
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), material('#33492f', { roughness: 1 }));
+    bush.position.set(x, 0.5, z);
+    bush.scale.y = 0.8;
+    root.add(bush);
+  });
+}
+
 export function buildFamilyHome({ settings = {} } = {}) {
   const withPracticals = (settings.dynamicLights ?? 4) > 0;
   const root = new THREE.Group();
@@ -300,6 +456,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root.add(box(room.maxX - room.minX, 0.12, 0.06, trim, [(room.minX + room.maxX) / 2, 0.06, room.minZ + 0.04]));
   });
 
+  finishings(root, withPracticals);
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);

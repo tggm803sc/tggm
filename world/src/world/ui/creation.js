@@ -132,7 +132,9 @@ function group(title, options, activeId, onPick) {
 export function mountCreation(root, { onCancel, onCreate }) {
   const state = {
     step: 0,
-    avatar: defaultAvatarConfig({ name: '' }),
+    // A fresh life must be able to press Continue without first solving an
+    // invisible validation rule: the name field starts with a usable value.
+    avatar: defaultAvatarConfig({ name: 'Jordan' }),
     backgroundId: null,
     // The signature origin is preselected; every part of it can be changed.
     originId: ORIGINS[0].id,

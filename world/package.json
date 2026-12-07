@@ -29,7 +29,8 @@
     "browser:bootstrap": "node tools/tgg-browser/bootstrap.mjs",
     "sites:archive": "node scripts/archive-sites-bundle.mjs",
     "hosting:serve": "node scripts/tgg-hosting.mjs",
-    "browser:live": "node tools/tgg-browser/run.mjs --suite living-city --base https://tggm803sc.github.io/tggm/world"
+    "browser:live": "node tools/tgg-browser/run.mjs --suite living-city --base https://tggm803sc.github.io/tggm/world",
+    "gate:walkability": "node scripts/gate-walkability.mjs"
   },
   "dependencies": {
     "three": "0.160.0"
