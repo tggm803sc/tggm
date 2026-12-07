@@ -149,6 +149,7 @@ import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
+import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
@@ -340,6 +341,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // Interior door leaves. Their hinge/width travel with the scene; the session
   // owns the open amount so collision and the visual leaf cannot disagree.
   let interiorDoors = [];
+  // The production gate's report for the scene currently attached. Every scene,
+  // including ones whose builders need a DOM, is audited on entry.
+  let sceneGate = null;
   // Rolling frame times for the QC supervisor. Milliseconds, because that is the
   // unit an acceptance budget is written in.
   const frameSamples = [];
@@ -1730,6 +1734,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footLastTick = null;
     interiorDoors = (sceneInfo.doors || []).map((door) => ({ ...door, auto: door.auto !== false }));
+    sceneGate = auditEnvironment(currentSceneId, sceneInfo);
+    if (!sceneGate.ok) {
+      console.warn(`[walkability] ${currentSceneId}: ${sceneGate.findings.join('; ')}`);
+    }
     engine.scene.fog.far = engine.settings.drawDistance;
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
@@ -3206,6 +3214,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showTutorial('Free roam · your car is at the kerb · P for the phone', 7);
     engine.renderer.domElement.focus?.();
     return { ok: true, scene: currentSceneId };
+  }
+
+  /** The production gate's report for the scene that is actually loaded. */
+  function walkabilityGate() {
+    return sceneGate;
   }
 
   /** Developer walkability report for the scene that is actually loaded. */
@@ -7136,6 +7149,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterFreeRoam: enterFreeRoamScene,
     /** Walkability report for the loaded interior. */
     debugWalkability,
+    walkabilityGate,
     /** Toggle the developer collision overlay (also F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
