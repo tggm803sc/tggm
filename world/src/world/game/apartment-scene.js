@@ -404,7 +404,7 @@ export function buildApartments({ settings = {} } = {}) {
     { id: 'courtyard', label: 'Courtyard', prompt: 'Sit in the courtyard', x: -7, z: 10, radius: 2.2 },
     { id: 'roof', label: 'Rooftop', prompt: 'Look out over Charlotte', x: 2, z: -10, radius: 2.4 },
     { id: 'parking', label: 'Parking lot', prompt: 'Check the parking lot', x: 0, z: 22, radius: 2.2 },
-    { id: 'exit', label: 'Street', prompt: 'Walk out to East 7th Street', x: -12, z: -2.2, radius: 1.8 },
+    { id: 'exit', label: 'Travel', prompt: 'Choose where to travel', x: -12, z: -2.2, radius: 1.8 },
   ];
 
   return {
@@ -417,7 +417,7 @@ export function buildApartments({ settings = {} } = {}) {
     spawn: { x: -12, z: -8, heading: 0 },
     freeRoamSpawn: { x: -12, z: -8, heading: 0 },
     // Arriving from I-77 parks the selected car here; the player then walks in.
-    vanSpawn: { x: 3, z: 24, heading: 0 },
+    vanSpawn: { x: 5.5, z: 24, heading: Math.PI / 2 },
     ceiling: CEILING,
     indoor: true,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
