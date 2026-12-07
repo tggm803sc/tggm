@@ -4,7 +4,10 @@ export function createGeoScene(world){
  const root=new THREE.Group();root.name='geographic-district';
  root.userData.provenance=world.provenance;
  const roadMat=new THREE.MeshStandardMaterial({color:0x35383b,roughness:.94,side:THREE.DoubleSide});
- const markings=[],windows=[];
+ const markings=[],windows=[],sidewalks=[],curbs=[];
+ const sidewalkMat=new THREE.MeshStandardMaterial({color:0xaaa79e,roughness:.95,side:THREE.DoubleSide});
+ const curbMat=new THREE.MeshStandardMaterial({color:0xc5c1b8,roughness:.9,side:THREE.DoubleSide});
+ const quad=(out,a,b,c,d)=>out.push(...a,...b,...c,...b,...d,...c);
  const markMat=new THREE.MeshStandardMaterial({color:0xe8dfb6,roughness:.8,side:THREE.DoubleSide});
  const windowMat=new THREE.MeshStandardMaterial({color:0x344b60,roughness:.32,metalness:.25,side:THREE.DoubleSide});
  const buildingMat=new THREE.MeshStandardMaterial({color:0xa7a39b,roughness:.85});
@@ -15,6 +18,15 @@ export function createGeoScene(world){
  const nx=-(bz-az)/len*width/2,nz=(bx-ax)/len*width/2,k=positions.length/3;
  positions.push(ax+nx,.02,az+nz,ax-nx,.02,az-nz,bx+nx,.02,bz+nz,bx-nx,.02,bz-nz);
  indices.push(k,k+1,k+2,k+1,k+3,k+2);
+ if(!['motorway','motorway_link','trunk','trunk_link'].includes(road.kind)){
+ const px=nx/(width/2),pz=nz/(width/2);
+ for(const side of [-1,1]){
+ const point=(x,z,d,y)=>[x+px*d*side,y,z+pz*d*side];
+ const inner=width/2,outer=inner+1.8;
+ quad(sidewalks,point(ax,az,inner,.18),point(ax,az,outer,.18),point(bx,bz,inner,.18),point(bx,bz,outer,.18));
+ quad(curbs,point(ax,az,inner,.02),point(ax,az,inner,.18),point(bx,bz,inner,.02),point(bx,bz,inner,.18));
+ }
+ }
  for(let lane=1;lane<road.lanes;lane++){
  const offset=(lane-road.lanes/2)*3.5,ux=(bx-ax)/len,uz=(bz-az)/len,px=-uz,pz=ux;
  for(let d=2;d+2<len;d+=9){const x=ax+ux*d+px*offset,z=az+uz*d+pz*offset;markings.push(x+px*.07,.035,z+pz*.07,x-px*.07,.035,z-pz*.07,x+ux*2+px*.07,.035,z+uz*2+pz*.07,x-px*.07,.035,z-pz*.07,x+ux*2-px*.07,.035,z+uz*2-pz*.07,x+ux*2+px*.07,.035,z+uz*2+pz*.07);}
@@ -38,7 +50,8 @@ export function createGeoScene(world){
  }
  }
  function detail(name,positions,material){if(!positions.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const mesh=new THREE.Mesh(g,material);mesh.name=name;root.add(mesh);}
+ detail('sidewalks',sidewalks,sidewalkMat);detail('curbs',curbs,curbMat);
  detail('road-markings',markings,markMat);detail('facade-glazing',windows,windowMat);
- root.userData.dispose=()=>{root.traverse(o=>o.geometry?.dispose());roadMat.dispose();buildingMat.dispose();markMat.dispose();windowMat.dispose();};
+ root.userData.dispose=()=>{root.traverse(o=>o.geometry?.dispose());roadMat.dispose();buildingMat.dispose();markMat.dispose();windowMat.dispose();sidewalkMat.dispose();curbMat.dispose();};
  return root;
 }
