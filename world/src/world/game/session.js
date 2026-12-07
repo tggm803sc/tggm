@@ -3202,11 +3202,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Step out of the house into the Chester block, with the car in the drive. */
   function leaveHome() {
-    loadScene('scene-neighborhood', null, { freeRoam: true, intro: false });
+    // Read the exit before loading: `loadScene` replaces `sceneInfo`. The spawn
+    // is the porch outside the door, facing Main Street, so the street is what
+    // the player sees behind them rather than the inside of a shell.
+    const exit = sceneInfo?.exit;
+    loadScene(exit?.scene || 'scene-neighborhood', null, {
+      freeRoam: true,
+      intro: false,
+      spawn: exit?.spawn || { x: 0, z: 9.2, heading: -Math.PI / 2 },
+    });
     updateCamera(1 / 60, true);
-    hud.showTutorial('Moving Day · your car is in the driveway · drive toward Charlotte', 7);
+    hud.showTutorial(exit?.label || 'Moving Day · your car is in the driveway · drive toward Charlotte', 7);
     engine.renderer.domElement.focus?.();
-    return { left: true, scene: 'scene-neighborhood' };
+    return { left: true, scene: currentSceneId };
   }
 
   /**
@@ -4657,6 +4665,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return (mode === 'vehicle' ? vanState.heading : footYaw) + orbitYaw;
   }
 
+  /**
+   * Walking out of the front door.
+   *
+   * `sceneInfo.exit` is a line on the floor: cross it and the scene hands the
+   * player over to the place the door leads. The family home has a porch but no
+   * city around it, so this is what makes "walk straight out" mean "into the
+   * street" instead of "onto a slab in the void".
+   */
+  function crossedHomeExit() {
+    const exit = sceneInfo?.exit;
+    if (!exit || mode !== 'foot') return false;
+    if (player.z < exit.z) return false;
+    if (exit.minX != null && player.x < exit.minX) return false;
+    if (exit.maxX != null && player.x > exit.maxX) return false;
+    // The same event the E prompt raises, so the Moving Day list and the entry
+    // stage agree whether the player walked out or pressed a key at the door.
+    callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
+    leaveHome();
+    return true;
+  }
+
   function updateFoot(delta) {
     updateDoors(delta);
     const input = inputVector();
@@ -4747,6 +4776,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       footState = tick;
       footLastTick = tick;
     }
+    // The doorway is the edge of the scene, not scenery: step through it and the
+    // Chester block loads, so nothing is ever played on the house's empty plinth.
+    if (crossedHomeExit()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
     if (playerFigure) {
