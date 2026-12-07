@@ -193,15 +193,42 @@ Additive environment layer on `96a7bef9`. No session/entry/UI file touched.
 
 ## Resume pointer — next batch (priority order)
 
-1. **WU-0116** Frame-time measurement harness (no invented FPS numbers). Batch 16
+1. **Cabin re-author for the class bodies** (`world/src/world/game/vehicle-bodies.js`).
+   The four new shells build and are unit-tested, but the borrowed van/GT cabins
+   still sit outside their own roofs and glass: the SUV and pickup headliners had
+   to be moved by hand and the seats/dash still read as an open frame in the
+   Vehicle Studio. Re-author seat, dash and liner positions per class, then wire
+   `bodyId` in `vehicle-config.js` (one line per class) and re-run
+   `test/vehicle-bodies-2027.test.js`.
+2. **WU-0116** Frame-time measurement harness (no invented FPS numbers). Batch 16
    browser measurements stayed at the software-renderer floor of 27 fps, so no
    hardware performance claim is made.
-2. **WU-0125 candidate** Give the motorcycle a bespoke rider lean/steering clip;
-   the current rider uses the shared seat fit.
-3. **WU-0126 candidate** Run the full Chester → Charlotte drive on normal
+3. **WU-0125 candidate** Give the motorcycle a bespoke rider lean/steering clip;
+   the current rider uses the shared seat fit. Batch 17 added the lean channel
+   itself (see below); the clip is still the shared seat fit.
+4. **WU-0126 candidate** Run the full Chester → Charlotte drive on normal
    controls through the apartment door and into the recording corner as one
    uninterrupted acceptance run. Batch 16 verified the scenes and systems
    separately, not the whole drive.
+
+## Phase 20 — human and motor reality (batch 17)
+
+Branch `feat/world-human-motor-reality-2027`.
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| H-01 | Floating-foot fix at source: `buildLeg` lifts the ankle by the sole deficit instead of offsetting the root, so seat transforms stay put | `src/world/game/character-2026.js` | `test/character-fit.test.js`: `footContact` was `lowest -0.0110` for seeds 3/5/7/11 and is `0.0000` after | verified |
+| H-02 | Character fit inspection API: `footContact`, `groundCharacter`, `inspectDeformation`, `inspectClearance` (signed nearest-surface clearance), `inspectCharacterFit` | `src/character/fit.js` (new) | same test file | verified (unit) |
+| H-03 | "Inspect fit" action in the existing Rigging & skinning panel | `src/ui/modes.js` | build passes; panel action not clicked in a browser | implemented, not proven in a browser |
+| M-01 | Motorcycle rider lean channel: `maxLean`/`leanRate`/`leanStopSpeed`, `lean` state, `stats().leanDegrees`, lean applied on the contact-line group so rider and wheels bank together; car spring-roll suppressed while leaning | `src/world/game/vehicle-motion.js`, `src/world/game/motorcycle.js`, `src/world/game/vehicle-config.js` | `test/motorcycle-lean.test.js` | verified (unit) |
+| M-02 | Dealership and garage maths: 6-slot garage, price from tuning, 62% resale, purchase/sell as pure save functions | `src/world/dealership.js` (new), `src/world/phone.js`, `src/world/game/phone-ui.js` | `test/dealership.test.js`; the phone Dealership block was not driven in a browser | verified (unit) |
+| M-03 | Four class shells (2-door fastback, long-bonnet muscle, SUV, pickup) with tread band, rim, brake disc, doors, tailgates — **authored and tested, deliberately not wired** | `src/world/game/vehicle-bodies.js` (new), `src/world/game/vehicle-factory.js`, tests | `test/vehicle-bodies-2027.test.js` (26/26 with the other three files); Vehicle Studio screenshots show the cabins still out of register | not shipped |
+
+Screenshots: `world/screenshots/2027-batch/`. `01-showroom-classes.png`,
+`03-sports-coupe.png` are the shipped state; `04`–`06` are the unwired shells
+after the roof/glass/headliner fixes of this batch. Street captures are black
+under SwiftShader — the world canvas never finishes loading there — so no
+gameplay recording exists for this batch.
 
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.

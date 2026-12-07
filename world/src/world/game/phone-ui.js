@@ -8,7 +8,9 @@
  */
 
 import { PAINTS } from '../garage.js';
+import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
+import '../ui/phone-2027.css';
 import crownArt from '../assets/bookings/the-crown.jpg';
 import neonArt from '../assets/bookings/neon-room.jpg';
 import meridianArt from '../assets/bookings/meridian-festival.jpg';
@@ -43,6 +45,31 @@ export const PHONE_TABS = [
   { id: 'settings', label: 'Settings' },
   { id: 'alerts', label: 'Alerts' },
 ];
+
+/**
+ * The launcher, in the order the OS lays it out.
+ *
+ * `tone` is the tile's light, `group` is the launcher page heading. The dock is
+ * declared separately below: it is the four apps a player reaches for without
+ * looking, not the first four of the grid.
+ */
+export const PHONE_HOME_APPS = [
+  { id: 'messages', label: 'Messages', icon: '✉', tone: 'gold', group: 'People' },
+  { id: 'contacts', label: 'Contacts', icon: '☰', tone: 'mint', group: 'People' },
+  { id: 'alerts', label: 'Alerts', icon: '!', tone: 'pink', group: 'People' },
+  { id: 'map', label: 'Map', icon: '◎', tone: 'blue', group: 'World' },
+  { id: 'ride', label: 'RIDE', icon: '⇄', tone: 'mint', group: 'World' },
+  { id: 'missions', label: 'Missions', icon: '▣', tone: 'gold', group: 'World' },
+  { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
+  { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
+  { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
+  { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
+  { id: 'garage', label: 'Garage', icon: '⛭', tone: 'mint', group: 'Life' },
+  { id: 'settings', label: 'Settings', icon: '⚙', tone: 'muted', group: 'Life' },
+];
+
+/** The four apps pinned to the bottom dock. */
+export const PHONE_DOCK_APPS = ['messages', 'map', 'jobs', 'profile'];
 
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -94,6 +121,33 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
   }
   const detail = state?.detail || null;
 
+  /*
+   * The shell is built by the HUD, not here, so the home state is published on
+   * it after this body lands in the document. `is-home` hides the app rail and
+   * lets the launcher own the whole screen; every other app keeps the rail as a
+   * bottom dock. A frame, not a timer: the append happens in the caller.
+   */
+  const publishShellState = () => {
+    const shell = typeof document !== 'undefined' ? document.querySelector('.w-phone .w-phone-shell') : null;
+    if (!shell) return;
+    shell.classList.toggle('is-home', section === 'home');
+    shell.dataset.app = section || 'home';
+  };
+  // The shell already exists when a screen is rendered (the HUD mounts the
+  // phone once), so publish synchronously to avoid a one-frame dock flash, then
+  // once more after the frame in case this ran before the body was appended.
+  publishShellState();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(publishShellState);
+  else setTimeout(publishShellState, 0);
+
+  if (section === 'home') {
+    body.appendChild(renderHome({ data, act, nav }));
+    return body;
+  }
+
+  // A compact OS nav row above every app, so any screen is one tap from home.
+  body.appendChild(appHeader(section, act));
+
   if (section === 'messages') {
     if (detail?.threadId) body.appendChild(renderThread({ data, threadId: detail.threadId, act, state }));
     else body.appendChild(renderInbox({ data, act, state }));
@@ -132,6 +186,197 @@ function sectionHead(title, sub) {
 
 function emptyNote(text) {
   return h('p', { class: 'w-phone-empty', text });
+}
+
+// ------------------------------------------------------------ home screen ---
+
+const APP_BY_ID = new Map(PHONE_HOME_APPS.map((app) => [app.id, app]));
+
+function greetingFor(hour) {
+  if (hour < 5) return 'Still up';
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function badgeFor(id, data) {
+  const unread = data.unread || {};
+  if (id === 'messages') return unread.messages || 0;
+  if (id === 'alerts') return unread.alerts || 0;
+  if (id === 'jobs') {
+    const board = data.opportunities;
+    return (board?.active?.length || 0) + (board?.open?.length || 0);
+  }
+  if (id === 'missions') return data.missions?.active ? 1 : data.missions?.nextStory ? 1 : 0;
+  return 0;
+}
+
+/** One launcher tile. The tile is the whole target; the label is not a link. */
+function appTile(id, data, act, { dock = false } = {}) {
+  const app = APP_BY_ID.get(id);
+  if (!app) return null;
+  const badge = badgeFor(id, data);
+  return h(
+    'button',
+    {
+      class: `w-home-app tone-${app.tone}${dock ? ' is-dock' : ''}`,
+      type: 'button',
+      'aria-label': badge ? `${app.label}, ${badge} waiting` : app.label,
+      dataset: { app: id },
+      onclick: () => act('openApp', { id }),
+    },
+    h('span', { class: 'w-home-app-icon', 'aria-hidden': 'true', text: app.icon }),
+    h('span', { class: 'w-home-app-label', text: app.label }),
+    badge ? h('span', { class: 'w-home-app-badge', text: badge > 9 ? '9+' : String(badge) }) : null,
+  );
+}
+
+function homeNow({ data, act, nav }) {
+  const active = data.missions?.active;
+  const next = data.missions?.nextStory;
+  const heading = data.map?.nav;
+  const body = h('div', { class: 'w-home-now' });
+  if (heading) {
+    body.append(
+      h('span', { class: 'w-home-now-kicker', text: 'NAVIGATING' }),
+      h('strong', { class: 'w-home-now-title', text: heading.label }),
+      h(
+        'div',
+        { class: 'w-home-now-actions' },
+        h('button', { class: 'w-home-now-btn', type: 'button', text: 'Open map', onclick: () => act('openApp', { id: 'map' }) }),
+        h('button', { class: 'w-home-now-btn ghost', type: 'button', text: 'Clear', onclick: () => nav?.('clear') }),
+      ),
+    );
+    return body;
+  }
+  if (active) {
+    const step = (active.steps || [])[active.stepIndex];
+    body.append(
+      h('span', { class: 'w-home-now-kicker', text: 'IN PROGRESS' }),
+      h('strong', { class: 'w-home-now-title', text: active.title }),
+      h('span', { class: 'w-home-now-sub', text: step?.label || active.detail || 'Mission running' }),
+      h(
+        'div',
+        { class: 'w-home-now-actions' },
+        h('button', { class: 'w-home-now-btn', type: 'button', text: 'Objectives', onclick: () => act('openApp', { id: 'missions' }) }),
+      ),
+    );
+    return body;
+  }
+  if (next) {
+    body.append(
+      h('span', { class: 'w-home-now-kicker', text: 'NEXT CHAPTER' }),
+      h('strong', { class: 'w-home-now-title', text: next.title }),
+      h(
+        'div',
+        { class: 'w-home-now-actions' },
+        h('button', { class: 'w-home-now-btn', type: 'button', text: 'Continue story', onclick: () => act('continueStory') }),
+      ),
+    );
+    return body;
+  }
+  body.append(
+    h('span', { class: 'w-home-now-kicker', text: 'FREE ROAM' }),
+    h('strong', { class: 'w-home-now-title', text: 'Meridian is open' }),
+    h('span', { class: 'w-home-now-sub', text: 'Jobs, rooms and errands are all on the board.' }),
+    h(
+      'div',
+      { class: 'w-home-now-actions' },
+      h('button', { class: 'w-home-now-btn', type: 'button', text: 'Find work', onclick: () => act('openApp', { id: 'jobs' }) }),
+    ),
+  );
+  return body;
+}
+
+/**
+ * The phone's home screen.
+ *
+ * A launcher, not a dashboard: the player's day and money in one compact hero,
+ * the live objective, then the apps. Every action leaves through the same
+ * `openApp` / `continueStory` payload the rest of the phone already speaks.
+ */
+function renderHome({ data, act, nav }) {
+  const profile = data.profile || {};
+  const hour = Number(data.hour) || 0;
+  const day = Number(data.day) || 1;
+  const unread = data.unread || {};
+  const wrap = h('div', { class: 'w-home' });
+
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-home-statusline' },
+      h('span', { class: 'w-home-os', text: 'TGG OS 27' }),
+      h('span', { class: 'w-home-daytime', text: `NIGHT ${day} · ${clockLabel(hour)}` }),
+    ),
+  );
+
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-home-hero' },
+      h(
+        'div',
+        { class: 'w-home-hello-row' },
+        h('span', { class: 'w-home-hello', text: `${greetingFor(hour)}, ${String(profile.name || 'Newcomer').split(' ')[0]}` }),
+        h('span', { class: 'w-home-rank', text: `${profile.career || 'Freelance'} · LV ${profile.level || 1}` }),
+      ),
+      h('strong', { class: 'w-home-cash', text: money(profile.cash) }),
+      h(
+        'div',
+        { class: 'w-home-meters' },
+        h('span', {}, h('em', { text: 'REP' }), h('b', { text: String(profile.reputation || 0) })),
+        h('span', {}, h('em', { text: 'RANK' }), h('b', { text: profile.rank || 'Unknown' })),
+        h('span', {}, h('em', { text: 'WAITING' }), h('b', { text: String(unread.total || 0) })),
+      ),
+      h(
+        'div',
+        { class: 'w-home-progress' },
+        h('span', { style: `width:${Math.max(0, Math.min(100, Math.round(profile.next || 0)))}%` }),
+      ),
+    ),
+  );
+
+  wrap.appendChild(homeNow({ data, act, nav }));
+
+  const groups = ['People', 'World', 'Work', 'Life'];
+  groups.forEach((group) => {
+    const apps = PHONE_HOME_APPS.filter((app) => app.group === group);
+    if (!apps.length) return;
+    const grid = h(
+      'div',
+      { class: 'w-home-grid', role: 'group', 'aria-label': `${group} apps` },
+      apps.map((app) => appTile(app.id, data, act)),
+    );
+    wrap.append(h('span', { class: 'w-home-group', text: group }), grid);
+  });
+
+  wrap.appendChild(
+    h(
+      'div',
+      { class: 'w-home-dock', role: 'group', 'aria-label': 'Dock' },
+      PHONE_DOCK_APPS.map((id) => appTile(id, data, act, { dock: true })),
+    ),
+  );
+  wrap.appendChild(h('span', { class: 'w-home-homebar', 'aria-hidden': 'true' }));
+  return wrap;
+}
+
+/** A compact back-to-home bar, shared by every app screen. */
+function appHeader(section, act) {
+  const tab = PHONE_TABS.find((entry) => entry.id === section);
+  return h(
+    'div',
+    { class: 'w-phone-appbar' },
+    h(
+      'button',
+      { class: 'w-phone-appback', type: 'button', 'aria-label': 'Back to phone home', onclick: () => act('openApp', { id: 'home' }) },
+      h('span', { class: 'w-phone-appback-glyph', 'aria-hidden': 'true', text: '‹' }),
+      h('span', { text: 'Home' }),
+    ),
+    h('span', { class: 'w-phone-appbar-title', text: tab?.label || 'TGG OS' }),
+    h('span', { class: 'w-phone-appbar-icon', 'aria-hidden': 'true', text: ICONS[section] || '·' }),
+  );
 }
 
 // ------------------------------------------------------------- messages ---
@@ -400,7 +645,7 @@ function renderContactDetail({ data, contactId, act, nav }) {
 
 function renderMap({ data, nav, state }) {
   const wrap = h('div', {});
-  wrap.append(sectionHead('Map', `Midtown Meridian · day ${data.day} · ${clockLabel(data.hour)}`));
+  wrap.append(sectionHead('Map', `${data.map.label || 'World'} · day ${data.day} · ${clockLabel(data.hour)}`));
   const bounds = data.map.bounds;
   const width = 260;
   const height = 190;
@@ -410,23 +655,18 @@ function renderMap({ data, nav, state }) {
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.setAttribute('class', 'w-phone-map');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Midtown map with venues and your position');
-  const roads = [
-    { x1: 0, y1: scaleY(-48), x2: width, y2: scaleY(-48) },
-    { x1: 0, y1: scaleY(8), x2: width, y2: scaleY(8) },
-    { x1: scaleX(0), y1: 0, x2: scaleX(0), y2: height },
-  ];
-  roads.forEach((road) => {
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', road.x1);
-    line.setAttribute('y1', road.y1);
-    line.setAttribute('x2', road.x2);
-    line.setAttribute('y2', road.y2);
-    line.setAttribute('stroke', '#2c3441');
-    line.setAttribute('stroke-width', '9');
-    line.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(line);
-  });
+  svg.setAttribute('aria-label', `${data.map.label || 'World'} map with local waypoints and your position`);
+  for (const [rects, fill] of [[data.map.buildings || [], '#303844'], [data.map.roads || [], '#525a65']]) {
+    for (const r of rects) {
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', scaleX(r.x-r.w/2));
+      rect.setAttribute('y', scaleY(r.z-r.d/2));
+      rect.setAttribute('width', Math.max(1, scaleX(r.x+r.w/2)-scaleX(r.x-r.w/2)));
+      rect.setAttribute('height', Math.max(1, scaleY(r.z+r.d/2)-scaleY(r.z-r.d/2)));
+      rect.setAttribute('fill', fill);
+      svg.appendChild(rect);
+    }
+  }
   data.map.points.forEach((point) => {
     if (point.kind === 'player') return;
     const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
@@ -459,7 +699,7 @@ function renderMap({ data, nav, state }) {
   }
   const list = h('div', { class: 'w-phone-nav-list' });
   data.map.points
-    .filter((point) => ['venue', 'objective', 'van'].includes(point.kind))
+    .filter((point) => ['venue', 'objective', 'van', 'location', 'opportunity'].includes(point.kind))
     .forEach((point) => {
       list.appendChild(
         h(
@@ -481,6 +721,13 @@ function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
+  if (data.missions.nextStory && !active) {
+    wrap.append(h('div', { class: 'w-phone-card' },
+      h('h4', { text: 'YOUR NEXT CHAPTER' }),
+      h('strong', { text: data.missions.nextStory.title }),
+      h('button', { class: 'w-btn primary', type: 'button', text: 'Continue Story', onclick: () => act('continueStory') }),
+    ));
+  }
   if (active) {
     const objectives = h(
       'ul',
@@ -498,7 +745,7 @@ function renderMissions({ data, act }) {
       h('div', { class: 'w-phone-card' }, h('h4', { text: 'Active · in progress' }), h('strong', { text: active.title }), h('p', { class: 'w-phone-sub', text: active.detail }), objectives),
     );
   } else {
-    wrap.appendChild(h('div', { class: 'w-phone-card' }, h('strong', { text: 'Free roam' }), h('p', { class: 'w-phone-sub', text: 'No mission running. Start one from the main menu.' })));
+    wrap.appendChild(h('div', { class: 'w-phone-card' }, h('strong', { text: 'Free roam' }), h('p', { class: 'w-phone-sub', text: 'No mission running. Continue your story here or explore the world.' })));
   }
   const list = h('div', { class: 'w-phone-list missions' });
   data.missions.catalogue.forEach((mission) => {
@@ -1467,6 +1714,13 @@ function renderGarage({ data, act, nav }) {
           }),
           h('button', { class: 'w-btn primary', type: 'button', text: 'Retrieve here', onclick: () => act('retrieveVehicle', { id: vehicle.id }) }),
           h('button', { class: 'w-btn', type: 'button', text: 'Navigate to van', onclick: () => nav('van') }),
+          h('button', {
+            class: 'w-btn',
+            type: 'button',
+            text: vehicle.salePrice ? `Sell · +${money(vehicle.salePrice)}` : 'Sell · last vehicle',
+            disabled: !vehicle.salePrice,
+            onclick: () => act('sellVehicle', { id: vehicle.id }),
+          }),
         ),
       ),
     );
@@ -1474,6 +1728,52 @@ function renderGarage({ data, act, nav }) {
   wrap.appendChild(
     h('p', { class: 'w-phone-empty', text: 'Retrieval brings the van to the nearest curb. Repair and refuel are paid from your cash; driving burns fuel and traffic fines wear the van.' }),
   );
+
+  // ---------------------------------------------------------- dealership ---
+  const stock = (data.garageStock || []).filter((entry) => !entry.owned);
+  if (stock.length) {
+    wrap.appendChild(
+      sectionHead(
+        'Dealership',
+        `${data.garage.length} of ${GARAGE_CAP} bays used`,
+      ),
+    );
+    const cash = data.profile?.cash || 0;
+    stock.forEach((entry) => {
+      wrap.appendChild(
+        h(
+          'div',
+          { class: 'w-phone-card vehicle' },
+          h(
+            'div',
+            { class: 'w-vehicle-head' },
+            h('strong', { text: entry.name }),
+            h('span', { class: 'w-plate', text: money(entry.price) }),
+          ),
+          h(
+            'div',
+            { class: 'w-phone-stats' },
+            phoneStat('Class', entry.bodyStyle),
+            phoneStat('Seats', String(entry.seats)),
+          ),
+          h(
+            'div',
+            { class: 'w-phone-actions' },
+            h('button', {
+              class: 'w-btn primary',
+              type: 'button',
+              text: cash >= entry.price ? `Buy · ${money(entry.price)}` : `Need ${money(entry.price - cash)} more`,
+              disabled: cash < entry.price || data.garage.length >= GARAGE_CAP,
+              onclick: () => act('buyVehicle', { id: entry.id }),
+            }),
+          ),
+        ),
+      );
+    });
+    wrap.appendChild(
+      h('p', { class: 'w-phone-empty', text: 'One of each model. Buying adds the car to the garage; walk to it and retrieve it like any other.' }),
+    );
+  }
   return wrap;
 }
 

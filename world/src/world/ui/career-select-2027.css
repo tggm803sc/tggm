@@ -1,0 +1,385 @@
+/* TGG World 2027 — Career board.
+   A casting board, not a settings page: seven tracks down the left, the chosen
+   ladder and its real numbers on the right. */
+
+.tgg-career-root {
+  position: fixed;
+  inset: 0;
+  z-index: 118;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--tgg-platinum, #ece8dd);
+  background:
+    radial-gradient(110% 80% at 92% 0%, rgba(216, 168, 80, 0.12), transparent 50%),
+    radial-gradient(80% 70% at 4% 100%, rgba(95, 139, 255, 0.1), transparent 55%),
+    linear-gradient(150deg, #07090f 0%, #0b0f18 52%, #05070c 100%);
+  font-family: var(--tgg-body, 'Inter', system-ui, sans-serif);
+  opacity: 0;
+  transform: translateY(8px);
+  animation: tgg-career-in 300ms var(--tgg-ease, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+@keyframes tgg-career-in { to { opacity: 1; transform: none; } }
+.tgg-career-root.is-closing { opacity: 0; transition: opacity 180ms ease; }
+.tgg-career-root::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 4px);
+  opacity: 0.5;
+}
+
+.tgg-career-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: clamp(18px, 2.4vw, 34px) clamp(18px, 3vw, 48px) clamp(12px, 1.6vw, 20px);
+}
+
+/* ------------------------------------------------------------------ header */
+
+.tgg-career-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+}
+.tgg-career-title {
+  margin: 6px 0 0;
+  font-family: var(--tgg-display, 'Bahnschrift SemiCondensed', sans-serif);
+  font-size: clamp(40px, 6vw, 86px);
+  font-weight: 800;
+  line-height: 0.84;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+.tgg-career-title span {
+  display: block;
+  margin-top: 10px;
+  font-size: 0.3em;
+  letter-spacing: 0.28em;
+  color: var(--tgg-gold, #d8a850);
+}
+.tgg-career-lede {
+  margin: 14px 0 0;
+  max-width: 540px;
+  color: var(--tgg-muted, #9c978c);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.tgg-career-meta { display: flex; align-items: center; gap: clamp(14px, 2.2vw, 30px); }
+.tgg-career-meta > span { display: grid; gap: 3px; }
+.tgg-career-meta em {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: 0.24em;
+  color: var(--tgg-muted, #9c978c);
+}
+.tgg-career-meta b {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: clamp(16px, 1.5vw, 21px);
+  font-variant-numeric: tabular-nums;
+}
+.tgg-career-close {
+  align-self: center;
+  appearance: none;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  background: rgba(12, 16, 24, 0.6);
+  color: var(--tgg-platinum, #ece8dd);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+}
+.tgg-career-close:hover { border-color: var(--tgg-gold, #d8a850); color: var(--tgg-gold-hi, #f4d391); }
+
+/* -------------------------------------------------------------------- grid */
+
+.tgg-career-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.95fr);
+  gap: clamp(20px, 3vw, 52px);
+  padding-top: clamp(16px, 2vw, 26px);
+}
+.tgg-career-board { display: flex; flex-direction: column; min-height: 0; }
+.tgg-career-listhead {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: var(--tgg-muted, #9c978c);
+}
+.tgg-career-list { flex: 1; overflow-y: auto; padding: 4px 6px 24px 0; }
+
+.tgg-career-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 10px 16px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--tgg-line-soft, rgba(236, 232, 221, 0.07));
+  background: none;
+  color: var(--tgg-platinum, #ece8dd);
+  text-align: left;
+  cursor: pointer;
+  transition: padding 240ms var(--tgg-ease, ease), background 160ms ease;
+}
+.tgg-career-row-index {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: clamp(24px, 2.6vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: rgba(236, 232, 221, 0.16);
+  font-variant-numeric: tabular-nums;
+}
+.tgg-career-row-copy { display: grid; gap: 5px; min-width: 0; }
+.tgg-career-row-copy strong {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: clamp(19px, 2vw, 28px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.tgg-career-row-meta { font-size: 11px; letter-spacing: 0.04em; color: var(--tgg-muted, #9c978c); }
+.tgg-career-row-status {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: rgba(236, 232, 221, 0.3);
+}
+.tgg-career-row-status.is-current { color: var(--tgg-gold, #d8a850); }
+.tgg-career-row:hover { padding-left: 10px; background: rgba(236, 232, 221, 0.025); }
+.tgg-career-row.is-selected {
+  padding-left: 16px;
+  background: linear-gradient(90deg, rgba(216, 168, 80, 0.1), transparent 72%);
+}
+.tgg-career-row.is-selected .tgg-career-row-index { color: var(--tgg-gold, #d8a850); }
+.tgg-career-row.is-selected .tgg-career-row-copy strong { color: #fff; }
+.tgg-career-row.is-active .tgg-career-row-index::after {
+  content: '•';
+  display: block;
+  font-size: 10px;
+  line-height: 0.5;
+  color: var(--tgg-gold, #d8a850);
+}
+
+/* ------------------------------------------------------------------ detail */
+
+.tgg-career-detail {
+  border-left: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  padding-left: clamp(18px, 2.6vw, 40px);
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tgg-career-detail-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: var(--tgg-gold, #d8a850);
+}
+.tgg-career-detail-title {
+  margin: 8px 0 8px;
+  font-family: var(--tgg-display, sans-serif);
+  font-size: clamp(30px, 3.6vw, 52px);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+.tgg-career-detail-detail {
+  margin: 0 0 18px;
+  max-width: 46ch;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--tgg-muted, #9c978c);
+}
+.tgg-career-venue {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  border-bottom: 1px solid var(--tgg-line-soft, rgba(236, 232, 221, 0.07));
+}
+.tgg-career-venue-label { font-size: 8.5px; letter-spacing: 0.28em; color: var(--tgg-gold, #d8a850); }
+.tgg-career-venue strong {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: 19px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tgg-career-venue span { font-size: 11px; color: var(--tgg-muted, #9c978c); }
+
+.tgg-career-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px 0;
+}
+.tgg-career-stat { display: grid; gap: 4px; }
+.tgg-career-stat em {
+  font-style: normal;
+  font-size: 8px;
+  letter-spacing: 0.22em;
+  color: var(--tgg-muted, #9c978c);
+}
+.tgg-career-stat b {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: clamp(13px, 1.2vw, 17px);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tgg-career-progress { padding: 4px 0 18px; }
+.tgg-career-progress-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--tgg-muted, #9c978c);
+}
+.tgg-career-progress-label b {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--tgg-platinum, #ece8dd);
+}
+.tgg-career-progress-track {
+  display: block;
+  height: 3px;
+  margin: 9px 0 6px;
+  background: rgba(236, 232, 221, 0.1);
+}
+.tgg-career-progress-track span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--tgg-gold, #d8a850), var(--tgg-gold-hi, #f4d391));
+}
+.tgg-career-progress-note { font-size: 10px; color: rgba(236, 232, 221, 0.45); font-variant-numeric: tabular-nums; }
+
+.tgg-career-ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.tgg-career-rank {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--tgg-line-soft, rgba(236, 232, 221, 0.07));
+  color: rgba(236, 232, 221, 0.42);
+}
+.tgg-career-rank-mark {
+  font-family: var(--tgg-display, sans-serif);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+.tgg-career-rank-copy { display: grid; gap: 2px; min-width: 0; }
+.tgg-career-rank-copy strong { font-size: 12.5px; font-weight: 600; letter-spacing: 0.03em; }
+.tgg-career-rank-copy span { font-size: 10.5px; color: rgba(156, 151, 140, 0.65); }
+.tgg-career-rank-copy em { font-style: normal; font-size: 9.5px; color: #c58d6a; }
+.tgg-career-rank-xp { font-size: 9.5px; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+.tgg-career-rank.is-earned { color: rgba(236, 232, 221, 0.68); }
+.tgg-career-rank.is-earned .tgg-career-rank-mark { color: #8fbc96; }
+.tgg-career-rank.is-current { color: var(--tgg-platinum, #ece8dd); }
+.tgg-career-rank.is-current .tgg-career-rank-mark { color: var(--tgg-gold, #d8a850); }
+.tgg-career-rank.is-current .tgg-career-rank-copy strong { color: var(--tgg-gold-hi, #f4d391); }
+.tgg-career-rank.is-gated .tgg-career-rank-mark { color: #c58d6a; }
+
+.tgg-career-actions { margin-top: auto; padding-top: 18px; display: grid; gap: 8px; }
+.tgg-career-choose {
+  min-height: 48px;
+  border: 1px solid var(--tgg-gold, #d8a850);
+  background: var(--tgg-gold, #d8a850);
+  color: #14100a;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.tgg-career-choose:hover:not(:disabled) { background: var(--tgg-gold-hi, #f4d391); }
+.tgg-career-choose:disabled {
+  background: transparent;
+  border-color: var(--tgg-line, rgba(236, 232, 221, 0.14));
+  color: rgba(236, 232, 221, 0.4);
+  cursor: default;
+}
+
+/* -------------------------------------------------------------------- foot */
+
+.tgg-career-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.4);
+}
+.tgg-career-foot b { color: var(--tgg-gold, #d8a850); }
+.tgg-career-create {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--tgg-muted, #9c978c);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 6px 0;
+}
+.tgg-career-create:hover { color: var(--tgg-gold-hi, #f4d391); }
+
+/* ---------------------------------------------------------------- responsive */
+
+@media (max-width: 900px) {
+  .tgg-career-grid { grid-template-columns: 1fr; grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 14px; }
+  .tgg-career-detail { border-left: 0; border-top: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14)); padding: 18px 0 0; }
+  .tgg-career-row { padding-top: 11px; padding-bottom: 11px; }
+  .tgg-career-row-copy strong { font-size: 18px; }
+  .tgg-career-row-index { font-size: 22px; }
+  .tgg-career-ladder { grid-template-columns: 1fr 1fr; column-gap: 22px; }
+}
+
+@media (max-width: 620px) {
+  .tgg-career-shell { padding: 16px 15px max(12px, env(safe-area-inset-bottom)); }
+  .tgg-career-lede { display: none; }
+  .tgg-career-meta > span:nth-child(2) { display: none; }
+  .tgg-career-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; padding: 10px 4px; }
+  .tgg-career-row-index { font-size: 18px; }
+  .tgg-career-row-copy strong { font-size: 15.5px; }
+  .tgg-career-row-meta { font-size: 10px; }
+  .tgg-career-row-status { font-size: 7.5px; }
+  .tgg-career-detail-title { font-size: 32px; }
+  .tgg-career-stats { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tgg-career-ladder { grid-template-columns: 1fr; }
+  .tgg-career-foot span:last-child { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tgg-career-root,
+  .tgg-career-root.is-closing { animation: none; opacity: 1; transform: none; transition: none; }
+}

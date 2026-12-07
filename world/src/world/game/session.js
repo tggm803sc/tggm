@@ -16,6 +16,7 @@ import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
+import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -172,6 +173,7 @@ import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
+import { nextStoryMission, storyOffer } from '../story-journey.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
@@ -542,6 +544,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    navTarget = null;
     resetCrownShow();
     resetCircuitShow();
     districtCast?.dispose?.();
@@ -3706,18 +3709,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
-      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active },
-      map: {
-        points: mapPoints({
-          save,
-          player,
-          van: mode === 'vehicle' ? null : vanState,
-          objective: objectivePoint(),
-          opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
-        }),
-        bounds: DISTRICT_BOUNDS,
-        nav: navTarget,
-      },
+      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
+      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget },
       garage: garageVehicles(view),
       ride: transportPhoneView(view),
       records: recordBoard(save),
@@ -3753,6 +3746,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     drawMap();
   }
 
+  function sceneNavigation(opportunities = null) {
+    const van = mode === 'vehicle' || !vanMesh ? null : vanState;
+    const objective = objectivePoint();
+    const districtPoints = currentSceneId === 'scene-district'
+      ? mapPoints({ save, player, van, objective, opportunities }) : [];
+    return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo, save, player, van,
+      objective, districtPoints, districtBounds: DISTRICT_BOUNDS,
+      vehicleName: currentVehicleConfig().shortName || 'Your vehicle' });
+  }
+
   function navigateTo(pointId) {
     if (pointId === 'clear') {
       navTarget = null;
@@ -3761,22 +3764,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       syncPhone();
       return true;
     }
-    const points = mapPoints({
-      save,
-      player,
-      van: mode === 'vehicle' ? null : vanState,
-      objective: objectivePoint(),
-    });
+    const points = sceneNavigation(opportunityBoard(save, { day: cityDay, hour: cityHour })).points;
     const point = points.find((entry) => entry.id === pointId);
     if (!point) {
       hud.showToast('No route to that marker.', 2.4);
       return false;
     }
-    if (sceneInfo?.venue) {
-      hud.showToast('Step outside — the map routes the street only.', 3);
-      return false;
-    }
-    navTarget = { id: point.id, label: point.label, x: point.x, z: point.z };
+    if (point.kind === 'player') return false;
+    navTarget = { id: point.id, label: point.label, x: point.x, z: point.z, radius: point.radius || 6 };
     hud.togglePhone(false);
     hud.showToast(`${point.label} · ${Math.round(distance(player, point))} m`, 3);
     drawMap();
@@ -3964,6 +3959,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if (action === 'continueStory') {
+      if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
+      const next = storyOffer(save);
+      if (!next) { hud.showToast('Keep living your story. Finish Moving Day and set up 2B, or earn the required career progress.', 5); return; }
+      hud.togglePhone(false);
+      hud.setPaused?.(false);
+      return start(next.id);
+    }
     if (action === 'studioConsole') {
       hud.togglePhone(false);
       openStudioConsole();
@@ -4114,7 +4117,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     )
       return 'Studio 808';
     if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
-    return 'The Runway';
+    return localSceneLabel(currentSceneId, sceneInfo, 'The Runway');
   }
 
   function objectiveMarker() {
@@ -4161,7 +4164,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       color: '#7cf6c9',
     }));
     hud.drawMinimap({
-      map: sceneInfo.map,
+      map: { ...sceneInfo.map, roads: mapRoadRects(sceneInfo.map.roads || []) },
       player,
       van: mode === 'vehicle' ? vanState : null,
       mission: mission?.title,
@@ -4530,6 +4533,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       primaryLabel: 'Continue',
       onPrimary: () => callbacks.onExit?.(),
     };
+    // Keep every authored completion's rewards and dialogue, but use a single
+    // forward route instead of sending the player to the menu between chapters.
+    const next = nextStoryMission(save, MISSIONS);
+    const resumeWorld = () => {
+      const persisted = callbacks.onStoryFreeRoam?.(save);
+      if (persisted) { save = persisted; hud.setSave(save); }
+      return enterFreeRoamScene();
+    };
+    const authoredNext = currentMissionId === 'm1-01-deadline-gate-9' && next?.id === 'm1-02-the-room'
+      || currentMissionId === 'm1-02-the-room' && next?.id === 'm1-03-play-it-for-the-city'
+      || currentMissionId === MAYA_INTRO_MISSION_ID && next?.id === MAYA_TAKE_MISSION_ID;
+    const primaryLabel = next ? (authoredNext ? variant.primaryLabel : `Continue · ${next.title}`) : 'Continue in the city';
     // The phone is the chapter's other surface: a finished mission writes its
     // thread before the card is read, so closing the card and opening Messages
     // shows the same beat.
@@ -4539,10 +4554,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       subtitle: variant.subtitle,
       rewards: alreadyPaid ? { ...rewards, replay: true } : rewards,
       rows: variant.rows,
-      primaryLabel: variant.primaryLabel,
-      onPrimary: variant.onPrimary,
-      secondaryLabel: variant.secondaryLabel || 'Main menu',
-      onSecondary: variant.secondaryLabel ? variant.onSecondary : () => callbacks.onExit?.(),
+      primaryLabel,
+      onPrimary: () => next ? start(next.id) : resumeWorld(),
+      secondaryLabel: 'Explore the city',
+      onSecondary: resumeWorld,
     });
   }
 
@@ -6434,7 +6449,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.detailLod) {
       sceneInfo.detailLod.update(engine.camera.position.distanceTo(sceneInfo.root?.position || engine.camera.position));
     }
-    if (navTarget && distance(player, navTarget) < 6) {
+    if (navTarget && distance(player, navTarget) <= (navTarget.radius || 6)) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
       navTarget = null;
       drawMap();
@@ -6499,7 +6514,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncPhone();
     if (decided.deferred) {
       hud.showToast?.('Not tonight. Tariq will call at six — Gate 9 is still on the board.', 5);
-      callbacks.onExit?.();
+      // Keep the current free-roam location when declining the optional job.
+      // A mission-owned scene is not a valid idle destination.
+      if (currentMissionId) enterFreeRoamScene();
       return;
     }
     hud.showToast?.('You took the call. Crate 808 is waiting at Gate 9.', 4);
