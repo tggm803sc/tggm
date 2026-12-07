@@ -293,6 +293,12 @@ const MOTORCYCLE_CONFIG = Object.freeze({
   }),
   instruments: Object.freeze({ cluster: 'digital', maxSpeedKmh: 200 }),
   garageDefaults: Object.freeze({ name: 'Velocity Cycle', plate: 'TGG 09', fuel: 88, condition: 100 }),
+  // A bike leans, it does not roll on springs. `max` is the deepest lean the
+  // motion rig will hold (about 32 degrees, a hard but survivable cornering
+  // angle) and `rate` is how fast the lean chases the target. The rig writes
+  // this into the vehicle group itself, so the rider, the bars and the wheels
+  // lean together around the tyre contact line.
+  lean: Object.freeze({ max: 0.56, rate: 3.4, stopSpeed: 1.2 }),
 });
 
 const SEDAN_CONFIG = Object.freeze({
@@ -591,7 +597,10 @@ function deriveVariant(base, spec) {
     name: spec.name,
     shortName: spec.id,
     promptName: spec.name.toLowerCase(),
-    bodyId: spec.body,
+    // `body` picks the config the class derives its numbers from; `bodyId`
+    // picks the shell it is built on. They are the same for the shared bodies
+    // and differ for the four class-specific shells in `vehicle-bodies.js`.
+    bodyId: spec.bodyId || spec.body,
     meshName: spec.id,
     paint: spec.paint || base.paint,
     meshScale: Object.freeze({ x: width, y: height, z: length }),

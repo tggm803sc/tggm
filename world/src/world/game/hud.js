@@ -10,6 +10,8 @@ import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
+import '../ui/dialogue-2027.css';
+import '../ui/mission-2027.css';
 import { enterFullscreen, isFullscreen, toggleFullscreen } from '../fullscreen.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
@@ -26,7 +28,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     pauseOpen: false,
     phoneOpen: false,
     phone: null,
-    phoneSection: 'messages',
+    phoneSection: 'home',
     phoneDetail: null,
     phoneDraft: '',
     phoneNote: null,
@@ -171,11 +173,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Phone tabs are real in-game surfaces: Map, Profile, Jobs and Garage already
   // exist, so the pause menu opens them instead of duplicating their data or
-  // leaving a row that does nothing.
-  const openPhoneTab = (tab) => {
-    setPaused(false);
-    togglePhone(true, tab);
-  };
+  // leaving a row that does nothing. `openPhoneTab` is defined below; it closes
+  // the pause menu, guards an open dialogue and sets the tab.
   const pauseItem = (index, label, sub, onclick, { badge = '', disabled = false, danger = false } = {}) => h(
     'button',
     {
@@ -233,18 +232,17 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             { class: 'tgg-pause-nav', 'aria-label': 'Pause menu' },
             h('span', { class: 'tgg-pause-group', text: 'PLAY' }),
             pauseResume,
-            pauseItem('01b', 'Continue story', 'Pick up the next written scene', () => call('continueStory')),
-            pauseItem('02', 'Map', 'World map and GPS', () => openPhoneTab('map')),
+            pauseItem('02', 'Continue story', 'Pick up the next written scene', () => call('continueStory')),
+            pauseItem('03', 'World map', 'The district, the corridor and the Atlas', () => call('map')),
             h('span', { class: 'tgg-pause-group', text: 'LIFE' }),
-            pauseItem('03', 'Character', 'Profile and appearance', () => openPhoneTab('profile')),
-            pauseItem('04', 'Career', 'Jobs, bookings and records', () => openPhoneTab('jobs')),
-            pauseItem('05', 'Inventory', 'Items you carry', null, { badge: 'SOON', disabled: true }),
-            pauseItem('06', 'Vehicles', 'Your garage and active ride', () => openPhoneTab('garage')),
-            pauseItem('07', 'Properties', 'Homes and business holdings', null, { badge: 'SOON', disabled: true }),
+            pauseItem('04', 'Character', 'Profile and appearance', () => openPhoneTab('profile')),
+            pauseItem('05', 'Career', 'Seven tracks and the rank ladder', () => call('career')),
+            pauseItem('06', 'Inventory', 'Garage, gear and masters', () => call('inventory')),
+            pauseItem('07', 'Vehicles', 'Your garage and active ride', () => call('garage')),
+            pauseItem('08', 'Properties', 'Homes, rooms and holdings', () => call('properties')),
             h('span', { class: 'tgg-pause-group', text: 'SYSTEM' }),
-            pauseItem('08', 'Settings', 'Display, audio and controls', () => openPhoneTab('settings')),
-            pauseItem('09', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
-            pauseItem('10', 'Photo mode', 'Free camera and filters', null, { badge: 'SOON', disabled: true }),
+            pauseItem('09', 'Settings', 'Display, audio and accessibility', () => call('settings')),
+            pauseItem('10', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
             pauseItem('11', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
             h('span', { class: 'tgg-pause-group', text: 'SAVE & EXIT' }),
             pauseItem('12', 'Main menu', 'Save first; this career stays loaded', () => call('menu'), { badge: 'EXIT', danger: true }),
@@ -267,7 +265,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
           h(
             'div',
             { class: 'tgg-pause-actions' },
-            pauseAction('Phone', () => openPhoneTab('messages')),
+            pauseAction('Phone', () => openPhoneTab('home')),
             pauseAction('Life & World', () => call('life')),
             pauseAction('Atlas of Echoes', () => call('atlas')),
             pauseAction('Production', () => call('dashboard')),
@@ -348,9 +346,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         { class: 'w-phone-head' },
         h('span', { class: 'w-phone-notch' }),
         phoneTime,
-        h('span', { class: 'w-phone-carrier', text: 'MERIDIAN LTE' }),
+        h('span', { class: 'w-phone-carrier', text: 'TGG · MERIDIAN LTE' }),
         phoneUnread,
-        h('button', { class: 'w-icon-btn', type: 'button', 'aria-label': 'Close phone', text: '✕', onclick: () => togglePhone(false) }),
+        h('button', { class: 'w-icon-btn w-phone-homekey', type: 'button', 'aria-label': 'Phone home', title: 'Phone home', text: '⌂', onclick: () => renderPhone('home') }),
+        h('button', { class: 'w-icon-btn w-phone-close', type: 'button', 'aria-label': 'Close phone', title: 'Close phone', text: '✕', onclick: () => togglePhone(false) }),
       ),
       phoneHost,
     ),
@@ -362,13 +361,22 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const dialogueLine = h('p', { class: 'w-dialogue-line', text: '' });
   const dialogueChoices = h('div', { class: 'w-dialogue-choices' });
   const dialogueNext = h('button', { class: 'w-btn primary', type: 'button', text: 'Continue ▸', onclick: () => advanceDialogue() });
+  const dialoguePortrait = h('span', { class: 'w-dialogue-portrait', text: 'T' });
+  const dialogueBeat = h('span', { class: 'w-dialogue-beat', text: '01 / 01' });
+  const dialogueRole = h('span', { class: 'w-dialogue-role', text: 'IN CONVERSATION' });
   const dialogueBox = h(
     'div',
     { class: 'w-dialogue-box' },
-    dialogueSpeaker,
-    dialogueLine,
-    dialogueChoices,
-    h('div', { class: 'w-dialogue-foot' }, dialogueNext),
+    h('div', { class: 'w-dialogue-bar top', 'aria-hidden': 'true' }),
+    h(
+      'div',
+      { class: 'w-dialogue-stage' },
+      h('div', { class: 'w-dialogue-ident' }, dialoguePortrait, h('div', { class: 'w-dialogue-name' }, dialogueSpeaker, dialogueRole)),
+      h('div', { class: 'w-dialogue-copy' }, dialogueLine),
+      dialogueChoices,
+      h('div', { class: 'w-dialogue-foot' }, dialogueBeat, dialogueNext),
+    ),
+    h('div', { class: 'w-dialogue-bar bottom', 'aria-hidden': 'true' }),
   );
   const dialogueOverlay = h(
     'div',
@@ -575,7 +583,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     );
   }
 
-  function togglePhone(force, tab = state.phoneSection || 'messages') {
+  function openPhoneTab(tab) {
+    if (state.dialogueOpen || state.completeOpen) return;
+    setPaused(false);
+    state.phoneSection = tab || 'home';
+    togglePhone(true, tab || 'home');
+  }
+
+  function togglePhone(force, tab = state.phoneSection || 'home') {
     const next = typeof force === 'boolean' ? force : !state.phoneOpen;
     state.phoneOpen = next;
     phoneOverlay.hidden = !next;
@@ -594,6 +609,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function phoneAct(action, payload = {}) {
+    if (action === 'openApp') {
+      state.phoneDetail = null;
+      state.phoneNote = null;
+      state.phoneDraft = '';
+      return renderPhone(payload.id || 'home');
+    }
     if (action === 'openThread') {
       state.phoneDetail = { threadId: payload.contactId };
       state.phoneDraft = '';
@@ -626,7 +647,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (handled !== false) renderPhone();
   }
 
-  function renderPhone(tab = state.phoneSection || 'messages') {
+  function renderPhone(tab = state.phoneSection || 'home') {
     state.phoneSection = tab;
     phoneHost.innerHTML = '';
     const data = state.phone;
@@ -672,6 +693,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
           state: { detail: state.phoneDetail, draft: state.phoneDraft, ...(state.phoneNote || {}) },
         })
       : h('p', { class: 'w-fineprint', text: 'Phone starting…' });
+    // The launcher owns the whole glass; every app keeps the rail as its dock.
+    phoneHost.closest('.w-phone-shell')?.classList.toggle('is-home', tab === 'home');
     phoneHost.append(rail, body);
   }
 
@@ -745,6 +768,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueSpeaker.textContent = line.speaker;
     dialogueLine.textContent = line.line;
     dialogueChoices.innerHTML = '';
+    // The ident is a real initial, not a stock portrait: every speaker in the
+    // queue already has a name, so the monogram is honest and needs no asset.
+    dialoguePortrait.textContent = (String(line.speaker || 'T').trim()[0] || 'T').toUpperCase();
+    dialogueRole.textContent = dialogueIndex === 0 ? 'IN CONVERSATION' : 'CONTINUED';
+    dialogueBeat.textContent = `${String(dialogueIndex + 1).padStart(2, '0')} / ${String(dialogueQueue.length).padStart(2, '0')}`;
+    dialogueBox.dataset.speaker = line.speaker || '';
     setDialogueFooter('Continue ▸');
     if (dialogueIndex === dialogueQueue.length - 1 && dialogueBranch) {
       setDialogueFooter(null);
@@ -812,47 +841,77 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function showComplete({ title, subtitle, rewards, rows = [], primaryLabel = 'Continue', onPrimary, secondaryLabel = 'Main menu', onSecondary }) {
     state.completeOpen = true;
     completeHost.innerHTML = '';
+    const save = state.save;
+    const day = save?.world?.day;
+    const level = save?.progress?.level || 1;
+    const career = save?.profile?.careerLabel || 'Freelance';
     completeHost.append(
-      h('span', { class: 'w-kicker', text: 'MISSION COMPLETE' }),
-      h('h2', { text: title }),
-      subtitle ? h('p', { class: 'w-complete-sub', text: subtitle }) : null,
-      rewards
-        ? rewards.replay
-          ? h('p', { class: 'w-complete-sub', text: 'Replay — cash, reputation and XP were paid on your first clear.' })
-          : h(
-              'div',
-              { class: 'w-rewards' },
-              h('div', {}, h('span', { text: 'Cash' }), h('strong', { text: fmtMoney(rewards.cash) })),
-              h('div', {}, h('span', { text: 'Reputation' }), h('strong', { text: `+${rewards.reputation}` })),
-              h('div', {}, h('span', { text: 'XP' }), h('strong', { text: `+${rewards.xp}` })),
-              rewards.parBonus ? h('div', { class: 'bonus' }, h('span', { text: 'Par bonus' }), h('strong', { text: fmtMoney(rewards.parBonus) })) : null,
-            )
-        : null,
-      rows.length ? h('ul', { class: 'w-complete-rows' }, rows.map((row) => h('li', { text: row }))) : null,
+      h(
+        'header',
+        { class: 'tgg-cleared-head' },
+        h('span', { class: 'w-kicker', text: 'MISSION COMPLETE' }),
+        h(
+          'div',
+          { class: 'tgg-cleared-meta' },
+          h('span', { text: day ? `MERIDIAN · DAY ${String(day).padStart(2, '0')}` : 'MERIDIAN · NIGHT' }),
+          h('i', { 'aria-hidden': 'true' }),
+          h('span', { text: `${career} · LV ${level}` }),
+        ),
+      ),
       h(
         'div',
-        { class: 'w-complete-actions' },
-        h('button', {
-          class: 'w-btn primary',
-          type: 'button',
-          text: primaryLabel,
-          onclick: () => {
-            hideComplete();
-            onPrimary?.();
-          },
-        }),
-        onSecondary
-          ? h('button', {
-              class: 'w-btn',
+        { class: 'tgg-cleared-main' },
+        h(
+          'section',
+          { class: 'tgg-cleared-copy' },
+          h('span', { class: 'tgg-cleared-stamp', 'aria-hidden': 'true', text: 'CLEARED' }),
+          h('h2', { text: title }),
+          subtitle ? h('p', { class: 'w-complete-sub', text: subtitle }) : null,
+          rows.length ? h('ul', { class: 'w-complete-rows' }, rows.map((row) => h('li', { text: row }))) : null,
+        ),
+        h(
+          'aside',
+          { class: 'tgg-cleared-aside' },
+          h('span', { class: 'tgg-cleared-aside-label', text: 'THE RUN' }),
+          rewards
+            ? rewards.replay
+              ? h('p', { class: 'w-complete-sub', text: 'Replay — cash, reputation and XP were paid on your first clear.' })
+              : h(
+                  'div',
+                  { class: 'w-rewards' },
+                  h('div', {}, h('span', { text: 'Cash' }), h('strong', { text: fmtMoney(rewards.cash) })),
+                  h('div', {}, h('span', { text: 'Reputation' }), h('strong', { text: `+${rewards.reputation}` })),
+                  h('div', {}, h('span', { text: 'XP' }), h('strong', { text: `+${rewards.xp}` })),
+                  rewards.parBonus ? h('div', { class: 'bonus' }, h('span', { text: 'Par bonus' }), h('strong', { text: fmtMoney(rewards.parBonus) })) : null,
+                )
+            : null,
+          h(
+            'div',
+            { class: 'w-complete-actions' },
+            h('button', {
+              class: 'w-btn primary',
               type: 'button',
-              text: secondaryLabel,
+              text: primaryLabel,
               onclick: () => {
                 hideComplete();
-                onSecondary();
+                onPrimary?.();
               },
-            })
-          : null,
+            }),
+            onSecondary
+              ? h('button', {
+                  class: 'w-btn',
+                  type: 'button',
+                  text: secondaryLabel,
+                  onclick: () => {
+                    hideComplete();
+                    onSecondary();
+                  },
+                })
+              : null,
+          ),
+        ),
       ),
+      h('footer', { class: 'tgg-cleared-foot' }, h('span', { text: 'TGG WORLD 2027' }), h('span', { text: 'THE CITY REMEMBERS' })),
     );
     completeOverlay.hidden = false;
   }

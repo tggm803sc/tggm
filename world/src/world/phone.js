@@ -14,6 +14,7 @@ import { levelForXp } from './avatar-config.js';
 import { readCareer, rankFor } from './careers.js';
 import { missionAvailable } from './progression.js';
 import { refuelQuote, repairQuote } from './garage.js';
+import { resaleValue } from './dealership.js';
 import { INDUSTRY_HOSTS, relationshipRecord } from './relationships.js';
 
 export const PHONE_SECTIONS = [
@@ -478,6 +479,9 @@ export function garageVehicles(save) {
     paint: vehicle.paint || '#e6e2d6',
     repairCost: repairQuote(vehicle),
     refuelCost: refuelQuote(vehicle),
+    // The last vehicle in the garage has no resale quote: selling it would
+    // leave the player with nothing to drive.
+    salePrice: vehicles.length > 1 ? resaleValue(vehicle.id) : null,
   }));
 }
 
