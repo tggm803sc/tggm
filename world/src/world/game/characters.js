@@ -167,6 +167,30 @@ export function loadAuthoredCharacter(id = 'male-suit') {
   const promise = (async () => {
     const gltf = await new GLTFLoader().loadAsync(SOURCES[id]);
     const scene = prepareScene(gltf.scene);
+    // Validate before mounting: a rig with no bones, mismatched inverse-bind
+    // matrices or unweighted vertices renders as a collapsed or detached body,
+    // and the failure is far cheaper to catch here than on the street. A rejection
+    // is cached, so the cast falls back to the crowd figure for this outfit
+    // instead of retrying a broken file every frame.
+    // Imported here, not at module top: the pipeline pulls the procedural
+    // builder and the avatar palette, and a static edge from the cast loader back
+    // into that chain reorders their initialisation (the palette const lands in
+    // its temporal dead zone). A dynamic import resolves after every module is
+    // initialised, which is exactly when a validator is useful.
+    const { validateCharacter } = await import('./character-pipeline.js');
+    const verdict = validateCharacter(scene, { animations: gltf.animations || [] });
+    // Only structural defects block the mount: no skeleton, mismatched inverse-bind
+    // matrices, unweighted vertices. A slot-name mismatch is a vocabulary gap —
+    // the Quaternius modular rigs ship `Body`/`FootL` names rather than `spine` /
+    // `handL` — and rejecting those would delete the entire authored cast. They
+    // are logged once so the mapping can be finished rather than hidden.
+    const structural = verdict.errors.filter((error) => !error.startsWith('missing required humanoid bones'));
+    if (structural.length) {
+      throw new Error(`${id}: invalid rig — ${structural.slice(0, 3).join('; ')}`);
+    }
+    if (verdict.errors.length) {
+      console.warn(`[TGG cast] ${id}: ${verdict.errors.join('; ')} — mounted on measurements`);
+    }
     const shared = CLIP_LIBRARIES[entry.clipSource]
       ? await clipLibrary(entry.clipSource)
       : new Map((gltf.animations || []).map((clip) => [clip.name, clip]));

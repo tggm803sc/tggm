@@ -143,6 +143,8 @@ import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
+import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
+import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
@@ -304,7 +306,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerIdentity = resolvePlayerIdentity(playerAvatar);
   let playerIdentityStatus = 'procedural';
   let playerIdentityError = null;
-  let player = { x: 0, z: 0, heading: 0, speed: 0 };
+  let player = { x: 0, y: 0, z: 0, heading: 0, speed: 0 };
+  // The walker's vertical state. `player` stays the flat XZ transform every other
+  // system reads; the capsule owns the height above the surface under it, so a
+  // kerb is a step, a forecourt is a step, and a gap is a fall.
+  let footState = { x: 0, y: 0, z: 0, vy: 0, grounded: true };
+  let footSurfaces = buildSurfaceIndex([]);
+  let footLastTick = null;
+  // Rolling frame times for the QC supervisor. Milliseconds, because that is the
+  // unit an acceptance budget is written in.
+  const frameSamples = [];
   let activeVehicleType = isVehicleType(save?.world?.garage?.activeVehicleId)
     ? save.world.garage.activeVehicleId
     : VEHICLE_TYPES.CARGO_VAN;
@@ -1583,6 +1594,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildAirport({ settings: engine.settings });
     }
     engine.scene.add(sceneInfo.root);
+    // Walkable surfaces belong to the scene that was just attached, so the solver
+    // is rebuilt with it: a footway, a venue floor and the airport apron are
+    // three different sets of tops.
+    footSurfaces = buildSurfaceIndex(sceneInfo.grounds || []);
+    footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
+    footLastTick = null;
     engine.scene.fog.far = engine.settings.drawDistance;
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
@@ -4071,6 +4088,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateFoot(delta) {
     const input = inputVector();
+    // A teleport (spawn, interior door, vehicle exit) moves `player` without the
+    // solver seeing it. Re-seat the capsule instead of walking it back.
+    if (Math.hypot(footState.x - player.x, footState.z - player.z) > 0.9) {
+      footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
+    }
     // A/D steer the foot yaw; W/S drive along the heading built from it. The
     // walk vector is never written back into the yaw, so a lateral key turns
     // at a steady rate instead of snapping 90° per frame, and holding W with
@@ -4105,13 +4127,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           attempted.z <= box.maxZ + PLAYER_RADIUS,
       );
       const solids = solidColliders();
-      const next = resolveObstacles(
-        { ...attempted, speed: maxSpeed },
-        trafficBoxes.length ? [...solids, ...trafficBoxes] : solids,
-        PLAYER_RADIUS,
+      // One fixed-timestep capsule tick: swept against the same colliders the
+      // camera and the van use, with the footway's own top under the feet.
+      const tick = stepFoot(
+        footState,
+        { dirX: moveX, dirZ: moveZ, speed: maxSpeed },
+        {
+          colliders: trafficBoxes.length ? [...solids, ...trafficBoxes] : solids,
+          surfaces: footSurfaces,
+          floorY: 0,
+        },
+        delta,
       );
-      player.x = next.x;
-      player.z = next.z;
+      player.x = tick.x;
+      player.y = tick.y;
+      player.z = tick.z;
+      footState = tick;
+      footLastTick = tick;
       if (blockedByCar && !touchingCar) {
         trafficHits += 1;
         if (elapsed - lastTrafficHit > 2.5) {
@@ -4127,8 +4159,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     } else {
       player.speed = 0;
+      // Standing still still ticks vertically: gravity drains after a ledge and
+      // the ground snap keeps the feet on a kerb that is stepped onto later.
+      const tick = stepFoot(
+        footState,
+        { dirX: 0, dirZ: 0, speed: 0 },
+        {
+          colliders: solidColliders(),
+          surfaces: footSurfaces,
+          floorY: 0,
+        },
+        delta,
+      );
+      player.y = tick.y;
+      footState = tick;
+      footLastTick = tick;
     }
-    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
     if (playerFigure) {
       // Sprint reads as a run; the authored clips carry the foot contact, so
@@ -4517,7 +4564,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerMesh) playerMesh.visible = true;
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
-    const targetPoint = new THREE.Vector3(player.x, 1.25, player.z);
+    const targetPoint = new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
     // Dragging down raises the camera and, past the default framing, lifts the
     // look target too. On foot that is how the player reads the upper facades
     // and the Crown's crown; at the default pitch the view is unchanged.
@@ -5583,7 +5630,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
-  function tick({ delta, elapsed: engineElapsed }) {
+  function tick({ delta, elapsed: engineElapsed, synthetic = false }) {
+    // `debugTick` advances the simulation on demand; those deltas are test input,
+    // not frame times, so they must not pollute the pacing evidence.
+    if (!synthetic && Number.isFinite(delta)) {
+      frameSamples.push(delta * 1000);
+      if (frameSamples.length > 240) frameSamples.shift();
+    }
     if (destroyed) return;
     // First real frame: the scene is built and the player is planted, so the
     // overlay can go. Guarded because a scene swap re-enters the loop.
@@ -6436,6 +6489,66 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         right: pair('right'),
       };
     },
+    /**
+     * QA hook: the walker's capsule, the surface under it and the last solver
+     * tick. Acceptance reads this instead of trusting that "y looks right".
+     */
+    debugFoot() {
+      return {
+        x: Number(player.x.toFixed(3)),
+        y: Number((player.y || 0).toFixed(3)),
+        z: Number(player.z.toFixed(3)),
+        vy: Number((footState.vy || 0).toFixed(3)),
+        grounded: Boolean(footState.grounded),
+        groundTop: Number.isFinite(footState.groundTop) ? Number(footState.groundTop.toFixed(3)) : null,
+        surface: footState.surface || null,
+        steps: footState.steps || 0,
+        blocked: Boolean(footState.blocked),
+        depenetrated: Boolean(footState.depenetrated),
+        surfaces: footSurfaces.surfaces.length,
+        colliders: (sceneInfo?.colliders || []).length,
+        last: footLastTick ? { ...footLastTick } : null,
+      };
+    },
+    /** QA hook: what the solver thinks is under an arbitrary point. */
+    debugGroundAt(x, z) {
+      const probe = groundAt(footSurfaces, x, z, { feetY: Infinity });
+      return probe ? { top: probe.top, kind: probe.surface.kind || 'surface' } : null;
+    },
+    /** QA hook: drop the pacing buffer so a measurement window is real frames. */
+    debugResetFrames() {
+      frameSamples.length = 0;
+      return 0;
+    },
+    /** QA hook: is a point inside a solid, and which one. */
+    debugPointBlocked(x, z) {
+      const box = blockedByCapsule(solidColliders(), x, z, 0, { radius: 0.3, height: 1.7 });
+      return box ? { tag: box.tag || null, minX: box.minX, maxX: box.maxX, minZ: box.minZ, maxZ: box.maxZ } : null;
+    },
+    /**
+     * QA hook: run every supervisor inspector over the live scene. `npcBefore` is
+     * the sample a soak took before its window; pass it to get stuck detection.
+     */
+    debugQc(npcBefore = null) {
+      const blocked = (x, z) => blockedByCapsule(solidColliders(), x, z, 0, { radius: 0.3, height: 1.7 });
+      return runQc({
+        root: engine.scene,
+        sceneInfo,
+        camera: engine.camera,
+        groundAt: (x, z) => {
+          const probe = groundAt(footSurfaces, x, z, { feetY: Infinity });
+          return probe ? { top: probe.top, kind: probe.surface.kind || 'surface' } : null;
+        },
+        frameSamples,
+        npcBefore: npcBefore || [],
+        npcAfter: (npcs || []).map(({ data, mesh }) => ({
+          id: data.id,
+          x: Number(mesh.position.x.toFixed(3)),
+          z: Number(mesh.position.z.toFixed(3)),
+        })),
+        npcBlocked: blocked,
+      });
+    },
     /** QA hook: select a vehicle camera without sending a key event. */
     debugSetVehicleCamera(id) {
       setVehicleCamera(id, { announce: false });
@@ -7131,7 +7244,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * by stepping the same tick the browser runs.
      */
     debugTick(delta = 1 / 60) {
-      tick({ delta, elapsed });
+      tick({ delta, elapsed, synthetic: true });
       return { elapsed: Number(elapsed.toFixed(3)) };
     },
     /** QA hook: the objective anchors in the loaded scene, with their radii. */

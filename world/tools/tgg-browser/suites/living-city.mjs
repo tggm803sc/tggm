@@ -573,6 +573,203 @@ export const livingCity = {
       }));
     }
 
+    if (enabled('physics')) {
+      report.add(await agent.run({
+        name: 'physics',
+        viewport: 'desktop',
+        video,
+        setup: async ({ session }) => { await createCareer(session, baseURL, 'Physics QA'); },
+        steps: [
+          { label: 'capsule stands on its surface', check: async ({ session }) => {
+            // A new career opens at the airport. The kerb and the pavement only
+            // exist in the district, so enter free roam first.
+            await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              if (world.session.debugScene?.().sceneId !== 'scene-district') world.debugStartMission?.('free-roam');
+            });
+            for (let attempt = 0; attempt < 40; attempt += 1) {
+              await session.page.waitForTimeout(400);
+              const sceneId = await session.evaluate(() => window.__TGG_WORLD__.session.debugScene().sceneId);
+              if (sceneId === 'scene-district') break;
+            }
+            await closeDialogue(session);
+            let state = null;
+            for (let attempt = 0; attempt < 30; attempt += 1) {
+              state = await session.evaluate(() => {
+                const world = window.__TGG_WORLD__;
+                world.hud.setPaused(false);
+                const foot = world.session.debugFoot();
+                return { foot, scene: world.session.debugScene(), ground: world.session.debugGroundAt(foot.x, foot.z) };
+              });
+              if (state.foot.surfaces) break;
+              await session.page.waitForTimeout(500);
+            }
+            await session.saveText('capsule', JSON.stringify(state, null, 2));
+            if (!state.foot.surfaces) {
+              throw new Error(`no walkable surfaces in ${state.scene?.sceneId} (meshes ${state.scene?.meshes})`);
+            }
+            if (!state.foot.grounded) throw new Error('the capsule starts airborne');
+            if (state.ground && Math.abs(state.foot.y - state.ground.top) > 0.06) {
+              throw new Error(`feet at ${state.foot.y} but the ${state.ground.kind} is at ${state.ground.top}`);
+            }
+            return `${state.foot.surfaces} surfaces · standing on ${state.ground?.kind} at ${state.foot.y} m`;
+          } },
+          { label: 'kerb is a step, not a wall', check: async ({ session }) => {
+            const transition = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              // The avenue runs north-south with the footway at x ±14.2, so scan
+              // across it at a block middle and find where road becomes pavement.
+              for (let z = -80; z <= 80; z += 2) {
+                for (let x = -40; x <= 40; x += 0.5) {
+                  const here = world.session.debugGroundAt(x, z);
+                  const next = world.session.debugGroundAt(x + 0.5, z);
+                  if (here?.kind === 'road' && next?.kind === 'footway') {
+                    return { x, z, from: here.top, to: next.top, heading: Math.PI / 2 };
+                  }
+                }
+              }
+              return null;
+            });
+            if (!transition) throw new Error('no road-to-pavement transition found');
+            await session.evaluate((point) => {
+              window.__TGG_WORLD__.session.debugTeleport(point.x - 2.5, point.z, point.heading);
+            }, transition);
+            await session.page.keyboard.down('w');
+            const run = await session.evaluate((point) => {
+              const world = window.__TGG_WORLD__;
+              const samples = [];
+              for (let index = 0; index < 180; index += 1) {
+                world.session.debugTick(1 / 60);
+                const foot = world.session.debugFoot();
+                samples.push(foot.y);
+                if (foot.x > point.x + 1.4) break;
+              }
+              return { samples, foot: world.session.debugFoot() };
+            }, transition);
+            await session.page.keyboard.up('w');
+            const climbed = run.samples.some((y) => Math.abs(y - transition.to) < 1e-6);
+            const sank = run.samples.some((y) => y < transition.from - 0.01);
+            const jumped = run.samples.some((y) => y > transition.to + 0.35);
+            await session.saveText('kerb-step', JSON.stringify({ transition, ...run }, null, 2));
+            if (sank) throw new Error('the capsule sank below the road while stepping up the kerb');
+            if (jumped) throw new Error('the capsule popped above the footway');
+            if (!climbed) throw new Error(`never reached the ${transition.to} m footway (ended ${run.foot.y})`);
+            return `road ${transition.from} → footway ${transition.to} over ${run.samples.length} ticks`;
+          } },
+          { label: 'a wall stops a sprint', check: async ({ session }) => {
+            await session.page.keyboard.down('w');
+            const result = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              const colliders = world.session.debugColliders.filter((box) => box.tag && (box.maxX - box.minX) * (box.maxZ - box.minZ) > 12);
+              const wall = colliders.find((box) => box.tag.includes('building') || box.tag.includes('store') || box.tag.includes('wall'));
+              if (!wall) return null;
+              const x = (wall.minX + wall.maxX) / 2;
+              world.session.debugTeleport(x, wall.minZ - 1.6, 0);
+              const inside = [];
+              let blocked = false;
+              for (let index = 0; index < 90; index += 1) {
+                world.session.debugTick(1 / 60);
+                const foot = world.session.debugFoot();
+                blocked = blocked || foot.blocked;
+                const hit = world.session.debugPointBlocked(foot.x, foot.z);
+                if (hit) inside.push({ tick: index, ...hit });
+              }
+              return { wall, tag: wall.tag, foot: world.session.debugFoot(), blocked, inside };
+            });
+            await session.page.keyboard.up('w');
+            if (!result) throw new Error('no tagged building collider to walk into');
+            await session.saveText('wall-stop', JSON.stringify(result, null, 2));
+            if (result.inside.length) throw new Error(`the capsule ended inside ${result.inside[0].tag}`);
+            if (!result.blocked) throw new Error('the solver never reported the wall');
+            if (result.foot.z > result.wall.minZ + 0.05) throw new Error(`walked to z=${result.foot.z}, wall face ${result.wall.minZ}`);
+            return `${result.tag} stopped the walker at z=${result.foot.z} · blocked reported`;
+          } },
+          { label: 'a 100 ms hitch cannot tunnel', check: async ({ session }) => {
+            await session.page.keyboard.down('Shift');
+            await session.page.keyboard.down('w');
+            const result = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              const colliders = world.session.debugColliders.filter((box) => box.tag && (box.maxX - box.minX) * (box.maxZ - box.minZ) > 12);
+              const wall = colliders.find((box) => box.tag.includes('building') || box.tag.includes('store') || box.tag.includes('wall'));
+              const x = (wall.minX + wall.maxX) / 2;
+              world.session.debugTeleport(x, wall.minZ - 1.6, 0);
+              const inside = [];
+              let maxY = 0;
+              for (let index = 0; index < 40; index += 1) {
+                // A 100 ms frame at sprint speed is 58 cm in one tick: the case
+                // the old single-step solver passed straight through.
+                world.session.debugTick(0.1);
+                const foot = world.session.debugFoot();
+                maxY = Math.max(maxY, Math.abs(foot.y));
+                const hit = world.session.debugPointBlocked(foot.x, foot.z);
+                if (hit) inside.push({ tick: index, ...hit });
+              }
+              return { foot: world.session.debugFoot(), inside, maxY };
+            });
+            await session.page.keyboard.up('w');
+            await session.page.keyboard.up('Shift');
+            await session.saveText('hitch', JSON.stringify(result, null, 2));
+            if (result.inside.length) throw new Error(`tunnelled into ${result.inside[0].tag} on tick ${result.inside[0].tick}`);
+            if (!(result.maxY < 1)) throw new Error(`height went to ${result.maxY}`);
+            return `40 sprint hitches · never inside a solid · max |y| ${result.maxY.toFixed(2)}`;
+          } },
+          { label: 'movement and NPC soak', check: async ({ session }) => {
+            await session.page.keyboard.down('Shift');
+            await session.page.keyboard.down('w');
+            const soak = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              const before = world.session.debugNpcs();
+              const inside = [];
+              let minY = Infinity;
+              let maxY = -Infinity;
+              // 12 s of sprinting at a 30 Hz fixed step, with the collider probe
+              // read every 15 ticks: 360 solver passes over the same pavement.
+              for (let index = 0; index < 360; index += 1) {
+                world.session.debugTick(1 / 30);
+                if (index % 15) continue;
+                const foot = world.session.debugFoot();
+                minY = Math.min(minY, foot.y);
+                maxY = Math.max(maxY, foot.y);
+                const hit = world.session.debugPointBlocked(foot.x, foot.z);
+                if (hit) inside.push({ tick: index, ...hit });
+              }
+              const foot = world.session.debugFoot();
+              return { before, foot, inside, minY, maxY, report: world.session.debugQc(before) };
+            });
+            await session.page.keyboard.up('w');
+            await session.page.keyboard.up('Shift');
+            await session.saveText('soak.json', JSON.stringify({ ...soak, report: undefined }, null, 2));
+            await session.saveText('soak-report.json', JSON.stringify(soak.report, null, 2));
+            if (soak.inside.length) throw new Error(`walked inside ${soak.inside[0].tag} after ${soak.inside[0].tick} ticks`);
+            if (!Number.isFinite(soak.foot.y) || soak.foot.y < 0) throw new Error(`feet ended at ${soak.foot.y}`);
+            const byName = Object.fromEntries(soak.report.results.map((check) => [check.check, check]));
+            const npc = byName['npc-soak'];
+            const transforms = byName['invalid-transforms'];
+            if (transforms?.status === 'fail') throw new Error(`soak produced invalid transforms: ${JSON.stringify(transforms.samples)}`);
+            if (npc?.status === 'fail') throw new Error(`NPC soak failed: ${JSON.stringify(npc.samples)}`);
+            return `360 ticks · y ${soak.minY.toFixed(2)}–${soak.maxY.toFixed(2)} · ${npc?.moved ?? 0}/${npc?.npcs ?? 0} NPCs moved · ${npc?.insideSolids ?? 0} inside solids`;
+          } },
+          { label: 'supervisor report', check: async ({ session }) => {
+            const before = await session.evaluate(() => window.__TGG_WORLD__.session.debugNpcs());
+            // Measure pacing over idle frames only: the soak above ran hundreds of
+            // ticks inside one evaluate, which is not a frame time.
+            await session.evaluate(() => window.__TGG_WORLD__.session.debugResetFrames());
+            await session.page.waitForTimeout(2500);
+            const report = await session.evaluate((sample) => window.__TGG_WORLD__.session.debugQc(sample), before);
+            await session.saveText('qc-report.json', JSON.stringify(report, null, 2));
+            const byName = Object.fromEntries(report.results.map((check) => [check.check, check]));
+            const critical = ['invalid-transforms', 'duplicate-geometry', 'missing-textures', 'skeleton-integrity', 'collision-coverage', 'camera-depth'];
+            const failed = critical.filter((name) => byName[name]?.status === 'fail');
+            if (failed.length) {
+              throw new Error(`${failed.join(', ')} failed: ${JSON.stringify(failed.map((name) => byName[name].samples || byName[name]))}`);
+            }
+            const pacing = byName['frame-pacing'];
+            return `${report.checks} checks · ${report.failed} failed · ${report.skipped} skipped · p95 ${pacing?.p95Ms ?? '?'} ms`;
+          } },
+        ],
+      }));
+    }
+
     if (enabled('mobile')) {
       report.add(await agent.run({
         name: 'mobile-touch',

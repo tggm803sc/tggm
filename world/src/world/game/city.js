@@ -2610,9 +2610,40 @@ export function buildDistrict({
   // camera.
   const detailLod = createDetailLod({ meshes: detailMeshes });
 
+  // Walkable surfaces for the on-foot solver. Built from the same rectangles the
+  // slabs are cut from, so a surface can never disagree with the mesh it stands
+  // for: pavement top FOOTWAY_Y, forecourt apron PAD_Y, carriageway ROAD_Y, and
+  // the ground plane closes every gap between them. Before this the district had
+  // no height data at all and the walker was pinned to y = 0, 22 cm inside the
+  // pavement.
+  // The rect builders carry `{x, z, w, d}` (they feed `pavementRun`), while a
+  // walkable surface is a footprint, so the edges are derived here once.
+  const footprint = (rect, top, kind) => ({
+    minX: rect.x - rect.w / 2,
+    maxX: rect.x + rect.w / 2,
+    minZ: rect.z - rect.d / 2,
+    maxZ: rect.z + rect.d / 2,
+    top,
+    kind,
+  });
+  const grounds = [
+    ...footwayRects().map((rect) => footprint(rect, FOOTWAY_Y, 'footway')),
+    ...carriagewayRects().map((rect) => footprint(rect, ROAD_Y, 'road')),
+    ...buildings.filter((building) => building.style !== 'lot').map((building) => ({
+      minX: building.x - building.w / 2 - SIDEWALK_WIDTH,
+      maxX: building.x + building.w / 2 + SIDEWALK_WIDTH,
+      minZ: building.z - building.d / 2 - SIDEWALK_WIDTH,
+      maxZ: building.z + building.d / 2 + SIDEWALK_WIDTH,
+      top: PAD_Y,
+      kind: 'apron',
+    })),
+    { minX: -230, maxX: 230, minZ: -210, maxZ: 250, top: GROUND_Y, kind: 'ground' },
+  ];
+
   return {
     root,
     detailLod,
+    grounds,
     colliders: [...plan.colliders, ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
     street2026: studioStreet,
     studioRow,
