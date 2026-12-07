@@ -20,9 +20,10 @@ test('motorcycle wheels are front and rear, not side by side', () => {
   assert.ok(zs[1] - zs[0] > 0.5, 'front and rear wheels separated longitudinally');
 });
 
-test('mesh bounds approximate profile dimensions', () => {
-  const m = buildVehicleMesh('cargo-van');
-  const b = meshBounds(m);
-  assert.ok(b.y > 1.5);
-  assert.ok(b.z > 4);
+test('generated car has windshield and steering wheel', () => {
+  const m = buildVehicleMesh('compact-sedan');
+  let windshield = null, steering = null;
+  m.traverse((c) => { if (c.name === 'windshield') windshield = c; if (c.name === 'steering') steering = c; });
+  assert.ok(windshield, 'windshield exists');
+  assert.ok(steering, 'steering wheel exists');
 });

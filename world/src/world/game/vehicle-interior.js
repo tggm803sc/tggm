@@ -11,6 +11,7 @@ export function buildInterior(id) {
   const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 8, 16), new THREE.MeshStandardMaterial({ color: 0x111111 }));
   wheel.position.set(-0.35, 0.85, 0.6);
   wheel.name = 'steering';
+  g.add(wheel);
   // seats
   for (const side of [-1, 1]) {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.15, 0.45), new THREE.MeshStandardMaterial({ color: 0x3a2a1a }));
