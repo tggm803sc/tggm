@@ -245,6 +245,16 @@ those, re-run `class-cabin.test.js`, then wire `bodyId` one class at a time.
 | A-07 | SUV and pickup **not** activated: the showroom capture's panel and stage disagreed about which vehicle was displayed, and the pickup cab still reads as a roof slab over one continuous side pane | `world/src/world/game/vehicle-config.js` | `showroom-suv-verified.png` (panel: Meridian Horizon, stage: pickup-shaped body) | blocked |
 | A-08 | Acceptance rule applied: a vehicle is activated only when a capture shows the selected body and the selector agreeing, and the shell reads correctly at three angles | this ledger | coupe and muscle satisfy it (`#301`); SUV and pickup do not | policy |
 
+## Phase 24 — live mechanical integration and showroom selection (Phase 5, Teams A+B)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| B-09 | `session.js` drives the mechanical layer: per-wheel suspension from a road-height field, body pitch/roll/heave, rack-rate steering sync, indicator stalk (Z/X) and hazards (H) | `world/src/world/game/session.js`, `world/src/world/game/vehicle-motion.js`, `world/src/world/game/vehicle-road-profile.js` | live run in `scene-neighborhood`, Meridian Horizon: speed 8.18 → 16.42 m/s under throttle, spin 38.3 → 192.1 rad, per-corner suspension `[0.0018,0.0024,-0.0022,0.0009]` changing every frame, steer 0.5236 rad with cockpit wheel 0.72 rad, indicator `{side:1,on:true}`, hazards `{hazard:true}`; `showroom-selection.test.js` 9/9 | verified (runtime + visual) |
+| B-10 | QA telemetry bug: `read()` never returned `speed`, so `vehicleMotion()` reported 0 m/s for a car doing 60 km/h while its wheels spun | `world/src/world/game/vehicle-motion.js`, `world/src/world/game/session.js` | before: `speed: 0` with `spin: 319`; after: `speed: 16.42` at `spin: 192` | verified |
+| A-09 | Showroom selection bug: selecting a card scrolls the rail, which slides other cards under a resting cursor and fires `mouseenter` on them, so hover preview stole the selection and the panel, active card and 3D stage described different vehicles | `world/src/world/ui/vehicle-picker.js`, `world/src/world/ui/hover-freshness.js` (new) | before: programmatic select of `family-sedan` reported `motorcycle`; after: all nine cards `coherent:true`, and a five-step rapid burst settles on the last selected id (`family-sedan` for all three surfaces) | verified (live) |
+| A-10 | `window.__SHOWROOM__` observation hook: `selectedId`, `stageId`, `panelId`, `coherent`, so the three surfaces can be compared from outside instead of by eye | `world/src/world/ui/vehicle-picker.js` | used by the Playwright probe that produced the coherence table above | verified |
+| A-11 | SUV and pickup still not activated: with the selector fixed, the SUV stage shows open door panels, detached wheels and floating roof rails; the pickup cab is a roof slab over one continuous side pane | `world/src/world/game/vehicle-config.js` | `showroom-suv-selected.png` | blocked |
+
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.
 

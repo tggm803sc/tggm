@@ -233,12 +233,21 @@ export function createVehicleMotion(options = {}) {
 
   function read() {
     return {
+      // `speed` was missing from this read, so the QA snapshot reported 0 km/h
+      // for a car doing 40: the wheels visibly spun while the telemetry said it
+      // was parked.
+      speed: state.lastSpeed,
       spin: state.spin,
       steer: state.steer,
       pitch: state.pitch,
       roll: state.roll,
       heave: state.heave,
       lean: state.lean,
+      // Per-corner suspension travel in metres, front-left first. Published even
+      // when the channel is off (as zeros) so a QA read can tell "level" from
+      // "not running".
+      suspension: !!config.suspension,
+      wheels: state.wheels.map((wheel) => wheel.offset),
     };
   }
 
@@ -439,6 +448,8 @@ export function updateVehicleMotion(group, dt, input = {}) {
   if (!rig) return null;
   if (!group.userData.motionState) {
     group.userData.motionState = createVehicleMotion({
+      // The driver loop opts in; every other caller keeps the channel off.
+      suspension: input.suspension === true,
       wheelRadius: rig.wheelRadius ?? VEHICLE_MOTION_DEFAULTS.wheelRadius,
       wheelbase: rig.wheelbase ?? VEHICLE_MOTION_DEFAULTS.wheelbase,
       track: rig.track ?? VEHICLE_MOTION_DEFAULTS.track,

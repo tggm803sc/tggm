@@ -117,6 +117,8 @@ import {
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
 import { updateVehicleLighting } from './vehicle-lighting.js';
+import { createSteeringSync, updateVehicleMotion } from './vehicle-motion.js';
+import { sampleWheelRoad } from './vehicle-road-profile.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, updateStudioFace } from './character-2026.js';
@@ -386,6 +388,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraPosition = new THREE.Vector3(0, 4, 8);
   let cameraTarget = new THREE.Vector3(0, 1.2, 0);
   let vehicleCamera = 'chase';
+  // The cockpit wheel turns at rack speed, not at steering-input speed, and the
+  // stalk latches until the turn ends (see vehicle-lighting's indicator channel).
+  const steeringSync = createSteeringSync();
+  let indicatorSignal = 0;
+  let indicatorHazard = false;
   let drivingViewCameraRestore = null;
   let cameraTransition = 1;
   // Lens target for the eased field of view. Null until the first frame decides
@@ -961,6 +968,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       heave: n(read.heave),
       acceleration: n(read.acceleration ?? read.lastAccel),
       wheelRadius: n(vanMesh?.userData?.motionRig?.wheelRadius),
+      suspension: !!read.suspension,
+      wheels: Array.isArray(read.wheels) ? read.wheels.map((value) => Number(Number(value).toFixed(4))) : [],
+      indicator: vanMesh?.userData?.lighting?.indicatorState
+        ? {
+          side: Number(vanMesh.userData.lighting.indicatorState.side) || 0,
+          hazard: !!vanMesh.userData.lighting.indicatorState.hazard,
+          on: !!vanMesh.userData.lighting.indicatorState.on,
+        }
+        : null,
+      steeringWheel: Number(Number(vanMesh?.userData?.controls?.steeringWheel?.rotation?.z || 0).toFixed(3)),
     };
   }
 
@@ -1810,6 +1827,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     engine.scene.add(vanMesh);
     vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
+    steeringSync.reset();
+    indicatorSignal = 0;
+    indicatorHazard = false;
+    vanMesh.userData.motionState = null;
     applyVehiclePaint();
   }
 
@@ -3235,7 +3256,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateCamera(1 / 60, true);
     enterVehicle('driver');
     vanState.speed = arrivingSpeed;
-    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · Z/X indicators · H hazards · E to get out', 7);
     engine.renderer.domElement.focus?.();
     return { scene: 'scene-corridor', speed: arrivingSpeed };
   }
@@ -4601,6 +4622,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (down) interactPressed = true;
       return;
     }
+    // Indicator stalk: Z left, X right, H hazards. Handled before the key set so
+    // they latch on press instead of being polled as held.
+    if (down && mode === 'vehicle' && !hud.phoneOpen && !sequencerOpen) {
+      if (code === 'z' || code === 'Z') { indicatorSignal = indicatorSignal === -1 ? 0 : -1; return; }
+      if (code === 'x' || code === 'X') { indicatorSignal = indicatorSignal === 1 ? 0 : 1; return; }
+      if (code === 'h' || code === 'H') { indicatorHazard = !indicatorHazard; return; }
+    }
     if (down) keys.add(code.toLowerCase());
     else keys.delete(code.toLowerCase());
   }
@@ -4910,6 +4938,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vanState = bounded;
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
+    // The mechanical layer: four contact patches of road under the wheels, so
+    // each corner springs and damps on its own, and the body dives, rolls and
+    // settles from the same step. The road profile is deterministic, because the
+    // world has no terrain mesh to sample.
+    const wheelRoad = sampleWheelRoad(vanState, config);
+    updateVehicleMotion(vanMesh, delta, {
+      speed: vanState.speed,
+      steer: vanState.steer / 0.6,
+      throttle: canDrive ? Math.max(0, input.y) : 0,
+      brake: handbrake ? 1 : 0,
+      road: wheelRoad,
+      suspension: true,
+      grounded: true,
+    });
+    // The wheel the player sees is a rack, not the road wheel: 1.5 turns lock to
+    // lock reached at a finite rate, and self-centring when the stick is released.
+    const syncedSteer = steeringSync.update(delta, vanState.steer / 0.6);
     // The grip points are children of the steering wheel, so they follow the
     // van heading and the wheel's steering rotation. Resolve them after the van
     // transform is written, before the arms are solved against them.
@@ -4978,7 +5023,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     if (playerSeatId === 'driver') {
       animateVanControls(vanMesh, {
-        steer: vanState.steer / 0.6,
+        steer: syncedSteer,
         throttle: Math.max(0, input.y),
         brake: brakeAmount,
         speed: vanState.speed,
@@ -4990,7 +5035,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     instrumentState.brake = brakeAmount;
     // Suspension and cornering need the same inputs the wheels get, otherwise
     // the sedan spins its wheels but never rolls into a turn.
-    instrumentState.steer = vanState.steer / 0.6;
+    instrumentState.steer = syncedSteer;
     instrumentState.throttle = Math.max(0, input.y);
     instrumentState.dt = delta;
     instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
@@ -5003,6 +5048,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateVehicleLighting(vanMesh, {
       dt: delta,
       brake: brakeAmount,
+      // The stalk latches; the channel clears itself once the turn is finished,
+      // and the session drops its own latch when the lamps have stopped.
+      signal: indicatorSignal,
+      hazard: indicatorHazard,
+      steer: syncedSteer,
       speed: vanState.speed,
       engineOn: !(dry || wrecked),
       shadows: engine.settings.shadows,
@@ -5433,7 +5483,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         enterVehicle();
         cameraDistance = 5.8;
         dispatch({ type: 'enter-vehicle' });
-        hud.showTutorial('W/S or ↑/↓ accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+        hud.showTutorial('W/S or ↑/↓ accelerate and reverse · A/D steer · Space brake · Z/X indicators · H hazards · E to get out', 7);
       }
       return;
     }
@@ -5825,7 +5875,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (step === 'get-in-van') {
       if (mode === 'vehicle') {
         dispatch({ type: 'enter-vehicle' });
-        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · C camera · E to get out', 7);
+        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · Z/X indicators · H hazards · C camera · E to get out', 7);
         return;
       }
       if (distance(player, vanState) <= 4.6) {
