@@ -1,0 +1,365 @@
+/**
+ * The Chester family home.
+ *
+ * A real interior: six rooms, furniture you can walk into, a porch, a drive and
+ * a family standing in the kitchen. A new life wakes up in the bedroom, and the
+ * Moving Day chapter is played here rather than on a street corner.
+ *
+ * Pure geometry plus data. `anchors` are the interaction points session turns
+ * into "Press E" prompts; `rooms` are the minimap and the acceptance test's
+ * source of truth for where each room is.
+ */
+import * as THREE from 'three';
+import { box, material } from './meshes.js';
+
+const WALL = 0.3;
+const CEILING = 2.75;
+
+/** Footprint and partitions, in metres. x is east, z is south (front of house). */
+export const HOME_ROOMS = Object.freeze([
+  { id: 'bedroom', label: 'Bedroom', minX: -9, maxX: -3, minZ: -7, maxZ: -0.5, floor: '#4b3a34' },
+  { id: 'bathroom', label: 'Bathroom', minX: -9, maxX: -3, minZ: 0.5, maxZ: 3.2, floor: '#4a4f52' },
+  { id: 'hall', label: 'Hallway', minX: -3, maxX: 3, minZ: -1, maxZ: 3.5, floor: '#3f322c' },
+  { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
+  { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
+  { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -7, maxZ: 0, floor: '#41454a' },
+]);
+
+/** The interaction points. Radius is metres, measured on the floor plane. */
+export const HOME_ANCHORS = Object.freeze([
+  { id: 'bed', label: 'Get out of bed', prompt: 'Get out of bed', x: -6, z: -4.4, radius: 1.7 },
+  { id: 'dress', label: 'Get dressed', prompt: 'Open the wardrobe and get dressed', x: -8.0, z: -1.6, radius: 1.4 },
+  { id: 'pack', label: 'Pack your belongings', prompt: 'Pack the boxes by the door', x: -4.2, z: -1.6, radius: 1.5 },
+  { id: 'gear', label: 'Pack the music equipment', prompt: 'Unplug and pack the studio gear', x: -3.9, z: -5.4, radius: 1.5 },
+  { id: 'family', label: 'Talk to your family', prompt: 'Talk to your mother', x: 5.2, z: 3.4, radius: 1.8 },
+  { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 6.0, z: 4.7, radius: 1.5 },
+  { id: 'door', label: 'Leave home', prompt: 'Open the front door', x: 0, z: 6.6, radius: 1.5 },
+]);
+
+const inside = (room, x, z, pad = 0) =>
+  x >= room.minX + pad && x <= room.maxX - pad && z >= room.minZ + pad && z <= room.maxZ - pad;
+
+export function homeRoomAt(x, z) {
+  return HOME_ROOMS.find((room) => inside(room, x, z)) || null;
+}
+
+function floorSlab(room, y = 0) {
+  const width = room.maxX - room.minX;
+  const depth = room.maxZ - room.minZ;
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth),
+    new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set((room.minX + room.maxX) / 2, y, (room.minZ + room.maxZ) / 2);
+  floor.receiveShadow = true;
+  floor.name = `floor-${room.id}`;
+  return floor;
+}
+
+/** A wall from (x1,z1) to (x2,z2), with its own collider. */
+function wall(root, colliders, x1, z1, x2, z2, mat) {
+  const length = Math.hypot(x2 - x1, z2 - z1);
+  if (length < 0.05) return null;
+  const horizontal = Math.abs(z2 - z1) < 0.001;
+  const width = horizontal ? length : WALL;
+  const depth = horizontal ? WALL : length;
+  const mesh = box(width, CEILING, depth, mat, [(x1 + x2) / 2, CEILING / 2, (z1 + z2) / 2]);
+  root.add(mesh);
+  colliders.push({
+    minX: Math.min(x1, x2) - (horizontal ? 0 : WALL / 2),
+    maxX: Math.max(x1, x2) + (horizontal ? 0 : WALL / 2),
+    minZ: Math.min(z1, z2) - (horizontal ? WALL / 2 : 0),
+    maxZ: Math.max(z1, z2) + (horizontal ? WALL / 2 : 0),
+    tag: 'wall',
+  });
+  return mesh;
+}
+
+function solid(root, colliders, { x, z, w, d, h = 1, color = '#3a2f2a', tag = 'prop', y = 0 }) {
+  const mesh = box(w, h, d, material(color, { roughness: 0.82 }), [x, y + h / 2, z]);
+  root.add(mesh);
+  colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, tag });
+  return mesh;
+}
+
+function rug(root, x, z, w, d, color) {
+  const mesh = box(w, 0.02, d, material(color, { roughness: 1 }), [x, 0.02, z]);
+  root.add(mesh);
+  return mesh;
+}
+
+function ceilingLamp(root, x, z, withLight) {
+  const shade = box(0.5, 0.12, 0.5, material('#f4e3c4', { roughness: 0.6 }), [x, CEILING - 0.22, z]);
+  root.add(shade);
+  const cord = box(0.04, 0.3, 0.04, material('#2a2320'), [x, CEILING - 0.1, z]);
+  root.add(cord);
+  if (withLight) {
+    const light = new THREE.PointLight('#ffd9a8', 22, 9, 2);
+    light.position.set(x, CEILING - 0.4, z);
+    root.add(light);
+  }
+}
+
+function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshStandardMaterial({ color: '#20303c', metalness: 0.4, roughness: 0.2, transparent: true, opacity: 0.55 }),
+  );
+  glass.position.set(x, y, z);
+  glass.rotation.y = rotationY;
+  root.add(glass);
+}
+
+function bedroom(root, colliders, withLight) {
+  // Bed with headboard, duvet and two pillows.
+  solid(root, colliders, { x: -6, z: -5.3, w: 2.2, d: 2.1, h: 0.5, color: '#2b2f38', tag: 'bed' });
+  solid(root, colliders, { x: -6, z: -5.3, w: 2.0, d: 1.9, h: 0.16, color: '#8d94a6', tag: 'bed-cover', y: 0.5 });
+  root.add(box(2.3, 0.9, 0.18, material('#3a2a24'), [-6, 0.75, -6.38]));
+  [-6.6, -5.4].forEach((x) => {
+    root.add(box(0.7, 0.16, 0.4, material('#e6e2d8', { roughness: 0.95 }), [x, 0.66, -6.1]));
+  });
+  // Nightstand and lamp.
+  solid(root, colliders, { x: -7.6, z: -5.9, w: 0.5, d: 0.45, h: 0.55, color: '#3d2c24', tag: 'nightstand' });
+  root.add(box(0.22, 0.3, 0.22, material('#f0cf9a', { roughness: 0.5 }), [-7.6, 0.72, -5.9]));
+  // Wardrobe.
+  solid(root, colliders, { x: -8.2, z: -1.6, w: 0.7, d: 1.6, h: 2.1, color: '#4a372c', tag: 'wardrobe' });
+  root.add(box(0.04, 0.9, 0.9, material('#8a8f99', { metalness: 0.4 }), [-7.84, 1.2, -1.6]));
+  // Desk and the gear that has to be packed: two monitors, a keyboard, headphones.
+  solid(root, colliders, { x: -3.9, z: -5.9, w: 1.8, d: 0.7, h: 0.76, color: '#2c2723', tag: 'desk' });
+  root.add(box(1.8, 0.06, 0.7, material('#4a3a2e'), [-3.9, 0.78, -5.9]));
+  [-4.5, -4.2].forEach((x) => {
+    root.add(box(0.5, 0.32, 0.16, material('#15171c', { roughness: 0.5 }), [x, 1.02, -6.05]));
+    root.add(box(0.42, 0.24, 0.01, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), [x, 1.02, -5.96]));
+  });
+  root.add(box(0.9, 0.05, 0.3, material('#20242c'), [-3.2, 0.82, -5.75]));
+  root.add(box(0.16, 0.16, 0.05, material('#c8ced8', { metalness: 0.5 }), [-2.85, 0.86, -5.7]));
+  // The boxes to pack, stacked by the bedroom door.
+  solid(root, colliders, { x: -4.2, z: -1.6, w: 0.7, d: 0.55, h: 0.5, color: '#a8834f', tag: 'box' });
+  solid(root, colliders, { x: -4.2, z: -1.6, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 });
+  solid(root, colliders, { x: -3.5, z: -2.2, w: 0.8, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
+  // Rug and a poster.
+  rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
+  roofArt(root, -3.15, 1.8, -3.2);
+  windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2);
+  ceilingLamp(root, -6, -3.4, withLight);
+}
+
+function roofArt(root, x, y, z) {
+  root.add(box(0.06, 0.9, 0.7, material('#20242c'), [x, y, z]));
+  root.add(box(0.02, 0.7, 0.5, material('#d8b073', { roughness: 0.7 }), [x + 0.05, y, z]));
+}
+
+function bathroom(root, colliders) {
+  solid(root, colliders, { x: -8.3, z: 1.4, w: 0.45, d: 0.65, h: 0.75, color: '#e6e6e6', tag: 'toilet' });
+  solid(root, colliders, { x: -5.6, z: 1.1, w: 0.9, d: 0.5, h: 0.85, color: '#dfe3e6', tag: 'sink' });
+  root.add(box(0.7, 0.06, 0.36, material('#9fb0ba', { roughness: 0.3 }), [-5.6, 0.88, 1.1]));
+  root.add(box(0.9, 0.8, 0.04, material('#b9c6cc', { metalness: 0.7, roughness: 0.15 }), [-5.6, 1.7, 0.72]));
+  // Shower tray and screen.
+  solid(root, colliders, { x: -7.9, z: 2.6, w: 1.5, d: 1.1, h: 0.12, color: '#cfd6da', tag: 'shower', y: 0 });
+  root.add(box(0.04, 2.0, 1.1, material('#b9c6cc', { metalness: 0.6, roughness: 0.2, transparent: true, opacity: 0.5 }), [-7.2, 1.0, 2.6]));
+  // Towel rail.
+  root.add(box(0.6, 0.04, 0.04, material('#8a9099', { metalness: 0.7 }), [-4.4, 1.5, 2.9]));
+  rug(root, -6.0, 2.0, 1.0, 0.6, '#6c7a84');
+}
+
+function hall(root, colliders) {
+  solid(root, colliders, { x: -2.4, z: 3.1, w: 0.8, d: 0.4, h: 1.9, color: '#3d2c24', tag: 'coat-rack' });
+  roofArt(root, -2.85, 1.9, 1.0);
+  rug(root, 0, 1.2, 1.6, 4.2, '#4a3b34');
+  ceilingLamp(root, 0, 0.6, false);
+}
+
+function living(root, colliders, withLight) {
+  // Sofa faces the television.
+  solid(root, colliders, { x: -6, z: 4.6, w: 2.8, d: 0.9, h: 0.42, color: '#3c4a52', tag: 'sofa' });
+  root.add(box(2.8, 0.6, 0.2, material('#33424a'), [-6, 0.75, 5.0]));
+  solid(root, colliders, { x: -6, z: 5.6, w: 1.2, d: 0.6, h: 0.4, color: '#3a2b22', tag: 'coffee-table' });
+  solid(root, colliders, { x: -6, z: 6.6, w: 1.6, d: 0.35, h: 1.0, color: '#22262c', tag: 'tv-unit' });
+  root.add(box(1.3, 0.75, 0.06, material('#0d1014', { roughness: 0.4 }), [-6, 1.2, 6.4]));
+  root.add(box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]));
+  solid(root, colliders, { x: -8.5, z: 4.3, w: 0.5, d: 1.4, h: 1.9, color: '#3b2c24', tag: 'bookshelf' });
+  solid(root, colliders, { x: 2.4, z: 6.3, w: 0.5, d: 0.5, h: 1.6, color: '#2f3a32', tag: 'lamp-stand' });
+  root.add(box(0.34, 0.4, 0.34, material('#f2d6a6', { roughness: 0.5 }), [2.4, 1.8, 6.3]));
+  rug(root, -6, 5.4, 4.2, 2.4, '#553c34');
+  windowPane(root, 0.4, 1.6, 6.85, Math.PI, 1.8, 1.2);
+  ceilingLamp(root, -6, 5.4, withLight);
+}
+
+function kitchen(root, colliders, withLight) {
+  // Counter run along the front wall.
+  solid(root, colliders, { x: 7.4, z: 6.5, w: 3.0, d: 0.65, h: 0.9, color: '#3a3f45', tag: 'counter' });
+  root.add(box(3.1, 0.08, 0.72, material('#8a929a', { roughness: 0.4 }), [7.4, 0.94, 6.5]));
+  root.add(box(0.6, 0.08, 0.42, material('#7b848d', { metalness: 0.6 }), [6.4, 0.97, 6.5]));
+  // Hob with rings.
+  [5.7, 6.1].forEach((x) => root.add(box(0.3, 0.02, 0.3, material('#1a1c20'), [x, 0.99, 6.5])));
+  // Fridge.
+  solid(root, colliders, { x: 8.5, z: 2.0, w: 0.7, d: 0.7, h: 1.9, color: '#c9cfd4', tag: 'fridge' });
+  root.add(box(0.04, 1.0, 0.06, material('#8b939a', { metalness: 0.7 }), [8.15, 1.2, 2.0]));
+  // Table and chairs where breakfast happens.
+  solid(root, colliders, { x: 6.0, z: 4.7, w: 1.5, d: 1.0, h: 0.74, color: '#5a3f2c', tag: 'table' });
+  [[5.3, 4.0], [6.7, 4.0], [5.3, 5.4]].forEach(([x, z]) => {
+    solid(root, colliders, { x, z, w: 0.42, d: 0.42, h: 0.45, color: '#4c3626', tag: 'chair' });
+    root.add(box(0.42, 0.5, 0.06, material('#4c3626'), [x, 0.7, z + (z < 4.7 ? -0.19 : 0.19)]));
+  });
+  root.add(box(0.3, 0.06, 0.22, material('#e8e2d4', { roughness: 0.6 }), [6.0, 0.78, 4.7]));
+  rug(root, 6.3, 3.0, 2.6, 2.4, '#4b4b52');
+  windowPane(root, 5.0, 1.6, 6.85, Math.PI, 1.4, 1.1);
+  ceilingLamp(root, 6.0, 3.2, withLight);
+}
+
+function utility(root, colliders) {
+  solid(root, colliders, { x: 4.2, z: -6.2, w: 0.65, d: 0.65, h: 0.9, color: '#dfe3e6', tag: 'washer' });
+  solid(root, colliders, { x: 5.1, z: -6.2, w: 0.65, d: 0.65, h: 0.9, color: '#d5dade', tag: 'dryer' });
+  [4.2, 5.1].forEach((x) => root.add(box(0.4, 0.28, 0.02, material('#9aa3ab'), [x, 0.55, -5.86])));
+  solid(root, colliders, { x: 8.2, z: -5.0, w: 0.5, d: 2.0, h: 1.8, color: '#4a4f52', tag: 'shelving' });
+  solid(root, colliders, { x: 7.0, z: -2.0, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'box' });
+}
+
+function exterior(root, colliders) {
+  const siding = material('#7c6a58', { roughness: 0.95 });
+  // Porch slab and two steps down to the drive.
+  root.add(box(6.0, 0.12, 2.4, material('#6d6f72', { roughness: 0.95 }), [0, 0.06, 8.2]));
+  root.add(box(6.0, 0.12, 0.5, material('#63666a', { roughness: 0.95 }), [0, -0.02, 9.6]));
+  // Porch posts and a small roof over the door.
+  [-2.6, 2.6].forEach((x) => {
+    root.add(box(0.16, 2.4, 0.16, material('#5b4a3c'), [x, 1.2, 9.2]));
+  });
+  root.add(box(6.0, 0.18, 2.6, siding, [0, 2.5, 8.6]));
+  // Driveway, west of the porch, where the car sits.
+  root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.03, 9.6]));
+  // Front door itself, standing open against the wall.
+  root.add(box(0.08, 2.1, 0.9, material('#6b4a30', { roughness: 0.8 }), [0.85, 1.05, 7.4]));
+  // Cladding on the outside face of the front wall, so the porch reads as a
+  // porch rather than a hole in a floor plan. It sits outside the walkable
+  // rooms and carries a collider of its own.
+  root.add(box(4.0, 3.2, 0.12, siding, [-4.0, 1.6, 7.34]));
+  root.add(box(4.0, 3.2, 0.12, siding, [4.0, 1.6, 7.34]));
+}
+
+function garden(root) {
+  // Back yard: lawn, fence and a tree, seen through the bedroom window.
+  root.add(box(19.0, 0.04, 5.0, material('#2f3d2a', { roughness: 1 }), [0, 0.01, -9.6]));
+  root.add(box(19.0, 1.1, 0.12, material('#4a3a2c'), [0, 0.55, -12.1]));
+  const trunk = box(0.3, 2.4, 0.3, material('#3d2c22'), [-7.0, 1.2, -10.4]);
+  root.add(trunk);
+  root.add(box(2.4, 1.6, 2.4, material('#2c3f2a', { roughness: 1 }), [-7.0, 2.9, -10.4]));
+}
+
+export function buildFamilyHome({ settings = {} } = {}) {
+  const withPracticals = (settings.dynamicLights ?? 4) > 0;
+  const root = new THREE.Group();
+  root.name = 'scene-family-home';
+  const colliders = [];
+
+  // The shell has to be invisible from inside, so it is built as a floor plan
+  // first: individual room floors, then walls with real doorways.
+  HOME_ROOMS.forEach((room) => root.add(floorSlab(room)));
+
+  const wallMat = material('#c9bda8', { roughness: 0.96 });
+  const trim = material('#e6dccb', { roughness: 0.9 });
+
+  // Exterior walls, front wall split by the doorway.
+  wall(root, colliders, -9.15, -7.15, 9.15, -7.15, wallMat);
+  wall(root, colliders, -9.15, -7.15, -9.15, 7.15, wallMat);
+  wall(root, colliders, 9.15, -7.15, 9.15, 7.15, wallMat);
+  wall(root, colliders, -9.15, 7.15, -0.85, 7.15, wallMat);
+  wall(root, colliders, 0.85, 7.15, 9.15, 7.15, wallMat);
+
+  // Interior partitions. Every gap below is a doorway you can walk through.
+  wall(root, colliders, -3, -7, -3, -1.0, wallMat);   // bedroom | utility side
+  wall(root, colliders, -3, -0.4, -3, 1.4, wallMat);  // bedroom door gap, then bathroom
+  wall(root, colliders, -3, 2.4, -3, 3.5, wallMat);   // bathroom door gap, then living
+  wall(root, colliders, -9, 0, -3, 0, wallMat);       // bedroom | bathroom
+  wall(root, colliders, -9, 3.5, -2.6, 3.5, wallMat); // bathroom+hall | living, wide opening
+  wall(root, colliders, -0.6, 3.5, 3, 3.5, wallMat);
+  wall(root, colliders, 3, -7, 3, 1.0, wallMat);      // utility | hall
+  wall(root, colliders, 3, 2.2, 3, 4.6, wallMat);     // hall | kitchen doorway
+  wall(root, colliders, 3, 6.2, 3, 7, wallMat);
+  wall(root, colliders, 3, 0, 6.0, 0, wallMat);       // utility | kitchen
+  wall(root, colliders, 7.2, 0, 9, 0, wallMat);
+
+  // Ceiling, one slab, so the rooms share a lid and the camera cannot see sky
+  // from inside.
+  const ceiling = box(18.6, 0.16, 14.6, material('#e8e2d6'), [0, CEILING + 0.08, 0]);
+  root.add(ceiling);
+  // Skirting, so wall bases do not read as floating boxes.
+  HOME_ROOMS.forEach((room) => {
+    root.add(box(room.maxX - room.minX, 0.12, 0.06, trim, [(room.minX + room.maxX) / 2, 0.06, room.minZ + 0.04]));
+  });
+
+  bedroom(root, colliders, withPracticals);
+  bathroom(root, colliders);
+  hall(root, colliders);
+  living(root, colliders, withPracticals);
+  kitchen(root, colliders, withPracticals);
+  utility(root, colliders);
+  exterior(root, colliders);
+  garden(root);
+
+  const npcs = [
+    {
+      id: 'denise-stackhouse',
+      castId: 'nia-bellamy',
+      position: { x: 5.2, z: 3.4 },
+      heading: -0.4,
+      label: 'Denise Stackhouse',
+      name: 'Mom',
+      role: 'Kitchen, coffee, opinions',
+      lines: {
+        idle: 'There is coffee. There is also a list on the fridge.',
+        near: 'You packed the speakers? Then eat something before you drive.',
+      },
+    },
+    {
+      id: 'ray-stackhouse',
+      castId: 'harlan-voss',
+      position: { x: -3.2, z: 5.4 },
+      heading: 1.2,
+      label: 'Ray Stackhouse',
+      name: 'Dad',
+      role: 'Living room, television, no questions',
+      lines: {
+        idle: 'Your mother has been up since five. Go on, then.',
+        near: 'Charlotte is two hours. Take the spare key and call when you get there.',
+      },
+    },
+    {
+      id: 'nia-stackhouse',
+      castId: 'zara-kade',
+      position: { x: 0.4, z: 0.2 },
+      heading: 2.6,
+      label: 'Nia Stackhouse',
+      name: 'Nia',
+      role: 'Younger sister, hallway, unimpressed',
+      lines: {
+        idle: 'You are really going.',
+        near: 'Send the first one to me before anyone else hears it.',
+      },
+    },
+  ];
+
+  return {
+    root,
+    colliders,
+    npcs,
+    spawn: { x: -6.2, z: -2.2, heading: Math.PI },
+    bounds: { minX: -9, maxX: 9, minZ: -7, maxZ: 7 },
+    homeAnchors: HOME_ANCHORS,
+    rooms: HOME_ROOMS,
+    grounds: [
+      ...HOME_ROOMS.map((room) => ({
+        minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, y: 0, tag: room.id,
+      })),
+      // Porch and drive: you can stand outside the front door before leaving.
+      { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, y: 0.12, tag: 'porch' },
+      { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, y: 0.06, tag: 'driveway' },
+    ],
+    driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    map: {
+      roads: [],
+      buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
+      zones: HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })),
+    },
+  };
+}

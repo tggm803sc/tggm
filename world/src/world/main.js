@@ -77,10 +77,11 @@ import { createAudio } from './game/audio.js';
 import { detectProfile, webglSupported } from './game/engine.js';
 import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './display.js';
 import { enterFullscreen } from './fullscreen.js';
-import { isFullscreenLaunch } from './launch.js';
+import { isFullscreenLaunch, launchMissionId } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
+import { continueDecision } from './entry.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
   chooseVehicle,
@@ -257,11 +258,53 @@ function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
  * the Continue button.
  */
 function continueTarget(save) {
-  const entry = save ? readEntry(save) : null;
-  if (!entry) return 'free-roam';
-  if ((entry.mode === 'campaign' || entry.mode === 'mission') && entry.missionId) return entry.missionId;
-  if (entry.suspendedMission && entry.mode === 'free-roam') return 'free-roam';
-  return 'free-roam';
+  if (!save) return 'free-roam';
+  return continueDecision(save, { nextMissionId: launchMissionId(save, MISSIONS) }).target || 'free-roam';
+}
+
+/** Which Moving Day objective a home interaction completes. */
+const HOME_ACTION_OBJECTIVE = Object.freeze({
+  bed: 'wake',
+  dress: 'dress',
+  pack: 'pack',
+  gear: 'gear',
+  family: 'family',
+  breakfast: 'breakfast',
+  load: 'load',
+  leave: 'leave',
+});
+
+/**
+ * An interaction inside the family home.
+ *
+ * The house is ordinary life: this only ticks the optional Moving Day list and,
+ * when you walk out of the front door, records that the life has left home so
+ * Continue resumes on the street instead of back in the bedroom.
+ */
+function handleHomeAction(action) {
+  if (!RUNTIME.save) return;
+  const objective = HOME_ACTION_OBJECTIVE[action];
+  if (objective) markMovingDay(objective);
+  if (action === 'leave') {
+    const entry = readEntry(RUNTIME.save);
+    RUNTIME.save = {
+      ...RUNTIME.save,
+      world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'city' } },
+      modified: Date.now(),
+    };
+    persistSave();
+    RUNTIME.hud?.setSave?.(RUNTIME.save);
+    return;
+  }
+  if (action === 'family') {
+    RUNTIME.hud?.showSubtitle?.('Mom', 'Charlotte is two hours. Call when you get there.', 4.4);
+  }
+  if (action === 'breakfast') {
+    RUNTIME.hud?.showSubtitle?.('Mom', 'Eat. You will not stop for food, I know you.', 3.8);
+  }
+  if (action === 'gear') {
+    RUNTIME.hud?.showToast?.('Interface, monitors and headphones boxed. One car load.', 3.4);
+  }
 }
 
 /** Tick a Moving Day objective, once, and say so. */
@@ -284,7 +327,7 @@ function showMenu() {
     save,
     project: RUNTIME.project,
     recovery: save ? recoveryState(save) : null,
-    onContinue: () => startGame(continueTarget(save)),
+    onContinue: (target) => startGame(target || continueTarget(save)),
     onNewLife: () => {
       if (save && !window.confirm('Start a new life? This replaces your slot-1 save once the new profile is created.')) return;
       showCreation();
@@ -382,8 +425,10 @@ function showVehicleCollection(mode = 'change') {
       persistSave({ force: mode === 'create' });
       markMovingDay('ride');
       if (mode === 'create') {
-        startGame('free-roam');
-        markMovingDay('wake');
+        // A new life opens inside the family home, in the bedroom. The first
+        // Moving Day step (getting out of bed) belongs to the player, not the
+        // menu, so nothing is ticked here.
+        startGame('family-home');
         return;
       }
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
@@ -1377,6 +1422,7 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
+      onHomeAction: (action) => handleHomeAction(action),
       onVehicle: ({ vehicleId, meters }) => {
         // Moving Day: the first metres on the road finish the chapter.
         if (meters > 0) markMovingDay('leave');

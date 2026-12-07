@@ -315,11 +315,63 @@ export function enterCampaign(save, missionId = 'm1-01-deadline-gate-9', at = Da
  * cannot be completed is a bug wearing a feature's clothes.
  */
 export const MOVING_DAY = Object.freeze([
-  { id: 'wake', label: 'Wake up', hint: 'The chapter opens on the street outside your family home.' },
+  { id: 'wake', label: 'Wake up', hint: 'Stand up in your bedroom.' },
+  { id: 'dress', label: 'Get dressed', hint: 'The wardrobe in your room.' },
   { id: 'phone', label: 'Check your phone', hint: 'Open the phone and pick a tab.' },
+  { id: 'pack', label: 'Pack your belongings', hint: 'The boxes stacked by the bedroom door.' },
+  { id: 'gear', label: 'Pack the music equipment', hint: 'Unplug the desk in your room.' },
+  { id: 'family', label: 'Talk to your family', hint: 'Your mother is in the kitchen.' },
+  { id: 'breakfast', label: 'Eat breakfast', hint: 'The kitchen table.' },
   { id: 'ride', label: 'Choose your ride', hint: 'Vehicle Collection, or the garage in the phone.' },
-  { id: 'leave', label: 'Get on the road', hint: 'Drive your car out into the city.' },
+  { id: 'load', label: 'Load the car', hint: 'Nothing to load until the boxes and the gear are packed.' },
+  { id: 'leave', label: 'Leave home', hint: 'The front door, then the road toward Charlotte.' },
 ]);
+
+/**
+ * Where Continue Your Story goes.
+ *
+ * One owner for the decision. The menu renders it and `main.js` starts it, so a
+ * label and a destination cannot drift apart again. A life in the house resumes
+ * in the house; a life on the road resumes in the city; a career that is inside
+ * the campaign resumes at the mission it had reached. None of those paths starts
+ * Deadline at Gate 9 by accident.
+ */
+export function continueDecision(save, { nextMissionId = null } = {}) {
+  if (!save) {
+    return { kind: 'none', target: null, label: 'Continue Your Story', detail: 'No career yet.' };
+  }
+  const entry = readEntry(save);
+  const moving = movingDayState(save);
+  if ((entry.mode === 'campaign' || entry.mode === 'mission') && (entry.missionId || nextMissionId)) {
+    // A legacy career has no stored mission id that means anything: it is read
+    // as Gate 9 so recovery can name it, but Continue goes to the next mission
+    // the campaign has actually reached. The caller supplies that id, because
+    // the story graph belongs to the story, not to the entry module.
+    const target = entry.legacy ? nextMissionId || entry.missionId : entry.missionId;
+    return {
+      kind: 'mission',
+      target,
+      label: 'Continue Your Story',
+      detail: 'On a mission · the campaign resumes where you left it',
+    };
+  }
+  if (entry.mode === 'new-life' && entry.stage === 'family-home' && !moving.done.includes('leave')) {
+    return {
+      kind: 'home',
+      target: 'family-home',
+      label: 'Continue Your Story',
+      detail: `At home · Moving Day ${moving.done.length}/${moving.total}`,
+    };
+  }
+  return {
+    kind: 'free-roam',
+    target: 'free-roam',
+    label: 'Continue Your Story',
+    detail: entry.suspendedMission
+      ? 'Free roam · a mission is waiting on the board'
+      : 'Free roam · the city is open',
+  };
+}
 
 export function movingDayState(save) {
   const entry = readEntry(save);
@@ -379,6 +431,7 @@ export function entrySummary(save) {
     missionId: entry.missionId,
     suspendedMission: entry.suspendedMission,
     movingDay: moving,
+    continue: continueDecision(save),
     label:
       entry.mode === 'new-life'
         ? `New life · ${entry.origin.hometown} → ${entry.origin.destination}`

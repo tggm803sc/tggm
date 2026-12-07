@@ -14,7 +14,7 @@ import { missionAvailable } from '../progression.js';
 import { endingRecord } from '../act4-offer.js';
 import { launchMissionId } from '../launch.js';
 import { worldSummary } from '../schema.js';
-import { entrySummary } from '../entry.js';
+import { continueDecision, entrySummary } from '../entry.js';
 import { avatarSvg } from './avatar-preview.js';
 import { defaultAvatarConfig } from '../avatar-config.js';
 import { createFullscreenButton } from './fullscreen-button.js';
@@ -53,11 +53,10 @@ export function mountMenu(root, {
   // What the campaign button would open, computed but never auto-started.
   const campaignId = save ? launchMissionId(save, MISSIONS) : 'm1-01-deadline-gate-9';
   const campaignMission = MISSIONS.find((mission) => mission.id === campaignId) || null;
-  // Continue resumes what the player is actually doing. A life that is not in
-  // the campaign resumes in the city; only a career that is inside the campaign
-  // resumes into a mission, and then at the mission it had reached.
-  const inCampaign = !!save && (entry?.mode === 'campaign' || entry?.mode === 'mission');
-  const resumeId = inCampaign ? campaignId : 'free-roam';
+  // Continue resumes what the player is actually doing. The decision lives in
+  // entry.js so this label and the place it opens cannot disagree.
+  const resume = save ? continueDecision(save, { nextMissionId: campaignId }) : null;
+  const resumeId = resume?.target || 'free-roam';
 
   const screen = h('div', { class: 'w-screen w-menu' });
   screen.innerHTML = `
@@ -142,7 +141,7 @@ export function mountMenu(root, {
       primary: !save,
     }),
     save
-      ? entryButton('Continue Your Story', `${summary.name} · ${entry?.label || 'in the city'}`, () => onContinue(resumeId), { primary: true })
+      ? entryButton('Continue Your Story', `${summary.name} · ${resume?.detail || 'in the city'}`, () => onContinue(resumeId), { primary: true })
       : entryButton('Continue Your Story', 'No career yet.', null, { disabled: true }),
     entryButton(
       'Original Campaign',

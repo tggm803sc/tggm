@@ -18,6 +18,8 @@ import {
   readEntry,
 } from '../src/world/entry.js';
 import { abandonToMenu, recoveryState, resumeMission, restartTarget, suspendMission } from '../src/world/mission-recovery.js';
+import { continueDecision } from '../src/world/entry.js';
+import { HOME_ANCHORS, HOME_ROOMS, buildFamilyHome, homeRoomAt } from '../src/world/game/family-home.js';
 import { activeVehicleId, garageVehicles } from '../src/world/garage.js';
 import { isVehicleType, vehicleConfig } from '../src/world/game/vehicle-config.js';
 
@@ -133,18 +135,22 @@ test('the van is available to the fleet but is not given to a new life', () => {
   assert.equal(bought.cost, 0);
 });
 
-test('Moving Day is four real objectives and finishes once', () => {
-  assert.equal(MOVING_DAY.length, 4);
+test('Moving Day is ten real objectives and finishes once', () => {
+  assert.equal(MOVING_DAY.length, 10);
+  assert.deepEqual(
+    MOVING_DAY.map((row) => row.id),
+    ['wake', 'dress', 'phone', 'pack', 'gear', 'family', 'breakfast', 'ride', 'load', 'leave'],
+  );
   let save = fresh();
   assert.equal(movingDayState(save).complete, false);
-  ['wake', 'phone', 'ride', 'leave'].forEach((id) => {
-    const result = completeMovingDay(save, id);
-    assert.equal(result.ok, true);
+  MOVING_DAY.forEach((row) => {
+    const result = completeMovingDay(save, row.id);
+    assert.equal(result.ok, true, row.id);
     save = result.save;
   });
   const state = movingDayState(save);
   assert.equal(state.complete, true);
-  assert.equal(state.done.length, 4);
+  assert.equal(state.done.length, 10);
   assert.equal(state.rows.every((row) => row.done), true);
   assert.equal(save.progress.missionsCompleted.length, 0, 'a chapter step is not a campaign mission');
   const repeat = completeMovingDay(save, 'wake');
@@ -205,6 +211,65 @@ test('leaving a mission never marks it complete', () => {
   assert.deepEqual(left.save.progress.missionsCompleted, []);
   assert.equal(save.releases.length, left.save.releases.length, 'no reward is paid for leaving');
   assert.equal(recoveryState(null).stuck, false);
+});
+
+test('Continue Your Story has one owner and never opens Gate 9 by accident', () => {
+  assert.equal(continueDecision(null).kind, 'none', 'a fresh browser has nothing to continue');
+
+  const life = fresh();
+  const atHome = continueDecision(life);
+  assert.equal(atHome.kind, 'home');
+  assert.equal(atHome.target, 'family-home');
+  assert.match(atHome.detail, /Moving Day 0\/10/);
+
+  const packed = completeMovingDay(completeMovingDay(life, 'pack').save, 'gear').save;
+  const loaded = completeMovingDay(packed, 'load').save;
+  const left = completeMovingDay(loaded, 'leave').save;
+  const onRoad = continueDecision(left);
+  assert.equal(onRoad.kind, 'free-roam');
+  assert.equal(onRoad.target, 'free-roam');
+
+  const campaign = enterCampaign(fresh(), 'm1-03-play-it-for-the-city');
+  const resumed = continueDecision(campaign);
+  assert.equal(resumed.kind, 'mission');
+  assert.equal(resumed.target, 'm1-03-play-it-for-the-city');
+
+  // A career from before the split is inside the campaign, so Continue resumes
+  // the mission rather than dropping it into free roam.
+  const legacy = continueDecision(legacySave());
+  assert.equal(legacy.kind, 'mission');
+  assert.equal(legacy.target, 'm1-01-deadline-gate-9');
+  assert.equal(entrySummary(fresh()).continue.target, 'family-home', 'the summary reads the same decision');
+});
+
+test('the family home is a real interior with rooms, colliders and anchors', () => {
+  const home = buildFamilyHome({ settings: { dynamicLights: 2 } });
+  assert.equal(home.root.name, 'scene-family-home');
+  assert.ok(home.colliders.length > 25, `furniture and walls collide (${home.colliders.length})`);
+  assert.equal(home.npcs.length, 3, 'three family members are in the house');
+  assert.equal(HOME_ANCHORS.length, 7, 'seven interaction points');
+
+  // Every Moving Day step that happens in the house has an anchor to do it at.
+  ['bed', 'dress', 'pack', 'gear', 'family', 'breakfast', 'door'].forEach((id) => {
+    assert.ok(HOME_ANCHORS.some((anchor) => anchor.id === id), `${id} has a place in the house`);
+  });
+
+  const room = homeRoomAt(home.spawn.x, home.spawn.z);
+  assert.equal(room?.id, 'bedroom', 'a new life wakes up in the bedroom');
+  assert.equal(homeRoomAt(0, 6.6)?.id, 'living', 'the front door opens from the living room');
+  assert.equal(homeRoomAt(6.0, 4.7)?.id, 'kitchen', 'breakfast is in the kitchen');
+  assert.equal(homeRoomAt(-6, 2.0)?.id, 'bathroom');
+  assert.equal(homeRoomAt(6, -3)?.id, 'utility');
+
+  // Anchors are inside the room they claim and reachable, not inside walls.
+  HOME_ANCHORS.forEach((anchor) => {
+    const at = homeRoomAt(anchor.x, anchor.z);
+    assert.ok(at, `${anchor.id} is inside a room (${anchor.x}, ${anchor.z})`);
+    assert.ok(anchor.radius >= 1, `${anchor.id} has a walkable radius`);
+  });
+  assert.equal(HOME_ROOMS.length, 6, 'bedroom, bathroom, hall, living, kitchen, laundry');
+  assert.ok(home.grounds.some((ground) => ground.tag === 'porch'), 'the porch is walkable');
+  assert.ok(home.grounds.some((ground) => ground.tag === 'driveway'), 'the driveway is walkable');
 });
 
 test('newLifeState defaults are the signature origin', () => {

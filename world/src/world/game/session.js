@@ -10,6 +10,7 @@ import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
+import { buildFamilyHome } from './family-home.js';
 import { buildDistrict } from './city.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
@@ -972,7 +973,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function makeNpc(data) {
-    const character = characterById(data.id) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
+    // A family member borrows an authored body but keeps its own name; without
+    // `castId` the fallback stays exactly as it was.
+    const character = characterById(data.id) || characterById(data.castId) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
     const config = castAvatarConfig(character);
     const formal = config.outfit === 'suit';
     const castOutfit = character.pronouns === 'she/her'
@@ -1053,6 +1056,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneId === 'scene-studio') return { distance: 5, pitch: 0.22, yaw: 0 };
     if (sceneId === 'scene-district') {
       return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
+    }
+    if (sceneId === 'scene-family-home') {
+      // Indoors, so the boom is short and low: a street-length camera puts the
+      // lens inside a wall and the room reads as a grey slab.
+      return { distance: cinematic ? 2.9 : 2.5, pitch: 0.14, yaw: 0 };
     }
     return { distance: cinematic ? 7.6 : 5.8, pitch: cinematic ? 0.08 : 0.16, yaw: cinematic ? 0.24 : 0 };
   }
@@ -1139,7 +1147,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (ownCar) spawnVan(ownCar, activeVehicleType);
     else if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
-    spawnPlayer(save.profile.avatar, ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn : null);
+    spawnPlayer(
+      save.profile.avatar,
+      ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null,
+    );
     spawnNpcs();
     // A Day 4 mission starts inside its venue; the street is where stepping
     // out returns you, and the run survives because swapScene keeps it.
@@ -1645,6 +1656,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
+    } else if (sceneId === 'scene-family-home') {
+      // A new life starts in a real house, not on a street outside one.
+      sceneInfo = buildFamilyHome({ settings: engine.settings });
     } else if (sceneId === 'scene-studio') {
       sceneInfo = buildStudio({ settings: engine.settings });
     } else if (sceneId === 'scene-district') {
@@ -3061,6 +3075,51 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     setPrompt(null);
     return true;
+  }
+
+  /**
+   * Moving Day, played inside the house.
+   *
+   * The anchors are ordinary interaction points: walk up, the prompt names the
+   * step, E does it. Nothing here gates the world — every objective is optional
+   * and the front door works whether or not the list is finished.
+   */
+  function homeObjectives() {
+    if (mode !== 'foot') return;
+    const anchors = sceneInfo?.homeAnchors;
+    if (!anchors?.length) return;
+    let near = null;
+    let best = Infinity;
+    for (const anchor of anchors) {
+      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      if (gap <= anchor.radius && gap < best) {
+        best = gap;
+        near = anchor;
+      }
+    }
+    if (!near) {
+      setPrompt('WASD to walk · E to interact · P for the phone');
+      return;
+    }
+    setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
+    if (!interactPressed) return;
+    interactPressed = false;
+    audio.blip(520, 0.08, 'triangle', 0.1);
+    if (near.id === 'door') {
+      callbacks.onHomeAction?.('leave', { save });
+      leaveHome();
+      return;
+    }
+    callbacks.onHomeAction?.(near.id, { save });
+  }
+
+  /** Step out of the house into the city, with the car waiting in the drive. */
+  function leaveHome() {
+    loadScene('scene-district', null, { freeRoam: true, intro: false });
+    updateCamera(1 / 60, true);
+    hud.showTutorial('Moving Day · your car is in the driveway · drive toward Charlotte', 7);
+    engine.renderer.domElement.focus?.();
+    return { left: true };
   }
 
   function interiorObjectives(delta) {
@@ -6017,7 +6076,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
-    } else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
+    } else if (currentSceneId === 'scene-family-home') homeObjectives();
+    else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
       currentMissionId === 'm1-02-the-room' ||
       currentMissionId === MAYA_INTRO_MISSION_ID ||
@@ -6147,7 +6207,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // handoff implementation: `startMission` refuses a locked mission before the
     // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
     // A refused start never touches the save.
-    if (missionId && missionId !== 'free-roam' && !venueId) {
+    if (missionId && missionId !== 'free-roam' && missionId !== 'family-home' && !venueId) {
       // Availability only. The Gate 9 handoff is the player's answer to
       // Tariq's call (Act 1.5.3), never a side effect of pressing Play.
       // `bypassAvailability` is the #debug hook: it skips the lock and nothing
@@ -6170,6 +6230,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.setSave?.(save);
         syncPhone();
       }
+    }
+    if (missionId === 'family-home') {
+      // The house is part of ordinary life, not a mission: no mission id, no
+      // objective ring, no timer.
+      loadScene('scene-family-home', null, { freeRoam: true, intro: false });
+      updateCamera(1 / 60, true);
+      hud.showTutorial('Moving Day · get out of bed · WASD to walk · E to interact', 7);
+      engine.renderer.domElement.focus?.();
+      return { freeRoam: true, scene: 'scene-family-home' };
     }
     if (missionId === 'free-roam' || venueId) {
       loadScene('scene-district', null, { freeRoam: true });
