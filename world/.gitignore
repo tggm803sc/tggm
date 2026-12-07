@@ -21,3 +21,4 @@ tools/tgg-browser/.runtime/
 # TGG Studio Cloud local queue, worker registry and bearer token.
 studio-cloud/data/
 studio-cloud/secrets/
+studio-cloud/.env

@@ -1,17 +1,10 @@
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {timingSafeEqual} from 'node:crypto';
 import {createQueueStore} from '../src/production/autopilot-store.mjs';
 import {createWorkerStore} from '../src/production/autopilot-workers.mjs';
+import {discoverModels,routeTable} from '../src/production/model-router.mjs';
 
 const MAX_BODY=64*1024;
-
-function tokenMatches(given,expected){
-  if(typeof given!=='string'||typeof expected!=='string'||!expected)return false;
-  const a=Buffer.from(given),b=Buffer.from(expected);
-  return a.length===b.length&&timingSafeEqual(a,b);
-}
 
 async function body(req){
   let size=0;const chunks=[];
@@ -25,8 +18,32 @@ async function body(req){
   catch{throw Object.assign(Error('Invalid JSON'),{status:400});}
 }
 
-export function createStudioCloud({queuePath,workersPath,token,now=Date.now}){
-  if(!token)throw Error('A studio token is required');
+function sendJson(res,code,data){
+  res.statusCode=code;
+  res.setHeader('Content-Type','application/json');
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.end(JSON.stringify(data));
+}
+
+/**
+ * Tailscale Serve strips client-supplied Tailscale-User-Login headers and
+ * replaces them with the identity of the tailnet peer. Requiring the header,
+ * an exact operator allowlist, and Serve's X-Forwarded-For gate means a direct
+ * unauthenticated request cannot become an operator, and Funnel cannot pass.
+ */
+function operatorLogin(req,allowlist){
+  if(req.headers['tailscale-funnel-request'])return {login:null,reason:'Funnel is not permitted'};
+  const login=String(req.headers['tailscale-user-login']||'').trim().toLowerCase();
+  if(!login)return {login:null,reason:'Tailscale operator identity required'};
+  if(!req.headers['x-forwarded-for'])return {login:null,reason:'Request did not come through Tailscale Serve'};
+  if(!allowlist.has(login))return {login:null,reason:'Tailscale identity is not an authorized operator'};
+  return {login,reason:null};
+}
+
+export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now}){
+  const allowlist=new Set(operatorLogins.map(login=>String(login).trim().toLowerCase()).filter(Boolean));
+  if(!allowlist.size)throw Error('At least one Tailscale operator login is required');
   const queue=createQueueStore(queuePath);
   const workers=createWorkerStore(workersPath);
 
@@ -45,87 +62,85 @@ export function createStudioCloud({queuePath,workersPath,token,now=Date.now}){
     };
   }
 
-  async function handle(req,res){
-    res.setHeader('Content-Type','application/json');
-    res.setHeader('Cache-Control','no-store');
-    res.setHeader('X-Content-Type-Options','nosniff');
-    const send=(code,data)=>{res.statusCode=code;res.end(JSON.stringify(data));};
+  async function handleOperator(req,res){
     const url=new URL(req.url,'http://studio.local');
     try{
       if(req.method==='GET'&&url.pathname==='/health'){
         const state=await status();
-        return send(200,{service:'tgg-studio-cloud',status:'ok',workerConnected:state.workerConnected,workers:state.workers.length,auth:'bearer'});
+        return sendJson(res,200,{service:'tgg-studio-cloud',status:'ok',workerConnected:state.workerConnected,workers:state.workers.length,auth:'tailscale-identity'});
       }
-      const header=req.headers.authorization||'';
-      if(!tokenMatches(header.startsWith('Bearer ')?header.slice(7):'',token))return send(401,{error:'Unauthorized'});
-      if(req.method==='GET'&&url.pathname==='/status')return send(200,await status());
+      const identity=operatorLogin(req,allowlist);
+      if(!identity.login)return sendJson(res,identity.reason==='Tailscale identity is not an authorized operator'||identity.reason==='Funnel is not permitted'?403:401,{error:identity.reason});
+      if(req.method==='GET'&&url.pathname==='/status')return sendJson(res,200,{...await status(),operator:identity.login});
+      if(req.method==='GET'&&url.pathname==='/models'){
+        try{return sendJson(res,200,{installed:await discoverModels(fetch,ollamaUrl),routes:routeTable(),operator:identity.login});}
+        catch{return sendJson(res,503,{error:'Ollama model discovery unavailable'});}
+      }
       if(req.method==='GET'&&url.pathname.startsWith('/jobs/')){
         const snapshot=await queue.snapshot();
         const job=snapshot.jobs.find(j=>j.id===decodeURIComponent(url.pathname.slice(6)));
-        return job?send(200,{job}):send(404,{error:'Unknown job'});
+        return job?sendJson(res,200,{job}):sendJson(res,404,{error:'Unknown job'});
       }
-      if(req.method!=='POST')return send(405,{error:'Method not allowed'});
-      const data=await body(req);
-      if(url.pathname==='/workers/register'){
-        if(typeof data.id!=='string')return send(400,{error:'Worker id required'});
-        return send(200,{worker:await workers.register(data.id,data.capabilities,now())});
-      }
-      if(url.pathname==='/workers/heartbeat'){
-        const worker=await workers.heartbeat(String(data.id||''),now());
-        return worker?send(200,{worker}):send(404,{error:'Unknown worker'});
-      }
-      if(url.pathname==='/jobs/enqueue'){
-        if(typeof data.id!=='string'||!data.id)return send(400,{error:'Job id required'});
+      if(req.method==='POST'&&url.pathname==='/jobs/enqueue'){
+        const data=await body(req);
+        if(typeof data.id!=='string'||!data.id)return sendJson(res,400,{error:'Job id required'});
         await queue.seed([{id:data.id,type:data.type||'general',priority:Number(data.priority)||0,requires:Array.isArray(data.requires)?data.requires:[],payload:data.payload||{}}]);
-        return send(200,{queued:true,id:data.id});
+        return sendJson(res,200,{queued:true,id:data.id,operator:identity.login});
       }
-      if(url.pathname==='/jobs/claim'){
-        const worker=String(data.worker||'');
-        if(!worker)return send(400,{error:'Worker required'});
-        // Claiming refreshes presence but must not erase the capabilities a
-        // worker registered (Ollama, model-probe, future GPU/build roles).
-        if(!await workers.heartbeat(worker,now()))await workers.register(worker,[],now());
-        const job=await queue.claim(worker,now(),Math.min(Number(data.ttl)||900000,3600000));
-        return send(200,{job});
-      }
-      if(url.pathname==='/jobs/lease'){
-        const job=await queue.lease(String(data.id||''),String(data.worker||''),Number(data.attempt),Math.min(Number(data.ttl)||900000,3600000),now());
-        return send(200,{job});
-      }
-      if(url.pathname==='/jobs/log'){
-        const count=await queue.log(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.line||''),now());
-        return send(200,{logs:count});
-      }
-      if(url.pathname==='/jobs/finish'){
-        const job=await queue.finish(String(data.id||''),String(data.worker||''),Number(data.attempt),data.evidence||{},now());
-        return send(200,{job});
-      }
-      if(url.pathname==='/jobs/requeue'){
-        const job=await queue.requeue(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.error||''),now());
-        return send(200,{job});
-      }
-      return send(404,{error:'Not found'});
+      return sendJson(res,405,{error:'Operator endpoint not allowed'});
     }catch(error){
-      const code=error.status||(error.code==='EEXIST'?409:500);
-      return send(code,{error:code===500?'Request failed':error.message});
+      const code=error.status||500;
+      return sendJson(res,code,{error:code===500?'Request failed':error.message});
     }
   }
 
-  return {server:createServer(handle),handle,queue,workers,status};
+  async function handleWorker(req,res){
+    const url=new URL(req.url,'http://worker.local');
+    try{
+      if(req.method==='GET'&&url.pathname==='/health')return sendJson(res,200,{service:'tgg-studio-cloud-worker-api',status:'ok',internal:true});
+      if(req.method!=='POST')return sendJson(res,404,{error:'Worker endpoint not found'});
+      const data=await body(req);
+      if(url.pathname==='/workers/register'){
+        if(typeof data.id!=='string')return sendJson(res,400,{error:'Worker id required'});
+        return sendJson(res,200,{worker:await workers.register(data.id,data.capabilities,now())});
+      }
+      if(url.pathname==='/workers/heartbeat'){
+        const worker=await workers.heartbeat(String(data.id||''),now());
+        return worker?sendJson(res,200,{worker}):sendJson(res,404,{error:'Unknown worker'});
+      }
+      if(url.pathname==='/jobs/claim'){
+        const worker=String(data.worker||'');
+        if(!worker)return sendJson(res,400,{error:'Worker required'});
+        if(!await workers.heartbeat(worker,now()))await workers.register(worker,[],now());
+        return sendJson(res,200,{job:await queue.claim(worker,now(),Math.min(Number(data.ttl)||900000,3600000))});
+      }
+      if(url.pathname==='/jobs/lease')return sendJson(res,200,{job:await queue.lease(String(data.id||''),String(data.worker||''),Number(data.attempt),Math.min(Number(data.ttl)||900000,3600000),now())});
+      if(url.pathname==='/jobs/log')return sendJson(res,200,{logs:await queue.log(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.line||''),now())});
+      if(url.pathname==='/jobs/finish')return sendJson(res,200,{job:await queue.finish(String(data.id||''),String(data.worker||''),Number(data.attempt),data.evidence||{},now())});
+      if(url.pathname==='/jobs/requeue')return sendJson(res,200,{job:await queue.requeue(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.error||''),now())});
+      return sendJson(res,404,{error:'Worker endpoint not found'});
+    }catch(error){
+      const code=error.status||500;
+      return sendJson(res,code,{error:code===500?'Request failed':error.message});
+    }
+  }
+
+  return {operatorServer:createServer(handleOperator),workerServer:createServer(handleWorker),handleOperator,handleWorker,queue,workers,status};
 }
 
 function start(){
-  const tokenPath=process.env.TGG_STUDIO_TOKEN_FILE;
-  let token=process.env.TGG_STUDIO_TOKEN||'';
-  if(tokenPath){try{token=readFileSync(tokenPath,'utf8').trim();}catch{console.error('[studio-cloud] token file unavailable');process.exit(1);}}
-  if(!token){console.error('[studio-cloud] TGG_STUDIO_TOKEN_FILE or TGG_STUDIO_TOKEN is required');process.exit(1);}
+  const operatorLogins=(process.env.TGG_OPERATOR_LOGINS||'').split(',').map(v=>v.trim()).filter(Boolean);
+  if(!operatorLogins.length){console.error('[studio-cloud] TGG_OPERATOR_LOGINS is required');process.exit(1);}
   const app=createStudioCloud({
     queuePath:process.env.TGG_QUEUE_PATH||'/data/queue.json',
     workersPath:process.env.TGG_WORKERS_PATH||'/data/workers.json',
-    token,
+    operatorLogins,
+    ollamaUrl:process.env.TGG_OLLAMA_URL||'http://127.0.0.1:11434',
   });
   const port=Number(process.env.TGG_PORT||8789);
-  app.server.listen(port,'0.0.0.0',()=>console.log(`[studio-cloud] listening on ${port}`));
+  const workerPort=Number(process.env.TGG_WORKER_PORT||8790);
+  app.operatorServer.listen(port,'0.0.0.0',()=>console.log(`[studio-cloud] operator gateway on ${port}`));
+  app.workerServer.listen(workerPort,'0.0.0.0',()=>console.log(`[studio-cloud] internal worker API on ${workerPort}`));
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)start();

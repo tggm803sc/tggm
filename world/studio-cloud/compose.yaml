@@ -12,15 +12,21 @@ services:
     environment:
       TGG_QUEUE_PATH: /data/queue.json
       TGG_WORKERS_PATH: /data/workers.json
-      TGG_STUDIO_TOKEN_FILE: /run/secrets/studio_token
+      TGG_OPERATOR_LOGINS: ${TGG_OPERATOR_LOGINS:?Set TGG_OPERATOR_LOGINS in world/studio-cloud/.env}
       TGG_PORT: "8789"
+      TGG_WORKER_PORT: "8790"
+      TGG_OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ../:/app:ro
       - ./data:/data
-    secrets:
-      - studio_token
     ports:
       - "127.0.0.1:8789:8789"
+    networks:
+      operator: {}
+      workers:
+        aliases: [worker-api]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 30s
@@ -40,23 +46,26 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      TGG_STUDIO_URL: http://autopilot:8789
+      TGG_STUDIO_URL: http://worker-api:8790
       TGG_OLLAMA_URL: http://host.docker.internal:11434
-      TGG_STUDIO_TOKEN_FILE: /run/secrets/studio_token
       TGG_WORKER_ID: studio-ollama-qwen
-      TGG_WORKER_MODEL: qwen2.5-coder:3b
+      TGG_MAX_MODEL_BYTES: "8000000000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - ../:/app:ro
-    secrets:
-      - studio_token
+    networks: [workers]
     depends_on:
       autopilot:
         condition: service_healthy
     mem_limit: 256m
     pids_limit: 32
 
-secrets:
-  studio_token:
-    file: ./secrets/studio-token
+networks:
+  operator:
+    driver: bridge
+  workers:
+    driver: bridge
+    # Dedicated worker network: no published ports and no other services.
+    # It is not `internal: true` because the worker must reach host Ollama.
+

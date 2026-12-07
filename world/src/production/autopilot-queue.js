@@ -13,5 +13,5 @@ export function finishJob(jobs,id,worker,attempt,evidence,now=Date.now()){
  const j=jobs.find(x=>x.id===id);
  if(!j||j.status!=='leased'||j.worker!==worker||j.attempt!==attempt||j.leaseUntil<=now)throw Error('Invalid or expired lease');
  const accepted=Boolean(/^[a-f0-9]{40}$/i.test(evidence?.commit||'')&&evidence?.tests==='passed'&&evidence?.build==='passed'&&evidence?.review==='passed'&&evidence?.acceptance==='passed');
- return jobs.map(x=>x.id===id?{...x,status:accepted?'accepted':'review',evidence,worker:null,leaseUntil:null}:x);
+   return jobs.map(x=>x.id===id?{...x,status:accepted?'accepted':'review',evidence,worker:null,leaseUntil:null,lastError:null}:x);
 }

@@ -1,20 +1,20 @@
-import {readFileSync} from 'node:fs';
 import {hostname} from 'node:os';
+import {discoverModels,selectModels} from '../src/production/model-router.mjs';
 
-const base=process.env.TGG_STUDIO_URL||'http://127.0.0.1:8789';
-const tokenPath=process.env.TGG_STUDIO_TOKEN_FILE;
-const token=tokenPath?readFileSync(tokenPath,'utf8').trim():process.env.TGG_STUDIO_TOKEN||'';
+// This endpoint is published only on the internal Docker worker network.
+const base=process.env.TGG_STUDIO_URL||'http://autopilot:8790';
 const id=process.env.TGG_WORKER_ID||`studio-${hostname().toLowerCase().replace(/[^a-z0-9.-]/g,'-')}`;
-const model=process.env.TGG_WORKER_MODEL||'qwen2.5-coder:3b';
-const ollama=process.env.TGG_OLLAMA_URL||'http://127.0.0.1:11434';
+const preferredModel=process.env.TGG_WORKER_MODEL||'';
+const ollama=process.env.TGG_OLLAMA_URL||'http://host.docker.internal:11434';
+const maxModelBytes=Number(process.env.TGG_MAX_MODEL_BYTES)||8000000000;
+const maxAttempts=Number(process.env.TGG_MAX_ATTEMPTS)||3;
 const once=process.argv.includes('--once');
-
-if(!token){console.error('[worker] TGG_STUDIO_TOKEN_FILE or TGG_STUDIO_TOKEN is required');process.exit(1);}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function call(path,data){
   const response=await fetch(base+path,{
     method:data===undefined?'GET':'POST',
-    headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+    headers:{'Content-Type':'application/json'},
     body:data===undefined?undefined:JSON.stringify(data),
   });
   const json=await response.json().catch(()=>({}));
@@ -22,28 +22,38 @@ async function call(path,data){
   return json;
 }
 
-async function probe(job){
+async function chooseModels(job){
+  const installed=await discoverModels(fetch,ollama);
+  const requested=job.payload?.model||preferredModel;
+  if(requested&&!installed.some(model=>model.name===requested))throw Error(`Requested model is not installed: ${requested}`);
+  return selectModels(job.payload?.task||'quick-code',installed,{maxBytes:maxModelBytes,prefer:requested});
+}
+
+async function probe(job,models){
   const prompt=String(job.payload?.prompt||'Reply with one sentence confirming the TGG Studio Cloud model worker is operational.');
-  const started=Date.now();
-  const response=await fetch(ollama+'/api/generate',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({model,prompt,stream:false,options:{num_predict:Number(job.payload?.maxTokens)||120}}),
-  });
-  if(!response.ok)throw Error(`Ollama ${response.status}`);
-  const result=await response.json();
-  return {
-    kind:'model-probe',
-    model,
-    prompt,
-    output:String(result.response||'').slice(0,4000),
-    durationMs:Date.now()-started,
-    evalCount:result.eval_count||0,
-    tests:'not-applicable',
-    build:'not-applicable',
-    review:'passed',
-    acceptance:'pending',
-  };
+  const errors=[];
+  for(const model of models){
+    const started=Date.now();
+    try{
+      const response=await fetch(ollama+'/api/generate',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model,prompt,stream:false,options:{num_predict:Number(job.payload?.maxTokens)||120}}),
+        signal:AbortSignal.timeout(180000),
+      });
+      if(!response.ok)throw Error(`${model}: Ollama ${response.status}`);
+      const result=await response.json();
+      return {
+        kind:'model-probe',model,prompt,
+        output:String(result.response||'').slice(0,4000),
+        durationMs:Date.now()-started,
+        evalCount:result.eval_count||0,
+        fallbacks:errors,
+        tests:'not-applicable',build:'not-applicable',review:'passed',acceptance:'pending',
+      };
+    }catch(error){errors.push(error.message);}
+  }
+  throw Error(`All routed models failed: ${errors.join('; ')}`);
 }
 
 async function processJob(job){
@@ -51,26 +61,33 @@ async function processJob(job){
   await call('/jobs/log',{id:job.id,worker:id,attempt:job.attempt,line:`worker ${id} started ${job.type}`});
   try{
     if(job.type!=='model-probe')throw Error(`Unsupported job type: ${job.type}`);
-    const evidence=await probe(job);
+    const models=await chooseModels(job);
+    await call('/jobs/log',{id:job.id,worker:id,attempt:job.attempt,line:`router selected ${models.join(' → ')}`});
+    const evidence=await probe(job,models);
     await call('/jobs/log',{id:job.id,worker:id,attempt:job.attempt,line:`model ${evidence.model} returned ${evidence.evalCount} tokens in ${evidence.durationMs} ms`});
     const result=await call('/jobs/finish',{id:job.id,worker:id,attempt:job.attempt,evidence});
     console.log(`[worker] finished ${job.id} → ${result.job.status}`);
   }catch(error){
+    await call('/jobs/log',{id:job.id,worker:id,attempt:job.attempt,line:`attempt ${job.attempt} failed: ${error.message}`}).catch(()=>{});
+    if(job.attempt>=maxAttempts){
+      const result=await call('/jobs/finish',{id:job.id,worker:id,attempt:job.attempt,evidence:{kind:'worker-error',error:error.message,tests:'failed',build:'failed',review:'failed',acceptance:'failed'}}).catch(()=>null);
+      console.error(`[worker] failed ${job.id} after ${job.attempt} attempts → ${result?.job?.status||'unrecorded'}`);
+      return;
+    }
     await call('/jobs/requeue',{id:job.id,worker:id,attempt:job.attempt,error:error.message});
     console.error(`[worker] requeued ${job.id}: ${error.message}`);
+    await sleep(5000);
   }
 }
-
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function registerWhenReady(){
   for(;;){
     try{
-      await call('/workers/register',{id,capabilities:['ollama',model,'model-probe']});
-      console.log(`[worker] registered ${id} model=${model}`);
+      await call('/workers/register',{id,capabilities:['ollama','model-router','model-probe']});
+      console.log(`[worker] registered ${id}`);
       return;
     }catch(error){
-      console.error(`[worker] waiting for studio API: ${error.message}`);
+      console.error(`[worker] waiting for internal API: ${error.message}`);
       await sleep(2000);
     }
   }
@@ -89,7 +106,7 @@ try{
         const {job}=await call('/jobs/claim',{worker:id,ttl:300000});
         if(job)await processJob(job);else await sleep(5000);
       }catch(error){
-        console.error(`[worker] API unavailable, retrying: ${error.message}`);
+        console.error(`[worker] internal API unavailable, retrying: ${error.message}`);
         await sleep(5000);
       }
     }
