@@ -99,7 +99,7 @@ function ceilingLamp(root, x, z, withLight) {
   const cord = box(0.04, 0.3, 0.04, material('#2a2320'), [x, CEILING - 0.1, z]);
   root.add(cord);
   if (withLight) {
-    const light = new THREE.PointLight('#ffd9a8', 22, 9, 2);
+    const light = new THREE.PointLight('#ffd9a8', 9, 9, 2);
     light.position.set(x, CEILING - 0.4, z);
     root.add(light);
   }
@@ -269,7 +269,9 @@ function finishings(root, withPracticals) {
   const glass = new THREE.MeshStandardMaterial({ color: '#cfe3ea', metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.35 });
   const practical = (x, y, z, color = '#ffd9a2', intensity = 7, distance = 6) => {
     if (!withPracticals) return;
-    const light = new THREE.PointLight(color, intensity, distance, 2);
+    // Layered with the existing ceiling lamps, full-strength fill lights blow
+    // the plaster out to white. Keep them as warm accents.
+    const light = new THREE.PointLight(color, intensity * 0.32, distance, 2);
     light.position.set(x, y, z);
     root.add(light);
   };
