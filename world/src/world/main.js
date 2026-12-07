@@ -102,6 +102,7 @@ import {
 } from './life/apartments.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { continueDecision } from './entry.js';
+import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
   chooseVehicle,
@@ -434,7 +435,12 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'studio') {
-      applyLifeAction(apartmentSetupStudio(RUNTIME.save));
+      const setup = apartmentSetupStudio(RUNTIME.save);
+      applyLifeAction(setup);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      if (setup.ok && storyOffer(RUNTIME.save)) {
+        RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
+      }
       return;
     }
     if (['laundry', 'courtyard', 'roof', 'parking'].includes(action)) {
@@ -517,7 +523,7 @@ function handleHomeAction(action, context = {}) {
     const entry = readEntry(RUNTIME.save);
     RUNTIME.save = {
       ...RUNTIME.save,
-      world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'city' } },
+      world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'chester' } },
       modified: Date.now(),
     };
     persistSave();
@@ -898,18 +904,18 @@ function startGame(missionId, options = {}) {
           });
           // The thread reads the clear that was just written, so a finished
           // chapter leaves its message waiting in the phone.
-          RUNTIME.save = syncMayaThread(RUNTIME.save);
+          RUNTIME.save = syncMayaThread(recordStoryCompletion(RUNTIME.save, completedId));
           persistSave();
           hud.setSave(RUNTIME.save);
           hud.refreshPhone();
         }
         return RUNTIME.save;
       },
-      onMissionStart: ({ save: startedSave }) => {
+      onMissionStart: ({ missionId: startedId, save: startedSave }) => {
         // The session's start path writes nothing; this only persists the save
         // it hands back.
         if (!startedSave) return RUNTIME.save;
-        RUNTIME.save = startedSave;
+        RUNTIME.save = recordStoryStart(startedSave, startedId);
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
@@ -918,7 +924,9 @@ function startGame(missionId, options = {}) {
         // Act 1.5.3: the player answered Tariq. Persist the handoff before the
         // mission loads (or before the deferral returns to the menu).
         if (!next) return RUNTIME.save;
-        RUNTIME.save = pushAlert(next, {
+        const decisionSave = deferred && ['campaign', 'mission'].includes(readEntry(next).mode)
+          ? storyFreeRoam(next) : next;
+        RUNTIME.save = pushAlert(decisionSave, {
           kind: 'mission',
           title: deferred ? 'Gate 9 deferred' : 'Gate 9 accepted',
           body: deferred
@@ -1831,7 +1839,13 @@ function startGame(missionId, options = {}) {
         hud.showToast(result.line, 5);
         return { ok: true, line: result.line, track: result.track };
       },
-      onContinueStory: (nextMission) => startGame(nextMission),
+      onContinueStory: (nextMission) => RUNTIME.session?.start(nextMission),
+      onStoryFreeRoam: (nextSave) => {
+        RUNTIME.save = storyFreeRoam(nextSave || RUNTIME.save);
+        persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
       onExit: showMenu,
     },
   });
@@ -1839,6 +1853,7 @@ function startGame(missionId, options = {}) {
 
   hud.bind({
     phoneAction: (action, payload) => session.phoneAction(action, payload),
+    continueStory: () => session.phoneAction('continueStory'),
     phoneNav: (pointId) => session.navigateTo(pointId),
     phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
     promptTap: () => session.tapInteract(),
