@@ -309,7 +309,23 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'fuel-stop') {
-      RUNTIME.hud?.showToast?.('Rock Hill Fuel & Go · pumps, coffee, a bathroom. The tank is fine either way.', 4);
+      RUNTIME.hud?.showToast?.('Rock Hill Fuel & Go · pull in with the car to refuel.', 4);
+      return;
+    }
+    if (action === 'refuel-corridor') {
+      const vehicleId = activeVehicleId(RUNTIME.save);
+      const refuelled = applyRefuel(RUNTIME.save, vehicleId);
+      if (!refuelled) {
+        RUNTIME.hud?.showToast?.('The tank is already full.', 3);
+        return;
+      }
+      // Mutate the live save rather than swapping its object: the session holds
+      // this reference too, and a replacement can be overwritten by its next write.
+      Object.assign(RUNTIME.save, refuelled.save);
+      persistSave();
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      RUNTIME.hud?.showToast?.(refuelled.line, 4);
       return;
     }
     if (action === 'arrive-charlotte') {
@@ -325,6 +341,7 @@ function handleHomeAction(action, context = {}) {
         return;
       }
       applyLifeAction(done);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
       RUNTIME.session?.enterScene('scene-apartments');
       return;
     }

@@ -3155,7 +3155,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     const stopped = Math.abs(vanState.speed) < 1.5;
-    setPrompt(stopped ? 'Press E to get out' : 'Stop the car to get out');
+    const fuel = sceneInfo?.fuelStop;
+    if (stopped && fuel && Math.hypot(vanState.x - fuel.x, vanState.z - fuel.z) <= fuel.radius) {
+      setPrompt('Press E to refuel at Rock Hill Fuel & Go');
+      if (interactPressed) {
+        interactPressed = false;
+        callbacks.onHomeAction?.('refuel-corridor', { save, sceneId: currentSceneId });
+      }
+      return;
+    }
+    const remaining = Math.max(0, Math.round((arrival?.z ?? 916) - vanState.z));
+    const toExit = Math.round(486 - vanState.z);
+    const next = vanState.z < 486 ? `Exit 82 in ${Math.max(0, toExit)} m` : vanState.z < 700 ? 'NC state line ahead' : 'Charlotte next';
+    const gps = `I-77 N · 721 East ${remaining} m · ${next}`;
+    setPrompt(stopped ? `${gps} · E to get out` : gps);
     if (stopped && interactPressed) {
       interactPressed = false;
       exitVehicle();
@@ -6294,7 +6307,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateTransportPassenger(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
-    sceneInfo?.update?.(delta, { player });
+    sceneInfo?.update?.(delta, { player, vehicle: mode === 'vehicle' ? vanState : null });
     if (sceneInfo?.wild) {
       wildTickAccumulator += delta;
       if (wildTickAccumulator >= 0.4) {
@@ -6864,6 +6877,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
     },
     /** Park the cargo van somewhere: used to test drive objectives without a long run. */
+    /** Re-seat the session's copy after a gameplay action replaced the save. */
+    syncSave(next) {
+      if (!next) return save;
+      save = next;
+      hud.setSave?.(save);
+      return save;
+    },
+
     debugSetVan(x, z, heading = vanState?.heading || 0) {
       if (!vanState) return null;
       vanState = { ...vanState, x, z, heading, speed: 0 };

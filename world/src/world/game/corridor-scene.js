@@ -126,7 +126,9 @@ export function buildCorridor({ settings = {} } = {}) {
     for (const x of [3.9, 7.9, 22.1, 26.1]) laneDash(root, x, z);
   }
   guardRail(root, -0.9, 78, LENGTH);
-  guardRail(root, 32.9, 78, LENGTH);
+  // Exit 82 opens the right barrier between 460 m and 610 m.
+  guardRail(root, 32.9, 78, 460);
+  guardRail(root, 32.9, 610, LENGTH);
   guardRail(root, 15.9, 120, LENGTH, '#b9bdc0');
 
   // Street lights every 70 m.
@@ -183,16 +185,23 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, 700]));
 
   // Charlotte skyline and the arrival gate.
+  // A paved forecourt carries the carriageway under the gate; without it the
+  // last 24 m of the drive fell onto the verge.
+  root.add(box(38, 0.08, 72, roadMat, [16, 0.03, 928]));
+  root.add(box(0.16, 0.02, 32, material('#ded9c5', { roughness: 0.8 }), [8.2, 0.078, 908]));
+  grounds.push({ minX: -3, maxX: 35, minZ: 892, maxZ: 964, top: 0.07, y: 0.07, tag: 'arrival-forecourt' });
   const towerColors = ['#7e8c96', '#6e7c88', '#8a949c', '#67737d', '#94a0a7'];
   for (let i = 0; i < 11; i += 1) {
-    const x = -34 + i * 9.2;
+    // Skyline blocks sit well clear of both carriageways and behind the gate.
+    const x = i < 6 ? -82 + i * 9.2 : 66 + (i - 6) * 9.2;
+    const z = 986 + (i % 2) * 14;
     const height = 18 + ((i * 13) % 38);
     const depth = 8 + (i % 3) * 3;
-    root.add(box(7.2, height, depth, material(towerColors[i % towerColors.length], { roughness: 0.7, metalness: 0.15 }), [x, height / 2, 880 + (i % 2) * 12]));
+    root.add(box(7.2, height, depth, material(towerColors[i % towerColors.length], { roughness: 0.7, metalness: 0.15 }), [x, height / 2, z]));
     for (let row = 2; row < height - 2; row += 3.2) {
-      root.add(box(6.4, 0.55, 0.06, material('#243440', { roughness: 0.25, metalness: 0.2 }), [x, row, 880 + (i % 2) * 12 - depth / 2 - 0.04]));
+      root.add(box(6.4, 0.55, 0.06, material('#243440', { roughness: 0.25, metalness: 0.2 }), [x, row, z - depth / 2 - 0.04]));
     }
-    colliders.push({ minX: x - 3.6, maxX: x + 3.6, minZ: 880 + (i % 2) * 12 - depth / 2, maxZ: 880 + (i % 2) * 12 + depth / 2, tag: 'tower', maxY: height });
+    colliders.push({ minX: x - 3.6, maxX: x + 3.6, minZ: z - depth / 2, maxZ: z + depth / 2, tag: 'tower', maxY: height });
   }
   root.add(box(3.0, 11, 3.0, material('#c9b16a', { metalness: 0.5, roughness: 0.35 }), [-4, 5.5, 930]));
   signBoard(root, '721 EAST\nAPARTMENTS', { x: 7, y: 6.0, z: 924, w: 10.0, h: 2.6, bg: '#6b3f2a' });
@@ -202,17 +211,27 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Moving traffic: northbound and southbound, cars and two trucks.
   const colors = ['#8c4a45', '#3f5f7a', '#6d7175', '#b8b3a3', '#2f4a3d', '#7a5c3e'];
-  for (let i = 0; i < 9; i += 1) {
+      for (let i = 0; i < 9; i += 1) {
     const northbound = i % 2 === 0;
     const truck = i === 3 || i === 7;
     const car = trafficCar(colors[i % colors.length], truck);
     root.add(car);
+    const x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
+    const z = 60 + i * 88;
+    const halfWidth = truck ? 1.3 : 1.05;
+    const halfLength = truck ? 3.4 : 2.25;
+    const collider = { minX: x - halfWidth, maxX: x + halfWidth, minZ: z - halfLength, maxZ: z + halfLength, tag: 'traffic', maxY: truck ? 2.8 : 1.5 };
+    colliders.push(collider);
     traffic.push({
       mesh: car,
-      x: northbound ? LANES_N[i % 3] : LANES_S[i % 3],
-      z: 60 + i * 88,
+      x,
+      z,
       speed: truck ? 15 + (i % 3) : 21 + (i % 4) * 2,
+      baseSpeed: truck ? 15 + (i % 3) : 21 + (i % 4) * 2,
       direction: northbound ? 1 : -1,
+      halfWidth,
+      halfLength,
+      collider,
     });
   }
 
@@ -226,7 +245,7 @@ export function buildCorridor({ settings = {} } = {}) {
     freeRoamSpawn: { x: -1.2, z: 9, heading: 0 },
     // The selected vehicle waits in the near lane at the Chester end.
     vanSpawn: { x: 2.6, z: 9, heading: 0 },
-    bounds: { minX: -60, maxX: 100, minZ: -10, maxZ: 960 },
+    bounds: { minX: -90, maxX: 120, minZ: -10, maxZ: 1020 },
     grounds,
     homeAnchors: [
       { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
@@ -235,13 +254,39 @@ export function buildCorridor({ settings = {} } = {}) {
     ],
     traffic,
     arrival: { x: 7, z: 916, radius: 18 },
-    update(delta) {
+    fuelStop: { x: 58, z: 604, radius: 16 },
+    update(delta, context = {}) {
+      const playerVehicle = context.vehicle;
       for (const car of traffic) {
+        let speed = car.baseSpeed;
+        // Northbound traffic brakes and pulls into the next lane for the player's
+        // car instead of driving through it or parking in its path.
+        if (playerVehicle && car.direction > 0 && Math.abs(playerVehicle.x - car.x) < 2.4) {
+          const gap = car.z - playerVehicle.z;
+          if (gap > 0 && gap < 50) {
+            speed = Math.min(speed, Math.max(6, (gap - 8) * 0.9));
+            if (gap < 38 && !car.targetX) car.targetX = car.x < 7 ? car.x + 3.8 : car.x - 3.8;
+          }
+          if (gap > 0 && gap < 5) speed = 0;
+        }
+        if (car.targetX != null) {
+          const step = Math.sign(car.targetX - car.x) * Math.min(Math.abs(car.targetX - car.x), delta * 3.2);
+          car.x += step;
+          if (Math.abs(car.targetX - car.x) < 0.05) car.targetX = null;
+          car.collider.minX = car.x - car.halfWidth;
+          car.collider.maxX = car.x + car.halfWidth;
+        }
+        car.speed += (speed - car.speed) * Math.min(1, delta * 2.6);
         car.z += car.speed * delta * car.direction;
-        if (car.direction > 0 && car.z > LENGTH + 20) car.z = 40;
+        if (car.direction > 0 && car.z > LENGTH + 20) {
+          car.z = 40;
+          car.speed = car.baseSpeed;
+        }
         if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
         car.mesh.position.set(car.x, 0.04, car.z);
         car.mesh.rotation.y = car.direction > 0 ? 0 : Math.PI;
+        car.collider.minZ = car.z - car.halfLength;
+        car.collider.maxZ = car.z + car.halfLength;
       }
     },
     map: {
