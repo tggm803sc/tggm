@@ -233,6 +233,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             { class: 'tgg-pause-nav', 'aria-label': 'Pause menu' },
             h('span', { class: 'tgg-pause-group', text: 'PLAY' }),
             pauseResume,
+            pauseItem('01B', 'Continue Story', 'Continue to your next available chapter', () => { setPaused(false); call('continueStory'); }),
             pauseItem('02', 'Map', 'World map and GPS', () => openPhoneTab('map')),
             h('span', { class: 'tgg-pause-group', text: 'LIFE' }),
             pauseItem('03', 'Character', 'Profile and appearance', () => openPhoneTab('profile')),

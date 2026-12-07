@@ -109,7 +109,7 @@ test('the opening mission plays Tariq’s call and starts nothing until the play
   assert.equal(decisions[0].save.world.story.flags[GATE9_DEFERRED], true, 'gate9-deferred persisted');
   assert.equal(gate9State(saves.at(-1)), 'deferred', 'the HUD received the same save');
   assert.equal(session.missionId, null, 'deferring does not load the mission');
-  assert.deepEqual(exits, ['menu'], 'deferring returns to the menu with the job still on the board');
+  assert.deepEqual(exits, [], 'deferring leaves the player in the world with the job still on the board');
   assert.deepEqual(save, before, 'the input save is untouched');
 });
 
