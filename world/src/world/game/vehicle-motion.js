@@ -412,13 +412,25 @@ export function pedalTravel({ brake = 0, throttle = 0 } = {}, { brakeMax = 0.78,
   };
 }
 
-/** Apply pedal travel to a cockpit's `controls` handles. */
-export function applyPedals(controls, contactPoints, travel) {
+/**
+ * Apply pedal travel to a cockpit's `controls` handles.
+ *
+ * `restAngle` is the angle the cockpit authored the pad at, so a released pedal
+ * sits exactly where the interior was built instead of snapping square. The toe
+ * contact keeps the position it was authored on the pad face and only moves by
+ * the compression, which is what lets the seated foot follow the pad.
+ */
+export function applyPedals(controls, contactPoints, travel, { restAngle = 0 } = {}) {
   if (!controls) return false;
-  if (controls.brakePedal) controls.brakePedal.rotation.x = travel.brakeAngle;
-  if (controls.accelerator) controls.accelerator.rotation.x = travel.throttleAngle;
-  if (contactPoints?.brake) contactPoints.brake.position.z = -travel.brakeOffset;
-  if (contactPoints?.accelerator) contactPoints.accelerator.position.z = -travel.throttleOffset;
+  if (controls.brakePedal) controls.brakePedal.rotation.x = restAngle + travel.brakeAngle;
+  if (controls.accelerator) controls.accelerator.rotation.x = restAngle + travel.throttleAngle;
+  const compress = (point, offset) => {
+    if (!point?.position) return;
+    if (point.userData && point.userData.restZ == null) point.userData.restZ = point.position.z;
+    point.position.z = (point.userData?.restZ ?? 0) - offset;
+  };
+  compress(contactPoints?.brake, travel.brakeOffset);
+  compress(contactPoints?.accelerator, travel.throttleOffset);
   return true;
 }
 

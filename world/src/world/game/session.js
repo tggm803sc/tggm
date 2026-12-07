@@ -978,6 +978,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         : null,
       steeringWheel: Number(Number(vanMesh?.userData?.controls?.steeringWheel?.rotation?.z || 0).toFixed(3)),
+      // Pedal throw as the cockpit mesh holds it, and the toe contact z on the
+      // pad face, which is what the seated foot solves against.
+      pedals: {
+        accelerator: Number(Number(vanMesh?.userData?.controls?.accelerator?.rotation?.x || 0).toFixed(3)),
+        brake: Number(Number(vanMesh?.userData?.controls?.brakePedal?.rotation?.x || 0).toFixed(3)),
+        acceleratorContactZ: Number(Number(vanMesh?.userData?.pedalContacts?.accelerator?.position?.z || 0).toFixed(4)),
+        brakeContactZ: Number(Number(vanMesh?.userData?.pedalContacts?.brake?.position?.z || 0).toFixed(4)),
+      },
     };
   }
 
@@ -4955,6 +4963,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The wheel the player sees is a rack, not the road wheel: 1.5 turns lock to
     // lock reached at a finite rate, and self-centring when the stick is released.
     const syncedSteer = steeringSync.update(delta, vanState.steer / 0.6);
+    // Physical controls are written before the grip and toe contacts are read,
+    // so this frame's hands solve against this frame's wheel and the feet follow
+    // the pedal throw. The motion step above already used the road profile, so
+    // the controls present the rig without stepping it a second time.
+    if (playerSeatId === 'driver') {
+      animateVanControls(vanMesh, {
+        steer: syncedSteer,
+        throttle: Math.max(0, input.y),
+        brake: handbrake ? 1 : 0,
+        speed: vanState.speed,
+        dt: delta,
+        motion: false,
+      });
+    }
     // The grip points are children of the steering wheel, so they follow the
     // van heading and the wheel's steering rotation. Resolve them after the van
     // transform is written, before the arms are solved against them.
@@ -5021,15 +5043,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       kneePole: playerSeatId === 'driver' ? seatKneePole() : null,
       grip: 1,
     });
-    if (playerSeatId === 'driver') {
-      animateVanControls(vanMesh, {
-        steer: syncedSteer,
-        throttle: Math.max(0, input.y),
-        brake: brakeAmount,
-        speed: vanState.speed,
-        dt: delta,
-      });
-    }
     instrumentState.speed = vanState.speed;
     instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
     instrumentState.brake = brakeAmount;
@@ -5059,7 +5072,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       dynamicLights: engine.settings.dynamicLights,
       detail: engine.settings.detail,
     });
-    audio.engineSpeed(vanState.speed, true);
+    // Engine note, tyre band and brake squeal come from the headless vehicle
+    // descriptors and are bound to the audio graph here. They follow the running
+    // engine rather than the seat, so the car still idles briefly after an exit.
+    const tyreSlip = handbrake && Math.abs(vanState.speed) > 1
+      ? 1
+      : Math.min(1, (Math.abs(vanState.steer) * Math.abs(vanState.speed)) / 12);
+    audio.vehicleAudio?.({
+      speed: vanState.speed,
+      throttle: canDrive ? Math.max(0, input.y) : 0,
+      brake: brakeAmount,
+      running: !(dry || wrecked),
+      slip: tyreSlip,
+      surface: 'asphalt',
+    });
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
       const meters = vanDistance;
@@ -6346,6 +6372,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the QA hooks are installed on the first frame that finds it.
     if (typeof window !== 'undefined' && window.__TGG_WORLD__ && !window.__TGG_WORLD__.vehicleMotion) {
       window.__TGG_WORLD__.vehicleMotion = vehicleMotionSnapshot;
+      // What the audio graph is actually doing: context state plus the engine,
+      // tyre and brake node values the driving loop is writing.
+      window.__TGG_WORLD__.vehicleAudio = () => audio.vehicleAudioState?.() ?? null;
       window.__TGG_WORLD__.character = characterSnapshot;
       window.__TGG_WORLD__.loading = () => loadingScreen.state;
     }
