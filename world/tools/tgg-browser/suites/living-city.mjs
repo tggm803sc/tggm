@@ -370,11 +370,14 @@ export const livingCity = {
             await session.page.waitForTimeout(700);
             const hits = await session.evaluate(() => window.__TGG_WORLD__.session.debugPick({ x: 0.5, y: 0.5 }));
             await session.screenshot('vault-safe-door');
-            const trail = hits.flatMap((hit) => hit.trail || []);
+            // Light beams and other additive volumes are not what the frame is
+            // showing; the nearest solid surface is.
+            const hit = hits.find((entry) => !entry.additive) || null;
+            const trail = hit?.trail || [];
             if (!trail.includes('vault-safe-door')) {
               throw new Error(`centre of frame is ${trail.join(' > ') || 'empty'}, not the safe door`);
             }
-            return `safe door centred · hit ${hits[0].name || hits[0].geometry} at ${hits[0].point.x}, ${hits[0].point.y}, ${hits[0].point.z}`;
+            return `safe door centred · hit ${hit.name || hit.geometry} at ${hit.point.x}, ${hit.point.y}, ${hit.point.z}`;
           } },
           { label: 'the crown interior', check: async ({ session }) => {
             const result = await enter(session, () => {
@@ -397,11 +400,12 @@ export const livingCity = {
             await session.page.waitForTimeout(700);
             const hits = await session.evaluate(() => window.__TGG_WORLD__.session.debugPick({ x: 0.5, y: 0.5 }));
             await session.screenshot('crown-dj-booth');
-            const trail = hits.flatMap((hit) => hit.trail || []);
+            const hit = hits.find((entry) => !entry.additive) || null;
+            const trail = hit?.trail || [];
             if (!trail.includes('crown-dj-booth')) {
               throw new Error(`centre of frame is ${trail.join(' > ') || 'empty'}, not the DJ booth`);
             }
-            return `DJ booth centred · hit ${hits[0].name || hits[0].geometry} at ${hits[0].point.x}, ${hits[0].point.y}, ${hits[0].point.z}`;
+            return `DJ booth centred · hit ${hit.name || hit.geometry} at ${hit.point.x}, ${hit.point.y}, ${hit.point.z}`;
           } },
         ],
       }));
