@@ -16,6 +16,7 @@ import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
+import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -543,6 +544,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    navTarget = null;
     resetCrownShow();
     resetCircuitShow();
     districtCast?.dispose?.();
@@ -3708,17 +3710,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: {
-        points: mapPoints({
-          save,
-          player,
-          van: mode === 'vehicle' ? null : vanState,
-          objective: objectivePoint(),
-          opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
-        }),
-        bounds: DISTRICT_BOUNDS,
-        nav: navTarget,
-      },
+      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget },
       garage: garageVehicles(view),
       ride: transportPhoneView(view),
       records: recordBoard(save),
@@ -3754,6 +3746,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     drawMap();
   }
 
+  function sceneNavigation(opportunities = null) {
+    const van = mode === 'vehicle' || !vanMesh ? null : vanState;
+    const objective = objectivePoint();
+    const districtPoints = currentSceneId === 'scene-district'
+      ? mapPoints({ save, player, van, objective, opportunities }) : [];
+    return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo, save, player, van,
+      objective, districtPoints, districtBounds: DISTRICT_BOUNDS,
+      vehicleName: currentVehicleConfig().shortName || 'Your vehicle' });
+  }
+
   function navigateTo(pointId) {
     if (pointId === 'clear') {
       navTarget = null;
@@ -3762,22 +3764,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       syncPhone();
       return true;
     }
-    const points = mapPoints({
-      save,
-      player,
-      van: mode === 'vehicle' ? null : vanState,
-      objective: objectivePoint(),
-    });
+    const points = sceneNavigation(opportunityBoard(save, { day: cityDay, hour: cityHour })).points;
     const point = points.find((entry) => entry.id === pointId);
     if (!point) {
       hud.showToast('No route to that marker.', 2.4);
       return false;
     }
-    if (sceneInfo?.venue) {
-      hud.showToast('Step outside — the map routes the street only.', 3);
-      return false;
-    }
-    navTarget = { id: point.id, label: point.label, x: point.x, z: point.z };
+    if (point.kind === 'player') return false;
+    navTarget = { id: point.id, label: point.label, x: point.x, z: point.z, radius: point.radius || 6 };
     hud.togglePhone(false);
     hud.showToast(`${point.label} · ${Math.round(distance(player, point))} m`, 3);
     drawMap();
@@ -4123,7 +4117,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     )
       return 'Studio 808';
     if (currentMissionId === 'm1-02-the-room') return 'Studio Row';
-    return 'The Runway';
+    return localSceneLabel(currentSceneId, sceneInfo, 'The Runway');
   }
 
   function objectiveMarker() {
@@ -4170,7 +4164,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       color: '#7cf6c9',
     }));
     hud.drawMinimap({
-      map: sceneInfo.map,
+      map: { ...sceneInfo.map, roads: mapRoadRects(sceneInfo.map.roads || []) },
       player,
       van: mode === 'vehicle' ? vanState : null,
       mission: mission?.title,
@@ -6455,7 +6449,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.detailLod) {
       sceneInfo.detailLod.update(engine.camera.position.distanceTo(sceneInfo.root?.position || engine.camera.position));
     }
-    if (navTarget && distance(player, navTarget) < 6) {
+    if (navTarget && distance(player, navTarget) <= (navTarget.radius || 6)) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
       navTarget = null;
       drawMap();

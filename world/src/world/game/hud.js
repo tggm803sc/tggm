@@ -173,9 +173,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Phone tabs are real in-game surfaces: Map, Profile, Jobs and Garage already
   // exist, so the pause menu opens them instead of duplicating their data or
-  // leaving a row that does nothing.
-  // `openPhoneTab` is the module-level helper at the bottom of this file; it
-  // already closes the pause menu, guards an open dialogue and sets the tab.
+  // leaving a row that does nothing. `openPhoneTab` is defined below; it closes
+  // the pause menu, guards an open dialogue and sets the tab.
   const pauseItem = (index, label, sub, onclick, { badge = '', disabled = false, danger = false } = {}) => h(
     'button',
     {

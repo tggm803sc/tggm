@@ -364,7 +364,7 @@ export function mountMenu(root, {
     body.innerHTML = '';
     body.append(
       ...[
-      h(
+        h(
         'div',
         { class: 'tgg-panel-rows' },
         ...SETTINGS_ROWS.map((row) => {
