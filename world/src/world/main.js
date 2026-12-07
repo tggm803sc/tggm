@@ -922,7 +922,9 @@ function startGame(missionId, options = {}) {
         // Act 1.5.3: the player answered Tariq. Persist the handoff before the
         // mission loads (or before the deferral returns to the menu).
         if (!next) return RUNTIME.save;
-        RUNTIME.save = pushAlert(next, {
+        const decisionSave = deferred && ['campaign', 'mission'].includes(readEntry(next).mode)
+          ? storyFreeRoam(next) : next;
+        RUNTIME.save = pushAlert(decisionSave, {
           kind: 'mission',
           title: deferred ? 'Gate 9 deferred' : 'Gate 9 accepted',
           body: deferred
