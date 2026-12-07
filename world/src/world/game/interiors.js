@@ -12,6 +12,7 @@ import { buildCrownInterior } from './crown-venue.js';
 import { dressInterior } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
+import { defineDoorExit } from './door-exits.js';
 
 const WIDTH = 26;
 const DEPTH = 18;
@@ -661,6 +662,23 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     venue,
     spawn: venue.spawn,
     exit: venue.exit,
+    // The venue's south wall has a real 3.2 m doorway. Walking through it in free
+    // roam leaves the room the same way the E ring does, restoring the street
+    // position and parked car `enterVenue` captured instead of reloading a
+    // default district spawn.
+    doorExit: defineDoorExit({
+      from: `scene-venue-${venue.id}`,
+      to: 'scene-district',
+      axis: 'z',
+      z: HALF_D - 1.5,
+      minX: -1.3,
+      maxX: 1.3,
+      // Test fixtures build a room without a district address; real venues always
+      // publish one, and the spawn is the pavement outside their own front door.
+      spawn: { x: venue.entrance?.x ?? 0, z: (venue.entrance?.z ?? 0) + 2.2, heading: Math.PI },
+      event: 'venue-leave',
+      label: `Left ${venue.name}. · the street is yours`,
+    }),
     activity: venue.activity,
     shift: venue.shift,
     bounds,
