@@ -45,8 +45,24 @@ try {
   await page.reload();
   await shot.waitFor();
 
+  await page.goto(new URL('world.html', base).href);
+  await page.getByRole('button', { name: 'Start career', exact: true }).first().click();
+  await page.getByLabel('Character name').fill('Meridian QA');
+  await page.locator('.w-create-preview canvas').waitFor();
+  await page.getByRole('button', { name: 'Close-up', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Close-up', exact: true }).getAttribute('aria-pressed'), 'true');
+  await page.getByLabel('Starting look').selectOption('woman');
+  await page.getByRole('button', { name: 'Hair', exact: true }).click();
+  await page.getByLabel('Hair style').selectOption('curly-long');
+  await page.getByRole('button', { name: 'Wardrobe', exact: true }).click();
+  assert.equal(await page.getByLabel('Hair style').isVisible(), false);
+  await page.getByLabel('Outfit', { exact: true }).selectOption('workwear');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  assert.equal(await page.locator('.w-creation').getAttribute('data-step'), 'background');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+
   assert.deepEqual(errors, []);
-  console.log('Film slate and task, game budget and backlog, and animation shot passed at 390 × 844.');
+  console.log('Film, game production, animation and mobile character creator checks passed at 390 × 844.');
 } finally {
   await browser.close();
 }
