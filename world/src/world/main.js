@@ -521,7 +521,7 @@ function handleHomeAction(action, context = {}) {
     const entry = readEntry(RUNTIME.save);
     RUNTIME.save = {
       ...RUNTIME.save,
-      world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'city' } },
+      world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'chester' } },
       modified: Date.now(),
     };
     persistSave();
