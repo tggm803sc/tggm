@@ -196,10 +196,10 @@ export function mountMenu(root, {
     'section',
     { class: 'w-hero' },
     h('span', { class: 'w-kicker', text: 'A TGG CREATIVE UNIVERSE PRODUCTION' }),
-    h('h1', { class: 'w-title' }, 'TGG ', h('span', { text: 'WORLD' })),
+    h('h1', { class: 'w-title' }, 'TGG ', h('span', { text: 'WORLD' }), h('small', { class: 'w-title-year', text: '2027' })),
     h('p', {
       class: 'w-hero-logline',
-      text: 'One world, one life, one legacy. Start where you want, keep what you earn.',
+      text: 'Your Life. Your City. Your Legacy.',
     }),
     h(
       'div',
@@ -343,7 +343,7 @@ export function mountMenu(root, {
     'footer',
     { class: 'w-menu-footer' },
     h('span', { text: `${world?.playable || 0} playable missions · ${world?.departments || 0} director departments · ${world?.stagesComplete || 0}/${world?.stagesTotal || 0} production stages generated` }),
-    h('span', { text: 'Build 1.0.0-alpha · Meridian, night' }),
+    h('span', { text: 'TGG WORLD 2027 · Development build' }),
   );
 
   const main = h('main', { class: 'w-menu-main' }, hero, h('div', { class: 'w-menu-side-wrap' }, chapterList, cast));
