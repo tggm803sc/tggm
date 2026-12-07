@@ -92,6 +92,29 @@ function playArea(root) {
   tree(root, PARK.x + 8, PARK.z + 5, 1.1);
 }
 
+// Signs face west, toward eastbound traffic. MeshBasicMaterial stays readable
+// at night; the pole is outside the road and does not obstruct the exit.
+function highwaySign(root, x, lines) {
+  if (typeof document === 'undefined') return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 768; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx?.fillText || !ctx?.fillRect) return;
+  ctx.fillStyle = '#15563b'; ctx.fillRect(0, 0, 768, 256);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8;
+  ctx.strokeRect?.(10, 10, 748, 236);
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle'; ctx.font = 'bold 54px Arial';
+  lines.forEach((line, i) => ctx.fillText(line, 384, 86 + i * 83, 720));
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 2.2),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) }));
+  panel.name = 'chester-highway-exit-sign';
+  panel.position.set(x, 5.3, 12);
+  panel.rotation.y = -Math.PI / 2;
+  root.add(panel);
+  root.add(box(0.15, 6.4, 0.15, material('#727a80'), [x, 3.2, 18]));
+}
+
 export function buildNeighbourhood({ settings = {} } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-neighborhood';
@@ -133,6 +156,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
       );
     }
   }
+
+  highwaySign(root, 35, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
+  highwaySign(root, 57, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
 
   HOUSES.forEach((row) => house(root, colliders, row));
   STORES.forEach((row) => store(root, colliders, row));
