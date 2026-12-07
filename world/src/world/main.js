@@ -139,7 +139,7 @@ const RUNTIME = {
   agencyMessage: '',
   agencyBusy: false,
   agencyRun: createRunController(),
-  lastMission: 'm1-01-deadline-gate-9',
+  lastMission: 'free-roam',
   staleWarned: false,
 };
 
@@ -282,7 +282,8 @@ function showCreation() {
       RUNTIME.save = created.save;
       // Starting this career is a confirmed replacement of slot-1, not a stale write.
       persistSave({ force: true });
-      startGame('m1-01-deadline-gate-9');
+      // A new career begins in the world, not inside a mandatory story mission.
+      startGame('free-roam');
     },
   });
 }
