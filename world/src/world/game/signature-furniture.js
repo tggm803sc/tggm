@@ -251,19 +251,40 @@ export function buildVaultSignature() {
   chair.rotation.y = 0.4;
   group.add(chair);
 
-  // Bank safe door on the west wall — the room's namesake.
-  group.add(box(0.24, 3.4, 3.2, material('#3a3d44', { metalness: 0.7, roughness: 0.45 }), [-9.2, 1.9, 1.2]));
-  group.add(box(0.1, 3.0, 2.8, material('#2b2e35', { metalness: 0.75, roughness: 0.4 }), [-9.02, 1.9, 1.2]));
+  // Bank safe door set into the north wall — the room's namesake. It used to
+  // stand at x -9.2 on the west wall, which is the bar (x -13.1..-8.1,
+  // z -3..7), so it was buried inside the counter. The clear run of north wall
+  // west of the host desk (x -4..4) is the one place it reads from the room,
+  // straight ahead of the entrance.
+  const SAFE = { x: -9.4, z: -8.55 };
+  const safe = new THREE.Group();
+  safe.name = 'vault-safe-door';
+  group.add(safe);
+  safe.add(box(3.2, 3.4, 0.24, material('#3a3d44', { metalness: 0.7, roughness: 0.45 }), [SAFE.x, 1.9, SAFE.z]));
+  // Brass surround, so the door reads as a frame on a dark wall rather than a
+  // dark rectangle on a dark wall.
+  safe.add(box(3.7, 3.9, 0.12, material(BRASS, { metalness: 0.85, roughness: 0.35 }), [SAFE.x, 1.95, SAFE.z - 0.04]));
+  safe.add(box(2.8, 3.0, 0.1, material('#33363d', { metalness: 0.75, roughness: 0.4 }), [SAFE.x, 1.9, SAFE.z + 0.12]));
+  safe.add(box(2.4, 0.06, 0.03, glow(LED_AMBER), [SAFE.x, 3.72, SAFE.z + 0.12]));
   const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 20), material(BRASS, { metalness: 0.9, roughness: 0.25 }));
-  wheel.rotation.y = Math.PI / 2;
-  wheel.position.set(-8.94, 2.1, 1.2);
-  group.add(wheel);
+  wheel.position.set(SAFE.x, 2.2, SAFE.z + 0.22);
+  safe.add(wheel);
   for (let spoke = 0; spoke < 3; spoke += 1) {
-    const bar = box(0.05, 0.08, 0.78, material(BRASS, { metalness: 0.9 }), [-8.94, 2.1, 1.2]);
-    bar.rotation.x = (spoke * Math.PI) / 3;
-    group.add(bar);
+    const bar = box(0.07, 0.8, 0.07, material(BRASS, { metalness: 0.9 }), [SAFE.x, 2.2, SAFE.z + 0.23]);
+    bar.rotation.z = (spoke * Math.PI) / 3;
+    safe.add(bar);
   }
-  group.add(box(0.06, 0.5, 0.9, material('#12141a'), [-9.0, 1.0, 1.2]));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.16, 12), material(BRASS, { metalness: 0.9 }));
+  hub.rotation.x = Math.PI / 2;
+  hub.position.set(SAFE.x, 2.2, SAFE.z + 0.24);
+  safe.add(hub);
+  // Hinges on the east edge, a brass threshold and the security keypad.
+  [-1.05, 0, 1.05].forEach((dy) => {
+    safe.add(box(0.16, 0.24, 0.3, material(BRASS, { metalness: 0.85 }), [SAFE.x + 1.5, 1.9 + dy, SAFE.z + 0.06]));
+  });
+  safe.add(box(3.4, 0.08, 0.9, material('#2b2e35', { metalness: 0.6 }), [SAFE.x, 0.04, SAFE.z + 0.5]));
+  safe.add(box(0.34, 0.5, 0.1, material('#12141a', { metalness: 0.4 }), [SAFE.x - 1.55, 1.2, SAFE.z + 0.12]));
+  safe.add(box(0.2, 0.12, 0.02, glow(LED_GREEN), [SAFE.x - 1.55, 1.32, SAFE.z + 0.18]));
 
   // Two leather wing chairs around a low marble table.
   [[-6.4, -0.6], [-3.2, -0.6]].forEach(([x, z], index) => {
@@ -315,44 +336,53 @@ export function buildCrownSignature() {
   const platters = [];
   const ledBars = [];
 
-  // DJ booth on the house-left of the stage, raised and angled into the room.
-  group.add(box(6.0, 0.9, 2.4, material('#141318', { roughness: 0.6 }), [-9.2, 0.45, -4.0]));
-  group.add(box(6.2, 0.12, 2.6, material('#1d1b22', { roughness: 0.45, metalness: 0.3 }), [-9.2, 0.96, -4.0]));
+  // DJ booth on the house-left floor, between the west bar and the dance
+  // floor. It used to sit at (-9.2, -4.0), which is inside the audience: the
+  // crowd rows reach x -8.9 at z -4.2, so the booth had people standing in the
+  // decks. The whole booth is one group now, placed at x -13.4 where the floor
+  // is clear and the sightline to the stage holds.
+  const booth = new THREE.Group();
+  booth.name = 'crown-dj-booth';
+  booth.position.set(-13.4, 0, -4.6);
+  group.add(booth);
+
+  booth.add(box(6.0, 0.9, 2.4, material('#141318', { roughness: 0.6 }), [0, 0.45, 0]));
+  booth.add(box(6.2, 0.12, 2.6, material('#1d1b22', { roughness: 0.45, metalness: 0.3 }), [0, 0.96, 0]));
   // Front face LED.
-  group.add(box(5.6, 0.5, 0.06, material('#0b0b10'), [-9.2, 0.5, -2.78]));
+  booth.add(box(5.6, 0.5, 0.06, material('#0b0b10'), [0, 0.5, 1.22]));
   for (let i = 0; i < 10; i += 1) {
-    const bar = box(0.34, 0.4, 0.02, glow(i % 2 ? PINK_LED : '#ffd7a0'), [-11.8 + i * 0.58, 0.5, -2.74]);
-    group.add(bar);
+    const bar = box(0.34, 0.4, 0.02, glow(i % 2 ? PINK_LED : '#ffd7a0'), [-2.6 + i * 0.58, 0.5, 1.26]);
+    booth.add(bar);
     ledBars.push(bar);
   }
   // Two decks with platters and tonearms, mixer between them.
   [-2.0, 2.0].forEach((dx) => {
-    group.add(box(1.3, 0.08, 1.2, material('#20222a', { metalness: 0.5 }), [-9.2 + dx, 1.05, -4.1]));
+    booth.add(box(1.3, 0.08, 1.2, material('#20222a', { metalness: 0.5 }), [dx, 1.05, -0.1]));
     const platter = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.05, 24), material('#0f1013', { metalness: 0.6, roughness: 0.35 }));
-    platter.position.set(-9.2 + dx, 1.12, -4.1);
-    group.add(platter);
+    platter.position.set(dx, 1.12, -0.1);
+    booth.add(platter);
     const label = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.055, 16), material(dx > 0 ? PINK_LED : BRASS, { roughness: 0.5 }));
-    label.position.set(-9.2 + dx, 1.125, -4.1);
-    group.add(label);
+    label.position.set(dx, 1.125, -0.1);
+    booth.add(label);
     platters.push(platter);
-    group.add(box(0.06, 0.05, 0.66, material('#2b2f36', { metalness: 0.6 }), [-9.2 + dx + 0.5, 1.16, -3.95]));
-    group.add(box(0.05, 0.05, 0.05, material('#0a0c0f'), [-9.2 + dx + 0.5, 1.16, -3.62]));
+    booth.add(box(0.06, 0.05, 0.66, material('#2b2f36', { metalness: 0.6 }), [dx + 0.5, 1.16, 0.05]));
+    booth.add(box(0.05, 0.05, 0.05, material('#0a0c0f'), [dx + 0.5, 1.16, 0.38]));
   });
-  group.add(box(1.0, 0.1, 1.1, material('#181a20', { metalness: 0.4 }), [-9.2, 1.07, -4.1]));
+  booth.add(box(1.0, 0.1, 1.1, material('#181a20', { metalness: 0.4 }), [0, 1.07, -0.1]));
   for (let ch = 0; ch < 4; ch += 1) {
-    group.add(box(0.06, 0.02, 0.3, material('#12141a'), [-9.5 + ch * 0.2, 1.13, -3.75]));
-    group.add(box(0.08, 0.03, 0.06, material('#c9ccd2', { metalness: 0.6 }), [-9.5 + ch * 0.2, 1.14, -3.85]));
+    booth.add(box(0.06, 0.02, 0.3, material('#12141a'), [-0.3 + ch * 0.2, 1.13, 0.25]));
+    booth.add(box(0.08, 0.03, 0.06, material('#c9ccd2', { metalness: 0.6 }), [-0.3 + ch * 0.2, 1.14, 0.15]));
   }
-  strip(group, 8, { x: -9.56, y: 1.13, z: -4.45, step: 0.1, color: LED_GREEN, size: [0.03, 0.02, 0.02] });
+  strip(booth, 8, { x: -0.36, y: 1.13, z: -0.45, step: 0.1, color: LED_GREEN, size: [0.03, 0.02, 0.02] });
   // Booth monitor wedge aimed back at the DJ.
-  const wedge = box(0.9, 0.5, 0.6, material('#111318', { roughness: 0.7 }), [-6.4, 0.45, -4.4]);
+  const wedge = box(0.9, 0.5, 0.6, material('#111318', { roughness: 0.7 }), [2.8, 0.45, -0.4]);
   wedge.rotation.x = -0.3;
-  group.add(wedge);
+  booth.add(wedge);
   // Headphone hook and a record crate.
-  group.add(box(0.08, 0.3, 0.08, material('#2a2f35', { metalness: 0.5 }), [-12.0, 1.15, -4.6]));
-  group.add(box(1.0, 0.5, 0.9, material('#241c14', { roughness: 0.9 }), [-12.2, 0.25, -3.0]));
+  booth.add(box(0.08, 0.3, 0.08, material('#2a2f35', { metalness: 0.5 }), [-2.8, 1.15, -0.6]));
+  booth.add(box(1.0, 0.5, 0.9, material('#241c14', { roughness: 0.9 }), [-3.0, 0.25, 1.0]));
   for (let i = 0; i < 5; i += 1) {
-    group.add(box(0.84, 0.04, 0.8, material(i % 2 ? '#2a2018' : '#1c1712'), [-12.2, 0.32 + i * 0.05, -3.0]));
+    booth.add(box(0.84, 0.04, 0.8, material(i % 2 ? '#2a2018' : '#1c1712'), [-3.0, 0.32 + i * 0.05, 1.0]));
   }
 
   // VIP banquettes along the west partition with bottle service on brass tables.

@@ -355,6 +355,27 @@ export const livingCity = {
             if (!(result.props > 40)) throw new Error(`vault signature group has only ${result.props} props`);
             return `the-vault · ${result.meshes} meshes · ${result.props} signature props`;
           } },
+          { label: 'the vault safe door in frame', check: async ({ session }) => {
+            // The safe door is the room's namesake and used to stand inside the
+            // bar; this frames it where the player can actually see it and then
+            // raycasts the centre pixel, so a shot that misses fails the step
+            // instead of being filed as evidence.
+            await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              world.hud.setPaused(false);
+              // Stand the avatar behind the lens so it cannot block the door.
+              world.session.debugTeleport(2.4, 6.4, 0);
+              world.session.debugObserve({ x: -6.2, y: 2.1, z: -3.4, tx: -9.4, ty: 1.95, tz: -8.45 });
+            });
+            await session.page.waitForTimeout(700);
+            const hits = await session.evaluate(() => window.__TGG_WORLD__.session.debugPick({ x: 0.5, y: 0.5 }));
+            await session.screenshot('vault-safe-door');
+            const trail = hits.flatMap((hit) => hit.trail || []);
+            if (!trail.includes('vault-safe-door')) {
+              throw new Error(`centre of frame is ${trail.join(' > ') || 'empty'}, not the safe door`);
+            }
+            return `safe door centred · hit ${hits[0].name || hits[0].geometry} at ${hits[0].point.x}, ${hits[0].point.y}, ${hits[0].point.z}`;
+          } },
           { label: 'the crown interior', check: async ({ session }) => {
             const result = await enter(session, () => {
               window.__TGG_WORLD__.session.debugLeaveVenue?.();
@@ -363,6 +384,24 @@ export const livingCity = {
             if (result.venue !== 'the-crown') throw new Error(`entered ${result.venue || 'nothing'} instead of the crown`);
             if (!result.signature) throw new Error('the crown has no signature equipment attached');
             return `the-crown · ${result.meshes} meshes · ${result.props} signature props`;
+          } },
+          { label: 'the crown DJ booth in frame', check: async ({ session }) => {
+            // The booth moved to the clear house-left floor; frame it from the
+            // dance floor and prove the centre pixel is the booth, not crowd.
+            await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              world.hud.setPaused(false);
+              world.session.debugTeleport(2.0, 8.5, 0);
+              world.session.debugObserve({ x: -7.4, y: 2.4, z: -1.4, tx: -13.4, ty: 0.9, tz: -4.0 });
+            });
+            await session.page.waitForTimeout(700);
+            const hits = await session.evaluate(() => window.__TGG_WORLD__.session.debugPick({ x: 0.5, y: 0.5 }));
+            await session.screenshot('crown-dj-booth');
+            const trail = hits.flatMap((hit) => hit.trail || []);
+            if (!trail.includes('crown-dj-booth')) {
+              throw new Error(`centre of frame is ${trail.join(' > ') || 'empty'}, not the DJ booth`);
+            }
+            return `DJ booth centred · hit ${hits[0].name || hits[0].geometry} at ${hits[0].point.x}, ${hits[0].point.y}, ${hits[0].point.z}`;
           } },
         ],
       }));

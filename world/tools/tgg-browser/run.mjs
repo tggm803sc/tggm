@@ -2,8 +2,11 @@
 /**
  * TGG Browser & Automation Engine — command line runner.
  *
- *   node tools/tgg-browser/run.mjs --base https://tgg-world-living-city-zymq5w.freebuff.site \
- *     --suite living-city --evidence artifacts/browser-runs --only routes,assets
+ *   node tools/tgg-browser/run.mjs --suite living-city --only interiors
+ *   node tools/tgg-browser/run.mjs --base http://127.0.0.1:8080 --only interiors
+ *
+ * The default base is the shipped GitHub Pages game, so the suite exercises the
+ * live build unless a local one is named explicitly.
  *
  * Exit code 0 only when every executed task passed.
  */
@@ -17,7 +20,7 @@ import { SUITES } from './suites/index.mjs';
 import { chromiumExecutable } from './src/runtime.mjs';
 
 function parseArgs(argv) {
-  const args = { base: 'https://tgg-world-living-city-zymq5w.freebuff.site', suite: 'living-city', evidence: 'artifacts/browser-runs', only: null, headful: false, video: false, label: null };
+  const args = { base: 'https://tggm803sc.github.io/tggm/world', suite: 'living-city', evidence: 'artifacts/browser-runs', only: null, headful: false, video: false, label: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--base') args.base = argv[++index];

@@ -27,13 +27,19 @@ task runner, the evidence capture and the report.
 ```bash
 node tools/tgg-browser/bootstrap.mjs   # Chromium + libraries + fonts, once per machine
 node tools/tgg-browser/run.mjs \
-  --base https://tgg-world-living-city-zymq5w.freebuff.site \
+  --base https://tggm803sc.github.io/tggm/world \
   --suite living-city \
   --evidence artifacts/browser-runs
 ```
 
-Common options: `--only routes,assets,career,mission,vehicle,mobile,regressions,builder`,
+Common options: `--only routes,assets,career,mission,vehicle,mobile,regressions,builder,interiors`,
 `--label <name>`, `--video`, `--headful`.
+
+The default `--base` is the shipped GitHub Pages game, so a bare run tests the
+live build; pass `--base http://127.0.0.1:8080` to test a local `world/dist`.
+`npm run browser:live` runs the suite against Pages. The `interiors` task frames
+the Vault's safe door and the Crown's DJ booth with `debugObserve` and raycasts
+the centre pixel, so a screenshot that misses the feature fails the task.
 
 ### When Playwright's browser is not installed
 

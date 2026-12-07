@@ -15,7 +15,9 @@ import {
 
 const BOUNDS = {
   studio: { minX: -7.4, maxX: 7.4, minZ: -6, maxZ: 6, ceiling: 4.6 },
-  vault: { minX: -11.8, maxX: 11.8, minZ: -7.8, maxZ: 7.8, ceiling: 5.4 },
+  // The vault's safe door is set into the north wall, so the bound is the wall
+  // face (the room is 26 x 18, walls at +/-13 and +/-9), not the walkable rect.
+  vault: { minX: -12.4, maxX: 12.4, minZ: -8.7, maxZ: 8.7, ceiling: 5.4 },
   crown: { minX: -21.8, maxX: 21.8, minZ: -15.8, maxZ: 15.8, ceiling: 12 },
 };
 
@@ -88,6 +90,33 @@ test('each room gets equipment that only belongs to it', () => {
 
   assert.ok(crown.platters.length === 2, 'two decks');
   assert.ok(crown.ledBars.length >= 8, 'the booth front is lit');
+});
+
+test('the vault safe door is in the clear north wall, not inside the bar', () => {
+  const vault = buildVaultSignature();
+  vault.group.updateMatrixWorld(true);
+  const door = vault.group.getObjectByName('vault-safe-door');
+  assert.ok(door, 'the safe door has its own named group');
+  const b = new THREE.Box3().setFromObject(door);
+  // The lounge bar is at x -13.1..-8.1, z -3..7 and 1.2 m tall; the door used
+  // to stand inside it at x -9.2, z 1.2.
+  assert.ok(b.max.z < -3.2, `safe door reaches into the bar (max z ${b.max.z.toFixed(2)})`);
+  assert.ok(b.min.z <= -8.3, `safe door is proud of the north wall (min z ${b.min.z.toFixed(2)})`);
+  assert.ok(b.max.x < -4.2, `safe door reaches the host desk (max x ${b.max.x.toFixed(2)})`);
+  assert.ok(b.min.x > -13, `safe door pokes through the west wall (min x ${b.min.x.toFixed(2)})`);
+});
+
+test('the crown DJ booth stands clear of the crowd and the west bar', () => {
+  const crown = buildCrownSignature();
+  crown.group.updateMatrixWorld(true);
+  const booth = crown.group.getObjectByName('crown-dj-booth');
+  assert.ok(booth, 'the booth has its own named group');
+  const b = new THREE.Box3().setFromObject(booth);
+  // Crowd rows reach x -8.9 at z -4.2; the west bar starts at x -17.5.
+  assert.ok(b.max.x <= -9.6, `booth overlaps the dance floor (max x ${b.max.x.toFixed(2)})`);
+  assert.ok(b.min.x >= -17.2, `booth overlaps the west bar (min x ${b.min.x.toFixed(2)})`);
+  assert.ok(b.max.z < -2.6, `booth blocks the floor tables (max z ${b.max.z.toFixed(2)})`);
+  assert.equal(crown.platters.length, 2, 'the decks move with the booth');
 });
 
 test('the studio signature respects the mobile budget flag', () => {
