@@ -335,9 +335,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // Rolling frame times for the QC supervisor. Milliseconds, because that is the
   // unit an acceptance budget is written in.
   const frameSamples = [];
-  let activeVehicleType = isVehicleType(save?.world?.garage?.activeVehicleId)
-    ? save.world.garage.activeVehicleId
-    : VEHICLE_TYPES.CARGO_VAN;
+  // The personal car, never a freight vehicle by default: the van is a fleet
+  // vehicle or a mission loan. Old saves keep whatever they had selected.
+  let activeVehicleType = isVehicleType(activeVehicleId(save))
+    ? activeVehicleId(save)
+    : VEHICLE_TYPES.FAMILY_SEDAN;
   let vanMesh = null;
   let vanState = createVehicleState();
   let vanDistance = 0;
@@ -1129,9 +1131,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the mission's host, not its usual one.
     mission = freeRoam ? FREE_ROAM_MISSION : missionById(missionId);
     currentMissionId = freeRoam ? null : missionId;
-    if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
+    // A new life wakes up beside its own car, not forty metres from a fleet
+    // parking spot. Free roam in the district parks the personal vehicle on the
+    // kerb by the vista and stands the player at its door; missions keep the
+    // spawn their scripts expect.
+    const ownCar = freeRoam && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
+    if (ownCar) spawnVan(ownCar, activeVehicleType);
+    else if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
-    spawnPlayer(save.profile.avatar, freeRoam ? sceneInfo.freeRoamSpawn : null);
+    spawnPlayer(save.profile.avatar, ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn : null);
     spawnNpcs();
     // A Day 4 mission starts inside its venue; the street is where stepping
     // out returns you, and the run survives because swapScene keeps it.
@@ -1163,7 +1171,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setTimer(0, mission?.timeLimitSeconds || PAR_SECONDS);
     drawMap();
     if (freeRoam) {
-      hud.showTutorial('Free roam · walk the street, enter venues, or take the van · P for the phone', 8);
+      hud.showTutorial('Free roam · your car is at the kerb, E to get in · P for the phone', 8);
     } else if (isDay4Mission(missionId)) {
       hud.showTutorial('Mission active · the ring marks your objective · E to interact · P for the phone', 8);
     } else if (sceneId === 'scene-studio') {
@@ -1720,8 +1728,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.resetBudget?.();
   }
 
+  /** Where a personal car waits for a player who is not on a mission. */
+  function personalDriveway(sceneInfo) {
+    const base = sceneInfo.freeRoamSpawn || sceneInfo.vanSpawn;
+    if (!base) return null;
+    return { x: base.x + 4.6, z: base.z, heading: Math.PI / 2 };
+  }
+
+  /**
+   * The pavement beside the driver's door, at a parked car.
+   *
+   * Measured from the driver's seat outward, not from the tail, so the nearest
+   * seat is the driver's: a new life has to be able to open its own door.
+   */
+  function doorPoint(parking) {
+    const config = currentVehicleConfig();
+    const seat = config.driverSeat || { x: -0.55, z: 1.18 };
+    const side = Number(config.exit?.x) < 0 ? -1 : 1;
+    const localX = seat.x + side * 1.15;
+    const localZ = seat.z;
+    const cos = Math.cos(parking.heading);
+    const sin = Math.sin(parking.heading);
+    return {
+      x: parking.x + localX * cos + localZ * sin,
+      z: parking.z - localX * sin + localZ * cos,
+      heading: parking.heading,
+    };
+  }
+
   function spawnVan(position, typeId = activeVehicleType) {
-    activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.CARGO_VAN;
+    activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.FAMILY_SEDAN;
     vanMesh = buildVehicle(activeVehicleType);
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;

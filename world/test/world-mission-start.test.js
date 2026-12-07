@@ -155,6 +155,9 @@ test('m1-01 entry reads a deferral and acknowledges it in the intro', async () =
 test('the story menu continues an advanced career at its next mission, not Deadline at Gate 9', () => {
   const save = freshSave();
   save.progress.missionsCompleted = ['m1-01-deadline-gate-9', 'm1-02-the-room'];
+  // A career from before the entry split is inside the campaign, so Continue
+  // has to resume it at its next mission rather than dropping it in free roam.
+  delete save.world.entry;
   const root = dom.createElement('div');
   const calls = [];
 

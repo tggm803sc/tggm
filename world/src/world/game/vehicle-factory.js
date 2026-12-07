@@ -19,13 +19,24 @@ const BUILDERS = Object.freeze({
   'performance-sedan': makeSedan,
 });
 
-/** Build one vehicle by id; unknown ids throw instead of becoming a van. */
+/**
+ * Build one vehicle by id; unknown ids throw instead of becoming a van.
+ *
+ * A class either has its own builder or names the body it borrows (`bodyId`).
+ * A borrowed body is scaled to the class's own dimensions, so the nine-class
+ * collection is nine real sizes on two silhouettes rather than nine ids that
+ * all spawn the same cargo box.
+ */
 export function buildVehicle(id, { paint = null } = {}) {
   if (!isVehicleType(id)) throw new Error(`Unknown vehicle type: ${id}`);
   const config = vehicleConfig(id);
-  const builder = BUILDERS[id];
-  if (!builder) throw new Error(`No builder registered for vehicle: ${id}`);
+  const body = config.bodyId || config.id;
+  const builder = BUILDERS[body];
+  if (!builder) throw new Error(`No builder registered for vehicle body: ${body}`);
   const mesh = builder();
+  if (config.meshScale) {
+    mesh.scale.set(config.meshScale.x, config.meshScale.y, config.meshScale.z);
+  }
   mesh.name = config.meshName;
   mesh.userData.vehicleId = config.id;
   mesh.userData.vehicleConfig = config;

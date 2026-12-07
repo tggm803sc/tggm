@@ -9,8 +9,71 @@ import { openAvatarStudio } from './avatar-studio.js';
 const STEPS = [
   { id: 'look', label: 'Appearance' },
   { id: 'background', label: 'Background' },
+  { id: 'origin', label: 'Origin' },
   { id: 'career', label: 'Career' },
   { id: 'confirm', label: 'Profile' },
+];
+
+/**
+ * Where a life begins.
+ *
+ * The signature origin is Chester, South Carolina: leaving your parents' home
+ * and driving to Charlotte. Meridian is here too, but it is a place you choose
+ * rather than the room every career wakes up in.
+ */
+const ORIGIN_DEFAULTS = {
+  country: 'United States',
+  state: 'South Carolina',
+  county: 'Chester County',
+  hometown: 'Chester',
+  neighborhood: 'Downtown Chester',
+  destination: 'Charlotte',
+  destinationState: 'North Carolina',
+  background: 'leaving-home',
+};
+
+const ORIGINS = [
+  {
+    id: 'chester-sc',
+    kicker: 'CHESTER, SOUTH CAROLINA',
+    label: 'Leaving parents’ home',
+    blurb: 'A bedroom, a borrowed desk and a bag by the door. Charlotte is a two-hour drive up I-77.',
+    bonus: 'Family home start · first chapter is Moving Day',
+    stage: 'family-home',
+    origin: { ...ORIGIN_DEFAULTS },
+  },
+  {
+    id: 'charlotte-nc',
+    kicker: 'CHARLOTTE, NORTH CAROLINA',
+    label: 'First apartment',
+    blurb: 'You already moved. The keys are yours and the room is empty.',
+    bonus: 'First apartment start · no mission attached',
+    stage: 'first-apartment',
+    origin: {
+      ...ORIGIN_DEFAULTS,
+      state: 'North Carolina',
+      county: 'Mecklenburg County',
+      hometown: 'Charlotte',
+      neighborhood: 'NoDa',
+      background: 'first-apartment',
+    },
+  },
+  {
+    id: 'meridian',
+    kicker: 'MERIDIAN',
+    label: 'Welcome to Meridian',
+    blurb: 'The original city and its story, entered on purpose instead of by default.',
+    bonus: 'Original campaign · Deadline at Gate 9 is on the board',
+    stage: 'meridian',
+    origin: {
+      ...ORIGIN_DEFAULTS,
+      state: 'North Carolina',
+      county: 'Meridian County',
+      hometown: 'Meridian',
+      neighborhood: 'Runway',
+      background: 'meridian',
+    },
+  },
 ];
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
@@ -21,10 +84,11 @@ const fmtMoney = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleStri
  * Both used to leave Continue looking enabled and silently doing nothing when
  * nothing was picked, which is a dead end for a first-time player.
  */
-const CHOICE_STEPS = new Set(['background', 'career']);
+const CHOICE_STEPS = new Set(['background', 'origin', 'career']);
 
 function chosenIdFor(stepId, state) {
   if (stepId === 'background') return state.backgroundId;
+  if (stepId === 'origin') return state.originId;
   if (stepId === 'career') return state.careerId;
   return null;
 }
@@ -70,6 +134,8 @@ export function mountCreation(root, { onCancel, onCreate }) {
     step: 0,
     avatar: defaultAvatarConfig({ name: '' }),
     backgroundId: null,
+    // The signature origin is preselected; every part of it can be changed.
+    originId: ORIGINS[0].id,
     careerId: null,
     error: '',
     /** Card to re-focus after the re-render that follows a selection. */
@@ -325,6 +391,51 @@ export function mountCreation(root, { onCancel, onCreate }) {
       );
     }
 
+    if (step.id === 'origin') {
+      const originGrid = h(
+        'div',
+        { class: 'w-choice-grid', role: 'group', 'aria-label': 'Origin options' },
+        ORIGINS.map((origin) => {
+          const selected = state.originId === origin.id;
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: `w-card-choice ${selected ? 'active' : ''}`,
+              'aria-pressed': selected ? 'true' : 'false',
+              dataset: { choice: origin.id },
+              onclick: () => {
+                state.originId = origin.id;
+                state.focusChoice = origin.id;
+                announce.textContent = `${origin.label} selected.`;
+                render();
+              },
+            },
+            h('span', { class: 'w-card-kicker', text: origin.kicker }),
+            h('strong', { text: origin.label }),
+            h('p', { text: origin.blurb }),
+            h('span', { class: 'w-card-bonus', text: origin.bonus }),
+            h('span', { class: 'w-card-check', 'aria-hidden': 'true', text: selected ? '✓' : '' }),
+          );
+        }),
+      );
+      wireChoiceKeys(originGrid);
+      form.append(
+        h('span', { class: 'w-kicker', text: 'CHOOSE WHERE IT STARTS' }),
+        h('h2', { class: 'w-create-title', text: 'Where does this life begin?' }),
+        h('p', {
+          class: 'w-create-copy',
+          text: 'Chester, South Carolina is the signature start: your parents’ home, Moving Day, and a car you choose yourself.',
+        }),
+        h('p', {
+          class: `w-choice-hint ${chosenId ? 'done' : ''}`,
+          id: hintId,
+          text: chosenId ? 'Selection saved. Continue when you are ready.' : 'Choose one card to continue.',
+        }),
+        originGrid,
+      );
+    }
+
     if (step.id === 'career') {
       const careerGrid = h(
         'div',
@@ -407,7 +518,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
               h('div', { class: 'w-skill-line' }, h('span', { text: skill }), h('div', { class: 'w-skill-bar' }, h('i', { style: { width: `${Math.min(100, value * 22)}%` } })), h('strong', { text: String(value) })),
             ),
           ),
-          h('p', { class: 'w-fineprint', text: 'Saves to this device. The opening mission starts at Meridian International, gate 9.' }),
+          h('p', { class: 'w-fineprint', text: 'Saves to this device. You start the life you chose; the Meridian campaign is a later, deliberate choice.' }),
         );
       }
     }
@@ -475,14 +586,17 @@ export function mountCreation(root, { onCancel, onCreate }) {
       return;
     }
     if (step.id === 'confirm') {
+      const picked = ORIGINS.find((origin) => origin.id === state.originId) || ORIGINS[0];
       const result = createPlayerProfile({ avatar: state.avatar, backgroundId: state.backgroundId, careerId: state.careerId });
       if (!result.ok) {
         state.error = result.errors?.join(' ') || 'Could not create the profile.';
         render();
         return;
       }
+      // The origin travels with the profile so the save starts where the
+      // player said it does — not at an airport gate.
       disposePreview();
-      onCreate(result.profile);
+      onCreate({ ...result.profile, origin: picked.origin, startStage: picked.stage });
       return;
     }
     state.error = '';

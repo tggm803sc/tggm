@@ -23,14 +23,31 @@ export const FUEL_PER_METER = 0.015;
 
 const clamp = (value) => Math.max(0, Math.min(GARAGE_MAX, Math.round(value * 10) / 10));
 
+/**
+ * The player's personal car.
+ *
+ * The cargo van used to be the fallback everywhere, which is how every new
+ * player ended up driving a freight vehicle they never chose. The fallback is a
+ * family sedan now; the van is a fleet vehicle you buy or a mission lends you.
+ */
+export const DEFAULT_VEHICLE_ID = 'family-sedan';
+
 export function garageVehicles(save) {
   const vehicles = save?.world?.garage?.vehicles;
   if (Array.isArray(vehicles) && vehicles.length) return vehicles;
-  return [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: GARAGE_MAX, fuel: 82 }];
+  return [
+    {
+      id: DEFAULT_VEHICLE_ID,
+      name: 'Meridian Horizon',
+      plate: 'TGG 14',
+      condition: GARAGE_MAX,
+      fuel: 92,
+    },
+  ];
 }
 
 export function activeVehicleId(save) {
-  return save?.world?.garage?.activeVehicleId || garageVehicles(save)[0]?.id || 'cargo-van';
+  return save?.world?.garage?.activeVehicleId || garageVehicles(save)[0]?.id || DEFAULT_VEHICLE_ID;
 }
 
 export function repairQuote(vehicle) {
