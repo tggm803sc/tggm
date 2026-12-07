@@ -1,0 +1,62 @@
+services:
+  autopilot:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "studio-cloud/server.mjs"]
+    init: true
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TGG_QUEUE_PATH: /data/queue.json
+      TGG_WORKERS_PATH: /data/workers.json
+      TGG_STUDIO_TOKEN_FILE: /run/secrets/studio_token
+      TGG_PORT: "8789"
+    volumes:
+      - ../:/app:ro
+      - ./data:/data
+    secrets:
+      - studio_token
+    ports:
+      - "127.0.0.1:8789:8789"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    pids_limit: 64
+
+  worker:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "studio-cloud/worker.mjs"]
+    init: true
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TGG_STUDIO_URL: http://autopilot:8789
+      TGG_OLLAMA_URL: http://host.docker.internal:11434
+      TGG_STUDIO_TOKEN_FILE: /run/secrets/studio_token
+      TGG_WORKER_ID: studio-ollama-qwen
+      TGG_WORKER_MODEL: qwen2.5-coder:3b
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../:/app:ro
+    secrets:
+      - studio_token
+    depends_on:
+      autopilot:
+        condition: service_healthy
+    mem_limit: 256m
+    pids_limit: 32
+
+secrets:
+  studio_token:
+    file: ./secrets/studio-token

@@ -18,3 +18,6 @@ docs/LEDGER.md
 /.tgg-server/
 artifacts/handoff/seed-token.txt
 tools/tgg-browser/.runtime/
+# TGG Studio Cloud local queue, worker registry and bearer token.
+studio-cloud/data/
+studio-cloud/secrets/
