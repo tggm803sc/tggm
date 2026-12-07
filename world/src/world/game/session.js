@@ -1108,7 +1108,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true } = {}) {
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null } = {}) {
     clearScene();
     completed = false;
     holdProgress = 0;
@@ -1163,7 +1163,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
     spawnPlayer(
       save.profile.avatar,
-      ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null,
+      spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null),
     );
     spawnNpcs();
     // A Day 4 mission starts inside its venue; the street is where stepping
@@ -3182,10 +3182,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * player from one built place to another without inventing a mission. This is
    * the same loader missions use, with no mission attached.
    */
-  function enterScene(sceneId) {
+  function enterScene(sceneId, { spawn = null } = {}) {
     if (!sceneId || !String(sceneId).startsWith('scene-')) return { ok: false, reason: 'Unknown scene.' };
     loadingScreen.show();
-    loadScene(sceneId, null, { freeRoam: true, intro: false });
+    loadScene(sceneId, null, { freeRoam: true, intro: false, spawn });
     updateCamera(1 / 60, true);
     const labels = {
       'scene-family-home': 'Home · Moving Day · E to interact',
@@ -3200,13 +3200,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, scene: sceneId };
   }
 
-  /** Step out of the house into the city, with the car waiting in the drive. */
+  /** Step out of the house into the Chester block, with the car in the drive. */
   function leaveHome() {
-    loadScene('scene-district', null, { freeRoam: true, intro: false });
+    loadScene('scene-neighborhood', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
     hud.showTutorial('Moving Day · your car is in the driveway · drive toward Charlotte', 7);
     engine.renderer.domElement.focus?.();
-    return { left: true };
+    return { left: true, scene: 'scene-neighborhood' };
+  }
+
+  /**
+   * Take the selected car from the Chester driveway onto I-77.
+   *
+   * Driving east out of the block is the normal route out of town. The corridor
+   * is a separate compressed scene, so the transfer rebuilds it and puts the
+   * player back in the driver's seat with the speed they arrived with instead of
+   * asking them to get out and walk onto the interstate.
+   */
+  function enterCorridorFromNeighborhood() {
+    const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
+    loadScene('scene-corridor', null, { freeRoam: true, intro: false });
+    updateCamera(1 / 60, true);
+    enterVehicle('driver');
+    vanState.speed = arrivingSpeed;
+    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    engine.renderer.domElement.focus?.();
+    return { scene: 'scene-corridor', speed: arrivingSpeed };
   }
 
   /**
@@ -6308,6 +6327,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, vehicle: mode === 'vehicle' ? vanState : null });
+    if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && vanState.x > 55) {
+      // Main Street runs out at the east edge of the block. Beyond it is SC-9 and
+      // the I-77 on-ramp, so the drive continues in the corridor scene.
+      enterCorridorFromNeighborhood();
+      return;
+    }
     if (sceneInfo?.wild) {
       wildTickAccumulator += delta;
       if (wildTickAccumulator >= 0.4) {
@@ -6901,6 +6926,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
       return { x, z, heading };
     },
+    /** Normal gameplay: sit in the selected car from the driveway. */
+    getInVehicle(seatId = 'driver') {
+      enterVehicle(seatId);
+      return { ...this.debugDriveState(), body: playerFigure ? playerIdentity.id : 'studio-2026' };
+    },
     debugEnterVehicle(seatId = 'driver') {
       enterVehicle(seatId);
       return {
@@ -7206,7 +7236,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return {
         scene: currentSceneId,
         mode,
-        player: { x: Number(player.x.toFixed(2)), y: Number((player.y || 0).toFixed(2)), z: Number(player.z.toFixed(2)) },
+        player: {
+          x: Number(player.x.toFixed(2)),
+          y: Number((player.y || 0).toFixed(2)),
+          z: Number(player.z.toFixed(2)),
+          heading: Number((player.heading || 0).toFixed(2)),
+          // The walk yaw and camera orbit are separate; movement follows their
+          // sum, so acceptance steering must not assume heading === walk yaw.
+          yaw: Number(footYaw.toFixed(3)),
+          orbitYaw: Number(orbitYaw.toFixed(3)),
+          speed: Number((player.speed || 0).toFixed(2)),
+        },
         camera: {
           x: Number(engine.camera.position.x.toFixed(2)),
           y: Number(engine.camera.position.y.toFixed(2)),

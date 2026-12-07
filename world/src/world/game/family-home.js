@@ -28,11 +28,14 @@ export const HOME_ROOMS = Object.freeze([
 /** The interaction points. Radius is metres, measured on the floor plane. */
 export const HOME_ANCHORS = Object.freeze([
   { id: 'bed', label: 'Get out of bed', prompt: 'Get out of bed', x: -6, z: -4.4, radius: 1.7 },
-  { id: 'dress', label: 'Get dressed', prompt: 'Open the wardrobe and get dressed', x: -8.0, z: -1.6, radius: 1.4 },
-  { id: 'pack', label: 'Pack your belongings', prompt: 'Pack the boxes by the window wall', x: -6.9, z: -1.4, radius: 1.6 },
-  { id: 'gear', label: 'Pack the music equipment', prompt: 'Unplug and pack the studio gear', x: -3.9, z: -5.4, radius: 1.5 },
+  // Both points stand on clear floor in front of their furniture. The wardrobe
+  // and the boxes used to contain their own interaction points, so the nearest
+  // prompt could only ever be one of them and neither could be reached cleanly.
+  { id: 'dress', label: 'Get dressed', prompt: 'Open the wardrobe and get dressed', x: -7.6, z: -3.2, radius: 1.4 },
+  { id: 'pack', label: 'Pack your belongings', prompt: 'Pack the boxes by the window wall', x: -6.0, z: -0.9, radius: 1.5 },
+  { id: 'gear', label: 'Pack the music equipment', prompt: 'Unplug and pack the studio gear', x: -3.9, z: -4.6, radius: 1.5 },
   { id: 'family', label: 'Talk to your family', prompt: 'Talk to your mother', x: 5.2, z: 3.4, radius: 1.8 },
-  { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 6.0, z: 4.7, radius: 1.5 },
+  { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 7.2, z: 3.0, radius: 1.5 },
   { id: 'door', label: 'Leave home', prompt: 'Open the front door', x: 0, z: 6.6, radius: 1.5 },
   // The artifact, where a book would actually be: on the coffee table. It is
   // optional, it is not a mission, and the front door works whether or not you
@@ -190,8 +193,10 @@ function living(root, colliders, withLight) {
   root.add(box(1.3, 0.75, 0.06, material('#0d1014', { roughness: 0.4 }), [-6, 1.2, 6.4]));
   root.add(box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]));
   solid(root, colliders, { x: -8.5, z: 4.3, w: 0.5, d: 1.4, h: 1.9, color: '#3b2c24', tag: 'bookshelf' });
-  solid(root, colliders, { x: 2.4, z: 6.3, w: 0.5, d: 0.5, h: 1.6, color: '#2f3a32', tag: 'lamp-stand' });
-  root.add(box(0.34, 0.4, 0.34, material('#f2d6a6', { roughness: 0.5 }), [2.4, 1.8, 6.3]));
+  // Clear of the hall-to-kitchen doorway. At (2.4, 6.3) its capsule band reached
+  // into the only walking line between the table and the wall.
+  solid(root, colliders, { x: -3.6, z: 6.3, w: 0.5, d: 0.5, h: 1.6, color: '#2f3a32', tag: 'lamp-stand' });
+  root.add(box(0.34, 0.4, 0.34, material('#f2d6a6', { roughness: 0.5 }), [-3.6, 1.8, 6.3]));
   rug(root, -6, 5.4, 4.2, 2.4, '#553c34');
   windowPane(root, 0.4, 1.6, 6.85, Math.PI, 1.8, 1.2);
   ceilingLamp(root, -6, 5.4, withLight);
@@ -209,7 +214,10 @@ function kitchen(root, colliders, withLight) {
   root.add(box(0.04, 1.0, 0.06, material('#8b939a', { metalness: 0.7 }), [8.15, 1.2, 2.0]));
   // Table and chairs where breakfast happens.
   solid(root, colliders, { x: 6.0, z: 4.7, w: 1.5, d: 1.0, h: 0.74, color: '#5a3f2c', tag: 'table' });
-  [[5.3, 4.0], [6.7, 4.0], [5.3, 5.4]].forEach(([x, z]) => {
+  // Three chairs stay around the table, but the south one sits on the east side:
+  // at (5.3, 5.4) its capsule band and the hall wall left a 0.59 m gap, which is
+  // narrower than the player, so leaving the kitchen west was impossible.
+  [[5.3, 4.0], [6.7, 4.0], [6.9, 4.7]].forEach(([x, z]) => {
     solid(root, colliders, { x, z, w: 0.42, d: 0.42, h: 0.45, color: '#4c3626', tag: 'chair' });
     root.add(box(0.42, 0.5, 0.06, material('#4c3626'), [x, 0.7, z + (z < 4.7 ? -0.19 : 0.19)]));
   });
@@ -445,7 +453,9 @@ export function buildFamilyHome({ settings = {} } = {}) {
   wall(root, colliders, -0.6, 3.5, 3, 3.5, wallMat);
   wall(root, colliders, 3, -7, 3, 1.0, wallMat);      // utility | hall
   wall(root, colliders, 3, 2.2, 3, 4.6, wallMat);     // hall | kitchen doorway
-  wall(root, colliders, 3, 6.2, 3, 7, wallMat);
+  // 6.5, not 6.2: the south jamb and the table left a 0.59 m line that a normal
+  // walking arc caught. The doorway is now 1.9 m wide at the kitchen side.
+  wall(root, colliders, 3, 6.5, 3, 7, wallMat);
   wall(root, colliders, 3, 0, 6.0, 0, wallMat);       // utility | kitchen
   wall(root, colliders, 7.2, 0, 9, 0, wallMat);
 
