@@ -165,6 +165,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         'div',
         { class: 'w-pause-actions' },
         h('button', { class: 'w-btn primary', type: 'button', text: 'Resume', onclick: () => setPaused(false) }),
+        h('button', { class: 'w-btn', type: 'button', text: 'Continue Story', onclick: () => call('continueStory') }),
         h('button', { class: 'w-btn', type: 'button', text: 'Unstuck Player', onclick: () => call('unstuck') }),
         h('button', { class: 'w-btn', type: 'button', text: "Leave Parents' House", onclick: () => call('leaveParentsHouse') }),
         h('button', { class: 'w-btn', type: 'button', text: 'Skip Moving Day', onclick: () => call('skipMovingDay') }),
