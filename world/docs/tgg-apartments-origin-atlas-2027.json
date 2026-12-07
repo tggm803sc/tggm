@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed",
+  "title": "TGG World 2027: The Apartments",
+  "origin": {
+    "default": {
+      "country": "US",
+      "state": "SC",
+      "city": "Chester"
+    },
+    "destination": "Charlotte, NC",
+    "manualSelection": true,
+    "gpsRequired": false,
+    "atlasScope": "all countries, 50 US states, DC and territories",
+    "playableRegions": "incremental"
+  },
+  "canon": {
+    "preserveExisting": true,
+    "apartments": "optional playable prologue",
+    "existingAirportGateBeforeMaya": true,
+    "meridian": "retain fictional city",
+    "filmSeparate": true
+  },
+  "cast": [
+    "Marcus Vance",
+    "Nia Brooks",
+    "Darius Cole",
+    "Tasha Monroe",
+    "Mr. Henderson",
+    "Devon Vance"
+  ],
+  "missions": [
+    "The Last Morning",
+    "Packing Up",
+    "One More Goodbye",
+    "The Road Ahead",
+    "Welcome to the City",
+    "My First Keys",
+    "Starting From Nothing",
+    "Meet the Neighbors",
+    "The First Night",
+    "A New Beginning"
+  ],
+  "soundtrack": [
+    "I-77 North",
+    "Tupperware & Keys",
+    "Paper-Thin Walls",
+    "Neon Hallway (2AM)",
+    "30-Day Notice",
+    "Detroit '78",
+    "Live From The Apartments"
+  ],
+  "recoveredProjects": [
+    "Tru Go Getta: No Days Off",
+    "Keys to the Coupe",
+    "Deadline at Gate 9",
+    "The Room",
+    "The Crown’s Crown",
+    "Rise of Meridian",
+    "The Lost Heir: A Princess’s Promise",
+    "TGG Life",
+    "TGG City Culture"
+  ],
+  "constraints": [
+    "preserve existing saves",
+    "no forced origin",
+    "no claims of playable geography without evidence",
+    "original or licensed assets",
+    "separate Unreal and browser profiles"
+  ]
+}

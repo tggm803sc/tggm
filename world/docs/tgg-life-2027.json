@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "status": "design-only",
+  "projects": [
+    {
+      "id": "life",
+      "title": "TGG Life",
+      "status": "proposed"
+    },
+    {
+      "id": "generations",
+      "title": "TGG Generations",
+      "status": "proposed"
+    },
+    {
+      "id": "open-life",
+      "title": "TGG Open Life",
+      "status": "proposed"
+    },
+    {
+      "id": "creator",
+      "title": "TGG Creator",
+      "status": "proposed"
+    },
+    {
+      "id": "from-nothing",
+      "title": "TGG From Nothing",
+      "status": "proposed"
+    },
+    {
+      "id": "city-culture",
+      "title": "TGG City Culture",
+      "status": "proposed"
+    },
+    {
+      "id": "royal-dynasty",
+      "title": "TGG Royal Dynasty",
+      "status": "proposed"
+    },
+    {
+      "id": "community",
+      "title": "TGG Community",
+      "status": "proposed"
+    },
+    {
+      "id": "life-mobile",
+      "title": "TGG Life Mobile",
+      "status": "proposed"
+    },
+    {
+      "id": "life-connect",
+      "title": "TGG Life Connect",
+      "status": "proposed"
+    },
+    {
+      "id": "social-world",
+      "title": "TGG Social World",
+      "status": "proposed"
+    }
+  ],
+  "integration": {
+    "runtime": "existing world/",
+    "sharedProfile": true,
+    "optionalNeeds": true,
+    "offlineFirst": true,
+    "agingOptIn": true,
+    "mainCampaignPreserved": true
+  },
+  "systems": [
+    "needs",
+    "emotions",
+    "households",
+    "relationships",
+    "memories",
+    "aging",
+    "genetics",
+    "property",
+    "construction",
+    "furniture-collision",
+    "npc-schedules",
+    "careers",
+    "education",
+    "adaptive-original-music",
+    "local-audio-import",
+    "radio",
+    "save-migration"
+  ],
+  "releaseGates": [
+    "backward-compatible saves",
+    "deterministic simulation",
+    "collision validation",
+    "audio rights",
+    "runtime acceptance",
+    "device performance",
+    "deployment verification"
+  ]
+}

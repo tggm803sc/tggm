@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed",
+  "integration": "optional in-world entertainment productions; separate from main campaign canon",
+  "projects": [
+    {
+      "id": "echoes-of-midnight",
+      "title": "TGG Echoes of Midnight",
+      "order": 1,
+      "status": "design-only"
+    },
+    {
+      "id": "after-the-silence",
+      "title": "TGG After the Silence",
+      "order": 2,
+      "status": "design-only"
+    },
+    {
+      "id": "black-orbit",
+      "title": "TGG Black Orbit",
+      "order": 3,
+      "status": "design-only"
+    },
+    {
+      "id": "neon-syndicate",
+      "title": "TGG Neon Syndicate",
+      "order": 4,
+      "status": "design-only"
+    },
+    {
+      "id": "frontier-legacy",
+      "title": "TGG Frontier Legacy",
+      "order": 5,
+      "status": "design-only"
+    },
+    {
+      "id": "earth-reborn",
+      "title": "TGG Earth Reborn",
+      "order": 6,
+      "status": "design-only"
+    },
+    {
+      "id": "last-rail",
+      "title": "TGG Last Rail",
+      "order": 7,
+      "status": "design-only"
+    },
+    {
+      "id": "void-signal",
+      "title": "TGG Void Signal",
+      "order": 8,
+      "status": "design-only"
+    },
+    {
+      "id": "kingdom-of-ash",
+      "title": "TGG Kingdom of Ash",
+      "order": 9,
+      "status": "design-only"
+    },
+    {
+      "id": "lost-fortunes",
+      "title": "TGG Lost Fortunes",
+      "order": 10,
+      "status": "design-only"
+    },
+    {
+      "id": "celestial-legends",
+      "title": "TGG Celestial Legends",
+      "order": 11,
+      "status": "design-only"
+    },
+    {
+      "id": "synthetic-soul",
+      "title": "TGG Synthetic Soul",
+      "order": 12,
+      "status": "design-only"
+    },
+    {
+      "id": "skyline-guardians",
+      "title": "TGG Skyline Guardians",
+      "order": 13,
+      "status": "design-only"
+    },
+    {
+      "id": "night-sentinel",
+      "title": "TGG Night Sentinel",
+      "order": 14,
+      "status": "design-only"
+    },
+    {
+      "id": "ancient-horizons",
+      "title": "TGG Ancient Horizons",
+      "order": 15,
+      "status": "design-only"
+    },
+    {
+      "id": "outbreak-zero",
+      "title": "TGG Outbreak Zero",
+      "order": 16,
+      "status": "design-only"
+    },
+    {
+      "id": "world-connect",
+      "title": "TGG World Connect",
+      "order": 17,
+      "status": "design-only"
+    },
+    {
+      "id": "titans-of-eternity",
+      "title": "TGG Titans of Eternity",
+      "order": 18,
+      "status": "design-only"
+    },
+    {
+      "id": "shadows-of-history",
+      "title": "TGG Shadows of History",
+      "order": 19,
+      "status": "design-only"
+    },
+    {
+      "id": "empires-of-destiny",
+      "title": "TGG Empires of Destiny",
+      "order": 20,
+      "status": "design-only"
+    }
+  ],
+  "constraints": {
+    "preserveSaves": true,
+    "originalIP": true,
+    "separateUnrealAndBrowser": true,
+    "requiredExternalKeys": false,
+    "prioritizePhysicsAndHumanAssets": true
+  },
+  "releaseGates": [
+    "original asset rights",
+    "playable vertical slice",
+    "regression tests",
+    "runtime acceptance",
+    "performance measurements",
+    "deployment verification"
+  ]
+}
