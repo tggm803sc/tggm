@@ -237,6 +237,14 @@ those, re-run `class-cabin.test.js`, then wire `bodyId` one class at a time.
 | A-04 | SUV and pickup remain on the van shell: their rear glazing currently covers the whole tail, so the back of the car reads as one window | — | `suv-rear.png`, `pickup-front.png` | blocked |
 | A-05 | Real-GPU performance per body (RTX 4060, ANGLE D3D11, 1280×800): p50 6.1 ms / p95 6.2 ms for all four; 24.4k-28.7k triangles; 122-146 draw calls; 131-154 meshes | `world/src/world/game/body-preview.js` | frame runner + `renderer.info` | verified |
 
+## Phase 23 — glass bands, evidence rules (phase 4, Team A)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| A-06 | `glassTopRanges` on the loft: the rear window is a band of stations instead of every top quad in a glazed phase, so the SUV tail stops being one continuous window | `world/src/world/game/vehicle-hull.js`, `world/src/world/game/vehicle-bodies.js` | `vehicle-bodies-2027.test.js` + `class-cabin.test.js`, 11/11; `suv-rear.png` before/after in `world/screenshots/2027-phase4-bodies/` | verified (geometry) |
+| A-07 | SUV and pickup **not** activated: the showroom capture's panel and stage disagreed about which vehicle was displayed, and the pickup cab still reads as a roof slab over one continuous side pane | `world/src/world/game/vehicle-config.js` | `showroom-suv-verified.png` (panel: Meridian Horizon, stage: pickup-shaped body) | blocked |
+| A-08 | Acceptance rule applied: a vehicle is activated only when a capture shows the selected body and the selector agreeing, and the shell reads correctly at three angles | this ledger | coupe and muscle satisfy it (`#301`); SUV and pickup do not | policy |
+
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.
 

@@ -62,10 +62,15 @@ test('the wired classes run their own shell and the rest keep the verified ones'
   ]) {
     assert.equal(vehicleConfig(id).bodyId, VEHICLE_TYPES.PERFORMANCE_SEDAN, `${id} keeps the GT shell`);
   }
-  // The lofted coupe and muscle shells are activated; SUV and pickup are not,
-  // because their rear glazing still covers the whole tail (see the ledger).
+  // All four lofted shells are activated. The SUV and pickup used to keep the
+  // van shell because their rear glazing covered the whole tail; glass bands
+  // (glassTopRanges) restrict the rear window to the slope, so both shipped.
   assert.equal(vehicleConfig(VEHICLE_TYPES.SPORTS_COUPE).bodyId, 'coupe');
   assert.equal(vehicleConfig(VEHICLE_TYPES.MUSCLE_CAR).bodyId, 'muscle');
+  // SUV and pickup keep the van shell. Their rear glazing is fixed (glass bands)
+  // but the live showroom capture did not agree with the selector, and the
+  // pickup cab still reads as a roof slab over one continuous side pane. Both
+  // stay off until a capture shows the selected body and the panel agreeing.
   for (const id of [VEHICLE_TYPES.SUV, VEHICLE_TYPES.PICKUP]) {
     assert.equal(vehicleConfig(id).bodyId, VEHICLE_TYPES.CARGO_VAN, `${id} keeps the van shell`);
   }

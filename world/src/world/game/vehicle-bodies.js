@@ -418,6 +418,7 @@ function buildClassBody(config, spec) {
     panels: spec.panels,
     arches,
     glassPhases: spec.glassPhases,
+    glassTopRanges: spec.glassTopRanges,
     openTopPhases: spec.openTopPhases,
   });
   group.add(hull.group);
@@ -463,6 +464,7 @@ export function makeCoupe(config) {
       { id: 'hood', range: [1.02, 2.4], kind: 'top', openAngle: 0.7, name: 'coupe-hood' },
       { id: 'trunk', range: [-2.4, -1.62], kind: 'top', openAngle: 0.8, name: 'coupe-trunk' },
     ],
+    glassTopRanges: [[0.45, 1.04], [-1.62, -1.02]],
     heightScale: 1.08,
     volume: CLASS_VOLUMES.coupe,
   });
@@ -498,6 +500,7 @@ export function makeMuscle(config) {
       { id: 'hood', range: [1.05, 2.4], kind: 'top', openAngle: 0.7, name: 'muscle-hood' },
       { id: 'trunk', range: [-2.4, -1.88], kind: 'top', openAngle: 0.8, name: 'muscle-trunk' },
     ],
+    glassTopRanges: [[0.42, 1.08], [-1.88, -1.28]],
     heightScale: 1.03,
     volume: CLASS_VOLUMES.muscle,
   });
@@ -540,6 +543,7 @@ export function makeSuv(config) {
       { id: 'hood', range: [1.82, 2.44], kind: 'top', openAngle: 0.6, name: 'suv-hood' },
       { id: 'tailgate', range: [-2.44, -1.95], kind: 'top', openAngle: 0.7, name: 'suv-tailgate' },
     ],
+    glassTopRanges: [[1.18, 1.84], [-1.98, -1.38]],
     heightScale: 1.24,
     volume: CLASS_VOLUMES.suv,
   });
@@ -574,6 +578,7 @@ export function makePickup(config) {
       { id: 'tailgate', range: [-2.44, -2.1], kind: 'top', openAngle: 0.6, name: 'pickup-tailgate' },
     ],
     openTopPhases: ['bed'],
+    glassTopRanges: [[1.33, 1.98], [-1.12, -0.83]],
     heightScale: 1.24,
     volume: CLASS_VOLUMES.pickup,
   });

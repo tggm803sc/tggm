@@ -190,6 +190,9 @@ function inRange(range, z) {
  * @param {Array}  spec.panels    [{ id, range, kind: 'top' | 'rear', hingeY, openAngle }]
  * @param {Array}  spec.arches    [{ z, y, radius, clearance }]
  * @param {object} spec.glassPhases phases whose top quads are glazed
+ * @param {Array}  spec.glassTopRanges explicit [z0,z1] bands for top glazing; a
+ *                 band keeps the rear window to the slope instead of glazing the
+ *                 whole deck behind it (which made the SUV tail one window)
  */
 export function buildLoftBody({
   id,
@@ -199,6 +202,7 @@ export function buildLoftBody({
   panels = [],
   arches = [],
   glassPhases = ['screen', 'backlight'],
+  glassTopRanges = null,
   openTopPhases = [],
   groupName = `${id}-shell`,
 }) {
@@ -219,7 +223,12 @@ export function buildLoftBody({
     panelGroups.set(spec.id, group);
   }
 
-  const glazed = (a, b) => glassPhases.includes(a.phase) || glassPhases.includes(b.phase);
+  const glazed = (a, b, midZ) => {
+    if (Array.isArray(glassTopRanges) && glassTopRanges.length) {
+      return glassTopRanges.some(([z0, z1]) => midZ >= Math.min(z0, z1) && midZ <= Math.max(z0, z1));
+    }
+    return glassPhases.includes(a.phase) || glassPhases.includes(b.phase);
+  };
   const ring = stations.map((station) => ringPoints(station).map(([x, y]) => new THREE.Vector3(x, y, station.z)));
   let quadCount = 0;
 
@@ -262,7 +271,7 @@ export function buildLoftBody({
 
       let materialKey = 'paint';
       if (region === 'bottom') materialKey = 'dark';
-      if (region === 'top' && glazed(a, b)) materialKey = 'glass';
+      if (region === 'top' && glazed(a, b, midZ)) materialKey = 'glass';
       if (region === 'upperSide' && a.phase === 'roof' && b.phase === 'roof') materialKey = 'glass';
 
       // Panels: bonnet, boot, tailgate own their surfaces so they can open.
