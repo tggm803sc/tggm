@@ -73,6 +73,7 @@ export default defineConfig({
         projectforge: 'projectforge.html',
         workbench: 'workbench.html',
         graphics: 'graphics.html',
+        vehicleStudio: 'vehicle-studio.html',
         cloud: 'cloud.html',
         animatorsSupervisor: 'animators-supervisor/index.html',
         gameSupervisor: 'game-studio/index.html',
