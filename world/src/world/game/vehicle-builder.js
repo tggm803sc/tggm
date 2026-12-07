@@ -27,12 +27,20 @@ export function buildVehicleMesh(id) {
   g.add(cabin);
   // wheels
   const wr = p.wheelRadius;
-  const positions = [
-    [-p.width * 0.4, wr, p.length * 0.32],
-    [p.width * 0.4, wr, p.length * 0.32],
-    [-p.width * 0.4, wr, -p.length * 0.32],
-    [p.width * 0.4, wr, -p.length * 0.32],
-  ];
+  let positions;
+  if (p.cabin === 'bike') {
+    positions = [
+      [0, wr, p.length * 0.4],
+      [0, wr, -p.length * 0.35],
+    ];
+  } else {
+    positions = [
+      [-p.width * 0.4, wr, p.length * 0.32],
+      [p.width * 0.4, wr, p.length * 0.32],
+      [-p.width * 0.4, wr, -p.length * 0.32],
+      [p.width * 0.4, wr, -p.length * 0.32],
+    ];
+  }
   const wheelCount = p.wheels;
   for (let i = 0; i < wheelCount && i < positions.length; i++) {
     const [x, y, z] = positions[i];
