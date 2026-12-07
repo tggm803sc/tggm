@@ -1,0 +1,220 @@
+/**
+ * The Chester neighbourhood, in 3D.
+ *
+ * Built from `life/neighborhood.js`, so the shops the hub lists are the shops on
+ * the street. Main Street runs east–west past the family home, the driveway
+ * holds the player's actual car (the session spawns the selected vehicle there),
+ * and the park, the bus stop and the three shops are all walkable.
+ *
+ * Traffic is three low-poly cars that loop along Main; they are scenery with a
+ * collider, not a new vehicle system.
+ */
+import * as THREE from 'three';
+import { box, material } from './meshes.js';
+import {
+  NEIGHBORHOOD,
+  STREETS,
+  HOUSES,
+  STORES,
+  PARK,
+  BUS_STOP,
+  PARKING,
+  NEIGHBOURS,
+  NEIGHBORHOOD_ANCHORS,
+} from '../life/neighborhood.js';
+
+const GROUND = 0;
+
+function slab(root, { x, z, w, d, y = 0.02, color = '#3d4438', roughness = 1, name = null }) {
+  const mesh = box(w, 0.08, d, material(color, { roughness }), [x, y, z]);
+  if (name) mesh.name = name;
+  root.add(mesh);
+  return mesh;
+}
+
+function collider(colliders, { x, z, w, d, tag = 'building' }) {
+  colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, tag, maxY: 4 });
+}
+
+function house(root, colliders, row) {
+  const body = box(row.w, 3.0, row.d, material(row.color, { roughness: 0.92 }), [row.x, 1.5, row.z]);
+  root.add(body);
+  // Roof: a shallow slab overhanging the walls.
+  root.add(box(row.w + 0.8, 0.45, row.d + 0.8, material('#3a2f2c', { roughness: 0.95 }), [row.x, 3.18, row.z]));
+  // Door on the street side (+z).
+  root.add(box(1.0, 2.05, 0.1, material(row.player ? '#6b4a30' : '#4a3626'), [row.x, 1.02, row.z + row.d / 2 + 0.02]));
+  // Windows.
+  for (const offset of [-row.w / 3, row.w / 3]) {
+    root.add(box(1.3, 1.1, 0.06, material('#22323c', { metalness: 0.3, roughness: 0.25 }), [row.x + offset, 1.7, row.z + row.d / 2 + 0.03]));
+  }
+  if (row.porch) {
+    root.add(box(row.w + 1.2, 0.14, 2.2, material('#6d6f72'), [row.x, 0.07, row.z + row.d / 2 + 1.15]));
+    for (const side of [-1, 1]) {
+      root.add(box(0.14, 2.3, 0.14, material('#5b4a3c'), [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
+    }
+    root.add(box(row.w + 1.2, 0.16, 2.4, material('#7c6a58'), [row.x, 2.4, row.z + row.d / 2 + 1.2]));
+  }
+  if (row.driveway) {
+    slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2, color: '#565a5e' });
+  }
+  collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: 'house' });
+}
+
+function store(root, colliders, row) {
+  root.add(box(row.w, 3.2, row.d, material(row.color, { roughness: 0.88 }), [row.x, 1.6, row.z]));
+  root.add(box(row.w + 0.6, 0.5, row.d + 0.6, material('#2f2a26'), [row.x, 3.35, row.z]));
+  // Window band and door.
+  root.add(box(row.w - 1.4, 1.3, 0.08, material('#1e2c34', { metalness: 0.4, roughness: 0.2 }), [row.x - 0.4, 1.65, row.z - row.d / 2 - 0.03]));
+  root.add(box(1.1, 2.1, 0.1, material('#3a2c22'), [row.x + row.w / 2 - 1.2, 1.05, row.z - row.d / 2 - 0.04]));
+  // Awning.
+  const awning = box(row.w - 0.6, 0.12, 1.5, material('#b8543f', { roughness: 0.85 }), [row.x, 2.55, row.z - row.d / 2 - 0.8]);
+  awning.rotation.x = -0.12;
+  root.add(awning);
+  collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: row.kind });
+}
+
+function tree(root, x, z, scale = 1) {
+  root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, material('#3d2c22'), [x, 1.2 * scale, z]));
+  root.add(box(2.2 * scale, 1.8 * scale, 2.2 * scale, material('#2f4b2f', { roughness: 1 }), [x, 2.8 * scale, z]));
+}
+
+function playArea(root) {
+  slab(root, { x: PARK.x, z: PARK.z, w: 12, d: 8, color: '#3a5f45', name: 'park-court' });
+  root.add(box(0.2, 3.2, 0.2, material('#5a5f66'), [PARK.x - 5.4, 1.6, PARK.z]));
+  root.add(box(0.2, 3.2, 0.2, material('#5a5f66'), [PARK.x + 5.4, 1.6, PARK.z]));
+  root.add(box(0.5, 0.7, 0.08, material('#d8d2c4'), [PARK.x - 5.0, 3.0, PARK.z]));
+  root.add(box(0.5, 0.7, 0.08, material('#d8d2c4'), [PARK.x + 5.0, 3.0, PARK.z]));
+  for (const offset of [-7, -4, 4, 7]) {
+    root.add(box(1.8, 0.5, 0.6, material('#6b4f34'), [PARK.x + offset, 0.25, PARK.z + 6]));
+  }
+  tree(root, PARK.x - 8, PARK.z + 5, 1.2);
+  tree(root, PARK.x + 8, PARK.z + 5, 1.1);
+}
+
+export function buildNeighbourhood({ settings = {} } = {}) {
+  const root = new THREE.Group();
+  root.name = 'scene-neighborhood';
+  const colliders = [];
+
+  // Ground and the streets.
+  root.add(box(150, 0.1, 110, material('#3c4a34', { roughness: 1 }), [0, -0.05, 14]));
+  for (const street of STREETS) {
+    const horizontal = Math.abs(street.from.z - street.to.z) < 0.01;
+    const length = Math.hypot(street.to.x - street.from.x, street.to.z - street.from.z);
+    root.add(
+      box(
+        horizontal ? length : street.width,
+        0.06,
+        horizontal ? street.width : length,
+        material('#2f3236', { roughness: 0.95 }),
+        [(street.from.x + street.to.x) / 2, 0.03, (street.from.z + street.to.z) / 2],
+      ),
+    );
+    // Centre line.
+    const lineCount = Math.max(2, Math.floor(length / 8));
+    for (let i = 0; i < lineCount; i += 1) {
+      const t = (i + 0.5) / lineCount;
+      const x = street.from.x + (street.to.x - street.from.x) * t;
+      const z = street.from.z + (street.to.z - street.from.z) * t;
+      root.add(box(horizontal ? 2.4 : 0.14, 0.02, horizontal ? 0.14 : 2.4, material('#c9c2a6'), [x, 0.07, z]));
+    }
+    // Sidewalk slabs along both edges.
+    for (const side of [-1, 1]) {
+      const offset = street.width / 2 + 1.2;
+      root.add(
+        box(
+          horizontal ? length : 2.4,
+          0.12,
+          horizontal ? 2.4 : length,
+          material('#8d8c84', { roughness: 0.95 }),
+          [horizontal ? (street.from.x + street.to.x) / 2 : street.from.x + side * offset, 0.06, horizontal ? street.from.z + side * offset : (street.from.z + street.to.z) / 2],
+        ),
+      );
+    }
+  }
+
+  HOUSES.forEach((row) => house(root, colliders, row));
+  STORES.forEach((row) => store(root, colliders, row));
+  playArea(root);
+
+  // Parking lot with painted spaces.
+  const lot = PARKING[0];
+  slab(root, { x: lot.x, z: 24, w: 16, d: 12, color: '#3a3d41' });
+  for (let i = 0; i < 8; i += 1) {
+    root.add(box(0.12, 0.02, 4.6, material('#c9c2a6'), [lot.x - 7 + i * 2, 0.09, 24]));
+  }
+
+  // Bus stop: pole, sign, bench.
+  root.add(box(0.1, 2.6, 0.1, material('#6a6f75'), [BUS_STOP.x, 1.3, BUS_STOP.z]));
+  root.add(box(1.2, 0.5, 0.06, material('#c8a55a'), [BUS_STOP.x, 2.3, BUS_STOP.z]));
+  root.add(box(2.0, 0.12, 0.5, material('#5a4632'), [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
+  root.add(box(0.12, 1.4, 0.12, material('#5a4632'), [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
+
+  // Streetlights and the odd tree on the verge.
+  for (const x of [-48, -24, 0, 24, 48]) {
+    root.add(box(0.12, 4.4, 0.12, material('#5b6066'), [x, 2.2, 8.4]));
+    root.add(box(0.5, 0.12, 1.4, material('#5b6066'), [x, 4.4, 8.9]));
+    root.add(box(0.3, 0.16, 0.5, material('#f0e0b0'), [x, 4.32, 9.5]));
+  }
+  for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
+
+  // Three moving cars. Their meshes and their loop state are returned so the
+  // session can advance them on the same clock as the rest of the world.
+  const traffic = [];
+  const carColors = ['#8a4a4a', '#4a6a8a', '#6a6a6a'];
+  for (let i = 0; i < 3; i += 1) {
+    const car = new THREE.Group();
+    car.add(box(1.9, 0.7, 4.2, material(carColors[i], { roughness: 0.5, metalness: 0.3 }), [0, 0.55, 0]));
+    car.add(box(1.6, 0.55, 2.0, material('#1d2429', { roughness: 0.3 }), [0, 1.15, -0.2]));
+    root.add(car);
+    traffic.push({ mesh: car, offset: i * 24, speed: 8 + i * 2, lane: i % 2 === 0 ? 14.8 : 9.2, direction: i % 2 === 0 ? -1 : 1 });
+  }
+
+  const npcs = NEIGHBOURS.map((person) => ({
+    id: person.id,
+    castId: person.castId,
+    position: { x: person.x, z: person.z },
+    heading: person.heading,
+    label: person.name,
+    name: person.name,
+    role: person.role,
+    lines: person.lines,
+  }));
+
+  const grounds = [
+    { minX: -70, maxX: 70, minZ: -16, maxZ: 44, top: 0, y: 0, tag: 'ground' },
+    { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
+    { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
+  ];
+
+  return {
+    root,
+    colliders,
+    npcs,
+    spawn: { x: -1.4, z: 10.4, heading: Math.PI },
+    freeRoamSpawn: { x: -1.4, z: 10.4, heading: Math.PI },
+    bounds: { minX: -66, maxX: 66, minZ: -12, maxZ: 42 },
+    homeAnchors: NEIGHBORHOOD_ANCHORS,
+    grounds,
+    vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    neighbourhood: NEIGHBORHOOD,
+    traffic,
+    update(delta) {
+      for (const car of traffic) {
+        car.offset = (car.offset + car.speed * delta * car.direction + 140) % 140;
+        car.mesh.position.set(car.offset - 70, 0, car.lane);
+        car.mesh.rotation.y = car.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+    },
+    map: {
+      roads: STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
+      buildings: [
+        ...HOUSES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
+        ...STORES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
+        { x: PARK.x, z: PARK.z, w: PARK.w, d: PARK.d, label: PARK.label },
+      ],
+      zones: NEIGHBORHOOD_ANCHORS.map((row) => ({ x: row.x, z: row.z, r: row.radius, label: row.label })),
+    },
+  };
+}

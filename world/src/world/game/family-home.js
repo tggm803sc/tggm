@@ -34,6 +34,10 @@ export const HOME_ANCHORS = Object.freeze([
   { id: 'family', label: 'Talk to your family', prompt: 'Talk to your mother', x: 5.2, z: 3.4, radius: 1.8 },
   { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 6.0, z: 4.7, radius: 1.5 },
   { id: 'door', label: 'Leave home', prompt: 'Open the front door', x: 0, z: 6.6, radius: 1.5 },
+  // The artifact, where a book would actually be: on the coffee table. It is
+  // optional, it is not a mission, and the front door works whether or not you
+  // ever pick it up.
+  { id: 'atlas', label: 'Atlas of Echoes', prompt: 'Read the Atlas of Echoes', x: -6, z: 5.6, radius: 1.7 },
 ]);
 
 const inside = (room, x, z, pad = 0) =>
@@ -175,6 +179,10 @@ function living(root, colliders, withLight) {
   solid(root, colliders, { x: -6, z: 4.6, w: 2.8, d: 0.9, h: 0.42, color: '#3c4a52', tag: 'sofa' });
   root.add(box(2.8, 0.6, 0.2, material('#33424a'), [-6, 0.75, 5.0]));
   solid(root, colliders, { x: -6, z: 5.6, w: 1.2, d: 0.6, h: 0.4, color: '#3a2b22', tag: 'coffee-table' });
+  // The Atlas of Echoes: a dark book with a gold edge, lying open on the table.
+  root.add(box(0.52, 0.06, 0.36, material('#1b2430', { roughness: 0.7 }), [-6, 0.44, 5.6]));
+  root.add(box(0.46, 0.02, 0.3, material('#e9d9a8', { roughness: 0.9 }), [-6, 0.475, 5.6]));
+  root.add(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [-5.75, 0.48, 5.6]));
   solid(root, colliders, { x: -6, z: 6.6, w: 1.6, d: 0.35, h: 1.0, color: '#22262c', tag: 'tv-unit' });
   root.add(box(1.3, 0.75, 0.06, material('#0d1014', { roughness: 0.4 }), [-6, 1.2, 6.4]));
   root.add(box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]));
@@ -347,6 +355,8 @@ export function buildFamilyHome({ settings = {} } = {}) {
     bounds: { minX: -9, maxX: 9, minZ: -7, maxZ: 7 },
     homeAnchors: HOME_ANCHORS,
     rooms: HOME_ROOMS,
+    // The camera rig reads this so an interior boom is not left in the roof.
+    ceiling: CEILING,
     grounds: [
       ...HOME_ROOMS.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, y: 0, tag: room.id,

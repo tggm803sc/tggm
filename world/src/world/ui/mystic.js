@@ -91,7 +91,7 @@ function injectStyle(doc) {
   doc.head.append(h('style', { id: STYLE_ID, text: CSS }));
 }
 
-export function openMysticAdventure({ save, onSave, onClose, hud } = {}) {
+export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = {}) {
   injectStyle(document);
   const state = {
     save,
@@ -299,9 +299,24 @@ export function openMysticAdventure({ save, onSave, onClose, hud } = {}) {
           {},
           h('div', { class: 'w-mystic-kicker', text: 'Artifact · optional' }),
           h('h2', { class: 'w-mystic-title', text: 'Atlas of Echoes' }),
-          h('p', { class: 'w-mystic-meta', text: `${seals.size} of 12 Realm Seals carried · ${mystic.totalRuns || 0} expeditions run` }),
+          h('p', { class: 'w-mystic-meta', text: `${seals.size} of ${REALMS.length} Realm Seals carried · ${mystic.totalRuns || 0} expeditions run` }),
         ),
-        h('button', { class: 'w-mystic-close', type: 'button', text: 'Close', onclick: close }),
+        h(
+          'div',
+          { class: 'w-mystic-row' },
+          onEnter3D
+            ? h('button', {
+                class: 'w-mystic-btn primary',
+                type: 'button',
+                text: 'Wild Kingdom · enter in 3D',
+                onclick: () => {
+                  close();
+                  onEnter3D();
+                },
+              })
+            : null,
+          h('button', { class: 'w-mystic-close', type: 'button', text: 'Close', onclick: close }),
+        ),
       ),
       mystic.active
         ? h(

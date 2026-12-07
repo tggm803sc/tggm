@@ -157,8 +157,10 @@ export function stepWildlife(creatures, player, { dt = 0.1, threat = 0 } = {}) {
   return { creatures: next, raised, threat: Math.min(12, threat + raised * 0.5) };
 }
 
-export function createJungleRealm({ realm, seed, heroId = 'warden', playerName = null, stamina = 100 }) {
-  const map = buildJungle(seed);
+export function createJungleRealm({ realm, seed, heroId = 'warden', playerName = null, stamina = 100, map: providedMap = null }) {
+  // A realm with its own topology passes its generated map in; the jungle
+  // generator is the default, not the only world.
+  const map = providedMap || buildJungle(seed);
   const hero = heroById(heroId);
   const companion = companionFor(realm, heroId, seed);
   const startStamina = hero?.bonus === 'stamina' ? stamina + 25 : stamina;
@@ -177,6 +179,7 @@ export function createJungleRealm({ realm, seed, heroId = 'warden', playerName =
     puzzle: null,
     seal: { ...realm.seal, taken: false },
     wildlife: createWildlife(map, seed),
+    environment: map.kind || 'jungle',
     steps: 0,
     log: [`The portal opens on ${realm.title}.`, companion.line],
   };

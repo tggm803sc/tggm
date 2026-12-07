@@ -82,6 +82,16 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { openMysticAdventure } from './ui/mystic.js';
+import { openLifeHub } from './ui/life-hub.js';
+import {
+  defaultWildRun,
+  activatePedestal as wildActivatePedestal,
+  encounter as wildEncounter,
+  openChest as wildOpenChest,
+  takeSeal as wildTakeSeal,
+} from './mystic/wild3d.js';
+import { markDiscovered as markMysticDiscovered, recordClear as recordMysticClear } from './mystic/save.js';
+import { moveInStep as apartmentMoveInStep, setupStudio as apartmentSetupStudio } from './life/apartments.js';
 import { continueDecision } from './entry.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -153,6 +163,8 @@ const RUNTIME = {
   agencyRun: createRunController(),
   lastMission: 'free-roam',
   staleWarned: false,
+  lifeHub: null,
+  wild: null,
 };
 
 import { recordMayaTerms } from './maya-story.js';
@@ -282,8 +294,118 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
  * when you walk out of the front door, records that the life has left home so
  * Continue resumes on the street instead of back in the bedroom.
  */
-function handleHomeAction(action) {
+function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
+  const sceneId = context.sceneId || 'scene-family-home';
+
+  // --- Chester neighbourhood -------------------------------------------------
+  if (sceneId === 'scene-neighborhood') {
+    if (action === 'home-door') {
+      RUNTIME.session?.enterScene('scene-family-home');
+      return;
+    }
+    if (['drive', 'bus-stop', 'fuel'].includes(action)) {
+      showLifeHub('travel');
+      return;
+    }
+    if (['diner', 'market', 'hardware', 'records', 'park'].includes(action)) {
+      showLifeHub('city');
+      return;
+    }
+  }
+
+  // --- 721 East Apartments ---------------------------------------------------
+  if (sceneId === 'scene-apartments') {
+    if (action === 'office') {
+      showLifeHub('home');
+      return;
+    }
+    if (action === 'unit') {
+      RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. Everything you own is in two boxes.', 4);
+      return;
+    }
+    if (['boxes', 'bed', 'kitchen'].includes(action)) {
+      applyLifeAction(apartmentMoveInStep(RUNTIME.save, action));
+      return;
+    }
+    if (action === 'studio') {
+      applyLifeAction(apartmentSetupStudio(RUNTIME.save));
+      return;
+    }
+    if (['laundry', 'courtyard', 'roof', 'parking'].includes(action)) {
+      showLifeHub('city');
+      return;
+    }
+    if (action === 'exit') {
+      RUNTIME.session?.enterScene('scene-neighborhood');
+      return;
+    }
+  }
+
+  // --- Wild Kingdom, 3D ------------------------------------------------------
+  if (sceneId === 'scene-wild-kingdom' && RUNTIME.wild) {
+    if (action.startsWith('wild-')) {
+      const id = action.slice('wild-'.length);
+      if (id === 'chest') {
+        const result = wildOpenChest(RUNTIME.wild);
+        RUNTIME.wild = result.run;
+        if (result.opened) {
+          RUNTIME.save = {
+            ...RUNTIME.save,
+            profile: { ...RUNTIME.save.profile, cash: Math.round(Number(RUNTIME.save.profile?.cash) || 0) + result.cash },
+            modified: Date.now(),
+          };
+          persistSave();
+          RUNTIME.hud?.setSave?.(RUNTIME.save);
+        }
+        RUNTIME.hud?.showToast?.(result.text, 4);
+        RUNTIME.session?.applyWildState?.(RUNTIME.wild);
+        return;
+      }
+      if (id === 'shrine') {
+        const result = wildTakeSeal(RUNTIME.wild);
+        RUNTIME.wild = result.run;
+        if (result.taken) {
+          const cleared = recordMysticClear(RUNTIME.save, {
+            realmId: 'wild-kingdom',
+            sealId: 'seal-wild',
+            seed: RUNTIME.wild.seed,
+            characterId: 'warden',
+            threat: RUNTIME.wild.threat,
+            steps: 0,
+            assists: 0,
+          });
+          RUNTIME.save = cleared.save;
+          persistSave();
+          RUNTIME.hud?.setSave?.(RUNTIME.save);
+        }
+        RUNTIME.hud?.showToast?.(result.text, 5);
+        RUNTIME.session?.applyWildState?.(RUNTIME.wild);
+        return;
+      }
+      if (id === 'portal') {
+        if (!RUNTIME.wild.seal.taken) {
+          RUNTIME.hud?.showToast?.('The portal stays dark until the seal leaves with you.', 4);
+          return;
+        }
+        RUNTIME.wild = null;
+        RUNTIME.session?.enterScene('scene-family-home');
+        RUNTIME.hud?.showToast?.('Home. The Atlas is on the coffee table where you left it.', 5);
+        return;
+      }
+      const result = wildActivatePedestal(RUNTIME.wild, id);
+      RUNTIME.wild = result.run;
+      RUNTIME.hud?.showToast?.(result.text, 4);
+      RUNTIME.session?.applyWildState?.(RUNTIME.wild);
+      return;
+    }
+  }
+
+  // --- The family home -------------------------------------------------------
+  if (action === 'atlas') {
+    openAtlasInWorld();
+    return;
+  }
   const objective = HOME_ACTION_OBJECTIVE[action];
   if (objective) markMovingDay(objective);
   if (action === 'leave') {
@@ -309,6 +431,107 @@ function handleHomeAction(action) {
 }
 
 /** Tick a Moving Day objective, once, and say so. */
+function applyLifeAction(result) {
+  if (!result) return;
+  if (result.ok === false) {
+    RUNTIME.hud?.showToast?.(result.reason || 'That did not work.', 4);
+    return;
+  }
+  if (result.save) {
+    RUNTIME.save = result.save;
+    persistSave();
+    RUNTIME.hud?.setSave?.(RUNTIME.save);
+  }
+  if (result.line) RUNTIME.hud?.showToast?.(result.line, 4);
+}
+
+/** The Atlas, opened from the pause menu or from the book in the living room. */
+function openAtlasInWorld() {
+  if (!RUNTIME.save) return;
+  openMysticAdventure({
+    save: RUNTIME.save,
+    hud: RUNTIME.hud,
+    onSave: (next) => {
+      RUNTIME.save = next;
+      persistSave();
+      RUNTIME.hud?.setSave?.(next);
+      return next;
+    },
+    onEnter3D: () => enterWildKingdom(),
+  });
+}
+
+/** Enter Wild Kingdom as a real 3D place, with its own adventure run. */
+function enterWildKingdom() {
+  if (!RUNTIME.save) return;
+  RUNTIME.save = markMysticDiscovered(RUNTIME.save);
+  RUNTIME.wild = defaultWildRun();
+  persistSave();
+  RUNTIME.hud?.setSave?.(RUNTIME.save);
+  if (RUNTIME.session) {
+    RUNTIME.hud?.setPaused?.(false);
+    RUNTIME.session.enterScene('scene-wild-kingdom');
+    RUNTIME.session.applyWildState?.(RUNTIME.wild);
+  } else {
+    startGame('scene-wild-kingdom');
+  }
+  RUNTIME.hud?.showToast?.('Wild Kingdom · three runes light the shrine · E to interact', 6);
+}
+
+/** Wildlife is proximity, not collision: the session reports who you walked past. */
+function handleWildTick({ player } = {}) {
+  if (!RUNTIME.wild || !player) return;
+  const result = wildEncounter(RUNTIME.wild, player);
+  RUNTIME.wild = result.run;
+  for (const animal of result.fired) {
+    RUNTIME.hud?.showSubtitle?.('Wild Kingdom', animal.text, 4.2);
+  }
+}
+
+/** Life & World: one hub over the apartment, travel, atlas, school, career and city. */
+function showLifeHub(initialTab = 'home') {
+  if (!RUNTIME.save) {
+    showCreation();
+    return;
+  }
+  RUNTIME.lifeHub?.root?.remove?.();
+  RUNTIME.lifeHub = openLifeHub({
+    save: RUNTIME.save,
+    initialTab,
+    onSave: (next) => {
+      RUNTIME.save = next;
+      persistSave();
+      RUNTIME.hud?.setSave?.(next);
+      return next;
+    },
+    onClose: () => {
+      RUNTIME.lifeHub = null;
+      // Opened from the menu, closing returns to the menu; opened in the world,
+      // closing simply hands the player back to the world.
+      if (!RUNTIME.session) showMenu();
+      else RUNTIME.hud?.setPaused?.(false);
+    },
+    onEnterScene: (sceneId) => {
+      const hub = RUNTIME.lifeHub;
+      RUNTIME.lifeHub = null;
+      hub?.root?.remove?.();
+      if (RUNTIME.session) {
+        RUNTIME.hud?.setPaused?.(false);
+        RUNTIME.session.enterScene(sceneId);
+      } else {
+        startGame(sceneId);
+      }
+    },
+    onOpenAtlas: () => openAtlasInWorld(),
+    onPlayWild3D: () => {
+      const hub = RUNTIME.lifeHub;
+      RUNTIME.lifeHub = null;
+      hub?.root?.remove?.();
+      enterWildKingdom();
+    },
+  });
+}
+
 function markMovingDay(id) {
   if (!RUNTIME.save || !isNewLife(RUNTIME.save)) return;
   const result = completeMovingDay(RUNTIME.save, id);
@@ -342,6 +565,7 @@ function showMenu() {
       persistSave();
       startGame(missionId);
     },
+    onLife: () => showLifeHub('home'),
     onAtlas: () => {
       if (!save) return;
       // The Atlas is read before a life exists in the session, so it persists
@@ -1438,7 +1662,8 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
-      onHomeAction: (action) => handleHomeAction(action),
+      onHomeAction: (action, context) => handleHomeAction(action, context),
+      onWildTick: (payload) => handleWildTick(payload),
       onVehicle: ({ vehicleId, meters }) => {
         // Moving Day: the first metres on the road finish the chapter.
         if (meters > 0) markMovingDay('leave');
@@ -1518,18 +1743,8 @@ function startGame(missionId, options = {}) {
       const result = persistSave();
       hud.showToast(result.ok ? 'Career saved.' : 'Could not save this career.', 3);
     },
-    atlas: () => {
-      if (!RUNTIME.save) return;
-      openMysticAdventure({
-        save: RUNTIME.save,
-        hud,
-        onSave: (next) => {
-          RUNTIME.save = next;
-          persistSave();
-          return next;
-        },
-      });
-    },
+    atlas: () => openAtlasInWorld(),
+    life: () => showLifeHub('home'),
     dashboard: () => showDashboard('overview', null, 'game'),
     menu: () => showMenu(),
     phoneOpen: () => {
@@ -1556,6 +1771,14 @@ function startGame(missionId, options = {}) {
     },
     graphics: () => RUNTIME.session?.graphics?.() || null,
     startGame,
+    // Acceptance routes: the same functions the menu, pause menu and Atlas use.
+    life: (tab) => showLifeHub(tab || 'home'),
+    atlas: () => openAtlasInWorld(),
+    wild: () => enterWildKingdom(),
+    enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
+    homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
+    perf: () => RUNTIME.session?.debugFrameStats?.() || null,
+    pose: () => RUNTIME.session?.debugPose?.() || null,
     showMenu,
     showDashboard,
     showAgency,

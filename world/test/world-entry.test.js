@@ -247,10 +247,11 @@ test('the family home is a real interior with rooms, colliders and anchors', () 
   assert.equal(home.root.name, 'scene-family-home');
   assert.ok(home.colliders.length > 25, `furniture and walls collide (${home.colliders.length})`);
   assert.equal(home.npcs.length, 3, 'three family members are in the house');
-  assert.equal(HOME_ANCHORS.length, 7, 'seven interaction points');
+  assert.equal(HOME_ANCHORS.length, 8, 'seven Moving Day points plus the Atlas on the coffee table');
 
-  // Every Moving Day step that happens in the house has an anchor to do it at.
-  ['bed', 'dress', 'pack', 'gear', 'family', 'breakfast', 'door'].forEach((id) => {
+  // Every Moving Day step that happens in the house has an anchor to do it at,
+  // and the adventure artifact has a physical place without being one of them.
+  ['bed', 'dress', 'pack', 'gear', 'family', 'breakfast', 'door', 'atlas'].forEach((id) => {
     assert.ok(HOME_ANCHORS.some((anchor) => anchor.id === id), `${id} has a place in the house`);
   });
 

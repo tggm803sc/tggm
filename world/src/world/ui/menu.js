@@ -45,6 +45,7 @@ export function mountMenu(root, {
   onDelete,
   onSettings,
   onAtlas,
+  onLife,
   recovery = null,
 }) {
   const summary = save ? careerSummary(save) : null;
@@ -174,10 +175,12 @@ export function mountMenu(root, {
       side?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
       side?.classList?.add('is-open');
     }),
-    entryButton('World Atlas', 'Countries, states and the Chester–Charlotte corridor.', null, {
-      disabled: true,
-      tag: 'IN PRODUCTION',
-    }),
+    entryButton(
+      'Life & World',
+      'Apartment, travel, World Atlas, school, producer career and city activities.',
+      save && onLife ? onLife : null,
+      save ? { tag: 'LIVING UNIVERSE' } : { disabled: true },
+    ),
     entryButton('Career Universe', 'Every career, and what each one unlocks.', null, {
       disabled: true,
       tag: 'IN PRODUCTION',

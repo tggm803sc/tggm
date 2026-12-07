@@ -35,10 +35,11 @@ function baseSave() {
   };
 }
 
-test('the Atlas holds twelve original realms with their own seals and hazards', () => {
-  assert.equal(REALMS.length, 12);
-  assert.equal(new Set(REALM_IDS).size, 12);
-  assert.equal(new Set(REALMS.map((row) => row.seal.id)).size, 12);
+test('the Atlas holds twelve original realms and the 2027 expansions, each with its own seal', () => {
+  assert.equal(REALMS.filter((row) => !row.expansion).length, 12);
+  assert.equal(REALMS.filter((row) => row.expansion).length, 5);
+  assert.equal(new Set(REALM_IDS).size, REALMS.length);
+  assert.equal(new Set(REALMS.map((row) => row.seal.id)).size, REALMS.length);
   for (const row of REALMS) {
     assert.ok(row.title.length > 2, row.id);
     assert.ok(row.tagline.length > 10, row.id);
@@ -50,14 +51,23 @@ test('the Atlas holds twelve original realms with their own seals and hazards', 
   }
 });
 
-test('realms open in seal order and never out of it', () => {
-  assert.deepEqual(unlockedRealms([]).map((row) => row.id), ['awakening']);
-  assert.equal(unlockedRealms(['seal-awakening']).length, 2);
-  assert.equal(unlockedRealms(['seal-awakening', 'seal-wild']).length, 3);
+test('a realm never opens before its seal requirement, and the opening two are open', () => {
+  for (const row of REALMS) {
+    const before = Math.max(0, row.unlock.sealsRequired - 1);
+    const fakeSeals = Array.from({ length: before }, (_, index) => `seal-fake-${index}`);
+    if (row.unlock.sealsRequired > 0) {
+      assert.equal(unlockedRealms(fakeSeals).some((entry) => entry.id === row.id), false, row.id);
+    }
+  }
+  const open = unlockedRealms([]).map((row) => row.id);
+  assert.ok(open.includes('awakening'));
+  assert.ok(open.includes('forgotten-sands'));
+  assert.equal(open.includes('wild-kingdom'), false);
   const summary = atlasSummary({ seals: ['seal-awakening'], runs: { awakening: 2 } });
-  assert.equal(summary[0].completed, true);
-  assert.equal(summary[1].unlocked, true);
-  assert.equal(summary[2].unlocked, false);
+  assert.equal(summary.find((row) => row.id === 'awakening').completed, true);
+  assert.equal(summary.find((row) => row.id === 'wild-kingdom').unlocked, true);
+  assert.equal(summary.find((row) => row.id === 'outer-reach').unlocked, true);
+  assert.equal(summary.find((row) => row.id === 'frozen-dominion').unlocked, false);
 });
 
 test('dice are deterministic from a seed and doubles are an echo', () => {
@@ -220,11 +230,12 @@ test('save and reload keep adventure seals and leave the main world alone', () =
   assert.deepEqual(readMystic(reloaded).seals, ['seal-awakening']);
 });
 
-test('Adventure QC clears every one of the twelve realms headlessly', () => {
+test('Adventure QC clears every realm headlessly, including the six distinct environments', () => {
   const report = runAdventureQC();
-  assert.equal(report.realms, 12);
-  assert.equal(report.cleared, 12, JSON.stringify(report.failed, null, 2));
+  assert.equal(report.realms, REALMS.length);
+  assert.equal(report.cleared, REALMS.length, JSON.stringify(report.failed, null, 2));
   assert.equal(report.ok, true);
+  assert.equal(report.results.filter((row) => row.distinct).length, 6);
   for (const row of report.results) {
     assert.ok(row.steps > 0, row.realmId);
     assert.ok(row.boardRolls > 0, row.realmId);

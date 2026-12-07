@@ -11,6 +11,9 @@ import { createWeatherFx } from './weather-fx.js';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
+import { buildNeighbourhood } from './chester.js';
+import { buildApartments } from './apartment-scene.js';
+import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
@@ -330,6 +333,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let footState = { x: 0, y: 0, z: 0, vy: 0, grounded: true };
   let footSurfaces = buildSurfaceIndex([]);
   let footLastTick = null;
+  // Wildlife encounters are proximity checks, not collision: four times a second
+  // is enough for the session to tell the adventure layer who you walked past.
+  let wildTickAccumulator = 0;
   // Interior door leaves. Their hinge/width travel with the scene; the session
   // owns the open amount so collision and the visual leaf cannot disagree.
   let interiorDoors = [];
@@ -1057,11 +1063,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneId === 'scene-district') {
       return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
     }
-    if (sceneId === 'scene-family-home') {
+    if (sceneId === 'scene-family-home' || sceneId === 'scene-apartments') {
       // Indoors, so the boom is short and low: a street-length camera puts the
       // lens inside a wall and the room reads as a grey slab.
       return { distance: cinematic ? 2.9 : 2.5, pitch: 0.14, yaw: 0 };
     }
+    if (sceneId === 'scene-neighborhood') return { distance: cinematic ? 8.2 : 6.4, pitch: 0.12, yaw: -0.1 };
+    if (sceneId === 'scene-wild-kingdom') return { distance: cinematic ? 6.8 : 5.4, pitch: 0.2, yaw: 0 };
     return { distance: cinematic ? 7.6 : 5.8, pitch: cinematic ? 0.08 : 0.16, yaw: cinematic ? 0.24 : 0 };
   }
 
@@ -1659,6 +1667,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
+    } else if (sceneId === 'scene-neighborhood') {
+      sceneInfo = buildNeighbourhood({ settings: engine.settings });
+    } else if (sceneId === 'scene-apartments') {
+      sceneInfo = buildApartments({ settings: engine.settings });
+    } else if (sceneId === 'scene-wild-kingdom') {
+      sceneInfo = buildWildKingdom({ settings: engine.settings });
     } else if (sceneId === 'scene-studio') {
       sceneInfo = buildStudio({ settings: engine.settings });
     } else if (sceneId === 'scene-district') {
@@ -3106,11 +3120,35 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
     if (near.id === 'door') {
-      callbacks.onHomeAction?.('leave', { save });
+      callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
       leaveHome();
       return;
     }
-    callbacks.onHomeAction?.(near.id, { save });
+    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId });
+  }
+
+  /**
+   * Enter a non-mission scene directly.
+   *
+   * The Life hub, the neighbourhood doors and the Atlas all need to move the
+   * player from one built place to another without inventing a mission. This is
+   * the same loader missions use, with no mission attached.
+   */
+  function enterScene(sceneId) {
+    if (!sceneId || !String(sceneId).startsWith('scene-')) return { ok: false, reason: 'Unknown scene.' };
+    loadingScreen.show();
+    loadScene(sceneId, null, { freeRoam: true, intro: false });
+    updateCamera(1 / 60, true);
+    const labels = {
+      'scene-family-home': 'Home · Moving Day · E to interact',
+      'scene-neighborhood': 'Downtown Chester · your car is in the drive · E to interact',
+      'scene-apartments': '721 East Apartments · the leasing office is in the lobby',
+      'scene-wild-kingdom': 'Wild Kingdom · three runes, a shrine, and a portal home',
+      'scene-district': 'Free roam · your car is at the kerb · P for the phone',
+    };
+    if (labels[sceneId]) hud.showTutorial(labels[sceneId], 7);
+    engine.renderer.domElement.focus?.();
+    return { ok: true, scene: sceneId };
   }
 
   /** Step out of the house into the city, with the car waiting in the drive. */
@@ -4929,6 +4967,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     cameraCollision = solvedRig.collision;
     const solved = new THREE.Vector3(solvedRig.position.x, solvedRig.position.y, solvedRig.position.z);
     const aim = new THREE.Vector3(solvedRig.aim.x, solvedRig.aim.y, solvedRig.aim.z);
+    // An interior has a lid. The boom's default lift (2.1 + pitch) is taller
+    // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
+    // the room renders as a bright empty plane. The rooftop terrace is above
+    // the ceiling, so the clamp only applies while the feet are indoors.
+    if (Number.isFinite(sceneInfo?.ceiling) && (player.y || 0) < sceneInfo.ceiling - 0.6) {
+      solved.y = Math.min(solved.y, sceneInfo.ceiling - 0.3);
+      aim.y = Math.min(aim.y, sceneInfo.ceiling - 0.7);
+    }
     // At eye level the player's own body fills the lens; everywhere else it is
     // the thing being looked at.
     if (playerMesh) playerMesh.visible = !solvedRig.hideBody;
@@ -6073,10 +6119,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateVehicleDoors(vanMesh, delta);
     updateTransportRide(delta);
     updateTransportPassenger(delta);
+    // Scenes may animate their own scenery (neighbourhood traffic, wildlife
+    // turning to look). It is presentation only; no gameplay state lives here.
+    sceneInfo?.update?.(delta, { player });
+    if (sceneInfo?.wild) {
+      wildTickAccumulator += delta;
+      if (wildTickAccumulator >= 0.4) {
+        wildTickAccumulator = 0;
+        callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
+      }
+    }
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
-    } else if (currentSceneId === 'scene-family-home') homeObjectives();
+    } else if (sceneInfo?.homeAnchors?.length) homeObjectives();
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
       currentMissionId === 'm1-02-the-room' ||
@@ -6194,6 +6250,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ------------------------------------------------------------------ api ---
 
   function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
+    // A scene id is a place, not a mission: the Life hub and the Atlas use this
+    // to move the player without touching progress or mission state.
+    if (typeof missionId === 'string' && missionId.startsWith('scene-')) {
+      hud.cancelDialogue?.();
+      hud.hideComplete?.();
+      return enterScene(missionId);
+    }
     // A mission can start from the phone mid-conversation (usually the previous
     // mission's intro). Drop that conversation and any completion card before
     // the scene swap, or they stay on screen and keep input blocked.
@@ -6207,7 +6270,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // handoff implementation: `startMission` refuses a locked mission before the
     // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
     // A refused start never touches the save.
-    if (missionId && missionId !== 'free-roam' && missionId !== 'family-home' && !venueId) {
+    if (missionId && missionId !== 'free-roam' && missionId !== 'family-home' && !venueId && !String(missionId).startsWith('scene-')) {
       // Availability only. The Gate 9 handoff is the player's answer to
       // Tariq's call (Act 1.5.3), never a side effect of pressing Play.
       // `bypassAvailability` is the #debug hook: it skips the lock and nothing
@@ -6281,9 +6344,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.stop();
   }
 
+  /**
+   * Reflect an adventure run's runes on the 3D shrine.
+   *
+   * The scene owns its meshes; the run owns the state. This is the one bridge,
+   * so a pedestal cannot be lit in the data and dark in the world.
+   */
+  function applyWildState(run) {
+    if (!sceneInfo?.root || !run) return false;
+    for (const pedestal of run.pedestals || []) {
+      const rune = sceneInfo.root.getObjectByName(`rune-${pedestal.id}`);
+      const light = sceneInfo.root.getObjectByName(`rune-light-${pedestal.id}`);
+      if (rune?.material?.color) rune.material.color.set(pedestal.active ? '#e9c46a' : '#3a4a3a');
+      if (light) light.visible = Boolean(pedestal.active);
+    }
+    const veil = sceneInfo.root.getObjectByName('portal-veil');
+    if (veil?.material) veil.material.opacity = run.seal?.taken ? 0.62 : 0.35;
+    return true;
+  }
+
   return {
     start,
     restart,
+    enterScene,
+    applyWildState,
     destroy,
     vehicleMotion: vehicleMotionSnapshot,
     characterPath: characterSnapshot,
@@ -6910,6 +6994,40 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugResetFrames() {
       frameSamples.length = 0;
       return 0;
+    },
+    /** QA hook: where the walker and the camera actually are. */
+    debugPose() {
+      return {
+        scene: currentSceneId,
+        mode,
+        player: { x: Number(player.x.toFixed(2)), y: Number((player.y || 0).toFixed(2)), z: Number(player.z.toFixed(2)) },
+        camera: {
+          x: Number(engine.camera.position.x.toFixed(2)),
+          y: Number(engine.camera.position.y.toFixed(2)),
+          z: Number(engine.camera.position.z.toFixed(2)),
+        },
+        framing: { collision: cameraCollision || null },
+        surfaces: footSurfaces.surfaces.length,
+        colliders: sceneInfo?.colliders?.length || 0,
+      };
+    },
+    /**
+     * Measured frame pacing.
+     *
+     * These are real `requestAnimationFrame` deltas the session already keeps
+     * for the QC supervisor — p50 is the typical frame, p95 is the stutter. It
+     * is a measurement, not a budget estimate.
+     */
+    debugFrameStats() {
+      const sorted = [...frameSamples].sort((a, b) => a - b);
+      const at = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0);
+      return {
+        frames: sorted.length,
+        p50Ms: Number(at(0.5).toFixed(2)),
+        p95Ms: Number(at(0.95).toFixed(2)),
+        fps: sorted.length ? Number((1000 / at(0.5)).toFixed(1)) : 0,
+        scene: currentSceneId,
+      };
     },
     /** QA hook: every door the loaded scene knows about, with its leaf state. */
     debugDoorStates() {

@@ -7,8 +7,9 @@
  * run history and any run that is still open. Nothing here touches missions.
  */
 
-export const MYSTIC_VERSION = 1;
+import { REALMS } from './atlas.js';
 
+export const MYSTIC_VERSION = 1;
 export function defaultMystic() {
   return {
     version: MYSTIC_VERSION,
@@ -96,7 +97,9 @@ export function mysticSummary(save) {
   const mystic = readMystic(save);
   return {
     seals: mystic.seals.length,
-    totalSeals: 12,
+    // The Atlas is the count: twelve originals plus the 2027 expansions. A
+    // separate hard-coded 12 would say a player is finished while realms remain.
+    totalSeals: REALMS.length,
     runs: mystic.totalRuns || 0,
     active: mystic.active,
     lastRealmId: mystic.lastRealmId,

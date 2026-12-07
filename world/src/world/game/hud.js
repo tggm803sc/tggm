@@ -167,6 +167,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         h('button', { class: 'w-btn primary', type: 'button', text: 'Resume', onclick: () => setPaused(false) }),
         fullscreenButton,
         h('button', { class: 'w-btn', type: 'button', text: 'Phone', onclick: () => { setPaused(false); togglePhone(true); } }),
+        h('button', { class: 'w-btn', type: 'button', text: 'Life & World', onclick: () => call('life') }),
         h('button', { class: 'w-btn', type: 'button', text: 'Atlas of Echoes', onclick: () => call('atlas') }),
         h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => call('save') }),
         h('button', { class: 'w-btn', type: 'button', text: 'Production dashboard', onclick: () => call('dashboard') }),

@@ -11,9 +11,9 @@ import { REALMS } from './atlas.js';
 import { createBoardRun, rollAndMove } from './board.js';
 import { seedFrom } from './dice.js';
 import { attemptPuzzle } from './puzzle.js';
+import { createRealm, realmEnvironment } from './realms.js';
 import {
   beginPuzzle,
-  createJungleRealm,
   escapeRealm,
   moveExpedition,
   reachable,
@@ -61,7 +61,7 @@ export function playRealm(realm, seed = seedFrom(realm.id)) {
   const board = playBoard(realm, seed);
   if (!board.ok) return { realmId: realm.id, ok: false, ...board, stage: 'board' };
 
-  let state = createJungleRealm({ realm, seed: seed ^ 0x2545f491, heroId: 'warden' });
+  let state = createRealm({ realm, seed: seed ^ 0x2545f491, heroId: 'warden' });
   if (!reachable(state.map, state.map.start, state.map.shrine)) {
     return { realmId: realm.id, ok: false, reason: 'shrine unreachable', stage: 'worldgen' };
   }
@@ -91,6 +91,8 @@ export function playRealm(realm, seed = seedFrom(realm.id)) {
 
   return {
     realmId: realm.id,
+    environment: state.map.kind || 'jungle',
+    distinct: Boolean(realmEnvironment(realm.id)),
     ok: true,
     stage: 'cleared',
     boardRolls: board.rolls,
