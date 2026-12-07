@@ -121,7 +121,25 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   const spine = polylineFromRoads(map?.roads);
   const points = spine?.points || null;
 
-  function updateAt(x, z) {
+  /**
+   * Which side of the car the route is on. Uses the car's own heading, so the
+   * answer is "turn left" rather than a bearing the driver would have to decode.
+   */
+  function rejoinSide(hit, x, z, heading) {
+    if (!Number.isFinite(heading) || !hit) return 'turn back';
+    const toX = hit.x - x;
+    const toZ = hit.z - z;
+    // Forward in this engine is +z rotated by heading; the sign of the cross
+    // product says whether the target sits to the left or the right.
+    const forwardX = Math.sin(heading);
+    const forwardZ = Math.cos(heading);
+    const cross = forwardX * toZ - forwardZ * toX;
+    const dot = forwardX * toX + forwardZ * toZ;
+    if (Math.abs(cross) < Math.abs(dot) * 0.35) return dot >= 0 ? 'straight ahead' : 'turn back';
+    return cross > 0 ? 'turn left' : 'turn right';
+  }
+
+  function updateAt(x, z, heading = null) {
     if (!points) {
       return { ok: false, reason: 'no-spine', remaining: null, instruction: null, next: null, lateral: null, arrived: false };
     }
@@ -145,7 +163,9 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     const remaining = arrival ? Math.hypot(arrival.x - x, arrival.z - z) : hit.remaining;
     const arrived = Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8);
     let instruction;
+    const offRoute = hit.lateral > 45;
     if (arrived) instruction = `Arrived · ${destination?.label || departureLabel(arrival)}`;
+    else if (offRoute) instruction = `Off route · ${rejoinSide(hit, x, z, heading)} ${formatDistance(hit.lateral)}`;
     else if (next) instruction = `${next.label} in ${formatDistance(next.distance)}`;
     else instruction = `Continue ${formatDistance(hit.remaining)}`;
     return {
@@ -155,7 +175,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
       instruction,
       next: next ? { label: next.label, distance: next.distance } : null,
       lateral: hit.lateral,
-      offRoute: hit.lateral > 45,
+      offRoute,
       arrived,
       progress: hit.total > 0 ? Math.max(0, Math.min(1, 1 - hit.remaining / hit.total)) : 0,
     };

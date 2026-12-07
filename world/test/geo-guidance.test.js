@@ -80,6 +80,22 @@ test('straying far off the carriageway is reported as off route', () => {
   assert.equal(guidance.updateAt(80, 300).offRoute, true);
 });
 
+test('an off-route driver is told which way back, not just that they are lost', () => {
+  const guidance = guidanceForCorridor();
+  // Car at x 80 facing north (+z): the carriageway is behind-left at x 7.
+  const facingNorth = guidance.updateAt(80, 300, 0);
+  assert.match(facingNorth.instruction, /^Off route · turn /);
+  assert.match(facingNorth.instruction, /\d+ m/);
+  // Facing west (toward the carriageway) it is straight ahead, not a turn.
+  const facingWest = guidance.updateAt(80, 300, -Math.PI / 2);
+  assert.match(facingWest.instruction, /Off route · straight ahead/);
+  // West of the carriageway facing north puts it on the driver's right.
+  const westOfRoad = guidance.updateAt(-80, 300, 0);
+  assert.match(westOfRoad.instruction, /Off route · turn right/);
+  // Back on the carriageway the instruction returns to the next milestone.
+  assert.equal(guidance.updateAt(9, 300, 0).offRoute, false);
+});
+
 test('the outbound gate opens once and only past its threshold', () => {
   const guidance = guidanceForCorridor();
   assert.equal(guidance.crossedGate(7, 700), null);

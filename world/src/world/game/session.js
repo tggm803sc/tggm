@@ -3187,7 +3187,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // The readout comes from the road graph the merge produced: the next named
     // milestone ahead and the distance left to the destination anchor.
-    const readout = guidance?.updateAt(vanState.x, vanState.z);
+    const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
     const gps = readout?.ok
       ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
       : 'I-77 North · follow the carriageway';
@@ -3296,7 +3296,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** The live guidance readout, for the HUD and the acceptance harness. */
   function guidanceReadout() {
     const point = mode === 'vehicle' ? vanState : player;
-    const readout = guidance?.updateAt(point.x, point.z);
+    const readout = guidance?.updateAt(point.x, point.z, point.heading);
     if (!readout?.ok) return null;
     return {
       scene: currentSceneId,
@@ -6482,7 +6482,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       // One line of guidance while driving any leg that has a spine.
       if (guidance?.hasSpine && !currentMissionId) {
-        const readout = guidance.updateAt(vanState.x, vanState.z);
+        const readout = guidance.updateAt(vanState.x, vanState.z, vanState.heading);
         if (readout?.ok) setPrompt(vanState.speed < 1.5 ? `${readout.instruction} · E to get out` : readout.instruction);
       }
     }
