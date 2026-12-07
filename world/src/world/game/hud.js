@@ -485,7 +485,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
+  // Full panels opened from the pause menu (inventory, career, map, settings)
+  // close by restoring pause. Hide the pause overlay first, but keep the paused
+  // state so the world stays frozen; otherwise the panel opens underneath the
+  // pause layer and cannot be clicked.
+  const PAUSE_PANELS = new Set(['map', 'inventory', 'garage', 'properties', 'career', 'settings', 'atlas', 'studio', 'life', 'production']);
   function call(name, payload) {
+    if (paused && PAUSE_PANELS.has(name)) pauseOverlay.hidden = true;
     state.handlers[name]?.(payload);
   }
 

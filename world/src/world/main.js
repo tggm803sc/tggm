@@ -1114,7 +1114,9 @@ function startGame(missionId, options = {}) {
   // A new life opens on a title sequence, once per profile. Every other entry —
   // Continue, Load, a mission, a scene jump — goes straight in, so the opening
   // can never sit between a returning player and their save.
-  if (options.opening && !openingSeen(RUNTIME.save)) {
+  if (options.opening && !openingSeen(RUNTIME.save) && location.hash !== '#debug') {
+    // QA URLs enter on the first gameplay frame: the continuous acceptance
+    // journey must never have its held movement keys consumed by title cards.
     playOpening({ save: RUNTIME.save });
   }
   // A scene card over the first frames names where the player just arrived. It

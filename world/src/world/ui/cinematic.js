@@ -67,43 +67,6 @@ const STORY_SHOTS = Object.freeze({
   },
 });
 
-export const OPENING_SHOTS = Object.freeze([
-  {
-    id: 'ident',
-    kicker: 'TRU GO GETTA PRODUCTIONS',
-    title: 'A TGG STORY',
-    sub: 'Meridian · 2027',
-    duration: 1400,
-  },
-  {
-    id: 'goodbye',
-    kicker: 'CHESTER, SOUTH CAROLINA · 05:42',
-    title: 'MOVING DAY',
-    sub: '721 East · the family home',
-    speaker: 'Mom',
-    expression: 'WARM',
-    line: 'You do not have to take the whole house, baby. Just take enough to come back to.',
-    duration: 2200,
-  },
-  {
-    id: 'road',
-    kicker: 'I-77 NORTH · CHESTER → CHARLOTTE',
-    title: 'THE ROAD OUT',
-    sub: 'Two bags, one car, and a city that does not know your name yet.',
-    duration: 2000,
-  },
-  {
-    id: 'arrival',
-    kicker: 'CHARLOTTE, NORTH CAROLINA · 08:15',
-    title: '721 EAST · 2B',
-    sub: 'The keys are under the mat.',
-    speaker: 'Imani',
-    expression: 'DRY',
-    line: 'Neighbours are loud, the lift is slow, and the studio is twenty minutes away. Welcome to 2B.',
-    duration: 2200,
-  },
-]);
-
 function prefersReducedMotion() {
   if (typeof document !== 'undefined' && document.documentElement.classList.contains('w-reduced-motion')) return true;
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -280,18 +243,6 @@ export function playCinematic({
     });
     next();
   });
-}
-
-/** The four-shot Moving Day opening. QA runs and Reduced Motion skip it. */
-export function playOpeningSequence({ debug = false, reducedMotion = prefersReducedMotion(), force = false } = {}) {
-  if (typeof document === 'undefined') return Promise.resolve({ skipped: true, shots: 0 });
-  if (debug && !force) return Promise.resolve({ skipped: true, shots: 0 });
-  if (reducedMotion) {
-    // Reduced Motion keeps the story but drops the camera/letterbox movement:
-    // the player still reads the four beats, one at a time.
-    return playCinematic({ shots: OPENING_SHOTS, label: 'Moving Day opening', reducedMotion: true });
-  }
-  return playCinematic({ shots: OPENING_SHOTS, label: 'Moving Day opening' });
 }
 
 /** A story beat for a scene, or null when the scene has no authored beat. */
