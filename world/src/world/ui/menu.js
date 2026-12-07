@@ -40,6 +40,10 @@ export function mountMenu(root, {
   onVehicles,
   onRecovery,
   onNewCareer,
+  onMap,
+  onInventory,
+  onCareerSelect,
+  onSettingsScreen,
   onPlayMission,
   onProduction,
   onAgency,
@@ -167,8 +171,8 @@ export function mountMenu(root, {
       index: '04',
       label: 'World Map',
       sub: save ? 'Meridian · Chester · Charlotte · Fort Mill' : 'Start a life to open the map',
-      disabled: !save || !onLife,
-      onclick: () => onLife?.(),
+      disabled: !save || !(onMap || onLife),
+      onclick: () => (onMap ? onMap() : onLife?.()),
     }),
     navItem({
       index: '05',
@@ -180,7 +184,7 @@ export function mountMenu(root, {
       index: '06',
       label: 'Settings',
       sub: 'Sound, motion, text size and subtitles.',
-      onclick: () => openPanel('settings'),
+      onclick: () => (onSettingsScreen ? onSettingsScreen() : openPanel('settings')),
     }),
   );
 
@@ -194,6 +198,10 @@ export function mountMenu(root, {
     moreItem('Vehicles', () => onVehicles?.(), { disabled: !save || !onVehicles }),
     h('span', { class: 'tgg-more-sep', text: '·' }),
     moreItem('Character Creator', () => onNewCareer?.(), { disabled: !onNewCareer }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Careers', () => (onCareerSelect ? onCareerSelect() : onNewCareer?.()), { disabled: !save || !(onCareerSelect || onNewCareer) }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Inventory', () => onInventory?.(), { disabled: !save || !onInventory }),
     h('span', { class: 'tgg-more-sep', text: '·' }),
     moreItem('Life & World', () => onLife?.(), { disabled: !save || !onLife }),
     h('span', { class: 'tgg-more-sep', text: '·' }),
@@ -355,6 +363,7 @@ export function mountMenu(root, {
   function renderSettings(body) {
     body.innerHTML = '';
     body.append(
+      ...[
       h(
         'div',
         { class: 'tgg-panel-rows' },
@@ -377,11 +386,24 @@ export function mountMenu(root, {
           );
         }),
       ),
+      onSettingsScreen
+        ? h('button', {
+            class: 'tgg-action primary',
+            type: 'button',
+            text: 'Open full settings',
+            style: { marginTop: '14px', width: '100%' },
+            onclick: () => {
+              closePanel();
+              onSettingsScreen();
+            },
+          })
+        : null,
       h('p', {
         class: 'tgg-note',
-        text: 'Display scale and touch controls live in the phone’s Settings app once you are in the world. Reduced motion also stops the city flyover.',
+        text: 'Display scale, accessibility and touch controls also live in the full settings screen; the phone’s Settings app has the in-world copy.',
       }),
       h('p', { class: 'tgg-note', text: `${CHARACTERS.length} cast members · ${completed.length} missions cleared · ${mystic?.discovered ? `${mystic.seals}/12 realm seals` : 'Atlas unopened'}` }),
+      ].filter(Boolean),
     );
   }
 

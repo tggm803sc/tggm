@@ -61,6 +61,7 @@ import {
   rebuildCharacter,
 } from '../character/humanoid.js';
 import { describeRig, validateRigDescriptor } from '../character/rig.js';
+import { inspectCharacterFit } from '../character/fit.js';
 import { rigOverlayVisible, toggleRigOverlay } from '../character/rig-visual.js';
 import { IK_CHAINS, setPoleTarget, solveIKChain } from '../character/ik-controls.js';
 import { RETARGET_PROFILES, applyRetargetProfile, renameRigBone } from '../character/retarget.js';
@@ -1393,6 +1394,28 @@ function buildCharacterPanel(panel, container) {
               5000,
             );
           }, { icon: '✓' }),
+          // Ground contact, bone scale and garment coverage in one pass. A
+          // garment point counts only when it is buried behind the nearest
+          // body surface, so "proud" detail never reads as a fault.
+          btn('Inspect fit', () => {
+            const root = char.group || char.mesh;
+            if (!root) {
+              toast('Nothing built to inspect yet.', 'error', 3000);
+              return;
+            }
+            const fit = inspectCharacterFit(root);
+            const feet = fit.contact.lowest == null ? 'no geometry' : `${(fit.contact.offset * 1000).toFixed(1)} mm`;
+            const scaled = fit.deformation.flagged.filter((entry) => entry.reason === 'scaled').length;
+            const blocked = fit.deformation.notFinite;
+            const ok = !fit.contact.floating && !fit.contact.penetrating && scaled === 0 && blocked === 0;
+            toast(
+              ok
+                ? `Fit ok · feet ${feet} from the floor · ${fit.clipping.garments} garment parts measured`
+                : `Fit issue · feet ${feet} · ${scaled} scaled bones · ${blocked} non-finite matrices`,
+              ok ? 'success' : 'error',
+              5000,
+            );
+          }, { icon: '⌖' }),
         ),
         h(
           'div',

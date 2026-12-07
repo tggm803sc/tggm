@@ -13,12 +13,20 @@
 import { makeVan } from './meshes.js';
 import { makeSedan } from './sedan.js';
 import { makeMotorcycle } from './motorcycle.js';
+import { makeCoupe, makeMuscle, makeSuv, makePickup } from './vehicle-bodies.js';
 import { vehicleConfig, isVehicleType } from './vehicle-config.js';
 
+// Every builder takes the class config and builds to it. The three shared
+// bodies ignore the argument and keep their authored footprint; the four
+// class-specific bodies read it for their motion rig numbers.
 const BUILDERS = Object.freeze({
   'cargo-van': makeVan,
   'performance-sedan': makeSedan,
   motorcycle: makeMotorcycle,
+  coupe: makeCoupe,
+  muscle: makeMuscle,
+  suv: makeSuv,
+  pickup: makePickup,
 });
 
 /**
@@ -35,7 +43,7 @@ export function buildVehicle(id, { paint = null } = {}) {
   const body = config.bodyId || config.id;
   const builder = BUILDERS[body];
   if (!builder) throw new Error(`No builder registered for vehicle body: ${body}`);
-  const mesh = builder();
+  const mesh = builder(config);
   if (config.meshScale) {
     mesh.scale.set(config.meshScale.x, config.meshScale.y, config.meshScale.z);
   }

@@ -1225,6 +1225,13 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
   const ankle = new THREE.Group();
   ankle.position.y = -shinLength;
   knee.add(ankle);
+  // The sole hangs H*0.027 below the ankle, which put every built body about
+  // 11 mm under the pavement. Lift the ankle by exactly that remainder so the
+  // sole lands on y = 0: the hip and knee keep their authored heights and no
+  // bone is scaled. `scripts/lib`-free on purpose — this is build-time maths.
+  const ankleRootY = legLength - thighLength - shinLength;
+  const soleBottom = ankleRootY - H * 0.027;
+  if (soleBottom < 0) ankle.position.y -= soleBottom;
 
   // Shoe: a sole, a shaped upper and a toe. Boots add a shaft.
   const sole = new THREE.Mesh(new THREE.BoxGeometry(H * 0.076, H * 0.022, H * 0.17), shoeMat);
