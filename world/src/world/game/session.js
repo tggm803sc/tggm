@@ -3543,7 +3543,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   };
 
   function objectivePoint() {
-    if (!run) return null;
+    if (!run) {
+      if (currentSceneId === 'scene-corridor') return sceneInfo?.arrival ? { ...sceneInfo.arrival, label: 'Charlotte / 721 East' } : null;
+      if (mode === 'vehicle' && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) return roadLinksFor(currentSceneId)[0] || null;
+      return null;
+    }
     if (isDay4Mission(currentMissionId)) {
       const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
       if (!beat) return null;
@@ -4137,6 +4141,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function objectiveMarker() {
+    if (!run) return objectivePoint();
     if (isDay4Mission(currentMissionId)) {
       const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
       if (!beat) return null;
