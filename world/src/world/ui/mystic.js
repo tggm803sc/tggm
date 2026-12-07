@@ -29,7 +29,8 @@ import { HEROES, heroById } from '../mystic/companion.js';
 import { cinematicFor } from '../mystic/portal.js';
 import { seedFrom } from '../mystic/dice.js';
 import { readMystic, openRun, recordClear, updateRun, markDiscovered } from '../mystic/save.js';
-import './mystic-2027.css';
+// `mystic-2027.css` is loaded by the browser entry, so this module stays
+// importable from Node (tests and tooling) without a stylesheet loader.
 
 const h = (tag, props = {}, ...children) => {
   const el = document.createElement(tag);

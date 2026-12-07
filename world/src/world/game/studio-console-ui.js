@@ -26,7 +26,9 @@ import {
   selfTestSummary,
   studioSessionRecord,
 } from '../studio-console.js';
-import './studio-2027.css';
+// The 2027 control-room skin is imported by the browser entry (`main.js`), not
+// here: this module is imported by the session, which the Node test runner
+// loads directly, and Node cannot evaluate a stylesheet.
 
 const LANE_BUCKETS = 900;
 const SLIDERS = [

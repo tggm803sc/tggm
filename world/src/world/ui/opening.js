@@ -11,7 +11,8 @@
  * profile, not to the save schema) and can always be replayed from the console
  * or `window.__TGG_WORLD__.playOpening()`.
  */
-import './opening-2027.css';
+// `opening-2027.css` is imported by the browser entry (`main.js`), keeping this
+// module free of stylesheet imports so Node can import it in tests.
 
 const MARK = 'tgg2027.opening.';
 
