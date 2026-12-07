@@ -26,6 +26,22 @@ import {
   tierName,
 } from './pedestrian-population.js';
 import { advanceRoute, walkProfileFor } from './pedestrian-behaviour.js';
+import { buildNpcLook } from './character-2026.js';
+import {
+  npcBridgeStats,
+  npcLook,
+  npcMotionFor,
+  npcScaleFor,
+  npcShouldAnimate,
+  registerNpcLookBuilder,
+  stepNpcMotion,
+} from './npc-look-bridge.js';
+
+// Hand Human Reality to the bridge. Done here, not in the bridge itself, because
+// character-2026 reads avatar-config at module scope and avatar-config reaches
+// crowd-figures through player-identity: a static import in the bridge is a
+// cycle, and this module is outside it.
+registerNpcLookBuilder(buildNpcLook);
 import { lineRoute, nextStop, venueWalkRoute } from './pedestrian-routes.js';
 
 export const WALK_SPEED = 0.9;
@@ -67,6 +83,7 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
   const buildingById = new Map(DISTRICT_BUILDINGS.map((building) => [building.id, building]));
   let focus = { x: 0, z: 0 };
   let last = null;
+  let frame = 0;
   let disposed = false;
   let booked = [];
   let ready = false;
@@ -133,9 +150,16 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         walker.spot = spot;
         // Build and stance: identical bodies next to each other are the clearest
         // "same asset twice" tell at walking distance.
-        const walkerBuild = buildVariation(index * 7 + 2);
+        // Human Reality: this walker's body comes from the same seeded look
+        // every reload, not from a per-build random draw.
+        walker.identityId = `cast:walker:${spot.venueId}`;
+        walker.identity = npcLook(walker.identityId, { role: 'walker' });
+        const baseBuild = buildVariation(index * 7 + 2);
+        const lookScale = npcScaleFor(walker.identity);
+        const walkerBuild = { ...baseBuild, height: lookScale.height, girth: lookScale.girth };
         walker.lod.scale.set(walkerBuild.girth, walkerBuild.height, walkerBuild.girth);
         walker.build = walkerBuild;
+        walker.motion = npcMotionFor(walker.identityId, { state: 'walk' });
         // Every walker gets its own style, pace, stride phase and destination
         // order, so the street does not read as one animation played four times.
         const seed = index * 13 + 5;
@@ -176,9 +200,14 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
           0,
           spot.z - spot.dirZ * HOST_OFFSET + spot.dirX * HOST_SIDE,
         );
-        const hostBuild = buildVariation(index * 5 + 19);
+        host.identityId = `cast:host:${spot.venueId}`;
+        host.identity = npcLook(host.identityId, { role: 'host' });
+        const hostBase = buildVariation(index * 5 + 19);
+        const hostScale = npcScaleFor(host.identity);
+        const hostBuild = { ...hostBase, height: hostScale.height, girth: hostScale.girth };
         host.lod.scale.set(hostBuild.girth, hostBuild.height, hostBuild.girth);
         host.build = hostBuild;
+        host.motion = npcMotionFor(host.identityId, { state: 'idle' });
         host.lod.rotation.y = Math.atan2(-spot.dirX, -spot.dirZ) + hostBuild.yaw;
         group.add(host.lod);
         try {
@@ -246,12 +275,20 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
     // the frontage must not still be tiered from its doorway.
     if (entry.populationId) population.move(entry.populationId, next.x, next.z);
 
-    // Standing at a stop: idle instead of pacing on the spot.
+    // Standing at a stop: idle instead of pacing on the spot. The motion engine
+    // owns the decision now: it knows the speed band each transition needs, so a
+    // walker cannot snap into a walk from standstill and a pause from a run is
+    // rejected with a reason instead of being applied blindly.
+    const speed = next.paused ? 0 : (behaviour?.speed ?? 1) * WALK_SPEED;
+    const desired = next.paused ? 'idle' : 'walk';
+    const motion = entry.motion ? stepNpcMotion(entry.identityId, { desired, speed, dt: delta }) : null;
+    const allowed = motion ? motion.decision.allowed : true;
+    const state = motion ? motion.state : desired;
     entry.mixer.timeScale = next.paused ? 0 : (behaviour?.stride ?? 1);
-    if (next.paused) {
-      if (entry.role !== 'idle') entry.setRole('idle', { fade: 0.25 });
-    } else if (entry.role !== 'walk') {
-      entry.setRole('walk', { fade: 0.25 });
+    if (allowed) {
+      const fade = motion?.decision.blend ?? 0.25;
+      if (state === 'idle' && entry.role !== 'idle') entry.setRole('idle', { fade });
+      else if (state === 'walk' && entry.role !== 'walk') entry.setRole('walk', { fade });
     }
   }
 
@@ -314,12 +351,26 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
           stride: entry.behaviour?.stride ?? null,
           paused: !!entry.pause && entry.pause > 0,
           heading: entry.heading == null ? null : Number(entry.heading.toFixed(3)),
+          // Human Reality + motion engine wiring, readable by QA.
+          identityId: entry.identityId ?? null,
+          npcSkin: entry.identity?.palette?.skin ?? null,
+          npcHair: entry.identity?.palette?.hair ?? null,
+          npcHairShape: entry.identity?.palette?.hairShape ?? null,
+          motionState: entry.motion?.state ?? null,
         };
       });
     },
     /** Population stats for the HUD/QA: caps, tiers, despawns. */
     debugPopulation() {
       return population.stats();
+    },
+    /** Proof the Human Reality / motion bridge is running: builds and steps. */
+    debugBridge() {
+      return npcBridgeStats();
+    },
+    /** Motion frame counter, so a low profile can be shown to update less. */
+    get frames() {
+      return frame;
     },
     /** Which profile caps this cast (pc, medium, low, mobile, ultra). */
     setProfile(next) {
@@ -340,6 +391,10 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
       const delta = last == null ? 0 : Math.min(0.06, Math.max(0, time - last));
       last = time;
       if (!ready) return;
+      frame += 1;
+      // Detail tier: a lower profile animates every second or third frame, and
+      // hits the same validated transition table when it does run.
+      const animateFrame = npcShouldAnimate(profile, frame);
 
       // Population pass: who is within the despawn radius, who survives the
       // cap, and which representation (authored / proxy / nothing) they use.
@@ -367,10 +422,10 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
       walkers.forEach((entry) => {
         const tier = apply(entry);
         if (delta) step(entry, delta);
-        if (tier < TIER.HIDDEN) entry.mixer.update(delta);
+        if (tier < TIER.HIDDEN && animateFrame) entry.mixer.update(delta);
       });
       hosts.forEach((entry) => {
-        if (apply(entry) < TIER.HIDDEN) entry.mixer.update(delta);
+        if (apply(entry) < TIER.HIDDEN && animateFrame) entry.mixer.update(delta);
       });
     },
     dispose() {

@@ -26,6 +26,13 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  hairShapeIndex,
+  hasNpcLookBuilder,
+  npcBridgeStats,
+  npcLook,
+  npcScaleFor,
+} from './npc-look-bridge.js';
 
 export const CROWD_COATS = ['#5a2c39', '#2c3b4a', '#6a4a2c', '#3a2d50', '#283b35', '#4a2424', '#3d3f4a'];
 export const CROWD_TROUSERS = ['#1a1d24', '#22252d', '#2a2118', '#161a20', '#2b2f38'];
@@ -292,7 +299,25 @@ export function createCrowd({
   skins = CROWD_SKINS,
   hairs = CROWD_HAIRS,
   shoes = CROWD_SHOES,
+  // Human Reality wiring. `identities` names each person; without it an id is
+  // derived from the crowd seed and the index, which is stable across reloads.
+  // `useNpcLooks` defaults to on for a stand of people and off for a single
+  // figure, because a single figure is a proxy for one specific person (the
+  // player) whose palette the caller already passed.
+  identities = null,
+  useNpcLooks = null,
+  role = 'city-resident',
 } = {}) {
+  // Until the look builder is registered (see npc-look-bridge.js) a crowd keeps
+  // its original palettes rather than throwing: the game may build a stand of
+  // people before the cast module that registers the builder is evaluated.
+  const looksOn = (useNpcLooks ?? count > 1) && hasNpcLookBuilder();
+  const customCoats = coats !== CROWD_COATS;
+  const customTrousers = trousers !== CROWD_TROUSERS;
+  const customSkins = skins !== CROWD_SKINS;
+  const customHairs = hairs !== CROWD_HAIRS;
+  const customShoes = shoes !== CROWD_SHOES;
+  const looks = new Array(count).fill(null);
   const geometry = figureGeometry();
   const make = (part, roughness, metalness = 0.02) => {
     const mesh = new THREE.InstancedMesh(
@@ -326,17 +351,33 @@ export function createCrowd({
   const styles = new Uint8Array(count);
 
   for (let index = 0; index < count; index += 1) {
-    heights[index] = 0.955 + seeded(index, seed) * 0.115;
-    girths[index] = 0.93 + seeded(index, seed + 17) * 0.16;
-    styles[index] = Math.floor(seeded(index, seed + 31) * HAIR_STYLES) % HAIR_STYLES;
-    legs.setColorAt(index, new THREE.Color(trousers[index % trousers.length]));
-    shoeMesh.setColorAt(index, new THREE.Color(shoes[index % shoes.length]));
-    torso.setColorAt(index, new THREE.Color(coats[index % coats.length]));
-    const skin = new THREE.Color(skins[(index * 3 + 1) % skins.length]);
+    // One id per person: explicit when the caller names them, derived from the
+    // crowd seed otherwise. Same id -> same look on every load.
+    const identity = looksOn ? (identities?.[index] ?? `${seed}:${index}`) : null;
+    const look = identity ? npcLook(identity, { role }) : null;
+    looks[index] = look;
+    const scale = look ? npcScaleFor(look) : null;
+    heights[index] = scale ? scale.height : 0.955 + seeded(index, seed) * 0.115;
+    girths[index] = scale ? scale.girth : 0.93 + seeded(index, seed + 17) * 0.16;
+    styles[index] = look
+      ? hairShapeIndex(look.palette.hairShape) % HAIR_STYLES
+      : Math.floor(seeded(index, seed + 31) * HAIR_STYLES) % HAIR_STYLES;
+    // A palette the caller passed wins: an event queue keeps its uniform coats
+    // while each person in it still gets their own body and colouring.
+    const coat = customCoats || !look ? coats[index % coats.length] : look.palette.coat;
+    const trouser = customTrousers || !look ? trousers[index % trousers.length] : look.palette.trousers;
+    const shoe = customShoes || !look ? shoes[index % shoes.length] : look.palette.shoes;
+    legs.setColorAt(index, new THREE.Color(trouser));
+    shoeMesh.setColorAt(index, new THREE.Color(shoe));
+    torso.setColorAt(index, new THREE.Color(coat));
+    const skinColour = customSkins || !look ? skins[(index * 3 + 1) % skins.length] : look.palette.skin;
+    const skin = new THREE.Color(skinColour);
     head.setColorAt(index, skin);
     // Hair colour is drawn from a different stride so a dark coat does not
     // imply a dark head, and so neighbouring figures rarely match.
-    const hairColour = new THREE.Color(hairs[(index * 5 + 2) % hairs.length]);
+    const hairColour = new THREE.Color(
+      customHairs || !look ? hairs[(index * 5 + 2) % hairs.length] : look.palette.hair,
+    );
     hairMeshes.forEach((mesh) => mesh.setColorAt(index, hairColour));
     // Hair style is fixed per person, so the unused styles are parked at zero
     // scale for good. place() only has to write the one that is worn.
@@ -351,6 +392,25 @@ export function createCrowd({
   return {
     meshes,
     count,
+    /** The Human Reality look behind each figure (null for legacy crowds). */
+    looks,
+    /** QA: one line per person, so a crowd can be checked without a renderer. */
+    debugLooks() {
+      return looks.map((look, index) => (look
+        ? {
+          index,
+          id: look.id,
+          skin: look.palette.skin,
+          hair: look.palette.hair,
+          hairShape: look.palette.hairShape,
+          coat: look.palette.coat,
+          height: Number(heights[index].toFixed(3)),
+          girth: Number(girths[index].toFixed(3)),
+        }
+        : { index, id: null }));
+    },
+    /** Proof the bridge was called, not merely imported. */
+    lookStats: npcBridgeStats,
     addTo(parent) {
       parent.add(...meshes);
       return this;
