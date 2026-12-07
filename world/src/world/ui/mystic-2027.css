@@ -1,0 +1,595 @@
+/**
+ * The Atlas of Echoes — 2027 presentation.
+ *
+ * A book of twelve realms that belongs to the same game as the pause overlay
+ * and the phone: obsidian ground, legacy gold, condensed display type, and one
+ * accent per universe so a player can tell the living world from the mythic
+ * one at a glance. Nothing here changes what the Atlas does; the engines,
+ * save writer and QC pass are untouched.
+ */
+
+.w-mystic-root {
+  position: fixed;
+  inset: 0;
+  z-index: 124;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  background:
+    radial-gradient(120% 80% at 76% 4%, rgba(216, 168, 80, 0.14) 0%, transparent 44%),
+    radial-gradient(90% 90% at 4% 100%, rgba(95, 139, 255, 0.12) 0%, transparent 56%),
+    linear-gradient(168deg, #0a0f17 0%, #05070c 52%, #03040a 100%);
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-body);
+}
+
+/* A spine of starlight down the left edge: this is a book, opened. */
+.w-mystic-root::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  z-index: 1;
+  background: linear-gradient(180deg, transparent, var(--tgg-gold) 18%, rgba(95, 139, 255, 0.6) 64%, transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.w-mystic-shell {
+  max-width: 1180px;
+  padding: clamp(20px, 4vh, 44px) clamp(16px, 3vw, 40px) 64px;
+}
+
+.w-mystic-top {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: clamp(16px, 3vh, 28px);
+  padding-bottom: clamp(12px, 2vh, 20px);
+  border-bottom: 1px solid var(--tgg-line-soft);
+}
+
+.w-mystic-top > *:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.w-mystic-top > .w-mystic-close {
+  flex: 0 0 auto;
+  align-self: flex-end;
+}
+
+.w-mystic-kicker {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--tgg-gold);
+  margin-bottom: 8px;
+}
+
+.w-mystic-title {
+  margin: 0;
+  font-family: var(--tgg-display);
+  font-size: clamp(30px, 5vw, 62px);
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  color: #f7f2e6;
+}
+
+.w-mystic-meta {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.65;
+  letter-spacing: 0.04em;
+  color: var(--tgg-muted);
+  max-width: 62ch;
+}
+
+.w-mystic-close,
+.w-mystic-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 2px;
+  background: rgba(236, 232, 221, 0.04);
+  color: rgba(236, 232, 221, 0.84);
+  font-family: var(--tgg-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 150ms var(--tgg-ease), color 150ms var(--tgg-ease), background 150ms var(--tgg-ease);
+}
+
+.w-mystic-close:hover,
+.w-mystic-btn:hover:not([disabled]) {
+  border-color: var(--tgg-gold-dim);
+  color: var(--tgg-platinum);
+  background: rgba(216, 168, 80, 0.1);
+}
+
+.w-mystic-btn.primary {
+  border-color: var(--tgg-gold);
+  background: linear-gradient(180deg, var(--tgg-gold-hi), var(--tgg-gold));
+  color: #16100a;
+}
+
+.w-mystic-btn.primary:hover {
+  filter: brightness(1.06);
+  color: #16100a;
+}
+
+.w-mystic-btn.ghost {
+  background: transparent;
+  border-color: var(--tgg-line-soft);
+  color: var(--tgg-muted);
+}
+
+.w-mystic-btn[disabled] {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+.w-mystic-row {
+  gap: 8px;
+}
+
+/* ------------------------------------------------------- universe selection */
+
+.w-mystic-universes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: clamp(10px, 1.6vw, 18px);
+}
+
+.w-mystic-door {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: clamp(210px, 30vh, 320px);
+  padding: 16px 16px 18px;
+  text-align: left;
+  border: 1px solid var(--tgg-line-soft);
+  border-radius: 3px;
+  background: #080c13;
+  color: var(--tgg-platinum);
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition: border-color 220ms var(--tgg-ease), transform 220ms var(--tgg-ease);
+}
+
+/* Each universe owns one accent and one horizon. */
+.w-mystic-door::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(120% 90% at 50% 118%, var(--door-accent, rgba(216, 168, 80, 0.5)) 0%, transparent 58%),
+    linear-gradient(168deg, var(--door-top, #131b28) 0%, #05070c 78%);
+}
+
+.w-mystic-door::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.22;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 4px);
+  mix-blend-mode: overlay;
+  transition: opacity 240ms var(--tgg-ease);
+}
+
+.w-mystic-door:hover:not([disabled]),
+.w-mystic-door:focus-visible {
+  border-color: var(--door-accent, var(--tgg-gold));
+  transform: translateY(-2px);
+}
+
+.w-mystic-door:hover:not([disabled])::after {
+  opacity: 0.34;
+}
+
+.w-mystic-door[data-tone='living'] {
+  --door-accent: rgba(216, 168, 80, 0.55);
+  --door-top: #1a1610;
+}
+
+.w-mystic-door[data-tone='atlas'] {
+  --door-accent: rgba(127, 184, 164, 0.55);
+  --door-top: #0d211b;
+}
+
+.w-mystic-door[data-tone='wild'] {
+  --door-accent: rgba(244, 162, 97, 0.5);
+  --door-top: #241a10;
+}
+
+.w-mystic-door[data-tone='locked'] {
+  --door-accent: rgba(156, 151, 140, 0.32);
+  --door-top: #101317;
+}
+
+.w-mystic-door[disabled] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.w-mystic-door-num {
+  font-family: var(--tgg-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--door-accent, var(--tgg-gold));
+}
+
+.w-mystic-door-title {
+  font-family: var(--tgg-display);
+  font-size: clamp(24px, 3.4vw, 40px);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: #fdf8ec;
+  text-shadow: 0 12px 34px rgba(0, 0, 0, 0.6);
+}
+
+.w-mystic-door-sub {
+  font-size: 11px;
+  line-height: 1.55;
+  color: rgba(236, 232, 221, 0.62);
+  max-width: 34ch;
+}
+
+.w-mystic-door-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(236, 232, 221, 0.1);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.5);
+}
+
+.w-mystic-door-foot em {
+  font-style: normal;
+  color: var(--door-accent, var(--tgg-gold));
+}
+
+/* ------------------------------------------------------------- the seals */
+
+.w-mystic-seals {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 clamp(14px, 2.4vh, 22px);
+}
+
+.w-mystic-seal {
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(236, 232, 221, 0.16);
+  border-radius: 50%;
+  background: rgba(236, 232, 221, 0.03);
+  position: relative;
+}
+
+.w-mystic-seal.held {
+  border-color: var(--tgg-gold);
+  background: radial-gradient(circle at 40% 32%, #fff3d6, var(--tgg-gold) 55%, #7a5a1f 100%);
+  box-shadow: 0 0 14px rgba(216, 168, 80, 0.45);
+}
+
+.w-mystic-seals-count {
+  margin-left: 6px;
+  font-family: var(--tgg-display);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tgg-muted);
+}
+
+/* --------------------------------------------------------- realm plates */
+
+.w-mystic-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr));
+  gap: clamp(8px, 1.2vw, 14px);
+}
+
+.w-mystic-card {
+  position: relative;
+  padding: 13px 13px 15px;
+  min-height: 132px;
+  border: 1px solid var(--tgg-line-soft);
+  border-radius: 3px;
+  background:
+    radial-gradient(130% 120% at 50% 132%, var(--realm-glow, rgba(216, 168, 80, 0.22)) 0%, transparent 62%),
+    linear-gradient(170deg, var(--realm-top, #131b28) 0%, #05070c 82%);
+  color: var(--tgg-platinum);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 180ms var(--tgg-ease), transform 180ms var(--tgg-ease);
+}
+
+.w-mystic-card::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--realm-accent, var(--tgg-gold)), transparent);
+  opacity: 0.5;
+}
+
+.w-mystic-card:hover:not([disabled]) {
+  border-color: var(--realm-accent, var(--tgg-gold));
+  transform: translateY(-2px);
+}
+
+.w-mystic-card[disabled] {
+  opacity: 0.44;
+}
+
+.w-mystic-num {
+  font-family: var(--tgg-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--realm-accent, var(--tgg-gold));
+}
+
+.w-mystic-name {
+  margin: 6px 0 4px;
+  font-family: var(--tgg-display);
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: #fbf6ea;
+}
+
+.w-mystic-card .w-mystic-meta {
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: rgba(236, 232, 221, 0.56);
+}
+
+/* ----------------------------------------------------------------- panels */
+
+.w-mystic-panel {
+  margin-top: clamp(12px, 2vh, 18px);
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--tgg-line-soft);
+  border-left: 2px solid var(--tgg-gold-dim);
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(16, 22, 33, 0.9), rgba(5, 7, 12, 0.94));
+}
+
+.w-mystic-track {
+  gap: 5px;
+  margin-top: 12px;
+}
+
+.w-mystic-cell {
+  padding: 9px 6px;
+  border: 1px solid var(--tgg-line-soft);
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.34);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: rgba(236, 232, 221, 0.5);
+}
+
+.w-mystic-cell.on {
+  border-color: var(--tgg-gold);
+  background: linear-gradient(180deg, rgba(216, 168, 80, 0.26), rgba(216, 168, 80, 0.06));
+  color: #fff3d6;
+  box-shadow: 0 0 0 1px rgba(216, 168, 80, 0.22) inset;
+}
+
+.w-mystic-cell.portal.on {
+  box-shadow: 0 0 0 1px var(--tgg-gold) inset, 0 0 22px rgba(216, 168, 80, 0.4);
+}
+
+.w-mystic-bar {
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 0;
+  background: rgba(236, 232, 221, 0.1);
+}
+
+.w-mystic-bar > i {
+  background: linear-gradient(90deg, #7fb8a4, var(--tgg-gold) 58%, #d1495b);
+  box-shadow: 0 0 12px rgba(216, 168, 80, 0.3);
+}
+
+.w-mystic-log {
+  margin-top: 12px;
+  padding-left: 14px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--tgg-muted);
+}
+
+.w-mystic-log li::marker {
+  color: var(--tgg-gold-dim);
+}
+
+.w-mystic-canvas {
+  max-width: 760px;
+  border: 1px solid var(--tgg-line);
+  border-radius: 2px;
+  background: #04070a;
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55);
+  image-rendering: auto;
+}
+
+.w-mystic-dpad {
+  grid-template-columns: repeat(3, clamp(48px, 12vw, 58px));
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.w-mystic-dpad button {
+  height: clamp(44px, 11vw, 52px);
+  border: 1px solid var(--tgg-line);
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(236, 232, 221, 0.07), rgba(0, 0, 0, 0.34));
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-display);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.w-mystic-dpad button:hover {
+  border-color: var(--tgg-gold-dim);
+  background: rgba(216, 168, 80, 0.12);
+  color: var(--tgg-gold-hi);
+}
+
+.w-mystic-dial {
+  gap: 8px;
+  margin: 5px 0;
+}
+
+.w-mystic-dial span {
+  width: 18px;
+  font-family: var(--tgg-display);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--tgg-muted);
+}
+
+.w-mystic-dial b {
+  width: 44px;
+  padding: 6px 0;
+  border: 1px solid rgba(95, 139, 255, 0.22);
+  background: rgba(6, 12, 22, 0.8);
+  font-family: var(--tgg-display);
+  font-size: 20px;
+  color: var(--tgg-gold-hi);
+}
+
+/* ------------------------------------------------------------ cinema card */
+
+.w-mystic-cap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 70vh;
+  padding: clamp(24px, 6vw, 72px);
+  font-family: var(--tgg-display);
+  font-size: clamp(22px, 3.4vw, 40px);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #fbf6ea;
+  background:
+    linear-gradient(180deg, rgba(3, 5, 9, 0.94), rgba(3, 5, 9, 0.78) 42%, rgba(3, 5, 9, 0.94)),
+    radial-gradient(90% 70% at 50% 50%, rgba(216, 168, 80, 0.18), transparent 70%);
+  animation: tgg-atlas-dissolve 700ms var(--tgg-ease) both;
+}
+
+.w-mystic-cine {
+  background: #03050a;
+}
+
+@keyframes tgg-atlas-dissolve {
+  from { opacity: 0; transform: scale(1.02); }
+  to { opacity: 1; transform: none; }
+}
+
+/* --------------------------------------------------------------- handheld */
+
+@media (max-width: 720px) {
+  .w-mystic-shell {
+    padding: 14px 14px 48px;
+  }
+
+  .w-mystic-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .w-mystic-title {
+    font-size: clamp(26px, 9vw, 40px);
+  }
+
+  .w-mystic-door {
+    min-height: 168px;
+    padding: 13px;
+  }
+
+  .w-mystic-door-title {
+    font-size: 26px;
+  }
+
+  .w-mystic-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+    gap: 8px;
+  }
+
+  .w-mystic-card {
+    min-height: 118px;
+    padding: 11px;
+  }
+
+  .w-mystic-name {
+    font-size: 17px;
+  }
+
+  .w-mystic-seal {
+    width: 18px;
+    height: 18px;
+  }
+
+  .w-mystic-canvas {
+    aspect-ratio: 1 / 1;
+  }
+
+  .w-mystic-btn,
+  .w-mystic-close {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-mystic-card,
+  .w-mystic-door,
+  .w-mystic-btn {
+    transition: none;
+  }
+
+  .w-mystic-cap {
+    animation: none;
+  }
+}
