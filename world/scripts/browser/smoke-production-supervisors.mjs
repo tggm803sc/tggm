@@ -46,7 +46,7 @@ try {
   await shot.waitFor();
 
   await page.goto(new URL('world.html', base).href);
-  await page.getByRole('button', { name: 'Start career', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Start a New Life/ }).click();
   await page.getByLabel('Character name').fill('Meridian QA');
   await page.locator('.w-create-preview canvas').waitFor();
   await page.getByRole('button', { name: 'Close-up', exact: true }).click();
