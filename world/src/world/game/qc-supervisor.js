@@ -356,8 +356,45 @@ export function inspectNpcSoak(before = [], after = [], blocked = () => null) {
   });
 }
 
+/**
+ * The authored cast soak. This is the moving population: a walker that is not
+ * paused has to cover ground, and no walker may end inside a solid. A host is
+ * allowed to stand; only walkers are held to movement.
+ */
+export function inspectCastSoak(before = [], after = [], blocked = () => null) {
+  const start = before.filter((entry) => entry && entry.kind === 'walker' && !entry.paused);
+  if (!start.length) {
+    return finding('cast-soak', 'skipped', { reason: 'no moving authored walkers in the sample', cast: before.length });
+  }
+  const byId = new Map(after.filter(Boolean).map((entry) => [`${entry.kind}:${entry.route}:${entry.outfit}`, entry]));
+  const stuck = [];
+  const inside = [];
+  let moved = 0;
+  let covered = 0;
+  start.forEach((entry, index) => {
+    const end = byId.get(`${entry.kind}:${entry.route}:${entry.outfit}`) || after[index];
+    if (!end) return;
+    const distance = Math.hypot(end.x - entry.x, end.z - entry.z);
+    covered += distance;
+    if (distance > 0.05) moved += 1;
+    else stuck.push({ outfit: entry.outfit, route: entry.route, reason: 'walker did not move' });
+    const solid = blocked(end.x, end.z);
+    if (solid) inside.push({ outfit: entry.outfit, route: entry.route, reason: `inside ${solid.tag || 'a solid'}`, x: round(end.x), z: round(end.z) });
+  });
+  const issues = [...stuck, ...inside];
+  return finding('cast-soak', issues.length ? 'fail' : 'pass', {
+    walkers: start.length,
+    moved,
+    stuck: stuck.length,
+    insideSolids: inside.length,
+    metres: round(covered, 1),
+    count: issues.length,
+    samples: issues.slice(0, 10),
+  });
+}
+
 /** Run every inspector and return one report. */
-export function runQc({ root, sceneInfo, camera, groundAt, frameSamples, npcBefore, npcAfter, npcBlocked, budgetMs } = {}) {
+export function runQc({ root, sceneInfo, camera, groundAt, frameSamples, npcBefore, npcAfter, npcBlocked, castBefore, castAfter, budgetMs } = {}) {
   const checks = [
     inspectTransforms(root),
     inspectDuplicates(root),
@@ -369,8 +406,10 @@ export function runQc({ root, sceneInfo, camera, groundAt, frameSamples, npcBefo
     inspectCamera(camera),
     inspectPacing(frameSamples, { budgetMs }),
     inspectNpcSoak(npcBefore, npcAfter, npcBlocked),
+    inspectCastSoak(castBefore, castAfter, npcBlocked),
   ];
-  const failed = checks.filter((check) => check.status === 'fail').length;
+  const active = checks.filter((check) => check.status !== 'skipped');
+  const failed = active.filter((check) => check.status === 'fail').length;
   const skipped = checks.filter((check) => check.status === 'skipped').length;
   return {
     version: QC_VERSION,

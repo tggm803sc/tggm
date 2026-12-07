@@ -76,7 +76,15 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
 
   const wallMat = material(palette.wall, { roughness: 0.85 });
   solid(root, colliders, WIDTH, HEIGHT, 0.6, wallMat, [0, HEIGHT / 2, -HALF_D], 'wall-north');
-  solid(root, colliders, WIDTH, HEIGHT, 0.6, wallMat, [0, HEIGHT / 2, HALF_D], 'wall-south');
+  // The south wall is two jambs with a real opening between them: the venue door
+  // used to be a painted panel over a solid slab, so no walker could ever pass
+  // through the doorway the trigger used. The lintel above the opening is visual
+  // only, so nothing sits in the capsule's headroom.
+  const DOOR_HALF = 1.6;
+  const jambWidth = HALF_W - DOOR_HALF;
+  solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [-DOOR_HALF - jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-left');
+  solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [DOOR_HALF + jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-right');
+  panel(root, WIDTH, HEIGHT - 3.4, 0.6, wallMat, [0, 3.4 + (HEIGHT - 3.4) / 2, HALF_D]);
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [-HALF_W, HEIGHT / 2, 0], 'wall-west');
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [HALF_W, HEIGHT / 2, 0], 'wall-east');
 
@@ -86,8 +94,31 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   });
 
   // Door -------------------------------------------------------------------
+  // A hinged leaf, not a painted panel: the foot solver can only treat a door as
+  // a door if it has a hinge, a width and an open amount. It starts open, so the
+  // room behaves exactly as before; the session closes it when the player walks
+  // away and opens it on approach, and collision follows the leaf.
   const doorMat = emissive(palette.trim, 0.9);
-  panel(root, 3.2, 3.4, 0.18, doorMat, [0, 1.7, HALF_D - 0.34]);
+  const exitDoorGroup = new THREE.Group();
+  exitDoorGroup.name = 'venue-exit-door';
+  exitDoorGroup.position.set(-DOOR_HALF, 0, HALF_D - 0.34);
+  const exitLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.4, 0.18), doorMat);
+  exitLeaf.position.set(1.6, 1.7, 0);
+  exitLeaf.castShadow = true;
+  exitDoorGroup.add(exitLeaf);
+  exitDoorGroup.rotation.y = Math.PI * 0.55;
+  root.add(exitDoorGroup);
+  const doors = [{
+    id: 'venue-exit',
+    hingeX: -DOOR_HALF,
+    hingeZ: HALF_D - 0.34,
+    width: DOOR_HALF * 2,
+    thickness: 0.18,
+    heading: 0,
+    swing: Math.PI * 0.55,
+    open: 1,
+    group: exitDoorGroup,
+  }];
   const doorSign = signBoard(venue.name, 'exit', { width: 3.6, height: 1.1, color: palette.trim, background: '#0b0e14' });
   doorSign.position.set(0, 3.9, HALF_D - 0.42);
   doorSign.rotation.y = Math.PI;
@@ -625,6 +656,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   return {
     root,
     colliders,
+    doors,
     npcs: [npc, ...extraNpcs],
     venue,
     spawn: venue.spawn,

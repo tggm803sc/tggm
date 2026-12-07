@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {
   inspectTransforms, inspectDuplicates, inspectTextures, inspectSkeletons,
   inspectCollisionCoverage, inspectGroundAlignment, inspectNavigation,
-  inspectCamera, inspectPacing, inspectNpcSoak, runQc,
+  inspectCamera, inspectPacing, inspectNpcSoak, inspectCastSoak, runQc,
 } from '../src/world/game/qc-supervisor.js';
 
 const matrixAt = (x = 0, y = 0, z = 0) => ({ elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1] });
@@ -160,5 +160,24 @@ test('the report names a failure and never claims an empty pass', () => {
   assert.equal(report.ok, false);
   assert.ok(report.failed >= 1);
   assert.ok(report.skipped >= 1, 'missing inputs are skipped, not passed');
-  assert.equal(report.checks, 10);
+  assert.equal(report.checks, 11);
+});
+
+test('cast soak: a paused host is exempt, a walker that froze is not', () => {
+  const before = [
+    { kind: 'walker', outfit: 'male-suit', route: 'a', x: 0, z: 0, paused: false },
+    { kind: 'walker', outfit: 'female-punk', route: 'b', x: 5, z: 5, paused: false },
+    { kind: 'host', outfit: 'male-hoodie', route: 'c', x: 9, z: 9, paused: false },
+  ];
+  const after = [
+    { kind: 'walker', outfit: 'male-suit', route: 'a', x: 1.2, z: 0 },
+    { kind: 'walker', outfit: 'female-punk', route: 'b', x: 5, z: 5 },
+    { kind: 'host', outfit: 'male-hoodie', route: 'c', x: 9, z: 9 },
+  ];
+  const result = inspectCastSoak(before, after, (x, z) => (x > 5.5 ? { tag: 'furniture' } : null));
+  assert.equal(result.walkers, 2);
+  assert.equal(result.moved, 1);
+  assert.equal(result.stuck, 1);
+  assert.equal(result.status, 'fail');
+  assert.equal(inspectCastSoak([], [], () => null).status, 'skipped');
 });

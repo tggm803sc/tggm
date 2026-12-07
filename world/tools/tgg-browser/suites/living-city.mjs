@@ -714,41 +714,126 @@ export const livingCity = {
             if (!(result.maxY < 1)) throw new Error(`height went to ${result.maxY}`);
             return `40 sprint hitches · never inside a solid · max |y| ${result.maxY.toFixed(2)}`;
           } },
-          { label: 'movement and NPC soak', check: async ({ session }) => {
+          { label: 'closed doors are solid, open doors pass', check: async ({ session }) => {
+            await session.evaluate(() => window.__TGG_WORLD__.session.debugEnterVenue('the-vault'));
+            let door = null;
+            for (let attempt = 0; attempt < 20; attempt += 1) {
+              await session.page.waitForTimeout(400);
+              const doors = await session.evaluate(() => window.__TGG_WORLD__.session.debugDoorStates());
+              door = doors.find((entry) => entry.kind === 'interior') || null;
+              if (door) break;
+            }
+            if (!door) throw new Error('the interior published no door');
+            const result = await session.evaluate((leaf) => {
+              const world = window.__TGG_WORLD__;
+              const centreX = leaf.x + Math.cos(leaf.heading) * (leaf.width / 2);
+              const centreZ = leaf.z + Math.sin(leaf.heading) * (leaf.width / 2);
+              const startZ = leaf.z - 2.2;
+              world.session.debugSetDoor(leaf.id, 0, { auto: false });
+              const shutProbe = world.session.debugWalkProbe({ x: centreX, z: startZ, heading: 0, seconds: 1.6 });
+              const shutPoint = world.session.debugPointBlocked(centreX, centreZ);
+              const shutDoors = world.session.debugDoorStates();
+              world.session.debugSetDoor(leaf.id, 1, { auto: false });
+              const openProbe = world.session.debugWalkProbe({ x: centreX, z: startZ, heading: 0, seconds: 1.6 });
+              const openPoint = world.session.debugPointBlocked(centreX, centreZ);
+              const openDoors = world.session.debugDoorStates();
+              return { centre: { x: centreX, z: centreZ }, startZ, shutProbe, openProbe, shutPoint, openPoint, shutDoors, openDoors };
+            }, door);
+            await session.saveText('doors.json', JSON.stringify(result, null, 2));
+            const shut = result.shutDoors.find((entry) => entry.id === door.id);
+            const open = result.openDoors.find((entry) => entry.id === door.id);
+            if (!shut?.solid) throw new Error('a door set to 0 is not reported solid');
+            if (!result.shutPoint?.tag?.includes('door')) throw new Error(`a shut door does not block its doorway (${JSON.stringify(result.shutPoint)})`);
+            if (!(result.shutProbe.z < result.centre.z - 0.2)) throw new Error(`the capsule walked through a shut door to z=${result.shutProbe.z}`);
+            if (open?.solid) throw new Error('a door set to 1 is still reported solid');
+            if (result.openPoint) throw new Error(`an open door still blocks its doorway (${JSON.stringify(result.openPoint)})`);
+            if (!(result.openProbe.z > result.centre.z + 0.2)) throw new Error(`the capsule could not pass an open door (z=${result.openProbe.z})`);
+            // Leave the interior before the pavement soak: the route and the
+            // authored walkers only exist in the district.
+            await session.evaluate(() => window.__TGG_WORLD__.debugStartMission?.('free-roam'));
+            for (let attempt = 0; attempt < 20; attempt += 1) {
+              await session.page.waitForTimeout(400);
+              const sceneId = await session.evaluate(() => window.__TGG_WORLD__.session.debugScene?.().sceneId);
+              if (sceneId === 'scene-district') break;
+            }
+            return `door ${door.id}: shut stops at ${result.shutProbe.z}, open passes to ${result.openProbe.z}`;
+          } },
+          { label: 'pavement route and cast soak', check: async ({ session }) => {
+            // The authored cast loads four ~1 MB outfits; wait for walkers before
+            // sampling them, or the soak measures an empty street.
+            let walkers = 0;
+            for (let attempt = 0; attempt < 45; attempt += 1) {
+              walkers = await session.evaluate(() => window.__TGG_WORLD__.session.debugCastFigures().filter((entry) => entry.kind === 'walker').length);
+              if (walkers > 0) break;
+              await session.page.waitForTimeout(1000);
+            }
+            const route = await session.evaluate(() => window.__TGG_WORLD__.session.debugPavementRoute({ minLength: 30 }));
+            if (!route) throw new Error('the district published no pavement route');
+            await session.evaluate((points) => window.__TGG_WORLD__.session.debugTeleport(points[0].x, points[0].z, 0), route.points);
             await session.page.keyboard.down('Shift');
             await session.page.keyboard.down('w');
-            const soak = await session.evaluate(() => {
+            const soak = await session.evaluate((line) => {
               const world = window.__TGG_WORLD__;
               const before = world.session.debugNpcs();
+              const castBefore = world.session.debugCastFigures();
               const inside = [];
+              const heights = new Set();
+              const legs = [];
               let minY = Infinity;
               let maxY = -Infinity;
-              // 12 s of sprinting at a 30 Hz fixed step, with the collider probe
-              // read every 15 ticks: 360 solver passes over the same pavement.
-              for (let index = 0; index < 360; index += 1) {
-                world.session.debugTick(1 / 30);
-                if (index % 15) continue;
+              let target = 1 % line.points.length;
+              let heading = 0;
+              // 30 s at a 30 Hz fixed step: the walker follows the authored
+              // pavement polyline, turning at each node, instead of a straight
+              // line across an apron.
+              for (let index = 0; index < 900; index += 1) {
                 const foot = world.session.debugFoot();
-                minY = Math.min(minY, foot.y);
-                maxY = Math.max(maxY, foot.y);
-                const hit = world.session.debugPointBlocked(foot.x, foot.z);
+                const node = line.points[target];
+                const dx = node.x - foot.x;
+                const dz = node.z - foot.z;
+                if (Math.hypot(dx, dz) < 1.1) {
+                  legs.push({ index, node: target });
+                  target = (target + 1) % line.points.length;
+                } else {
+                  heading = Math.atan2(dx, dz);
+                  world.session.debugFace(heading);
+                }
+                world.session.debugTick(1 / 30);
+                if (index % 10) continue;
+                const next = world.session.debugFoot();
+                minY = Math.min(minY, next.y);
+                maxY = Math.max(maxY, next.y);
+                heights.add(Number(next.y.toFixed(3)));
+                const hit = world.session.debugPointBlocked(next.x, next.z);
                 if (hit) inside.push({ tick: index, ...hit });
               }
-              const foot = world.session.debugFoot();
-              return { before, foot, inside, minY, maxY, report: world.session.debugQc(before) };
-            });
+              return {
+                route: line.id,
+                before,
+                castBefore,
+                legs,
+                inside,
+                minY,
+                maxY,
+                heights: [...heights],
+                foot: world.session.debugFoot(),
+                report: world.session.debugQc(before, castBefore),
+              };
+            }, route);
             await session.page.keyboard.up('w');
             await session.page.keyboard.up('Shift');
             await session.saveText('soak.json', JSON.stringify({ ...soak, report: undefined }, null, 2));
             await session.saveText('soak-report.json', JSON.stringify(soak.report, null, 2));
+            const cast = soak.report.results.find((check) => check.check === 'cast-soak');
+            const npc = soak.report.results.find((check) => check.check === 'npc-soak');
+            const transforms = soak.report.results.find((check) => check.check === 'invalid-transforms');
             if (soak.inside.length) throw new Error(`walked inside ${soak.inside[0].tag} after ${soak.inside[0].tick} ticks`);
             if (!Number.isFinite(soak.foot.y) || soak.foot.y < 0) throw new Error(`feet ended at ${soak.foot.y}`);
-            const byName = Object.fromEntries(soak.report.results.map((check) => [check.check, check]));
-            const npc = byName['npc-soak'];
-            const transforms = byName['invalid-transforms'];
             if (transforms?.status === 'fail') throw new Error(`soak produced invalid transforms: ${JSON.stringify(transforms.samples)}`);
-            if (npc?.status === 'fail') throw new Error(`NPC soak failed: ${JSON.stringify(npc.samples)}`);
-            return `360 ticks · y ${soak.minY.toFixed(2)}–${soak.maxY.toFixed(2)} · ${npc?.moved ?? 0}/${npc?.npcs ?? 0} NPCs moved · ${npc?.insideSolids ?? 0} inside solids`;
+            if (npc?.status === 'fail') throw new Error(`room NPC soak failed: ${JSON.stringify(npc.samples)}`);
+            if (cast?.status === 'fail') throw new Error(`cast soak failed: ${JSON.stringify(cast.samples)}`);
+            if (cast?.status === 'skipped') throw new Error(`cast soak could not sample walkers: ${cast.reason}`);
+            return `${soak.legs.length} route nodes · ${soak.heights.length} heights (${soak.minY.toFixed(2)}–${soak.maxY.toFixed(2)}) · ${cast.moved}/${cast.walkers} walkers moved ${cast.metres} m · ${cast.insideSolids} inside solids`;
           } },
           { label: 'supervisor report', check: async ({ session }) => {
             const before = await session.evaluate(() => window.__TGG_WORLD__.session.debugNpcs());

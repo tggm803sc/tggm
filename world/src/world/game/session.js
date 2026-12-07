@@ -144,6 +144,7 @@ import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
+import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
@@ -313,6 +314,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let footState = { x: 0, y: 0, z: 0, vy: 0, grounded: true };
   let footSurfaces = buildSurfaceIndex([]);
   let footLastTick = null;
+  // Interior door leaves. Their hinge/width travel with the scene; the session
+  // owns the open amount so collision and the visual leaf cannot disagree.
+  let interiorDoors = [];
   // Rolling frame times for the QC supervisor. Milliseconds, because that is the
   // unit an acceptance budget is written in.
   const frameSamples = [];
@@ -1454,10 +1458,67 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ...plan, mounted: placedAssets.size, pending: streaming.size, failed: streamFailures.size };
   }
 
-  /** The city's solids, plus every placed asset's. */
-  function solidColliders() {
-    if (!placedColliders.size) return sceneInfo?.colliders || [];
-    return mergeColliders(sceneInfo?.colliders || [], placedColliders.values());
+  /**
+   * The active vehicle's hinged leaves as solver boxes. The rig already animates
+   * them; this reads its openness so a shut door is solid and an open one is not.
+   */
+  function vehicleDoorBoxes() {
+    if (!vanMesh?.userData?.doors) return [];
+    const state = vehicleDoorState(vanMesh);
+    const box = new THREE.Box3();
+    const point = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    const leaves = [];
+    Object.entries(vanMesh.userData.doors).forEach(([id, door]) => {
+      if (!door?.group) return;
+      door.group.getWorldPosition(point);
+      box.setFromObject(door.group).getSize(size);
+      leaves.push({
+        id: `vehicle-${id}`,
+        hingeX: point.x,
+        hingeZ: point.z,
+        width: Math.max(0.6, size.x, size.z),
+        thickness: 0.12,
+        heading: Number(vanState.heading) || 0,
+        swing: Number(door.openAngle) || Math.PI * 0.55,
+        open: state[id]?.open ?? 0,
+      });
+    });
+    return doorPanels(leaves);
+  }
+
+  /**
+   * The city's solids, plus placed assets, plus every shut door. `doors: false`
+   * is for the vehicle itself: a car must not resolve its own doors as walls, or
+   * a shut leaf shoves the body sideways the moment it spawns.
+   */
+  function solidColliders({ doors = true } = {}) {
+    const base = placedColliders.size
+      ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
+      : (sceneInfo?.colliders || []);
+    if (!doors) return base;
+    const leaves = [...doorPanels(interiorDoors), ...vehicleDoorBoxes()];
+    return leaves.length ? [...base, ...leaves] : base;
+  }
+
+  /**
+   * Door motion. A venue door opens as the player reaches it and closes behind
+   * them; the leaf's rotation is driven from the same number collision reads.
+   * Vehicle leaves are animated by their own rig and are read, not written.
+   */
+  function updateDoors(delta) {
+    const step = Math.max(0, Number(delta) || 0) * 3.2;
+    interiorDoors.forEach((door) => {
+      if (door.auto !== false) {
+        const target = Math.hypot((door.hingeX || 0) - player.x, (door.hingeZ || 0) - player.z) < 2.8 ? 1 : 0;
+        const open = Number(door.open) || 0;
+        door.open = target > open ? Math.min(target, open + step) : Math.max(target, open - step);
+      }
+      if (door.group) {
+        const side = door.hingeSide < 0 ? -1 : 1;
+        door.group.rotation.y = (Number(door.open) || 0) * (Number(door.swing) || Math.PI * 0.55) * side;
+      }
+    });
   }
 
   function savePlacements(now = null) {
@@ -1600,6 +1661,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footSurfaces = buildSurfaceIndex(sceneInfo.grounds || []);
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footLastTick = null;
+    interiorDoors = (sceneInfo.doors || []).map((door) => ({ ...door, auto: door.auto !== false }));
     engine.scene.fog.far = engine.settings.drawDistance;
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
@@ -1768,8 +1830,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     sceneInfo = null;
     npcs = [];
-    vanMesh = null;
+    // The van lives on the scene root, not on sceneInfo.root. Dropping the
+    // reference alone left the old body in the scene, so a venue round trip
+    // spawned a second van on top of it (four duplicate tyres in the QC report).
     releasePlayerMesh();
+    if (vanMesh) {
+      vanMesh.parent?.remove(vanMesh);
+      engine.disposeScene(vanMesh);
+    }
+    vanMesh = null;
     attachScene(sceneId);
     if (next.vanState) spawnVan(next.vanState);
     spawnPlayer(save.profile.avatar);
@@ -4087,6 +4156,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateFoot(delta) {
+    updateDoors(delta);
     const input = inputVector();
     // A teleport (spawn, interior door, vehicle exit) moves `player` without the
     // solver seeing it. Re-seat the capsule instead of walking it back.
@@ -4255,7 +4325,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the van collides with its whole body: a centre-only circle let the nose
     // bury itself a metre inside a wall before the centre registered it.
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const resolved = resolveVehicleFootprint(next, [...solidColliders(), ...trafficBoxes], {
+    const resolved = resolveVehicleFootprint(next, [...solidColliders({ doors: false }), ...trafficBoxes], {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
     });
@@ -6515,10 +6585,119 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const probe = groundAt(footSurfaces, x, z, { feetY: Infinity });
       return probe ? { top: probe.top, kind: probe.surface.kind || 'surface' } : null;
     },
+    /**
+     * QA hook: the authored cast's walkers and hosts, with the route each walker
+     * is actually on. `npcs` above is the room cast; this is the street. Not
+     * named `debugCast`: that one is the mesh/texture report.
+     */
+    debugCastFigures() {
+      try {
+        return districtCast?.debug?.() || [];
+      } catch (error) {
+        return [{ error: error?.message || 'cast debug failed' }];
+      }
+    },
+    /**
+     * QA hook: the longest authored pavement route in the loaded district, with
+     * its polyline. A soak walks this instead of a straight line across an apron.
+     */
+    debugPavementRoute({ minLength = 30 } = {}) {
+      const routes = sceneInfo?.traffic?.routes || [];
+      let best = null;
+      routes.forEach((route) => {
+        const points = route?.points || [];
+        if (points.length < 2) return;
+        let length = 0;
+        for (let i = 0; i < points.length; i += 1) {
+          const a = points[i];
+          const b = points[(i + 1) % points.length];
+          length += Math.hypot(b.x - a.x, b.z - a.z);
+        }
+        if (length < minLength) return;
+        if (!best || length > best.length) best = { id: route.id || 'route', length, points };
+      });
+      if (!best) return null;
+      return {
+        id: best.id,
+        length: Number(best.length.toFixed(2)),
+        points: best.points.map((point) => ({ x: Number(point.x.toFixed(2)), z: Number(point.z.toFixed(2)) })),
+      };
+    },
+    /** QA hook: face a walker without moving it (used by the soak autopilot). */
+    debugFace(heading = 0) {
+      footYaw = heading;
+      player.heading = heading;
+      if (playerMesh) playerMesh.rotation.y = heading;
+      return Number(heading.toFixed(3));
+    },
     /** QA hook: drop the pacing buffer so a measurement window is real frames. */
     debugResetFrames() {
       frameSamples.length = 0;
       return 0;
+    },
+    /** QA hook: every door the loaded scene knows about, with its leaf state. */
+    debugDoorStates() {
+      const list = interiorDoors.map((door) => {
+        const open = Number(door.open) || 0;
+        return {
+          id: door.id,
+          kind: 'interior',
+          open: Number(open.toFixed(2)),
+          auto: door.auto !== false,
+          solid: open < DOOR_SOLID_BELOW,
+          x: door.hingeX,
+          z: door.hingeZ,
+          width: door.width,
+          heading: door.heading ?? 0,
+        };
+      });
+      const vehicle = vehicleDoorState(vanMesh);
+      Object.entries(vehicle).forEach(([id, state]) => list.push({
+        id: `vehicle-${id}`,
+        kind: 'vehicle',
+        open: state.open,
+        auto: false,
+        solid: state.open < DOOR_SOLID_BELOW,
+      }));
+      return list;
+    },
+    /** QA hook: set a door's openness (and switch its auto behaviour off). */
+    debugSetDoor(id, open, { auto = false } = {}) {
+      const interior = interiorDoors.find((door) => door.id === id);
+      if (interior) {
+        interior.open = open === true ? 1 : open === false ? 0 : Math.max(0, Math.min(1, Number(open) || 0));
+        interior.auto = auto;
+        if (interior.group) interior.group.rotation.y = interior.open * (interior.swing || Math.PI * 0.55) * (interior.hingeSide < 0 ? -1 : 1);
+        return { id, open: interior.open, auto };
+      }
+      const key = String(id).replace(/^vehicle-/, '');
+      if (vanMesh?.userData?.doors?.[key]) {
+        const openIt = open === true || Number(open) >= 0.5;
+        if (openIt) openVehicleDoor(vanMesh, key);
+        else closeVehicleDoor(vanMesh, key);
+        return { id, target: openIt ? 1 : 0 };
+      }
+      return null;
+    },
+    /**
+     * QA hook: run the real on-foot solver from a point without moving the player
+     * or firing triggers. Door acceptance uses it to prove a shut leaf stops the
+     * capsule and an open one does not.
+     */
+    debugWalkProbe({ x = player.x, z = player.z, heading = 0, speed = 2.4, seconds = 1.5, dt = 1 / 60 } = {}) {
+      let state = { x, y: player.y || 0, z, vy: 0, grounded: true };
+      const steps = Math.max(1, Math.round(seconds / dt));
+      let blocked = false;
+      for (let index = 0; index < steps; index += 1) {
+        state = stepFoot(
+          state,
+          { dirX: Math.sin(heading), dirZ: Math.cos(heading), speed },
+          { colliders: solidColliders(), surfaces: footSurfaces, floorY: 0 },
+          dt,
+        );
+        blocked = blocked || state.blocked;
+      }
+      return { x: Number(state.x.toFixed(3)), y: Number(state.y.toFixed(3)), z: Number(state.z.toFixed(3)), blocked };
     },
     /** QA hook: is a point inside a solid, and which one. */
     debugPointBlocked(x, z) {
@@ -6529,12 +6708,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * QA hook: run every supervisor inspector over the live scene. `npcBefore` is
      * the sample a soak took before its window; pass it to get stuck detection.
      */
-    debugQc(npcBefore = null) {
+    debugQc(npcBefore = null, castBefore = null) {
       const blocked = (x, z) => blockedByCapsule(solidColliders(), x, z, 0, { radius: 0.3, height: 1.7 });
+      let castAfter = [];
+      try {
+        castAfter = districtCast?.debug?.() || [];
+      } catch (error) {
+        castAfter = [];
+      }
       return runQc({
         root: engine.scene,
         sceneInfo,
         camera: engine.camera,
+        castBefore: castBefore || [],
+        castAfter,
         groundAt: (x, z) => {
           const probe = groundAt(footSurfaces, x, z, { feetY: Infinity });
           return probe ? { top: probe.top, kind: probe.surface.kind || 'surface' } : null;
