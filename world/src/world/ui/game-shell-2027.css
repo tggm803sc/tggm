@@ -120,3 +120,13 @@
 @media (prefers-reduced-motion: reduce) {
   .w-game-front .tgg-hero *, .w-game-front .tgg-nav-item { animation: none; transition: none; }
 }
+
+/* Keep the saved-career strip reachable at all widths; the old menu hid its
+   entire right column below 1080px. The slot's destructive action stays visible. */
+.w-menu.w-game-front .tgg-side { display: flex; flex-direction: column; }
+@media (min-width: 801px) and (max-width: 1080px) {
+  .w-menu.w-game-front .tgg-main { grid-template-columns: minmax(280px,.95fr) minmax(0,1.05fr); }
+}
+@media (max-width: 800px) {
+  .w-menu.w-game-front .tgg-side { align-items: stretch; }
+}
