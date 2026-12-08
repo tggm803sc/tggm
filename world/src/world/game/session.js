@@ -5062,8 +5062,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
     if (doorwayCrossed()) return;
-    playerMesh.position.set(player.x, player.y || 0, player.z);
-    playerMesh.rotation.y = player.heading;
+    // A staged cinematic owns the actor transform. Writing the gameplay pose
+    // here each frame cleared the pitch the awakening sets, so a body that was
+    // supposed to be lying on the mattress snapped upright on the next tick.
+    if (!cinematicStagedActor()) {
+      playerMesh.position.set(player.x, player.y || 0, player.z);
+      playerMesh.rotation.y = player.heading;
+    }
     const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
     if (playerFigure) {
       // Sprint reads as a run; the authored clips carry the foot contact, so
@@ -5314,7 +5319,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function fitSleepingRig(stage) {
-    if (!playerMesh || sleepingRig?.mesh === playerMesh) return;
+    const stagedY = Number(stage?.y ?? 0.79);
+    // Fit once per staged lying shot. Re-fitting an already-seated body
+    // re-measured its bounds and added the mattress offset again, so every
+    // seek lifted the character further off the bed.
+    if (!playerMesh) return;
+    if (sleepingRig?.mesh === playerMesh) {
+      // Already fitted: only re-seat, never re-measure. Re-measuring a body
+      // that already carries the seating offset compounded it every frame.
+      playerMesh.position.y = sleepingRig.seating;
+      playerMesh.position.z = sleepingRig.seatingZ;
+      return;
+    }
     releaseSleepingRig();
     const model = playerFigure?.model || playerMesh;
     const bones = new Map();
@@ -5342,18 +5358,37 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
       align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
     }
+    // The wrapper already carries the shot’s pitch, so the body is lying when
+    // it is measured; rotating the model here too would turn it twice and
+    // drive it into the foot of the bed.
+    // Measure from the staged transform, not the live one. A previous fit has
+    // already moved the mesh, so measuring in place and adding a new offset
+    // walked the body up into the ceiling one seek at a time.
+    // Always start from the rotation and staged spot, never from where a
+    // previous fit left the mesh: the recorded seating already folds in a
+    // z offset, so re-measuring from it halved the body’s travel each time.
+    playerMesh.position.set(Number(stage?.x ?? player.x), stagedY, Number(stage?.z ?? player.z));
+    // Measure the whole actor from that placed transform. Measuring the model
+    // alone read the posed skeleton before the placement was applied, which is
+    // why the seating correction kept landing the body off the mattress.
+    playerMesh.updateMatrixWorld(true);
     model.updateWorldMatrix(true, true);
-    // Precise world bounds include the currently deformed skinned vertices.
-    // The model is the high-detail child, never the whole LOD hierarchy.
-    const bounds = new THREE.Box3().setFromObject(model, true);
+    const bounds = new THREE.Box3().setFromObject(playerMesh, true);
     if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
-      const center = bounds.getCenter(new THREE.Vector3());
-      playerMesh.position.x += -6 - center.x;
-      playerMesh.position.z += -5.3 - center.z;
-      playerMesh.position.y += 0.79 - bounds.min.y;
+      // The model pivots at its feet, so pitching it prone throws the whole
+      // body to one side of the staged point. Seat it on the mattress top and
+      // centre its length over the bed instead of hanging off the foot end.
+      const MATTRESS_TOP = 0.79;
+      const MATTRESS_CENTER_Z = -5.3;
+      // bounds were measured with the actor at stagedY, so bounds.min.y is the
+      // lowest vertex in that pose. Shifting by the gap to the mattress top
+      // rests the body on the surface instead of hovering above it.
+      playerMesh.position.y += MATTRESS_TOP - bounds.min.y;
+      playerMesh.position.z += MATTRESS_CENTER_Z - (bounds.min.z + bounds.max.z) / 2;
+      const seating = playerMesh.position.y;
       playerMesh.updateMatrixWorld(true);
+      sleepingRig = { mesh: playerMesh, rotations, bones, seating, seatingZ: playerMesh.position.z, fitted: true };
     }
-    sleepingRig = { mesh: playerMesh, rotations, bones };
   }
 
   /**
@@ -5384,10 +5419,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return moved;
   }
 
+  /** True while a cinematic is positioning the player body itself. */
+  function cinematicStagedActor() {
+    return Boolean(cinematicPlayer?.active && cinematicPlayer?.current);
+  }
+
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
-      releaseSleepingRig();
+      // A lying shot keeps the fitted rig it already has: releasing it here
+      // made fitSleepingRig measure an already-seated body and add the
+      // mattress offset again, so each re-staged shot climbed higher.
+      if (stage.pose !== 'lie') releaseSleepingRig();
       if (!cinematicRestore) cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
       const x = Number(stage.x ?? player.x);
       const z = Number(stage.z ?? player.z);
@@ -5398,7 +5441,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (playerMesh) {
         playerMesh.position.set(x, Number(stage.y ?? (stage.pose === 'lie' ? 0.9 : 0)), z);
         // Yaw in world space, then pitch about the actor's local right axis.
-        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0, 'YXZ');
+        // A prone body faces the ceiling: with the yaw applied first, +90 degrees
+        // about local X lays the character back onto the mattress, while -90
+        // drives the face through it.
+        playerMesh.rotation.set(stage.pose === 'lie' ? Math.PI / 2 : 0, heading, 0, 'YXZ');
         playerMesh.visible = stage.pose !== 'hide';
       }
       return;
@@ -5554,7 +5600,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       audio,
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
-        if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && !entry.motion && playerMesh) {
+        // The bed-exit shot is also a lying shot: it needs the same fitted rig,
+        // otherwise applyWakeLimbs has no bones to articulate and the body
+        // slides out rigid. Fit on the first bed-exit frame, then hold it.
+        // Stage the body first: the lying shot is what pitches the actor onto
+        // the mattress. Without this the shoot played over a standing body and
+        // fitSleepingRig then centred an upright figure on the bed.
+        if (entry.stage?.actor === 'player' && entry.stage?.pose === 'lie') {
+          stageCinematicActor(entry.stage);
+        }
+        // The bed-exit shot is also a lying shot: it needs the same fitted rig,
+        // otherwise applyWakeLimbs has no bones to articulate and the body
+        // slides out rigid. Fit on the first bed-exit frame, then hold it.
+        if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && playerMesh) {
           fitSleepingRig(entry.stage);
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {

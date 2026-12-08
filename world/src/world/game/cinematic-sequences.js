@@ -21,9 +21,12 @@ const push = (duration, camera, cameraEnd, extra = {}) => ({ duration, camera, c
 // real bed footprint. This is a presentation-only transition, not a physics
 // teleport or a completed Moving Day objective.
 export const BED_EXIT_KEYS = Object.freeze([
-  Object.freeze({ t: 0, x: -6, y: 0.91, z: -4.39, heading: 0, pitch: -Math.PI / 2 }),
-  Object.freeze({ t: 0.36, x: -6, y: 0.80, z: -4.05, heading: 0, pitch: -0.85 }),
-  Object.freeze({ t: 0.65, x: -6, y: 0.42, z: -3.65, heading: 0, pitch: -0.20 }),
+  // Starts where the lying shots leave the body: feet pivot on the bed cover,
+  // head toward the pillow. From there it folds up, swings the legs over the
+  // foot of the bed and plants the feet on the floor.
+  Object.freeze({ t: 0, x: -6, y: 0.91, z: -4.39, heading: 0, pitch: Math.PI / 2 }),
+  Object.freeze({ t: 0.36, x: -6, y: 0.80, z: -4.05, heading: 0, pitch: 0.85 }),
+  Object.freeze({ t: 0.65, x: -6, y: 0.42, z: -3.65, heading: 0, pitch: 0.20 }),
   Object.freeze({ t: 0.84, x: -6, y: 0, z: -3.20, heading: 0.7, pitch: 0 }),
   Object.freeze({ t: 1, x: -5.6, y: 0, z: -3, heading: Math.PI / 2, pitch: 0 }),
 ]);
