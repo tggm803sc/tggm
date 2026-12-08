@@ -3,6 +3,7 @@
  * and existing profile cash are the authority. First zone keeps main routes free.
  */
 import { readApartment, writeApartment } from './apartments.js';
+import { availableFurnitureSeat } from '../game/furniture-seating.js';
 export const ROOM_FORMAT='tgg.room-blueprint.v1';
 export const BUILD_ZONE=Object.freeze({minX:11.75,maxX:13.75,minZ:6,maxZ:7.5});
 export const FURNITURE_CATALOG=Object.freeze([
@@ -35,6 +36,12 @@ export function validateRoom(raw,{colliders=[]}={}){
   if(b.minX<BUILD_ZONE.minX||b.maxX>BUILD_ZONE.maxX||b.minZ<BUILD_ZONE.minZ||b.maxZ>BUILD_ZONE.maxZ)return {ok:false,reason:'Furniture must fit inside the furnishing zone.'};
   if([...boxes,...colliders].some(other=>overlaps(b,other,0.05)))return {ok:false,reason:'Furniture overlaps another object.'};
   seen.add(i.id);boxes.push(b);items.push({id:i.id,catalogId:i.catalogId,x:i.x,z:i.z,rotation:i.rotation});
+ }
+ const obstacles=[...colliders,...boxes];
+ for(const slot of furnitureSlots({items})){
+  // Keep all seated approach points inside the actual unit and clear of
+  // furniture. This does not claim whole-lot pathfinding certification.
+  if(slot.approachX<6.42||slot.approachX>17.58||slot.approachZ<2.02||slot.approachZ>7.58||!availableFurnitureSeat([slot],{x:slot.approachX,z:slot.approachZ},obstacles))return {ok:false,reason:'Rotate or move furniture to keep its seat approach clear.'};
  }
  return {ok:true,room:{format:ROOM_FORMAT,unit:'2b',items}};
 }
