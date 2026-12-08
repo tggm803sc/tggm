@@ -247,10 +247,31 @@ function roofArt(root, x, y, z, face = 1) {
 }
 
 function bathroom(root, colliders) {
-  solid(root, colliders, { x: -8.3, z: 1.4, w: 0.45, d: 0.65, h: 0.75, color: '#e6e6e6', tag: 'toilet' });
-  solid(root, colliders, { x: -5.6, z: 1.1, w: 0.9, d: 0.5, h: 0.85, color: '#dfe3e6', tag: 'sink' });
-  root.add(box(0.7, 0.06, 0.36, material('#9fb0ba', { roughness: 0.3 }), [-5.6, 0.88, 1.1]));
-  root.add(box(0.9, 0.8, 0.04, material('#b9c6cc', { metalness: 0.7, roughness: 0.15 }), [-5.6, 1.7, 0.72]));
+  const porcelain = pbrMaterial('plaster', { color: '#f1efe9', roughness: 0.26 });
+  const vanityWood = pbrMaterial('walnut', { color: '#78634e' });
+  const chrome = pbrMaterial('steel-dark', { color: '#a6afb4', metalness: 0.85, roughness: 0.22 });
+  colliders.push({ minX: -8.525, maxX: -8.075, minZ: 1.075, maxZ: 1.725, tag: 'toilet' });
+  roundedProp(root, 'toilet-pedestal', [0.27, 0.34, 0.37], 0.08, porcelain, [-8.3, 0.17, 1.46]);
+  roundedProp(root, 'toilet-cistern', [0.43, 0.43, 0.18], 0.05, porcelain, [-8.3, 0.535, 1.18]);
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), porcelain);
+  bowl.name = 'toilet-bowl'; bowl.position.set(-8.3, 0.32, 1.49);
+  bowl.scale.set(0.215, 0.16, 0.225); root.add(bowl);
+  roundedProp(root, 'toilet-closed-seat', [0.43, 0.055, 0.45], 0.026, porcelain, [-8.3, 0.476, 1.49]);
+  root.add(box(0.065, 0.012, 0.055, chrome, [-8.3, 0.756, 1.18]));
+  colliders.push({ minX: -6.05, maxX: -5.15, minZ: 0.85, maxZ: 1.35, tag: 'sink' });
+  roundedProp(root, 'vanity-cabinet', [0.88, 0.75, 0.48], 0.025, vanityWood, [-5.6, 0.425, 1.1]);
+  roundedProp(root, 'vanity-counter', [0.90, 0.05, 0.50], 0.02, porcelain, [-5.6, 0.825, 1.1]);
+  // A rim and inset basin, rather than a solid rectangular sink block.
+  const basin = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), porcelain.clone());
+  basin.material.side = THREE.DoubleSide; basin.scale.set(0.31, 0.13, 0.17);
+  basin.position.set(-5.6, 0.96, 1.13); basin.name = 'vanity-basin'; root.add(basin);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 6, 24), porcelain);
+  rim.rotation.x = Math.PI / 2; rim.scale.set(0.31, 0.17, 0.19);
+  rim.position.set(-5.6, 0.96, 1.13); root.add(rim);
+  for (const x of [-5.82, -5.38]) {
+    root.add(box(0.40, 0.64, 0.025, vanityWood, [x, 0.44, 1.351]));
+    root.add(box(0.12, 0.025, 0.025, chrome, [x, 0.66, 1.38]));
+  }
   // Shower tray and screen.
   solid(root, colliders, { x: -7.9, z: 2.6, w: 1.5, d: 1.1, h: 0.12, color: '#cfd6da', tag: 'shower', y: 0 });
   root.add(box(0.04, 2.0, 1.1, material('#b9c6cc', { metalness: 0.6, roughness: 0.2, transparent: true, opacity: 0.5 }), [-7.2, 1.0, 2.6]));
@@ -317,15 +338,36 @@ function living(root, colliders, withLight) {
 }
 
 function kitchen(root, colliders, withLight) {
-  // Counter run along the front wall.
-  solid(root, colliders, { x: 7.4, z: 6.5, w: 3.0, d: 0.65, h: 0.9, color: '#3a3f45', tag: 'counter' });
-  root.add(box(3.1, 0.08, 0.72, material('#8a929a', { roughness: 0.4 }), [7.4, 0.94, 6.5]));
-  root.add(box(0.6, 0.08, 0.42, material('#7b848d', { metalness: 0.6 }), [6.4, 0.97, 6.5]));
-  // Hob with rings.
-  [5.7, 6.1].forEach((x) => root.add(box(0.3, 0.02, 0.3, material('#1a1c20'), [x, 0.99, 6.5])));
+  // Separate cabinet panels and a recessed sink, with the original walk envelope.
+  const cabinetMat = pbrMaterial('walnut', { color: '#6e6559' });
+  const stone = pbrMaterial('plaster', { color: '#b9b4a8', roughness: 0.31 });
+  const steel = pbrMaterial('steel-dark', { color: '#b2b9bd', metalness: 0.8 });
+  colliders.push({ minX: 5.9, maxX: 8.9, minZ: 6.175, maxZ: 6.825, tag: 'counter' });
+  root.add(box(3, 0.08, 0.54, cabinetMat, [7.4, 0.04, 6.54]));
+  for (const x of [6.2, 6.8, 7.4, 8.0, 8.6]) {
+    roundedProp(root, 'kitchen-cabinet', [0.59, 0.82, 0.61], 0.015, cabinetMat, [x, 0.49, 6.52]);
+    root.add(box(0.20, 0.025, 0.035, steel, [x, 0.77, 6.19]));
+  }
+  // Four countertop sections leave a real aperture above the sink.
+  for (const [w,d,x,z] of [[0.2,0.72,5.95,6.5],[2.2,0.72,7.85,6.5],[0.6,0.14,6.35,6.21],[0.6,0.14,6.35,6.79]]) {
+    roundedProp(root, 'kitchen-countertop', [w,0.08,d], 0.01, stone, [x,0.94,z]);
+  }
+  roundedProp(root, 'kitchen-sink-basin', [0.58,0.035,0.43], 0.015, steel, [6.35,0.79,6.5]);
+  for (const x of [6.065,6.635]) root.add(box(0.018,0.19,0.43,steel,[x,0.885,6.5]));
+  for (const z of [6.285,6.715]) root.add(box(0.58,0.19,0.018,steel,[6.35,0.885,z]));
+  // Cooktop sits entirely on supported counter space.
+  const cooktop = material('#171a1e', { roughness: 0.24, metalness: 0.15 });
+  roundedProp(root, 'kitchen-cooktop', [0.58,0.025,0.54], 0.01, cooktop, [7.3,0.9925,6.5]);
+  for (const x of [7.16,7.44]) for (const z of [6.37,6.63]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105,0.008,6,20),steel);
+    ring.rotation.x = -Math.PI/2; ring.position.set(x,1.009,z); root.add(ring);
+  }
   // Fridge.
   solid(root, colliders, { x: 8.5, z: 2.0, w: 0.7, d: 0.7, h: 1.9, color: '#c9cfd4', tag: 'fridge' });
-  root.add(box(0.04, 1.0, 0.06, material('#8b939a', { metalness: 0.7 }), [8.15, 1.2, 2.0]));
+  for (const [y,h] of [[0.65,1.26],[1.61,0.52]]) {
+    roundedProp(root, 'fridge-door', [0.035,h,0.68], 0.012, steel, [8.135,y,2]);
+    root.add(box(0.05,h*0.55,0.045,steel,[8.09,y,1.76]));
+  }
   // Table and chairs where breakfast happens.
   const diningWood = pbrMaterial('walnut', { color: '#76533a' });
   colliders.push({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2, tag: 'table' });
@@ -479,14 +521,14 @@ function finishings(root, withPracticals, walls) {
   // --- Bathroom: mirror, vanity, fixtures, towels -------------------------
   add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
   add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.725);
-  add(0.72, 0.62, 0.42, material('#e8e4dc', { roughness: 0.55 }), -5.6, 0.34, 1.16);
-  add(0.18, 0.04, 0.04, steel, -5.6, 0.97, 0.98);
-  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 10), steel).translateX(-5.78).translateY(1.02).translateZ(0.92));
+  // Vanity cabinet and sink are authored once in bathroom().
+  add(0.04, 0.04, 0.17, steel, -5.6, 1.12, 1.01);
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.27, 12), steel).translateX(-5.6).translateY(0.985).translateZ(0.92));
   root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), steel).translateX(-7.9).translateY(2.25).translateZ(2.75));
   add(0.04, 0.3, 0.04, steel, -7.9, 2.38, 2.75);
   add(0.34, 0.5, 0.06, material('#d9e2e6', { roughness: 1 }), -4.4, 1.28, 2.9);
   add(0.34, 0.5, 0.06, material('#c9d6dc', { roughness: 1 }), -4.05, 1.28, 2.9);
-  add(0.7, 0.04, 0.4, material('#dfe5e8', { roughness: 1 }), -7.9, 0.16, 2.6);
+  // Shower tray already supplies its floor surface; no floating insert.
   practical(-5.6, 2.1, 1.5, '#fff0d8', 5, 4);
 
   // --- Living room: frames, cushions, plant, clock, console -----------------
@@ -516,12 +558,12 @@ function finishings(root, withPracticals, walls) {
   // --- Kitchen: cabinets, backsplash, hood, small appliances, sink ----------
   add(3.1, 0.78, 0.34, material('#dcd5c6', { roughness: 0.65 }), 7.35, 1.94, 6.58);
   add(3.1, 0.75, 0.03, material('#cfc8bb', { roughness: 0.85 }), 7.35, 1.32, 6.83);
-  add(0.66, 0.34, 0.5, steel, 5.9, 2.1, 6.55);
-  add(0.3, 0.62, 0.3, steel, 5.9, 2.62, 6.75);
-  add(0.5, 0.3, 0.32, material('#2c3136', { roughness: 0.4 }), 3.8, 1.55, 6.72);
-  add(0.48, 0.34, 0.36, material('#d7dbde', { roughness: 0.5 }), 8.0, 1.17, 6.5);
-  add(0.24, 0.02, 0.24, material('#8e979e', { metalness: 0.4 }), 6.4, 0.985, 6.5);
-  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10), steel).translateX(6.4).translateY(1.12).translateZ(6.3));
+  add(0.66, 0.22, 0.5, steel, 7.3, 1.92, 6.55);
+  add(0.3, 0.50, 0.3, steel, 7.3, 2.32, 6.75);
+  add(0.45, 0.27, 0.32, material('#2c3136', { roughness: 0.4 }), 8.47, 1.115, 6.5);
+  add(0.40, 0.29, 0.32, material('#d7dbde', { roughness: 0.5 }), 7.95, 1.125, 6.5);
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10), steel).translateX(6.35).translateY(1.11).translateZ(6.79));
+  add(0.04,0.04,0.22,steel,6.35,1.24,6.68);
   add(0.7, 0.02, 0.02, material('#c9f4ff'), 7.35, 1.72, 6.78);
   add(0.16, 0.2, 0.16, material('#31363b'), 6.9, 1.08, 6.5);
   add(0.3, 0.1, 0.3, material('#d9d3c4'), 7.7, 1.02, 6.5);
