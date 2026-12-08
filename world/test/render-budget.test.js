@@ -252,3 +252,29 @@ test('software renderers are recognised from the device string', () => {
   assert.equal(softwareRendererFrom({ renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11' }), false);
   assert.equal(softwareRendererFrom({}), null);
 });
+
+test('switching to 30 FPS recomputes the ladder frame budget', () => {
+  const policy = ladder();
+  policy.reset({ now: 10000, nextProfile: 'mobile-low', nextTargetFps: 30 });
+  assert.ok(Math.abs(policy.budgetMs - 1000 / 30) < 1e-8);
+  for (let now = 12000; now <= 18000; now += 500) {
+    assert.equal(policy.observe({ frameMs: 33.3, now }).changed, false);
+  }
+  assert.equal(policy.step, 0);
+  policy.reset({ now: 19000, nextProfile: 'pc-high', nextTargetFps: 60 });
+  assert.ok(Math.abs(policy.budgetMs - BUDGET_60) < 1e-8);
+  policy.observe({ frameMs: 33.3, now: 21000 });
+  assert.equal(policy.observe({ frameMs: 33.3, now: 22000 }).changed, true);
+});
+
+test('invalid timing samples cannot spend or restore a quality rung', () => {
+  const policy = ladder();
+  policy.observe({ frameMs: 60, now: 2000 });
+  assert.equal(policy.observe({ frameMs: NaN, now: 2500 }).reason, 'invalid sample');
+  assert.equal(policy.observe({ frameMs: 60, now: 3100 }).changed, false);
+  assert.equal(policy.observe({ frameMs: 60, now: 4100 }).changed, true);
+  for (const now of [5000, 10000, 20000]) {
+    assert.equal(policy.observe({ frameMs: 0, now }).changed, false);
+  }
+  assert.equal(policy.step, 1);
+});

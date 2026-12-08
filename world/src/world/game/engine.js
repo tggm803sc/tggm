@@ -14,6 +14,9 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
+import { resizePostChain, disposePostChain } from './render-resources.js';
+import { resolveSceneSky } from './sky-presentation.js';
+import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './render-cadence.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -186,10 +189,11 @@ export function effectivePixelRatio({ native = 1, pixelRatio = 1, renderScale = 
  * render resolution and draw distance when the measured frame rate stays low.
  * Pure so the policy can be tested without a renderer or a GPU.
  */
-export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.6 } = {}) {
+export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.6, targetFps = 45 } = {}) {
+  const target = Number.isFinite(targetFps) && targetFps > 0 ? targetFps : 45;
   if (!Number.isFinite(fps) || fps <= 0) return { scale: 1, pixelRatio, drawDistance, reason: 'no sample' };
-  if (fps >= 45) return { scale: 1, pixelRatio, drawDistance, reason: 'target met' };
-  const scale = Math.max(minScale, Math.min(1, fps / 45));
+  if (fps >= target) return { scale: 1, pixelRatio, drawDistance, reason: 'target met' };
+  const scale = Math.max(minScale, Math.min(1, fps / target));
   return {
     scale: Math.round(scale * 100) / 100,
     pixelRatio: Math.max(0.75, Math.round(pixelRatio * scale * 100) / 100),
@@ -263,7 +267,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let gtaoPass = null;
   let vignettePass = null;
   function teardownPost() {
-    composer?.dispose?.();
+    disposePostChain(composer);
     composer = null;
     bloomPass = null;
     renderPass = null;
@@ -333,7 +337,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       vignettePass.uniforms.uAmount.value = settings.vignette;
       composer.addPass(vignettePass);
     }
-    composer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+    resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
   }
 
   // Image-based lighting. The HDR is a real Radiance file (Poly Haven CC0), run
@@ -344,7 +348,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let hdrTarget = null;
   let environmentMode = null;
   let environmentToken = 0;
+  let environmentDisposed = false;
   async function applyEnvironment(mode) {
+    if (environmentDisposed) return;
     const key = HDR_SOURCES[mode] ? mode : 'night';
     if (environmentMode === key || !settings.environmentSize) return;
     environmentMode = key;
@@ -353,7 +359,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       let source = hdrCache.get(key);
       if (!source) {
         source = await new RGBELoader().loadAsync(HDR_SOURCES[key]);
-        hdrCache.set(key, source);
+        if (environmentDisposed) { source.dispose(); return; }
+        // A rapid day/night/day change can start two requests for one sky.
+        // Keep only one texture per key and release the redundant download.
+        const cached = hdrCache.get(key);
+        if (cached) { if (cached !== source) source.dispose(); source = cached; }
+        else hdrCache.set(key, source);
       }
       if (token !== environmentToken) return;
       const next = pmrem.fromEquirectangular(source);
@@ -363,6 +374,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       // Ultra boosts the same HDR probes; there is no planar/SSR pass yet.
       scene.environmentIntensity = settings.reflections ? 1.25 : 1;
     } catch (error) {
+      if (environmentDisposed || token !== environmentToken) return;
       console.warn('[world] HDR environment unavailable', key, error);
       // Keep the procedural probe rather than leaving the scene with none.
       scene.environment = ensureProceduralEnvironment();
@@ -382,12 +394,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * start-up and no bytes.
    */
   let proceduralEnvironment = null;
+  let proceduralEnvironmentTarget = null;
   function ensureProceduralEnvironment() {
     if (proceduralEnvironment) return proceduralEnvironment;
     try {
       const room = new RoomEnvironment();
-      proceduralEnvironment = pmrem.fromScene(room, 0.04).texture;
-      room.dispose?.();
+      try {
+        proceduralEnvironmentTarget = pmrem.fromScene(room, 0.04);
+        proceduralEnvironment = proceduralEnvironmentTarget.texture;
+      } finally { room.dispose?.(); }
     } catch (error) {
       console.warn('[world] procedural environment unavailable', error);
       return null;
@@ -525,8 +540,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
     renderer.setSize(width, height);
-    composer?.setSize(width, height);
-    gtaoPass?.setSize(width, height);
+    // The composer owns its pass sizes, including AO, in physical pixels.
+    resizePostChain(composer, renderer, width, height);
   }
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(container);
@@ -548,13 +563,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     moon.position.copy(shadowAnchor.position).add(sunOffset);
     scene.background.set(preset.sky);
     scene.fog.color.set(preset.fog);
-    const far = settings.drawDistance * preset.fogScale;
+    const far = settings.drawDistance * adaptiveScale * preset.fogScale;
     scene.fog.far = far;
     scene.fog.near = far * 0.38;
     renderer.toneMappingExposure = preset.exposure;
     if (weatherState) applyWeather(weatherState);
+    else syncSky(preset);
     applyEnvironment(preset.mode || activeTimeOfDay);
-    syncSky(preset);
   }
 
   /**
@@ -563,14 +578,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * drawn; it only knows the mode, colours and sun colour to hand it.
    */
   let skyDome = null;
-  function syncSky(preset) {
-    if (!skyDome) skyDome = scene.getObjectByName('sky-dome');
+  function syncSky(preset, cloudCover = 0) {
+    skyDome = resolveSceneSky(scene, skyDome);
     if (!skyDome?.userData?.paint) return;
     skyDome.userData.paint({
       mode: preset.mode || activeTimeOfDay,
       sky: preset.sky,
       fog: preset.fog,
       sun: preset.moon,
+      cloudCover,
     });
   }
 
@@ -581,7 +597,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    */
   function applyWeather(weather) {
     weatherState = weather || null;
-    if (!weatherState || !activePreset) return weatherState;
+    if (!activePreset) return weatherState;
+    if (!weatherState) { applyPreset(activePreset); return null; }
     const fogFactor = weatherState.fog || 1;
     const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
     scene.fog.far = far;
@@ -593,15 +610,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.color.copy(weatherSky);
     renderer.toneMappingExposure = activePreset.exposure * (weatherState.exposure || 1);
     // Rain greys the dome too, otherwise a storm sits under a clear sky.
-    if (skyDome?.userData?.paint) {
-      const rainSky = new THREE.Color(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
-      skyDome.userData.paint({
-        mode: activeTimeOfDay,
-        sky: `#${rainSky.getHexString()}`,
-        fog: `#${weatherSky.getHexString()}`,
-        sun: activePreset.moon,
-      });
-    }
+    const rainSky = new THREE.Color(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
+    syncSky({
+      mode: activeTimeOfDay,
+      sky: `#${rainSky.getHexString()}`,
+      fog: `#${weatherSky.getHexString()}`,
+      moon: activePreset.moon,
+    }, Math.max(weatherState.skyMix || 0, weatherState.rain || 0));
     return weatherState;
   }
 
@@ -665,11 +680,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.far = fogFar;
     scene.fog.near = fogFar * 0.42;
     resize();
+    cadence = createRenderCadence();
     frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
     return { id: activeProfile, settings };
   }
 
-  let frameAccumulator = 0;
+  let cadence = createRenderCadence();
   let frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
 
   // Shadow map cadence. Re-drawing every caster every frame doubled the draw
@@ -714,12 +730,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   function applyAdaptiveScale(scale) {
     adaptiveScale = Math.round(Math.max(MIN_ADAPTIVE_SCALE, Math.min(1, scale)) * 100) / 100;
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
-    const far = settings.drawDistance * adaptiveScale * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
+    const far = settings.drawDistance * adaptiveScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
     scene.fog.far = far;
     scene.fog.near = far * 0.42;
     camera.far = settings.drawDistance * adaptiveScale + 80;
     camera.updateProjectionMatrix();
     renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
+    resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
     return adaptiveScale;
   }
 
@@ -780,31 +797,32 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       measured,
       baseline: budgetBaseline,
       fps: stats.fps,
+      targetFps: minimumProfileFps(settings.frameRate),
     });
   }
 
   function loop(now) {
     if (!running) return;
     frame = requestAnimationFrame(loop);
-    const delta = Math.min(clock.getDelta(), 0.05);
-    elapsed += delta;
+    const tick = Math.min(clock.getDelta(), 0.05);
+    elapsed += tick;
     // The district finishes building a frame or two after the renderer starts,
     // so the texture pass runs once the scene actually has maps in it.
     if (!textureQualityApplied && elapsed > 1.2) {
       textureQualityApplied = true;
       applyTextureQuality();
     }
-    // Mobile profile renders at a stable 30 Hz while simulation stays smooth.
-    if (frameInterval) {
-      frameAccumulator += delta;
-      if (frameAccumulator < frameInterval) return;
-      frameAccumulator = 0;
-    }
+    // Carry elapsed simulation time across skipped RAF callbacks. The phase
+    // remainder keeps 30 Hz pacing stable on 60/90/120 Hz displays.
+    const scheduled = advanceRenderCadence(cadence, tick, frameInterval);
+    if (!scheduled.render) return;
+    const delta = scheduled.delta;
     renderer.info.reset();
     // The dome is background, not scenery: it travels with the lens so it is
     // always inside the far plane and never clips through a building.
-    if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
     onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
+    // Follow the updated camera, including a scene swap in onFrame.
+    if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
     if (settings.shadows) refreshShadows(delta, camera);
@@ -840,7 +858,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       }
       // Two consecutive slow samples lower resolution and draw distance. A
       // profile change resets the floor, so this never compounds silently.
-      const quality = adaptiveQuality({ fps: stats.fps, pixelRatio: settings.pixelRatio, drawDistance: settings.drawDistance });
+      const quality = adaptiveQuality({ fps: stats.fps, pixelRatio: settings.pixelRatio, drawDistance: settings.drawDistance,
+        targetFps: minimumProfileFps(settings.frameRate) });
       // The same window feeds the budget. A frame can hold its frame rate and
       // still be over the scene's measured draw calls or triangles — a spawn
       // leak, a LOD that never switched — and that steps down too, one notch at
@@ -852,6 +871,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         overBudget ? Math.max(MIN_ADAPTIVE_SCALE, Math.round((adaptiveScale - ADAPTIVE_STEP) * 100) / 100) : 1,
       );
       if (target < adaptiveScale) {
+        fastSamples = 0;
         slowSamples += 1;
         if (slowSamples >= 2) {
           slowSamples = 0;
@@ -863,7 +883,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         // Eight good half-second windows restore the profile ceiling.
         if (fastSamples >= 8) {
           fastSamples = 0;
-          applyAdaptiveScale(1);
+          applyAdaptiveScale(target);
         }
       } else {
         slowSamples = 0;
@@ -973,6 +993,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     /** A new scene or profile has a new baseline. */
     resetBudget() {
       budgetBaseline = null;
+      // Scene attachment owns this boundary. Do not paint the old disposed dome.
+      skyDome = null;
+      if (weatherState) applyWeather(weatherState);
+      else if (activePreset) syncSky(activePreset);
     },
     /**
      * Everything the acceptance run needs to prove a profile is real: what was
@@ -1020,10 +1044,21 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     applyWeather,
     resize,
     stop() {
+      if (!running) return;
       running = false;
+      environmentDisposed = true;
+      environmentToken += 1;
       if (frame) cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener('orientationchange', resize);
+      teardownPost();
+      scene.environment = null;
+      hdrTarget?.dispose?.();
+      proceduralEnvironmentTarget?.dispose?.();
+      for (const source of hdrCache.values()) source.dispose?.();
+      hdrCache.clear();
+      pmrem.dispose();
+      moon.shadow.map?.dispose?.();
       renderer.dispose();
       renderer.domElement.remove();
     },
