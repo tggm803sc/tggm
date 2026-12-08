@@ -1,0 +1,512 @@
+{
+  "batch": 17,
+  "startedAt": "2026-12-08T07:18:11.504Z",
+  "finishedAt": "2026-12-08T07:26:00.678Z",
+  "base": "http://127.0.0.1:5182/world.html",
+  "normalControlsOnly": true,
+  "debugTeleportUsed": false,
+  "failures": [],
+  "steps": [
+    {
+      "name": "life:start",
+      "at": "2026-12-08T07:18:26.847Z",
+      "scene": "scene-family-home",
+      "position": {
+        "x": -5.6,
+        "y": 0,
+        "z": -3,
+        "heading": 1.57,
+        "yaw": 1.571,
+        "orbitYaw": 0,
+        "speed": 0
+      },
+      "cash": 1100
+    },
+    {
+      "name": "interact:wake",
+      "at": "2026-12-08T07:18:27.717Z",
+      "prompt": "Press E to get out of bed"
+    },
+    {
+      "name": "walk:wardrobe",
+      "at": "2026-12-08T07:18:38.233Z",
+      "x": -6.94,
+      "z": -3.22,
+      "distance": 0.66
+    },
+    {
+      "name": "interact:dress",
+      "at": "2026-12-08T07:18:39.124Z",
+      "prompt": "Press E to open the wardrobe and get dressed"
+    },
+    {
+      "name": "walk:boxes",
+      "at": "2026-12-08T07:18:46.139Z",
+      "x": -6.11,
+      "z": -1.72,
+      "distance": 0.83
+    },
+    {
+      "name": "interact:pack",
+      "at": "2026-12-08T07:18:47.004Z",
+      "prompt": "Press E to pack the boxes by the window wall"
+    },
+    {
+      "name": "walk:gear",
+      "at": "2026-12-08T07:18:50.968Z",
+      "x": -3.77,
+      "z": -3.63,
+      "distance": 0.88
+    },
+    {
+      "name": "interact:gear",
+      "at": "2026-12-08T07:18:51.824Z",
+      "prompt": "Press E to unplug and pack the studio gear"
+    },
+    {
+      "name": "phone:checked",
+      "at": "2026-12-08T07:18:53.394Z",
+      "prompt": "Press E to unplug and pack the studio gear"
+    },
+    {
+      "name": "walk:bedroom door",
+      "at": "2026-12-08T07:18:56.272Z",
+      "x": -3.27,
+      "z": -3.18,
+      "distance": 0.5
+    },
+    {
+      "name": "walk:hall",
+      "at": "2026-12-08T07:18:58.492Z",
+      "x": -2.35,
+      "z": -1.44,
+      "distance": 0.46
+    },
+    {
+      "name": "walk:hall south",
+      "at": "2026-12-08T07:19:01.173Z",
+      "x": 0.91,
+      "z": 1.28,
+      "distance": 0.36
+    },
+    {
+      "name": "walk:living opening",
+      "at": "2026-12-08T07:19:03.661Z",
+      "x": -1.1,
+      "z": 2.89,
+      "distance": 0.51
+    },
+    {
+      "name": "walk:living",
+      "at": "2026-12-08T07:19:04.799Z",
+      "x": -1.55,
+      "z": 3.67,
+      "distance": 0.53
+    },
+    {
+      "name": "walk:kitchen approach",
+      "at": "2026-12-08T07:19:07.011Z",
+      "x": 1.95,
+      "z": 5.51,
+      "distance": 0.56
+    },
+    {
+      "name": "walk:kitchen doorway",
+      "at": "2026-12-08T07:19:08.204Z",
+      "x": 3.49,
+      "z": 5.32,
+      "distance": 0.52
+    },
+    {
+      "name": "walk:family",
+      "at": "2026-12-08T07:19:09.490Z",
+      "x": 4.27,
+      "z": 4.13,
+      "distance": 0.55
+    },
+    {
+      "name": "interact:family",
+      "at": "2026-12-08T07:19:10.353Z",
+      "prompt": "Press E to talk to your mother"
+    },
+    {
+      "name": "walk:breakfast",
+      "at": "2026-12-08T07:19:11.858Z",
+      "x": 6.5,
+      "z": 2.67,
+      "distance": 0.77
+    },
+    {
+      "name": "interact:breakfast",
+      "at": "2026-12-08T07:19:12.723Z",
+      "prompt": "Press E to eat something from the kitchen table"
+    },
+    {
+      "name": "walk:table east",
+      "at": "2026-12-08T07:19:13.911Z",
+      "x": 7.76,
+      "z": 3.59,
+      "distance": 0.48
+    },
+    {
+      "name": "walk:kitchen south",
+      "at": "2026-12-08T07:19:15.048Z",
+      "x": 7.94,
+      "z": 5.29,
+      "distance": 0.41
+    },
+    {
+      "name": "walk:kitchen exit",
+      "at": "2026-12-08T07:19:17.369Z",
+      "x": 4.57,
+      "z": 5.7,
+      "distance": 0.57
+    },
+    {
+      "name": "walk:living east",
+      "at": "2026-12-08T07:19:18.539Z",
+      "x": 2.84,
+      "z": 5.66,
+      "distance": 0.34
+    },
+    {
+      "name": "walk:front room",
+      "at": "2026-12-08T07:19:19.635Z",
+      "x": 0.78,
+      "z": 5.98,
+      "distance": 0.59
+    },
+    {
+      "name": "walk:front door",
+      "at": "2026-12-08T07:19:20.066Z",
+      "x": 0.46,
+      "z": 6.12,
+      "distance": 0.54
+    },
+    {
+      "name": "interact:leave",
+      "at": "2026-12-08T07:19:20.963Z",
+      "prompt": "Press E to open the front door"
+    },
+    {
+      "name": "moving-day:house",
+      "at": "2026-12-08T07:19:21.071Z",
+      "done": [
+        "ride",
+        "wake",
+        "dress",
+        "pack",
+        "gear",
+        "phone",
+        "family",
+        "breakfast",
+        "leave"
+      ],
+      "count": 9
+    },
+    {
+      "name": "walk:driveway car",
+      "at": "2026-12-08T07:19:25.036Z",
+      "x": -4.05,
+      "z": 10.24,
+      "distance": 1.68
+    },
+    {
+      "name": "interact:load",
+      "at": "2026-12-08T07:19:25.944Z",
+      "prompt": "Press E to get in your car and plan the drive"
+    },
+    {
+      "name": "vehicle:seated",
+      "at": "2026-12-08T07:19:27.749Z",
+      "mode": "vehicle",
+      "seated": true,
+      "canDrive": true,
+      "vehicle": -5.6,
+      "movingDay": 10
+    },
+    {
+      "name": "i77:entered",
+      "at": "2026-12-08T07:19:34.253Z",
+      "second": 6,
+      "speed": 17.49,
+      "position": {
+        "x": 2.6,
+        "y": 0,
+        "z": 9,
+        "heading": 0,
+        "yaw": 0,
+        "orbitYaw": 0,
+        "speed": 0
+      }
+    },
+    {
+      "name": "i77:arrival",
+      "at": "2026-12-08T07:23:52.808Z",
+      "position": {
+        "x": 3,
+        "z": 24
+      },
+      "prompt": "WASD to walk · E to interact · P for the phone",
+      "autoArrived": true
+    },
+    {
+      "name": "apartments:parked",
+      "at": "2026-12-08T07:23:56.313Z",
+      "scene": "scene-apartments",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 16.54,
+        "heading": 3.14,
+        "yaw": 3.142,
+        "orbitYaw": 0,
+        "speed": 0
+      },
+      "prompt": "WASD to walk · E to interact · P for the phone"
+    },
+    {
+      "name": "walk:parking west",
+      "at": "2026-12-08T07:24:04.993Z",
+      "x": -6,
+      "z": 23.88,
+      "distance": 0.12
+    },
+    {
+      "name": "walk:parking exit",
+      "at": "2026-12-08T07:24:08.847Z",
+      "x": -9.86,
+      "z": 22.51,
+      "distance": 0.53
+    },
+    {
+      "name": "walk:courtyard south",
+      "at": "2026-12-08T07:24:15.183Z",
+      "x": -10.01,
+      "z": 16.54,
+      "distance": 0.54
+    },
+    {
+      "name": "walk:courtyard",
+      "at": "2026-12-08T07:24:20.981Z",
+      "x": -10.11,
+      "z": 10.64,
+      "distance": 0.65
+    },
+    {
+      "name": "walk:front path",
+      "at": "2026-12-08T07:24:24.709Z",
+      "x": -11.82,
+      "z": 4.46,
+      "distance": 0.49
+    },
+    {
+      "name": "walk:front entrance",
+      "at": "2026-12-08T07:24:31.155Z",
+      "x": -12.02,
+      "z": -1.84,
+      "distance": 0.36
+    },
+    {
+      "name": "walk:lobby",
+      "at": "2026-12-08T07:24:35.298Z",
+      "x": -11.99,
+      "z": -7.44,
+      "distance": 0.56
+    },
+    {
+      "name": "walk:office door",
+      "at": "2026-12-08T07:24:42.189Z",
+      "x": -4.36,
+      "z": -11.93,
+      "distance": 0.37
+    },
+    {
+      "name": "walk:office",
+      "at": "2026-12-08T07:24:44.119Z",
+      "x": -1.77,
+      "z": -12.28,
+      "distance": 0.6
+    },
+    {
+      "name": "walk:office east",
+      "at": "2026-12-08T07:24:52.810Z",
+      "x": 3.78,
+      "z": -11.95,
+      "distance": 0.62
+    },
+    {
+      "name": "walk:desk east",
+      "at": "2026-12-08T07:24:56.247Z",
+      "x": 7.04,
+      "z": -12.04,
+      "distance": 0.56
+    },
+    {
+      "name": "walk:office north",
+      "at": "2026-12-08T07:24:59.505Z",
+      "x": 8.17,
+      "z": -9.27,
+      "distance": 0.57
+    },
+    {
+      "name": "walk:leasing office",
+      "at": "2026-12-08T07:25:00.723Z",
+      "x": 6.47,
+      "z": -9.27,
+      "distance": 0.57
+    },
+    {
+      "name": "interact:lease",
+      "at": "2026-12-08T07:25:01.591Z",
+      "prompt": "Press E to speak to the leasing office"
+    },
+    {
+      "name": "apartment:lease",
+      "at": "2026-12-08T07:25:01.797Z",
+      "lease": "2B",
+      "keys": true,
+      "cash": 975
+    },
+    {
+      "name": "walk:hall",
+      "at": "2026-12-08T07:25:08.757Z",
+      "x": 5.76,
+      "z": -6.6,
+      "distance": 0.62
+    },
+    {
+      "name": "walk:2B door",
+      "at": "2026-12-08T07:25:13.259Z",
+      "x": 14.85,
+      "z": -6.51,
+      "distance": 0.62
+    },
+    {
+      "name": "interact:unit",
+      "at": "2026-12-08T07:25:14.159Z",
+      "prompt": "Press E to open the door to 2b"
+    },
+    {
+      "name": "apartment:boxes",
+      "at": "2026-12-08T07:25:14.167Z",
+      "movedIn": [
+        "boxes"
+      ]
+    },
+    {
+      "name": "walk:2B opening",
+      "at": "2026-12-08T07:25:18.720Z",
+      "x": 15.17,
+      "z": -2.97,
+      "distance": 0.44
+    },
+    {
+      "name": "walk:studio east",
+      "at": "2026-12-08T07:25:28.612Z",
+      "x": 17.29,
+      "z": -2.83,
+      "distance": 0.63
+    },
+    {
+      "name": "walk:studio aisle",
+      "at": "2026-12-08T07:25:30.253Z",
+      "x": 16.68,
+      "z": -0.84,
+      "distance": 0.52
+    },
+    {
+      "name": "walk:recording corner",
+      "at": "2026-12-08T07:25:32.030Z",
+      "x": 15.76,
+      "z": -0.42,
+      "distance": 0.56
+    },
+    {
+      "name": "interact:studio",
+      "at": "2026-12-08T07:25:32.943Z",
+      "prompt": "Press E to set up the recording corner"
+    },
+    {
+      "name": "apartment:studio",
+      "at": "2026-12-08T07:25:32.946Z",
+      "studio": true
+    },
+    {
+      "name": "studio:console-open",
+      "at": "2026-12-08T07:25:35.196Z",
+      "visible": true
+    },
+    {
+      "name": "studio:self-test",
+      "at": "2026-12-08T07:25:44.670Z",
+      "status": "Self-test passed · 5/5 stages · synthetic mic, real MediaRecorder",
+      "vocalLane": "Vocal take · 0:01.2 · dry chain"
+    },
+    {
+      "name": "screenshot",
+      "at": "2026-12-08T07:25:55.908Z",
+      "path": "C:\\Users\\mjaco\\.config\\freebuff-desktop\\local-projects\\58c80cc1-28f4-455e-bee7-42c3e4195ba3\\tgg-consolidate\\screenshots\\batch17-acceptance-studio.png"
+    }
+  ],
+  "persisted": {
+    "movingDay": [
+      "ride",
+      "wake",
+      "dress",
+      "pack",
+      "gear",
+      "phone",
+      "family",
+      "breakfast",
+      "leave",
+      "load"
+    ],
+    "apartment": {
+      "lease": {
+        "unitId": "2b",
+        "number": "2B",
+        "floor": 2,
+        "termMonths": 12,
+        "monthly": 860,
+        "deposit": 0,
+        "firstKey": true,
+        "signedAt": 1796714700760,
+        "signedDay": 2,
+        "nextDueDay": 32,
+        "paidTotal": 0
+      },
+      "movedIn": [
+        "boxes",
+        "studio"
+      ],
+      "met": [],
+      "studio": true,
+      "studioSetupAt": 1796714732036,
+      "rentPaid": [
+        2
+      ],
+      "keys": true,
+      "lastRentDay": null
+    },
+    "vehicle": "family-sedan",
+    "scene": "scene-apartments",
+    "pose": {
+      "x": 15.76,
+      "y": 0,
+      "z": -0.42,
+      "heading": -1.25,
+      "yaw": -1.253,
+      "orbitYaw": 0,
+      "speed": 0
+    },
+    "perf": {
+      "frames": 240,
+      "p50Ms": 50,
+      "p95Ms": 50,
+      "fps": 20,
+      "scene": "scene-apartments"
+    }
+  },
+  "passed": true
+}

@@ -130,6 +130,8 @@ import { openCareerSelect } from './ui/career-select.js';
 import { openSettings } from './ui/settings-2027.js';
 import { playSceneCard, sceneCardFor } from './ui/scene-transition.js';
 import './ui/cinematic-2027.css';
+import './ui/cinematic-timeline.css';
+import { isTimelinePreviewing, openTimelineEditor, starterTimeline } from './ui/cinematic-timeline.js';
 import './ui/photo-2027.css';
 import { CINEMATIC_SEQUENCES, identSequenceFor, missionIntroSequence } from './game/cinematic-sequences.js';
 import { installController } from './game/controller.js';
@@ -1050,6 +1052,11 @@ function markCinematicSeen(ids = []) {
 function openPhotoModeInGame() {
   if (!RUNTIME.session) return null;
   if (RUNTIME.photo) return RUNTIME.photo;
+  // The timeline editor owns the screen (and may be previewing a shot).
+  if (isTimelinePreviewing() || document.querySelector('.tgg-timeline')) {
+    RUNTIME.hud?.showToast?.('Close the cinematic timeline first.', 3);
+    return null;
+  }
   if (RUNTIME.session.cinematicActive) {
     RUNTIME.hud?.showToast?.('Let the scene finish before taking a photo.', 3);
     return null;
@@ -2250,6 +2257,18 @@ function startGame(missionId, options = {}) {
   });
 
   session.start(missionId, options);
+
+  // An authored timeline plays through the session's own player.
+  const previewTimelineInWorld = (timeline, options = {}) => session.previewTimeline(timeline, options);
+
+  function openTimelineEditorInWorld(timeline = null) {
+    return openTimelineEditor({
+      timeline: timeline || starterTimeline(),
+      onPreview: previewTimelineInWorld,
+      onSaved: () => hud.showToast?.('Timeline JSON copied.', 2),
+    });
+  }
+
   window.__TGG_WORLD__ = {
     session,
     hud,
@@ -2275,6 +2294,8 @@ function startGame(missionId, options = {}) {
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
     playOpening: () => session.playCinematic(identSequenceFor(RUNTIME.save)),
+    openCinematicEditor: (timeline = null) => openTimelineEditorInWorld(timeline),
+    previewCinematicTimeline: (timeline) => previewTimelineInWorld(timeline),
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,

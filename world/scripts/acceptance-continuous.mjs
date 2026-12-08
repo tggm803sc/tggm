@@ -177,7 +177,35 @@ async function createLife() {
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
   await page.locator('.w-menu-entry:not(.is-disabled)').first().click();
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 30000 });
-  await page.waitForTimeout(2000);
+  // The opening is a real in-world cinematic now, so it holds movement until
+  // it ends or is skipped. The opening itself is covered by
+  // accept-cinematics-2027.mjs; this run starts from normal control.
+  await page.waitForFunction(
+    () => window.__TGG_WORLD__?.session?.cinematicActive === true,
+    null,
+    { timeout: 15000 },
+  ).catch(() => {});
+  await page.evaluate(() => window.__TGG_WORLD__?.session?.skipCinematic?.());
+  await page.waitForFunction(
+    () => window.__TGG_WORLD__?.session?.cinematicActive === false,
+    null,
+    { timeout: 5000 },
+  ).catch(() => {});
+  await page.waitForTimeout(1200);
+  // This is the continuous gameplay run: story cinematics are covered by
+  // accept-cinematics-2027.mjs and would otherwise block each scene hand-off
+  // for their full duration. Mark them seen so this run measures normal
+  // control, missions and the journey only.
+  await page.evaluate(() => {
+    const world = window.__TGG_WORLD__;
+    const seen = Object.fromEntries((world.cinematics || []).map((id) => [id, true]));
+    world.save.world = world.save.world || {};
+    world.save.world.cinematics = { ...(world.save.world.cinematics || {}), seen };
+    world.persistSave();
+    // The live session holds its own save copy; without this it would still
+    // auto-play the arrival beats and hold input during the phone step.
+    world.session.syncSave(world.save);
+  });
   const start = await pose();
   record('life:start', { scene: start.scene, position: start.player, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
   if (start.scene !== 'scene-family-home') fail('life:start', `expected family home, got ${start.scene}`);
@@ -278,9 +306,18 @@ async function driveToCharlotte() {
     arrivalPrompt = await prompt();
     console.log('ARRIVAL NUDGE', tryIndex, state.z, arrivalPrompt);
   }
+  const autoArrived = (await scene()) === 'scene-apartments';
   const arrival = await drive();
-  record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt });
-  await interact(/arrive in charlotte|721 east/i, 'arrive');
+  record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt, autoArrived });
+  // Main's drive-through handoff changes the scene at the corridor exit. On
+  // that path there is no E prompt to press; stopping at the ring still works.
+  if (!autoArrived) {
+    if (!/arrive in charlotte|721 east/i.test(arrivalPrompt)) {
+      fail('interact:arrive', `expected /arrive in charlotte|721 east/i but prompt was "${arrivalPrompt}"`);
+    } else {
+      await interact(/arrive in charlotte|721 east/i, 'arrive');
+    }
+  }
   await page.waitForTimeout(3500);
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
@@ -342,7 +379,9 @@ async function apartmentAndStudio() {
 
   await page.keyboard.press('p');
   await page.waitForTimeout(800);
-  await page.locator('.w-phone button').filter({ hasText: /Records/i }).first().click();
+  // #312's phone opens on the home app grid; the rail's Records tab exists in
+  // the DOM but is hidden until an app is open. Tap the home tile.
+  await page.locator('.w-phone .w-home-app').filter({ hasText: /Records/i }).first().click();
   await page.waitForTimeout(500);
   await page.locator('.w-phone button').filter({ hasText: /Open the studio console/i }).first().click();
   await page.locator('.w-console').waitFor({ state: 'visible', timeout: 15000 });
