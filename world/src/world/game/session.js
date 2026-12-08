@@ -19,7 +19,7 @@ import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { dressRoadLinks } from './road-link-dressing.js';
-import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt } from '../geo/guidance.js';
+import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -3177,19 +3177,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot') return;
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
-    if (currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
+    let near = null;
+    let best = Infinity;
+    let priority = -Infinity;
+    for (const anchor of anchors) {
+      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      const rank = anchor.priority ?? 1;
+      if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
+        best = gap;
+        priority = rank;
+        near = anchor;
+      }
+    }
+    if (!near && currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
       setPrompt('Press E to get in your car · drive east to the Main City');
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
-    }
-    let near = null;
-    let best = Infinity;
-    for (const anchor of anchors) {
-      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
-      if (gap <= anchor.radius && gap < best) {
-        best = gap;
-        near = anchor;
-      }
     }
     if (!near && currentSceneId === 'scene-apartments') {
       const npc = nearestNpc(2.6);
@@ -3377,6 +3380,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, destination: journey.destination.id, label: journey.destination.label };
   }
 
+  // Infer the return leg from sustained forward driving on the correct
+  // carriageway, not merely from a stationary turn or reversing in a bay.
+  function followDirectionOfTravel() {
+    if (currentSceneId !== 'scene-corridor' || mode !== 'vehicle' ||
+        playerSeatId !== 'driver' || seatEntry || seatExit || currentMissionId) return;
+    const destination = corridorTravelDestination(vanState);
+    if (destination && destination !== journey?.destination?.id) {
+      setJourney(destination);
+      hud.showToast(destination === 'chester' ? 'I-77 South · Chester return' : 'I-77 North · Charlotte', 3);
+    }
+  }
+
   /** The live guidance readout, for the HUD and the acceptance harness. */
   function guidanceReadout() {
     const point = mode === 'vehicle' ? vanState : player;
@@ -3412,14 +3427,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       const spot = findVehicleRecovery(vanState, {
         roads: sceneInfo.map?.roads || [],
+        surfaces: sceneInfo.grounds || [],
+        maxDistance: 120,
         colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
         bounds,
         radius: config.collision.halfWidth ?? config.collision.radius,
         halfLength: config.collision.halfLength ?? 1.3,
       });
       if (!spot) {
-        hud.showToast('Unstuck found no clear road nearby.', 4);
-        return { ok: false, reason: 'no-safe-road' };
+        const pose = { sceneId: currentSceneId, x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed };
+        hud.showToast(`Unstuck found no clear floor within 120 m of ${Number.isFinite(vanState.x) ? vanState.x.toFixed(0) : '?'}, ${Number.isFinite(vanState.z) ? vanState.z.toFixed(0) : '?'}.`, 4);
+        return { ok: false, reason: 'no-safe-road', pose };
       }
       vanState = { ...vanState, x: spot.x, z: spot.z, heading: spot.heading, speed: 0, steer: 0 };
       vanMesh.position.set(spot.x, 0, spot.z);
@@ -7095,6 +7113,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
     if (mode === 'vehicle') {
+      followDirectionOfTravel();
       const hop = handoffAt(currentSceneId, guidance, vanState, journey);
       if (hop) {
         if (hop.to === 'scene-corridor') {
