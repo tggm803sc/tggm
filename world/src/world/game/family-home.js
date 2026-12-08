@@ -266,11 +266,39 @@ function hall(root, colliders) {
   ceilingLamp(root, 0, 0.6, false);
 }
 
+// Shared compact interior furniture geometry. No new external assets or lights.
+function roundedProp(root, name, size, radius, mat, position) {
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 2, radius), mat);
+  mesh.name = name;
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  root.add(mesh);
+  return mesh;
+}
+
 function living(root, colliders, withLight) {
-  // Sofa faces the television.
-  solid(root, colliders, { x: -6, z: 4.6, w: 2.8, d: 0.9, h: 0.42, color: '#3c4a52', tag: 'sofa' });
-  root.add(box(2.8, 0.6, 0.2, material('#33424a'), [-6, 0.75, 5.0]));
-  solid(root, colliders, { x: -6, z: 5.6, w: 1.2, d: 0.6, h: 0.4, color: '#3a2b22', tag: 'coffee-table' });
+  // Preserve the original footprint. Seats and arms are separate upholstered
+  // meshes, and the back is on the north side so the sofa faces the TV.
+  const fabric = pbrMaterial('fabric', { color: '#53616a' });
+  const seat = pbrMaterial('fabric', { color: '#65727b' });
+  const walnut = pbrMaterial('walnut', { color: '#644937' });
+  const metal = pbrMaterial('steel-dark');
+  colliders.push({ minX: -7.4, maxX: -4.6, minZ: 4.15, maxZ: 5.05, tag: 'sofa' });
+  roundedProp(root, 'sofa-base', [2.8, 0.29, 0.9], 0.06, fabric, [-6, 0.235, 4.6]);
+  for (const x of [-6.85, -6, -5.15]) {
+    roundedProp(root, 'sofa-seat', [0.78, 0.14, 0.62], 0.05, seat, [x, 0.45, 4.72]);
+    roundedProp(root, 'sofa-back-cushion', [0.78, 0.48, 0.2], 0.06, fabric, [x, 0.69, 4.27]);
+  }
+  for (const x of [-7.27, -4.73]) {
+    roundedProp(root, 'sofa-arm', [0.24, 0.49, 0.87], 0.06, fabric, [x, 0.44, 4.6]);
+    for (const z of [4.25, 4.95]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, z]));
+  }
+  colliders.push({ minX: -6.6, maxX: -5.4, minZ: 5.3, maxZ: 5.9, tag: 'coffee-table' });
+  roundedProp(root, 'coffee-table-top', [1.2, 0.08, 0.6], 0.025, walnut, [-6, 0.36, 5.6]);
+  for (const x of [-6.49, -5.51]) for (const z of [5.39, 5.81]) {
+    root.add(box(0.065, 0.32, 0.065, metal, [x, 0.16, z]));
+  }
   // The Atlas of Echoes: a dark book with a gold edge, lying open on the table.
   root.add(box(0.52, 0.06, 0.36, material('#1b2430', { roughness: 0.7 }), [-6, 0.44, 5.6]));
   root.add(box(0.46, 0.02, 0.3, material('#e9d9a8', { roughness: 0.9 }), [-6, 0.475, 5.6]));
@@ -299,13 +327,27 @@ function kitchen(root, colliders, withLight) {
   solid(root, colliders, { x: 8.5, z: 2.0, w: 0.7, d: 0.7, h: 1.9, color: '#c9cfd4', tag: 'fridge' });
   root.add(box(0.04, 1.0, 0.06, material('#8b939a', { metalness: 0.7 }), [8.15, 1.2, 2.0]));
   // Table and chairs where breakfast happens.
-  solid(root, colliders, { x: 6.0, z: 4.7, w: 1.5, d: 1.0, h: 0.74, color: '#5a3f2c', tag: 'table' });
+  const diningWood = pbrMaterial('walnut', { color: '#76533a' });
+  colliders.push({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2, tag: 'table' });
+  roundedProp(root, 'dining-table-top', [1.5, 0.07, 1], 0.025, diningWood, [6, 0.705, 4.7]);
+  for (const x of [5.38, 6.62]) for (const z of [4.34, 5.06]) {
+    root.add(box(0.075, 0.67, 0.075, diningWood, [x, 0.335, z]));
+  }
   // Three chairs stay around the table, but the south one sits on the east side:
   // at (5.3, 5.4) its capsule band and the hall wall left a 0.59 m gap, which is
   // narrower than the player, so leaving the kitchen west was impossible.
   [[5.3, 4.0], [6.7, 4.0], [6.9, 4.7]].forEach(([x, z]) => {
-    solid(root, colliders, { x, z, w: 0.42, d: 0.42, h: 0.45, color: '#4c3626', tag: 'chair' });
-    root.add(box(0.42, 0.5, 0.06, material('#4c3626'), [x, 0.7, z + (z < 4.7 ? -0.19 : 0.19)]));
+    colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: 'chair' });
+    const chair = new THREE.Group();
+    chair.position.set(x, 0, z);
+    chair.rotation.y = x > 6.8 ? -Math.PI / 2 : 0;
+    root.add(chair);
+    roundedProp(chair, 'dining-chair-seat', [0.42, 0.075, 0.42], 0.025, diningWood, [0, 0.4125, 0]);
+    for (const lx of [-0.16, 0.16]) for (const lz of [-0.16, 0.16]) {
+      chair.add(box(0.045, 0.375, 0.045, diningWood, [lx, 0.1875, lz]));
+    }
+    for (const lx of [-0.17, 0.17]) chair.add(box(0.045, 0.48, 0.045, diningWood, [lx, 0.67, -0.18]));
+    roundedProp(chair, 'dining-chair-back', [0.37, 0.20, 0.055], 0.02, diningWood, [0, 0.82, -0.18]);
   });
   root.add(box(0.3, 0.06, 0.22, material('#e8e2d4', { roughness: 0.6 }), [6.0, 0.78, 4.7]));
   rug(root, 6.3, 3.0, 2.6, 2.4, '#4b4b52');
@@ -452,9 +494,11 @@ function finishings(root, withPracticals, walls) {
   add(0.86, 0.56, 0.02, material('#8fa3ad', { roughness: 0.9 }), -8.67, 1.75, 5.7, Math.PI / 2);
   add(0.5, 0.38, 0.04, darkTrim, 2.9, 1.8, 5.2, Math.PI / 2);
   add(0.4, 0.28, 0.02, material('#c9b089', { roughness: 0.9 }), 2.87, 1.8, 5.2, Math.PI / 2);
-  add(0.44, 0.16, 0.16, material('#7d8a92', { roughness: 1 }), -6.9, 0.76, 4.7);
-  add(0.44, 0.16, 0.16, material('#c1a06c', { roughness: 1 }), -5.1, 0.76, 4.7);
-  add(0.9, 0.62, 0.05, material('#3f4b52', { roughness: 1 }), -5.2, 0.55, 4.95);
+  // Cushion bottoms rest on the new seat instead of floating in the air.
+  roundedProp(root, 'sofa-accent-pillow', [0.36, 0.32, 0.15], 0.06,
+    pbrMaterial('fabric', { color: '#aeb7b9' }), [-6.85, 0.68, 4.49]);
+  roundedProp(root, 'sofa-accent-pillow', [0.36, 0.32, 0.15], 0.06,
+    pbrMaterial('fabric', { color: '#c1a06c' }), [-5.15, 0.68, 4.49]);
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.38, 12), material('#9a5f45', { roughness: 0.8 }));
   pot.position.set(2.4, 0.35, 4.8);
   root.add(pot);
