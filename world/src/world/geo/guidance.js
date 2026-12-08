@@ -248,19 +248,46 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     // which way the mileposts run. The heading is only trusted on a leg with no
     // gate, where there is no other direction to go on.
     if (gate) travelSign = gate.sense === 'lte' ? -1 : 1;
+    const alongCar = hit.along;
     // A milestone behind the driver is passed; the next one ahead is the
     // instruction. Ties go to the further point so "you are here" never freezes
     // the HUD on the milestone the car is standing on.
+    const unit = travelUnit(points, travelSign);
     const ahead = milestones
       .map((mark) => {
         const at = projectOnPolyline(points, mark.x, mark.z);
         // Distance is from the car, not from the start of the spine: a car on
         // the on-ramp must not be told the exit is 400 m away when it is 477.
-        return at ? { ...mark, along: at.along, distance: Math.hypot(mark.x - x, mark.z - z) } : null;
+        // It also says which side of the car the place is really on: past the
+        // end of the spine every milestone projects onto the last node, so a
+        // place 130 m behind a southbound car still read as 130 m ahead. The
+        // point itself, measured the way the car is driving, never lies.
+        const side = (mark.x - x) * unit.x + (mark.z - z) * unit.z;
+        return at ? { ...mark, along: at.along, side, distance: Math.hypot(mark.x - x, mark.z - z) } : null;
       })
-      .filter((mark) => mark && mark.distance > 1.5 && (travelSign > 0 ? mark.along >= hit.along - 2 : mark.along <= hit.along + 2))
+      .filter((mark) => mark && mark.distance > 1.5 && (travelSign > 0 ? mark.along >= alongCar - 2 : mark.along <= alongCar + 2))
       .sort((a, b) => (a.along - b.along) * travelSign);
-    const next = ahead[0] || null;
+    // Announced in the order the car will actually reach them. Landmarks are
+    // listed north-to-south in the scene, so a southbound car must walk the
+    // spine the other way or it is told "Fort Mill in 115 m" 80 m past Fort
+    // Mill, and counts down to the Charlotte exit it has already passed.
+    const routeDistance = new Map();
+    for (const mark of ahead) {
+      routeDistance.set(mark, travelSign > 0 ? mark.along - alongCar : alongCar - mark.along);
+    }
+    // Only what is still in front of the car can be the next instruction. Past
+    // the last node of the route (the arrival lane runs on beyond it) the
+    // projection clamps every landmark to that node, so its along-distance says
+    // nothing about which side of the car it is on: a place 130 m behind a
+    // southbound car read as 130 m ahead. There the car's own position decides;
+    // inside the built route the along-route order is exact and is used as is.
+    const pastLastNode = hit.remaining <= 0.5;
+    // `side` is how far along the car's own direction of travel the place is:
+    // positive is ahead, negative is behind, whichever way the route runs.
+    const aheadOfCar = (mark) => (pastLastNode ? mark.side * travelSign >= -2 : routeDistance.get(mark) >= -2);
+    const next = ahead
+      .filter(aheadOfCar)
+      .sort((a, b) => routeDistance.get(a) - routeDistance.get(b))[0] || null;
     // The end of this leg: the built arrival anchor when this scene is the
     // destination, otherwise the gate the drive leaves through. A gate leg is
     // measured on the gate's own axis, so the drive home counts down to Main
@@ -354,6 +381,22 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
 
 function departureLabel(arrival) {
   return arrival?.label || 'destination';
+}
+
+/**
+ * The unit direction the car is driving along the spine, from its last segment.
+ * The spine is published node to node, so the last segment is the way the route
+ * leaves the built road, and `travelSign` flips it for the return trip.
+ */
+function travelUnit(points, travelSign = 1) {
+  if (!points || points.length < 2) return { x: 0, z: travelSign };
+  const end = points[points.length - 1];
+  const previous = points[points.length - 2];
+  const dx = end.x - previous.x;
+  const dz = end.z - previous.z;
+  const length = Math.hypot(dx, dz);
+  if (!(length > 0)) return { x: 0, z: travelSign };
+  return { x: (dx / length) * travelSign, z: (dz / length) * travelSign };
 }
 
 /** The next legitimate gate for a journey, honouring direction of travel. */

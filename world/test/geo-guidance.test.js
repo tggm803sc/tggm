@@ -284,3 +284,37 @@ test('the phone offers every destination and knows which one is being driven', (
   assert.equal(city.viaLabel, 'Charlotte · 721 East');
   assert.equal(journeyChoices(createJourney('meridian'), 'scene-district').find((entry) => entry.id === 'meridian').here, true);
 });
+test('a southbound car is announced the next landmark it will reach, not the one behind it', () => {
+  // The live round trip found this: driving home past Fort Mill, the HUD said
+  // "Fort Mill in 115 m" — behind the car — and kept counting down to the
+  // Charlotte exit it had already passed.
+  const map = {
+    roads: [
+      { from: { x: 7, z: 86 }, to: { x: 7, z: 916 }, width: 13 },
+    ],
+  };
+  const milestones = [
+    { x: 7, z: 486, label: 'Exit 82 · Rock Hill' },
+    { x: 7, z: 800, label: 'Fort Mill' },
+  ];
+  const home = createGuidance({
+    sceneId: 'scene-corridor',
+    map,
+    milestones,
+    gate: SCENE_GATES['scene-corridor'].inbound,
+    destination: { id: 'chester', label: 'Chester · family home', finalScene: 'scene-neighborhood' },
+  });
+  // 60 m past Fort Mill, heading south (down z).
+  const behind = home.updateAt(7, 740, Math.PI);
+  assert.equal(behind.next.label, 'Exit 82 · Rock Hill', 'the next thing south is Rock Hill');
+  assert.match(behind.instruction, /^Exit 82 · Rock Hill in 2\d\d m$/);
+
+  // Past the arrival anchor at z 916 the car is south of both landmarks, so
+  // neither is ahead of it: the leg is the gate at z 12, not "Rock Hill in
+  // 400 m" behind the car.
+  const pastArrival = home.updateAt(7, 930, Math.PI);
+  assert.equal(pastArrival.next, null, 'both landmarks are behind the car now');
+  assert.match(pastArrival.instruction, /Chester in 9\d\d m/);
+  assert.ok(pastArrival.remaining < 1000, 'the trip home is measured to the gate');
+  assert.doesNotMatch(pastArrival.instruction, /721 East/);
+});

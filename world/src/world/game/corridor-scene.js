@@ -119,9 +119,12 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Chester street, then the on-ramp.
   root.add(box(10, 0.08, 86, material('#303439', { roughness: 0.96 }), [0, 0.02, 40]));
-  root.add(box(10.5, 0.08, 50, material('#303439', { roughness: 0.96 }), [2.4, 0.03, 92]));
+  // The on-ramp has to reach the carriageway it feeds. It used to be 10.5 m
+  // wide on the city centreline and stop at x 7.65, 5.4 m short of the near
+  // northbound lane, so a car merged straight onto the verge.
+  root.add(box(16.4, 0.08, 40, material('#303439', { roughness: 0.96 }), [5.6, 0.03, 97]));
   grounds.push({ minX: -5.2, maxX: 5.2, minZ: 0, maxZ: 86, top: 0.06, y: 0.06, tag: 'sc9' });
-  grounds.push({ minX: -2.8, maxX: 7.8, minZ: 80, maxZ: 118, top: 0.06, y: 0.06, tag: 'on-ramp' });
+  grounds.push({ minX: -2.6, maxX: 13.8, minZ: 80, maxZ: 118, top: 0.06, y: 0.06, tag: 'on-ramp' });
 
   // Divided carriageway: two 13.2 m roadways with a 4.8 m median.
   const roadMat = material('#2c3034', { roughness: 0.93 });

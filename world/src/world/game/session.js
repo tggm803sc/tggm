@@ -3310,9 +3310,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
    * waiting in the near lane, so the exit works on foot too.
    */
+  /** Where SC-9 becomes I-77 North: the near northbound lane at the top of the
+   *  on-ramp, which the corridor's own on-ramp pavement and lane line cover. */
+  const NORTHBOUND_ON_RAMP = Object.freeze({ x: 2.6, z: 60 });
+
   function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
-    loadScene('scene-corridor', null, { freeRoam: true, intro: false });
+    // Arrive on the northbound on-ramp the corridor actually built, not at the
+    // scene's default point: two and a half metres left of it is the median-side
+    // edge of the carriageway, and the guidance then reads the car as 70 m off
+    // route for the first half kilometre of the drive.
+    const onRamp = { x: NORTHBOUND_ON_RAMP.x, z: 60, heading: 0 };
+    loadScene('scene-corridor', null, {
+      freeRoam: true,
+      intro: false,
+      spawn: onRamp,
+      vehicleSpawn: onRamp,
+    });
     updateCamera(1 / 60, true);
     if (seat) {
       enterVehicle('driver');
