@@ -62,7 +62,7 @@ export function mountCityBackdrop(host) {
   canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(canvas);
 
-  const mobile = window.matchMedia?.('(pointer: coarse)').matches || /Android/i.test(window.navigator.userAgent);
+  const mobile = window.matchMedia?.('(pointer: coarse)')?.matches || /Android/i.test(window.navigator?.userAgent || '');
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({
