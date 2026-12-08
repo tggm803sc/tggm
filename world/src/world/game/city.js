@@ -31,7 +31,7 @@ import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
-import { applyReality } from '../reality/index.js';
+import { applyReality, pbrMaterial } from '../reality/index.js';
 /**
  * Shared surface materials.
  *
@@ -1370,12 +1370,12 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
 
   // Parapet, cornice and a stepped cap give every roof a profile.
-  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, sharedMaterial(palette.trim, { roughness: 0.85 }), [0, building.height + 0.2, 0]));
-  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, sharedMaterial(palette.trim, { metalness: 0.3 }), [0, building.height - 0.9, 0]));
-  group.add(box(building.w * 0.42, 0.7, 1.1, sharedMaterial(palette.trim, { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
+  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, pbrMaterial('concrete-polished', { roughness: 0.85 }), [0, building.height + 0.2, 0]));
+  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, pbrMaterial('concrete-polished', { metalness: 0.3 }), [0, building.height - 0.9, 0]));
+  group.add(box(building.w * 0.42, 0.7, 1.1, pbrMaterial('concrete-polished', { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
 
   // Pilasters, slab ledges and corner quoins break the box silhouette.
-  const trim = sharedMaterial(palette.trim, { roughness: 0.72, metalness: 0.2 });
+  const trim = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
   const pilasters = Math.max(2, Math.min(5, Math.round(building.w / 8)));
   for (let i = 0; i < pilasters; i += 1) {
     const x = -building.w / 2 + 1.4 + ((building.w - 2.8) * i) / Math.max(1, pilasters - 1);
@@ -1393,12 +1393,12 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   }
   // Downpipes and a service conduit.
   [-1, 1].forEach((side) => {
-    group.add(box(0.12, building.height - 1, 0.12, sharedMaterial('#22272d', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
+    group.add(box(0.12, building.height - 1, 0.12, pbrMaterial('iron-cast', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
   });
 
   // Fire escapes on the older brick and warehouse stock.
   if ((building.style === 'brick' || building.style === 'warehouse') && building.height > 12) {
-    const escapeMat = sharedMaterial('#20252b', { metalness: 0.55, roughness: 0.5 });
+    const escapeMat = pbrMaterial('iron-cast', { metalness: 0.55, roughness: 0.5 });
     const levels = Math.min(3, Math.floor(building.height / 5));
     for (let level = 0; level < levels; level += 1) {
       const y = 5.2 + level * 3.4;
@@ -1415,7 +1415,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
 
   // Balconies on the deco and stone fronts along the avenue.
   if ((building.style === 'deco' || building.style === 'bank') && building.height > 14) {
-    const rail = sharedMaterial('#2a2e34', { metalness: 0.5, roughness: 0.5 });
+    const rail = pbrMaterial('steel-dark', { metalness: 0.5, roughness: 0.5 });
     for (let i = -1; i <= 1; i += 1) {
       const x = i * (building.w / 3.1);
       group.add(box(3.4, 0.18, 1.3, trim, [x, 8.4, building.d / 2 + 0.65]));
@@ -1437,7 +1437,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
       group.add(spill);
     }
   } else {
-    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, sharedMaterial(palette.trim, { roughness: 0.88 }), [0, 0.55, 0]));
+    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, pbrMaterial('concrete-polished', { roughness: 0.88 }), [0, 0.55, 0]));
   }
 
   // The name sign faces the gateway (south). Retail fascia carry the identity
@@ -2132,8 +2132,8 @@ export function buildDistrict({
   // district has enough draw calls already. At eye height this is what stops a
   // facade meeting the pavement with a raw intersection.
   const detailMeshes = [];
-  const plinthSurface = sharedMaterial('#5a564f', { roughness: 0.88, metalness: 0.04 });
-  const pipeSurface = sharedMaterial('#4a4e55', { roughness: 0.7, metalness: 0.15 });
+  const plinthSurface = pbrMaterial('concrete-polished', { roughness: 0.88, metalness: 0.04 });
+  const pipeSurface = pbrMaterial('iron-cast', { roughness: 0.7, metalness: 0.15 });
   const plinthGeometries = [];
   const pipeGeometries = [];
   buildings.filter((b) => b.style !== 'lot').forEach((building) => {
