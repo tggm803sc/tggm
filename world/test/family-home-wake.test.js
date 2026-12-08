@@ -103,3 +103,41 @@ test('a staged body is not walked, and getting up is a real move', () => {
   assert.ok(Math.abs(upright.rx) < 0.01, 'and is standing upright');
   session.destroy();
 });
+
+test('getting up is a smooth joint movement, not a plank rotating', () => {
+  const { session } = homeSession();
+  session.debugStagePlayer({ x: -6, z: -5.2, heading: 0, pose: 'lie' });
+  const lying = session.debugJoints();
+  assert.ok(lying, 'the rig exposes joints');
+  assert.ok(Math.abs(lying.knee) < 0.05, `knees are straight while asleep (${lying.knee})`);
+  assert.ok(Math.abs(lying.torso) < 0.05, 'the torso is flat while asleep');
+
+  // Step through the wake and watch the joints move.
+  session.debugStagePlayer({ x: -5.6, z: -3.0, heading: Math.PI / 2, pose: 'stand' });
+  // The wake runs 0.9 s; sample it frame by frame, well inside that window.
+  const samples = [];
+  for (let i = 0; i < 54; i += 1) {
+    session.debugTick(1 / 60);
+    samples.push(session.debugJoints());
+  }
+
+  const knee = samples.map((s) => s.knee);
+  // The knees draw up as the body sits up.
+  assert.ok(Math.max(...knee) > 0.6, `the knees draw up (max ${Math.max(...knee).toFixed(2)})`);
+  // And the animation finishes standing: the hips straighten and the knees rest.
+  for (let i = 0; i < 20; i += 1) session.debugTick(1 / 60);
+  const standing = session.debugJoints();
+  assert.ok(Math.abs(standing.torso) < 0.02, `the torso ends upright (${standing.torso})`);
+  assert.ok(Math.abs(standing.knee) < 0.12, `the knees end straight (${standing.knee})`);
+
+  // The torso curls and returns to upright.
+  const torso = samples.map((s) => s.torso);
+  assert.ok(Math.max(...torso.map(Math.abs)) > 0.8, 'the torso curls up off the bed');
+
+  // Smooth: no single frame jumps a large fraction of the motion.
+  const jumps = [];
+  for (let i = 1; i < knee.length; i += 1) jumps.push(Math.abs(knee[i] - knee[i - 1]));
+  const worst = Math.max(...jumps);
+  assert.ok(worst < 0.12, `no snap between frames (largest knee step ${worst.toFixed(3)} rad)`);
+  session.destroy();
+});

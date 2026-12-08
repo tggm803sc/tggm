@@ -960,6 +960,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         engine.disposeScene(playerMesh);
         playerFigure = figure;
         playerMesh = figure.lod;
+        boneCache = null;
         addFaceFill(playerMesh);
         // The identity streams in after the scene is playable, which is often
         // *during* the awakening cinematic: staging the body there and then
@@ -5478,6 +5479,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       if (waking && wakeFromBed) {
         stagedPose = { pose: 'stand', startedAt: performance.now(), x, z, heading, waking: true };
+        // The authored body plays its waking clip for the duration of the rise.
+        if (playerFigure) playerFigure.setRole('wake', { fade: 0.12 });
       } else {
         stagedPose = stage.pose ? { pose: stage.pose, startedAt: performance.now(), x, z, heading } : null;
         wakeFromBed = null;
@@ -5527,9 +5530,187 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.position.set(x, BED_TOP + LIE.pivotAboveBed, liePivotZ(z) + LIE.length / 2);
     // Face up, head toward the pillow (−z in the bedroom), body along the bed.
     playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+    poseLying();
     // A slow breath while asleep: a millimetre of chest, not a bounce.
     const sleep = Math.max(0, Math.min(1, (now - startedAt) / 4000));
     playerMesh.position.y += Math.sin(sleep * Math.PI * 2) * 0.006;
+  }
+
+  /**
+   * Joint poses for the waking body.
+   *
+   * The rig publishes named joints (legs, knees, arms, elbows, wrists, head) and
+   * there is no authored lie/sleep clip on disk, so the animation is authored
+   * here against those joints rather than as a single rigid rotation. Returns
+   * false when the body is the authored mesh, which has no joint handles.
+   */
+  function rig() {
+    return playerMesh?.userData?.rig || null;
+  }
+
+  /**
+   * The authored body's bones, by name.
+   *
+   * The licensed player mesh is a real skinned skeleton (Hips, Spine, UpLeg,
+   * Leg, Foot, arm chains) but ships only walk and run clips: there is no lie,
+   * sit or stand clip on disk. The wake therefore drives those bones directly.
+   * The procedural fallback exposes joint handles instead, and each path is
+   * posed by its own function.
+   */
+  let boneCache = null;
+  function bones() {
+    if (boneCache) return boneCache;
+    const root = playerFigure?.model;
+    if (!root) return null;
+    const found = {};
+    root.traverse((node) => {
+      if (!node.isBone || !node.name) return;
+      const key = node.name.replace(/^mixamorig:?/i, '');
+      if (!(key in found)) found[key] = node;
+    });
+    boneCache = Object.keys(found).length ? found : null;
+    return boneCache;
+  }
+  /** The authored body exists (a skinned skeleton, not the procedural figure). */
+  function usingBones() {
+    return !!bones();
+  }
+
+  /** Flat on the back: legs straight, arms beside the body, head level. */
+  function poseStanding() {
+    if (bones()) {
+      if (playerFigure?.mixer) playerFigure.mixer.timeScale = 1;
+      return true;
+    }
+    const r = rig();
+    if (!r) return false;
+    r.root.rotation.set(0, 0, 0);
+    r.root.position.set(0, 0, 0);
+    r.legs?.forEach((leg) => leg.rotation.set(0, 0, 0));
+    r.knees?.forEach((knee) => knee.rotation.set(0.04, 0, 0));
+    r.arms?.forEach((arm) => arm.rotation.set(0, 0, 0));
+    r.elbows?.forEach((elbow) => elbow.rotation.set(0.12, 0, 0));
+    if (r.headGroup) r.headGroup.rotation.set(0, 0, 0);
+    return true;
+  }
+
+  function poseLying() {
+    // Bone path first: the licensed body has no joint handles.
+    const b = bones();
+    if (b) {
+      // The walk/run mixer advances every frame and would overwrite a posed
+      // skeleton, so it is stopped while the cinematic owns the body.
+      if (playerFigure?.mixer) playerFigure.mixer.timeScale = 0;
+      const reset = (names) => names.forEach((n) => b[n]?.rotation.set(0, 0, 0));
+      reset(['Hips', 'Spine', 'Spine01', 'Spine02', 'Neck', 'Head']);
+      reset(['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot']);
+      reset(['LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm']);
+      return true;
+    }
+    const r = rig();
+    if (!r) return false;
+    r.root.rotation.set(0, 0, 0);
+    r.root.position.set(0, 0, 0);
+    r.legs?.forEach((leg) => leg.rotation.set(0, 0, 0));
+    r.knees?.forEach((knee) => knee.rotation.set(0, 0, 0));
+    r.arms?.forEach((arm) => arm.rotation.set(0, 0, 0));
+    r.elbows?.forEach((elbow) => elbow.rotation.set(0, 0, 0));
+    if (r.headGroup) r.headGroup.rotation.set(0, 0, 0);
+    return true;
+  }
+
+  /**
+   * The sit-up, as a function of progress 0…1.
+   *
+   * Reading down: the knees draw up, the torso curls forward, the arms come off
+   * the bed for balance, the legs swing over the edge, and the body finishes
+   * standing. Every value is a joint angle, so the movement is in the body
+   * rather than the whole figure pivoting like a plank.
+   */
+  function poseWaking(t) {
+    const smooth = (a, b, x) => {
+      const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return k * k * (3 - 2 * k);
+    };
+    // The licensed body: play the authored waking clip. Composing the sit-up
+    // onto the skeleton's rest pose as quaternion tracks is what the rig
+    // understands; writing bone rotations directly swings the figure bodily.
+    if (playerFigure?.role === 'wake') {
+      // The clip is one second long and runs 0…1 with the wake progress.
+      playerFigure.action?.paused && (playerFigure.action.paused = false);
+      playerFigure.mixer?.setTime?.(t);
+      playerFigure.mixer?.update(0);
+      return true;
+    }
+    // The licensed body without the clip: real bones, posed as deltas.
+    const b = bones();
+    if (b) {
+      if (playerFigure?.mixer) playerFigure.mixer.timeScale = 0;
+      const curl = smooth(0.05, 0.55, t);
+      const swing = smooth(0.35, 0.92, t);
+      const tuck = 1.02 * smooth(0, 0.5, t) * (1 - smooth(0.5, 1, t));
+      // Hips tip forward, spine curls segment by segment, head leads and then
+      // settles as the body comes upright.
+      if (b.Hips) b.Hips.rotation.x = -1.05 * curl;
+      if (b.Spine) b.Spine.rotation.x = 0.42 * curl;
+      if (b.Spine01) b.Spine01.rotation.x = 0.2 * curl;
+      if (b.Spine02) b.Spine02.rotation.x = 0.14 * curl;
+      if (b.Neck) b.Neck.rotation.x = 0.2 * curl * (1 - swing);
+      if (b.Head) b.Head.rotation.x = 0.18 * curl * (1 - swing);
+      // Knees draw up, then the legs swing down to the floor.
+      [['LeftUpLeg', 'LeftLeg'], ['RightUpLeg', 'RightLeg']].forEach(([up, lower]) => {
+        if (b[up]) b[up].rotation.x = 1.15 * swing;
+        if (b[lower]) b[lower].rotation.x = tuck;
+      });
+      if (b.LeftFoot) b.LeftFoot.rotation.x = -0.5 * tuck;
+      if (b.RightFoot) b.RightFoot.rotation.x = -0.5 * tuck;
+      // Arms come off the mattress for balance, then drop.
+      [['LeftArm', -1], ['RightArm', 1]].forEach(([arm, side]) => {
+        if (b[arm]) {
+          b[arm].rotation.x = -0.5 * curl * (1 - swing);
+          b[arm].rotation.z = side * 0.22 * curl * (1 - swing);
+        }
+      });
+      ['LeftForeArm', 'RightForeArm'].forEach((elbow) => {
+        if (b[elbow]) b[elbow].rotation.x = 0.4 * curl * (1 - swing);
+      });
+      return true;
+    }
+    const r = rig();
+    if (!r) return false;
+    // The torso leads (0.05–0.55), the legs follow it off the bed (0.35–0.9).
+    const curl = smooth(0.05, 0.55, t);
+    const swing = smooth(0.35, 0.92, t);
+    // Knees draw up during the curl, then straighten as the feet reach the
+    // floor. A sine over the whole wake peaked and fell too sharply to read as
+    // a joint moving (0.14 rad in a single frame); two eased halves are smooth
+    // at both ends and at the bend.
+    const draw = smooth(0, 0.5, t);
+    const release = smooth(0.5, 1, t);
+    const tuck = 1.02 * draw * (1 - release);
+    r.root.rotation.x = -1.15 * curl;
+    r.root.position.y = -0.18 * curl;
+    r.legs?.forEach((leg) => {
+      leg.rotation.x = 1.25 * swing;
+      leg.rotation.z = 0;
+    });
+    r.knees?.forEach((knee) => {
+      knee.rotation.x = Math.max(0.04, tuck);
+    });
+    // Arms come forward off the mattress to counterbalance, then drop.
+    r.arms?.forEach((arm, index) => {
+      const side = index === 0 ? -1 : 1;
+      arm.rotation.x = -0.55 * curl * (1 - swing);
+      arm.rotation.z = side * (0.12 + 0.3 * curl * (1 - swing));
+    });
+    r.elbows?.forEach((elbow) => {
+      elbow.rotation.x = 0.35 * curl * (1 - swing);
+    });
+    if (r.headGroup) {
+      // The head lifts first, before the chest: that is what reads as waking.
+      r.headGroup.rotation.x = -0.28 * smooth(0, 0.35, t) * (1 - swing * 0.6);
+    }
+    return true;
   }
 
   /**
@@ -5543,8 +5724,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     wakeFromBed.elapsed += Math.max(0, Number(delta) || 0);
     const t = Math.min(1, wakeFromBed.elapsed / WAKE_SECONDS);
     const x0 = wakeFromBed.from.x;
-    // Fast at first (sitting up), settling as the feet land.
-    const eased = 1 - (1 - t) * (1 - t);
+    // Two clocks, because getting up is not one movement. The torso sits up
+    // first, still over the mattress; only then does the body come off the bed
+    // and swing its feet to the floor. Driving the whole thing with one
+    // fast-out ease lifted the body off the bed while it was still horizontal,
+    // so it hung in the air above the rug before snapping upright.
+    const rise = t * t * (3 - 2 * t);
+    // Weight comes onto the feet in the second half of the rise.
+    const stand = Math.min(1, Math.max(0, (t - 0.45) / 0.55));
+    const eased = stand * stand * (3 - 2 * stand);
+    // Height stays on the bed until the body is most of the way upright.
+    const lifted = rise * rise;
     // From where the body actually lay to where it now stands: sitting up from
     // the pillow end, not from the middle of the room.
     // From lying on the bed to standing: the body swings off the mattress and
@@ -5555,17 +5745,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const startZ = liePivotZ(BED_PILLOW_Z);
     playerMesh.position.set(
       x0 + (player.x - x0) * eased,
-      startY * (1 - eased),
+      startY * (1 - lifted),
       startZ + (player.z - startZ) * eased,
     );
     // Feet lead: the body stays over the bed until it is upright, so it reads as
     // getting up rather than sliding off the edge.
     // Rotate from lying flat to upright about the hips as the body rises.
-    playerMesh.rotation.set(-Math.PI / 2 * (1 - eased), player.heading, 0, 'YXZ');
+    playerMesh.rotation.set(-Math.PI / 2 * (1 - rise), player.heading, 0, 'YXZ');
+    poseWaking(t);
     // The body settles into a walk out of the bedroom, not a lunge.
     if (playerFigure && t > 0.55 && playerFigure.role !== 'walk') playerFigure.setRole('walk', { fade: 0.3 });
     if (t >= 1) {
-      // Upright and on its feet: the walk update owns the body again.
+      // Upright and on its feet: the walk update owns the body again. The joints
+      // are finished at their standing pose first — clearing the staged pose a
+      // frame early left the torso curled and the knees bent for good.
+      // The licensed body holds its last wake frame until something else plays,
+      // and that frame is a half-crouch (hips tipped, knees bent), so it has to
+      // be handed to the authored idle clip rather than left there.
+      if (playerFigure?.role === 'wake') playerFigure.setRole('idle', { fade: 0.2 });
+      poseStanding();
       playerMesh.position.set(player.x, 0, player.z);
       playerMesh.rotation.set(0, player.heading, 0);
       stagedPose = null;
@@ -8389,6 +8587,55 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         scale: playerMesh.scale.toArray().map((v) => Number(v.toFixed(2))),
         role: playerFigure?.role || null,
       };
+    },
+    /** QA hook: the joints the wake animation drives, in radians. */
+    debugJoints() {
+      const b = bones();
+      if (b) {
+        const deg = (name) => Number((((b[name]?.rotation.x) || 0)).toFixed(3));
+        return {
+          source: 'bones',
+          boneCount: Object.keys(b).length,
+          hip: deg('Hips'),
+          spine: deg('Spine'),
+          knee: deg('LeftLeg'),
+          leg: deg('LeftUpLeg'),
+          arm: deg('LeftArm'),
+          head: deg('Head'),
+          torso: deg('Hips'),
+        };
+      }
+      const r = playerMesh?.userData?.rig;
+      if (!r) return null;
+      return {
+        knee: Number((r.knees?.[0]?.rotation.x || 0).toFixed(3)),
+        kneeR: Number((r.knees?.[1]?.rotation.x || 0).toFixed(3)),
+        torso: Number((r.root?.rotation.x || 0).toFixed(3)),
+        leg: Number((r.legs?.[0]?.rotation.x || 0).toFixed(3)),
+        arm: Number((r.arms?.[0]?.rotation.x || 0).toFixed(3)),
+        head: Number((r.headGroup?.rotation.x || 0).toFixed(3)),
+      };
+    },
+    /** QA hook: the clips the player's authored body actually carries. */
+    debugClipNames() {
+      return playerFigure?.clipNames?.() || null;
+    },
+    /**
+     * QA hook: put the real player body at a point in the waking animation.
+     * Stages the lie, puts the authored body in its waking clip, and seeks it.
+     */
+    debugShowWakeAt(fraction = 0) {
+      const t = Math.max(0, Math.min(1, Number(fraction) || 0));
+      if (playerFigure) playerFigure.setRole('wake', { fade: 0 });
+      poseWaking(t);
+      playerMesh?.updateMatrixWorld(true);
+      return this.debugJoints();
+    },
+    /** QA hook: hold the waking body at a fixed point in the animation. */
+    debugPoseWakeAt(fraction = 0) {
+      const t = Math.max(0, Math.min(1, Number(fraction) || 0));
+      poseWaking(t);
+      return this.debugJoints();
     },
     /** QA hook: drive one cinematic stage exactly as the timeline does. */
     debugStagePlayer(stage) {

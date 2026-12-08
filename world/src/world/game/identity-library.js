@@ -229,15 +229,100 @@ export function buildSeatedCastClip(resource) {
   return new THREE.AnimationClip('sit', 1, tracks);
 }
 
+/**
+ * The waking clip: lying, sitting up, standing.
+ *
+ * Authored bodies ship only walk and run, so a pose has to be composed onto the
+ * rest pose as quaternion tracks — the same mechanism the seated clip uses.
+ * Writing `bone.rotation.x` fights the skeleton's rest orientations and swings
+ * the whole figure off the bed instead of curling it.
+ *
+ * The clip is sampled at 0, 0.2 … 1 and then held. It runs from lying flat to
+ * standing, and the session plays it while the cinematic owns the body.
+ */
+
+/**
+ * A waking clip for an authored (non-player) cast body: lying to standing,
+ * composed onto the skeleton's rest pose as quaternion tracks.
+ */
+export function buildWakingCastClip(resource) {
+  const base = resource?.clip?.('walk') || resource?.clips?.get?.('walk');
+  if (!base || !base.tracks.length) return null;
+  const basePose = new Map();
+  base.tracks.forEach((track) => {
+    const size = track.getValueSize();
+    basePose.set(track.name, Array.from(track.values.slice(0, size)));
+  });
+  const smooth = (a, b, x) => {
+    const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return k * k * (3 - 2 * k);
+  };
+  const curlAt = (t) => smooth(0.05, 0.55, t);
+  const swingAt = (t) => smooth(0.5, 1, t);
+  const tuckAt = (t) => 1.02 * smooth(0, 0.5, t) * (1 - smooth(0.5, 1, t));
+  const deltasAt = (t) => ({
+    Hips: [-0.95 * curlAt(t), 0, 0],
+    Spine: [0.3 * curlAt(t), 0, 0],
+    Spine01: [0.16 * curlAt(t), 0, 0],
+    Spine02: [0.12 * curlAt(t), 0, 0],
+    neck: [0.1 * curlAt(t) * (1 - swingAt(t)), 0, 0],
+    Head: [0.16 * curlAt(t) * (1 - swingAt(t)), 0, 0],
+    LeftUpLeg: [-1.05 * swingAt(t), 0, 0],
+    RightUpLeg: [-1.05 * swingAt(t), 0, 0],
+    LeftLeg: [tuckAt(t), 0, 0],
+    RightLeg: [tuckAt(t), 0, 0],
+    LeftFoot: [-0.35 * tuckAt(t), 0, 0],
+    RightFoot: [-0.35 * tuckAt(t), 0, 0],
+    LeftArm: [-0.45 * curlAt(t) * (1 - swingAt(t)), 0, -0.18 * curlAt(t) * (1 - swingAt(t))],
+    RightArm: [-0.45 * curlAt(t) * (1 - swingAt(t)), 0, 0.18 * curlAt(t) * (1 - swingAt(t))],
+    LeftForeArm: [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0],
+    RightForeArm: [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0],
+  });
+  const STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
+  const tracks = [];
+  base.tracks.forEach((track) => {
+    const name = track.name;
+    const rest = basePose.get(name);
+    if (!rest) return;
+    if (rest.length === 4) {
+      const match = /^([A-Za-z0-9_]+)\.quaternion$/.exec(name);
+      const bone = match ? match[1] : null;
+      const values = [];
+      STEPS.forEach((t) => {
+        const delta = bone ? deltasAt(t)[bone] : null;
+        const q = new THREE.Quaternion(rest[0], rest[1], rest[2], rest[3]);
+        if (delta) {
+          q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(delta[0], delta[1], delta[2], 'XYZ')));
+        }
+        values.push(q.x, q.y, q.z, q.w);
+      });
+      tracks.push(new THREE.QuaternionKeyframeTrack(name, [...STEPS], values));
+      return;
+    }
+    const values = [];
+    STEPS.forEach(() => values.push(...rest));
+    tracks.push(new track.constructor(name, [...STEPS], values));
+  });
+  return new THREE.AnimationClip('wake', 1, tracks);
+}
+
 function withSeatedClip(resource) {
   const seated = buildSeatedCastClip(resource);
-  if (!seated) return resource;
+  if (!seated) {
+    const wakeOnly = buildWakingCastClip(resource);
+    if (!wakeOnly) return resource;
+    const only = new Map(resource.clips);
+    only.set('wake', wakeOnly);
+    return { ...resource, clips: only, roleClip: (role) => only.get(role) || null, clipNames: () => [...only.keys()] };
+  }
   const clips = new Map(resource.clips);
   clips.set('sit', seated);
+  const wake = buildWakingCastClip(resource);
+  if (wake) clips.set('wake', wake);
   return {
     ...resource,
     clips,
-    roleClip: (role) => clips.get(role === 'sit' ? 'sit' : resource.entry?.clipRoles?.[role]) || null,
+    roleClip: (role) => clips.get(role === 'sit' ? 'sit' : role === 'wake' ? 'wake' : resource.entry?.clipRoles?.[role]) || null,
     clipNames: () => [...clips.keys()],
   };
 }

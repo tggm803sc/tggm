@@ -41,6 +41,7 @@ export const PLAYER_IDENTITY = Object.freeze({
     jog: 'run',
     perform: 'perform',
     sit: 'sit',
+    wake: 'wake',
   }),
   features: Object.freeze({
     skinned: true,
@@ -183,6 +184,50 @@ export function buildGeneratedClips(scene, authored = new Map()) {
   heldQuat('RightFoot.quaternion', [0.45, 0, 0]);
   heldQuat('Spine01.quaternion', [0.06, 0, 0]);
   clips.set('sit', pose('sit', 1, sitOverrides));
+
+  // Lying down, sitting up, standing: the waking sequence. The shipped asset
+  // has only idle/talk/walk/run/perform, so this is generated over the authored
+  // rig exactly as the seated pose is. It runs from flat on the back to upright,
+  // and the session holds it while the cinematic owns the body.
+  const wakeTimes = Array.from({ length: 21 }, (_, i) => i / 20);
+  const wakeOverrides = new Map();
+  const smooth = (a, b, x) => {
+    const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return k * k * (3 - 2 * k);
+  };
+  /** One quaternion track whose deltas vary across the wake. */
+  const wakeQuat = (name, deltaAt) => {
+    const base = quatBase(name);
+    if (!base) return;
+    const values = [];
+    wakeTimes.forEach((t) => {
+      const [x, y, z] = deltaAt(t);
+      const next = base.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ')));
+      values.push(next.x, next.y, next.z, next.w);
+    });
+    wakeOverrides.set(name, new THREE.QuaternionKeyframeTrack(name, wakeTimes, values));
+  };
+  // The torso leads the movement, the legs follow it off the bed.
+  const curlAt = (t) => smooth(0.05, 0.55, t);
+  const swingAt = (t) => smooth(0.5, 1, t);
+  const tuckAt = (t) => 1.02 * smooth(0, 0.5, t) * (1 - smooth(0.5, 1, t));
+  wakeQuat('Hips.quaternion', (t) => [-0.95 * curlAt(t), 0, 0]);
+  wakeQuat('Spine.quaternion', (t) => [0.3 * curlAt(t), 0, 0]);
+  wakeQuat('Spine01.quaternion', (t) => [0.16 * curlAt(t), 0, 0]);
+  wakeQuat('Spine02.quaternion', (t) => [0.12 * curlAt(t), 0, 0]);
+  wakeQuat('neck.quaternion', (t) => [0.1 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
+  wakeQuat('Head.quaternion', (t) => [0.16 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
+  wakeQuat('LeftUpLeg.quaternion', (t) => [-1.05 * swingAt(t), 0, 0]);
+  wakeQuat('RightUpLeg.quaternion', (t) => [-1.05 * swingAt(t), 0, 0]);
+  wakeQuat('LeftLeg.quaternion', (t) => [tuckAt(t), 0, 0]);
+  wakeQuat('RightLeg.quaternion', (t) => [tuckAt(t), 0, 0]);
+  wakeQuat('LeftFoot.quaternion', (t) => [-0.35 * tuckAt(t), 0, 0]);
+  wakeQuat('RightFoot.quaternion', (t) => [-0.35 * tuckAt(t), 0, 0]);
+  wakeQuat('LeftArm.quaternion', (t) => [-0.45 * curlAt(t) * (1 - swingAt(t)), 0, -0.18 * curlAt(t) * (1 - swingAt(t))]);
+  wakeQuat('RightArm.quaternion', (t) => [-0.45 * curlAt(t) * (1 - swingAt(t)), 0, 0.18 * curlAt(t) * (1 - swingAt(t))]);
+  wakeQuat('LeftForeArm.quaternion', (t) => [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
+  wakeQuat('RightForeArm.quaternion', (t) => [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
+  clips.set('wake', pose('wake', 1, wakeOverrides));
   return clips;
 }
 
@@ -300,6 +345,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   lod.addLevel(hidden, CHARACTER_LOD[2].distance);
 
   const figure = {
+    clipNames: () => (resource.clipNames ? resource.clipNames() : []),
     lod,
     model,
     proxy: proxyGroup,

@@ -256,7 +256,12 @@ export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, prox
   lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
   lod.addLevel(new THREE.Object3D(), CHARACTER_LOD[2].distance);
 
-  const figure = { lod, model, mixer, setRole, outfit: resource.id, role, action };
+  const figure = {
+    lod, model, mixer, setRole, outfit: resource.id, role, action,
+    // The resource's clip list, so callers can see what the body can actually
+    // play instead of assuming a clip name exists.
+    clipNames: () => (resource.clipNames ? resource.clipNames() : [...(resource.clips?.keys?.() || [])]),
+  };
 
   /** Swap an animation role (idle -> perform) without rebuilding the figure. */
   function setRole(nextRole, { fade = 0.35 } = {}) {
