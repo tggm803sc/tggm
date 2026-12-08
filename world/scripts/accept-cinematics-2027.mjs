@@ -111,8 +111,24 @@ check(await page.locator('.w-cinema').isHidden(), 'space skips a cinematic');
 
 // 5. Leaving the house automatically plays the departure beat in the real
 // street, without a menu and without losing the save.
+const departureBefore = await page.evaluate(() => {
+  const w = window.__TGG_WORLD__;
+  return {scene:w.session.sceneName,active:w.session.cinematicActive,seen:!!w.save.world?.cinematics?.seen?.departure};
+});
+check(departureBefore.scene === 'family-home' && !departureBefore.active && !departureBefore.seen, 'departure starts from an unseen family-home beat');
 await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-neighborhood'));
-await page.waitForTimeout(2600);
+try {
+  await page.waitForFunction(() => {
+    const s = window.__TGG_WORLD__.session;
+    return s.sceneName === 'neighborhood' && s.cinematicActive && s.cinematicId === 'departure';
+  }, null, { timeout: 15000 });
+} catch (error) {
+  const diagnostic = await page.evaluate(() => {
+    const w = window.__TGG_WORLD__;
+    return {scene:w.session.sceneName,active:w.session.cinematicActive,id:w.session.cinematicId,entry:w.save.world?.entry,seen:w.save.world?.cinematics?.seen};
+  });
+  throw new Error('FAIL departure auto-plays on leaving home: '+JSON.stringify(diagnostic), { cause:error });
+}
 check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'departure auto-plays on leaving home');
 await shot('04a-departure');
 await page.locator('.w-cinema-skip').click();

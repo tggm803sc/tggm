@@ -7708,6 +7708,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     get cinematicActive() {
       return Boolean(cinematicPlayer?.active);
     },
+    get cinematicId() {
+      return cinematicPlayer?.active ? cinematicPlayer.current?.id || null : null;
+    },
     get cinematicSpeaker() {
       return cinematicSpeakerName;
     },
