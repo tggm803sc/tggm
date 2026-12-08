@@ -663,6 +663,14 @@ export const PED_ROUTES = [
 export const ARCADE_INNER_X = 19.1;
 export const ARCADE_BACK_X = 22.6;
 export const ARCADE_BAY_TARGET = 3.8;
+/**
+ * Depth of the arcade's back wall solid, behind the drawn face. A car's circle
+ * resolver needs 2 x its collision radius (2.9 m for the cargo van) to push it
+ * out on the street side rather than through to the back. The extra depth runs
+ * behind the drawn wall, which leaves the 4.1 m arcade gap ahead of it intact
+ * (towards the kerb, where the walkable pavement is).
+ */
+export const ARCADE_WALL_DEPTH = 2.9;
 export const ARCADE_RUNS = [
   { side: -1, startZ: -84, endZ: -38, seed: 0 },
   { side: 1, startZ: -84, endZ: -38, seed: 3 },
@@ -773,8 +781,16 @@ export function collidersFromStreetFurniture({
       const z = run.startZ + i * bayLength;
       boxes.push({ minX: inner - 0.18, maxX: inner + 0.18, minZ: z - 0.18, maxZ: z + 0.18, top: 3.4, tag: 'arcade-post' });
     }
-    const backA = run.side * ARCADE_BACK_X - 0.22;
-    const backB = run.side * ARCADE_BACK_X + 0.22;
+    // Deep enough to hold a car, not just a person, and never pushing into the
+    // lane. The body resolver pushes a circle of the car's collision radius out
+    // of a box on its nearest face; a back wall thinner than 2 x that radius has
+    // its far side inside the circle, so a car on the avenue is ejected through
+    // it instead of stopped. The box grows inward, behind the drawn 0.34 m wall,
+    // and its lane-side face stays where streetArcade draws it.
+    const face = run.side * ARCADE_BACK_X - run.side * 0.17;
+    const behind = face + run.side * ARCADE_WALL_DEPTH;
+    const backA = Math.min(face, behind);
+    const backB = Math.max(face, behind);
     boxes.push({
       minX: Math.min(backA, backB),
       maxX: Math.max(backA, backB),

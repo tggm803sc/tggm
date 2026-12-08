@@ -1,0 +1,453 @@
+{
+  "class": "suv",
+  "name": "Crown Summit",
+  "run": {
+    "x": -60,
+    "z": -113.5,
+    "heading": 1.5707963267948966,
+    "length": 40,
+    "label": "avenue west of the kerb",
+    "blocked": null
+  },
+  "throttle": {
+    "heldMs": 403,
+    "distance": 0.77,
+    "peakSpeed": 3.69,
+    "measuredAcceleration": 10.299,
+    "rampSeconds": 0.34,
+    "samples": 4,
+    "integrated": 0.68,
+    "headingDrift": 0.001,
+    "path": [
+      {
+        "at": 28,
+        "speed": 0.15,
+        "x": -60,
+        "z": -113.5
+      },
+      {
+        "at": 149,
+        "speed": 1.44,
+        "x": -59.89,
+        "z": -113.5
+      },
+      {
+        "at": 252,
+        "speed": 2.5,
+        "x": -59.68,
+        "z": -113.5
+      },
+      {
+        "at": 363,
+        "speed": 3.6,
+        "x": -59.33,
+        "z": -113.5
+      },
+      {
+        "at": 375,
+        "speed": 3.69,
+        "x": -59.23,
+        "z": -113.5
+      }
+    ]
+  },
+  "steering": {
+    "headingChange": 1.21,
+    "lateral": 3.38,
+    "steeringWheel": 0.72,
+    "released": {
+      "steeringWheel": -0.013,
+      "waitedMs": 341
+    }
+  },
+  "braking": {
+    "entrySpeed": 20.04,
+    "stopMs": 855,
+    "stopDistance": 7.1,
+    "decelerationFromTime": 23.439,
+    "decelerationFromDistance": 28.282
+  },
+  "reverse": {
+    "speed": -7,
+    "distance": 5.78,
+    "cluster": {
+      "speedKmh": 11,
+      "fuel": 91,
+      "direction": "R",
+      "engine": "running",
+      "brake": false,
+      "reversing": true
+    },
+    "clusterSpeed": -3.15,
+    "backingSamples": 12,
+    "readR": 12
+  },
+  "collision": {
+    "wall": "into the salt-flats face",
+    "face": {
+      "axis": "z",
+      "value": -121.15,
+      "tag": "salt-flats"
+    },
+    "tag": "salt-flats",
+    "from": {
+      "x": -60,
+      "z": -95
+    },
+    "halfLength": 1.092,
+    "approachObstacle": null,
+    "wallsChecked": [
+      {
+        "wall": "into the salt-flats face",
+        "obstacle": null
+      },
+      {
+        "wall": "north avenue into the crown-heights face",
+        "obstacle": null
+      },
+      {
+        "wall": "north avenue into the harborline face",
+        "obstacle": null
+      },
+      {
+        "wall": "avenue eastbound into the arcade",
+        "obstacle": {
+          "x": -95,
+          "z": -112.3,
+          "tag": "studio-row-label-office"
+        }
+      },
+      {
+        "wall": "avenue westbound into the arcade",
+        "obstacle": null
+      }
+    ],
+    "peakSpeed": 17.35,
+    "noseClearance": 1.13,
+    "finalSpeed": 0.03,
+    "at": {
+      "x": -60,
+      "z": -118.93
+    },
+    "heldMs": 2488,
+    "framesPastFace": 0,
+    "hitFrames": [],
+    "trace": [
+      {
+        "x": -60,
+        "z": -95,
+        "speed": 0.17,
+        "clearance": 25.06
+      },
+      {
+        "x": -60,
+        "z": -95.73,
+        "speed": 3.78,
+        "clearance": 24.33
+      },
+      {
+        "x": -60,
+        "z": -97.52,
+        "speed": 6.8,
+        "clearance": 22.54
+      },
+      {
+        "x": -60,
+        "z": -100.17,
+        "speed": 9.41,
+        "clearance": 19.89
+      },
+      {
+        "x": -60,
+        "z": -103.54,
+        "speed": 11.68,
+        "clearance": 16.52
+      },
+      {
+        "x": -60,
+        "z": -107.76,
+        "speed": 13.77,
+        "clearance": 12.3
+      },
+      {
+        "x": -60,
+        "z": -112.93,
+        "speed": 15.73,
+        "clearance": 7.13
+      },
+      {
+        "x": -60,
+        "z": -118.4,
+        "speed": 17.35,
+        "clearance": 1.66
+      }
+    ]
+  },
+  "colliders": 166,
+  "checks": [
+    {
+      "name": "a live session is running",
+      "pass": true,
+      "detail": {
+        "mode": "foot",
+        "seat": "driver",
+        "seated": false,
+        "entering": false,
+        "exiting": false,
+        "entryProgress": null,
+        "canDrive": false,
+        "speed": 0,
+        "x": 0,
+        "z": 0,
+        "heading": 0
+      }
+    },
+    {
+      "name": "E seats the driver in the Crown Summit",
+      "pass": true,
+      "detail": {
+        "state": {
+          "mode": "vehicle",
+          "seat": "driver",
+          "seated": true,
+          "entering": false,
+          "exiting": false,
+          "entryProgress": null,
+          "canDrive": true,
+          "speed": 0,
+          "x": 4.6,
+          "z": -114,
+          "heading": 1.57
+        }
+      }
+    },
+    {
+      "name": "the car answers W",
+      "pass": true,
+      "detail": {
+        "speed": 0.32,
+        "waitedMs": 36
+      }
+    },
+    {
+      "name": "no wall in the scene is thinner than a car",
+      "pass": true,
+      "detail": {
+        "slivers": [],
+        "count": 0
+      }
+    },
+    {
+      "name": "a clear straight run was found",
+      "pass": true,
+      "detail": {
+        "x": -60,
+        "z": -113.5,
+        "heading": 1.5707963267948966,
+        "length": 40,
+        "label": "avenue west of the kerb",
+        "blocked": null
+      }
+    },
+    {
+      "name": "throttle: the car is near rest before the run",
+      "pass": true,
+      "detail": {
+        "speed": 0.15
+      }
+    },
+    {
+      "name": "throttle: W moves the car",
+      "pass": true,
+      "detail": {
+        "heldMs": 403,
+        "distance": 0.77,
+        "samples": 5
+      }
+    },
+    {
+      "name": "throttle: the car reaches speed under its own power",
+      "pass": true,
+      "detail": {
+        "peakSpeed": 3.69,
+        "floor": 1.5,
+        "reachMs": 363
+      }
+    },
+    {
+      "name": "throttle: the road speed ramps up from rest",
+      "pass": true,
+      "detail": {
+        "measuredAcceleration": 10.299,
+        "floor": 0.5,
+        "rampSeconds": 0.34,
+        "samples": 4
+      }
+    },
+    {
+      "name": "throttle: the distance matches the sampled speed",
+      "pass": true,
+      "detail": {
+        "integrated": 0.68,
+        "distance": 0.77
+      }
+    },
+    {
+      "name": "throttle: the car tracks straight with the wheel centred",
+      "pass": true,
+      "detail": {
+        "headingDrift": 0.001
+      }
+    },
+    {
+      "name": "brake: the car was at road speed when the brake went down",
+      "pass": true,
+      "detail": {
+        "entrySpeed": 20.04
+      }
+    },
+    {
+      "name": "brake: Space brings it to rest",
+      "pass": true,
+      "detail": {
+        "speed": 0
+      }
+    },
+    {
+      "name": "brake: it takes distance to stop, not a teleport",
+      "pass": true,
+      "detail": {
+        "stopDistance": 7.1,
+        "stopMs": 855
+      }
+    },
+    {
+      "name": "brake: the speed ramps down",
+      "pass": true,
+      "detail": {
+        "measuredDeceleration": 23.439,
+        "floor": 1.5,
+        "stopSeconds": 0.85
+      }
+    },
+    {
+      "name": "brake: the stop distance fits the entry speed",
+      "pass": true,
+      "detail": {
+        "decelerationFromDistance": 28.282
+      }
+    },
+    {
+      "name": "steer: D turns the car",
+      "pass": true,
+      "detail": {
+        "headingChange": 1.21,
+        "floor": 0.15
+      }
+    },
+    {
+      "name": "steer: the car moves across the road",
+      "pass": true,
+      "detail": {
+        "lateral": 3.38,
+        "floor": 0.6
+      }
+    },
+    {
+      "name": "steer: the steering wheel turns with the input",
+      "pass": true,
+      "detail": {
+        "steeringWheel": 0.72
+      }
+    },
+    {
+      "name": "steer: releasing the key centres the wheel",
+      "pass": true,
+      "detail": {
+        "steeringWheel": -0.013,
+        "waitedMs": 341
+      }
+    },
+    {
+      "name": "reverse: S backs the car up",
+      "pass": true,
+      "detail": {
+        "speed": -7,
+        "floor": -0.5
+      }
+    },
+    {
+      "name": "reverse: it covers ground backwards",
+      "pass": true,
+      "detail": {
+        "distance": 5.78,
+        "floor": 0.4
+      }
+    },
+    {
+      "name": "reverse: the cluster reads R while backing",
+      "pass": true,
+      "detail": {
+        "cluster": {
+          "speedKmh": 11,
+          "fuel": 91,
+          "direction": "R",
+          "engine": "running",
+          "brake": false,
+          "reversing": true
+        },
+        "clusterSpeed": -3.15,
+        "backingSamples": 12,
+        "readR": 12
+      }
+    },
+    {
+      "name": "collision: a wall was found with a clear approach",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "collision: the car reached road speed before the wall",
+      "pass": true,
+      "detail": {
+        "peakSpeed": 17.35,
+        "from": {
+          "x": -60,
+          "z": -95
+        },
+        "face": {
+          "axis": "z",
+          "value": -121.15,
+          "tag": "salt-flats"
+        }
+      }
+    },
+    {
+      "name": "collision: the face stops the car short of it",
+      "pass": true,
+      "detail": {
+        "noseClearance": 1.13,
+        "face": {
+          "axis": "z",
+          "value": -121.15,
+          "tag": "salt-flats"
+        },
+        "at": {
+          "x": -60,
+          "z": -118.93
+        },
+        "hitFrames": []
+      }
+    },
+    {
+      "name": "collision: it never passes through the solid",
+      "pass": true,
+      "detail": {
+        "framesPastFace": 0,
+        "tolerance": 0.2,
+        "hitFrames": []
+      }
+    }
+  ],
+  "passed": true
+}
