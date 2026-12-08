@@ -59,16 +59,31 @@ export const WEATHER_TYPES = {
     skyMix: 0.42,
     skyTint: '#4c5766',
   },
+  snow: {
+    id: 'snow',
+    label: 'Snow',
+    rain: 0,
+    cloud: 0.88,
+    fog: 1.18,
+    wind: 0.55,
+    exposure: 0.92,
+    skyMix: 0.22,
+    skyTint: '#d8dee8',
+    snow: 0.7,
+  },
 };
 
-const BLOCK_ORDER = ['clear', 'overcast', 'rain', 'storm'];
-const BLOCK_CUTOFFS = [0.38, 0.68, 0.92, 1];
+const BLOCK_ORDER = ['clear', 'overcast', 'rain', 'storm', 'snow'];
+const BLOCK_CUTOFFS = [0.34, 0.60, 0.80, 0.93, 1];
+const BLOCK_COUNT = BLOCK_ORDER.length;
 const RAIN_THRESHOLD = 0.08;
+const SNOW_THRESHOLD = 0.5;
 
 /** The condition a player would name from the blended sky, not the block
  * that is blending in. A dying shower stays "Rain" until the blended amount
  * really is negligible. */
-function conditionFor(rain, cloud) {
+function conditionFor(rain, cloud, snow = 0) {
+  if (snow > SNOW_THRESHOLD) return WEATHER_TYPES.snow;
   if (rain > 0.8) return WEATHER_TYPES.storm;
   if (rain > RAIN_THRESHOLD) return WEATHER_TYPES.rain;
   if (cloud >= 0.55) return WEATHER_TYPES.overcast;
@@ -107,8 +122,8 @@ export function weatherBlock(day = 1, index = 0, seed = 0) {
 }
 
 function blockAt(day, index, seed = 0) {
-  const wrapped = ((index % 4) + 4) % 4;
-  const dayOffset = Math.floor(index / 4);
+  const wrapped = ((index % BLOCK_COUNT) + BLOCK_COUNT) % BLOCK_COUNT;
+  const dayOffset = Math.floor(index / BLOCK_COUNT);
   return weatherBlock(day + dayOffset, wrapped, seed);
 }
 
@@ -117,6 +132,7 @@ function blendWeather(from, to, t) {
   const mix = (key) => from[key] + (to[key] - from[key]) * amount;
   return {
     rain: mix('rain'),
+    snow: mix('snow'),
     cloud: mix('cloud'),
     fog: mix('fog'),
     wind: mix('wind'),
@@ -132,7 +148,7 @@ function blendWeather(from, to, t) {
  */
 export function weatherAt({ day = 1, hour = 0, seed = 0 } = {}) {
   const h = wrapHour(hour);
-  const index = Math.floor(h / WEATHER_BLOCK_HOURS) % 4;
+  const index = Math.floor(h / WEATHER_BLOCK_HOURS) % BLOCK_COUNT;
   const since = h - Math.floor(h / WEATHER_BLOCK_HOURS) * WEATHER_BLOCK_HOURS;
   const current = weatherBlock(day, index, seed);
   let state = { ...current, storm: current.id === 'storm' };
@@ -154,7 +170,7 @@ export function weatherAt({ day = 1, hour = 0, seed = 0 } = {}) {
 
   // One derived condition feeds the label, HUD summary and toast, so a
   // transition cannot report the incoming block's sky while it still rains.
-  const condition = conditionFor(state.rain, state.cloud);
+  const condition = conditionFor(state.rain, state.cloud, state.snow);
   state.id = condition.id;
   state.label = condition.label;
   state.skyTint = condition.skyTint;
@@ -192,6 +208,16 @@ export function rainParticleCount(profile = 'pc', rain = 0, enabled = true) {
   return Math.round((maximum * amount) / 10) * 10;
 }
 
+/** Snow drawn as slow drifting dots, capped by the render profile. */
+export function snowParticleCount(profile = 'pc', snow = 0, enabled = true) {
+  if (!enabled) return 0;
+  const amount = clamp(Number(snow) || 0, 0, 1);
+  if (amount <= 0.02) return 0;
+  const mobile = profile === 'mobile' || profile?.id === 'mobile';
+  const maximum = mobile ? 240 : 700;
+  return Math.round((maximum * amount) / 10) * 10;
+}
+
 function parseHex(hex) {
   const text = String(hex).replace('#', '');
   const full = text.length === 3 ? text.split('').map((c) => c + c).join('') : text;
@@ -207,15 +233,20 @@ function mixHex(from, to, t) {
 }
 
 /**
- * Wet asphalt is darker, smoother and more reflective. The city applies this to
- * the road materials whenever the weather's wetness changes.
+ * Wet asphalt is darker, smoother and more reflective. Settling snow covers the
+ * road in a lighter, rougher layer that dulls reflections. The city applies
+ * this to the road materials whenever the weather's wetness or snow changes.
  */
-export function roadSurface(wetness = 0) {
+export function roadSurface(wetness = 0, snow = 0) {
   const t = clamp(Number(wetness) || 0, 0, 1);
+  const s = clamp(Number(snow) || 0, 0, 1);
+  const cover = Math.min(1, s);
+  const base = mixHex('#3a414c', '#252e39', t);
   return {
-    roughness: Math.round((0.55 - 0.2 * t) * 100) / 100,
-    metalness: Math.round((0.1 + 0.14 * t) * 100) / 100,
-    color: mixHex('#3a414c', '#252e39', t),
+    roughness: Math.round((0.55 - 0.2 * t + 0.3 * s) * 100) / 100,
+    metalness: Math.round((0.1 + 0.14 * t - 0.1 * s) * 100) / 100,
+    color: mixHex(base, '#e8ecf2', cover),
+    snow: Math.round(s * 100) / 100,
   };
 }
 
