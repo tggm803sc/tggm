@@ -387,8 +387,10 @@ export function buildApartments({ settings = {} } = {}) {
     radius: 800,
     transform: { x: 0, z: 0 },
     layers: {
-      flatten: [{ x: 0, z: 4, r: 50 }],
-      clearings: [{ x: 0, z: 0, r: 46 }],
+      // Protect both signed parking-lot exits from coarse DEM triangles and
+      // imported building footprints, not only the apartment's centre.
+      flatten: [{ x: 0, z: 4, r: 140 }],
+      clearings: [{ x: 0, z: 0, r: 46 }, { minX: -50, maxX: 50, minZ: 14, maxZ: 38 }],
     },
   });
 

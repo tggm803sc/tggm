@@ -14,6 +14,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
+import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './render-cadence.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -186,10 +187,11 @@ export function effectivePixelRatio({ native = 1, pixelRatio = 1, renderScale = 
  * render resolution and draw distance when the measured frame rate stays low.
  * Pure so the policy can be tested without a renderer or a GPU.
  */
-export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.6 } = {}) {
+export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.6, targetFps = 45 } = {}) {
+  const target = Number.isFinite(targetFps) && targetFps > 0 ? targetFps : 45;
   if (!Number.isFinite(fps) || fps <= 0) return { scale: 1, pixelRatio, drawDistance, reason: 'no sample' };
-  if (fps >= 45) return { scale: 1, pixelRatio, drawDistance, reason: 'target met' };
-  const scale = Math.max(minScale, Math.min(1, fps / 45));
+  if (fps >= target) return { scale: 1, pixelRatio, drawDistance, reason: 'target met' };
+  const scale = Math.max(minScale, Math.min(1, fps / target));
   return {
     scale: Math.round(scale * 100) / 100,
     pixelRatio: Math.max(0.75, Math.round(pixelRatio * scale * 100) / 100),
@@ -665,11 +667,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.far = fogFar;
     scene.fog.near = fogFar * 0.42;
     resize();
+    cadence = createRenderCadence();
     frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
     return { id: activeProfile, settings };
   }
 
-  let frameAccumulator = 0;
+  let cadence = createRenderCadence();
   let frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
 
   // Shadow map cadence. Re-drawing every caster every frame doubled the draw
@@ -780,26 +783,26 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       measured,
       baseline: budgetBaseline,
       fps: stats.fps,
+      targetFps: minimumProfileFps(settings.frameRate),
     });
   }
 
   function loop(now) {
     if (!running) return;
     frame = requestAnimationFrame(loop);
-    const delta = Math.min(clock.getDelta(), 0.05);
-    elapsed += delta;
+    const tick = Math.min(clock.getDelta(), 0.05);
+    elapsed += tick;
     // The district finishes building a frame or two after the renderer starts,
     // so the texture pass runs once the scene actually has maps in it.
     if (!textureQualityApplied && elapsed > 1.2) {
       textureQualityApplied = true;
       applyTextureQuality();
     }
-    // Mobile profile renders at a stable 30 Hz while simulation stays smooth.
-    if (frameInterval) {
-      frameAccumulator += delta;
-      if (frameAccumulator < frameInterval) return;
-      frameAccumulator = 0;
-    }
+    // Carry elapsed simulation time across skipped RAF callbacks. The phase
+    // remainder keeps 30 Hz pacing stable on 60/90/120 Hz displays.
+    const scheduled = advanceRenderCadence(cadence, tick, frameInterval);
+    if (!scheduled.render) return;
+    const delta = scheduled.delta;
     renderer.info.reset();
     // The dome is background, not scenery: it travels with the lens so it is
     // always inside the far plane and never clips through a building.
@@ -840,7 +843,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       }
       // Two consecutive slow samples lower resolution and draw distance. A
       // profile change resets the floor, so this never compounds silently.
-      const quality = adaptiveQuality({ fps: stats.fps, pixelRatio: settings.pixelRatio, drawDistance: settings.drawDistance });
+      const quality = adaptiveQuality({ fps: stats.fps, pixelRatio: settings.pixelRatio, drawDistance: settings.drawDistance,
+        targetFps: minimumProfileFps(settings.frameRate) });
       // The same window feeds the budget. A frame can hold its frame rate and
       // still be over the scene's measured draw calls or triangles — a spawn
       // leak, a LOD that never switched — and that steps down too, one notch at
@@ -852,6 +856,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         overBudget ? Math.max(MIN_ADAPTIVE_SCALE, Math.round((adaptiveScale - ADAPTIVE_STEP) * 100) / 100) : 1,
       );
       if (target < adaptiveScale) {
+        fastSamples = 0;
         slowSamples += 1;
         if (slowSamples >= 2) {
           slowSamples = 0;
@@ -863,7 +868,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         // Eight good half-second windows restore the profile ceiling.
         if (fastSamples >= 8) {
           fastSamples = 0;
-          applyAdaptiveScale(1);
+          applyAdaptiveScale(target);
         }
       } else {
         slowSamples = 0;
