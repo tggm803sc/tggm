@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DESTINATIONS,
   SCENE_GATES,
+  SCENE_MILESTONES,
   compass,
   corridorTravelDestination,
   createGuidance,

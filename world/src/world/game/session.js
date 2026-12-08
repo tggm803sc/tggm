@@ -7244,29 +7244,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
-gateCooldown = Math.max(0, gateCooldown - delta);
+    gateCooldown = Math.max(0, gateCooldown - delta);
     if (mode === 'vehicle') {
       followDirectionOfTravel();
       if (gateCooldown <= 0) {
-      const hop = handoffAt(currentSceneId, guidance, vanState, journey);
-      if (hop) {
-        gateCooldown = 1.5;
-        if (hop.to === 'scene-corridor') {
-          enterCorridorFromNeighborhood();
-          return;
-        }
-        if (hop.to === 'scene-apartments') {
-          // The trip record and the parked spawn are the arrival path the E
-          // anchor already used; the gate just stops asking for the keypress.
-          if (!arrivalCommitted) {
-            arrivalCommitted = true;
-            callbacks.onHomeAction?.('arrive-charlotte', { save, sceneId: currentSceneId });
+        const hop = handoffAt(currentSceneId, guidance, vanState, journey);
+        if (hop) {
+          gateCooldown = 1.5;
+          if (hop.to === 'scene-corridor') {
+            enterCorridorFromNeighborhood();
+            return;
           }
-          return;
-        }
-        if (hop.to === 'scene-neighborhood') {
-          enterNeighborhoodFromCorridor(hop);
-          return;
+          if (hop.to === 'scene-apartments') {
+            // The trip record and the parked spawn are the arrival path the E
+            // anchor already used; the gate just stops asking for the keypress.
+            if (!arrivalCommitted) {
+              arrivalCommitted = true;
+              callbacks.onHomeAction?.('arrive-charlotte', { save, sceneId: currentSceneId });
+            }
+            return;
+          }
+          if (hop.to === 'scene-neighborhood') {
+            enterNeighborhoodFromCorridor(hop);
+            return;
+          }
         }
       }
       // One line of guidance while driving any leg that has a spine.

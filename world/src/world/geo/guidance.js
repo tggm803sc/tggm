@@ -405,11 +405,14 @@ function travelUnit(points, travelSign = 1) {
  */
 export function corridorTravelDestination({ x, z, heading, speed } = {}) {
   if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5) return null;
+  // A driving position must be on the carriageway, not in the median or off-road.
+  const inCorridor = z >= 86 && z <= 916;
+  const inSouthLane = x >= 18.4 && x <= 31.6;
+  const inNorthLane = x >= 0.4 && x <= 13.6;
   const forward = Math.cos(heading);
-  if (forward < -0.25) return 'chester';
-  if (forward > 0.25) return 'charlotte';
+  if (forward < -0.25) return inCorridor && inSouthLane ? 'chester' : null;
+  if (forward > 0.25) return inCorridor && inNorthLane ? 'charlotte' : null;
   return null;
-}
 }
 
 /** The next legitimate gate for a journey, honouring direction of travel. */
