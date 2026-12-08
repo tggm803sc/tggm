@@ -13,9 +13,9 @@ test('family-home sofa anchors match actual cushions and provide clear standing 
   for(const seat of scene.furnitureSeats){
     assert.ok(cushions.some(node=>Math.abs(node.position.x-seat.x)<1e-6 && Math.abs(node.position.z-seat.z)<1e-6));
     const player={x:seat.approachX,z:seat.approachZ,y:0};
-    assert.equal(blockedByCapsule(scene.colliders,player.x,player.z,0),false,seat.id);
+    assert.equal(blockedByCapsule(scene.colliders,player.x,player.z,0),null,seat.id);
     assert.equal(availableFurnitureSeat(scene.furnitureSeats,player,scene.colliders)?.id,seat.id);
-    assert.equal(blockedByCapsule(scene.colliders,seat.x,seat.z,0),true,'sofa remains solid');
+    assert.ok(blockedByCapsule(scene.colliders,seat.x,seat.z,0),'sofa remains solid');
     const blocked=[...scene.colliders,{minX:player.x-0.1,maxX:player.x+0.1,minZ:player.z-0.1,maxZ:player.z+0.1,tag:'new-obstacle'}];
     assert.equal(availableFurnitureSeat(scene.furnitureSeats,player,blocked),null);
   }
