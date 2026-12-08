@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCorridor } from '../src/world/game/corridor-scene.js';
 import { resolveVehicleFootprint } from '../src/world/driving.js';
+import { createGuidance, milestonesForScene, SCENE_GATES } from '../src/world/geo/guidance.js';
 import { auditEnvironment } from '../src/world/game/walkability-gate.js';
 import { createTrip, runTrip, completeTrip } from '../src/world/life/travel.js';
 import { createCareerSave } from '../src/world/save.js';
@@ -225,4 +226,34 @@ test('a car on the Exit 78 return lane is never wedged', () => {
   );
   assert.ok(Math.abs(wedged.x - 8.6) < 0.01 && Math.abs(wedged.z - 101) < 0.01, 'x 8.6, z 101 is not pushed off the road');
   assert.equal(wedged.impact, 0, 'no impact at the reported wedge point');
+});
+
+test('the drive home stays on route all the way down the Exit 78 ramp', () => {
+  // The live return drive called the last 80 m "Off route · turn back 70 m"
+  // while the car drove straight down the asphalt: the guide only knew the two
+  // carriageways as routes and read the ramp and the SC-9 approach as a stray.
+  const guide = createGuidance({
+    sceneId: 'scene-corridor',
+    map: corridor.map,
+    milestones: milestonesForScene('scene-corridor', corridor),
+    arrival: corridor.arrival,
+    gate: SCENE_GATES['scene-corridor'].inbound,
+    destination: { id: 'chester', label: 'Chester', finalScene: 'scene-neighborhood' },
+  });
+  const { from, to } = RETURN_LANE.road;
+  const reported = [];
+  for (let i = 0; i <= 40; i += 1) {
+    const t = i / 40;
+    const x = from.x + (to.x - from.x) * t;
+    const z = from.z + (to.z - from.z) * t;
+    const readout = guide.updateAt(x, z, Math.PI);
+    if (readout.offRoute) reported.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, lateral: Math.round(readout.lateral) });
+  }
+  assert.deepEqual(reported, [], 'the ramp is a road the guide follows, not a stray');
+
+  // And the instruction on the way home is the gate, never an outbound milepost.
+  const { x, z } = { x: 8.67, z: 40 };
+  const home = guide.updateAt(x, z, Math.PI);
+  assert.match(home.instruction, /Chester in \d+ m/);
+  assert.doesNotMatch(home.instruction, /Exit 82|Rock Hill|Fort Mill|state line/);
 });

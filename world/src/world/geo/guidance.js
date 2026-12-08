@@ -184,9 +184,29 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     return best;
   }
 
+  /**
+   * The road the car is actually on.
+   *
+   * A scene's spine candidates are only its longest roads, which is right for
+   * the carriageways and wrong at both ends of a trip: the Exit 78 ramp and the
+   * SC-9 approach are short roads that the drive home is genuinely on, and a
+   * guide that could only pick the carriageway read the last 80 m of the way to
+   * the gate as "Off route · turn back 70 m" while the car drove straight down
+   * the asphalt. So the choice is made over every published road, and the
+   * carriageway only wins when it is what the car is nearest.
+   */
   function nearestSpine(x, z) {
     if (candidates.length <= 1) return candidates[0] || null;
-    return nearestRoad(candidates, x, z) || candidates[0];
+    const any = nearestRoad(allRoads, x, z);
+    if (!any) return candidates[0] || null;
+    const best = projectOnPolyline(any.points, x, z);
+    // Stay on the carriageway through a lane change, and only leave it once the
+    // other road is genuinely under the wheels rather than merely closer.
+    if (spine && best && best.lateral > 6) {
+      const current = projectOnPolyline(spine.points, x, z);
+      if (current && current.lateral <= best.lateral + 1.5) return spine;
+    }
+    return candidates.includes(any) || any.length >= 20 ? any : candidates[0] || null;
   }
 
   /**
@@ -246,9 +266,16 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     }
     // A leg with a gate is driven through it: the journey, not the moment, says
     // which way the mileposts run. The heading is only trusted on a leg with no
-    // gate, where there is no other direction to go on.
+    // gate, where there is no other direction to go on. On a short road the
+    // heading is the road's own orientation, not the journey's (the Exit 78 ramp
+    // runs north-east to the diverge), and following it told a driver heading
+    // home to turn back toward Rock Hill.
     if (gate) travelSign = gate.sense === 'lte' ? -1 : 1;
     const alongCar = hit.along;
+    // Is this the carriageway the mileposts live on, or a short road that runs
+    // off it to the gate?
+    const carriagewayLength = Math.max(0, ...candidates.map((line) => line.length));
+    const offCarriageway = active.length < carriagewayLength * 0.5;
     // A milestone behind the driver is passed; the next one ahead is the
     // instruction. Ties go to the further point so "you are here" never freezes
     // the HUD on the milestone the car is standing on.
@@ -266,6 +293,11 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
         return at ? { ...mark, along: at.along, side, distance: Math.hypot(mark.x - x, mark.z - z) } : null;
       })
       .filter((mark) => mark && mark.distance > 1.5 && (travelSign > 0 ? mark.along >= alongCar - 2 : mark.along <= alongCar + 2))
+      // Off the carriageway (the Exit 78 ramp, the SC-9 approach) the outbound
+      // mileposts are all behind the car; a landmark that only got here by being
+      // clamped onto a short road is not something to announce next. On the
+      // carriageway the mileposts are real and lead the driver to the exit.
+      .filter((mark) => !offCarriageway || mark.side * travelSign >= -2)
       .sort((a, b) => (a.along - b.along) * travelSign);
     // Announced in the order the car will actually reach them. Landmarks are
     // listed north-to-south in the scene, so a southbound car must walk the
