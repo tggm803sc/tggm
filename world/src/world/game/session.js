@@ -3173,10 +3173,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     let near = null;
     let best = Infinity;
+    let priority = -Infinity;
     for (const anchor of anchors) {
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
-      if (gap <= anchor.radius && gap < best) {
+      const rank = anchor.priority ?? 1;
+      if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
         best = gap;
+        priority = rank;
         near = anchor;
       }
     }
@@ -3401,6 +3404,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       const spot = findVehicleRecovery(vanState, {
         roads: sceneInfo.map?.roads || [],
+        surfaces: sceneInfo.grounds || [],
+        maxDistance: 120,
         colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
         bounds,
         radius: config.collision.halfWidth ?? config.collision.radius,
