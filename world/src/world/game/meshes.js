@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
-import { updateVehicleMotion } from './vehicle-motion.js';
+import { applyPedals, pedalTravel, updateVehicleMotion } from './vehicle-motion.js';
 import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint, wheelRimGeometry } from './vehicle-finish.js';
 
 const cache = new Map();
@@ -338,18 +338,31 @@ export function makeVan() {
   return group;
 }
 
+// The angle `makePedal` authored the pad at. Pedal travel is measured from the
+// released position, so the rest pose is put back on top of it.
+const PEDAL_REST_ANGLE = -0.18;
+
 /**
  * Animate the physical controls from the same state that moves the van. This is
  * deliberately a small presentation layer: no geometry, materials or event
  * listeners are created per frame.
  */
-export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, speed = 0, dt = 0, lighting = null } = {}) {
+export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, speed = 0, dt = 0, lighting = null, motion = true } = {}) {
   const controls = van?.userData?.controls;
   if (!controls) return false;
   const clampedSteer = Math.max(-1, Math.min(1, Number(steer) || 0));
+  const throttleAmount = Math.max(0, Math.min(1, Number(throttle) || 0));
+  const brakeAmount = Math.max(0, Math.min(1, Number(brake) || 0));
   controls.steeringWheel.rotation.z = clampedSteer * 0.72;
-  controls.accelerator.rotation.x = -0.18 - Math.max(0, Math.min(1, Number(throttle) || 0)) * 0.18;
-  controls.brakePedal.rotation.x = -0.18 - Math.max(0, Math.min(1, Number(brake) || 0)) * 0.16;
+  // The mechanical layer owns pedal throw, and this is its only writer: the
+  // session does not assign a pedal rotation anywhere else. The toe contacts
+  // ride the pads, so the seated feet follow the same numbers.
+  applyPedals(
+    controls,
+    van?.userData?.pedalContacts,
+    pedalTravel({ brake: brakeAmount, throttle: throttleAmount }),
+    { restAngle: PEDAL_REST_ANGLE },
+  );
   // The lever sits forward in drive, back in reverse; it does not animate while
   // coasting at a steady speed.
   controls.gearLever.rotation.z = Number(speed) < -0.2 ? -0.28 : 0.14;
@@ -367,15 +380,17 @@ export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, sp
       ...(lighting || {}),
     });
   }
-  // Wheels, steering and body movement. The session already passes speed, steer,
-  // throttle, brake and delta on every driving frame, so this needs no new call
-  // site; the maths lives in vehicle-motion.js.
-  updateVehicleMotion(van, dt, {
-    speed: Number(speed) || 0,
-    steer: clampedSteer,
-    throttle: Math.max(0, Math.min(1, Number(throttle) || 0)),
-    brake: Math.max(0, Math.min(1, Number(brake) || 0)),
-  });
+  // Wheels, steering and body movement. `motion: false` is for a caller that has
+  // already stepped the rig this frame with the road profile under each wheel:
+  // a second step would integrate the springs twice and flatten the suspension.
+  if (motion) {
+    updateVehicleMotion(van, dt, {
+      speed: Number(speed) || 0,
+      steer: clampedSteer,
+      throttle: throttleAmount,
+      brake: brakeAmount,
+    });
+  }
   return true;
 }
 

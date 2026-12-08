@@ -1,3 +1,4 @@
+import { createSceneCinematicScheduler } from './game/scene-cinematic-scheduler.js';
 /**
  * TGG World — application bootstrap.
  *
@@ -96,6 +97,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 // module is the authoring engine behind the timeline editor and its previews.
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
+import { advanceNeeds } from './life/needs.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -111,12 +113,14 @@ import {
   setupStudio as apartmentSetupStudio,
   signLease as apartmentSignLease,
 } from './life/apartments.js';
+import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
 import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
+import { installGateHooks } from './gate-hooks.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
   chooseVehicle,
@@ -140,6 +144,7 @@ import { attachMenuAudio, menuScore } from './ui/menu-score.js';
 import './ui/cinematic-2027.css';
 import './ui/cinematic-timeline.css';
 import { isTimelinePreviewing, openTimelineEditor, starterTimeline } from './ui/cinematic-timeline.js';
+import { replaceSequenceLiteral, sequenceToTimeline, toSequenceSource } from './ui/cinematic-authoring.js';
 import './ui/photo-2027.css';
 import { CINEMATIC_SEQUENCES, identSequenceFor, missionIntroSequence } from './game/cinematic-sequences.js';
 import { installController } from './game/controller.js';
@@ -1228,25 +1233,27 @@ function entryCinematicsFor(sceneId, missionId) {
 }
 
 function installSceneCinematics(session) {
+  const scheduler = createSceneCinematicScheduler();
   session.onSceneChange?.(({ sceneId, missionId }) => {
-    // QA URLs enter on the first gameplay frame: the continuous acceptance
-    // journey must never have its held movement keys consumed by title cards.
+    scheduler.clear();
     if (location.hash === '#debug') return;
-    // A travel sequence belongs to driving. Entering the corridor on foot (a
-    // map jump, a debug spawn) must not cut to a car that is parked.
-    if (sceneId === 'scene-corridor' && session.debugDriveState?.().mode !== 'vehicle') return;
-    const pick = entryCinematicsFor(sceneId, missionId);
-    if (!pick) return;
-    // Let the scene's first frame land first: the camera should move from the
-    // world the player just arrived in, not from the loading card.
-    setTimeout(() => {
-      if (RUNTIME.session !== session || session.cinematicActive) return;
-      if (session.sceneName && session.sceneName !== String(sceneId).replace(/^scene-/, '')) return;
-      const started = session.playCinematic(pick.list.length === 1 ? pick.list[0] : pick.list, {
-        onEnd: () => markCinematicSeen(pick.ids),
-      });
-      if (!started?.ok) markCinematicSeen(pick.ids);
-    }, 480);
+    const valid = () => RUNTIME.session === session &&
+      session.sceneName === String(sceneId).replace(/^scene-/, '') &&
+      !(sceneId === 'scene-corridor' && session.debugDriveState?.().mode !== 'vehicle');
+    if (!entryCinematicsFor(sceneId, missionId)) return;
+    scheduler.enqueue({
+      valid,
+      busy: () => session.cinematicActive,
+      start: () => {
+        // Re-read flags after waiting: the beat may have been played meanwhile.
+        const pick = entryCinematicsFor(sceneId, missionId);
+        if (!pick) return;
+        session.playCinematic(pick.list.length === 1 ? pick.list[0] : pick.list, {
+          onEnd: () => markCinematicSeen(pick.ids),
+        });
+        // A refused start must not mark an unseen story beat as completed.
+      },
+    });
   });
 }
 
@@ -1818,7 +1825,8 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
-      onWorldClock: ({ hour, day }) => {
+      onWorldClock: ({ hour, day, activeMinutes, seatedMinutes }) => {
+        RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes });
         RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
         persistSave();
         hud.setSave(RUNTIME.save);
@@ -2220,6 +2228,17 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
+      onFurnitureRoom: (draft, colliders) => {
+        if (!RUNTIME.save || RUNTIME.session?.sceneName !== 'apartments') return { ok: false, reason: 'Visit your apartment first.' };
+        const previous=RUNTIME.save;
+        const result=changeRoom(previous,draft,{colliders});
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return {ok:false,reason:written?.message||'Save failed; no purchase made.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
         // Life interactions replace the immutable save. Update the running
@@ -2386,11 +2405,45 @@ function startGame(missionId, options = {}) {
   // An authored timeline plays through the session's own player.
   const previewTimelineInWorld = (timeline, options = {}) => session.previewTimeline(timeline, options);
 
+  // The shipped file's own text, compiled in by vite.config.js. Without it (a
+  // test, a worker) the editor still exports the literal, just not a patched file.
+  const sequencesSource = typeof __TGG_CINEMATIC_SEQUENCES_SOURCE__ === 'string'
+    ? __TGG_CINEMATIC_SEQUENCES_SOURCE__
+    : '';
+
+  /** A real sequence by id, with the source its entry lives in. */
+  function loadSequencesForEditor(id) {
+    // Computed ids (`intro-<mission>`) are built from mission data at play
+    // time; only the authored entries can be edited as a file literal.
+    const sequence = CINEMATIC_SEQUENCES[id] || null;
+    if (!sequence) return null;
+    return {
+      sequence,
+      source: sequencesSource ? { source: sequencesSource } : null,
+    };
+  }
+
   function openTimelineEditorInWorld(timeline = null) {
     return openTimelineEditor({
       timeline: timeline || starterTimeline(),
+      sequences: Object.keys(CINEMATIC_SEQUENCES),
+      loadSequence: (id) => {
+        const loaded = loadSequencesForEditor(id);
+        if (!loaded) return null;
+        // A raw source is only useful next to the replacement it enables; build
+        // the pair once so the editor's export always has somewhere to land.
+        return {
+          sequence: loaded.sequence,
+          source: loaded.source
+            ? {
+                source: loaded.source.source,
+                replace: (literalSource) => replaceSequenceLiteral(loaded.source.source, id, literalSource),
+              }
+            : null,
+        };
+      },
       onPreview: previewTimelineInWorld,
-      onSaved: () => hud.showToast?.('Timeline JSON copied.', 2),
+      onSaved: () => hud.showToast?.('Timeline ready to copy.', 2),
     });
   }
 
@@ -2424,6 +2477,12 @@ function startGame(missionId, options = {}) {
     previewCinematic: (timeline, options = {}) => previewTimelineInWorld(timeline, options),
     previewCinematicTimeline: (timeline, options = {}) => previewTimelineInWorld(timeline, options),
     openCinematicEditor: (timeline = null) => openTimelineEditorInWorld(timeline),
+    // Authoring round-trip: open a shipped sequence, and export it back as source.
+    editSequence: (id) => openTimelineEditorInWorld(loadSequencesForEditor(id) ? sequenceToTimeline(CINEMATIC_SEQUENCES[id]) : null),
+    sequenceSource: (id) => {
+      const sequence = CINEMATIC_SEQUENCES[id];
+      return sequence ? toSequenceSource(sequenceToTimeline(sequence)) : null;
+    },
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
@@ -2431,7 +2490,10 @@ function startGame(missionId, options = {}) {
     walkability: () => RUNTIME.session?.debugWalkability?.() || null,
     collision: (on) => RUNTIME.session?.debugCollision?.(on) || null,
     showMenu,
+    showCreation,
     showDashboard,
+    // Browser gates (scripts/) drive the same screens the menu opens.
+    showVehicleCollection,
     showAgency,
     missions: MISSIONS,
     persistSave,
@@ -3118,6 +3180,8 @@ function boot() {
     return;
   }
   document.documentElement.dataset.tggWorld = booted.restored ? 'restored' : 'created';
+  // Browser gates (scripts/) drive the screens the menu opens.
+  installGateHooks({ openCollection: (mode) => showVehicleCollection(mode) });
   if (isFullscreenLaunch(location.pathname, location.search)) {
     showLaunch();
     return;

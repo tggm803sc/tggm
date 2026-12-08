@@ -1087,3 +1087,79 @@
     transform: none;
   }
 }
+
+/* Creator viewport contract: only the middle grid row scrolls. The footer
+   never overlaps a card, including short landscape windows and browser zoom. */
+.w-creation.w-create-2027[data-step] {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.w-creation.w-create-2027[data-step] > .w-create-body {
+  grid-row: 2;
+  min-height: 0;
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.w-creation.w-create-2027[data-step] > .w-create-foot {
+  grid-row: 3;
+  position: relative;
+  inset: auto;
+  min-height: 0;
+  box-sizing: border-box;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  background: #090e16;
+}
+.w-creation.w-create-2027[data-step]:not([data-step="look"]) > .w-create-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.w-creation.w-create-2027[data-step]:not([data-step="look"]) .w-create-stage {
+  display: none;
+}
+.w-creation.w-create-2027[data-step] .w-create-rail {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.w-creation.w-create-2027[data-step]:not([data-step="look"]) .w-create-form {
+  width: 100%;
+  max-width: none;
+}
+.w-creation.w-create-2027[data-step="career"] .w-choice-grid.careers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  align-items: stretch;
+}
+@media (max-width: 900px) {
+  .w-creation.w-create-2027[data-step="look"] > .w-create-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    display: block;
+    overflow-y: auto;
+  }
+  .w-creation.w-create-2027[data-step="look"] .w-create-stage {
+    height: clamp(180px, 38dvh, 320px);
+    min-height: 0;
+  }
+  .w-creation.w-create-2027[data-step="look"] .w-create-rail {
+    overflow: visible;
+  }
+}
+@media (max-width: 560px), (max-height: 520px) {
+  .w-creation.w-create-2027[data-step] > .w-create-foot > .w-fineprint { display: none; }
+  .w-creation.w-create-2027[data-step] .w-create-actions { width: 100%; }
+  .w-creation.w-create-2027[data-step] .w-create-actions .w-btn { flex: 1; min-width: 0; }
+}

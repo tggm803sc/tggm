@@ -95,8 +95,8 @@ export const TOWN_EXIT = Object.freeze({
   // Must equal SCENE_GATES['scene-neighborhood'].outbound.at: the gate is the
   // crossing point, and the painted road beyond it is the continuation the
   // corridor scene actually plays.
-  triggerX: 52,
-  signX: 44,
+  triggerX: 55,
+  signX: 39,
   // West of the outbound gate, so coming home does not immediately re-cross it
   // and bounce the car back onto the interstate.
   returnSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },

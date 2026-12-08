@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { PRODUCTS, PRODUCT_DIRECTORY_VERSION } from '@/lib/product-directory';
 
 const trim = (value: string) => value.replace(/\/$/, '');
 
@@ -21,6 +22,8 @@ export function GET() {
       workflow_engine: 'tgg-flow',
       video_ai_engine: 'tgg-video-ai',
       legacy_bootstrap_source: 'github',
+      product_directory_version: PRODUCT_DIRECTORY_VERSION,
+      products: PRODUCTS,
       services: [
         {
           id: 'tgg-source',

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCorridor } from '../src/world/game/corridor-scene.js';
+import { resolveVehicleFootprint } from '../src/world/driving.js';
+import { createGuidance, milestonesForScene, SCENE_GATES } from '../src/world/geo/guidance.js';
 import { auditEnvironment } from '../src/world/game/walkability-gate.js';
 import { createTrip, runTrip, completeTrip } from '../src/world/life/travel.js';
 import { createCareerSave } from '../src/world/save.js';
@@ -73,7 +75,8 @@ test('the southbound off-ramp is built, paved and published as a road', () => {
 
 test('the Charlotte approach is clear of skyline colliders', () => {
   const blocking = corridor.colliders.filter(
-    (solid) => solid.tag !== 'traffic' && solid.maxZ > 700 && solid.minZ < 918 && solid.maxX > 0.4 && solid.minX < 31.6,
+    (solid) => solid.tag !== 'traffic' && solid.maxZ > 700 && solid.minZ < 918 &&
+      ((solid.maxX > 0.4 && solid.minX < 13.6) || (solid.maxX > 18.4 && solid.minX < 31.6)),
   );
   assert.deepEqual(blocking, [], 'no building or scenery collider crosses the carriageway before the gate');
 });
@@ -143,4 +146,115 @@ test('turnaround is paved, mapped and before the Charlotte handoff', () => {
   assert.ok(surface.minX <= road.from.x && surface.maxX >= road.to.x);
   assert.equal(deck.position.z, road.from.z);
   assert.equal(deck.geometry.parameters.depth, road.width);
+});
+
+/** The drive-home lane: the Exit 78 ramp as the map publishes it. */
+const RETURN_LANE = (() => {
+  const road = corridor.map.roads.find((r) => r.label === 'Exit 78 · Chester');
+  const dx = road.to.x - road.from.x;
+  const dz = road.to.z - road.from.z;
+  const length = Math.hypot(dx, dz);
+  return { road, ux: dx / length, uz: dz / length, nx: -dz / length, nz: dx / length, length };
+})();
+
+/** How far a point is from the drive-home centreline, and where along it. */
+function returnLaneOffset(x, z) {
+  const { from } = RETURN_LANE.road;
+  const px = x - from.x;
+  const pz = z - from.z;
+  return {
+    along: px * RETURN_LANE.ux + pz * RETURN_LANE.uz,
+    lateral: px * RETURN_LANE.nx + pz * RETURN_LANE.nz,
+  };
+}
+
+test('nothing solid reaches into the Exit 78 return lane', () => {
+  // The live return drive stopped dead on this ramp: the northbound off-ramp's
+  // barrier posts cross the drive-home lane, so the van was pushed back out
+  // whichever way it was driven. A collider may stand beside the lane, never
+  // over it — tested on the nearest corner, which is what the van's bumper
+  // meets, not on the collider's centre.
+  const halfPavement = RETURN_LANE.road.width / 2;
+  const vanReach = 1.15;
+  const intruders = [];
+  for (const solid of corridor.colliders) {
+    const corners = [
+      [solid.minX, solid.minZ],
+      [solid.maxX, solid.minZ],
+      [solid.minX, solid.maxZ],
+      [solid.maxX, solid.maxZ],
+    ];
+    // A collider stands on the lane when its footprint straddles the pavement
+    // on both sides; beside it (one side outside) the van drives past.
+    const sides = corners.map(([x, z]) => returnLaneOffset(x, z).lateral);
+    const reach = returnLaneOffset(
+      (solid.minX + solid.maxX) / 2,
+      (solid.minZ + solid.maxZ) / 2,
+    );
+    if (reach.along < -vanReach || reach.along > RETURN_LANE.length + vanReach) continue;
+    const straddles = Math.min(...sides) < halfPavement + vanReach && Math.max(...sides) > -(halfPavement + vanReach);
+    if (straddles) intruders.push({ tag: solid.tag, along: reach.along, lateral: reach.lateral, sides: sides.map((s) => +s.toFixed(2)) });
+  }
+  assert.deepEqual(intruders, [], 'no barrier, building or traffic car stands in the drive-home lane');
+});
+
+test('a car on the Exit 78 return lane is never wedged', () => {
+  // The exact pose the return drive was stuck at, plus every step along the
+  // ramp at the lane centre: the solver must accept forward motion at each, so
+  // no part of the way home can pin the van.
+  const { from, to } = RETURN_LANE.road;
+  const steps = 60;
+  const tucked = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const x = from.x + (to.x - from.x) * t;
+    const z = from.z + (to.z - from.z) * t;
+    const heading = Math.atan2(to.x - from.x, to.z - from.z);
+    // One 60 fps step at cruise: what the van actually asks the solver for.
+    const ahead = { x: x + Math.sin(heading) * 0.4, z: z + Math.cos(heading) * 0.4, heading, speed: 24 };
+    const resolved = resolveVehicleFootprint(ahead, corridor.colliders, { radius: 1.15, halfLength: 1.3 });
+    const moved = Math.hypot(resolved.x - ahead.x, resolved.z - ahead.z);
+    const stalled = Math.abs(resolved.speed) < 1;
+    if (moved > 0.01 || stalled) tucked.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, moved: +moved.toFixed(2), speed: resolved.speed });
+  }
+  assert.deepEqual(tucked, [], 'the solver lets the van drive the whole ramp at the lane centre');
+
+  // The reported wedge: x 8.6, z 101, heading south on the ramp.
+  const wedged = resolveVehicleFootprint(
+    { x: 8.6, z: 101, heading: Math.PI, speed: 0.34 },
+    corridor.colliders,
+    { radius: 1.15, halfLength: 1.3 },
+  );
+  assert.ok(Math.abs(wedged.x - 8.6) < 0.01 && Math.abs(wedged.z - 101) < 0.01, 'x 8.6, z 101 is not pushed off the road');
+  assert.equal(wedged.impact, 0, 'no impact at the reported wedge point');
+});
+
+test('the drive home stays on route all the way down the Exit 78 ramp', () => {
+  // The live return drive called the last 80 m "Off route · turn back 70 m"
+  // while the car drove straight down the asphalt: the guide only knew the two
+  // carriageways as routes and read the ramp and the SC-9 approach as a stray.
+  const guide = createGuidance({
+    sceneId: 'scene-corridor',
+    map: corridor.map,
+    milestones: milestonesForScene('scene-corridor', corridor),
+    arrival: corridor.arrival,
+    gate: SCENE_GATES['scene-corridor'].inbound,
+    destination: { id: 'chester', label: 'Chester', finalScene: 'scene-neighborhood' },
+  });
+  const { from, to } = RETURN_LANE.road;
+  const reported = [];
+  for (let i = 0; i <= 40; i += 1) {
+    const t = i / 40;
+    const x = from.x + (to.x - from.x) * t;
+    const z = from.z + (to.z - from.z) * t;
+    const readout = guide.updateAt(x, z, Math.PI);
+    if (readout.offRoute) reported.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, lateral: Math.round(readout.lateral) });
+  }
+  assert.deepEqual(reported, [], 'the ramp is a road the guide follows, not a stray');
+
+  // And the instruction on the way home is the gate, never an outbound milepost.
+  const { x, z } = { x: 8.67, z: 40 };
+  const home = guide.updateAt(x, z, Math.PI);
+  assert.match(home.instruction, /Chester in \d+ m/);
+  assert.doesNotMatch(home.instruction, /Exit 82|Rock Hill|Fort Mill|state line/);
 });

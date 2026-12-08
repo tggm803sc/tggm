@@ -7,6 +7,7 @@
  */
 
 import { ambienceFor, ambienceRain } from '../ambience.js';
+import { vehicleAudioState as describeVehicleAudio } from './vehicle-audio.js';
 
 const BASS_NOTES = [55, 65.41, 73.42, 61.74, 55, 82.41, 73.42, 49];
 const CHORD_NOTES = [
@@ -17,10 +18,14 @@ const CHORD_NOTES = [
 ];
 const MELODY_NOTES = [440, 523.25, 493.88, 587.33, 440, 392, 523.25, 659.25];
 
-export function createAudio({ enabled = true } = {}) {
+export function createAudio({ enabled = true, createContext = null } = {}) {
   let ctx = null;
   let master = null;
   let engine = null;
+  // Tyre scrub and brake squeal are long-lived nodes that follow the vehicle
+  // descriptors; the engine nodes are created by startEngine.
+  let vehicle = null;
+  let latestVehicleAudio = null;
   let ambience = null;
   let ambienceKey = null;
   let rainLevel = 0;
@@ -52,9 +57,10 @@ export function createAudio({ enabled = true } = {}) {
       return ctx;
     }
     const AudioCtor = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
-    if (!AudioCtor) return null;
+    if (!createContext && !AudioCtor) return null;
     try {
-      ctx = new AudioCtor();
+      ctx = createContext ? createContext() : new AudioCtor();
+      if (!ctx) return null;
       master = ctx.createGain();
       master.gain.value = 0.5;
       master.connect(ctx.destination);
@@ -142,6 +148,7 @@ export function createAudio({ enabled = true } = {}) {
   }
 
   function stopEngine() {
+    stopVehicleAudio();
     if (!engine) return;
     const context = ensure();
     if (context) engine.gain.gain.setTargetAtTime(0.0001, context.currentTime, 0.15);
@@ -154,6 +161,107 @@ export function createAudio({ enabled = true } = {}) {
       }
       engine = null;
     }, 400);
+  }
+
+  function ensureVehicleNodes() {
+    const context = ensure();
+    if (!context) return null;
+    if (vehicle) return vehicle;
+    // Rolling tyres are a looping band of noise, not a tone: gain and cutoff
+    // come from the descriptor, so speed widens and lifts the band.
+    const tyreSource = context.createBufferSource();
+    tyreSource.buffer = noiseBuffer(context, { brown: false, seconds: 2 });
+    tyreSource.loop = true;
+    const tyreFilter = context.createBiquadFilter();
+    tyreFilter.type = 'bandpass';
+    tyreFilter.frequency.value = 1000;
+    tyreFilter.Q.value = 0.8;
+    const tyreGain = context.createGain();
+    tyreGain.gain.value = 0.0001;
+    tyreSource.connect(tyreFilter).connect(tyreGain).connect(master);
+    tyreSource.start();
+
+    // Brake squeal is a high triangle, silent until the descriptor says the
+    // pedal is hard down and the car is still moving.
+    const brakeOsc = context.createOscillator();
+    brakeOsc.type = 'triangle';
+    brakeOsc.frequency.value = 2400;
+    const brakeGain = context.createGain();
+    brakeGain.gain.value = 0.0001;
+    brakeOsc.connect(brakeGain).connect(master);
+    brakeOsc.start();
+
+    vehicle = { tyreSource, tyreFilter, tyreGain, brakeOsc, brakeGain };
+    return vehicle;
+  }
+
+  /**
+   * Bind the headless vehicle descriptors to the audio graph. The engine note,
+   * tyre band and brake squeal all read from `vehicle-audio.js`, so what is
+   * heard is the same state a test asserts on. Returns the descriptors even
+   * when there is no context, so a headless driver loop can record them.
+   */
+  function vehicleAudio(state = {}) {
+    const descriptors = describeVehicleAudio(state);
+    latestVehicleAudio = descriptors;
+    const context = ensure();
+    if (!context) return descriptors;
+    const nodes = ensureVehicleNodes();
+    if (!nodes) return descriptors;
+    const now = context.currentTime;
+    if (engine) {
+      engine.gain.gain.setTargetAtTime(Math.max(0.0001, descriptors.engine.gain), now, 0.08);
+      engine.osc.frequency.setTargetAtTime(Math.max(20, descriptors.engine.frequency), now, 0.05);
+      engine.sub.frequency.setTargetAtTime(Math.max(20, descriptors.engine.frequency / 2), now, 0.05);
+      engine.filter.frequency.setTargetAtTime(Math.max(80, descriptors.engine.cutoffHz), now, 0.1);
+    }
+    nodes.tyreGain.gain.setTargetAtTime(Math.max(0.0001, descriptors.tyre.gain), now, 0.12);
+    nodes.tyreFilter.frequency.setTargetAtTime(descriptors.tyre.cutoffHz, now, 0.15);
+    nodes.brakeGain.gain.setTargetAtTime(Math.max(0.0001, descriptors.brake.gain), now, 0.06);
+    nodes.brakeOsc.frequency.setTargetAtTime(descriptors.brake.frequency, now, 0.08);
+    return descriptors;
+  }
+
+  function stopVehicleAudio() {
+    latestVehicleAudio = null;
+    if (!vehicle) return;
+    const context = ensure();
+    if (context) {
+      vehicle.tyreGain.gain.setTargetAtTime(0.0001, context.currentTime, 0.12);
+      vehicle.brakeGain.gain.setTargetAtTime(0.0001, context.currentTime, 0.06);
+    }
+    const nodes = vehicle;
+    vehicle = null;
+    setTimeout(() => {
+      try {
+        nodes.tyreSource.stop();
+        nodes.brakeOsc.stop();
+      } catch {
+        // already stopped
+      }
+    }, 300);
+  }
+
+  /** What the driver loop is actually driving, for the QA hook and tests. */
+  function vehicleAudioSnapshot() {
+    return {
+      context: ctx ? ctx.state : 'none',
+      muted,
+      engine: engine
+        ? {
+          frequency: engine.osc.frequency.value,
+          gain: engine.gain.gain.value,
+          cutoff: engine.filter.frequency.value,
+        }
+        : null,
+      tyre: vehicle
+        ? { gain: vehicle.tyreGain.gain.value, cutoff: vehicle.tyreFilter.frequency.value }
+        : null,
+      brake: vehicle
+        ? { gain: vehicle.brakeGain.gain.value, frequency: vehicle.brakeOsc.frequency.value }
+        : null,
+      descriptors: latestVehicleAudio,
+    };
   }
 
   function noiseBuffer(context, { brown = true, seconds = 3 } = {}) {
@@ -559,6 +667,9 @@ export function createAudio({ enabled = true } = {}) {
     startEngine,
     engineSpeed,
     stopEngine,
+    vehicleAudio,
+    stopVehicleAudio,
+    vehicleAudioState: vehicleAudioSnapshot,
     startAmbience,
     stopAmbience,
     setWeather,

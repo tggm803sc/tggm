@@ -23,16 +23,20 @@ function board(root, text, x,z,rotation) {
 }
 export function dressRoadLinks(sceneId, info) {
   const links=roadLinksFor(sceneId);if(!links.length || !info?.root)return;
-  if(sceneId==='scene-neighborhood'){
-    board(info.root,'SC-9 EAST / I-77 N\nCHARLOTTE  ↑',39,12,-Math.PI/2);
-    board(info.root,'I-77 NORTH\nCONTINUE STRAIGHT  ↑',57,12,-Math.PI/2);
-  }
+  // Chester's physical gantry is owned by buildNeighbourhood; avoid the
+  // duplicate signs that previously advertised two different crossing points.
   if(sceneId==='scene-apartments'){
     // Connect the existing lot to a paved, visible exit, with no new barriers.
     info.root.add(box(19,0.06,10,material('#30353b'),[23.5,0.04,24]));
     for(let x=16;x<32;x+=4)info.root.add(box(2,0.02,0.12,material('#e4c87b'),[x,0.08,24]));
     info.map.roads.push({from:{x:0,z:24},to:{x:32,z:24},width:10});
     board(info.root,'MAIN CITY / MERIDIAN\nCONTINUE STRAIGHT  ↑',23,24,-Math.PI/2);
+    const returnRoad=box(19,0.06,10,material('#30353b'),[-23.5,0.04,24]);
+    returnRoad.name='721-east-i77-south-road';
+    info.root.add(returnRoad);
+    for(let x=-16;x>-32;x-=4)info.root.add(box(2,0.02,0.12,material('#e4c87b'),[x,0.08,24]));
+    info.map.roads.push({from:{x:0,z:24},to:{x:-32,z:24},width:10,label:'I-77 South / Chester'});
+    board(info.root,'I-77 SOUTH / CHESTER\nCONTINUE STRAIGHT  ↑',-23,24,Math.PI/2);
   }
   if(sceneId==='scene-district')board(info.root,'CHARLOTTE / 721 EAST\nNORTH EXIT  ↑',0,-136,0);
   info.map.markers=[...(info.map.markers||[]),...links.map(l=>({x:l.x,z:l.z,label:l.label,kind:'nav',color:'#7cf6c9'}))];

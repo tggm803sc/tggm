@@ -387,8 +387,10 @@ export function buildApartments({ settings = {} } = {}) {
     radius: 800,
     transform: { x: 0, z: 0 },
     layers: {
-      flatten: [{ x: 0, z: 4, r: 50 }],
-      clearings: [{ x: 0, z: 0, r: 46 }],
+      // Protect both signed parking-lot exits from coarse DEM triangles and
+      // imported building footprints, not only the apartment's centre.
+      flatten: [{ x: 0, z: 4, r: 140 }],
+      clearings: [{ x: 0, z: 0, r: 46 }, { minX: -50, maxX: 50, minZ: 14, maxZ: 38 }],
     },
   });
 
@@ -448,6 +450,8 @@ export function buildApartments({ settings = {} } = {}) {
     indoor: true,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
     homeAnchors: anchors,
+    // Facing toward the coffee table; approach from the open east side.
+    furnitureSeats: [{ id: '2b-sofa-right', label: 'sofa', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa' }],
     grounds,
     unit,
     building: BUILDING,

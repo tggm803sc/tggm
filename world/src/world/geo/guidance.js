@@ -12,6 +12,8 @@
  * own metres, and a HUD that mixed the two would be lying about both.
  */
 
+import { TOWN_EXIT } from '../life/neighborhood.js';
+
 const RAD = Math.PI / 180;
 
 /**
@@ -23,7 +25,7 @@ const RAD = Math.PI / 180;
  */
 export const SCENE_GATES = Object.freeze({
   'scene-neighborhood': Object.freeze({
-    outbound: Object.freeze({ axis: 'x', sense: 'gte', at: 52, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
+    outbound: Object.freeze({ axis: 'x', sense: 'gte', at: TOWN_EXIT.triggerX, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
     inbound: null,
   }),
   'scene-corridor': Object.freeze({
@@ -184,9 +186,29 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     return best;
   }
 
+  /**
+   * The road the car is actually on.
+   *
+   * A scene's spine candidates are only its longest roads, which is right for
+   * the carriageways and wrong at both ends of a trip: the Exit 78 ramp and the
+   * SC-9 approach are short roads that the drive home is genuinely on, and a
+   * guide that could only pick the carriageway read the last 80 m of the way to
+   * the gate as "Off route · turn back 70 m" while the car drove straight down
+   * the asphalt. So the choice is made over every published road, and the
+   * carriageway only wins when it is what the car is nearest.
+   */
   function nearestSpine(x, z) {
     if (candidates.length <= 1) return candidates[0] || null;
-    return nearestRoad(candidates, x, z) || candidates[0];
+    const any = nearestRoad(allRoads, x, z);
+    if (!any) return candidates[0] || null;
+    const best = projectOnPolyline(any.points, x, z);
+    // Stay on the carriageway through a lane change, and only leave it once the
+    // other road is genuinely under the wheels rather than merely closer.
+    if (spine && best && best.lateral > 6) {
+      const current = projectOnPolyline(spine.points, x, z);
+      if (current && current.lateral <= best.lateral + 1.5) return spine;
+    }
+    return candidates.includes(any) || any.length >= 20 ? any : candidates[0] || null;
   }
 
   /**
@@ -219,6 +241,17 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     // Automatic re-plan: a sustained stray is a wrong road, so the guide picks
     // the nearest published road and continues from there. A single frame off
     // the line (a lane change, a pothole in the geometry) is not a re-plan.
+    const homeward = sceneId === 'scene-corridor' && gate?.sense === 'lte';
+    // The built SC-9 approach is shorter than the highway spine. Follow it
+    // immediately when the vehicle is actually on its published pavement.
+    if (homeward && z < 86) {
+      const road = nearestRoad(allRoads, x, z);
+      const approach = road && projectOnPolyline(road.points, x, z);
+      if (approach && approach.lateral <= road.width / 2 + 2) {
+        active = road;
+        hit = approach;
+      }
+    }
     let replanned = false;
     if (hit.lateral > 45) {
       offRouteFrames += 1;
@@ -246,9 +279,16 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     }
     // A leg with a gate is driven through it: the journey, not the moment, says
     // which way the mileposts run. The heading is only trusted on a leg with no
-    // gate, where there is no other direction to go on.
+    // gate, where there is no other direction to go on. On a short road the
+    // heading is the road's own orientation, not the journey's (the Exit 78 ramp
+    // runs north-east to the diverge), and following it told a driver heading
+    // home to turn back toward Rock Hill.
     if (gate) travelSign = gate.sense === 'lte' ? -1 : 1;
     const alongCar = hit.along;
+    // Is this the carriageway the mileposts live on, or a short road that runs
+    // off it to the gate?
+    const carriagewayLength = Math.max(0, ...candidates.map((line) => line.length));
+    const offCarriageway = active.length < carriagewayLength * 0.5;
     // A milestone behind the driver is passed; the next one ahead is the
     // instruction. Ties go to the further point so "you are here" never freezes
     // the HUD on the milestone the car is standing on.
@@ -266,6 +306,11 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
         return at ? { ...mark, along: at.along, side, distance: Math.hypot(mark.x - x, mark.z - z) } : null;
       })
       .filter((mark) => mark && mark.distance > 1.5 && (travelSign > 0 ? mark.along >= alongCar - 2 : mark.along <= alongCar + 2))
+      // Off the carriageway (the Exit 78 ramp, the SC-9 approach) the outbound
+      // mileposts are all behind the car; a landmark that only got here by being
+      // clamped onto a short road is not something to announce next. On the
+      // carriageway the mileposts are real and lead the driver to the exit.
+      .filter((mark) => !offCarriageway || mark.side * travelSign >= -2)
       .sort((a, b) => (a.along - b.along) * travelSign);
     // Announced in the order the car will actually reach them. Landmarks are
     // listed north-to-south in the scene, so a southbound car must walk the
@@ -285,9 +330,17 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     // `side` is how far along the car's own direction of travel the place is:
     // positive is ahead, negative is behind, whichever way the route runs.
     const aheadOfCar = (mark) => (pastLastNode ? mark.side * travelSign >= -2 : routeDistance.get(mark) >= -2);
-    const next = ahead
+    let next = ahead
       .filter(aheadOfCar)
       .sort((a, b) => routeDistance.get(a) - routeDistance.get(b))[0] || null;
+    // Interstate mileposts are shared across carriageways. Their longitudinal
+    // distance, not the median width, determines whether they have been passed.
+    if (homeward) {
+      next = milestones.filter(mark => Number.isFinite(mark.z) && mark.z < z - 1.5 &&
+          mark.z >= gate.at && mark.label !== '721 East Apartments')
+        .sort((a, b) => b.z - a.z)
+        .map(mark => ({ ...mark, distance: z - mark.z }))[0] || null;
+    }
     // The end of this leg: the built arrival anchor when this scene is the
     // destination, otherwise the gate the drive leaves through. A gate leg is
     // measured on the gate's own axis, so the drive home counts down to Main
@@ -301,14 +354,19 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     const atDestinationScene = Boolean(destination?.finalScene && destination.finalScene === sceneId);
     const remaining = atDestinationScene
       ? 0
-      : arrival
-        ? Math.hypot(arrival.x - x, arrival.z - z)
-        : gate && gateAhead
-          ? gateRemaining
-          : travelSign > 0
-            ? hit.remaining
-            : hit.along;
-    const arrived = atDestinationScene || (Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8));
+      : homeward && gateAhead
+        ? gateRemaining
+        : arrival
+          ? Math.hypot(arrival.x - x, arrival.z - z)
+          : gate && gateAhead
+            ? gateRemaining
+            : travelSign > 0
+              ? hit.remaining
+              : hit.along;
+    // A return leg cannot arrive at the outbound Charlotte anchor. Preserve
+    // local arrival-radius behavior for other legs and destination-free guides.
+    const returning = homeward;
+    const arrived = atDestinationScene || (!returning && Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8));
     let instruction;
     const offRoute = hit.lateral > 45;
     if (arrived) instruction = `Arrived · ${destination?.label || departureLabel(arrival)}`;
@@ -341,6 +399,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   function crossedGate(x, z) {
     if (!gate) return null;
     const value = gate.axis === 'x' ? x : z;
+    if (!Number.isFinite(value)) return null;
     // The side of the threshold is declared on the gate, never guessed from the
     // sign of its coordinate.
     const beyond = gate.sense === 'lte' ? value <= gate.at : value >= gate.at;
@@ -405,13 +464,9 @@ function travelUnit(points, travelSign = 1) {
  */
 export function corridorTravelDestination({ x, z, heading, speed } = {}) {
   if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5) return null;
-  // A driving position must be on the carriageway, not in the median or off-road.
-  const inCorridor = z >= 86 && z <= 916;
-  const inSouthLane = x >= 18.4 && x <= 31.6;
-  const inNorthLane = x >= 0.4 && x <= 13.6;
   const forward = Math.cos(heading);
-  if (forward < -0.25) return inCorridor && inSouthLane ? 'chester' : null;
-  if (forward > 0.25) return inCorridor && inNorthLane ? 'charlotte' : null;
+  if (forward < -0.25) return 'chester';
+  if (forward > 0.25) return 'charlotte';
   return null;
 }
 
@@ -419,6 +474,8 @@ export function corridorTravelDestination({ x, z, heading, speed } = {}) {
 export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
   const gates = SCENE_GATES[sceneId];
   if (!gates) return null;
+  // The town's physical exit is independent of GPS selection.
+  if (sceneId === 'scene-neighborhood') return gates.outbound;
   // Driving home uses the inbound gates; driving to Charlotte uses outbound.
   return destination === 'chester' ? gates.inbound : gates.outbound;
 }
@@ -432,7 +489,7 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
  */
 export const SCENE_MILESTONES = Object.freeze({
   'scene-neighborhood': Object.freeze([
-    Object.freeze({ x: 52, z: 12, label: 'Main Street · I-77 on-ramp' }),
+    Object.freeze({ x: TOWN_EXIT.triggerX, z: TOWN_EXIT.from.z, label: 'Main Street · I-77 on-ramp' }),
   ]),
 });
 

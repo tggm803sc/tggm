@@ -28,6 +28,7 @@ import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
 import { attachRealPlace } from '../geo/district.js';
 import { nightFactor } from '../lighting.js';
+import { skyPalette } from './sky-presentation.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
@@ -1526,20 +1527,19 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
  * preset: a horizon gradient, a haze band, a moon or sun disc and, at night, a
  * star field. It is still one draw call and one texture.
  */
-function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', sun = '#c3d1f2' } = {}) {
+function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', sun = '#c3d1f2', cloudCover = 0 } = {}) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const width = canvas.width;
   const height = canvas.height;
   const night = mode === 'night';
   const day = mode === 'day';
-  const zenith = night ? '#04070d' : day ? '#2f6cae' : '#221a30';
-  const horizon = night ? '#16222f' : day ? '#a9c8e2' : '#7a5250';
-  const ground = night ? '#070a10' : day ? '#5b6a72' : '#2a1e22';
+  const palette = skyPalette({ mode, sky, fog, sun, cloudCover });
+  const { zenith, horizon, ground } = palette;
 
   const gradient = ctx.createLinearGradient(0, 0, 0, height);
   gradient.addColorStop(0, zenith);
-  gradient.addColorStop(0.46, night ? '#0d1725' : day ? '#6ba3d2' : '#4a3446');
+  gradient.addColorStop(0.46, palette.middle);
   gradient.addColorStop(0.62, horizon);
   gradient.addColorStop(0.68, fog);
   gradient.addColorStop(0.74, ground);
@@ -1564,13 +1564,15 @@ function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', su
   halo.addColorStop(0, day ? 'rgba(255,248,225,0.95)' : night ? 'rgba(214,226,255,0.95)' : 'rgba(255,190,140,0.95)');
   halo.addColorStop(0.18, day ? 'rgba(255,240,205,0.45)' : night ? 'rgba(170,195,240,0.30)' : 'rgba(255,150,110,0.42)');
   halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalAlpha = palette.celestialVisibility;
   ctx.fillStyle = halo;
   ctx.fillRect(discX - discR * 9, discY - discR * 9, discR * 18, discR * 18);
-  ctx.fillStyle = day ? '#fffaf0' : night ? '#eef3ff' : '#ffd0a8';
+  ctx.fillStyle = palette.disc;
   ctx.beginPath();
   ctx.arc(discX, discY, discR, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.globalAlpha = 1;
   // Stars only where the sky is dark enough to show them.
   if (!day) {
     const density = night ? 320 : 90;
@@ -1579,7 +1581,7 @@ function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', su
       const sy = hash(i * 78.233 + 4.7) * height * 0.52;
       const brightness = 0.25 + hash(i * 3.7 + 1.3) * 0.75;
       const size = brightness > 0.86 ? 1.7 : 1;
-      ctx.globalAlpha = brightness * (night ? 0.95 : 0.5);
+      ctx.globalAlpha = brightness * (night ? 0.95 : 0.5) * palette.celestialVisibility;
       ctx.fillStyle = shadowTint(i);
       ctx.fillRect(sx, sy, size, size);
     }
@@ -1607,9 +1609,13 @@ function skyDome() {
   dome.name = 'sky-dome';
   dome.renderOrder = -1000;
   dome.frustumCulled = false;
+  let paintedKey = null;
   dome.userData.paint = (options) => {
+    const key = [options.mode, options.sky, options.fog, options.sun, options.cloudCover || 0].join('|');
+    if (key === paintedKey) return;
     paintSky(canvas, options);
     texture.needsUpdate = true;
+    paintedKey = key;
   };
   return dome;
 }
