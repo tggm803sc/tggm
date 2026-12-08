@@ -51,6 +51,34 @@ const SOUTH = { minX: 18.4, maxX: 31.6 };
 const LANES_N = [2.6, 6.6, 10.6];
 const LANES_S = [21.4, 25.4, 29.4];
 const RETURN_ROAD = { from: { x: 25, z: 130 }, to: { x: 2, z: 58 }, width: 7, label: 'Exit 78 · Chester' };
+
+/**
+ * Is a point on the drive-home ramp? The ramp's last stretch to SC-9 is also
+ * the northbound on-ramp's, so anything solid or parked there would close the
+ * only way back to Chester.
+ */
+function insideReturnLane(x, z, margin = 2.4, box = null) {
+  const { from, to, width } = RETURN_ROAD;
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const lengthSq = dx * dx + dz * dz;
+  if (!(lengthSq > 0)) return false;
+  // A solid thing blocks the lane if any part of it reaches into the pavement:
+  // half a carriageway plus margin, measured on its nearest corner rather than
+  // its centre (a barrier post is 1 m wide, and its edge is what the van hits).
+  const nearX = box ? Math.min(Math.max(x, box.minX), box.maxX) : x;
+  const nearZ = box ? Math.min(Math.max(z, box.minZ), box.maxZ) : z;
+  // Extra length at both ends: the ramp publishes 4 m more than from → to.
+  const t = ((nearX - from.x) * dx + (nearZ - from.z) * dz) / lengthSq;
+  if (t < -0.06 || t > 1.06) return false;
+  const px = from.x + dx * Math.max(0, Math.min(1, t));
+  const pz = from.z + dz * Math.max(0, Math.min(1, t));
+  const corner = box
+    ? Math.min(...[[box.minX, box.minZ], [box.minX, box.maxZ], [box.maxX, box.minZ], [box.maxX, box.maxZ]]
+      .map(([cx, cz]) => Math.hypot(cx - px, cz - pz)))
+    : Math.hypot(x - px, z - pz);
+  return corner <= width / 2 + margin;
+}
 // The turnaround is before the Charlotte gate at z=908. Both median
 // openings use these same intervals for geometry and guardrail dressing.
 const TURNAROUND = { from: { x: 7, z: 860 }, to: { x: 25, z: 860 }, width: 36, label: 'Chester return turnaround' };
@@ -234,13 +262,17 @@ export function buildCorridor({ settings = {} } = {}) {
       root.add(dash);
     }
     // Barriers both sides, as a chain of short posts so the collision boxes can
-    // stay axis-aligned while the road runs diagonally.
+    // stay axis-aligned while the road runs diagonally. The return ramp crosses
+    // this one, so a post that would stand in the drive-home lane is left out:
+    // the two exits share their last stretch to SC-9, and a barrier there
+    // stopped the car mid-ramp with its wheels still on the pavement.
     for (const side of [-1, 1]) {
       const ox = Math.cos(angle) * side * (OFF_RAMP.width / 2 + 1.1);
       const oz = -Math.sin(angle) * side * (OFF_RAMP.width / 2 + 1.1);
       for (let t = 0.08; t < 0.96; t += 0.11) {
         const x = from.x + dx * t + ox;
         const z = from.z + dz * t + oz;
+        if (insideReturnLane(x, z, 2.4, { minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.9, maxZ: z + 0.9 })) continue;
         root.add(box(0.16, 0.72, 1.5, material('#9aa1a6', { metalness: 0.5, roughness: 0.4 }), [x, 0.36, z]));
         colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.9, maxZ: z + 0.9, tag: 'off-ramp-barrier', maxY: 0.8 });
       }
@@ -320,8 +352,14 @@ export function buildCorridor({ settings = {} } = {}) {
     const truck = i === 3 || i === 7;
     const car = trafficCar(colors[i % colors.length], truck);
     root.add(car);
-    const x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
-    const z = 60 + i * 88;
+    let x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
+    let z = 60 + i * 88;
+    // A car parked on the SC-9 merge (the on-ramp and the drive-home ramp share
+    // it) blocks the return trip before it has left the corridor.
+    while (insideReturnLane(x, z)) {
+      x = northbound ? x : x + 3;
+      z += 30;
+    }
     const halfWidth = truck ? 1.3 : 1.05;
     const halfLength = truck ? 3.4 : 2.25;
     const collider = { minX: x - halfWidth, maxX: x + halfWidth, minZ: z - halfLength, maxZ: z + halfLength, tag: 'traffic', maxY: truck ? 2.8 : 1.5 };

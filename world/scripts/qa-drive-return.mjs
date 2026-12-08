@@ -13,7 +13,10 @@ import { chromium } from 'playwright';
 const URL = process.argv[2] || 'http://127.0.0.1:5175/world.html#debug';
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=1280,760'],
+  // A fixed port so a second tool can watch the car while it drives: with
+  // SwiftShader the corridor takes minutes and a stalled run looks like a slow
+  // one from the log alone.
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=1280,760', '--remote-debugging-port=9333'],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 const log = (...a) => console.log(...a);
@@ -96,22 +99,31 @@ let steering = null;
 const started = Date.now();
 await page.keyboard.down('w');
 try {
-  while (Date.now() - started < 780000) {
+  while (Date.now() - started < 1500000) {
     const now = await state();
     samples.push(now);
+    // One line per sample: a stalled car and a slow one are indistinguishable
+    // in a log that only prints when the instruction changes.
+    if (samples.length % 5 === 1) {
+      log(`   . t=${Math.round(now.t / 1000)}s z=${now.z} spd=${now.speed} cd=${now.canDrive} keys=${steering || '-'} | ${now.instruction}`);
+    }
     if (now.scene !== 'scene-corridor') break;
     // Follow the HUD: it owns the route, so steering off it is not cheating.
-    const want = /Off route · turn (left|right)/.exec(now.instruction || '')?.[1]
-      || /Off route · (straight ahead|turn back)/.test(now.instruction || '') ? null : null;
-    if (want && want !== steering) {
+    // The window clears its keys on blur, so W is re-asserted rather than held
+    // once: a lost keyup/keydown left the car idling for two minutes without
+    // the log showing why.
+    const want = /Off route · turn (left|right)/.exec(now.instruction || '')?.[1] || null;
+    if (want !== steering) {
       if (steering) await page.keyboard.up(steering);
       steering = want;
-      await page.keyboard.down(steering);
-    } else if (!want && steering) {
-      await page.keyboard.up(steering);
-      steering = null;
+      if (steering) await page.keyboard.down(steering);
     }
-    await page.waitForTimeout(300);
+    const moving = Math.abs(now.speed) > 0.5;
+    if (!moving || samples.length % 5 === 0) {
+      await page.keyboard.up('w');
+      await page.keyboard.down('w');
+    }
+    await page.waitForTimeout(250);
   }
 } finally {
   if (steering) await page.keyboard.up(steering);
