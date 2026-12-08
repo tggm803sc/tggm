@@ -103,7 +103,16 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
       const dz = z - now.player.z;
       const distance = Math.hypot(dx, dz);
       if (distance <= tolerance) return arrived(now);
-      await steer(norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw));
+      const headingError = norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw);
+      // Rotate in place before advancing through a narrow doorway. A/D steer,
+      // they do not strafe; moving during a large turn can hit the opposite wall.
+      if (Math.abs(headingError) > 0.45) {
+        await release();
+        await steer(headingError);
+        await page.waitForTimeout(100);
+        continue;
+      }
+      await steer(headingError);
 
       // Near the point, walk in short steps: one poll of held W at the software
       // renderer's frame rate covers half a metre, more than the tolerance, so a
@@ -137,9 +146,13 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
           nudges += 1;
           nudgeRight = !nudgeRight;
           const side = nudgeRight ? 'd' : 'a';
-          await hold();
+          await release();
+          await page.keyboard.up('a');
+          await page.keyboard.up('d');
+          left = false;
+          right = false;
           await page.keyboard.down(side);
-          await page.waitForTimeout(420);
+          await page.waitForTimeout(240);
           await page.keyboard.up(side);
           stalled = 0;
           closest = Infinity;
@@ -218,7 +231,7 @@ async function movingDay() {
   for (const [x, z, label] of [
     [-2.8, -3.0, 'bedroom door'],
     [-2.2, -1.0, 'hall'],
-    [1.2, 1.5, 'hall south'],
+    [-1.6, 1.5, 'hall south'],
     [-1.6, 2.8, 'living opening'],
     [-1.6, 4.2, 'living'],
     [2.5, 5.4, 'kitchen approach'],
@@ -242,6 +255,9 @@ async function movingDay() {
     await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
   }
   await interact(/open the front door/i, 'leave');
+  await skipCinematic('home exit');
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose()?.scene === 'scene-neighborhood', null, { timeout: 15000 });
+  record('moving-day:exit-scene', { scene: await scene() });
   const done = await moving();
   // `load` is marked by the driveway car interaction, so nine is the correct
   // count when the front door closes; the tenth is asserted after sitting down.
@@ -425,7 +441,8 @@ async function apartmentAndStudio() {
 try {
   await createLife();
   await movingDay();
-  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if ((await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if (failures.length) throw new Error('Moving Day reached the neighborhood but an earlier acceptance step failed; refusing downstream drive checks');
   await driveToCharlotte();
   if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
   await visitMainCity();
