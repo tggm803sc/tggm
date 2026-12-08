@@ -37,7 +37,7 @@ test('harborline and West Depot are enterable rooms with hosts, hours and work',
     assert.equal(activityAt(npc.schedule, 21).state, NPC_STATE.WORK, `${id} host is not on shift at 21:00`);
   }
 
-  assert.equal(VENUES.filter((venue) => ['office', 'warehouse'].includes(venue.kind)).length, 2);
+  assert.equal(VENUES.filter((venue) => ['office', 'warehouse'].includes(venue.kind)).length, 3);
   assert.equal(isVenueOpen(venueById('harborline'), 12), true);
   assert.equal(isVenueOpen(venueById('harborline'), 2), false);
   assert.equal(isVenueOpen(venueById('west-depot'), 20), true);

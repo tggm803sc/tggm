@@ -2050,7 +2050,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setSave(save);
     }
     navTarget = null;
-    swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
+    const targetScene = venue.sceneId || venueSceneId(venueId);
+    swapScene(targetScene, { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
     audio.door();
     hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
     const host = roomHost(venue);
