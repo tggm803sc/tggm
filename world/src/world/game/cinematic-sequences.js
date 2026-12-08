@@ -187,6 +187,28 @@ export function seatHeadOnPillow(headAt, anchors = BED_ANCHORS) {
   });
 }
 
+/**
+ * The rig's head bone, or a hard failure.
+ *
+ * The sleeping fit seats the body from where the head bone actually ends up.
+ * Without that bone it can only fall back to a bounds fit, which hair and
+ * hands skew, so the head lands short of the pillow and floats above it.
+ * That used to be silent: the fit took the bounds path and the pose simply
+ * looked wrong. A rig with no head bone is a broken asset, so say so here
+ * instead of quietly fitting a headless body.
+ */
+export function findHeadBone(bones) {
+  const bone = bones?.get?.('Head') ?? bones?.get?.('head') ?? null;
+  if (!bone) {
+    const names = bones && typeof bones.keys === 'function' ? [...bones.keys()] : [];
+    throw new Error(
+      `fitSleepingRig: the rig has no Head bone, so the head cannot be seated on the pillow ` +
+        `(bones found: ${names.length ? names.join(', ') : 'none'})`
+    );
+  }
+  return bone;
+}
+
 export function wakeLimbPose(progress, reducedMotion = false) {
   if (reducedMotion) return { ...WAKE_REST };
   const t = Math.min(1, Math.max(0, Number(progress) || 0));

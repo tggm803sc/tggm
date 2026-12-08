@@ -19,6 +19,7 @@ import {
   BED_ANCHORS,
   PILLOW_SEAT_LIFT,
   seatHeadOnPillow,
+  findHeadBone,
   BED_EXIT_KEYS,
   wakeLimbPose,
   WAKE_LIMB_KEYS,
@@ -374,3 +375,24 @@ test('the lying body is seated so its head bone lands on the pillow', () => {
   // Non-finite measurements cannot silently seat the body anywhere.
   assert.deepEqual(seatHeadOnPillow({ y: NaN, z: undefined }), { dz: 0, dy: 0 });
 });
+
+test('a rig with no head bone fails loudly instead of fitting headless', () => {
+  // The pillow seat is solved from the head bone. Without it the fit can only
+  // use the bounds, which hair and hands skew, so the head sits short of the
+  // pillow and above it. That path used to be silent. It must now throw, and
+  // the message must name the bones that were found so the rig is fixable.
+  assert.throws(() => findHeadBone(new Map()), /no Head bone/);
+  assert.throws(() => findHeadBone(undefined), /no Head bone/);
+  assert.throws(
+    () => findHeadBone(new Map([['Neck', { name: 'Neck' }], ['Chest', { name: 'Chest' }]])),
+    /Neck, Chest/,
+    'the error lists the bones the rig does have'
+  );
+  assert.throws(() => findHeadBone(new Map()), /bones found: none/);
+
+  const head = { name: 'Head' };
+  assert.equal(findHeadBone(new Map([['Head', head]])), head);
+  const lower = { name: 'head' };
+  assert.equal(findHeadBone(new Map([['head', lower]])), lower);
+});
+

@@ -131,7 +131,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, seatHeadOnPillow, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
+import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, findHeadBone, seatHeadOnPillow, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -5394,19 +5394,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // left the head short of the pillow and above its top. Measure the head
       // bone after that and move the body by the remaining gap, so this runs
       // last and is not undone by the mattress lift.
-      const headBone = bones?.get?.('Head') || bones?.get?.('head') || null;
-      if (headBone) {
-        playerMesh.updateMatrixWorld(true);
-        const headAt = new THREE.Vector3();
-        headBone.getWorldPosition(headAt);
-        // Sit the skull centre over the pillow and on its top surface, so the
-        // head rests on the pillow rather than hovering above it. The offset
-        // is solved in seatHeadOnPillow so a test can measure the same seating
-        // without building a skinned rig.
-        const seat = seatHeadOnPillow(headAt);
-        playerMesh.position.z += seat.dz;
-        playerMesh.position.y += seat.dy;
-      }
+      // Throws when the rig has no head bone, so a headless rig fails here
+      // instead of silently keeping the skewed bounds fit.
+      const headBone = findHeadBone(bones);
+      playerMesh.updateMatrixWorld(true);
+      const headAt = new THREE.Vector3();
+      headBone.getWorldPosition(headAt);
+      // Sit the skull centre over the pillow and on its top surface, so the
+      // head rests on the pillow rather than hovering above it. The offset
+      // is solved in seatHeadOnPillow so a test can measure the same seating
+      // without building a skinned rig.
+      const seat = seatHeadOnPillow(headAt);
+      playerMesh.position.z += seat.dz;
+      playerMesh.position.y += seat.dy;
       const seating = playerMesh.position.y;
       playerMesh.updateMatrixWorld(true);
       sleepingRig = { mesh: playerMesh, rotations, bones, seating, seatingZ: playerMesh.position.z, fitted: true };
