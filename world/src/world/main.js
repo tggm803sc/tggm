@@ -1247,7 +1247,10 @@ function installSceneCinematics(session) {
       const started = session.playCinematic(pick.list.length === 1 ? pick.list[0] : pick.list, {
         onEnd: () => markCinematicSeen(pick.ids),
       });
-      if (!started?.ok) markCinematicSeen(pick.ids);
+      // Only record a scene the player actually saw. Marking it seen when the
+      // player refused the start would burn the beat for good: leaving the
+      // house would never play the departure again.
+      if (!started?.ok) console.warn('cinematic did not start', pick.ids, started);
     }, 480);
   });
 }
