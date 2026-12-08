@@ -309,12 +309,35 @@ test('a southbound car is announced the next landmark it will reach, not the one
   assert.equal(behind.next.label, 'Exit 82 · Rock Hill', 'the next thing south is Rock Hill');
   assert.match(behind.instruction, /^Exit 82 · Rock Hill in 2\d\d m$/);
 
-  // Past the arrival anchor at z 916 the car is south of both landmarks, so
-  // neither is ahead of it: the leg is the gate at z 12, not "Rock Hill in
-  // 400 m" behind the car.
+  // At z 930 the southbound car is north of both landmarks: Fort Mill
+  // is ahead, and the Charlotte exit must not be announced on the return.
   const pastArrival = home.updateAt(7, 930, Math.PI);
-  assert.equal(pastArrival.next, null, 'both landmarks are behind the car now');
-  assert.match(pastArrival.instruction, /Chester in 9\d\d m/);
+  assert.equal(pastArrival.next.label, 'Fort Mill');
+  assert.equal(pastArrival.instruction, 'Fort Mill in 130 m');
   assert.ok(pastArrival.remaining < 1000, 'the trip home is measured to the gate');
   assert.doesNotMatch(pastArrival.instruction, /721 East/);
+});
+
+test('Chester return never arrives at Charlotte and follows the published SC-9 approach', () => {
+  const home = createGuidance({
+    sceneId: 'scene-corridor',
+    map: CORRIDOR_MAP,
+    milestones: [...CORRIDOR_SCENE.milestones],
+    arrival: { x: 7, z: 916, radius: 18, destination: 'charlotte' },
+    gate: SCENE_GATES['scene-corridor'].inbound,
+    destination: createJourney('chester').destination,
+  });
+  const start = home.updateAt(7, 916, Math.PI);
+  assert.equal(start.arrived, false);
+  assert.equal(start.remaining, 904);
+  assert.equal(start.instruction, 'Fort Mill in 116 m');
+  assert.equal(home.updateAt(25, 800, Math.PI).instruction, 'NC state line in 100 m');
+  assert.equal(home.updateAt(25, 810, Math.PI).instruction, 'Fort Mill in 10 m');
+  for (const z of [40, 20, 13]) {
+    const reading = home.updateAt(0, z, Math.PI);
+    assert.equal(reading.offRoute, false);
+    assert.equal(reading.instruction, `Chester in ${z - 12} m`);
+  }
+  assert.equal(home.updateAt(100, 20, Math.PI).offRoute, true);
+  assert.deepEqual(home.crossedGate(0, 12), { scene: 'scene-neighborhood', label: 'Chester' });
 });
