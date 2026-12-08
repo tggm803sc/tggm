@@ -53,7 +53,7 @@ export function createRenderLadder({
   recoverMs = RECOVER_MS,
   startedAt = 0,
 } = {}) {
-  const budgetMs = 1000 / Math.max(1, targetFps);
+  let budgetMs = 1000 / Math.max(1, targetFps);
   let step = 0;
   let warmupUntil = startedAt + warmupMs;
   let overSince = null;
@@ -78,6 +78,12 @@ export function createRenderLadder({
    * @returns {{step:number, lever:string|null, changed:boolean, direction:'up'|'down'|'none', reason:string}}
    */
   function observe({ frameMs, now } = {}) {
+    if (!Number.isFinite(frameMs) || frameMs <= 0 || !Number.isFinite(now)) {
+      overSince = null;
+      underSince = null;
+      lastReason = 'invalid sample';
+      return { step, lever: current(), changed: false, direction: 'none', reason: lastReason };
+    }
     samples += 1;
     const over = Number.isFinite(frameMs) && frameMs > budgetMs;
     if (over) overSamples += 1;
@@ -126,7 +132,8 @@ export function createRenderLadder({
   /** A new scene or a new profile has a new warm-up and no spent steps. */
   function reset({ now = 0, nextProfile = profile, nextTargetFps = targetFps } = {}) {
     profile = nextProfile;
-    targetFps = nextTargetFps;
+    targetFps = Number.isFinite(nextTargetFps) && nextTargetFps > 0 ? nextTargetFps : targetFps;
+    budgetMs = 1000 / Math.max(1, targetFps);
     step = 0;
     warmupUntil = now + warmupMs;
     overSince = null;
