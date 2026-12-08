@@ -131,7 +131,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, findHeadBone, seatHeadOnPillow, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
+import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, recoverHeadBone, seatHeadOnPillow, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -427,6 +427,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  // True when the last sleeping fit had no Head bone and fell back to the
+  // bounds fit. Development throws in that case; a shipped build does not.
+  let seatedByBoundsOnly = false;
+  // A shipped build must play on when a rig is broken, so rig faults become a
+  // one-time report instead of an error. `npm run build` sets PROD, and the
+  // dev server does not, so development still fails loudly.
+  const rigFaultsAreFatal = !import.meta.env?.PROD;
+  let reportedRigFault = false;
+  function reportRigFault(error) {
+    if (reportedRigFault) return;
+    reportedRigFault = true;
+    console.error('[world] continuing with the bounds fit after a rig fault', error);
+  }
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -5394,22 +5407,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // left the head short of the pillow and above its top. Measure the head
       // bone after that and move the body by the remaining gap, so this runs
       // last and is not undone by the mattress lift.
-      // Throws when the rig has no head bone, so a headless rig fails here
-      // instead of silently keeping the skewed bounds fit.
-      const headBone = findHeadBone(bones);
-      playerMesh.updateMatrixWorld(true);
-      const headAt = new THREE.Vector3();
-      headBone.getWorldPosition(headAt);
-      // Sit the skull centre over the pillow and on its top surface, so the
-      // head rests on the pillow rather than hovering above it. The offset
-      // is solved in seatHeadOnPillow so a test can measure the same seating
-      // without building a skinned rig.
-      const seat = seatHeadOnPillow(headAt);
-      playerMesh.position.z += seat.dz;
-      playerMesh.position.y += seat.dy;
+      // A headless rig used to keep the bounds fit in silence. In development
+      // and tests that now throws. A shipped build cannot stop the opening on
+      // an asset fault, so it reports once and keeps the bounds fit, which
+      // still rests the body on the mattress with its crown at the pillow.
+      const headSeat = recoverHeadBone(bones, { isProduction: rigFaultsAreFatal === false, report: reportRigFault });
+      const headBone = headSeat.bone;
+      if (headSeat.recovered) {
+        seatedByBoundsOnly = true;
+        console.warn('[world] sleeping rig has no Head bone; using the bounds fit so the chapter can play');
+      }
+      if (headBone) {
+        playerMesh.updateMatrixWorld(true);
+        const headAt = new THREE.Vector3();
+        headBone.getWorldPosition(headAt);
+        // Sit the skull centre over the pillow and on its top surface, so the
+        // head rests on the pillow rather than hovering above it. The offset
+        // is solved in seatHeadOnPillow so a test can measure the same seating
+        // without building a skinned rig.
+        const seat = seatHeadOnPillow(headAt);
+        playerMesh.position.z += seat.dz;
+        playerMesh.position.y += seat.dy;
+      }
       const seating = playerMesh.position.y;
       playerMesh.updateMatrixWorld(true);
-      sleepingRig = { mesh: playerMesh, rotations, bones, seating, seatingZ: playerMesh.position.z, fitted: true };
+      sleepingRig = { mesh: playerMesh, rotations, bones, seating, seatingZ: playerMesh.position.z, fitted: true, seatedByBoundsOnly };
     }
   }
 

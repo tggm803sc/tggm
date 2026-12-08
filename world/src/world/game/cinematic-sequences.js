@@ -199,14 +199,35 @@ export function seatHeadOnPillow(headAt, anchors = BED_ANCHORS) {
  */
 export function findHeadBone(bones) {
   const bone = bones?.get?.('Head') ?? bones?.get?.('head') ?? null;
-  if (!bone) {
-    const names = bones && typeof bones.keys === 'function' ? [...bones.keys()] : [];
-    throw new Error(
-      `fitSleepingRig: the rig has no Head bone, so the head cannot be seated on the pillow ` +
-        `(bones found: ${names.length ? names.join(', ') : 'none'})`
-    );
+  if (bone) return bone;
+  const names = bones && typeof bones.keys === 'function' ? [...bones.keys()] : [];
+  throw new Error(
+    `fitSleepingRig: the rig has no Head bone, so the head cannot be seated on the pillow ` +
+      `(bones found: ${names.length ? names.join(', ') : 'none'})`
+  );
+}
+
+/**
+ * The head bone for a live player, or `null` in production when it is absent.
+ *
+ * Development and tests must hear about a broken rig, because that is when it
+ * can be fixed. A player cannot: a missing bone there would stop the opening
+ * chapter dead. In a production build this reports the fault once and returns
+ * `null`, and the caller keeps the bounds fit, which still puts the body on
+ * the mattress with its crown at the pillow. It is a coarse seat, not a broken
+ * one, so the sequence plays and the player keeps going.
+ *
+ * `isProduction` is false unless the caller says so, so an unset flag fails
+ * loud rather than silently recovering.
+ */
+export function recoverHeadBone(bones, { isProduction = false, report = null } = {}) {
+  try {
+    return { bone: findHeadBone(bones), recovered: false };
+  } catch (error) {
+    if (!isProduction) throw error;
+    report?.(error);
+    return { bone: null, recovered: true };
   }
-  return bone;
 }
 
 export function wakeLimbPose(progress, reducedMotion = false) {

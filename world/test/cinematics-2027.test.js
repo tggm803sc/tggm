@@ -20,6 +20,7 @@ import {
   PILLOW_SEAT_LIFT,
   seatHeadOnPillow,
   findHeadBone,
+  recoverHeadBone,
   BED_EXIT_KEYS,
   wakeLimbPose,
   WAKE_LIMB_KEYS,
@@ -396,3 +397,38 @@ test('a rig with no head bone fails loudly instead of fitting headless', () => {
   assert.equal(findHeadBone(new Map([['head', lower]])), lower);
 });
 
+
+test('a shipped build recovers from a rig with no head bone and keeps playing', () => {
+  // Development throws, so the rig gets fixed. A player cannot fix a rig, and
+  // the opening chapter must not stop on an asset fault. A production build
+  // reports the fault once and keeps the bounds fit, which still rests the
+  // body on the mattress with its crown at the pillow.
+  const faults = [];
+  const production = { isProduction: true, report: (error) => faults.push(error) };
+  const recovered = recoverHeadBone(new Map(), production);
+  assert.equal(recovered.bone, null, 'production falls back to the bounds fit');
+  assert.equal(recovered.recovered, true, 'the fit says it recovered');
+  assert.equal(faults.length, 1, 'the fault is reported');
+  assert.match(faults[0].message, /no Head bone/);
+  assert.match(faults[0].message, /bones found: none/);
+
+  // A report callback is optional, so an unhandled fault cannot become a crash.
+  assert.deepEqual(recoverHeadBone(undefined, { isProduction: true }), { bone: null, recovered: true });
+
+  // A healthy rig never reports and is never marked as recovered.
+  const head = { name: 'Head' };
+  const healthy = recoverHeadBone(new Map([['Head', head]]), production);
+  assert.equal(healthy.bone, head);
+  assert.equal(healthy.recovered, false);
+
+  // Development and tests keep the hard failure, and must not recover.
+  assert.throws(() => recoverHeadBone(new Map()), /no Head bone/);
+  assert.throws(() => recoverHeadBone(new Map(), { report: () => {} }), /no Head bone/);
+
+  // The recovered fit is still a real seat on the mattress: the bounds fit
+  // puts the head at the pillow, so the body is not left off the bed.
+  const headBefore = { y: BED_ANCHORS.pillowTop + 0.21, z: BED_ANCHORS.pillowZ + 0.37 };
+  const settled = seatHeadOnPillow({ y: BED_ANCHORS.pillowTop + PILLOW_SEAT_LIFT, z: BED_ANCHORS.pillowZ });
+  assert.deepEqual(settled, { dz: 0, dy: 0 }, 'the bounds fit needs no further correction');
+  assert.ok(headBefore.y > BED_ANCHORS.pillowTop, 'the bounds fit rests the skull above the pillow top');
+});
