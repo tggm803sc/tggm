@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { box, material, roadSignTexture } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
+import { createTree, createGrassClump, createBush } from './vegetation.js';
 
 const LENGTH = 900;
 
@@ -347,6 +348,30 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, CORRIDOR_LANDMARKS.stateLine.z]));
 
   // Charlotte skyline and the arrival gate.
+  signBoard(root, '721 EAST\nAPARTMENTS', { x: 8, y: 4.4, z: CORRIDOR_LANDMARKS.arrival.z, w: 5.6, h: 2.1, bg: '#1a2a3a' });
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, CORRIDOR_LANDMARKS.arrival.z]));
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, CORRIDOR_LANDMARKS.arrival.z]));
+
+  // Roadside vegetation: trees and grass clumps line the verges so the
+  // interstate reads as a real highway cutting through countryside, not a
+  // floating road on empty green. Placed off the carriageway and clear of
+  // the drive-home ramp and every landmark.
+  const vergeTrees = [];
+  const vergeZ = [120, 190, 260, 330, 400, 470, 540, 610, 680, 750, 820, 890];
+  const vergeX = [-85, 115];
+  for (const z of vergeZ) {
+    for (const x of vergeX) {
+      const kind = z % 3 === 0 ? 'pine' : 'oak';
+      const season = z % 4 === 0 ? 'autumn' : 'summer';
+      const tree = createTree({ x, z, kind, season, height: 4 + (z % 7), trunkRadius: 0.22 });
+      tree.position.y = 0;
+      root.add(tree);
+      vergeTrees.push(tree);
+      // Grass clump beside each tree.
+      root.add(createGrassClump({ x: x + (x < 0 ? -2.5 : 2.5), z, radius: 0.6 }));
+    }
+  }
+
   // A paved forecourt carries the carriageway under the gate; without it the
   // last 24 m of the drive fell onto the verge.
   root.add(box(38, 0.08, 72, roadMat, [16, 0.03, 928]));
@@ -363,8 +388,8 @@ export function buildCorridor({ settings = {} } = {}) {
     for (let row = 2; row < height - 2; row += 3.2) {
       root.add(box(6.4, 0.55, 0.06, material('#243440', { roughness: 0.25, metalness: 0.2 }), [x, row, z - depth / 2 - 0.04]));
     }
-    colliders.push({ minX: x - 3.6, maxX: x + 3.6, minZ: z - depth / 2, maxZ: z + depth / 2, tag: 'tower', maxY: height });
   }
+
   root.add(box(3.0, 11, 3.0, material('#c9b16a', { metalness: 0.5, roughness: 0.35 }), [-4, 5.5, 930]));
   signBoard(root, '721 EAST\nAPARTMENTS', { x: 7, y: 6.0, z: 924, w: 10.0, h: 2.6, bg: '#6b3f2a' });
   root.add(box(0.5, 9.2, 0.5, material('#6b4f34'), [-1, 4.6, 924]));

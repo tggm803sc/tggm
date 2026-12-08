@@ -17,6 +17,10 @@ import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
 import { resizePostChain, disposePostChain } from './render-resources.js';
 import { resolveSceneSky } from './sky-presentation.js';
 import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './render-cadence.js';
+import { addCinematicPasses } from './cinematic-post.js';
+import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
+import { createPoolManager, createVectorPool } from './object-pool.js';
+import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, shadowMapSizeFor, postProcessingFor, reflectionsFor, ambientOcclusionFor } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -216,10 +220,39 @@ export function detectProfile() {
 
 export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night' }) {
   const requestedProfile = profile === 'auto' ? detectProfile() : profile;
-  const settings = {
+  let settings = {
     ...(QUALITY_PROFILES[requestedProfile] || PERFORMANCE_PROFILES[requestedProfile] || QUALITY_PROFILES['pc-high']),
   };
   let profileId = settings.id;
+
+  // Android performance contract: weak mobile GPUs get a strictly cheaper
+  // profile so 30 FPS is a real target, not a claim. Detected from renderer
+  // string, memory, cores and viewport.
+  let androidContract = null;
+  if (typeof window !== 'undefined') {
+    const rendererString = (() => {
+      try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl') || canvas.getContext('webgl2');
+        if (!gl) return '';
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      } catch { return ''; }
+    })();
+    const detection = detectAndroidProfile({
+      renderer: rendererString,
+      deviceMemory: typeof navigator !== 'undefined' ? navigator.deviceMemory : 0,
+      maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+      hardwareConcurrency: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 0,
+      viewportWidth: window.innerWidth,
+    });
+    if (detection.weakGpu) {
+      settings = applyAndroidContract(settings, true);
+      androidContract = detection;
+      profileId = settings.id;
+    }
+  }
+
   let activeTimeOfDay = TIME_OF_DAY[timeOfDay] ? timeOfDay : 'night';
 
   const renderer = new THREE.WebGLRenderer({
@@ -257,6 +290,20 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   renderer.domElement.setAttribute('aria-label', 'TGG World play area');
   renderer.domElement.tabIndex = 0;
   container.appendChild(renderer.domElement);
+
+  // Asset streamer and object pool manager live on the engine so scenes can
+  // register streamed assets and acquire pooled objects without GC pressure.
+  const assetStreamer = createAssetStreamer();
+  const poolManager = createPoolManager();
+  const vectorPool = createVectorPool();
+
+  // Canvas texture resolution cap for this profile: signs, decals and UI
+  // textures are re-rasterised at the profile's allowance so a 512px sign
+  // never uploads as 1024+ on a 256 MB phone.
+  const textureResolution = textureResolutionFor(settings);
+  const postEnabled = postProcessingFor(settings);
+  const reflectionsEnabled = reflectionsFor(settings);
+  const aoEnabled = ambientOcclusionFor(settings);
 
   // Post-processing is optional per profile. The composer renders the scene to
   // a half-float target, blooms the neon and tone maps once at the end.
@@ -336,6 +383,16 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       vignettePass = new ShaderPass(VIGNETTE_SHADER);
       vignettePass.uniforms.uAmount.value = settings.vignette;
       composer.addPass(vignettePass);
+    }
+    // Cinematic presentation pass chain: filmic colour grading, grain and a
+    // hint of chromatic aberration make every scene read as a modern game.
+    // PC profiles carry the full chain; mobile profiles skip it to hold 30 FPS.
+    if (settings.reflections || settings.postProcessing !== false) {
+      addCinematicPasses(composer, {
+        grading: settings.reflections,
+        grain: settings.reflections,
+        aberration: settings.reflections,
+      });
     }
     resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
   }
@@ -511,6 +568,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   function applyTextureQuality(root = scene) {
     const cap = renderer.capabilities?.getMaxAnisotropy?.() || 1;
     const want = Math.min(cap, settings.anisotropy || 1);
+    const maxSize = textureResolution || 512;
     const seen = new Set();
     let touched = 0;
     root.traverse((node) => {
@@ -519,8 +577,22 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         if (!mat || seen.has(mat.uuid)) return;
         seen.add(mat.uuid);
         Object.values(mat).forEach((value) => {
-          if (value && value.isTexture && value.anisotropy !== want) {
+          if (!value || !value.isTexture) return;
+          if (value.anisotropy !== want) {
             value.anisotropy = want;
+            value.needsUpdate = true;
+            touched += 1;
+          }
+          // Downscale canvas textures that exceed the profile's resolution cap.
+          // A 512px sign on a 256 MB phone wastes 4× the memory for no visible gain.
+          if (value.image && value.image instanceof HTMLCanvasElement && (value.image.width > maxSize || value.image.height > maxSize)) {
+            const scale = maxSize / Math.max(value.image.width, value.image.height);
+            const small = document.createElement('canvas');
+            small.width = Math.round(value.image.width * scale);
+            small.height = Math.round(value.image.height * scale);
+            const ctx = small.getContext('2d');
+            ctx.drawImage(value.image, 0, 0, small.width, small.height);
+            value.image = small;
             value.needsUpdate = true;
             touched += 1;
           }
@@ -1104,6 +1176,22 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         }
       });
     },
+    /** Distance-based asset streamer: scenes register assets to load/unload by player distance. */
+    assetStreamer,
+    /** Object pool manager: scenes acquire pooled objects to avoid GC pauses. */
+    poolManager,
+    /** Pre-warmed vector3 pool for per-frame temporary math. */
+    vectorPool,
+    /** Canvas texture resolution cap for this profile (px). */
+    textureResolution,
+    /** Whether post-processing is enabled for this profile. */
+    postEnabled,
+    /** Whether reflections are enabled for this profile. */
+    reflectionsEnabled,
+    /** Whether ambient occlusion is enabled for this profile. */
+    aoEnabled,
+    /** Android contract detection result, null when not a weak device. */
+    androidContract,
   };
 }
 

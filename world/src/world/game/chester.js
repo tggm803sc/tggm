@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { box, roadSignTexture } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { createTree, createGrassClump, createBush } from './vegetation.js';
 import {
   NEIGHBORHOOD,
   STREETS,
@@ -298,6 +299,27 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
   ];
+
+  // Street trees line Main Street and the park, so Chester reads as a real
+  // neighborhood with shade and leaf cover, not bare geometry. Placed clear of
+  // driveways, doors and the SC-9 crossing.
+  const treeZs = [-60, -45, -30, -15, 0, 30];
+  for (const z of treeZs) {
+    for (const side of [-1, 1]) {
+      const x = side * 58;
+      const kind = z % 2 === 0 ? 'oak' : 'pine';
+      const season = z % 3 === 0 ? 'autumn' : 'summer';
+      root.add(createTree({ x, z, kind, season, height: 4.5, trunkRadius: 0.26 }));
+      root.add(createGrassClump({ x: x + side * 2.5, z, radius: 0.7 }));
+    }
+  }
+  // A small copse in the park block.
+  for (let i = 0; i < 6; i += 1) {
+    const px = -30 + i * 12;
+    const pz = -40;
+    root.add(createTree({ x: px, z: pz, kind: 'oak', season: 'summer', height: 4, trunkRadius: 0.24 }));
+    root.add(createGrassClump({ x: px, z: pz, radius: 0.8 }));
+  }
 
   return {
     root,

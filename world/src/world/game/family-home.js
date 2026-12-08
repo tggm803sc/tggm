@@ -368,6 +368,14 @@ function kitchen(root, colliders, withLight) {
     roundedProp(root, 'fridge-door', [0.035,h,0.68], 0.012, steel, [8.135,y,2]);
     root.add(box(0.05,h*0.55,0.045,steel,[8.09,y,1.76]));
   }
+  // Oven under the counter at x=6.2, and a microwave on the counter at x=7.4.
+  const oven = material('#22262c', { roughness: 0.3, metalness: 0.1 });
+  solid(root, colliders, { x: 6.2, z: 6.25, w: 0.6, d: 0.62, h: 0.85, color: '#22262c', tag: 'oven', y: 0 });
+  root.add(box(0.52, 0.06, 0.54, oven, [6.2, 0.89, 6.54]));
+  root.add(box(0.48, 0.48, 0.02, material('#3a3f45', { metalness: 0.5 }), [6.2, 1.06, 6.24]));
+  const microwave = material('#dfe6e9', { roughness: 0.4, metalness: 0.05 });
+  roundedProp(root, 'kitchen-microwave', [0.42, 0.26, 0.34], 0.01, microwave, [7.4, 1.18, 6.54]);
+  root.add(box(0.34, 0.04, 0.26, material('#22262c'), [7.4, 1.32, 6.4]));
   // Table and chairs where breakfast happens.
   const diningWood = pbrMaterial('walnut', { color: '#76533a' });
   colliders.push({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2, tag: 'table' });
