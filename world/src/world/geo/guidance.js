@@ -227,6 +227,15 @@ function departureLabel(arrival) {
   return arrival?.label || 'destination';
 }
 
+/** Select the direction only on a committed forward carriageway approach. */
+export function corridorTravelDestination({ x, z, heading, speed } = {}) {
+  if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5 || z < 86 || z > 900) return null;
+  const forward = Math.cos(heading);
+  if (forward < -0.75 && x >= 18.4 && x <= 31.6) return 'chester';
+  if (forward > 0.75 && x >= 0.4 && x <= 13.6) return 'charlotte';
+  return null;
+}
+
 /** The next legitimate gate for a journey, honouring direction of travel. */
 export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
   const gates = SCENE_GATES[sceneId];
