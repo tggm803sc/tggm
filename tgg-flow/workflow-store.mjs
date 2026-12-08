@@ -426,6 +426,13 @@ class FlowStore {
     const persistedInput = { ...input };
     delete persistedInput.agent_id;
     const next = { ...task, ...persistedInput, id, updated_at: new Date().toISOString() };
+    if (next.status === 'running' && task.status !== 'running') {
+      const retained = Array.isArray(task.depends_on) ? task.depends_on : [];
+      const proposed = Array.isArray(next.depends_on) ? next.depends_on : [];
+      const depends_on = [...new Set([...retained, ...proposed])];
+      const dependencies = await this.checkDependenciesSatisfied({ depends_on });
+      if (!dependencies.satisfied) throw new Error('task_dependencies_blocked');
+    }
     if (input.status === 'running' && !task.started_at) next.started_at = new Date().toISOString();
     if (input.status === 'completed' || input.status === 'failed' || input.status === 'cancelled') {
       if (!task.completed_at) next.completed_at = new Date().toISOString();
@@ -973,13 +980,15 @@ class FlowStore {
 
   async addTaskDependency(taskId, dependsOnTaskId) {
     await this.init();
-    const task = await this.getTask(taskId);
-    if (!task) throw new Error('task_not_found');
+    taskId = cleanId(taskId, 'task_id');
     const dep = cleanId(dependsOnTaskId, 'depends_on_task_id');
-    const deps = Array.isArray(task.depends_on) ? task.depends_on : [];
-    if (deps.includes(dep)) return task; // already present
-    deps.push(dep);
-    return this.updateTask(taskId, { depends_on: deps });
+    return this.withTaskMutation(taskId, async () => {
+      const task = await this.getTask(taskId);
+      if (!task) throw new Error('task_not_found');
+      const deps = Array.isArray(task.depends_on) ? task.depends_on : [];
+      if (deps.includes(dep)) return task;
+      return this.updateTaskUnlocked(taskId, { depends_on: [...deps, dep] });
+    });
   }
 
   async getTaskDependencyGraph(executionId) {

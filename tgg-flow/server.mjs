@@ -368,7 +368,8 @@ async function handle(req, res) {
         });
         return send(res, 200, { ok: true, task });
       } catch (e) {
-        return send(res, 404, { ok: false, error: String(e.message || e) });
+        const message = String(e.message || e);
+        return send(res, message === 'task_dependencies_blocked' ? 409 : 404, { ok: false, error: message });
       }
     }
 
@@ -392,6 +393,7 @@ async function handle(req, res) {
         return send(res, 200, { ok: true, task });
       } catch (e) {
         const message = String(e.message || e);
+        if (message === 'task_dependencies_blocked') return send(res, 409, { ok: false, error: message });
         return send(res, message === 'permission_denied' ? 403 : 400, { ok: false, error: message });
       }
     }

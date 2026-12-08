@@ -217,6 +217,16 @@ async function main() {
   const depCheckB = await req('/v1/flow/tasks/' + encodeURIComponent(taskBId) + '/dependencies/check');
   assert(depCheckB.ok === true && depCheckB.data.satisfied === false, 'Dependency check: B not satisfied (A pending)');
   assert(depCheckB.data.blocking.length === 1, 'Dependency check: one blocking dep');
+  const earlyClaim = await req('/v1/flow/tasks/' + encodeURIComponent(taskBId) + '/claim', {
+    method: 'POST', body: { agent_id: freebuffAgentId },
+  });
+  assert(earlyClaim.status === 409 && earlyClaim.data.error === 'task_dependencies_blocked',
+    'Claim refuses to start B while A is pending');
+  const earlyStart = await req('/v1/flow/tasks/' + encodeURIComponent(taskBId), {
+    method: 'PATCH', body: { status: 'running' },
+  });
+  assert(earlyStart.status === 409 && earlyStart.data.error === 'task_dependencies_blocked',
+    'Direct status update refuses to start B while A is pending');
 
   // Complete task A
   await req('/v1/flow/tasks/' + encodeURIComponent(taskAId), {

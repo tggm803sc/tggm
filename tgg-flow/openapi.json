@@ -241,6 +241,9 @@
         "responses": {
           "200": {
             "description": "Updated task"
+          },
+          "409": {
+            "description": "Task cannot start until its dependencies are complete (task_dependencies_blocked)"
           }
         }
       }
@@ -269,6 +272,9 @@
         "responses": {
           "200": {
             "description": "Task claimed"
+          },
+          "409": {
+            "description": "Task cannot be claimed until its dependencies are complete (task_dependencies_blocked)"
           }
         }
       }
