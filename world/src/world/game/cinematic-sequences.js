@@ -244,6 +244,15 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
         line: { speaker: 'You', text: 'The recording corner fits. Barely.' },
         cue: { kind: 'keys', pan: 0.2 },
       }),
+      // Folded from #310's authoring: the neighbour hears the lift before the
+      // player has unpacked a single box. The wall is the framing.
+      shot(3.0, { pos: [12.6, 1.62, 0.4], target: [9.4, 1.4, -2.8], fov: 46 }, {
+        line: {
+          speaker: 'Maya',
+          text: "I heard the lift stop on two. That means you're either the new tenant or a very lost delivery.",
+        },
+        cue: { kind: 'door', pan: -0.8 },
+      }),
       shot(3.4, { pos: [13.0, 1.65, 2.4], target: [15.4, 1.0, 4.6], fov: 48 }, {
         line: { speaker: 'You', text: 'Tomorrow the city. Tonight, sleep.' },
         title: 'A ROOM OF YOUR OWN',
