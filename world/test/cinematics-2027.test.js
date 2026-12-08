@@ -16,6 +16,7 @@ import {
   sequenceDuration,
   validateSequence,
   bedExitPose,
+  BED_ANCHORS,
   BED_EXIT_KEYS,
   wakeLimbPose,
   WAKE_LIMB_KEYS,
@@ -228,4 +229,76 @@ test('the wake is monotonic in time and never leaves the rig without a bone', ()
     assert.ok(['thigh', 'shin', 'spine', 'arm', 'head'].includes(spec.field), `${id} field`);
     assert.ok(spec.names.every((n) => n === n.toLowerCase()), `${id} names are lower-case for matching`);
   }
+});
+
+// The exit is solved against the real bed, so the body must actually be on the
+// mattress while it is seated and actually on the floor once it is standing.
+test('the seated phase rests on the mattress and the standing phase on the floor', () => {
+  // Seated contact holds only while the body is still fully on the mattress;
+  // after the legs swing over it is sliding off the lip, which is the exit.
+  const seated = BED_EXIT_KEYS.filter((key) => key.pitch === 0 && key.y > 0 && key.t <= 0.54);
+  assert.ok(seated.length >= 3, `expected a seated run of keys, got ${seated.length}`);
+  for (const key of seated) {
+    // Seated on the mattress top, never floating above it and never sunk into it.
+    assert.ok(
+      key.y >= BED_ANCHORS.mattressTop - 0.08 && key.y <= BED_ANCHORS.mattressTop + 0.12,
+      `seated key at t=${key.t} sits at y=${key.y}, mattress top is ${BED_ANCHORS.mattressTop}`,
+    );
+    // Still over the bed footprint, not already on the rug.
+    assert.ok(
+      key.z <= BED_ANCHORS.mattressNearZ + 0.10 && key.z >= BED_ANCHORS.mattressFarZ,
+      `seated key at t=${key.t} is at z=${key.z}, mattress spans ${BED_ANCHORS.mattressFarZ}..${BED_ANCHORS.mattressNearZ}`,
+    );
+  }
+  // Once the body is standing it is on the floor, clear of the frame.
+  const standing = BED_EXIT_KEYS.filter((key) => key.t >= 0.88);
+  for (const key of standing) {
+    assert.equal(key.y, BED_ANCHORS.floorY, `standing key at t=${key.t} is not on the floor`);
+    assert.ok(
+      key.z > BED_ANCHORS.mattressNearZ,
+      `standing key at t=${key.t} is still inside the bed frame (z=${key.z})`,
+    );
+  }
+});
+
+test('sitting folds the hips to a right angle before the legs swing down', () => {
+  // A seated body has its thighs forward and its shins hanging: the hip fold at
+  // the seated phase is the pose the old animation never had.
+  const seated = wakeLimbPose(0.44);
+  assert.ok(seated.thigh > 1.2, `hips fold to sit (got ${seated.thigh})`);
+  assert.ok(seated.thigh > seated.shin, 'thigh is forward of the shin while seated');
+  // The legs are still folded when the torso is upright, then extend on the way
+  // down so the feet can reach the floor.
+  const swinging = wakeLimbPose(0.68);
+  assert.ok(swinging.thigh < seated.thigh, 'legs extend as they swing over the edge');
+  const landing = wakeLimbPose(0.78);
+  assert.ok(landing.thigh < swinging.thigh, 'legs keep extending toward the floor');
+});
+
+test('the body never moves faster than a walk and never walks backwards', () => {
+  let previous = bedExitPose(0);
+  let maxStep = 0;
+  for (let i = 1; i <= 200; i++) {
+    const current = bedExitPose(i / 200);
+    const step = Math.hypot(current.x - previous.x, current.y - previous.y, current.z - previous.z);
+    maxStep = Math.max(maxStep, step);
+    assert.ok(current.z >= previous.z - 1e-9, `the body backs up toward the headboard at t=${i / 200}`);
+    assert.ok(current.y >= BED_ANCHORS.floorY - 1e-9, `the body sinks through the floor at t=${i / 200}`);
+    previous = current;
+  }
+  assert.ok(maxStep < 0.06, `largest step at 0.5% resolution is ${maxStep.toFixed(3)} m`);
+});
+
+test('seeking repeatedly lands on the same pose instead of accumulating drift', () => {
+  // The cinematic is re-seeked by the acceptance harness and by skipped frames;
+  // an interpolator that carried state would walk the body further each time.
+  const targets = [0.1, 0.45, 0.62, 0.8, 0.95];
+  const first = targets.map((t) => bedExitPose(t));
+  for (let pass = 0; pass < 5; pass++) {
+    for (const t of [...targets].reverse()) bedExitPose(t);
+  }
+  const second = targets.map((t) => bedExitPose(t));
+  assert.deepEqual(second, first);
+  // Re-reading the same progress must be byte-identical too.
+  assert.deepEqual(bedExitPose(0.62), bedExitPose(0.62));
 });

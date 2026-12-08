@@ -5617,10 +5617,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           const pose = bedExitPose(progress, reduced);
-          // Presentation only: keep collision state and saved progress outside
-          // the animated bed. Restore the ordinary player state at cinematic end.
+          // Presentation only: collision state and saved progress stay outside
+          // the animated bed; the authored state is restored when the cinematic
+          // ends. Keep `player` in step with the animated pose as well, because
+          // the camera and the end-of-cinematic restore both read it: writing
+          // only the mesh left the body reporting its original bed spot while
+          // the exit played out.
           playerMesh.position.set(pose.x, pose.y, pose.z);
           playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+          player = { ...player, x: pose.x, y: pose.y, z: pose.z, heading: pose.heading, speed: 0 };
+          footYaw = pose.heading;
           // Root motion alone slides a rigid body. Articulate the authored
           // limbs so the character folds up, swings the legs out and stands.
           applyWakeLimbs(wakeLimbPose(progress, reduced));

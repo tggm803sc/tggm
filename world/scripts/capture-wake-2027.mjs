@@ -82,28 +82,34 @@ try {
   console.log('awakening meta:', JSON.stringify(meta));
   await shot('00-awakening-head.png');
 
+  // The bed-exit shot owns progress 0..1 of its own 3.0 s window. Seek a little
+  // inside it at each phase: seeking to the exact end clamps into the next shot,
+  // which is why earlier captures landed on the title card instead of the bed.
+  const BED_EXIT_START = 10.2;
+  const BED_EXIT_END = 13.2;
   const phases = [
-    { at: 0.02, name: '02-lying.png' },
-    { at: 0.40, name: '03-sitting-up.png' },
-    { at: 0.68, name: '04-swings-legs.png' },
-    { at: 0.88, name: '05-standing.png' },
-    { at: 1.00, name: '06-standing-settled.png' },
+    { at: 0.04, name: '02-lying.png' },
+    { at: 0.18, name: '02b-torso-up.png' },
+    { at: 0.40, name: '03-seated.png' },
+    { at: 0.58, name: '04-swings-legs.png' },
+    { at: 0.76, name: '05-feet-down.png' },
+    { at: 0.90, name: '06-standing.png' },
+    { at: 0.99, name: '07-walking-out.png' },
   ];
   for (const phase of phases) {
     const info = await page.evaluate((fraction) => {
       const session = window.__TGG_WORLD__?.session;
       if (!session?.seekCinematic) return { ok: false };
-      const total = session.cinematicDuration?.() ?? 17.3;
-      // The awakening is its own sequence now: 3.4 + 3.6 + 3.2 + 3.0 + 2.6 s.
-      // The bed-exit shot is the fourth, starting at 10.2 s.
-      const bedExit = 10.2;
-      const span = 3.0;
-      session.seekCinematic(bedExit + fraction * span);
-      return { ok: true, total };
+      const start = 10.2;
+      const end = 13.2;
+      const at = start + fraction * (end - start);
+      session.seekCinematic(at);
+      return { ok: true, at, start, end };
     }, phase.at);
     await page.waitForTimeout(900);
     await shot(phase.name);
     if (!info.ok) console.log('seek unavailable for', phase.name);
+    else console.log(`${phase.name} @ ${info.at.toFixed(2)}s of ${info.start}-${info.end}`);
   }
 
   const boneReport = await page.evaluate(() => {
