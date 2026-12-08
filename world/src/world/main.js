@@ -349,7 +349,7 @@ function handleHomeAction(action, context = {}) {
   }
 
   // --- Manually driven I-77 corridor -----------------------------------------
-  if (sceneId === 'scene-corridor') {
+  if (sceneId === 'scene-corridor' || sceneId === 'scene-district') {
     if (action === 'drive-car') {
       RUNTIME.session?.getInVehicle?.('driver');
       RUNTIME.hud?.showTutorial?.('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · C camera · E to get out', 7);

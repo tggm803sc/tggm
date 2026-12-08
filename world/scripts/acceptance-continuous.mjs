@@ -103,31 +103,50 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
       const dz = z - now.player.z;
       const distance = Math.hypot(dx, dz);
       if (distance <= tolerance) return arrived(now);
-      await steer(norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw));
+      const targetAngle = Math.atan2(dx, dz);
+      const heading = norm(now.player.orbitYaw + now.player.yaw);
+      const turnDelta = norm(targetAngle - heading);
+      await steer(turnDelta);
 
-      // Near the point, walk in short steps: one poll of held W at the software
-      // renderer's frame rate covers half a metre, more than the tolerance, so a
-      // held approach can overshoot and circle a reachable target.
-      if (distance <= 1.5) {
-        await release();
-        await page.waitForTimeout(100);
-        const fine = await pose();
-        if (Math.hypot(x - fine.player.x, z - fine.player.z) <= tolerance) return arrived(fine);
-        await hold();
-        await page.waitForTimeout(80);
-        await release();
+      // Rotate in place until facing the goal before walking forward: the pulsed
+      // approach must never march into a wall while it is still turning toward
+      // the target (the family-home spawn faces east, and the wardrobe is behind
+      // it, so walking before turning pins the player on the jamb). Turning in
+      // place counts as progress so a ~174° opening turn is not misread as stuck.
+      const aligned = Math.abs(turnDelta) <= 0.7;
+      if (aligned) {
+        // Near the point, walk in short steps: one poll of held W at the software
+        // renderer's frame rate covers half a metre, more than the tolerance, so a
+        // held approach can overshoot and circle a reachable target.
+        if (distance <= 1.5) {
+          await release();
+          await page.waitForTimeout(100);
+          const fine = await pose();
+          if (Math.hypot(x - fine.player.x, z - fine.player.z) <= tolerance) return arrived(fine);
+          await hold();
+          await page.waitForTimeout(80);
+          await release();
+        } else {
+          await hold();
+          await page.waitForTimeout(140);
+        }
       } else {
-        await hold();
-        await page.waitForTimeout(140);
+        await release();
+        await page.waitForTimeout(120);
       }
 
-      // Progress is measured against the closest approach, so a pulse that creeps
-      // forward is not a stall and a body pinned on a jamb is.
+      // Progress is measured against the closest approach, or against closing
+      // the angle to the goal while turning in place. A pulse that creeps forward
+      // is not a stall and a body pinned on a jamb is.
       const probe = await pose();
       const probeDistance = Math.hypot(x - probe.player.x, z - probe.player.z);
       if (probeDistance <= tolerance) return arrived(probe);
-      if (probeDistance < closest - 0.05) {
-        closest = probeDistance;
+      const probeHeading = norm(probe.player.orbitYaw + probe.player.yaw);
+      const probeTurnDelta = norm(targetAngle - probeHeading);
+      const positionImproved = probeDistance < closest - 0.05;
+      const angleImproved = Math.abs(probeTurnDelta) < Math.abs(turnDelta) - 0.02;
+      if (positionImproved || angleImproved) {
+        closest = Math.min(closest, probeDistance);
         stalled = 0;
       } else {
         stalled += 1;
@@ -242,9 +261,13 @@ async function movingDay() {
     await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
   }
   await interact(/open the front door/i, 'leave');
-  const done = await moving();
-  // `load` is marked by the driveway car interaction, so nine is the correct
-  // count when the front door closes; the tenth is asserted after sitting down.
+  // The game marks the "leave" step asynchronously after the door animation.
+  // Wait for it to appear in the save's Moving Day done list before asserting.
+  let done = await moving();
+  for (let second = 0; second < 10 && done.length < 9; second += 1) {
+    await page.waitForTimeout(1000);
+    done = await moving();
+  }
   record('moving-day:house', { done, count: done.length });
   if (done.length !== 9) fail('moving-day:house', `expected 9 house steps, got ${done.length}: ${done.join(',')}`);
 }
@@ -255,7 +278,11 @@ async function driveToCharlotte() {
   await interact(/get in your car/i, 'load');
   await page.waitForTimeout(1800);
   const seated = await drive();
-  const loadedDone = await moving();
+  let loadedDone = await moving();
+  for (let second = 0; second < 10 && loadedDone.length < 10; second += 1) {
+    await page.waitForTimeout(1000);
+    loadedDone = await moving();
+  }
   record('vehicle:seated', { mode: seated.mode, seated: seated.seated, canDrive: seated.canDrive, vehicle: seated.x, movingDay: loadedDone.length });
   if (seated.mode !== 'vehicle') fail('vehicle:enter', 'E did not put the player in the car');
   if (loadedDone.length !== 10) fail('moving-day:load', `expected 10 steps after loading the car, got ${loadedDone.length}: ${loadedDone.join(',')}`);
@@ -279,7 +306,7 @@ async function driveToCharlotte() {
     await skipCinematic('interstate');
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
+    if ((await scene()) === 'scene-apartments' || state.z >= 905) break;
   }
   await page.keyboard.up('w');
   if ((await scene()) !== 'scene-apartments') {
@@ -295,20 +322,38 @@ async function driveToCharlotte() {
   }
   // The arrival ring is 11 m; creep or reverse with normal controls until the
   // prompt is actually offered instead of guessing a stopping distance.
+  // Creep or reverse until the arrival interaction is actually offered: the
+  // GPS readout names 721 East long before the car is inside the 11 m arrival
+  // ring, so matching it would press E too early and nothing would happen.
+  const nudgeState = await drive();
+  const nudgeKey = nudgeState.z < 910 ? 'w' : 's';
+  await page.keyboard.down(nudgeKey);
   let arrivalPrompt = await prompt();
-  for (let tryIndex = 0; tryIndex < 8 && !/arrive in charlotte|721 east/i.test(arrivalPrompt); tryIndex += 1) {
-    const state = await drive();
-    const key = state.z < 912 ? 'w' : 's';
-    await page.keyboard.down(key);
-    await page.waitForTimeout(700);
-    await page.keyboard.up(key);
-    await page.waitForTimeout(350);
+  const nudgeDeadline = Date.now() + 30000;
+  let nudgeTry = 0;
+  while (Date.now() < nudgeDeadline && !/press e to arrive/i.test(arrivalPrompt)) {
+    await page.waitForTimeout(200);
     arrivalPrompt = await prompt();
-    console.log('ARRIVAL NUDGE', tryIndex, state.z, arrivalPrompt);
+    nudgeTry += 1;
+    if (nudgeTry % 25 === 0) {
+      const st = await drive();
+      console.log('ARRIVAL NUDGE', nudgeTry, st.z, arrivalPrompt);
+    }
+    // Re-evaluate direction each second: forward until the gate at 908, reverse if overshot.
+    if (nudgeTry % 50 === 0) {
+      const st = await drive();
+      if ((nudgeKey === 'w') !== (st.z < 910)) {
+        await page.keyboard.up(nudgeKey);
+        const newKey = st.z < 910 ? 'w' : 's';
+        await page.keyboard.down(newKey);
+        nudgeKey = newKey;
+      }
+    }
   }
+  await page.keyboard.up(nudgeKey);
   const arrival = await drive();
   record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt });
-  await interact(/arrive in charlotte|721 east/i, 'arrive');
+  await interact(/press e to arrive/i, 'arrive');
   await page.waitForTimeout(3500);
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
@@ -401,6 +446,8 @@ async function apartmentAndStudio() {
 
   await page.keyboard.press('p');
   await page.waitForTimeout(800);
+  // Wait for the phone overlay to be present before navigating its menus.
+  await page.locator('.w-phone').waitFor({ state: 'visible', timeout: 5000 });
   await page.locator('.w-phone button').filter({ hasText: /Records/i }).first().click();
   await page.waitForTimeout(500);
   await page.locator('.w-phone button').filter({ hasText: /Open the studio console/i }).first().click();

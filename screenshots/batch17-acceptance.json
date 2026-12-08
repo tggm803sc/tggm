@@ -1,13 +1,13 @@
 {
-  "startedAt": "2026-12-08T07:48:31.973Z",
-  "finishedAt": "2026-12-08T07:49:52.820Z",
+  "startedAt": "2026-12-08T18:49:49.619Z",
+  "finishedAt": "2026-12-08T19:01:09.948Z",
   "base": "http://127.0.0.1:5173/world.html",
   "normalControlsOnly": true,
   "debugTeleportUsed": false,
   "steps": [
     {
       "name": "life:start",
-      "at": "2026-12-08T07:49:09.160Z",
+      "at": "2026-12-08T18:50:43.615Z",
       "scene": "scene-family-home",
       "position": {
         "x": -5.6,
@@ -22,23 +22,246 @@
     },
     {
       "name": "cinematic:skip",
-      "at": "2026-12-08T07:49:13.163Z",
+      "at": "2026-12-08T18:50:44.906Z",
       "checkpoint": "wake"
     },
     {
       "name": "interact:wake",
-      "at": "2026-12-08T07:49:17.560Z",
+      "at": "2026-12-08T18:50:45.765Z",
       "prompt": "Press E to get out of bed"
+    },
+    {
+      "name": "walk:wardrobe",
+      "at": "2026-12-08T18:51:05.628Z",
+      "x": -6.81,
+      "z": -3.39,
+      "distance": 0.81
+    },
+    {
+      "name": "interact:dress",
+      "at": "2026-12-08T18:51:06.488Z",
+      "prompt": "Press E to open the wardrobe and get dressed"
+    },
+    {
+      "name": "walk:boxes",
+      "at": "2026-12-08T18:51:35.888Z",
+      "x": -6.13,
+      "z": -1.73,
+      "distance": 0.84
+    },
+    {
+      "name": "interact:pack",
+      "at": "2026-12-08T18:51:36.772Z",
+      "prompt": "Press E to pack the boxes by the window wall"
+    },
+    {
+      "name": "walk:gear",
+      "at": "2026-12-08T18:51:54.686Z",
+      "x": -4.48,
+      "z": -3.56,
+      "distance": 0.89
+    },
+    {
+      "name": "interact:gear",
+      "at": "2026-12-08T18:51:55.546Z",
+      "prompt": "Press E to unplug and pack the studio gear"
+    },
+    {
+      "name": "phone:checked",
+      "at": "2026-12-08T18:51:57.039Z",
+      "prompt": "Press E to unplug and pack the studio gear"
+    },
+    {
+      "name": "walk:bedroom door",
+      "at": "2026-12-08T18:52:09.108Z",
+      "x": -3.16,
+      "z": -3.27,
+      "distance": 0.45
+    },
+    {
+      "name": "walk:hall",
+      "at": "2026-12-08T18:52:21.376Z",
+      "x": -2.15,
+      "z": -1.46,
+      "distance": 0.46
+    },
+    {
+      "name": "walk:hall south",
+      "at": "2026-12-08T18:52:39.070Z",
+      "x": 0.77,
+      "z": 1.43,
+      "distance": 0.44
+    },
+    {
+      "name": "walk:living opening",
+      "at": "2026-12-08T18:52:57.699Z",
+      "x": -1.16,
+      "z": 2.8,
+      "distance": 0.44
+    },
+    {
+      "name": "walk:living",
+      "at": "2026-12-08T18:53:08.121Z",
+      "x": -1.58,
+      "z": 3.77,
+      "distance": 0.43
+    },
+    {
+      "name": "walk:kitchen approach",
+      "at": "2026-12-08T18:53:24.687Z",
+      "x": 1.96,
+      "z": 5.45,
+      "distance": 0.54
+    },
+    {
+      "name": "walk:kitchen doorway",
+      "at": "2026-12-08T18:53:33.015Z",
+      "x": 3.53,
+      "z": 5.4,
+      "distance": 0.51
+    },
+    {
+      "name": "walk:family",
+      "at": "2026-12-08T18:53:43.649Z",
+      "x": 4.43,
+      "z": 4.07,
+      "distance": 0.47
+    },
+    {
+      "name": "interact:family",
+      "at": "2026-12-08T18:53:44.510Z",
+      "prompt": "Press E to talk to your mother"
+    },
+    {
+      "name": "walk:breakfast",
+      "at": "2026-12-08T18:53:56.276Z",
+      "x": 6.53,
+      "z": 2.89,
+      "distance": 0.68
+    },
+    {
+      "name": "interact:breakfast",
+      "at": "2026-12-08T18:53:57.136Z",
+      "prompt": "Press E to eat something from the kitchen table"
+    },
+    {
+      "name": "walk:table east",
+      "at": "2026-12-08T18:54:04.913Z",
+      "x": 7.7,
+      "z": 3.53,
+      "distance": 0.56
+    },
+    {
+      "name": "walk:kitchen south",
+      "at": "2026-12-08T18:54:13.837Z",
+      "x": 8.15,
+      "z": 5.18,
+      "distance": 0.54
+    },
+    {
+      "name": "walk:kitchen exit",
+      "at": "2026-12-08T18:54:31.013Z",
+      "x": 4.56,
+      "z": 5.85,
+      "distance": 0.58
+    },
+    {
+      "name": "walk:living east",
+      "at": "2026-12-08T18:54:43.774Z",
+      "x": 2.99,
+      "z": 5.86,
+      "distance": 0.52
+    },
+    {
+      "name": "walk:front room",
+      "at": "2026-12-08T18:54:55.837Z",
+      "x": 0.72,
+      "z": 5.76,
+      "distance": 0.54
+    },
+    {
+      "name": "walk:front door",
+      "at": "2026-12-08T18:54:59.742Z",
+      "x": 0.25,
+      "z": 5.99,
+      "distance": 0.48
+    },
+    {
+      "name": "interact:leave",
+      "at": "2026-12-08T18:55:00.603Z",
+      "prompt": "Press E to open the front door"
+    },
+    {
+      "name": "moving-day:house",
+      "at": "2026-12-08T18:55:04.471Z",
+      "done": [
+        "ride",
+        "wake",
+        "dress",
+        "pack",
+        "gear",
+        "phone",
+        "family",
+        "breakfast",
+        "leave"
+      ],
+      "count": 9
+    },
+    {
+      "name": "cinematic:skip",
+      "at": "2026-12-08T18:55:09.372Z",
+      "checkpoint": "driveway car"
+    },
+    {
+      "name": "walk:driveway car",
+      "at": "2026-12-08T18:55:23.100Z",
+      "x": -4.08,
+      "z": 10.31,
+      "distance": 1.68
+    },
+    {
+      "name": "interact:load",
+      "at": "2026-12-08T18:55:23.957Z",
+      "prompt": "Press E to get in your car and plan the drive"
+    },
+    {
+      "name": "vehicle:seated",
+      "at": "2026-12-08T18:55:25.766Z",
+      "mode": "vehicle",
+      "seated": true,
+      "canDrive": false,
+      "vehicle": -5.6,
+      "movingDay": 10
+    },
+    {
+      "name": "i77:entered",
+      "at": "2026-12-08T18:56:11.499Z",
+      "second": 42,
+      "speed": 18.22,
+      "position": {
+        "x": 2.6,
+        "y": 0,
+        "z": 9,
+        "heading": 0,
+        "yaw": 0,
+        "orbitYaw": 0,
+        "speed": 0
+      }
+    },
+    {
+      "name": "i77:arrival",
+      "at": "2026-12-08T19:00:49.833Z",
+      "position": {
+        "x": 2.6,
+        "z": 868.73
+      },
+      "prompt": "721 East Apartments in 47 m · 47 m to Charlotte · 721 East"
     }
   ],
   "failures": [
     {
-      "name": "walk:wardrobe",
-      "reason": "stuck at -3.57,-5.12"
-    },
-    {
       "name": "run",
-      "reason": "Error: interact:dress: expected /get dressed/i but prompt was \"Press E to unplug and pack the studio gear\"\n    at interact (file:///workspace/app/world/scripts/acceptance-continuous.mjs:175:11)\n    at async movingDay (file:///workspace/app/world/scripts/acceptance-continuous.mjs:206:3)\n    at async file:///workspace/app/world/scripts/acceptance-continuous.mjs:427:3"
+      "reason": "Error: interact:arrive: expected /press e to arrive/i but prompt was \"721 East Apartments in 24 m · 24 m to Charlotte · 721 East\"\n    at interact (file:///workspace/app/world/scripts/acceptance-continuous.mjs:194:11)\n    at async driveToCharlotte (file:///workspace/app/world/scripts/acceptance-continuous.mjs:341:3)\n    at async file:///workspace/app/world/scripts/acceptance-continuous.mjs:462:3"
     }
   ],
   "passed": false
