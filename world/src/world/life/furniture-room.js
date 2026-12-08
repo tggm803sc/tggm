@@ -4,6 +4,7 @@
  */
 import { readApartment, writeApartment } from './apartments.js';
 import { availableFurnitureSeat } from '../game/furniture-seating.js';
+import { KIT_FURNITURE } from './build-kits.js';
 export const ROOM_FORMAT='tgg.room-blueprint.v1';
 export const BUILD_ZONE=Object.freeze({minX:11.75,maxX:13.75,minZ:6,maxZ:7.5});
 export const FURNITURE_CATALOG=Object.freeze([
@@ -11,6 +12,7 @@ export const FURNITURE_CATALOG=Object.freeze([
  Object.freeze({id:'studio-stool',label:'Studio stool',w:0.5,d:0.5,h:0.48,seatY:0.48,price:55,color:0x393e48}),
  Object.freeze({id:'side-table',label:'Side table',w:0.5,d:0.5,h:0.55,price:65,color:0x79583d}),
  Object.freeze({id:'two-seat-sofa',label:'Compact sofa',w:1.5,d:0.75,h:0.9,seatY:0.46,price:260,color:0x536c68}),
+ ...KIT_FURNITURE,
 ]);
 export const MAX_ROOM_ITEMS=8;
 const catalog=id=>FURNITURE_CATALOG.find(item=>item.id===id);
@@ -68,7 +70,7 @@ export function furnitureSlots(room){
   const c=catalog(i.catalogId);if(!c?.seatY)return [];
   const heading=i.rotation*Math.PI/180,forwardX=Math.sin(heading),forwardZ=Math.cos(heading);
   const sideX=Math.cos(heading),sideZ=-Math.sin(heading);
-  const offsets=i.catalogId==='two-seat-sofa'?[-0.35,0.35]:[0];
+  const offsets=i.catalogId==='two-seat-sofa'||c.shape==='sofa'?[-0.35,0.35]:[0];
   return offsets.map((offset,n)=>({id:'bought:'+i.id+':'+n,label:c.label.toLowerCase(),kind:'sit',x:i.x+offset*sideX,z:i.z+offset*sideZ,y:c.seatY,heading,approachX:i.x+offset*sideX+forwardX*(c.d/2+0.52),approachZ:i.z+offset*sideZ+forwardZ*(c.d/2+0.52),colliderTag:'bought:'+i.id,needs:{comfort:1,energy:0.2,stress:-0.3}}));
  });
 }
