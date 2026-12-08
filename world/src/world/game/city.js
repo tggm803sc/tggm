@@ -1249,6 +1249,17 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
   group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.48]));
   group.add(box(0.07, 0.6, 0.1, sharedMaterial('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
 
+  // Entry stoop: concrete landing at door threshold with two steps down to grade.
+  const stoopMat = sharedMaterial('#9a9284', { roughness: 0.86, metalness: 0.03 });
+  const stoopW = 2.4;
+  const stoopD = 1.6;
+  group.add(box(stoopW, 0.14, stoopD, stoopMat, [doorX, 0.07, 1.0 + stoopD / 2 + 0.2]));
+  for (let s = 0; s < 2; s += 1) {
+    const sy = 0.07 - s * 0.07;
+    const sz = 1.0 + stoopD / 2 + 0.2 + (s + 1) * 0.55;
+    group.add(box(stoopW, 0.07, 0.65, stoopMat, [doorX, sy / 2, sz]));
+  }
+
   // Each unit gets its own fascia and striped awning, so the ground floor
   // reads as a row of businesses instead of one anonymous lit band.
   const paletteUnits = units.length
@@ -1363,6 +1374,33 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   group.add(box(building.w + 0.5, 0.5, building.d + 0.5, pbrMaterial('concrete-polished', { roughness: 0.85 }), [0, building.height + 0.2, 0]));
   group.add(box(building.w + 0.3, 0.28, building.d + 0.3, pbrMaterial('concrete-polished', { metalness: 0.3 }), [0, building.height - 0.9, 0]));
   group.add(box(building.w * 0.42, 0.7, 1.1, pbrMaterial('concrete-polished', { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
+
+  // Pitched gable roof for residential-scale brick stock.
+  if (building.style === 'brick' && building.height <= 16) {
+    const roofMat = pbrMaterial('concrete-polished', { roughness: 0.82 });
+    const pitch = 0.5;
+    const rise = 2.4;
+    const roofY = building.height + 0.6;
+    const overhang = 0.6;
+    const rw = building.w + overhang * 2;
+    const rd = building.d + overhang * 2;
+    const halfW = rw / 2;
+    const slopeLen = Math.sqrt(halfW * halfW + rise * rise);
+    const slopeGeo = new THREE.BoxGeometry(slopeLen, 0.18, rd);
+    const leftSlope = new THREE.Mesh(slopeGeo, roofMat);
+    leftSlope.position.set(-halfW / 2, roofY + rise / 2, 0);
+    leftSlope.rotation.z = -pitch;
+    group.add(leftSlope);
+    const rightSlope = new THREE.Mesh(slopeGeo.clone(), roofMat);
+    rightSlope.position.set(halfW / 2, roofY + rise / 2, 0);
+    rightSlope.rotation.z = pitch;
+    group.add(rightSlope);
+    slopeGeo.dispose();
+    const gableMat = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
+    [-1, 1].forEach((side) => {
+      group.add(box(0.3, rise * 0.9, rd * 0.85, gableMat, [side * (halfW - 0.15), roofY + rise * 0.45, 0]));
+    });
+  }
 
   // Pilasters, slab ledges and corner quoins break the box silhouette.
   const trim = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
