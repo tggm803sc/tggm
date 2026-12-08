@@ -8326,30 +8326,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Toggle the developer collision overlay (also F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
-    /** The rendered body transform: what is on screen, not the sim body. */
-    debugMeshPose() {
-      if (!playerMesh) return null;
-      const r = playerMesh.rotation;
-      // Where the head actually is in world space, so pillow contact can be
-      // measured against BED_ANCHORS instead of judged from a screenshot.
-      const headBone = sleepingRig?.bones?.get?.('Head') || sleepingRig?.bones?.get?.('head');
-      let head = null;
-      if (headBone) {
-        const v = new THREE.Vector3();
-        headBone.getWorldPosition(v);
-        head = { x: Number(v.x.toFixed(3)), y: Number(v.y.toFixed(3)), z: Number(v.z.toFixed(3)) };
-      }
-      return {
-        x: Number(playerMesh.position.x.toFixed(3)),
-        y: Number(playerMesh.position.y.toFixed(3)),
-        z: Number(playerMesh.position.z.toFixed(3)),
-        rx: Number(r.x.toFixed(3)),
-        ry: Number(r.y.toFixed(3)),
-        rz: Number(r.z.toFixed(3)),
-        order: r.order,
-        head,
-      };
-    },
     debugPose() {
       return {
         scene: currentSceneId,

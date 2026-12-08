@@ -2427,7 +2427,6 @@ function startGame(missionId, options = {}) {
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
-    meshPose: () => RUNTIME.session?.debugMeshPose?.() || null,
     unstuck: () => RUNTIME.session?.unstuck?.() || null,
     walkability: () => RUNTIME.session?.debugWalkability?.() || null,
     collision: (on) => RUNTIME.session?.debugCollision?.(on) || null,
