@@ -210,7 +210,102 @@ export function detectProfile() {
   return coarse || small ? 'mobile' : 'pc';
 }
 
-export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night' }) {
+/**
+ * A renderer for a host with no GPU (Node, a browser with WebGL disabled).
+ *
+ * Everything above the draw call still works: the scene graph, the asset loader,
+ * the placement stream and their read-backs. Only the picture is missing, so a
+ * headless run can measure what the game *does* and say plainly that it drew
+ * nothing rather than failing to start.
+ */
+function headlessRenderer({ renderer, reason }) {
+  renderer = renderer || {};
+  const domElement = renderer.domElement || {
+    style: {},
+    // The session binds pointer and wheel input to the canvas; a headless host
+    // accepts those listeners and never delivers an event.
+    addEventListener() {},
+    removeEventListener() {},
+    setAttribute() {},
+    remove() {},
+  };
+  Object.assign(renderer, {
+    shadowMap: { enabled: false, type: null },
+    outputColorSpace: '',
+    toneMapping: null,
+    toneMappingExposure: 1,
+    autoClear: true,
+    domElement,
+    headless: { reason: String(reason || 'WebGL unavailable') },
+    setPixelRatio(size = 1) {
+      renderer._pixelRatio = size;
+    },
+    getPixelRatio() {
+      return renderer._pixelRatio || 1;
+    },
+    setSize(width = 1, height = 1) {
+      renderer._size = { width, height };
+    },
+    getSize(target = new THREE.Vector2()) {
+      return target.set(renderer._size?.width || 1, renderer._size?.height || 1);
+    },
+    getContext: () => null,
+    getDrawingBufferSize(target = new THREE.Vector2()) {
+      return target.set(renderer._size?.width || 1, renderer._size?.height || 1);
+    },
+    render() {},
+    compile() {},
+    setRenderTarget() {},
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    getClearColor: (target = new THREE.Color()) => target.set('#000000'),
+    getClearAlpha: () => 1,
+    getOutputTarget: () => null,
+    getShadowMap: () => renderer.shadowMap,
+    initTexture: () => {},
+    setOpaqueSort() {},
+    setClearColor() {},
+    clear() {},
+    dispose() {},
+    capabilities: { isWebGL2: false, maxTextureSize: 0, getMaxAnisotropy: () => 1 },
+    extensions: { get: () => null, has: () => false },
+    properties: { get: () => undefined },
+    info: {
+      autoReset: true,
+      render: { calls: 0, triangles: 0, points: 0, lines: 0, frame: 0 },
+      memory: { geometries: 0, textures: 0 },
+      programs: [],
+      reset() {},
+    },
+  });
+  return renderer;
+}
+
+/**
+ * Build a renderer. `headless` may be passed explicitly (a test host) and is
+ * otherwise discovered: a host whose canvas cannot open a WebGL context runs
+ * without one instead of throwing.
+ */
+function buildRenderer(settings, { headless = null } = {}) {
+  if (headless) {
+    return headlessRenderer({
+      renderer: typeof headless === 'object' && headless ? headless : { domElement: null },
+      reason: 'headless requested',
+    });
+  }
+  try {
+    return new THREE.WebGLRenderer({
+      antialias: settings.antialias,
+      powerPreference: 'high-performance',
+      alpha: false,
+    });
+  } catch (error) {
+    return headlessRenderer({ reason: error?.message || 'WebGL unavailable' });
+  }
+}
+
+export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', headless = null }) {
   const requestedProfile = profile === 'auto' ? detectProfile() : profile;
   const settings = {
     ...(QUALITY_PROFILES[requestedProfile] || PERFORMANCE_PROFILES[requestedProfile] || QUALITY_PROFILES['pc-high']),
@@ -218,11 +313,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let profileId = settings.id;
   let activeTimeOfDay = TIME_OF_DAY[timeOfDay] ? timeOfDay : 'night';
 
-  const renderer = new THREE.WebGLRenderer({
-    antialias: settings.antialias,
-    powerPreference: 'high-performance',
-    alpha: false,
-  });
+  const renderer = buildRenderer(settings, { headless });
   /**
    * Device pixels per CSS pixel. `pixelRatio` caps supersampling on a dense
    * panel; `renderScale` is the only lever that can render *below* native, which
@@ -238,7 +329,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     });
   }
   renderer.setPixelRatio(pixelRatioFor());
-  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setSize(container?.clientWidth || 1280, container?.clientHeight || 720);
   // Three r155+ uses physical light units; these intensities are candela.
   const hemi = new THREE.HemisphereLight('#8ea4c6', '#241d18', 1.15);
   const ambient = new THREE.AmbientLight('#4b5a70', 0.3);
@@ -250,9 +341,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Count every pass in a frame, not just the last fullscreen blit.
   renderer.info.autoReset = false;
-  renderer.domElement.setAttribute('aria-label', 'TGG World play area');
-  renderer.domElement.tabIndex = 0;
-  container.appendChild(renderer.domElement);
+  renderer.domElement?.setAttribute?.('aria-label', 'TGG World play area');
+  if (renderer.domElement) renderer.domElement.tabIndex = 0;
+  if (renderer.domElement && container?.appendChild) container.appendChild(renderer.domElement);
 
   // Post-processing is optional per profile. The composer renders the scene to
   // a half-float target, blooms the neon and tone maps once at the end.
@@ -297,7 +388,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   };
 
   function setupPost() {
-    if (!settings.post || composer) return;
+    // Post passes render into framebuffers: a headless run has no picture to
+    // post-process.
+    if (renderer.headless || !settings.post || composer) return;
     composer = new EffectComposer(renderer);
     renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
@@ -305,7 +398,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // doorways, wheels and awnings sit on the street instead of hovering over
     // it. PC profiles only; it costs a normal/depth prepass.
     if (settings.ao) {
-      gtaoPass = new GTAOPass(scene, camera, Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+      gtaoPass = new GTAOPass(scene, camera, Math.max(1, container?.clientWidth || 1280), Math.max(1, container?.clientHeight || 720));
       gtaoPass.output = GTAOPass.OUTPUT.Default;
       gtaoPass.blendIntensity = settings.aoIntensity || 0.9;
       gtaoPass.updateGtaoMaterial({
@@ -383,6 +476,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    */
   let proceduralEnvironment = null;
   function ensureProceduralEnvironment() {
+    // Pre-filtering a room into an environment map is a GPU pass; a headless
+    // renderer has no target to render it into.
+    if (renderer.headless) return null;
     if (proceduralEnvironment) return proceduralEnvironment;
     try {
       const room = new RoomEnvironment();
@@ -399,7 +495,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   scene.background = new THREE.Color('#0a0f18');
   scene.fog = new THREE.Fog('#0d131c', settings.drawDistance * 0.55, settings.drawDistance);
 
-  const camera = new THREE.PerspectiveCamera(58, container.clientWidth / Math.max(container.clientHeight, 1), 0.1, settings.drawDistance + 80);
+  const camera = new THREE.PerspectiveCamera(58, (container?.clientWidth || 1280) / Math.max(container?.clientHeight || 720, 1), 0.1, settings.drawDistance + 80);
   camera.position.set(0, 3.2, 8);
 
   scene.add(hemi, ambient);
@@ -509,8 +605,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   }
 
   function resize() {
-    const width = container.clientWidth;
-    const height = Math.max(container.clientHeight, 1);
+    const width = container?.clientWidth || 1280;
+    const height = Math.max(container?.clientHeight || 720, 1);
     const aspect = width / height;
     camera.aspect = aspect;
     // Portrait phones would otherwise get a ~30° horizontal view and read as a
@@ -528,9 +624,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     composer?.setSize(width, height);
     gtaoPass?.setSize(width, height);
   }
-  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  const observer = container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(container);
-  window.addEventListener('orientationchange', resize);
+  globalThis.window?.addEventListener?.('orientationchange', resize);
   resize();
   setupPost();
 
@@ -936,6 +1032,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       try {
         if (composer) composer.render();
         else renderer.render(scene, camera);
+        // A headless renderer has no canvas to photograph.
+        if (typeof renderer.domElement?.toDataURL !== 'function') return null;
         return renderer.domElement.toDataURL('image/png');
       } catch (error) {
         console.warn('[world] photo capture failed', error);
@@ -985,6 +1083,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         geometries: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
         programs: renderer.info.programs?.length || 0,
+        // Null in a browser; why there is no picture in a headless run.
+        headless: renderer.headless?.reason ?? null,
       };
     },
     get graphics() {
@@ -1025,7 +1125,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       observer?.disconnect();
       window.removeEventListener('orientationchange', resize);
       renderer.dispose();
-      renderer.domElement.remove();
+      renderer.domElement?.remove?.();
     },
     disposeScene(root) {
       root.traverse((node) => {

@@ -104,6 +104,7 @@ import {
   updatePlacement,
 } from './asset-placement.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
+import { placeDeliveredPackage } from './delivered-placement.js';
 
 /** Serve tree for in-app deliveries: a URL prefix, not a real directory. */
 const DELIVERY_BASE = 'tgg-delivery';
@@ -305,7 +306,19 @@ function speakerName(id) {
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
-export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
+export function createSession({
+  container,
+  hud,
+  audio,
+  save,
+  displayProfile = 'auto',
+  callbacks = {},
+  engine: providedEngine = null,
+  // A headless run has no IndexedDB, so it injects the store (a memory backend
+  // is the same code path with the bytes kept in the test). The browser never
+  // passes one: the store picks IndexedDB itself.
+  deliveryStore: providedDeliveryStore = null,
+}) {
   const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
   // The browser always builds the real renderer. A headless test may inject an
   // engine so the mission-start path runs without a WebGL context.
@@ -540,7 +553,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const assetHistory = createAssetHistory();
   /** Packages published from the Builder; served from memory, stored durably. */
   let worldDelivery = emptyDelivery();
-  const deliveryStore = createDeliveryStore();
+  const deliveryStore = providedDeliveryStore || createDeliveryStore();
   /** Placements are world/build state in their own key, never in a career save. */
   let placementState = readPlacementState(globalThis.localStorage?.getItem(PLACEMENT_KEY) ?? null).state;
   /** placement id → mounted staging handle */
@@ -1374,72 +1387,42 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * the distance stream mounts it like any other placed asset.
    */
   async function stageDeliveredPackage(text, placement = null) {
-    const delivered = await deliverPackage(text, { delivery: worldDelivery });
-    if (!delivered.ok) {
-      return { ok: false, delivered: false, placed: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
-    }
-    worldDelivery = delivered.delivery;
-    await persistDelivery();
-    const aim = placement
-      ? { scale: 1, heading: 0, ...placement }
-      : placementFromPlayer(player, cameraHeading(), { distance: 6 });
-    const base = {
-      assetId: delivered.assetId,
-      version: delivered.version,
-      ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
-      fetchImpl: createDeliveryFetch(worldDelivery),
-      placement: aim,
-    };
-    const spot = clearSpot(aim);
-    const added = spot.blocked
-      ? { ok: false, error: 'no_room', message: 'There is no clear floor in front of you. Turn around or step back, then deliver it again.' }
-      : addPlacement(placementState, {
-        assetId: delivered.assetId,
-        version: delivered.version,
-        x: spot.x,
-        z: spot.z,
-        heading: spot.heading ?? aim.heading ?? 0,
-        scale: Math.max(0.05, Math.min(20, Number(aim.scale) || 1)),
-        provenance: {
-          packageSha256: delivered.packageSha256 ?? null,
-          manifestSha256: delivered.manifestSha256 ?? null,
-        },
-      }, { bounds: placementBounds() });
-    if (added.ok) {
-      placementState = added.state;
-      savePlacements();
-      const placedMount = await mountPlacement(added.placement, { silent: false });
-      if (placedMount.ok) {
-        return {
-          ok: true,
-          delivered: true,
-          placed: true,
-          state: delivered.state,
+    return placeDeliveredPackage(text, placement, {
+      deliver: async (input) => {
+        const delivered = await deliverPackage(input, { delivery: worldDelivery });
+        if (delivered.ok) worldDelivery = delivered.delivery;
+        return delivered;
+      },
+      persistDelivery,
+      aim: (distance) => placementFromPlayer(player, cameraHeading(), { distance }),
+      clearFloor: clearSpot,
+      bounds: placementBounds,
+      place: (state, draft) => addPlacement(state, draft, { bounds: placementBounds() }),
+      remove: (state, id) => removePlacement(state, id),
+      state: () => placementState,
+      set: (state) => {
+        placementState = state;
+      },
+      save: (state) => persistPlacementState(globalThis.localStorage, state),
+      mount: async (entry) => {
+        const mounted = await mountPlacement(entry, { silent: false });
+        // The placement read-back gains the renderer's own counters, so the
+        // measured mount can be compared with what the frame drew.
+        return mounted.record
+          ? { ...mounted, record: { ...mounted.record, renderer: engine.renderInfo } }
+          : mounted;
+      },
+      stage: (delivered) =>
+        stageAsset({
           assetId: delivered.assetId,
           version: delivered.version,
-          license: delivered.license,
-          placement: added.placement,
-          ...placedMount,
-          record: placedMount.record ? { ...placedMount.record, renderer: engine.renderInfo } : placedMount.record,
-        };
-      }
-      // The placement is only a record until its mount succeeds; one that could
-      // not mount is removed again rather than left as a phantom in the layout.
-      placementState = removePlacement(placementState, added.placement.id).state;
-      savePlacements();
-    }
-    const mounted = await stageAsset(base);
-    return {
-      ok: mounted.mounted !== false,
-      delivered: true,
-      placed: false,
-      state: delivered.state,
-      assetId: delivered.assetId,
-      version: delivered.version,
-      license: delivered.license,
-      placementError: added.ok ? 'mount_failed' : added.message,
-      ...mounted,
-    };
+          ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+          fetchImpl: createDeliveryFetch(worldDelivery),
+          placement: placement
+            ? { scale: 1, heading: 0, ...placement }
+            : placementFromPlayer(player, cameraHeading(), { distance: 6 }),
+        }),
+    });
   }
 
   /** Persist the delivery document; a quota failure is surfaced, not swallowed. */
@@ -7466,6 +7449,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return start(missionId || 'free-roam');
   }
 
+  /**
+   * The saved layout, read back out of storage. QA only: it is the document a
+   * reload rebuilds from, so a test can assert on the durable record rather than
+   * on the object the delivery happened to return.
+   */
+  function savedPlacements() {
+    return readPlacementState(globalThis.localStorage?.getItem(PLACEMENT_KEY) ?? null);
+  }
+
   function destroy() {
     destroyed = true;
     unbind();
@@ -7508,6 +7500,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     guidance: guidanceReadout,
     applyWildState,
     destroy,
+    // QA: the layout hook a headless run restores from, and what is saved now.
+    restoreWorldLibrary,
+    debugSavedPlacements: savedPlacements,
     vehicleMotion: vehicleMotionSnapshot,
     characterPath: characterSnapshot,
     loading: () => loadingScreen.state,
