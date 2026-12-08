@@ -8,14 +8,17 @@
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
 const base = process.env.TGG_WORLD_URL || 'http://127.0.0.1:5181/world.html?v=cinematic2027';
 const out = new URL('../screenshots/cinematic-2027/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 await mkdir(out, { recursive: true });
 
+// Playwright's Chromium in CI, an installed browser locally; `TGG_CHROMIUM`
+// overrides both. A hardcoded Windows path made this un-runnable anywhere else.
 const browser = await chromium.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  executablePath: chromiumExecutable(),
+  args: [...chromiumArgs(), '--autoplay-policy=no-user-gesture-required'],
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await context.newPage();
