@@ -15,7 +15,7 @@
  * Stations are authored in base-body space; `meshScale` maps them to the class.
  */
 import * as THREE from 'three';
-import { buildLoftBody, archFor, refineAtArches } from './vehicle-hull.js';
+import { buildLoftBody, archFor, refineAtArches, refineAtZ } from './vehicle-hull.js';
 import { buildClassCabin, cabinSpecFor } from './class-cabin.js';
 import { material, box } from './meshes.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
@@ -108,13 +108,16 @@ function buildWheel({
 }
 
 /** Four wheels at the class's axle positions, expressed in base-body space. */
-function addWheels(group, config) {
+function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
   const dims = config.dimensions || {};
   const scale = config.meshScale || { x: 1, y: 1, z: 1 };
   const radius = (dims.wheelRadius ?? 0.34) / scale.y;
-  // The tyre face should sit a couple of centimetres inside the arch lip, not
-  // buried a hand's width inboard.
-  const halfTrack = ((dims.width ?? 1.88) / 2 - 0.09) / scale.x;
+  const wheelWidth = Math.max(0.2, radius * 0.7);
+  // The tyre face sits just inside the widest body station, so the wheels are
+  // visibly attached under the arches instead of bolted on outside the paint.
+  // Measuring from the hull (not the inherited class box) is what fixed the SUV
+  // and pickup, whose borrowed van width put the tyres outside the bodywork.
+  const halfTrack = Math.max(0.4, maxHalfW - wheelWidth * 0.5 - 0.02);
   const halfBase = ((dims.wheelbase ?? 3.05) / 2) / scale.z;
   const f = finishes(config);
   const wheelPivots = new Set();
@@ -132,7 +135,7 @@ function addWheels(group, config) {
         z,
         front,
         radius,
-        width: Math.max(0.2, radius * 0.7),
+        width: wheelWidth,
         rubber: f.rubber,
         rimMaterial: f.trim,
         discMaterial: f.disc,
@@ -379,10 +382,13 @@ const PICKUP = [
  * so a body cannot drift away from its own interior without failing a test.
  */
 export const CLASS_VOLUMES = Object.freeze({
-  coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05 },
-  muscle: { floorY: 0.309, beltY: 0.865, roofY: 1.401, screenZ: 1.05, cabinBackZ: -1.15, rearSeatZ: -0.7 },
-  suv: { floorY: 0.521, beltY: 1.116, roofY: 2.257, screenZ: 1.78, cabinBackZ: -1.35, rearSeatZ: 0.3 },
-  pickup: { floorY: 0.546, beltY: 1.141, roofY: 2.257, screenZ: 1.95, cabinBackZ: -0.85 },
+  // `roofFrontZ`/`roofBackZ` are where the flat roof actually starts and ends.
+  // The headliner is hung from them, not from the windscreen base to the cabin
+  // back, which is what made it poke out over the screen on the tall bodies.
+  coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05, roofFrontZ: 0.45, roofBackZ: -1.05 },
+  muscle: { floorY: 0.309, beltY: 0.865, roofY: 1.401, screenZ: 1.05, cabinBackZ: -1.15, roofFrontZ: 0.45, roofBackZ: -0.95, rearSeatZ: -0.7 },
+  suv: { floorY: 0.521, beltY: 1.116, roofY: 2.257, screenZ: 1.78, cabinBackZ: -1.35, roofFrontZ: 1.2, roofBackZ: -0.95, rearSeatZ: 0.3 },
+  pickup: { floorY: 0.546, beltY: 1.141, roofY: 2.257, screenZ: 1.95, cabinBackZ: -0.85, roofFrontZ: 1.35, roofBackZ: -0.6 },
 });
 
 /** Shared body pipeline: hull, wheels, cabin, lamps, assembly. */
@@ -393,26 +399,28 @@ function buildClassBody(config, spec) {
   group.userData.paint = f.paint;
   group.userData.chrome = f.trim;
 
-  const { wheelPivots, wheels, radius, halfTrack, halfBase } = addWheels(group, config);
+  const maxHalfW = Math.max(...spec.stations.map((station) => station.halfW));
+  const { wheelPivots, wheels, radius, halfTrack, halfBase } = addWheels(group, config, { maxHalfW });
 
+  // The greenhouse scale raises only the roof: belt and sill stay where the
+  // body was designed. Scaling the belt with the roof lifted the door panels
+  // until they closed over the door glass on the tall bodies.
   const h = spec.heightScale ?? 1;
   const stations = h === 1
     ? spec.stations
-    : spec.stations.map((station) => ({
-      ...station,
-      bottom: station.bottom * h,
-      belt: station.belt * h,
-      roof: station.roof * h,
-    }));
+    : spec.stations.map((station) => ({ ...station, roof: station.roof * h }));
 
+  // The arch is cut around the wheel's own centre. Using the scaled greenhouse
+  // radius put the cut ten centimetres above the tyre on the tall bodies, so
+  // the wheels hung below the arches.
   const arches = [
-    archFor({ z: halfBase, wheelRadius: radius * h }),
-    archFor({ z: -halfBase, wheelRadius: radius * h }),
+    archFor({ z: halfBase, wheelRadius: radius }),
+    archFor({ z: -halfBase, wheelRadius: radius }),
   ];
 
   const hull = buildLoftBody({
     id: spec.id,
-    stations: refineAtArches(stations, arches),
+    stations: refineAtArches(refineAtZ(stations, spec.seamZs), arches),
     materials: { paint: f.paint, glass: f.screen, dark: f.dark, chrome: f.trim },
     doors: spec.doors,
     panels: spec.panels,
@@ -420,17 +428,37 @@ function buildClassBody(config, spec) {
     glassPhases: spec.glassPhases,
     glassTopRanges: spec.glassTopRanges,
     openTopPhases: spec.openTopPhases,
+    greenhouse: spec.greenhouse,
+    pillarRanges: spec.pillarRanges,
+    doorGlassRanges: spec.doorGlassRanges,
   });
   group.add(hull.group);
 
-  // Rocker and bumper strips: a second surface just proud of the hull, so the
-  // sill line reads without breaking the body up into plates.
+  // Rocker: a sill strip under the doors, inset behind the wheel faces. A box
+  // as wide as the widest station read as a black rail sticking past the tyres.
+  const doorRange = spec.doors[0].range;
+  const bodyBottom = Math.min(...stations.map((station) => station.bottom));
   const rocker = new THREE.Mesh(
-    new THREE.BoxGeometry(halfTrack * 2 - 0.06, 0.09, Math.abs(spec.doors[0].range[0] - spec.doors[0].range[1]) + 0.5),
+    new THREE.BoxGeometry(Math.min(maxHalfW, halfTrack - radius * 0.9) * 2, 0.1, Math.abs(doorRange[0] - doorRange[1])),
     f.dark,
   );
-  rocker.position.set(0, radius * 0.42, (spec.doors[0].range[0] + spec.doors[0].range[1]) / 2);
+  rocker.position.set(0, bodyBottom - 0.02, (doorRange[0] + doorRange[1]) / 2);
   group.add(rocker);
+
+  // Wheel liners: a dark arch inside each cut, so the tyre is set into the body
+  // rather than floating beside it. Cheap open half-cylinder, two draw calls.
+  for (const side of [-1, 1]) {
+    for (const z of [halfBase, -halfBase]) {
+      const liner = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius + 0.03, radius + 0.03, 0.34, 12, 1, true, 0, Math.PI),
+        f.dark,
+      );
+      liner.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+      liner.position.set(side * (maxHalfW - 0.28), radius, z);
+      liner.material.side = THREE.DoubleSide;
+      group.add(liner);
+    }
+  }
 
   const cabinSpec = cabinSpecFor(config, spec.id, spec.volume);
   const cockpit = buildClassCabin(cabinSpec);
@@ -534,8 +562,8 @@ export function makeSuv(config) {
     stations: SUV,
     lampY: 0.82,
     doors: [
-      { id: 'front-left', side: 'left', range: [1.3, 0.1], hingeZ: 1.3, sign: 1, openAngle: 1.0 },
-      { id: 'front-right', side: 'right', range: [1.3, 0.1], hingeZ: 1.3, sign: -1, openAngle: 1.0 },
+      { id: 'front-left', side: 'left', range: [1.2, 0.1], hingeZ: 1.2, sign: 1, openAngle: 1.0 },
+      { id: 'front-right', side: 'right', range: [1.2, 0.1], hingeZ: 1.2, sign: -1, openAngle: 1.0 },
       { id: 'rear-left', side: 'left', range: [0.1, -1.15], hingeZ: 0.1, sign: 1, openAngle: 0.94 },
       { id: 'rear-right', side: 'right', range: [0.1, -1.15], hingeZ: 0.1, sign: -1, openAngle: 0.94 },
     ],
@@ -543,6 +571,15 @@ export function makeSuv(config) {
       { id: 'hood', range: [1.82, 2.44], kind: 'top', openAngle: 0.6, name: 'suv-hood' },
       { id: 'tailgate', range: [-2.44, -1.95], kind: 'top', openAngle: 0.7, name: 'suv-tailgate' },
     ],
+    // A tall greenhouse: the glass runs to the roof rail, the crown is inset,
+    // and body-colour bands split the door glass at the B-pillar and close the
+    // side glazing at the C-pillar.
+    greenhouse: { windowTop: 0.95, roofInset: 0.97 },
+    pillarRanges: [[0.18, 0.02], [-0.95, -1.06]],
+    seamZs: [1.2, 0.1, 0.18, 0.02, -0.95, -1.06, -1.15],
+    // Rear doors carry their own panel and glass up to the C-pillar, so the
+    // quarter behind the rear door stays body colour instead of glassing past it.
+    doorGlassRanges: { 'rear-left': [0.02, -0.95], 'rear-right': [0.02, -0.95] },
     glassTopRanges: [[1.18, 1.84], [-1.98, -1.38]],
     heightScale: 1.24,
     volume: CLASS_VOLUMES.suv,
@@ -578,6 +615,13 @@ export function makePickup(config) {
       { id: 'tailgate', range: [-2.44, -2.1], kind: 'top', openAngle: 0.6, name: 'pickup-tailgate' },
     ],
     openTopPhases: ['bed'],
+    // Regular cab: the door glass ends at a B-pillar, a short quarter light
+    // follows, and the cab back closes the glazing.
+    greenhouse: { windowTop: 0.95, roofInset: 0.97 },
+    pillarRanges: [[-0.28, -0.42], [-0.6, -0.72]],
+    seamZs: [1.35, -0.28, -0.42, -0.6, -0.72],
+    // The door glass stops at the B-pillar: only the quarter light behind it stays.
+    doorGlassRanges: { 'front-left': [1.35, -0.28], 'front-right': [1.35, -0.28] },
     glassTopRanges: [[1.33, 1.98], [-1.12, -0.83]],
     heightScale: 1.24,
     volume: CLASS_VOLUMES.pickup,

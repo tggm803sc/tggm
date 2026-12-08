@@ -26,13 +26,19 @@ const REGION = {
   bottom: [0, 1, 10, 11],
   lowerSide: [2, 9],
   upperSide: [3, 8],
-  top: [4, 5, 6, 7],
+  // 4 and 7 are the narrow band from the window top to the roof edge: the roof
+  // rail. It is body structure, so it never takes glazing. Treating it as part
+  // of the top surface glazed a flat glass wing around the crown, which is what
+  // made the SUV and pickup look like they had a plate floating over the cab.
+  rail: [4, 7],
+  top: [5, 6],
 };
 
 function regionOf(segment) {
   if (REGION.bottom.includes(segment)) return 'bottom';
   if (REGION.lowerSide.includes(segment)) return 'lowerSide';
   if (REGION.upperSide.includes(segment)) return 'upperSide';
+  if (REGION.rail.includes(segment)) return 'rail';
   return 'top';
 }
 
@@ -42,20 +48,29 @@ function sideOf(segment) {
   return 'centre';
 }
 
-/** One closed ring: bottom centre, up the right flank, over the roof, down the left. */
-function ringPoints(station) {
+/**
+ * One closed ring: bottom centre, up the right flank, over the roof, down the left.
+ *
+ * `windowTop` is where the side glass ends as a fraction of the belt-to-roof
+ * height. The default (0.45) makes a low, thick-shouldered sports car; the tall
+ * bodies raise it so the glass reaches the roof rail instead of leaving half a
+ * metre of painted shoulder that reads as a slab roof floating over the cab.
+ * `roofInset` narrows the flat crown, which is the tumblehome.
+ */
+function ringPoints(station, { windowTop = 0.45, roofInset = 0.8 } = {}) {
   const w = station.halfW;
   const bottom = station.bottom;
   const belt = station.belt;
   const roof = Math.max(station.roof, belt + 0.06);
   const lower = belt - bottom;
+  const windowY = belt + (roof - belt) * Math.max(0, Math.min(1, windowTop));
   const right = [
     [0, bottom],
     [w * 0.62, bottom],
     [w, bottom + lower * 0.22],
     [w, belt],
-    [w * 0.97, belt + (roof - belt) * 0.45],
-    [w * 0.8, roof - 0.012],
+    [w * 0.99, windowY],
+    [w * roofInset, roof - 0.012],
     [0, roof],
   ];
   const left = right.slice(1, -1).reverse().map(([x, y]) => [-x, y]);
@@ -132,6 +147,43 @@ class SurfaceBuilder {
  * with the authored stations alone a 0.34 m arch is four quads wide and reads
  * as a rectangle. Four extra stations per axle cost a few hundred triangles.
  */
+/**
+ * Insert stations at named z positions (door seams, pillar edges).
+ *
+ * A quad is the smallest surface unit, so a 1.2 m station gap cannot hold a
+ * 16 cm B-pillar: the whole side becomes one quad and the pillar either
+ * disappears or paints the entire window. Seam stations make the pillar and the
+ * door/quarter split real geometry.
+ */
+export function refineAtZ(stations, zs = []) {
+  if (!zs.length) return stations;
+  const result = [...stations].sort((a, b) => b.z - a.z);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  for (const z of zs) {
+    if (result.some((station) => Math.abs(station.z - z) < 0.001)) continue;
+    let hi = result[0];
+    let lo = result[result.length - 1];
+    for (let index = 0; index < result.length - 1; index += 1) {
+      if (result[index].z >= z && result[index + 1].z <= z) {
+        hi = result[index];
+        lo = result[index + 1];
+        break;
+      }
+    }
+    const span = hi.z - lo.z || 1;
+    const t = (z - lo.z) / span;
+    result.push({
+      z,
+      halfW: lerp(lo.halfW, hi.halfW, t),
+      bottom: lerp(lo.bottom, hi.bottom, t),
+      belt: lerp(lo.belt, hi.belt, t),
+      roof: lerp(lo.roof, hi.roof, t),
+      phase: hi.phase,
+    });
+  }
+  return result.sort((a, b) => b.z - a.z);
+}
+
 export function refineAtArches(stations, arches) {
   const sorted = [...stations].sort((a, b) => b.z - a.z);
   const result = [...sorted];
@@ -204,6 +256,9 @@ export function buildLoftBody({
   glassPhases = ['screen', 'backlight'],
   glassTopRanges = null,
   openTopPhases = [],
+  greenhouse = null,
+  pillarRanges = [],
+  doorGlassRanges = {},
   groupName = `${id}-shell`,
 }) {
   const builder = new SurfaceBuilder();
@@ -229,7 +284,8 @@ export function buildLoftBody({
     }
     return glassPhases.includes(a.phase) || glassPhases.includes(b.phase);
   };
-  const ring = stations.map((station) => ringPoints(station).map(([x, y]) => new THREE.Vector3(x, y, station.z)));
+  const ring = stations.map((station) => ringPoints(station, greenhouse || undefined)
+    .map(([x, y]) => new THREE.Vector3(x, y, station.z)));
   let quadCount = 0;
 
   // Cap the nose and the tail. An uncapped loft is an open tube: the front view
@@ -269,10 +325,15 @@ export function buildLoftBody({
       // An open load bed is a hole in the top surface, not a lid over it.
       if (region === 'top' && openTopPhases.includes(a.phase) && openTopPhases.includes(b.phase)) continue;
 
+      // A pillar is body structure, not glazing and not part of a door: it owns
+      // the side quads across its band, which is what splits the front door
+      // glass from the rear quarter glass.
+      const inPillar = pillarRanges.some((range) => inRange(range, midZ));
+
       let materialKey = 'paint';
       if (region === 'bottom') materialKey = 'dark';
-      if (region === 'top' && glazed(a, b, midZ)) materialKey = 'glass';
-      if (region === 'upperSide' && a.phase === 'roof' && b.phase === 'roof') materialKey = 'glass';
+      if (region === 'top' && !inPillar && glazed(a, b, midZ)) materialKey = 'glass';
+      if (region === 'upperSide' && !inPillar && a.phase === 'roof' && b.phase === 'roof') materialKey = 'glass';
 
       // Panels: bonnet, boot, tailgate own their surfaces so they can open.
       const panel = panels.find((entry) => inRange(entry.range, midZ) && (
@@ -288,7 +349,11 @@ export function buildLoftBody({
       // between two surfaces built from the same ring coordinates.
       const side = sideOf(segment);
       const door = doors.find((entry) => entry.side === side && inRange(entry.range, midZ));
-      if (door && (region === 'lowerSide' || region === 'upperSide')) {
+      // A door may carry its glass over a shorter run than its panel (the pickup
+      // door ends at the B-pillar, the forward door of an SUV at its own pillar).
+      const doorRange = door ? doorGlassRanges[door.id] : null;
+      const doorOwnsGlass = door && (region !== 'upperSide' || !doorRange || inRange(doorRange, midZ));
+      if (door && doorOwnsGlass && !inPillar && (region === 'lowerSide' || region === 'upperSide')) {
         builder.quad(`door:${door.id}:${materialKey}`, ringA[segment], ringA[next], ringB[next], ringB[segment]);
       } else {
         builder.quad(materialKey, ringA[segment], ringA[next], ringB[next], ringB[segment]);

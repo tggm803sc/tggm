@@ -565,6 +565,8 @@ const VARIANTS = [
     id: VEHICLE_TYPES.SUV,
     name: 'Crown Summit',
     body: VEHICLE_TYPES.CARGO_VAN,
+    // Lofted four-door SUV shell with a B-pillar and split door/quarter glass.
+    bodyId: 'suv',
     scale: [0.98, 1.0, 0.84],
     seats: 2,
     paint: '#3a4a3f',
@@ -575,6 +577,8 @@ const VARIANTS = [
     id: VEHICLE_TYPES.PICKUP,
     name: 'Ironcrest Ranger',
     body: VEHICLE_TYPES.CARGO_VAN,
+    // Lofted regular-cab pickup: B-pillar, quarter light and an open load bed.
+    bodyId: 'pickup',
     scale: [1.0, 0.9, 1.02],
     seats: 2,
     paint: '#6b4a2f',

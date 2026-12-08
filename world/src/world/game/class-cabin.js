@@ -115,6 +115,11 @@ export function cabinSpecFor(config, bodyId, volume = {}) {
     dashZ,
     screenZ,
     cabinBackZ,
+    // The flat roof, not the whole cabin. A headliner stretched from the screen
+    // base to the cabin back is longer than the roof on a raked body, so it
+    // showed through the windscreen and stood proud behind the cab.
+    roofFrontZ: volume.roofFrontZ ?? screenZ,
+    roofBackZ: volume.roofBackZ ?? cabinBackZ,
     cabinFrontZ: screenZ + 0.1,
     wheelRadius,
     trim: paint.trim,
@@ -371,12 +376,15 @@ export function buildClassCabin(spec) {
   const head = new THREE.Group();
   head.name = `${spec.id}-headliner`;
   group.add(head);
-  const linerLength = spec.screenZ - spec.cabinBackZ;
-  shell(head, innerWidth - 0.06, 0.025, linerLength, 0.01, headlinerMat, [0, spec.headlinerY, (spec.screenZ + spec.cabinBackZ) / 2]);
+  const linerFront = spec.roofFrontZ ?? spec.screenZ;
+  const linerBack = spec.roofBackZ ?? spec.cabinBackZ;
+  const linerLength = Math.max(0.4, linerFront - linerBack);
+  const linerCentre = (linerFront + linerBack) / 2;
+  shell(head, innerWidth - 0.06, 0.025, linerLength, 0.01, headlinerMat, [0, spec.headlinerY, linerCentre]);
   // Side rails instead of a centre crown: a dished centre hangs into the
   // rear headrests, and a raised one pokes through the roof.
   [-1, 1].forEach((side) => {
-    shell(head, 0.1, 0.03, linerLength - 0.2, 0.012, headlinerMat, [side * (innerWidth / 2 - 0.12), spec.headlinerY - 0.012, (spec.screenZ + spec.cabinBackZ) / 2]);
+    shell(head, 0.1, 0.03, Math.max(0.2, linerLength - 0.2), 0.012, headlinerMat, [side * (innerWidth / 2 - 0.12), spec.headlinerY - 0.012, linerCentre]);
   });
   const dome = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.018, 0.07), new THREE.MeshBasicMaterial({ color: '#ffe6bd' }));
   dome.name = `${spec.id}-dome-light`;
@@ -385,15 +393,17 @@ export function buildClassCabin(spec) {
   const rearview = new THREE.Group();
   rearview.name = `${spec.id}-rearview-mirror`;
   const mirrorArm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.1, 8), dashMat);
-  mirrorArm.position.set(0, spec.headlinerY - 0.06, spec.screenZ - 0.16);
+  // The mirror hangs from the roof's leading edge (the screen header), which is
+  // not the screen base on a raked body.
+  mirrorArm.position.set(0, spec.headlinerY - 0.06, linerFront - 0.1);
   rearview.add(mirrorArm);
   const housing = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.09, 0.035, 2, 0.012), dashMat);
-  housing.position.set(0, spec.headlinerY - 0.13, spec.screenZ - 0.18);
+  housing.position.set(0, spec.headlinerY - 0.13, linerFront - 0.12);
   rearview.add(housing);
   head.add(rearview);
   [-1, 1].forEach((side) => {
     const visor = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.018, 0.16, 2, 0.008), headlinerMat);
-    visor.position.set(side * 0.32, spec.headlinerY - 0.05, spec.screenZ - 0.2);
+    visor.position.set(side * 0.32, spec.headlinerY - 0.05, linerFront - 0.16);
     visor.rotation.x = -0.28;
     head.add(visor);
   });
