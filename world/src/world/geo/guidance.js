@@ -12,12 +12,14 @@
  * own metres, and a HUD that mixed the two would be lying about both.
  */
 
+import { TOWN_EXIT } from '../life/neighborhood.js';
+
 const RAD = Math.PI / 180;
 
 /** Scene gates: where a drive leaves one built place and continues in the next. */
 export const SCENE_GATES = Object.freeze({
   'scene-neighborhood': Object.freeze({
-    outbound: Object.freeze({ axis: 'x', at: 52, sense: 'gte', scene: 'scene-corridor', label: 'I-77 on-ramp' }),
+    outbound: Object.freeze({ axis: 'x', at: TOWN_EXIT.triggerX, sense: 'gte', scene: 'scene-corridor', label: 'I-77 on-ramp' }),
     inbound: null,
   }),
   'scene-corridor': Object.freeze({
@@ -231,6 +233,8 @@ function departureLabel(arrival) {
 export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
   const gates = SCENE_GATES[sceneId];
   if (!gates) return null;
+  // Chester has one physical exit regardless of the GPS destination.
+  if (sceneId === 'scene-neighborhood') return gates.outbound;
   // Driving home uses the inbound gates; driving to Charlotte uses outbound.
   return destination === 'chester' ? gates.inbound : gates.outbound;
 }
@@ -238,7 +242,7 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
 /** Named points a driver should see called out on each leg. */
 export const SCENE_MILESTONES = Object.freeze({
   'scene-neighborhood': Object.freeze([
-    Object.freeze({ x: 52, z: 12, label: 'Main Street · I-77 on-ramp' }),
+    Object.freeze({ x: TOWN_EXIT.triggerX, z: TOWN_EXIT.from.z, label: 'Main Street · I-77 on-ramp' }),
   ]),
   'scene-corridor': Object.freeze([
     Object.freeze({ x: 7, z: 486, label: 'Exit 82 · Rock Hill' }),

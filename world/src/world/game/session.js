@@ -157,7 +157,7 @@ import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
-import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
+import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnimationSpeed } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
@@ -3297,11 +3297,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * waiting in the near lane, so the exit works on foot too.
    */
   function enterCorridorFromNeighborhood({ seat = true } = {}) {
-    const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
+    const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
+    const link = roadLinksFor('scene-neighborhood').find(row => row.id === 'chester-i77');
+    callbacks.onHomeAction?.('road-link', { save, sceneId: 'scene-neighborhood', linkId: link.id });
+    // Leaving Chester is a physical road crossing, not a GPS permission.
+    journey = createJourney('charlotte');
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
     if (seat) {
       enterVehicle('driver');
+      // The driver is already seated when crossing a road boundary.
+      if (seatEntry) advanceSeatTransition(seatEntry.duration);
       vanState.speed = arrivingSpeed;
       hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
     } else {
@@ -3314,13 +3320,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function transferRoadLink(link) {
     const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
     callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
+    if (link.destination) journey = createJourney(link.destination);
     loadScene(link.to, null, { freeRoam: true, intro: false,
       spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
     enterVehicle('driver');
+    if (seatEntry) advanceSeatTransition(seatEntry.duration);
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
     hud.showTutorial(link.to === 'scene-corridor'
-      ? 'I-77 North · keep driving to Charlotte · follow the arrival signs'
+      ? (link.destination === 'chester' ? 'I-77 South · follow Exit 78 toward Chester' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
@@ -3344,6 +3352,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     updateCamera(1 / 60, true);
     enterVehicle('driver');
+    if (seatEntry) advanceSeatTransition(seatEntry.duration);
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
     vanState.heading = home.heading;
     hud.showToast('Chester · Main Street', 3);
@@ -3396,7 +3405,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         bounds.minZ = Math.max(bounds.minZ, 12);
         bounds.maxZ = Math.min(bounds.maxZ, 908);
       } else if (currentSceneId === 'scene-neighborhood') {
-        bounds.maxX = Math.min(bounds.maxX, 52);
+        bounds.maxX = Math.min(bounds.maxX, sceneInfo.exitRoute?.triggerX ?? 55);
       }
       const spot = findVehicleRecovery(vanState, {
         roads: sceneInfo.map?.roads || [],
@@ -4954,6 +4963,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Bounded yaw keeps a long session numerically honest without a snap.
       footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
     }
+    const gaitStart = { x: player.x, z: player.z };
     const heading = cameraHeading();
     // The avatar always faces the way the camera and the walk direction point.
     player.heading = heading;
@@ -5032,14 +5042,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
+    const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
     if (playerFigure) {
       // Sprint reads as a run; the authored clips carry the foot contact, so
       // there is no procedural bob layered on top.
-      const role = player.speed > 5.2 ? 'jog' : player.speed > 0.25 ? 'walk' : 'idle';
+      const role = gaitSpeed > 5.2 ? 'jog' : gaitSpeed > 0.25 ? 'walk' : 'idle';
       if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
       playerFigure.mixer.update(delta);
     } else {
-      animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+      animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, talking: false });
       updateStudioFace(playerMesh, {
         time: elapsed,
         expression: playerAvatar?.faceExpression,
@@ -7010,7 +7021,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
     if (mode === 'vehicle') {
-      const hop = handoffAt(currentSceneId, guidance, vanState, journey);
+      const driving = playerSeatId === 'driver' && !seatEntry && !seatExit && !currentMissionId;
+      if (driving && currentSceneId === 'scene-neighborhood') {
+        const link = crossedRoadLink(currentSceneId, vanState, { driving: true });
+        if (link) { enterCorridorFromNeighborhood(); return; }
+      }
+      // Chester uses the lane-bounded authored road link above, never the
+      // competing destination-dependent gate. No passenger or entry handoffs.
+      const hop = driving && currentSceneId !== 'scene-neighborhood'
+        ? handoffAt(currentSceneId, guidance, vanState, journey) : null;
       if (hop) {
         if (hop.to === 'scene-corridor') {
           enterCorridorFromNeighborhood();
@@ -7069,7 +7088,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
-      const route = roadLinksFor(currentSceneId)[0];
+      const links = roadLinksFor(currentSceneId);
+      const route = links.find(link => navTarget?.id === 'road:' + link.id)
+        || (currentSceneId === 'scene-apartments' && Math.sin(vanState.heading) < -0.5
+          ? links.find(link => link.destination === 'chester') : null) || links[0];
       const stopped = Math.abs(vanState.speed) < 1.5;
       setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }

@@ -139,3 +139,52 @@ test('a quality id reaches the renderer instead of normalising to auto', () => {
   assert.equal(engine.appliedProfiles.at(-1), 'performance');
   session.destroy();
 });
+
+test('normal accelerator input leaves Chester even with the home destination selected', () => {
+  const events = [];
+  const { session, hud } = createHeadlessSession({
+    dom, save: careerSave(),
+    callbacks: { onHomeAction: (action, context) => events.push({ action, linkId: context.linkId }) },
+  });
+  try {
+    session.enterScene('scene-neighborhood');
+    // Arrange a car on the signed approach, then use the real simulation input
+    // and collision/transition loop. No debug scene jump during the drive.
+    session.debugSetVan(45, 12, Math.PI / 2);
+    session.setJourney('chester');
+    session.debugEnterVehicle();
+    for (let frame = 0; frame < 120; frame++) session.debugTick(1 / 60);
+    assert.equal(session.debugDriveState().canDrive, true);
+    hud.touchState.y = -1;
+    for (let frame = 0; frame < 600 && session.debugPose().scene === 'scene-neighborhood'; frame++) {
+      session.debugTick(1 / 60);
+    }
+    assert.equal(session.debugPose().scene, 'scene-corridor');
+    const arriving = session.debugDriveState();
+    assert.equal(arriving.canDrive, true, 'no second seat-entry animation at the road boundary');
+    assert.ok(arriving.speed > 0);
+    assert.ok(Math.abs(arriving.x - 2.6) < 1);
+    assert.equal(events.filter(e => e.action === 'road-link' && e.linkId === 'chester-i77').length, 1);
+  } finally {
+    session.destroy();
+  }
+});
+
+
+test('westbound accelerator input from 721 East enters I-77 South with the driver seated', () => {
+  const { session, hud } = createHeadlessSession({ dom, save: careerSave() });
+  try {
+    session.enterScene('scene-apartments');
+    session.debugSetVan(-18,24,-Math.PI/2);
+    session.debugEnterVehicle();
+    for(let frame=0;frame<120;frame++)session.debugTick(1/60);
+    hud.touchState.y=-1;
+    for(let frame=0;frame<600 && session.debugPose().scene==='scene-apartments';frame++)session.debugTick(1/60);
+    assert.equal(session.debugPose().scene,'scene-corridor');
+    const arriving=session.debugDriveState();
+    assert.equal(arriving.canDrive,true);
+    assert.ok(Math.abs(arriving.x-25.4)<1);
+    assert.ok(arriving.z>880);
+    assert.ok(arriving.speed>0);
+  } finally { session.destroy(); }
+});

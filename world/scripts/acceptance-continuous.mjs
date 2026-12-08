@@ -19,9 +19,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html#debug';
-const evidenceDir = path.resolve(process.cwd(), '..', 'screenshots');
+const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
-  executablePath: process.env.TGG_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 // 640x400 keeps the software renderer above the movement-integration floor.
@@ -152,10 +152,16 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
 }
 
 async function interact(expected, label) {
-  const text = await prompt();
+  // A newly mounted scene can render several frames before its first HUD prompt.
+  // Wait for the actual interaction, not just the existence of the debug object.
+  const deadline = Date.now() + 20000;
+  let text = await prompt();
+  while (!expected.test(text) && Date.now() < deadline) {
+    await page.waitForTimeout(200);
+    text = await prompt();
+  }
   if (!expected.test(text)) {
-    fail(`interact:${label}`, `expected ${expected} but prompt was "${text}"`);
-    return false;
+    throw new Error(`interact:${label}: expected ${expected} but prompt was "${text}"`);
   }
   await page.keyboard.press('e');
   await page.waitForTimeout(850);
@@ -184,7 +190,7 @@ async function createLife() {
 }
 
 async function movingDay() {
-  if (!(await interact(/get out of bed/i, 'wake'))) return;
+  await interact(/get out of bed/i, 'wake');
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');
   await walkTo(-6.0, -0.9, { tolerance: 0.9, label: 'boxes' });
@@ -253,18 +259,23 @@ async function driveToCharlotte() {
       break;
     }
   }
-  if (!entered) fail('i77:entered', 'Main Street did not hand over to the corridor');
+  if (!entered) { await page.keyboard.up('w'); throw new Error('Main Street did not hand over to the corridor'); }
 
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if (state.z >= 888) break;
+    if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
   }
   await page.keyboard.up('w');
   await page.keyboard.down('Space');
   await page.waitForTimeout(2200);
   await page.keyboard.up('Space');
+  if ((await scene()) === 'scene-apartments') {
+    record('i77:arrival', { automatic: true });
+    record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
+    return;
+  }
   // The arrival ring is 11 m; creep or reverse with normal controls until the
   // prompt is actually offered instead of guessing a stopping distance.
   let arrivalPrompt = await prompt();
@@ -366,7 +377,9 @@ async function apartmentAndStudio() {
 try {
   await createLife();
   await movingDay();
+  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
   await driveToCharlotte();
+  if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
   await apartmentAndStudio();
 
   const save = JSON.parse(await saveJson());
@@ -400,6 +413,9 @@ try {
   fail('run', error.stack || error.message);
   console.error('RUN ERROR', error);
   process.exitCode = 1;
+  await mkdir(evidenceDir, { recursive: true });
+  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
+  await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
   await browser.close();
 }
