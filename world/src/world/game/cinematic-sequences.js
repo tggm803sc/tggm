@@ -47,6 +47,14 @@ export const BED_ANCHORS = Object.freeze({
   // Where the feet land on the floor: clear of the bed frame, which ends at
   // z -4.33, plus half a foot (0.13) and a little toe clearance.
   standZ: -3.32,
+  // Where the head actually rests. family-home.js builds two pillows at
+  // z -6.04 with the headboard behind them at -6.38; a body lying on the
+  // mattress has its crown against the pillow, not floating past it.
+  pillowZ: -6.04,
+  pillowTop: 0.82,
+  // The crown of the head, in body space, measured from the feet pivot for a
+  // 1.78 m avatar. The fit uses this to place the head on the pillow.
+  headCrown: 1.78,
   // The seated pivot sits in from the mattress edge so the body is on the bed.
   sitZ: -4.62,
 });
@@ -57,9 +65,9 @@ export const BED_ANCHORS = Object.freeze({
 // planting the feet on the floor. Nothing is placed by hand-tuned offsets.
 export const BED_EXIT_KEYS = Object.freeze([
   // 1  asleep on the mattress, feet pivot at the cover, head at the pillow
-  Object.freeze({ t: 0, x: -6, y: 0.96, z: -4.39, heading: 0, pitch: Math.PI / 2 }),
+  Object.freeze({ t: 0, x: -6, y: 0.96, z: -4.39, heading: Math.PI, pitch: Math.PI / 2 }),
   // 2  waking: eyes open, arms lift off the mattress
-  Object.freeze({ t: 0.1, x: -6, y: 0.96, z: -4.39, heading: 0, pitch: Math.PI / 2 }),
+  Object.freeze({ t: 0.1, x: -6, y: 0.96, z: -4.39, heading: Math.PI, pitch: Math.PI / 2 }),
   // 3  pushing the torso up off the mattress
   Object.freeze({ t: 0.22, x: -6, y: 0.95, z: -4.39, heading: 0, pitch: 1.3 }),
   // 3b torso keeps rising, hips begin to fold
@@ -232,21 +240,21 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(3.4, { pos: [-6, 2.47, -1.85], target: [-6, 0.98, -5.35], fov: 62 }, {
         title: '6:12 AM',
         chapter: 'CHESTER · MOVING DAY',
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
         cue: { kind: 'clock' },
       }),
       push(3.6, { pos: [-7.9, 2.24, -2.2], target: [-6, 0.98, -5.35], fov: 65 },
         { pos: [-7.6, 2.16, -2.65], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'Denise', text: 'Six twelve. You said you would be on the road by seven.' },
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
       }),
       shot(3.2, { pos: [-4.65, 2.32, -2.15], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'You', text: 'Seven. Right.' },
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
       }),
       shot(3.0, { pos: [-4.2, 2.35, -1.5], target: [-6, 1.1, -4.3], fov: 65 }, {
         line: { speaker: 'Denise', text: 'Coffee is on. Do not make me come up there.' },
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
         motion: 'bed-exit',
         cue: { kind: 'door', pan: -0.2 },
       }),

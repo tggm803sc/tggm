@@ -302,3 +302,25 @@ test('seeking repeatedly lands on the same pose instead of accumulating drift', 
   // Re-reading the same progress must be byte-identical too.
   assert.deepEqual(bedExitPose(0.62), bedExitPose(0.62));
 });
+
+test('the lying pose faces the pillow instead of the foot of the bed', () => {
+  // A body lying with heading 0 faces the foot of the bed, so its crown lands
+  // past the near edge while the pillow sits at the headboard. The lie shots
+  // must face the headboard, and the sleep keys must agree with them.
+  const lieShots = CINEMATIC_SEQUENCES.awakening.shots.filter((shot) => shot.stage?.pose === 'lie');
+  assert.ok(lieShots.length > 0, 'the awakening has lying shots');
+  for (const shot of lieShots) {
+    assert.ok(
+      Math.abs(Math.abs(shot.stage.heading) - Math.PI) < 1e-6,
+      `a lying shot faces heading ${shot.stage.heading}; it must face the headboard at PI`
+    );
+  }
+  const asleep = BED_EXIT_KEYS[0];
+  assert.ok(
+    Math.abs(Math.abs(asleep.heading) - Math.PI) < 1e-6,
+    `the first bed-exit key faces heading ${asleep.heading}; a body asleep on this bed faces the headboard`
+  );
+  // Prone at heading PI with a PI/2 pitch maps the body's local +Y (the crown)
+  // to world -Z, so the crown is the end nearest the pillow anchor in z.
+  assert.ok(BED_ANCHORS.pillowZ < BED_ANCHORS.mattressCenterZ, 'the pillow sits toward the headboard');
+});

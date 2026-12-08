@@ -131,7 +131,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
+import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -5376,15 +5376,35 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const bounds = new THREE.Box3().setFromObject(playerMesh, true);
     if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
       // The model pivots at its feet, so pitching it prone throws the whole
-      // body to one side of the staged point. Seat it on the mattress top and
-      // centre its length over the bed instead of hanging off the foot end.
-      const MATTRESS_TOP = 0.79;
-      const MATTRESS_CENTER_Z = -5.3;
-      // bounds were measured with the actor at stagedY, so bounds.min.y is the
-      // lowest vertex in that pose. Shifting by the gap to the mattress top
-      // rests the body on the surface instead of hovering above it.
+      // body past the staged point. Anchor both ends against real geometry
+      // rather than centring the body: the crown of the head goes on the
+      // pillow and the body rests on the mattress top. Centring instead put
+      // the head short of the pillow, which read as floating above it.
+      const MATTRESS_TOP = BED_ANCHORS.mattressTop;
+      const PILLOW_TOP = BED_ANCHORS.pillowTop;
+      const PILLOW_Z = BED_ANCHORS.pillowZ;
+      // Prone at heading PI with a PI/2 pitch, the body’s local +Y (the
+      // crown) maps to world -Z and its face to world -Y. So the crown is the
+      // most negative z, and that end is what sits on the pillow.
+      const crownZ = bounds.min.z;
+      playerMesh.position.z += (PILLOW_Z + 0.10) - crownZ;
+      // Rest the body on the mattress first, so nothing sinks through it.
       playerMesh.position.y += MATTRESS_TOP - bounds.min.y;
-      playerMesh.position.z += MATTRESS_CENTER_Z - (bounds.min.z + bounds.max.z) / 2;
+      // Then fine-seat on the head bone itself. The bounds include hair and
+      // hands, which reach past the skull, so anchoring the bounds end alone
+      // left the head short of the pillow and above its top. Measure the head
+      // bone after that and move the body by the remaining gap, so this runs
+      // last and is not undone by the mattress lift.
+      const headBone = bones?.get?.('Head') || bones?.get?.('head') || null;
+      if (headBone) {
+        playerMesh.updateMatrixWorld(true);
+        const headAt = new THREE.Vector3();
+        headBone.getWorldPosition(headAt);
+        // Sit the skull centre over the pillow and on its top surface, so the
+        // head rests on the pillow rather than hovering above it.
+        playerMesh.position.z += PILLOW_Z - headAt.z;
+        playerMesh.position.y += (PILLOW_TOP + 0.04) - headAt.y;
+      }
       const seating = playerMesh.position.y;
       playerMesh.updateMatrixWorld(true);
       sleepingRig = { mesh: playerMesh, rotations, bones, seating, seatingZ: playerMesh.position.z, fitted: true };
@@ -7601,6 +7621,39 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     get cinematicSpeaker() {
       return cinematicSpeakerName;
     },
+    /**
+     * Live playback state for the evidence recorder. Read-only and seek-free:
+     * it reports where the sequence actually is, never moves it.
+     */
+    get cinematicState() {
+      if (!cinematicPlayer) return null;
+      const sequence = cinematicPlayer.current || null;
+      const shotIndex = cinematicPlayer.shotIndex;
+      const shot = sequence?.shots?.[shotIndex] || null;
+      // `cinematicPlayer.progress` is sequence-wide. A caller watching one shot
+      // (the bed exit) needs that shot’s own 0..1, derived from the elapsed
+      // time against the durations of the shots before it.
+      const elapsed = cinematicPlayer.elapsed || 0;
+      let before = 0;
+      for (let i = 0; i < Math.max(0, shotIndex); i += 1) {
+        before += Number(sequence?.shots?.[i]?.duration) || 0;
+      }
+      const shotDuration = Number(shot?.duration) || 0;
+      const shotProgress = shotDuration > 0
+        ? Math.min(1, Math.max(0, (elapsed - before) / shotDuration))
+        : 0;
+      return {
+        active: Boolean(cinematicPlayer.active),
+        id: sequence?.id || null,
+        shotIndex: cinematicPlayer.shotIndex,
+        shotCount: sequence?.shots?.length ?? 0,
+        shotProgress,
+        motion: shot?.motion || null,
+        pose: shot?.stage?.pose || null,
+        elapsedSeconds: Math.round((cinematicPlayer.elapsed || 0) * 100) / 100,
+        durationSeconds: Math.round((cinematicPlayer.duration || 0) * 100) / 100,
+      };
+    },
     startPhotoMode,
     setPhotoPose,
     endPhotoMode,
@@ -8273,6 +8326,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Toggle the developer collision overlay (also F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
+    /** The rendered body transform: what is on screen, not the sim body. */
+    debugMeshPose() {
+      if (!playerMesh) return null;
+      const r = playerMesh.rotation;
+      // Where the head actually is in world space, so pillow contact can be
+      // measured against BED_ANCHORS instead of judged from a screenshot.
+      const headBone = sleepingRig?.bones?.get?.('Head') || sleepingRig?.bones?.get?.('head');
+      let head = null;
+      if (headBone) {
+        const v = new THREE.Vector3();
+        headBone.getWorldPosition(v);
+        head = { x: Number(v.x.toFixed(3)), y: Number(v.y.toFixed(3)), z: Number(v.z.toFixed(3)) };
+      }
+      return {
+        x: Number(playerMesh.position.x.toFixed(3)),
+        y: Number(playerMesh.position.y.toFixed(3)),
+        z: Number(playerMesh.position.z.toFixed(3)),
+        rx: Number(r.x.toFixed(3)),
+        ry: Number(r.y.toFixed(3)),
+        rz: Number(r.z.toFixed(3)),
+        order: r.order,
+        head,
+      };
+    },
     debugPose() {
       return {
         scene: currentSceneId,
