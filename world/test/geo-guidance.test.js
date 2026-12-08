@@ -197,7 +197,18 @@ test('physical direction of travel selects the Chester return before the exit ga
   assert.equal(handoffAt('scene-corridor', guidance, south, journey), null);
   assert.equal(handoffAt('scene-corridor', guidance, {...south, x: 0, z: 12}, journey).to, 'scene-neighborhood');
   assert.equal(corridorTravelDestination({x:7,z:500,heading:0,speed:8}), 'charlotte');
-  for (const state of [{...south,speed:0},{...south,speed:-3},{...south,heading:Math.PI/2},{...south,x:16},{...south,z:40},{...south,x:NaN}]) {
+  // A committed forward direction is valid throughout the corridor, including
+  // the crossover, the opposite carriageway and the southbound exit ramp.
+  for (const state of [{...south,x:16},{...south,x:7},{...south,z:40},{...south,z:12},{...south,z:910}]) {
+    assert.equal(corridorTravelDestination(state), 'chester');
+    assert.equal(corridorTravelDestination({...state,heading:0}), 'charlotte');
+  }
+  for (const state of [
+    {...south,speed:0}, {...south,speed:1.49}, {...south,speed:-3},
+    {...south,heading:Math.PI/2}, {...south,heading:Math.PI/2+0.1},
+    {...south,heading:Math.PI/2-0.1}, {...south,heading:-Math.PI/2},
+    {...south,x:NaN}, {...south,z:Infinity}, {...south,heading:NaN}, {...south,speed:Infinity},
+  ]) {
     assert.equal(corridorTravelDestination(state), null);
   }
 });
