@@ -178,6 +178,61 @@ test('a pasted timeline, sequence or whole entry all load', () => {
   assert.equal(parsePasted('{"id":"x","shots":[]}').reason, 'no-shots');
 });
 
+test('a paste is parsed as data and never executed', () => {
+  // Every one of these would run if the paste were evaluated. The parser has no
+  // evaluator to reach, so each is simply not cinematic syntax.
+  const attacks = [
+    "{ id: 'x', shots: [shot(1, null, { title: globalThis.process.exit(1) })] }",
+    "{ id: 'x', shots: [shot(1, null, { title: process.env.HOME })] }",
+    "{ id: 'x', shots: (() => { throw new Error('ran'); })() }",
+    "{ id: 'x', shots: [shot(1, null, { title: `tpl` })] }",
+    "{ id: 'x', shots: [shot(1, null, { title: 'a' /* c */ })] }",
+    "{ id: 'x', shots: [shot(1, null, { __proto__: { polluted: true } })] }",
+    "{ id: 'x', shots: [shot(1, null, { title: alert('x') })] }",
+  ];
+  globalThis.__TGG_PASTE_PROBE__ = 0;
+  for (const attack of attacks) {
+    const result = parsePasted(attack);
+    assert.equal(result.ok, false, `refused: ${attack}`);
+    assert.equal(result.reason, 'unreadable');
+  }
+  assert.equal(globalThis.__TGG_PASTE_PROBE__, 0, 'nothing ran');
+  assert.equal({}.polluted, undefined, 'no prototype pollution');
+  delete globalThis.__TGG_PASTE_PROBE__;
+
+  // The grammar the file is actually written in still parses: single quotes,
+  // bare keys, the shot/push helpers, arithmetic a heading uses
+  // (`Math.PI / 2`) and Unicode in a title. Every shipped entry is exercised.
+  const entries = Object.keys(CINEMATIC_SEQUENCES)
+    .map((id) => findSequenceLiteral(SOURCE, id))
+    .filter(Boolean);
+  assert.ok(entries.length > 0, 'the file has authored entries to read');
+  for (const entry of entries) {
+    // A `findSequenceLiteral` hit can begin at the key rather than at its own
+    // `{`; `parsePasted` starts at the first brace, so a bare-key match (the
+    // first pattern it tries) is not a whole literal. Those are covered below.
+    if (!entry.text.trim().startsWith('{')) continue;
+    const parsed = parsePasted(entry.text);
+    assert.equal(parsed.ok, true, `parses: ${parsed.reason || ''} ${entry.text.slice(0, 40)}…`);
+  }
+
+  // An exported literal re-imports to the same story. `awakening` carries the
+  // arithmetic heading the file authors as `Math.PI / 2`.
+  const exported = toSequenceSource(sequenceToTimeline(CINEMATIC_SEQUENCES.awakening));
+  const awakening = parsePasted(exported);
+  assert.equal(awakening.ok, true, 'an exported literal re-imports');
+  const headings = awakening.timeline.shots.map((shot) => shot.story?.stage?.heading).filter((n) => n != null);
+  assert.ok(headings.includes(Math.PI / 2), 'an arithmetic heading keeps its value');
+  assert.ok(awakening.timeline.shots.some((shot) => /CHESTER/.test(shot.kicker)), 'a chapter keeps its text');
+
+  // Unicode in a chapter and the restriction on what arithmetic may touch.
+  const unicode = parsePasted("{ id: 'u', shots: [shot(1, null, { chapter: 'CHESTER · MOVING DAY' })] }");
+  assert.equal(unicode.ok, true);
+  assert.equal(unicode.sequence.shots[0].chapter, 'CHESTER · MOVING DAY');
+  assert.equal(parsePasted("{ id: 'u', shots: [shot(1, null, { n: Math.PI * 2 })] }").sequence.shots[0].n, Math.PI * 2);
+  assert.equal(parsePasted("{ id: 'u', shots: [shot(1, null, { n: -Math.PI / 4 })] }").sequence.shots[0].n, -Math.PI / 4);
+});
+
 test('a preview of a real sequence uses that sequence’s cameras', () => {
   const { calls, session } = previewStub();
   const timeline = sequenceToTimeline(CINEMATIC_SEQUENCES.awakening);

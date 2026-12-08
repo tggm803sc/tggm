@@ -374,6 +374,261 @@ export function replaceSequenceLiteral(source, id, literalSource) {
 /* ------------------------------------------------------------- parsing */
 
 /**
+ * Read a pasted sequence entry without running it.
+ *
+ * An exported entry is JavaScript source — it calls the file's `shot`/`push`
+ * helpers and uses single quotes and bare keys — so it cannot be read with
+ * `JSON.parse`. It is also untrusted text: an author can paste anything, and a
+ * paste arrives over the clipboard from wherever. This parser therefore accepts
+ * only the value grammar the cinematic file is written in — objects, arrays,
+ * strings, finite numbers, `true`/`false`/`null`, the `shot(…)`/`push(…)`
+ * helpers, and arithmetic on numbers (one authored heading is `Math.PI / 2`).
+ * Every other token is refused: identifiers other than the `Math` constants,
+ * template literals, comments and any other function call.
+ * Nothing is evaluated — no `Function`, no `eval`, no property access on a
+ * value — so a paste can only ever produce cinematic data.
+ */
+const HELPER_NAMES = ['shot', 'push'];
+
+/** The only named constants a cinematic entry may use, as plain numbers. */
+const MATH_CONSTANTS = Object.freeze({ PI: Math.PI, E: Math.E, LN2: Math.LN2, LN10: Math.LN10, SQRT2: Math.SQRT2 });
+
+export class PasteSyntaxError extends Error {
+  constructor(message, at) {
+    super(`${message} (at character ${at + 1})`);
+    this.name = 'PasteSyntaxError';
+    this.at = at;
+  }
+}
+
+/** Split one-line source into the only tokens a cinematic literal may use. */
+function tokenize(text) {
+  const tokens = [];
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (/\s/.test(char)) {
+      index += 1;
+      continue;
+    }
+    if (text.startsWith('//', index) || text.startsWith('/*', index)) {
+      throw new PasteSyntaxError('Comments are not part of a cinematic entry', index);
+    }
+    if (char === '"' || char === "'") {
+      const quoteChar = char;
+      let value = '';
+      index += 1;
+      while (index < text.length && text[index] !== quoteChar) {
+        if (text[index] === '\\') {
+          const next = text[index + 1];
+          const escapes = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' };
+          if (next === 'u') {
+            const hex = text.slice(index + 2, index + 6);
+            if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new PasteSyntaxError('Bad \\u escape', index);
+            value += String.fromCharCode(parseInt(hex, 16));
+            index += 6;
+            continue;
+          }
+          value += escapes[next] ?? next;
+          index += 2;
+          continue;
+        }
+        if (text[index] === '\n' && quoteChar === "'") throw new PasteSyntaxError('Unterminated string', index);
+        value += text[index];
+        index += 1;
+      }
+      if (index >= text.length) throw new PasteSyntaxError('Unterminated string', index);
+      index += 1;
+      tokens.push({ type: 'string', value });
+      continue;
+    }
+    if (/[0-9]/.test(char) || (char === '-' && /[0-9]/.test(text[index + 1] || ''))) {
+      const match = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(text.slice(index));
+      if (!match) throw new PasteSyntaxError('Bad number', index);
+      const number = Number(match[0]);
+      if (!Number.isFinite(number)) throw new PasteSyntaxError('Number is not finite', index);
+      tokens.push({ type: 'number', value: number });
+      index += match[0].length;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(char)) {
+      const match = /^[A-Za-z_$][\w$]*/.exec(text.slice(index));
+      tokens.push({ type: 'word', value: match[0] });
+      index += match[0].length;
+      continue;
+    }
+    if ('{}[](),:.+-*/'.includes(char)) {
+      tokens.push({ type: 'punct', value: char });
+      index += 1;
+      continue;
+    }
+    throw new PasteSyntaxError(`Unsupported character \`${char}\``, index);
+  }
+  return tokens;
+}
+
+/** Parse a token stream into cinematic data; throws `PasteSyntaxError`. */
+function parseValue(tokens) {
+  let at = 0;
+  const peek = () => tokens[at];
+  const fail = (message) => {
+    throw new PasteSyntaxError(message, at);
+  };
+  const expect = (value) => {
+    const token = peek();
+    if (!token || token.type !== 'punct' || token.value !== value) fail(`Expected \`${value}\``);
+    at += 1;
+  };
+  const value = () => {
+    const token = peek();
+    if (!token) fail('Unexpected end of paste');
+    // A unary sign is a number, not a separate expression: `-Math.PI / 4`.
+    if (token.type === 'punct' && (token.value === '-' || token.value === '+')) {
+      at += 1;
+      const next = peek();
+      if (!next || (next.type !== 'number' && !(next.type === 'word' && next.value === 'Math'))) {
+        fail('A sign may only precede a number');
+      }
+      const magnitude = arithmetic(number());
+      return arithmetic(token.value === '-' ? -magnitude : magnitude);
+    }
+    if (token.type === 'number') {
+      at += 1;
+      return arithmetic(token.value);
+    }
+    if (token.type === 'word' && token.value === 'Math') return arithmetic(number());
+    if (token.type === 'punct' && token.value === '{') return object();
+    if (token.type === 'punct' && token.value === '[') return array();
+    return atom();
+  };
+  /** A number or `Math.CONSTANT` — the only things arithmetic may use. */
+  const number = () => {
+    const token = peek();
+    if (token?.type === 'number') {
+      at += 1;
+      return token.value;
+    }
+    if (!token || token.type !== 'word' || token.value !== 'Math') fail('Expected a number');
+    at += 1;
+    expect('.');
+    const name = peek();
+    if (!name || name.type !== 'word' || !Object.hasOwn(MATH_CONSTANTS, name.value)) {
+      fail(`${name?.value ? `Math.${name.value}` : 'That Math member'} is not allowed`);
+    }
+    at += 1;
+    return MATH_CONSTANTS[name.value];
+  };
+  /** `+ - * /` on numbers only: there is no value here that could be code. */
+  const arithmetic = (first) => {
+    let result = first;
+    for (;;) {
+      const token = peek();
+      if (!token || token.type !== 'punct' || !'+-*/'.includes(token.value)) return result;
+      if (typeof result !== 'number') fail('Only numbers can be combined');
+      at += 1;
+      const right = number();
+      if (token.value === '+') result += right;
+      else if (token.value === '-') result -= right;
+      else if (token.value === '*') result *= right;
+      else if (right === 0) fail('Division by zero');
+      else result /= right;
+      if (!Number.isFinite(result)) fail('Number is not finite');
+    }
+  };
+  /** Everything that is not arithmetic: a literal, a container or a helper. */
+  const atom = () => {
+    const token = peek();
+    if (!token) fail('Unexpected end of paste');
+    if (token.type === 'string') {
+      at += 1;
+      return token.value;
+    }
+    if (token.type === 'word' && HELPER_NAMES.includes(token.value)) return helperCall(token.value);
+    if (token.type === 'word') {
+      at += 1;
+      if (token.value === 'true') return true;
+      if (token.value === 'false') return false;
+      if (token.value === 'null') return null;
+      fail(`\`${token.value}\` is not a cinematic value`);
+    }
+    return fail('Not a cinematic value');
+  };
+  const object = () => {
+    expect('{');
+    const out = {};
+    while (peek() && !(peek().type === 'punct' && peek().value === '}')) {
+      const token = peek();
+      if (token.type === 'punct' && token.value === ',') {
+        at += 1;
+        continue;
+      }
+      let key;
+      if (token.type === 'word' || token.type === 'string') {
+        key = token.value;
+        at += 1;
+      } else if (token.type === 'number') {
+        key = String(token.value);
+        at += 1;
+      } else {
+        fail('Expected a property name');
+      }
+      expect(':');
+      if (key === '__proto__') fail('`__proto__` is not a property');
+      out[key] = value();
+    }
+    expect('}');
+    return out;
+  };
+  const array = () => {
+    expect('[');
+    const out = [];
+    while (peek() && !(peek().type === 'punct' && peek().value === ']')) {
+      if (peek().type === 'punct' && peek().value === ',') {
+        at += 1;
+        continue;
+      }
+      out.push(value());
+    }
+    expect(']');
+    return out;
+  };
+  const helperCall = (name) => {
+    at += 1;
+    expect('(');
+    const args = [];
+    while (peek() && !(peek().type === 'punct' && peek().value === ')')) {
+      if (peek().type === 'punct' && peek().value === ',') {
+        at += 1;
+        continue;
+      }
+      args.push(value());
+    }
+    expect(')');
+    if (name === 'shot') {
+      const [duration, camera = null, extra = {}] = args;
+      return { duration, camera, ...extra };
+    }
+    const [duration, camera = null, cameraEnd = null, extra = {}] = args;
+    return { duration, camera, cameraEnd, ...extra };
+  };
+  const result = value();
+  if (at < tokens.length) fail('Unexpected trailing content');
+  return result;
+}
+
+/** Parse pasted JavaScript entry source into data, or return null. */
+function parseEntrySource(body) {
+  try {
+    const tokens = tokenize(body.replace(/,\s*$/, ''));
+    if (!tokens.length) return null;
+    return parseValue(tokens);
+  } catch (error) {
+    if (error instanceof PasteSyntaxError) return null;
+    throw error;
+  }
+}
+
+/**
  * Read whatever an author pasted: either an editor timeline (from `Copy JSON`)
  * or a story sequence, bare or wrapped in its file literal.
  */
@@ -388,20 +643,10 @@ export function parsePasted(text) {
   try {
     data = JSON.parse(raw);
   } catch {
-    try {
-      // An exported entry is JavaScript source that calls the file's own shot
-      // helpers, so the paste is read with those two defined and no globals of
-      // its own. Single-quoted strings and bare keys are why it is not JSON.
-      // eslint-disable-next-line no-new-func
-      data = new Function(
-        '"use strict";\n'
-        + 'const shot = (duration, camera, extra = {}) => ({ duration, camera, ...extra });\n'
-        + 'const push = (duration, camera, cameraEnd, extra = {}) => ({ duration, camera, cameraEnd, ...extra });\n'
-        + 'return (' + body.replace(/,\s*$/, '') + ');',
-      )();
-    } catch {
-      return { ok: false, reason: 'unreadable' };
-    }
+    // Not JSON: it may be an exported file entry. That is parsed as data by a
+    // restricted parser — never evaluated — so a paste carries no code.
+    data = parseEntrySource(body);
+    if (data == null) return { ok: false, reason: 'unreadable' };
   }
   if (!isObject(data)) return { ok: false, reason: 'not-an-object' };
   if (!Array.isArray(data.shots) || !data.shots.length) {
