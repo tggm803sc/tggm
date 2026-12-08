@@ -301,14 +301,17 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     const atDestinationScene = Boolean(destination?.finalScene && destination.finalScene === sceneId);
     const remaining = atDestinationScene
       ? 0
-      : arrival
-        ? Math.hypot(arrival.x - x, arrival.z - z)
-        : gate && gateAhead
-          ? gateRemaining
+      : gate && gateAhead
+        ? gateRemaining
+        : arrival
+          ? Math.hypot(arrival.x - x, arrival.z - z)
           : travelSign > 0
             ? hit.remaining
             : hit.along;
-    const arrived = atDestinationScene || (Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8));
+    // A return leg cannot arrive at the outbound Charlotte anchor. Preserve
+    // local arrival-radius behavior for other legs and destination-free guides.
+    const returning = gate?.sense === 'lte' && destination?.id === 'chester';
+    const arrived = atDestinationScene || (!returning && Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8));
     let instruction;
     const offRoute = hit.lateral > 45;
     if (arrived) instruction = `Arrived · ${destination?.label || departureLabel(arrival)}`;
