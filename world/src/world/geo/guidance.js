@@ -373,7 +373,7 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
  */
 export const SCENE_MILESTONES = Object.freeze({
   'scene-neighborhood': Object.freeze([
-    Object.freeze({ x: 52, z: 0, label: 'Main Street · I-77 on-ramp' }),
+    Object.freeze({ x: 52, z: 12, label: 'Main Street · I-77 on-ramp' }),
   ]),
 });
 

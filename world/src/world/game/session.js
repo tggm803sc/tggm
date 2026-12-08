@@ -63,6 +63,7 @@ import { mountStudioConsole } from './studio-console-ui.js';
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
+import { readStudioSessions } from '../studio-sessions.js';
 import {
   SECOND_SINGLE,
   SECOND_SINGLE_COMPLETE_LINE,
@@ -166,6 +167,7 @@ import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
+import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
@@ -3304,17 +3306,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * Driving east out of the block is the normal route out of town. The corridor
    * is a separate compressed scene, so the transfer rebuilds it and puts the
    * player back in the driver's seat with the speed they arrived with instead of
-   * asking them to get out and walk onto the interstate.
+   * asking them to get out and walk onto the interstate. A player who walked out
+   * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
+   * waiting in the near lane, so the exit works on foot too.
    */
-  function enterCorridorFromNeighborhood() {
+  function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
-    enterVehicle('driver');
-    vanState.speed = arrivingSpeed;
-    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    if (seat) {
+      enterVehicle('driver');
+      vanState.speed = arrivingSpeed;
+      hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    } else {
+      hud.showTutorial('SC-9 · your car is in the near lane · E to get in · I-77 North to Charlotte', 7);
+    }
     engine.renderer.domElement.focus?.();
-    return { scene: 'scene-corridor', speed: arrivingSpeed };
+    return { scene: 'scene-corridor', speed: seat ? arrivingSpeed : 0, seated: seat };
   }
 
   /**
@@ -3368,17 +3376,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * interstate allowed.
    */
   function enterNeighborhoodFromCorridor(hop = {}) {
-    // #300's return spawn: on the Main Street carriageway, clear of the gate.
+    // The corridor's own return contract: the car comes home on Main Street,
+    // not in the driveway, and the player starts beside it. The fallback is
+    // #300's return spawn, on the carriageway and clear of the gate.
+    const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
     loadScene('scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
-      spawn: { x: 44, z: 12, heading: -Math.PI / 2 },
-      vehicleSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
+      spawn: { x: home.x, z: home.z, heading: home.heading },
+      vehicleSpawn: { x: home.x, z: home.z, heading: home.heading },
     });
     updateCamera(1 / 60, true);
     enterVehicle('driver');
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
-    vanState.heading = -Math.PI / 2;
+    vanState.heading = home.heading;
     hud.showToast('Chester · Main Street', 3);
     engine.renderer.domElement.focus?.();
     return { scene: 'scene-neighborhood', speed: vanState.speed };
@@ -3447,6 +3458,41 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * disables collision and never edits the save.
    */
   function unstuck() {
+    if (mode === 'vehicle') {
+      if (!vanMesh || playerSeatId !== 'driver' || seatEntry || seatExit || Math.abs(vanState.speed) > 2) {
+        hud.showToast('Stop the vehicle and finish entering or exiting before recovery.', 4);
+        return { ok: false, reason: 'vehicle-not-ready' };
+      }
+      const config = currentVehicleConfig();
+      // Keep recovery on this leg, not across a scene handoff threshold.
+      const bounds = { ...sceneInfo.bounds };
+      if (currentSceneId === 'scene-corridor') {
+        bounds.minZ = Math.max(bounds.minZ, 12);
+        bounds.maxZ = Math.min(bounds.maxZ, 908);
+      } else if (currentSceneId === 'scene-neighborhood') {
+        bounds.maxX = Math.min(bounds.maxX, 52);
+      }
+      const spot = findVehicleRecovery(vanState, {
+        roads: sceneInfo.map?.roads || [],
+        colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
+        bounds,
+        radius: config.collision.halfWidth ?? config.collision.radius,
+        halfLength: config.collision.halfLength ?? 1.3,
+      });
+      if (!spot) {
+        hud.showToast('Unstuck found no clear road nearby.', 4);
+        return { ok: false, reason: 'no-safe-road' };
+      }
+      vanState = { ...vanState, x: spot.x, z: spot.z, heading: spot.heading, speed: 0, steer: 0 };
+      vanMesh.position.set(spot.x, 0, spot.z);
+      vanMesh.rotation.y = spot.heading;
+      vanMesh.updateMatrixWorld(true);
+      syncPlayerToVan();
+      updateCamera(1 / 60, true);
+      drawMap();
+      hud.showToast(`Unstuck · vehicle moved ${spot.moved.toFixed(1)} m to clear road`, 4);
+      return { ok: true, ...spot, vehicle: true };
+    }
     const colliders = solidColliders();
     const feetY = player.y || 0;
     const spot = safeSpot({
@@ -4047,12 +4093,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           rate,
         });
       }
+      const deskSessions = readStudioSessions(save);
       await mountStudioConsole({
         root: hud.overlayRoot || container,
-        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92 },
+        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
         selfTest,
         release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
         onRelease: (payload) => callbacks.onStudioRelease?.(payload) || { ok: false, reason: 'No catalog is open.' },
+        sessions: {
+          list: deskSessions,
+          onSave: (record) => callbacks.onStudioSession?.(record) || { ok: false, reason: 'No session book is open.' },
+        },
       });
     } finally {
       studioConsoleOpen = false;
@@ -7088,6 +7139,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (guidance?.hasSpine && !currentMissionId) {
         const readout = guidance.updateAt(vanState.x, vanState.z, vanState.heading);
         if (readout?.ok) setPrompt(vanState.speed < 1.5 ? `${readout.instruction} · E to get out` : readout.instruction);
+      }
+    } else if (currentSceneId === 'scene-neighborhood') {
+      // The gate above is a vehicle edge, so a walker still had no way out of
+      // the block. The same SC-9 crossing point now works on foot, and the car
+      // waits in the near lane on the other side.
+      const trigger = sceneInfo?.exitRoute?.triggerX ?? 70;
+      if (player.x > trigger - 4) {
+        setPrompt('Press E to walk out of Chester onto SC-9 · I-77 North');
+        if (interactPressed) {
+          interactPressed = false;
+          enterCorridorFromNeighborhood({ seat: false });
+          return;
+        }
       }
     }
     // Local city links complement the existing inter-city guidance gates: the
