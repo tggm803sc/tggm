@@ -14,7 +14,6 @@
 
 const RAD = Math.PI / 180;
 
-<<<<<<< HEAD
 /**
  * Scene gates: where a drive leaves one built place and continues in the next.
  *
@@ -31,18 +30,6 @@ export const SCENE_GATES = Object.freeze({
     outbound: Object.freeze({ axis: 'z', sense: 'gte', at: 908, scene: 'scene-apartments', label: '721 East Apartments' }),
     // Southbound is the return trip: the same corridor, the other direction.
     inbound: Object.freeze({ axis: 'z', sense: 'lte', at: 12, scene: 'scene-neighborhood', label: 'Chester' }),
-=======
-/** Scene gates: where a drive leaves one built place and continues in the next. */
-export const SCENE_GATES = Object.freeze({
-  'scene-neighborhood': Object.freeze({
-    outbound: Object.freeze({ axis: 'x', at: 52, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
-    inbound: null,
-  }),
-  'scene-corridor': Object.freeze({
-    outbound: Object.freeze({ axis: 'z', at: 908, scene: 'scene-apartments', label: '721 East Apartments' }),
-    // Southbound is the return trip: the same corridor, the other direction.
-    inbound: Object.freeze({ axis: 'z', at: 12, scene: 'scene-neighborhood', label: 'Chester' }),
->>>>>>> origin/main
   }),
 });
 
@@ -63,7 +50,6 @@ export function formatDistance(metres) {
 }
 
 /**
-<<<<<<< HEAD
  * The spine candidates of a scene map: every road at (or within 2 % of) the
  * longest. A divided carriageway publishes each lane as its own polyline of
  * the same length, so both are the spine and the driver's lane picks one.
@@ -95,22 +81,6 @@ export function polylineFromRoads(roads = [], origin = null) {
     if (hit && hit.lateral < bestDistance) {
       bestDistance = hit.lateral;
       best = line;
-=======
- * The longest polyline in a scene map is its spine: Main Street in Chester,
- * the carriageway in the corridor. Returns null rather than inventing a route
- * when a scene publishes only rectangles.
- */
-export function polylineFromRoads(roads = []) {
-  let best = null;
-  let bestLength = 0;
-  for (const road of roads) {
-    if (!road?.from || !road?.to) continue;
-    const points = [road.from, ...(road.via || []), road.to].map((p) => ({ x: p.x, z: p.z }));
-    const length = polylineLength(points);
-    if (length > bestLength) {
-      bestLength = length;
-      best = { points, width: road.width || 8, length };
->>>>>>> origin/main
     }
   }
   return best;
@@ -171,7 +141,6 @@ export function projectOnPolyline(points, x, z) {
  * the next scene, which is a separate event from arriving.
  */
 export function createGuidance({ sceneId = null, map = null, milestones = [], arrival = null, gate = null, destination = null } = {}) {
-<<<<<<< HEAD
   const candidates = polylineCandidates(map?.roads);
   // The lane the car is in, re-read every frame: crossing from one carriageway
   // to the other must move the route line with it, not report "off route".
@@ -191,10 +160,6 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     }
     return best;
   }
-=======
-  const spine = polylineFromRoads(map?.roads);
-  const points = spine?.points || null;
->>>>>>> origin/main
 
   /**
    * Which side of the car the route is on. Uses the car's own heading, so the
@@ -215,23 +180,16 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   }
 
   function updateAt(x, z, heading = null) {
-<<<<<<< HEAD
     const active = nearestSpine(x, z);
     if (!active) {
       return { ok: false, reason: 'no-spine', remaining: null, instruction: null, next: null, lateral: null, arrived: false };
     }
     spine = active;
     points = active.points;
-=======
-    if (!points) {
-      return { ok: false, reason: 'no-spine', remaining: null, instruction: null, next: null, lateral: null, arrived: false };
-    }
->>>>>>> origin/main
     const hit = projectOnPolyline(points, x, z);
     if (!hit) {
       return { ok: false, reason: 'no-projection', remaining: null, instruction: null, next: null, lateral: null, arrived: false };
     }
-<<<<<<< HEAD
     // Which way along the spine the car is pointing. The corridor is driven
     // both ways, so "ahead" is increasing z on the way out and decreasing z on
     // the way home; without this a southbound driver is told the exit they just
@@ -245,8 +203,6 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     // which way the mileposts run. The heading is only trusted on a leg with no
     // gate, where there is no other direction to go on.
     if (gate) travelSign = gate.sense === 'lte' ? -1 : 1;
-=======
->>>>>>> origin/main
     // A milestone behind the driver is passed; the next one ahead is the
     // instruction. Ties go to the further point so "you are here" never freezes
     // the HUD on the milestone the car is standing on.
@@ -257,7 +213,6 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
         // the on-ramp must not be told the exit is 400 m away when it is 477.
         return at ? { ...mark, along: at.along, distance: Math.hypot(mark.x - x, mark.z - z) } : null;
       })
-<<<<<<< HEAD
       .filter((mark) => mark && mark.distance > 1.5 && (travelSign > 0 ? mark.along >= hit.along - 2 : mark.along <= hit.along + 2))
       .sort((a, b) => (a.along - b.along) * travelSign);
     const next = ahead[0] || null;
@@ -282,23 +237,13 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
             ? hit.remaining
             : hit.along;
     const arrived = atDestinationScene || (Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8));
-=======
-      .filter((mark) => mark && mark.distance > 1.5 && mark.along >= hit.along - 2)
-      .sort((a, b) => a.along - b.along);
-    const next = ahead[0] || null;
-    const remaining = arrival ? Math.hypot(arrival.x - x, arrival.z - z) : hit.remaining;
-    const arrived = Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8);
->>>>>>> origin/main
     let instruction;
     const offRoute = hit.lateral > 45;
     if (arrived) instruction = `Arrived · ${destination?.label || departureLabel(arrival)}`;
     else if (offRoute) instruction = `Off route · ${rejoinSide(hit, x, z, heading)} ${formatDistance(hit.lateral)}`;
     else if (next) instruction = `${next.label} in ${formatDistance(next.distance)}`;
-<<<<<<< HEAD
     else if (gate && gateAhead) instruction = `${gate.label} in ${formatDistance(gateRemaining)}`;
     else if (gate) instruction = `Turn back · ${gate.label} in ${formatDistance(gateRemaining)}`;
-=======
->>>>>>> origin/main
     else instruction = `Continue ${formatDistance(hit.remaining)}`;
     return {
       ok: true,
@@ -309,13 +254,9 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
       lateral: hit.lateral,
       offRoute,
       arrived,
-<<<<<<< HEAD
       progress: hit.total > 0
         ? Math.max(0, Math.min(1, travelSign > 0 ? 1 - hit.remaining / hit.total : hit.along / hit.total))
         : 0,
-=======
-      progress: hit.total > 0 ? Math.max(0, Math.min(1, 1 - hit.remaining / hit.total)) : 0,
->>>>>>> origin/main
     };
   }
 
@@ -324,13 +265,9 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   function crossedGate(x, z) {
     if (!gate) return null;
     const value = gate.axis === 'x' ? x : z;
-<<<<<<< HEAD
     // The side of the threshold is declared on the gate, never guessed from the
     // sign of its coordinate.
     const beyond = gate.sense === 'lte' ? value <= gate.at : value >= gate.at;
-=======
-    const beyond = gate.at >= 0 ? value >= gate.at : value <= gate.at;
->>>>>>> origin/main
     if (!beyond) {
       gateLatched = false;
       return null;
@@ -375,7 +312,6 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
   return destination === 'chester' ? gates.inbound : gates.outbound;
 }
 
-<<<<<<< HEAD
 /**
  * Fallback milestones for a scene that publishes none of its own.
  *
@@ -383,14 +319,10 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
  * places as `milestones` on its map, so the instruction and the sign cannot
  * drift apart. This table only covers places with no landmark of their own yet.
  */
-=======
-/** Named points a driver should see called out on each leg. */
->>>>>>> origin/main
 export const SCENE_MILESTONES = Object.freeze({
   'scene-neighborhood': Object.freeze([
     Object.freeze({ x: 52, z: 0, label: 'Main Street · I-77 on-ramp' }),
   ]),
-<<<<<<< HEAD
 });
 
 /**
@@ -407,17 +339,6 @@ export function milestonesForScene(sceneId, sceneInfo = null) {
 }
 
 /**
-=======
-  'scene-corridor': Object.freeze([
-    Object.freeze({ x: 7, z: 486, label: 'Exit 82 · Rock Hill' }),
-    Object.freeze({ x: 7, z: 700, label: 'NC state line' }),
-    Object.freeze({ x: 7, z: 800, label: 'Fort Mill' }),
-    Object.freeze({ x: 7, z: 916, label: '721 East Apartments' }),
-  ]),
-});
-
-/**
->>>>>>> origin/main
  * A journey is a list of legs with the speed a driver carried across a scene
  * boundary. Keeping it here (rather than in the session) means the handoff can
  * be tested without a renderer.
@@ -428,7 +349,6 @@ export function createJourney(destinationId = 'charlotte') {
 }
 
 /**
-<<<<<<< HEAD
  * The destinations the phone offers, with which one is being driven and which
  * one the player is already standing in. A destination ends in a scene; when
  * that scene is the current one there is no drive left to plan.
@@ -444,8 +364,6 @@ export function journeyChoices(journey = null, sceneId = null) {
 }
 
 /**
-=======
->>>>>>> origin/main
  * Handoff decision at a gate: returns the scene to load and the speed to
  * preserve, or null when the car is not crossing anything.
  *

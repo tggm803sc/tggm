@@ -2,22 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SCENE_GATES,
-<<<<<<< HEAD
-=======
-  SCENE_MILESTONES,
->>>>>>> origin/main
   compass,
   createGuidance,
   createJourney,
   formatDistance,
   gateForScene,
   handoffAt,
-<<<<<<< HEAD
   journeyChoices,
   milestonesForScene,
   polylineCandidates,
-=======
->>>>>>> origin/main
   polylineFromRoads,
   polylineLength,
   projectOnPolyline,
@@ -31,7 +24,6 @@ const CORRIDOR_MAP = {
   ],
 };
 
-<<<<<<< HEAD
 // What the corridor scene publishes for itself: the sign, the state line, the
 // town and the arrival gate it actually built.
 const CORRIDOR_SCENE = {
@@ -43,17 +35,11 @@ const CORRIDOR_SCENE = {
   ],
 };
 
-=======
->>>>>>> origin/main
 const guidanceForCorridor = () =>
   createGuidance({
     sceneId: 'scene-corridor',
     map: CORRIDOR_MAP,
-<<<<<<< HEAD
     milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
-=======
-    milestones: SCENE_MILESTONES['scene-corridor'],
->>>>>>> origin/main
     arrival: { x: 7, z: 916, radius: 18 },
     gate: SCENE_GATES['scene-corridor'].outbound,
   });
@@ -181,7 +167,6 @@ test('a projection reports lateral offset and heading', () => {
   assert.equal(Math.round(hit.remaining), 60);
   assert.equal(compass(hit.heading), 'N');
 });
-<<<<<<< HEAD
 
 test('milestones come from the scene that built them, not a duplicate table', () => {
   const published = milestonesForScene('scene-corridor', CORRIDOR_SCENE);
@@ -267,5 +252,3 @@ test('the phone offers both destinations and knows which one is being driven', (
   assert.equal(home.here, true);
   assert.equal(choices.find((entry) => entry.id === 'charlotte').active, false);
 });
-=======
->>>>>>> origin/main
