@@ -92,7 +92,7 @@ jobs:
         run: node scripts/test-tgg-flow-coordination-e2e.mjs
 
       - name: Worker dispatch and retry regression
-        run: node --test tgg-flow/worker.test.mjs
+        run: node --test tgg-flow/worker.test.mjs tgg-flow/worker-eligibility.test.mjs
 
       - name: Phase 4 coordination regression
         env:
