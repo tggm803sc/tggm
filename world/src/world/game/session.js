@@ -1712,7 +1712,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
-  function castProfileForRenderer() {
+  function districtVisualProfile() {
     return chainForQuality(engine.profile) === 'android' ? 'mobile' : 'pc';
   }
 
@@ -1757,7 +1757,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // with the procedural rig as their middle-distance LOD.
       districtCast = createDistrictCast({
         root: sceneInfo.root,
-        profile: castProfileForRenderer(),
+        profile: districtVisualProfile(),
         navGraph: sceneInfo.navGraph ?? null,
       });
       districtCast.setBooked?.(
@@ -1773,7 +1773,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // `engine.graphics` never carried a `mobile` flag, so this used to load the
       // PC file on a phone profile.
       const districtRoot = sceneInfo.root;
-      mountStudioShowcase({ root: districtRoot, profile: castProfileForRenderer() })
+      mountStudioShowcase({ root: districtRoot, profile: districtVisualProfile() })
         .then((handle) => {
           if (sceneInfo?.root !== districtRoot) {
             handle?.dispose?.();
@@ -7408,7 +7408,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
-      districtCast?.setProfile(castProfileForRenderer());
+      districtCast?.setProfile(districtVisualProfile());
       const g = engine.graphics;
       hud.showToast(
         `${g?.label || applied?.settings?.label || 'Auto'} · ${g?.pixelRatio || 1}× · ${g?.shadows ? `${g.shadowMapSize}px shadows` : 'no shadows'} · ${g?.post ? `bloom ${g.bloom}` : 'no post'} · ${g?.drawDistance || 0} m`,
@@ -7428,7 +7428,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
-      districtCast?.setProfile(castProfileForRenderer());
+      districtCast?.setProfile(districtVisualProfile());
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
     },

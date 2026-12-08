@@ -20,6 +20,8 @@ for (const [name, createFigure] of [
     const next = createFigure({ resource });
     const stand = new THREE.Group();
     stand.add(figure.lod, next.lod);
+    // The mobile creator attaches the model directly to its turntable.
+    if (name === 'player figure') stand.add(figure.model);
 
     const skinned = figure.model.children[0];
     const texture = skinned.skeleton.computeBoneTexture().boneTexture;

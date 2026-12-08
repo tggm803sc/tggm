@@ -131,6 +131,7 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
           proxySeed: 5 + index,
           role: 'walk',
         });
+        walkers.push(walker);
         group.add(walker.lod);
         walker.kind = 'walker';
         walker.spot = spot;
@@ -167,13 +168,12 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         } catch (error) {
           console.warn('[population] admit failed', error);
         }
-        walkers.push(walker);
-
         const host = createAuthoredFigure({
           resource: hostResource,
           proxySeed: 21 + index,
           role: 'idle',
         });
+        hosts.push(host);
         host.lod.position.set(
           spot.x - spot.dirX * HOST_OFFSET - spot.dirZ * HOST_SIDE,
           0,
@@ -192,12 +192,13 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
         }
         host.kind = 'host';
         host.venueId = spot.venueId;
-        hosts.push(host);
       });
       ready = true;
       applyBooked();
     })
     .catch((error) => {
+      releaseFigures();
+      ready = false;
       failure = {
         message: error?.message || String(error),
         name: error?.name || 'Error',
@@ -205,6 +206,15 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
       };
       console.error('[district] authored cast failed', error);
     });
+
+  function releaseFigures() {
+    for (const entry of [...walkers, ...hosts]) {
+      population.release(entry.populationId);
+      entry.dispose();
+    }
+    walkers.length = 0;
+    hosts.length = 0;
+  }
 
   function applyBooked() {
     hosts.forEach((host) => {
@@ -378,9 +388,8 @@ export function createDistrictCast({ root, spots = castSpots(VENUES), profile = 
     },
     dispose() {
       disposed = true;
-      [...walkers, ...hosts].forEach((entry) => entry.dispose());
-      walkers.length = 0;
-      hosts.length = 0;
+      releaseFigures();
+      ready = false;
       group.removeFromParent();
     },
   };
