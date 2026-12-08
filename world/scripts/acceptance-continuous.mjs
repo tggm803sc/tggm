@@ -302,23 +302,34 @@ async function driveToCharlotte() {
     record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
     return;
   }
-  // The arrival ring is 11 m; creep or reverse with normal controls until the
-  // prompt is actually offered instead of guessing a stopping distance.
+  // A destination distance label is not an actionable E prompt. Approach
+  // with normal controls until the actual arrival action appears or the
+  // physical gate hands the car over. Never press E on a distance label:
+  // doing so exits the vehicle early and strands the player on the corridor.
+  const arrivalAction = /press e to arrive (?:at 721 east apartments|in charlotte)/i;
+  const deadline = Date.now() + 30000;
   let arrivalPrompt = await prompt();
-  for (let tryIndex = 0; tryIndex < 8 && !/arrive in charlotte|721 east/i.test(arrivalPrompt); tryIndex += 1) {
+  while ((await scene()) === 'scene-corridor' &&
+         !arrivalAction.test(arrivalPrompt) && Date.now() < deadline) {
     const state = await drive();
+    if (state.mode !== 'vehicle') throw new Error('Arrival approach lost driver mode: '+JSON.stringify(state));
     const key = state.z < 912 ? 'w' : 's';
     await page.keyboard.down(key);
-    await page.waitForTimeout(700);
-    await page.keyboard.up(key);
+    try { await page.waitForTimeout(700); }
+    finally { await page.keyboard.up(key); }
     await page.waitForTimeout(350);
     arrivalPrompt = await prompt();
-    console.log('ARRIVAL NUDGE', tryIndex, state.z, arrivalPrompt);
+    console.log('ARRIVAL NUDGE', state.z, arrivalPrompt);
   }
-  const arrival = await drive();
-  record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt });
-  await interact(/arrive in charlotte|721 east/i, 'arrive');
-  await page.waitForTimeout(3500);
+  if ((await scene()) !== 'scene-apartments') {
+    const arrival = await drive();
+    record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt });
+    if (!arrivalAction.test(arrivalPrompt)) throw new Error('No actionable arrival prompt: '+JSON.stringify({arrival,arrivalPrompt}));
+    await interact(arrivalAction, 'arrive');
+  } else record('i77:arrival', { automatic: true });
+  // Require the real scene transition, not a sleep or a debug teleport.
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.sceneName === 'apartments', null, { timeout: 20000 });
+  await skipCinematic('charlotte');
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
   if (parked.scene !== 'scene-apartments') fail('apartments:parked', `expected apartments, got ${parked.scene}`);
