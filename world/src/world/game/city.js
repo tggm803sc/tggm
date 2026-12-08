@@ -1249,16 +1249,12 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
   group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.48]));
   group.add(box(0.07, 0.6, 0.1, sharedMaterial('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
 
-  // Entry stoop: concrete landing at door threshold with two steps down to grade.
+  // Entry stoop: concrete landing at door threshold with a step down to grade.
   const stoopMat = sharedMaterial('#9a9284', { roughness: 0.86, metalness: 0.03 });
   const stoopW = 2.4;
-  const stoopD = 1.6;
-  group.add(box(stoopW, 0.14, stoopD, stoopMat, [doorX, 0.07, 1.0 + stoopD / 2 + 0.2]));
-  for (let s = 0; s < 2; s += 1) {
-    const sy = 0.07 - s * 0.07;
-    const sz = 1.0 + stoopD / 2 + 0.2 + (s + 1) * 0.55;
-    group.add(box(stoopW, 0.07, 0.65, stoopMat, [doorX, sy / 2, sz]));
-  }
+  const stoopD = 1.2;
+  group.add(box(stoopW, 0.14, stoopD, stoopMat, [doorX, 0.07, 1.4 + stoopD / 2]));
+  group.add(box(stoopW, 0.07, 0.6, stoopMat, [doorX, 0.035, 1.4 + stoopD + 0.3]));
 
   // Each unit gets its own fascia and striped awning, so the ground floor
   // reads as a row of businesses instead of one anonymous lit band.
@@ -1380,7 +1376,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
     const roofMat = pbrMaterial('concrete-polished', { roughness: 0.82 });
     const pitch = 0.5;
     const rise = 2.4;
-    const roofY = building.height + 0.6;
+    const roofY = building.height + 1.0;
     const overhang = 0.6;
     const rw = building.w + overhang * 2;
     const rd = building.d + overhang * 2;
@@ -1389,11 +1385,11 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
     const slopeGeo = new THREE.BoxGeometry(slopeLen, 0.18, rd);
     const leftSlope = new THREE.Mesh(slopeGeo, roofMat);
     leftSlope.position.set(-halfW / 2, roofY + rise / 2, 0);
-    leftSlope.rotation.z = -pitch;
+    leftSlope.rotation.z = pitch;
     group.add(leftSlope);
     const rightSlope = new THREE.Mesh(slopeGeo.clone(), roofMat);
     rightSlope.position.set(halfW / 2, roofY + rise / 2, 0);
-    rightSlope.rotation.z = pitch;
+    rightSlope.rotation.z = -pitch;
     group.add(rightSlope);
     slopeGeo.dispose();
     const gableMat = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
