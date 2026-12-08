@@ -66,7 +66,17 @@ const TOL = {
   door: 0.03,
   restAngle: -0.18,
 };
-const DRIVE = { minSpeed: 2.5, minDistance: 6, minSpin: 1, minSteer: 0.03, minReverse: 0.3 };
+const DRIVE = {
+  minSpeed: 2.5,
+  minDistance: 6,
+  // Ground made under the accelerator alone. The speed bar is crossed within a
+  // metre on a slow launch, so the floor is one car length, not the stopping
+  // distance: it catches a car that creeps rather than drives.
+  minThrottleTravel: 0.5,
+  minSpin: 1,
+  minSteer: 0.03,
+  minReverse: 0.3,
+};
 
 mkdirSync(OUT, { recursive: true });
 mkdirSync(ARTIFACTS, { recursive: true });
@@ -859,6 +869,20 @@ for (const entry of CLASSES) {
     from: start,
     to: end,
     roll: (rolled.seen || []).map((sample) => ({ ms: sample.at, speed: round(sample.state.speed), d: round(Math.hypot(sample.state.x - start.x, sample.state.z - start.z)) })),
+  });
+  // The distance above is measured to where the car came to rest, so coasting
+  // after W is released counts toward it. This sample is taken with W still
+  // down, from the first poll that saw the car moving at all: it is ground the
+  // accelerator alone produced, and a car that only creeps cannot pass it.
+  const throttleOnly = maxNumber(
+    (rolled.seen || [])
+      .filter((sample) => Number(sample.state.speed) > 0)
+      .map((sample) => Math.hypot(sample.state.x - start.x, sample.state.z - start.z)),
+  );
+  check('drive: W alone moves the car', throttleOnly >= DRIVE.minThrottleTravel, {
+    travelled: round(throttleOnly),
+    floor: DRIVE.minThrottleTravel,
+    speedAtLastSample: round((rolled.seen || []).slice(-1)[0]?.state.speed),
   });
   check('drive: wheels spin', spinPeak >= DRIVE.minSpin, { spin: spinPeak });
   check('drive: D steers', steerPeak >= DRIVE.minSteer, { steer: steerPeak });
