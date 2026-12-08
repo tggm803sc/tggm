@@ -268,3 +268,14 @@ export function stepFoot(state, input, world = {}, dt = 1 / 60) {
     blocked: move.blocked,
   };
 }
+
+/** Animation follows collision-resolved movement, not held input. A collision
+ * push or spawn correction is not a walking stride. Keep gameplay velocity
+ * and the movement solver untouched; only the visual gait uses this value.
+ */
+export function footAnimationSpeed(before, after, dt, requestedSpeed, depenetrated = false) {
+  const delta = clamp(Number(dt) || 0, 0, 0.1);
+  if (depenetrated || delta <= 0 || !Number.isFinite(requestedSpeed) || requestedSpeed <= 0
+      || ![before?.x, before?.z, after?.x, after?.z].every(Number.isFinite)) return 0;
+  return Math.min(requestedSpeed, Math.hypot(after.x - before.x, after.z - before.z) / delta);
+}
