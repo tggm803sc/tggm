@@ -20,11 +20,14 @@ import {
   dbToGain,
   decodePeaks,
   encodeWav,
+  TUNINGS,
   formatClock,
   importLine,
   presetById,
   selfTestSummary,
   studioSessionRecord,
+  tuningById,
+  tuningRatio,
 } from '../studio-console.js';
 // The 2027 control-room skin is imported by the browser entry (`main.js`), not
 // here: this module is imported by the session, which the Node test runner
@@ -108,7 +111,7 @@ function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
   ctx.stroke();
 }
 
-export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null } = {}) {
+export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null } = {}) {
   return new Promise((resolve) => {
     const overlay = h('div', {
       class: 'w-overlay w-console',
@@ -152,6 +155,30 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       step: '1',
       value: String(initial.bpm || 92),
       'aria-label': 'Session tempo in BPM',
+    });
+
+    // ------------------------------------------------------------ tuning ---
+    // The room's reference pitch. 440 is concert; 432 is a real varispeed and
+    // says so, because a sample cannot be retuned without moving in time too.
+    const tuningRow = h('div', { class: 'w-console-tuning', role: 'group', 'aria-label': 'Session tuning' });
+    const tuningLine = h('span', { class: 'w-console-tuning-line', text: '' });
+
+    // ----------------------------------------------------------- sessions --
+    const sessionSelect = h('select', {
+      class: 'w-console-session-select',
+      'aria-label': 'Open a saved session',
+      onchange: (event) => {
+        const found = state.sessions.find((entry) => entry.id === event.target.value);
+        event.target.value = '';
+        if (found) applySession(found);
+      },
+    });
+    const saveSessionBtn = h('button', {
+      class: 'w-btn',
+      type: 'button',
+      text: 'Save session',
+      title: 'Keep the desk state — title, tempo, tuning, chain and notes — in this career',
+      onclick: () => saveSession(),
     });
 
     // ------------------------------------------------------------- lanes ---
@@ -239,6 +266,8 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       checking: false,
       peakSeen: 0,
       lastSelfTest: null,
+      tuningId: tuningById(initial.tuning).id,
+      sessions: Array.isArray(sessions?.list) ? [...sessions.list] : [],
     };
 
     // ------------------------------------------------------------ audio ----
@@ -353,6 +382,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         beatSource = ctx.createBufferSource();
         beatSource.buffer = state.beat.buffer;
         beatSource.loop = state.loop;
+        beatSource.playbackRate.value = tuningRatio(state.tuningId);
         beatSource.connect(graph.beatBus);
         beatSource.start(startAt, offset);
       }
@@ -360,6 +390,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         vocalSource = ctx.createBufferSource();
         vocalSource.buffer = state.vocal.buffer;
         vocalSource.loop = state.loop;
+        vocalSource.playbackRate.value = tuningRatio(state.tuningId);
         vocalSource.connect(graph.bus);
         vocalSource.start(startAt, Math.min(offset, Math.max(0, state.vocal.buffer.duration - 0.01)));
       }
@@ -768,6 +799,107 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       if (take && !state.playing) playTransport();
     }
 
+    // ------------------------------------------------------------ tuning ---
+    function paintTuning() {
+      tuningRow.innerHTML = '';
+      TUNINGS.forEach((tuning) => {
+        const on = state.tuningId === tuning.id;
+        tuningRow.appendChild(
+          h('button', {
+            type: 'button',
+            class: `w-console-tune ${on ? 'on' : ''}`,
+            'aria-pressed': on ? 'true' : 'false',
+            title: tuning.line,
+            text: tuning.label,
+            onclick: () => setTuning(tuning.id),
+          }),
+        );
+      });
+      tuningLine.textContent = tuningById(state.tuningId).line;
+    }
+
+    function setTuning(id) {
+      const next = tuningById(id);
+      if (state.tuningId === next.id) return;
+      state.tuningId = next.id;
+      paintTuning();
+      // A running transport keeps its offset and adopts the new pitch, so the
+      // player hears the difference instead of being stopped by it.
+      if (state.playing) {
+        playTransport();
+      }
+      status.textContent = `${next.label} — ${next.line}`;
+    }
+
+    // ----------------------------------------------------------- sessions --
+    function paintSessionSelect() {
+      sessionSelect.innerHTML = '';
+      sessionSelect.appendChild(
+        h('option', {
+          value: '',
+          text: state.sessions.length ? `Open session… (${state.sessions.length})` : 'No saved sessions',
+        }),
+      );
+      state.sessions.forEach((session) => {
+        sessionSelect.appendChild(
+          h('option', {
+            value: session.id,
+            text: `${session.title} · ${session.bpm} BPM · ${tuningById(session.tuning).label}`,
+          }),
+        );
+      });
+      sessionSelect.disabled = !state.sessions.length;
+    }
+
+    function deskRecord(overrides = {}) {
+      return studioSessionRecord({
+        title: titleInput.value || initial.title || '',
+        bpm: Number(bpmInput.value) || initial.bpm || 92,
+        peaks: state.vocal?.peaks || state.beat?.peaks || [],
+        chain: { presetId: state.presetId || state.chain?.presetId || 'dry', ...state.chain },
+        recorded: !!state.vocal,
+        durationSeconds: duration(),
+        tuning: state.tuningId,
+        ...overrides,
+      });
+    }
+
+    function saveSession() {
+      const record = deskRecord();
+      if (!record.title) record.title = 'Studio 808 — Session';
+      const result = sessions?.onSave?.(record);
+      if (!result || result.ok === false) {
+        status.textContent = result?.reason || 'No session book is open, so this desk cannot be kept from here.';
+        return null;
+      }
+      const saved = result.session || record;
+      state.sessions = [saved, ...state.sessions.filter((entry) => entry.id !== saved.id)].slice(0, 8);
+      paintSessionSelect();
+      status.textContent = `Saved “${saved.title}” · ${saved.bpm} BPM · ${tuningById(saved.tuning).label}. Open it from the desk list next time.`;
+      return saved;
+    }
+
+    /**
+     * Reopen a saved session onto the desk. The save keeps the desk, not the
+     * audio: a career file is not a place for megabytes of samples, so the
+     * player imports the beat again and the take is theirs from the bounce.
+     */
+    function applySession(session) {
+      if (!session) return;
+      titleInput.value = session.title || '';
+      bpmInput.value = String(session.bpm || 92);
+      state.tuningId = tuningById(session.tuning).id;
+      paintTuning();
+      if (session.chain) {
+        state.presetId = session.chain.presetId || state.presetId;
+        state.chain = clampChain({ ...presetById(state.presetId), ...session.chain });
+        applyChain();
+        refreshSliders();
+        [...presetRow.children].forEach((node) => node.classList.toggle('on', node.dataset.preset === state.presetId));
+      }
+      status.textContent = `Opened “${session.title}” · ${session.bpm} BPM · ${tuningById(session.tuning).label}. The audio is not in the save — import the beat and re-record the take.`;
+    }
+
     // ------------------------------------------------------------- bounce --
     /**
      * Render the whole session offline through the same chain and hand back a
@@ -785,7 +917,10 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       }
       try {
         const sampleRate = ctx?.sampleRate || 44100;
-        const length = Math.max(1, Math.ceil((duration() || 1) * sampleRate));
+        // A 432 Hz bounce is varispeed: the sources run slower, so the render
+        // has to be longer or the tail is cut off.
+        const ratio = tuningRatio(state.tuningId);
+        const length = Math.max(1, Math.ceil(((duration() || 1) / ratio) * sampleRate));
         const offline = new Offline(2, length, sampleRate);
         const master = offline.createGain();
         master.gain.value = 0.9;
@@ -806,12 +941,14 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         if (state.beat) {
           const source = offline.createBufferSource();
           source.buffer = state.beat.buffer;
+          source.playbackRate.value = ratio;
           source.connect(beatBus);
           source.start(0);
         }
         if (state.vocal) {
           const source = offline.createBufferSource();
           source.buffer = state.vocal.buffer;
+          source.playbackRate.value = ratio;
           source.connect(vocal.bus);
           source.start(0);
         }
@@ -919,6 +1056,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         chain: { presetId: state.presetId || 'dry', ...state.chain },
         recorded: !!state.vocal,
         durationSeconds: duration(),
+        tuning: state.tuningId,
       });
       const payload = {
         title: record.title,
@@ -1102,7 +1240,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
             h('span', { class: 'w-kicker', text: 'STUDIO 808 · CONTROL ROOM · TGG STUDIO' }),
             h('div', { class: 'w-console-title' }, titleInput, closeBtn),
           ),
-          h('div', { class: 'w-console-transport' }, playBtn, clock, loopBtn, h('label', { class: 'w-console-bpm-label' }, h('span', { text: 'BPM' }), bpmInput)),
+          h('div', { class: 'w-console-transport' }, playBtn, clock, loopBtn, h('label', { class: 'w-console-bpm-label' }, h('span', { text: 'BPM' }), bpmInput), tuningRow),
         ),
         h(
           'div',
@@ -1141,6 +1279,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
           ),
         ),
         releaseSheet,
+        h('div', { class: 'w-console-tuning-row' }, tuningLine, sessionSelect, saveSessionBtn),
         h('div', { class: 'w-console-foot' }, status, downloadHost, h('span', { class: 'w-console-spacer' }), selfTestBtn, bounceBtn, releaseBtn),
         h('p', {
           class: 'w-console-hint',
@@ -1181,6 +1320,14 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     bounceBtn.disabled = true;
     releaseBtn.disabled = true;
     paintAll(0);
+    paintTuning();
+    paintSessionSelect();
+    // The console is a modal in its own layer: a cutscene, the Atlas or the
+    // timeline editor left open behind it can sit above this panel, so a real
+    // pointer would hit the card instead of the fader. Close them on open.
+    for (const node of document.querySelectorAll('.tgg-cine, .w-mystic-root, .tgg-timeline')) {
+      node.remove();
+    }
     root.appendChild(overlay);
     status.textContent = 'Import a beat or a song to start. WAV, MP3, M4A, OGG and FLAC all decode.';
     // Handles for an acceptance run: the self-test can be driven and read from

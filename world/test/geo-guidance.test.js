@@ -154,3 +154,25 @@ test('a projection reports lateral offset and heading', () => {
   assert.equal(Math.round(hit.remaining), 60);
   assert.equal(compass(hit.heading), 'N');
 });
+
+test('selecting Chester mid-corridor does not trigger the southbound exit', () => {
+  const journey = createJourney('chester');
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination: 'chester' }) });
+  for (const z of [908, 700, 300, 86, 12.01]) {
+    assert.equal(handoffAt('scene-corridor', guidance, { x: 25, z, speed: 8, heading: Math.PI }, journey), null);
+  }
+  const hop = handoffAt('scene-corridor', guidance, { x: 0, z: 12, speed: 8, heading: Math.PI }, journey);
+  assert.equal(hop.to, 'scene-neighborhood');
+  assert.equal(hop.destination, 'chester');
+  assert.equal(hop.speed, 8);
+  assert.equal(guidance.crossedGate(0, 11), null);
+  assert.equal(guidance.crossedGate(0, NaN), null);
+  assert.equal(guidance.crossedGate(0, 10), null);
+  assert.equal(guidance.crossedGate(0, 13), null);
+  assert.equal(guidance.crossedGate(0, 12).scene, 'scene-neighborhood');
+});
+
+test('the Chester on-ramp milestone is on Main Street', () => {
+  assert.equal(SCENE_MILESTONES['scene-neighborhood'][0].z, 12);
+});
