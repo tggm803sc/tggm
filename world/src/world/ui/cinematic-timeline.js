@@ -312,8 +312,11 @@ export function openTimelineEditor({
     panel.replaceChildren();
   };
 
+  // The clipboard is a convenience, not the export: a browser without it (or
+  // a document-only host) still gets the text in the panel to copy by hand.
   const copyText = (text) => {
-    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text).catch(() => false);
+    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null;
+    if (clipboard?.writeText) return Promise.resolve(clipboard.writeText(text)).catch(() => false);
     return Promise.resolve(false);
   };
 
