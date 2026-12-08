@@ -227,12 +227,15 @@ function departureLabel(arrival) {
   return arrival?.label || 'destination';
 }
 
-/** Select the direction only on a committed forward carriageway approach. */
+/** A forward-driving vehicle may change its journey anywhere in the corridor.
+ * A stop, reverse or nearly transverse turn is not a destination change.
+ * Physical road collision still controls where the vehicle can travel.
+ */
 export function corridorTravelDestination({ x, z, heading, speed } = {}) {
-  if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5 || z < 86 || z > 900) return null;
+  if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5) return null;
   const forward = Math.cos(heading);
-  if (forward < -0.75 && x >= 18.4 && x <= 31.6) return 'chester';
-  if (forward > 0.75 && x >= 0.4 && x <= 13.6) return 'charlotte';
+  if (forward < -0.25) return 'chester';
+  if (forward > 0.25) return 'charlotte';
   return null;
 }
 
