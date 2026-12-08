@@ -17,6 +17,32 @@ const shot = (duration, camera, extra = {}) => ({ duration, camera, ...extra });
 /** A camera that pushes in from `camera` to `cameraEnd` over the shot. */
 const push = (duration, camera, cameraEnd, extra = {}) => ({ duration, camera, cameraEnd, ...extra });
 
+// Authored root motion for the family-home bed exit. Coordinates follow the
+// real bed footprint. This is a presentation-only transition, not a physics
+// teleport or a completed Moving Day objective.
+export const BED_EXIT_KEYS = Object.freeze([
+  Object.freeze({ t: 0, x: -6, y: 0.91, z: -4.39, heading: 0, pitch: -Math.PI / 2 }),
+  Object.freeze({ t: 0.36, x: -6, y: 0.80, z: -4.05, heading: 0, pitch: -0.85 }),
+  Object.freeze({ t: 0.65, x: -6, y: 0.42, z: -3.65, heading: 0, pitch: -0.20 }),
+  Object.freeze({ t: 0.84, x: -6, y: 0, z: -3.20, heading: 0.7, pitch: 0 }),
+  Object.freeze({ t: 1, x: -5.6, y: 0, z: -3, heading: Math.PI / 2, pitch: 0 }),
+]);
+
+export function bedExitPose(progress, reducedMotion = false) {
+  const t = reducedMotion ? 1 : Math.min(1, Math.max(0, Number(progress) || 0));
+  const end = BED_EXIT_KEYS.findIndex((key) => key.t >= t);
+  if (end <= 0) return { ...BED_EXIT_KEYS[0] };
+  const a = BED_EXIT_KEYS[end - 1];
+  const b = BED_EXIT_KEYS[end];
+  const u = (t - a.t) / (b.t - a.t);
+  const ease = u * u * (3 - 2 * u);
+  const pose = { t };
+  for (const field of ['x', 'y', 'z', 'heading', 'pitch']) {
+    pose[field] = a[field] + (b[field] - a[field]) * ease;
+  }
+  return pose;
+}
+
 export const CINEMATIC_SEQUENCES = Object.freeze({
   'tgg-ident': {
     id: 'tgg-ident',
@@ -56,24 +82,25 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
     score: 'home',
     skippable: true,
     shots: [
-      shot(3.4, { pos: [-6, 2.35, -2.6], target: [-6, 0.95, -5.3], fov: 50 }, {
+      shot(3.4, { pos: [-6, 2.47, -1.85], target: [-6, 0.98, -5.35], fov: 62 }, {
         title: '6:12 AM',
         chapter: 'CHESTER · MOVING DAY',
-        stage: { actor: 'player', x: -6, z: -5.2, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
         cue: { kind: 'clock' },
       }),
-      push(3.6, { pos: [-7.9, 1.62, -3.5], target: [-6, 1.1, -5.1], fov: 42 },
-        { pos: [-7.2, 1.55, -4.1], target: [-6, 1.18, -5.2], fov: 39 }, {
+      push(3.6, { pos: [-7.9, 2.24, -2.2], target: [-6, 0.98, -5.35], fov: 65 },
+        { pos: [-7.6, 2.16, -2.65], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'Denise', text: 'Six twelve. You said you would be on the road by seven.' },
-        stage: { actor: 'player', x: -6, z: -5.2, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
       }),
-      shot(3.2, { pos: [-5.1, 1.78, -3.0], target: [-6, 1.45, -6.7], fov: 45 }, {
+      shot(3.2, { pos: [-4.65, 2.32, -2.15], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'You', text: 'Seven. Right.' },
-        stage: { actor: 'player', x: -6, z: -5.2, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
       }),
-      shot(3.0, { pos: [-6.2, 1.6, -4.7], target: [-5.5, 1.32, -2.7], fov: 52 }, {
+      shot(3.0, { pos: [-4.2, 2.35, -1.5], target: [-6, 1.1, -4.3], fov: 65 }, {
         line: { speaker: 'Denise', text: 'Coffee is on. Do not make me come up there.' },
-        stage: { actor: 'player', x: -5.6, z: -3.0, heading: Math.PI / 2, pose: 'stand' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        motion: 'bed-exit',
         cue: { kind: 'door', pan: -0.2 },
       }),
       shot(2.6, { pos: [-4.6, 1.72, -1.9], target: [-5.6, 1.3, -3.1], fov: 50 }, {
