@@ -152,6 +152,8 @@ import { crossedDoorExit } from './door-exits.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
+  placementDistance,
+  shouldStream,
   shouldRetryMount,
   streamPlan,
 } from './placement-streaming.js';
@@ -544,10 +546,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** placement id → world-space solid, derived from the mount, never saved */
   const placedColliders = new Map();
   let deliveryNote = null;
+  let restoringPlacements = true;
   // Assets the player already delivered come back with the world, not with a
   // career: start the restore now, before the first frame asks for the scene.
   setTimeout(() => {
-    restoreWorldLibrary().catch((error) => console.warn('[TGG World] world asset restore', error));
+    restoreWorldLibrary()
+      .catch((error) => console.warn('[TGG World] world asset restore', error))
+      .finally(() => { restoringPlacements = false; });
   }, 0);
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
@@ -577,19 +582,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- scene ---
 
-  function clearScene() {
-    navTarget = null;
-    resetCrownShow();
-    resetCircuitShow();
+  function releaseDistrictActors() {
     districtCast?.dispose?.();
     districtCast = null;
     ridePassengerFigure?.dispose?.();
     ridePassengerFigure = null;
+    studioShowcase?.dispose?.();
+    studioShowcase = null;
+  }
+
+  function clearScene() {
+    navTarget = null;
+    resetCrownShow();
+    resetCircuitShow();
+    releaseDistrictActors();
     ridePassenger = null;
     [...stagingAssets.values()].forEach((handle) => handle.dispose?.());
     stagingAssets.clear();
-    studioShowcase?.dispose?.();
-    studioShowcase = null;
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -1429,7 +1438,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Mount one placement's asset at its stored transform. */
-  async function mountPlacement(placement, { silent = true } = {}) {
+  async function mountPlacement(placement, { silent = true, shouldKeep = () => true } = {}) {
     placedAssets.get(placement.id)?.dispose?.();
     placedAssets.delete(placement.id);
     const mounted = await mountStagingAsset({
@@ -1444,6 +1453,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       placement: { x: placement.x, z: placement.z, heading: placement.heading, scale: placement.scale },
       groundAlign: true,
     });
+    if (destroyed || !shouldKeep()) {
+      mounted.dispose?.();
+      return { ok: false, discarded: true };
+    }
     if (!mounted.ok) {
       if (!silent) hud.showToast(`Placed asset failed: ${mounted.errors?.[0]?.message || 'rejected'}`, 4);
       return { ok: false, errors: mounted.errors };
@@ -1523,13 +1536,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function streamPlacements(delta = 0) {
+    if (restoringPlacements) return null;
     const step = Number(delta);
     streamTimer -= Number.isFinite(step) ? step : 0;
     streamClock += Number.isFinite(step) && step > 0 ? step : 0;
     if (streamTimer > 0) return null;
     streamTimer = 0.35;
     // A failure belongs to a placement record: once the record is gone, so is it.
-    const live = new Set(placementState.placements.map((placement) => placement.id));
+    const live = new Map(placementState.placements.map((placement) => [placement.id, placement]));
     for (const id of streamFailures.keys()) if (!live.has(id)) streamFailures.delete(id);
     if (!placementState.placements.length && !placedAssets.size) return null;
     const plan = streamPlan(
@@ -1538,27 +1552,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       new Set([...placedAssets.keys(), ...streaming]),
     );
     plan.toUnmount.forEach(releasePlacement);
-    plan.toMount.forEach((id) => {
-      const placement = placementState.placements.find((entry) => entry.id === id);
-      if (!placement || streaming.has(id)) return;
+    const maxPending = districtVisualProfile() === 'mobile' ? 2 : 4;
+    for (const id of plan.toMount) {
+      if (streaming.size >= maxPending) break;
+      const placement = live.get(id);
+      if (!placement) continue;
       const failed = streamFailures.get(id);
       if (
         !shouldRetryMount({
           failures: failed?.attempts || 0,
           sinceAttempt: failed ? streamClock - failed.at : 0,
         })
-      ) return;
+      ) continue;
       streaming.add(id);
-      mountPlacement(placement, { silent: true })
+      mountPlacement(placement, {
+        shouldKeep: () =>
+          placementState.placements.includes(placement) &&
+          shouldStream({ distance: placementDistance(placement, player), mounted: true }),
+      })
         .then((mounted) => {
           if (mounted?.ok) streamFailures.delete(id);
-          else recordStreamFailure(id, placement, mounted?.errors);
+          else if (!mounted?.discarded) recordStreamFailure(id, placement, mounted?.errors);
         })
         .catch((error) => {
           recordStreamFailure(id, placement, [{ message: error?.message || 'the mount threw' }]);
         })
         .finally(() => streaming.delete(id));
-    });
+    }
     return { ...plan, mounted: placedAssets.size, pending: streaming.size, failed: streamFailures.size };
   }
 
@@ -1662,6 +1682,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let repinned = 0;
     const lost = [];
     for (const placement of [...placementState.placements]) {
+      if (destroyed) break;
       const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === placement.assetId);
       if (!asset) {
         // No record at all: the prune above already handled the loaded case, and
@@ -1670,6 +1691,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         continue;
       }
       let result = await mountPlacement(placement);
+      if (result.discarded) continue;
       if (!result.ok && placement.version !== asset.version) {
         // The version this placement was pinned to has left the ledger — a newer
         // delivery replaced it, or the store was rebuilt. Stand it on the version
@@ -1706,6 +1728,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
       quality: engine.profile,
     });
+  }
+
+  function districtVisualProfile() {
+    return chainForQuality(engine.profile) === 'android' ? 'mobile' : 'pc';
   }
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
@@ -1747,12 +1773,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
-      // `typeof` guard: if the profile variable is not in scope here, the cast
-      // must still be built (a ReferenceError silently removed every NPC).
-      const castProfile = typeof displayProfile === 'string' && displayProfile === 'mobile' ? 'mobile' : 'pc';
       districtCast = createDistrictCast({
         root: sceneInfo.root,
-        profile: castProfile,
+        profile: districtVisualProfile(),
         navGraph: sceneInfo.navGraph ?? null,
       });
       districtCast.setBooked?.(
@@ -1767,10 +1790,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The chain follows the quality profile the renderer is actually running.
       // `engine.graphics` never carried a `mobile` flag, so this used to load the
       // PC file on a phone profile.
-      const showcaseProfile = chainForQuality(engine.profile) === 'android' ? 'mobile' : 'pc';
-      mountStudioShowcase({ root: sceneInfo.root, profile: showcaseProfile })
+      const districtRoot = sceneInfo.root;
+      mountStudioShowcase({ root: districtRoot, profile: districtVisualProfile() })
         .then((handle) => {
-          if (currentSceneId !== 'scene-district') {
+          if (sceneInfo?.root !== districtRoot) {
             handle?.dispose?.();
             return;
           }
@@ -1990,6 +2013,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    releaseDistrictActors();
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -4795,57 +4819,63 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function key(event, down) {
     const code = event.key;
-    if (down && isTyping(event.target)) return;
+    const keyName = code.toLowerCase();
+    const isInteract = keyName === 'e' || keyName === 'f';
+    if (!down) {
+      keys.delete(keyName);
+      if (isInteract) keyInteractHeld = false;
+      return;
+    }
+    if (isTyping(event.target)) return;
     if (cinematicPlayer?.active) {
-      if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
+      if (['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
         cinematicPlayer.skip();
       }
       return;
     }
     if (photoMode) return;
-    if (down && (code === 'y' || code === 'Y')) {
+    if (keyName === 'y') {
       event.preventDefault?.();
       callbacks.onPhotoMode?.();
       return;
     }
     if (hud.phoneOpen) {
-      if (down && (code === 'Escape' || code === 'Esc' || code === 'p' || code === 'P')) {
+      if (code === 'Escape' || code === 'Esc' || keyName === 'p') {
         hud.togglePhone(false);
         event.preventDefault();
       }
       return;
     }
-    if (down && (code === 'Escape' || code === 'Esc')) {
+    if (code === 'Escape' || code === 'Esc') {
       if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
       hud.setPaused(!hud.paused);
       event.preventDefault();
       return;
     }
-    if (down && code === 'F9') {
+    if (code === 'F9') {
       debugCollision();
       event.preventDefault();
       return;
     }
-    if (down && (code === 'c' || code === 'C' || code === 'v' || code === 'V') && mode === 'vehicle') {
+    if ((keyName === 'c' || keyName === 'v') && mode === 'vehicle') {
       cycleVehicleCamera();
       event.preventDefault();
       return;
     }
-    if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
+    if (keyName === 'p' || code === 'Tab') {
       if (sequencerOpen || hud.dialogueOpen || hud.state.completeOpen) return;
       hud.togglePhone();
       event.preventDefault();
       return;
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
-    if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
-      keyInteractHeld = down;
-      if (down) interactPressed = true;
+    if (isInteract) {
+      keyInteractHeld = true;
+      interactPressed = true;
       return;
     }
-    if (down) keys.add(code.toLowerCase());
-    else keys.delete(code.toLowerCase());
+    keys.add(keyName);
   }
 
   function pointerDown(event) {
@@ -7099,12 +7129,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
-    } else if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && !currentMissionId) {
-      const gap = Math.round(Math.hypot(58 - vanState.x, 12 - vanState.z));
-      const angle = Math.atan2(58 - vanState.x, 12 - vanState.z);
-      const turn = Math.atan2(Math.sin(angle - vanState.heading), Math.cos(angle - vanState.heading));
-      const direction = Math.abs(turn) < 0.4 ? 'straight ahead' : Math.abs(turn) > 2.6 ? 'turn around' : turn > 0 ? 'turn left' : 'turn right';
-      setPrompt('I-77 NORTH / CHARLOTTE · ' + gap + ' M · ' + direction + ' · follow Main Street east' + (Math.abs(vanState.speed) < 1.5 ? ' · E to get out' : ''));
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
       const links = roadLinksFor(currentSceneId);
@@ -7336,6 +7360,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.stopEngine();
     audio.stopAmbience();
     weatherFx.dispose();
+    for (const id of placedAssets.keys()) releasePlacement(id);
     clearScene();
     engine.stop();
   }
@@ -7402,6 +7427,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
+      districtCast?.setProfile(districtVisualProfile());
       const g = engine.graphics;
       hud.showToast(
         `${g?.label || applied?.settings?.label || 'Auto'} · ${g?.pixelRatio || 1}× · ${g?.shadows ? `${g.shadowMapSize}px shadows` : 'no shadows'} · ${g?.post ? `bloom ${g.bloom}` : 'no post'} · ${g?.drawDistance || 0} m`,
@@ -7421,6 +7447,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      districtCast?.setProfile(districtVisualProfile());
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
     },

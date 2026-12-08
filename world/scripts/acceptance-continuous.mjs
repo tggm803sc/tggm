@@ -4,21 +4,21 @@
  * One browser session, no debug teleport, no debug scene jump:
  *   Chester bedroom → all ten Moving Day steps → front door → driveway car →
  *   Main Street → I-77 transfer → 900 m corridor → 721 East arrival → parking
- *   lot → leasing office (2B lease + keys) → hall → 2B door (boxes) → recording
- *   corner → TGG Studio console.
+ *   lot → Meridian main city → back to 721 East → leasing office (2B lease +
+ *   keys) → hall → 2B door (boxes) → recording corner → TGG Studio console.
  *
  * Only read-only QA hooks are used (debugPose, debugDriveState, perf). Every
  * movement is W/A/D, every interaction is E or a normal UI click.
  *
  * Usage:
  *   node scripts/acceptance-continuous.mjs [baseUrl]
- *   TGG_BASE=http://127.0.0.1:4173/world.html#debug node scripts/acceptance-continuous.mjs
+ *   TGG_BASE=http://127.0.0.1:4173/world.html node scripts/acceptance-continuous.mjs
  */
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html#debug';
+const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
   ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
@@ -43,7 +43,7 @@ const fail = (name, reason) => {
   console.log('FAIL', name, reason);
 };
 
-page.on('pageerror', (error) => fail('pageerror', error.message));
+page.on('pageerror', (error) => fail('pageerror', error.stack || error.message));
 page.on('console', (message) => {
   if (message.type() === 'error') console.log('CONSOLE', message.text().slice(0, 240));
 });
@@ -56,6 +56,14 @@ const apartment = () => page.evaluate(() => window.__TGG_WORLD__.save.world.life
 const scene = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose().scene);
 const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
+
+async function skipCinematic(checkpoint) {
+  const skip = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
+  if (!await skip.isVisible()) return;
+  await skip.click();
+  await skip.waitFor({ state: 'hidden' });
+  record('cinematic:skip', { checkpoint });
+}
 
 async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {}) {
   const start = Date.now();
@@ -89,6 +97,7 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
 
   try {
     while (Date.now() - start < timeout) {
+      await skipCinematic(name);
       const now = await pose();
       const dx = x - now.player.x;
       const dz = z - now.player.z;
@@ -155,10 +164,12 @@ async function interact(expected, label) {
   // A newly mounted scene can render several frames before its first HUD prompt.
   // Wait for the actual interaction, not just the existence of the debug object.
   const deadline = Date.now() + 20000;
-  let text = await prompt();
-  while (!expected.test(text) && Date.now() < deadline) {
-    await page.waitForTimeout(200);
+  let text = '';
+  while (Date.now() < deadline) {
+    await skipCinematic(label);
     text = await prompt();
+    if (expected.test(text)) break;
+    await page.waitForTimeout(200);
   }
   if (!expected.test(text)) {
     throw new Error(`interact:${label}: expected ${expected} but prompt was "${text}"`);
@@ -181,8 +192,8 @@ async function createLife() {
   await page.getByRole('button', { name: /^continue$/i }).first().click();
   await page.getByRole('button', { name: /^start career$/i }).first().click();
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click();
-  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 30000 });
+  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
+  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
   await page.waitForTimeout(2000);
   const start = await pose();
   record('life:start', { scene: start.scene, position: start.player, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
@@ -255,6 +266,7 @@ async function driveToCharlotte() {
     await page.waitForTimeout(1000);
     if ((await scene()) === 'scene-corridor') {
       entered = true;
+      await skipCinematic('interstate');
       record('i77:entered', { second, speed: (await drive()).speed, position: await pose().then((p) => p.player) });
       break;
     }
@@ -263,15 +275,20 @@ async function driveToCharlotte() {
 
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
+    if ((await scene()) === 'scene-apartments') break;
+    await skipCinematic('interstate');
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
     if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
   }
   await page.keyboard.up('w');
-  await page.keyboard.down('Space');
-  await page.waitForTimeout(2200);
-  await page.keyboard.up('Space');
+  if ((await scene()) !== 'scene-apartments') {
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(2200);
+    await page.keyboard.up('Space');
+  }
   if ((await scene()) === 'scene-apartments') {
+    await skipCinematic('charlotte');
     record('i77:arrival', { automatic: true });
     record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
     return;
@@ -296,6 +313,37 @@ async function driveToCharlotte() {
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
   if (parked.scene !== 'scene-apartments') fail('apartments:parked', `expected apartments, got ${parked.scene}`);
+}
+
+async function driveUntil(key, predicate, checkpoint) {
+  const deadline = Date.now() + 60000;
+  await page.keyboard.down(key);
+  try {
+    while (Date.now() < deadline) {
+      const [currentScene, state] = await Promise.all([scene(), drive()]);
+      if (predicate(currentScene, state)) {
+        record(checkpoint, { scene: currentScene, vehicle: state });
+        return;
+      }
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    await page.keyboard.up(key);
+  }
+  throw new Error(`${checkpoint} stalled in ${await scene()}: ${JSON.stringify(await drive())}`);
+}
+
+async function visitMainCity() {
+  await walkTo(2.7, 24, { tolerance: 0.65, label: '721 East car' });
+  await interact(/get in your car/i, '721 East car');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  await driveUntil('w', (currentScene) => currentScene === 'scene-district', 'meridian:entered');
+  // Reverse along the same northbound junction for a return to the parking lot.
+  await driveUntil('s', (currentScene) => currentScene === 'scene-apartments', 'meridian:return');
+  await driveUntil('w', (currentScene, state) => currentScene === 'scene-apartments' && state.x <= 9, 'apartments:return-parking');
+  await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'apartments:stopped');
+  await interact(/e to get out/i, 'park at 721 East');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
 }
 
 async function apartmentAndStudio() {
@@ -380,6 +428,7 @@ try {
   if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
   await driveToCharlotte();
   if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
+  await visitMainCity();
   await apartmentAndStudio();
 
   const save = JSON.parse(await saveJson());

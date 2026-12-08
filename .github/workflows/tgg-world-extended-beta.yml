@@ -38,7 +38,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           set -o pipefail
-          node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html#debug 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
       - name: Collect beta evidence even when gameplay fails
         if: always()
         uses: actions/upload-artifact@v4

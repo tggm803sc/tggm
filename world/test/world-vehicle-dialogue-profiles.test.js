@@ -188,3 +188,45 @@ test('westbound accelerator input from 721 East enters I-77 South with the drive
     assert.ok(arriving.speed>0);
   } finally { session.destroy(); }
 });
+
+test('721 East and Meridian connect in both directions through the actual driving loop', () => {
+  const { session, hud } = createHeadlessSession({ dom, save: careerSave() });
+  const advanceUntil = (destination) => {
+    for (let frame = 0; frame < 900 && session.debugPose().scene !== destination; frame += 1) {
+      session.debugTick(1 / 60);
+    }
+    assert.equal(session.debugPose().scene, destination, JSON.stringify(session.debugDriveState()));
+    assert.equal(session.debugDriveState().canDrive, true);
+  };
+  try {
+    session.enterScene('scene-apartments');
+    session.debugEnterVehicle();
+    hud.touchState.y = -1;
+    advanceUntil('scene-district');
+    hud.touchState.y = 1;
+    advanceUntil('scene-apartments');
+  } finally {
+    session.destroy();
+  }
+});
+
+test('releasing the accelerator while using the phone does not keep it held', () => {
+  const listeners = new Map();
+  const originalAdd = dom.window.addEventListener;
+  dom.window.addEventListener = (type, action) => listeners.set(type, action);
+  const { session, hud } = createHeadlessSession({ dom, save: careerSave() });
+  dom.window.addEventListener = originalAdd;
+  try {
+    session.enterScene('scene-neighborhood');
+    session.debugEnterVehicle();
+    for (let frame = 0; frame < 120; frame += 1) session.debugTick(1 / 60);
+    listeners.get('keydown')({ key: 'w' });
+    hud.phoneOpen = true;
+    listeners.get('keyup')({ key: 'w' });
+    hud.phoneOpen = false;
+    for (let frame = 0; frame < 60; frame += 1) session.debugTick(1 / 60);
+    assert.equal(session.debugDriveState().speed, 0);
+  } finally {
+    session.destroy();
+  }
+});

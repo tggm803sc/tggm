@@ -11,7 +11,8 @@ export const ROAD_LINKS = Object.freeze([
   { id:'apartments-meridian', from:'scene-apartments', to:'scene-district',
     label:'Main City / Meridian', detail:'Drive east out of the parking lot',
     x:28,z:24,radius:5,axis:'x',edge:27,direction:1,crossMin:19,crossMax:29,
-    spawn:{x:4.6,z:-132,heading:0},stage:'city' },
+    // The gateway's clear approach sits between the circulating traffic lanes.
+    spawn:{x:0,z:-137,heading:0},stage:'city' },
   { id:'apartments-i77-south', from:'scene-apartments', to:'scene-corridor',
     label:'I-77 South / Chester', detail:'Drive west out of the parking lot',
     x:-28,z:24,radius:5,axis:'x',edge:-27,direction:-1,crossMin:19,crossMax:29,
