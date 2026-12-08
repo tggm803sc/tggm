@@ -12,17 +12,19 @@
  */
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
-import { mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { chromiumArgs, chromiumExecutable, launchEnv } from '../tools/tgg-browser/src/runtime.mjs';
 
 const base = process.argv[2] || process.env.TGG_WORLD_URL || 'http://127.0.0.1:4175/world.html';
-const outDir = path.resolve(process.cwd(), 'screenshots', '2027-phase2');
-const videoDir = path.join(outDir, '.recording');
-await mkdir(videoDir, { recursive: true });
+const outDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), 'screenshots', '2027-phase2'));
+await mkdir(outDir, { recursive: true });
+const videoDir = await mkdtemp(path.join(outDir, '.recording-'));
 
 const browser = await chromium.launch({
-  executablePath: process.env.TGG_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  executablePath: process.env.TGG_CHROME || chromiumExecutable(),
+  args: [...chromiumArgs(), '--autoplay-policy=no-user-gesture-required'],
+  env: launchEnv(),
 });
 const context = await browser.newContext({
   viewport: { width: 1280, height: 720 },
