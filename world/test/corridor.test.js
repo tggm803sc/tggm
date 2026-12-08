@@ -69,3 +69,38 @@ test('arriving from the manual drive completes the same travel record as the pla
   assert.equal(done.save.world.life.travel.arrivedCharlotte, true);
   assert.ok(done.save.world.life.travel.visits.includes('charlotte'));
 });
+
+test('the southbound ramp matches its published map endpoints', () => {
+  const road = corridor.map.roads.find((r) => r.label === 'Exit 78 · Chester');
+  const ramp = corridor.root.getObjectByName('sc9-return-ramp');
+  assert.ok(road && ramp);
+  corridor.root.updateMatrixWorld(true);
+  const { width, depth } = ramp.geometry.parameters;
+  for (const point of [road.from, road.to]) {
+    const local = ramp.worldToLocal(ramp.position.clone().set(point.x, ramp.position.y, point.z));
+    assert.ok(Math.abs(local.x) < width / 2);
+    assert.ok(Math.abs(local.z) < depth / 2);
+  }
+});
+
+test('raised median leaves both return crossings physically open', () => {
+  const median = corridor.root.children.filter((node) => node.name === 'i77-raised-median');
+  assert.equal(median.length, 2);
+  for (const [lo, hi] of [[80, 140], [842, 878]]) {
+    for (const mesh of median) {
+      const half = mesh.geometry.parameters.depth / 2;
+      assert.ok(mesh.position.z + half <= lo || mesh.position.z - half >= hi);
+    }
+  }
+});
+
+test('turnaround is paved, mapped and before the Charlotte handoff', () => {
+  const road = corridor.map.roads.find((r) => r.label === 'Chester return turnaround');
+  const deck = corridor.root.getObjectByName('i77-return-turnaround');
+  const surface = corridor.grounds.find((g) => g.tag === 'return-turnaround');
+  assert.ok(road && deck && surface);
+  assert.ok(surface.maxZ < 908);
+  assert.ok(surface.minX <= road.from.x && surface.maxX >= road.to.x);
+  assert.equal(deck.position.z, road.from.z);
+  assert.equal(deck.geometry.parameters.depth, road.width);
+});
