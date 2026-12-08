@@ -15,6 +15,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
 import { resizePostChain, disposePostChain } from './render-resources.js';
+import { resolveSceneSky } from './sky-presentation.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -560,13 +561,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     moon.position.copy(shadowAnchor.position).add(sunOffset);
     scene.background.set(preset.sky);
     scene.fog.color.set(preset.fog);
-    const far = settings.drawDistance * preset.fogScale;
+    const far = settings.drawDistance * adaptiveScale * preset.fogScale;
     scene.fog.far = far;
     scene.fog.near = far * 0.38;
     renderer.toneMappingExposure = preset.exposure;
     if (weatherState) applyWeather(weatherState);
+    else syncSky(preset);
     applyEnvironment(preset.mode || activeTimeOfDay);
-    syncSky(preset);
   }
 
   /**
@@ -575,14 +576,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * drawn; it only knows the mode, colours and sun colour to hand it.
    */
   let skyDome = null;
-  function syncSky(preset) {
-    if (!skyDome) skyDome = scene.getObjectByName('sky-dome');
+  function syncSky(preset, cloudCover = 0) {
+    skyDome = resolveSceneSky(scene, skyDome);
     if (!skyDome?.userData?.paint) return;
     skyDome.userData.paint({
       mode: preset.mode || activeTimeOfDay,
       sky: preset.sky,
       fog: preset.fog,
       sun: preset.moon,
+      cloudCover,
     });
   }
 
@@ -593,7 +595,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    */
   function applyWeather(weather) {
     weatherState = weather || null;
-    if (!weatherState || !activePreset) return weatherState;
+    if (!activePreset) return weatherState;
+    if (!weatherState) { applyPreset(activePreset); return null; }
     const fogFactor = weatherState.fog || 1;
     const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
     scene.fog.far = far;
@@ -605,15 +608,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.fog.color.copy(weatherSky);
     renderer.toneMappingExposure = activePreset.exposure * (weatherState.exposure || 1);
     // Rain greys the dome too, otherwise a storm sits under a clear sky.
-    if (skyDome?.userData?.paint) {
-      const rainSky = new THREE.Color(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
-      skyDome.userData.paint({
-        mode: activeTimeOfDay,
-        sky: `#${rainSky.getHexString()}`,
-        fog: `#${weatherSky.getHexString()}`,
-        sun: activePreset.moon,
-      });
-    }
+    const rainSky = new THREE.Color(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
+    syncSky({
+      mode: activeTimeOfDay,
+      sky: `#${rainSky.getHexString()}`,
+      fog: `#${weatherSky.getHexString()}`,
+      moon: activePreset.moon,
+    }, Math.max(weatherState.skyMix || 0, weatherState.rain || 0));
     return weatherState;
   }
 
@@ -726,7 +727,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   function applyAdaptiveScale(scale) {
     adaptiveScale = Math.round(Math.max(MIN_ADAPTIVE_SCALE, Math.min(1, scale)) * 100) / 100;
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
-    const far = settings.drawDistance * adaptiveScale * (TIME_OF_DAY[activeTimeOfDay]?.fogScale || 1) * (weatherState?.fog || 1);
+    const far = settings.drawDistance * adaptiveScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
     scene.fog.far = far;
     scene.fog.near = far * 0.42;
     camera.far = settings.drawDistance * adaptiveScale + 80;
@@ -816,8 +817,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     renderer.info.reset();
     // The dome is background, not scenery: it travels with the lens so it is
     // always inside the far plane and never clips through a building.
-    if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
     onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
+    // Follow the updated camera, including a scene swap in onFrame.
+    if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
     if (settings.shadows) refreshShadows(delta, camera);
@@ -970,6 +972,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     /** A new scene or profile has a new baseline. */
     resetBudget() {
       budgetBaseline = null;
+      // Scene attachment owns this boundary. Do not paint the old disposed dome.
+      skyDome = null;
+      if (weatherState) applyWeather(weatherState);
+      else if (activePreset) syncSky(activePreset);
     },
     /**
      * Everything the acceptance run needs to prove a profile is real: what was
