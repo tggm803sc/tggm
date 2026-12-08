@@ -32,7 +32,7 @@ import { skyPalette } from './sky-presentation.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
-import { applyReality } from '../reality/index.js';
+import { applyReality, pbrMaterial } from '../reality/index.js';
 /**
  * Shared surface materials.
  *
@@ -436,17 +436,7 @@ let pavingSurface = null;
 function pavingMaterial() {
   if (pavingSurface) return pavingSurface;
   const map = pavingSlabTexture();
-  pavingSurface = new THREE.MeshStandardMaterial({
-    // The map supplies the tone; the colour stays a neutral multiplier rather
-    // than white so the albedo cannot ride to the top of the tone curve.
-    color: '#b4b8bc',
-    map,
-    roughness: 0.95,
-    metalness: 0.02,
-  });
-  // A stone footway gets almost no specular lift from the sky probe; at the
-  // default 1.0 the procedural room probe was adding a broad sheen across the
-  // whole pavement, which is most of what made it glow at night.
+  pavingSurface = pbrMaterial('concrete', { color: 0xb4b8bc, roughness: 0.95, metalness: 0.02, map });
   pavingSurface.envMapIntensity = 0.3;
   if (map) pavingSurface.userData.pavingMap = true;
   // Pavement always wins against the ground slab it is embedded in.
@@ -1260,6 +1250,13 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
   group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.48]));
   group.add(box(0.07, 0.6, 0.1, sharedMaterial('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
 
+  // Entry stoop: concrete landing at door threshold with a step down to grade.
+  const stoopMat = sharedMaterial('#9a9284', { roughness: 0.86, metalness: 0.03 });
+  const stoopW = 2.4;
+  const stoopD = 1.2;
+  group.add(box(stoopW, 0.14, stoopD, stoopMat, [doorX, 0.07, 1.4 + stoopD / 2]));
+  group.add(box(stoopW, 0.07, 0.6, stoopMat, [doorX, 0.035, 1.4 + stoopD + 0.3]));
+
   // Each unit gets its own fascia and striped awning, so the ground floor
   // reads as a row of businesses instead of one anonymous lit band.
   const paletteUnits = units.length
@@ -1371,12 +1368,39 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
 
   // Parapet, cornice and a stepped cap give every roof a profile.
-  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, sharedMaterial(palette.trim, { roughness: 0.85 }), [0, building.height + 0.2, 0]));
-  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, sharedMaterial(palette.trim, { metalness: 0.3 }), [0, building.height - 0.9, 0]));
-  group.add(box(building.w * 0.42, 0.7, 1.1, sharedMaterial(palette.trim, { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
+  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, pbrMaterial('concrete-polished', { roughness: 0.85 }), [0, building.height + 0.2, 0]));
+  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, pbrMaterial('concrete-polished', { metalness: 0.3 }), [0, building.height - 0.9, 0]));
+  group.add(box(building.w * 0.42, 0.7, 1.1, pbrMaterial('concrete-polished', { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
+
+  // Pitched gable roof for residential-scale brick stock.
+  if (building.style === 'brick' && building.height <= 16) {
+    const roofMat = pbrMaterial('concrete-polished', { roughness: 0.82 });
+    const pitch = 0.5;
+    const rise = 2.4;
+    const roofY = building.height + 1.0;
+    const overhang = 0.6;
+    const rw = building.w + overhang * 2;
+    const rd = building.d + overhang * 2;
+    const halfW = rw / 2;
+    const slopeLen = Math.sqrt(halfW * halfW + rise * rise);
+    const slopeGeo = new THREE.BoxGeometry(slopeLen, 0.18, rd);
+    const leftSlope = new THREE.Mesh(slopeGeo, roofMat);
+    leftSlope.position.set(-halfW / 2, roofY + rise / 2, 0);
+    leftSlope.rotation.z = pitch;
+    group.add(leftSlope);
+    const rightSlope = new THREE.Mesh(slopeGeo.clone(), roofMat);
+    rightSlope.position.set(halfW / 2, roofY + rise / 2, 0);
+    rightSlope.rotation.z = -pitch;
+    group.add(rightSlope);
+    slopeGeo.dispose();
+    const gableMat = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
+    [-1, 1].forEach((side) => {
+      group.add(box(0.3, rise * 0.9, rd * 0.85, gableMat, [side * (halfW - 0.15), roofY + rise * 0.45, 0]));
+    });
+  }
 
   // Pilasters, slab ledges and corner quoins break the box silhouette.
-  const trim = sharedMaterial(palette.trim, { roughness: 0.72, metalness: 0.2 });
+  const trim = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
   const pilasters = Math.max(2, Math.min(5, Math.round(building.w / 8)));
   for (let i = 0; i < pilasters; i += 1) {
     const x = -building.w / 2 + 1.4 + ((building.w - 2.8) * i) / Math.max(1, pilasters - 1);
@@ -1394,12 +1418,12 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   }
   // Downpipes and a service conduit.
   [-1, 1].forEach((side) => {
-    group.add(box(0.12, building.height - 1, 0.12, sharedMaterial('#22272d', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
+    group.add(box(0.12, building.height - 1, 0.12, pbrMaterial('iron-cast', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
   });
 
   // Fire escapes on the older brick and warehouse stock.
   if ((building.style === 'brick' || building.style === 'warehouse') && building.height > 12) {
-    const escapeMat = sharedMaterial('#20252b', { metalness: 0.55, roughness: 0.5 });
+    const escapeMat = pbrMaterial('iron-cast', { metalness: 0.55, roughness: 0.5 });
     const levels = Math.min(3, Math.floor(building.height / 5));
     for (let level = 0; level < levels; level += 1) {
       const y = 5.2 + level * 3.4;
@@ -1416,7 +1440,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
 
   // Balconies on the deco and stone fronts along the avenue.
   if ((building.style === 'deco' || building.style === 'bank') && building.height > 14) {
-    const rail = sharedMaterial('#2a2e34', { metalness: 0.5, roughness: 0.5 });
+    const rail = pbrMaterial('steel-dark', { metalness: 0.5, roughness: 0.5 });
     for (let i = -1; i <= 1; i += 1) {
       const x = i * (building.w / 3.1);
       group.add(box(3.4, 0.18, 1.3, trim, [x, 8.4, building.d / 2 + 0.65]));
@@ -1438,7 +1462,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
       group.add(spill);
     }
   } else {
-    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, sharedMaterial(palette.trim, { roughness: 0.88 }), [0, 0.55, 0]));
+    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, pbrMaterial('concrete-polished', { roughness: 0.88 }), [0, 0.55, 0]));
   }
 
   // The name sign faces the gateway (south). Retail fascia carry the identity
@@ -2138,8 +2162,8 @@ export function buildDistrict({
   // district has enough draw calls already. At eye height this is what stops a
   // facade meeting the pavement with a raw intersection.
   const detailMeshes = [];
-  const plinthSurface = sharedMaterial('#5a564f', { roughness: 0.88, metalness: 0.04 });
-  const pipeSurface = sharedMaterial('#4a4e55', { roughness: 0.7, metalness: 0.15 });
+  const plinthSurface = pbrMaterial('concrete-polished', { roughness: 0.88, metalness: 0.04 });
+  const pipeSurface = pbrMaterial('iron-cast', { roughness: 0.7, metalness: 0.15 });
   const plinthGeometries = [];
   const pipeGeometries = [];
   buildings.filter((b) => b.style !== 'lot').forEach((building) => {

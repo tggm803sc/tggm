@@ -11,7 +11,7 @@
  * and returns a handle that can be disposed with the scene.
  */
 import * as THREE from 'three';
-import { loadGeoPlace, placeAt, terrainDatum, validateGeoDataset } from './dataset.js';
+import { loadGeoPlace, placeAt, terrainDatum, validateGeoDataset, buildingBounds } from './dataset.js';
 import { buildTerrain } from './terrain.js';
 import { buildStreets } from './streets.js';
 import { buildFootprints } from './buildings.js';
@@ -100,6 +100,13 @@ export async function buildRealPlace(slug, {
       skip: (building, centre) => {
         const p = placeAt(transform, centre.x, centre.z);
         if (inClearing(p.x, p.z)) return true;
+        // A footprint can extend across an authored street even when its
+        // centre lies outside the clearing. Test its full transformed bounds.
+        const b = buildingBounds(building);
+        const corners = [[b.minX,b.minZ],[b.minX,b.maxZ],[b.maxX,b.minZ],[b.maxX,b.maxZ]].map(([x,z]) => placeAt(transform,x,z));
+        const minX = Math.min(...corners.map(q => q.x)), maxX = Math.max(...corners.map(q => q.x));
+        const minZ = Math.min(...corners.map(q => q.z)), maxZ = Math.max(...corners.map(q => q.z));
+        if (clearings.some(zone => !zone.r && minX < zone.maxX && maxX > zone.minX && minZ < zone.maxZ && maxZ > zone.minZ)) return true;
         if (!wanted.residential) return false;
         const cx = layers.residentialCentre?.x ?? 0;
         const cz = layers.residentialCentre?.z ?? 0;
