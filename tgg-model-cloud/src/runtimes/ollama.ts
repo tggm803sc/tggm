@@ -32,7 +32,6 @@ export class OllamaRuntime {
   async probe(): Promise<RuntimeDescriptor> {
     const checkedAt = nowIso();
     try {
-      const resources = this.probeResources();
       const response = await fetch(`${this.baseUrl}/api/tags`, { signal: AbortSignal.timeout(this.timeoutMs) });
       if (!response.ok) {
         return {
@@ -57,7 +56,7 @@ export class OllamaRuntime {
         reason: `Ollama reachable at ${this.baseUrl}; ${models.length} model${models.length === 1 ? "" : "s"} installed`,
         checkedAt,
         models,
-        detail: { baseUrl: this.baseUrl, loadedModels: await resources },
+        detail: { baseUrl: this.baseUrl },
       };
     } catch (error) {
       return {
@@ -81,7 +80,7 @@ export class OllamaRuntime {
     }
   }
 
-  private async probeResources(): Promise<LoadedOllamaModel[] | null> {
+  async probeResources(): Promise<LoadedOllamaModel[] | null> {
     try {
       const response = await fetch(`${this.baseUrl}/api/ps`, { signal: AbortSignal.timeout(this.timeoutMs) });
       if (!response.ok) return null;

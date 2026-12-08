@@ -114,16 +114,16 @@ test("Ollama reports loaded model memory and keeps readiness when usage is unava
   const available = await runtime.probe();
   assert.equal(available.status, "available");
   assert.deepEqual(available.models, ["local:small"]);
-  assert.deepEqual(available.detail?.loadedModels, [
+  assert.deepEqual(await runtime.probeResources(), [
     { name: "local:small", memoryBytes: 128, vramBytes: 0 },
     { name: "local:other", memoryBytes: null, vramBytes: null },
   ]);
 
   running = [];
-  assert.deepEqual((await runtime.probe()).detail?.loadedModels, []);
+  assert.deepEqual(await runtime.probeResources(), []);
 
   running = null;
   const unavailableMetrics = await runtime.probe();
   assert.equal(unavailableMetrics.status, "available");
-  assert.equal(unavailableMetrics.detail?.loadedModels, null);
+  assert.equal(await runtime.probeResources(), null);
 });
