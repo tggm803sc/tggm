@@ -32,6 +32,23 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   let latestWeather = null;
   let ambienceRequest = null;
   let muted = !enabled;
+  // Adaptive score: one procedural bed per mood, rebuilt on scene or story
+  // changes. It is not a music file, so the loop never seams.
+  let score = null;
+  let scoreMode = null;
+  let scoreTimer = null;
+  let scorePulseTimer = null;
+
+  const SCORE_MODES = {
+    intro: { root: 55, chord: [220, 261.63, 329.63], cutoff: 520, pulse: 1.9, level: 0.9 },
+    home: { root: 65.41, chord: [261.63, 329.63, 392], cutoff: 760, pulse: 2.4, level: 0.55 },
+    tender: { root: 49, chord: [196, 246.94, 293.66], cutoff: 620, pulse: 3.0, level: 0.5 },
+    road: { root: 73.42, chord: [293.66, 369.99, 440], cutoff: 980, pulse: 1.1, level: 0.7 },
+    city: { root: 82.41, chord: [329.63, 415.3, 493.88], cutoff: 1100, pulse: 1.4, level: 0.65 },
+    mission: { root: 61.74, chord: [246.94, 311.13, 369.99], cutoff: 900, pulse: 1.0, level: 0.8 },
+    resolve: { root: 65.41, chord: [261.63, 329.63, 523.25], cutoff: 860, pulse: 2.2, level: 0.6 },
+    explore: { root: 65.41, chord: [261.63, 329.63, 392], cutoff: 820, pulse: 1.8, level: 0.5 },
+  };
 
   function ensure() {
     if (muted) return null;
@@ -58,6 +75,9 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     if (!context) return;
     // iOS requires the resume to happen inside the gesture.
     context.resume?.().catch(() => {});
+    // A score requested before the first gesture (the opening ident) starts
+    // here, inside the gesture that created the context.
+    if (scoreMode && !score) startScore(scoreMode);
   }
 
   function blip(frequency = 660, duration = 0.08, type = 'sine', volume = 0.12) {
@@ -324,6 +344,226 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     return rainLevel;
   }
 
+  function spatialNode(pan = 0) {
+    const context = ensure();
+    if (!context) return null;
+    if (!context.createStereoPanner) return master;
+    const panner = context.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, Number(pan) || 0));
+    panner.connect(master);
+    return panner;
+  }
+
+  function stopScoreNodes() {
+    if (scoreTimer) clearInterval(scoreTimer);
+    if (scorePulseTimer) clearInterval(scorePulseTimer);
+    scoreTimer = null;
+    scorePulseTimer = null;
+    if (score) {
+      score.oscillators.forEach((osc) => {
+        try { osc.stop(); } catch { /* already stopped */ }
+      });
+      try { score.gain.disconnect(); } catch { /* already detached */ }
+    }
+    score = null;
+  }
+
+  /**
+   * Adaptive score. The mood is chosen by the scene or the cinematic; the
+   * filter and the pulse rate are the only things that change, so a transition
+   * is a colour change rather than a new song.
+   */
+  function startScore(mode = 'explore') {
+    const nextMode = SCORE_MODES[mode] ? mode : 'explore';
+    scoreMode = nextMode;
+    const context = ensure();
+    if (!context) return null;
+    if (score && score.mode === nextMode) return nextMode;
+    stopScoreNodes();
+    scoreMode = nextMode;
+    const spec = SCORE_MODES[nextMode];
+    const gain = context.createGain();
+    gain.gain.value = 0.028 * (spec.level || 1);
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = spec.cutoff;
+    filter.Q.value = 0.7;
+    filter.connect(gain).connect(master);
+    const oscillators = [];
+    [spec.root, spec.root * 1.5, spec.chord[2] / 4].forEach((frequency, index) => {
+      const osc = context.createOscillator();
+      osc.type = index === 2 ? 'triangle' : 'sawtooth';
+      osc.frequency.value = frequency;
+      osc.detune.value = index === 0 ? -4 : 3;
+      const voice = context.createGain();
+      voice.gain.value = index === 2 ? 0.25 : 0.16;
+      osc.connect(voice).connect(filter);
+      osc.start();
+      oscillators.push(osc);
+    });
+    // Slow filter drift, so the pad breathes instead of sitting still.
+    const lfo = context.createOscillator();
+    const lfoGain = context.createGain();
+    lfo.frequency.value = 0.055;
+    lfoGain.gain.value = 130;
+    lfo.connect(lfoGain).connect(filter.frequency);
+    lfo.start();
+    oscillators.push(lfo);
+    score = { mode: nextMode, gain, filter, oscillators, spec };
+    // Low heartbeat pulse. Each beat is scheduled from the audio clock, so a
+    // throttled tab does not stack them.
+    scorePulseTimer = setInterval(() => {
+      const ctxNow = ensure();
+      if (!ctxNow || muted) return;
+      const specNow = SCORE_MODES[scoreMode] || spec;
+      const osc = ctxNow.createOscillator();
+      const beat = ctxNow.createGain();
+      const time = ctxNow.currentTime;
+      osc.frequency.setValueAtTime(specNow.root * 1.4, time);
+      osc.frequency.exponentialRampToValueAtTime(specNow.root * 0.7, time + 0.22);
+      beat.gain.setValueAtTime(0.0001, time);
+      beat.gain.exponentialRampToValueAtTime(0.055, time + 0.02);
+      beat.gain.exponentialRampToValueAtTime(0.0001, time + 0.45);
+      osc.connect(beat).connect(master);
+      osc.start(time);
+      osc.stop(time + 0.5);
+    }, Math.max(520, (spec.pulse || 1.8) * 1000));
+    scoreTimer = setInterval(() => {
+      const ctxNow = ensure();
+      if (!ctxNow || muted) return;
+      const chord = (SCORE_MODES[scoreMode] || spec).chord;
+      const note = chord[Math.floor(Math.random() * chord.length)] / 2;
+      const osc = ctxNow.createOscillator();
+      const voice = ctxNow.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = note;
+      voice.gain.setValueAtTime(0.0001, ctxNow.currentTime);
+      voice.gain.exponentialRampToValueAtTime(0.04, ctxNow.currentTime + 0.08);
+      voice.gain.exponentialRampToValueAtTime(0.0001, ctxNow.currentTime + 2.2);
+      osc.connect(voice).connect(filter);
+      osc.start();
+      osc.stop(ctxNow.currentTime + 2.3);
+    }, 3600);
+    return nextMode;
+  }
+
+  function stopScore() {
+    stopScoreNodes();
+    scoreMode = null;
+  }
+
+  function setScore(mode, { intensity = 0.5 } = {}) {
+    const started = startScore(mode);
+    if (score) {
+      const level = 0.55 + Math.max(0, Math.min(1, Number(intensity) || 0)) * 0.45;
+      score.gain.gain.setTargetAtTime(0.028 * (score.spec.level || 1) * level, ensure()?.currentTime || 0, 0.6);
+      score.filter.frequency.setTargetAtTime((score.spec.cutoff || 800) * (0.8 + level * 0.5), ensure()?.currentTime || 0, 0.8);
+    }
+    return started;
+  }
+
+  /** One-shot diegetic cue used by cinematics and interactions. */
+  function cue(kind, { pan = 0, gain = 1 } = {}) {
+    const context = ensure();
+    if (!context) return;
+    const level = Math.max(0.05, Math.min(1.5, Number(gain) || 1));
+    if (kind === 'engine') {
+      startEngine();
+      engineSpeed(6, true);
+      return;
+    }
+    if (kind === 'traffic' || kind === 'whoosh') {
+      const panner = spatialNode(pan);
+      if (!panner) return;
+      const length = Math.floor(context.sampleRate * 0.8);
+      const buffer = context.createBuffer(1, length, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(kind === 'whoosh' ? 320 : 700, context.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(kind === 'whoosh' ? 1800 : 380, context.currentTime + 0.7);
+      const voice = context.createGain();
+      voice.gain.value = 0.16 * level;
+      source.connect(filter).connect(voice).connect(panner);
+      source.start();
+      return;
+    }
+    if (kind === 'horn') {
+      const panner = spatialNode(pan) || master;
+      [0, 0.18].forEach((offset) => {
+        const osc = context.createOscillator();
+        const voice = context.createGain();
+        osc.type = 'square';
+        osc.frequency.value = 392;
+        voice.gain.setValueAtTime(0.0001, context.currentTime + offset);
+        voice.gain.exponentialRampToValueAtTime(0.05 * level, context.currentTime + offset + 0.01);
+        voice.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + 0.16);
+        osc.connect(voice).connect(panner);
+        osc.start(context.currentTime + offset);
+        osc.stop(context.currentTime + offset + 0.2);
+      });
+      return;
+    }
+    if (kind === 'clock') {
+      blip(880, 0.06, 'sine', 0.08);
+      setTimeout(() => blip(660, 0.08, 'sine', 0.07), 160);
+      return;
+    }
+    if (kind === 'keys') {
+      const panner = spatialNode(pan) || master;
+      [0, 0.05, 0.11].forEach((offset, index) => {
+        const osc = context.createOscillator();
+        const voice = context.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = 1800 + index * 420;
+        voice.gain.setValueAtTime(0.0001, context.currentTime + offset);
+        voice.gain.exponentialRampToValueAtTime(0.035 * level, context.currentTime + offset + 0.005);
+        voice.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + 0.1);
+        osc.connect(voice).connect(panner);
+        osc.start(context.currentTime + offset);
+        osc.stop(context.currentTime + offset + 0.12);
+      });
+      return;
+    }
+    if (kind === 'birds') {
+      const panner = spatialNode(pan) || master;
+      [0, 0.14, 0.32].forEach((offset, index) => {
+        const osc = context.createOscillator();
+        const voice = context.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1500 + index * 220, context.currentTime + offset);
+        osc.frequency.exponentialRampToValueAtTime(2300 + index * 120, context.currentTime + offset + 0.09);
+        voice.gain.setValueAtTime(0.0001, context.currentTime + offset);
+        voice.gain.exponentialRampToValueAtTime(0.03 * level, context.currentTime + offset + 0.01);
+        voice.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + 0.12);
+        osc.connect(voice).connect(panner);
+        osc.start(context.currentTime + offset);
+        osc.stop(context.currentTime + offset + 0.16);
+      });
+      return;
+    }
+    if (kind === 'door') {
+      noise(0.25, 0.16 * level, 260);
+      return;
+    }
+    if (kind === 'latch') {
+      noise(0.12, 0.3 * level, 320);
+      blip(90, 0.18, 'square', 0.2 * level);
+      return;
+    }
+    if (kind === 'success') {
+      blip(523.25, 0.12, 'triangle', 0.14 * level);
+      setTimeout(() => blip(659.25, 0.16, 'triangle', 0.14 * level), 110);
+      setTimeout(() => blip(783.99, 0.22, 'triangle', 0.12 * level), 230);
+      return;
+    }
+    if (kind === 'skip') return blip(240, 0.12, 'triangle', 0.1);
+    blip(440, 0.08, 'sine', 0.06 * level);
+  }
+
   function stopAmbience() {
     if (!ambience) return;
     for (const node of [ambience.source, ambience.hum, ambience.rainSource]) {
@@ -433,6 +673,11 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     startAmbience,
     stopAmbience,
     setWeather,
+    startScore,
+    stopScore,
+    setScore,
+    cue,
+    spatial: cue,
     step,
     get ambienceKey() {
       return ambienceKey;
@@ -446,6 +691,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       // Audio created while muted never built its nodes. Restore the room bed
       // on unmute instead of waiting for the next door transition.
       if (!muted && !ambience && ambienceRequest) startAmbience(ambienceRequest);
+      if (!muted && scoreMode && !score) startScore(scoreMode);
     },
     get muted() {
       return muted;
@@ -453,6 +699,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     dispose() {
       stopEngine();
       stopAmbience();
+      stopScoreNodes();
       try {
         ctx?.close();
       } catch {

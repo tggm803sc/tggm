@@ -35,3 +35,32 @@ was 2,229 passed / 1 failed, the failure being `tgg-server.test.js`
 Not done: the settings panel's keyboard slider handling, the career switch and
 the map's GPS were not each driven to their effect in a browser; the screens
 were captured and inspected, and the handlers were read, not clicked.
+
+## Phase 22 — Studio 808, the Atlas universes and the opening (team 1, batch 2)
+
+Branch `feat/world-studio-atlas-cinematics-2027`, cut from `5c0cb838` (the
+merged result of #284). Gameplay, the save writer and the continuous story are
+untouched: every screen here is presentation over the same session and the same
+handlers.
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| UI-12 | Studio 808 as a control room: 2027 obsidian/gold skin over the existing DAW — transport, two lanes, five-preset rack, five faders, release sheet. No handler changed. | `src/world/game/studio-2027.css` (new), import in `studio-console-ui.js` | `b2-studio-desktop.png`, `b2-studio-mobile.png`; 5 presets and 5 faders present, session title field live | implemented, visually verified |
+| UI-13 | Game Universe selection: three doors (living world / Atlas of Echoes / Wild Kingdom 3D) before the realm shelf, twelve seal sockets filled from the save, realm plates tinted from each realm's own palette | `src/world/ui/mystic-2027.css` (new), `src/world/ui/mystic.js` | `b2-atlas-universes-*.png`, `b2-atlas-realms-*.png`; 3 universes, 17 realm plates, 17 seal sockets | implemented, visually verified |
+| UI-14 | Opening cinematic: four beats built from the real profile (production card, name + career, origin → destination, Moving Day), skippable, once per profile, no save-schema change | `src/world/ui/opening.js`, `src/world/ui/opening-2027.css` (new), `main.js` | `b2-opening-*.png`; 4 beats, overlay removed after skip | implemented, visually verified |
+| UI-15 | Studio 808 reachable from the pause overlay's WORLD actions | `game/hud.js`, `main.js` | `b2-pause-*.png` shows the action; the console opens from it in both captures | implemented, verified |
+
+Defects found by the inspection and fixed here:
+
+- Phone pause menu: two nested scrollers clipped the nav to one row and let the
+  session card paint over it. One scrolling column now (`pause-2027.css`).
+- Phone studio console: the sticky footer covered the rack. Footer back in flow.
+- Opening: a transform-animated 130px line was promoted to its own composited
+  layer and never painted under SwiftShader. The entrance animates opacity only.
+- Atlas: the new stylesheet had lost `position: fixed` and the book rendered in
+  page flow beneath the pause overlay.
+
+Not done: the story hand-off behind Continue story was not reproduced in a
+browser (it needs Moving Day complete and a set-up 2B, which a new life cannot
+afford); the pause menu's controller/D-pad travel and the realm board's
+keyboard play were not driven.
