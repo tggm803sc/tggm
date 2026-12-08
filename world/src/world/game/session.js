@@ -5767,7 +5767,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The game's own clock: a pause or a slow frame moves the body with the
     // world, and the wake can be stepped deterministically in a QA run.
     wakeFromBed.elapsed += Math.max(0, Number(delta) || 0);
-    const t = Math.min(1, wakeFromBed.elapsed / WAKE_SECONDS);
+    // Rounding: elapsed/WAKE_SECONDS reaches 0.9999… rather than 1, so the
+    // `t >= 1` hand-off below never fired, the wake ended on a half-risen frame
+    // (hip −1.05, knees bent) and the body was left staged with the clock stuck
+    // at 0.889. Treat a frame that lands within a thousandth of the end as the
+    // end, which it is.
+    const raw = wakeFromBed.elapsed / WAKE_SECONDS;
+    const t = raw >= 1 - 1e-3 ? 1 : Math.min(1, raw);
     const x0 = wakeFromBed.from.x;
     // Two clocks, because getting up is not one movement. The torso sits up
     // first, still over the mattress; only then does the body come off the bed
@@ -6371,8 +6377,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       aim.y = Math.min(aim.y, sceneInfo.ceiling - 0.7);
     }
     // At eye level the player's own body fills the lens; everywhere else it is
-    // the thing being looked at.
-    if (playerMesh) playerMesh.visible = !solvedRig.hideBody;
+    // the thing being looked at. A staged body is never hidden, though: the
+    // cinematic is posing it on purpose, and the bedroom is small enough that
+    // the foot camera drops to its eye tier whenever the body lies down — which
+    // hid the sleeper entirely and left an empty bed on screen.
+    if (playerMesh) playerMesh.visible = stagedPose ? true : !solvedRig.hideBody;
     const smooth = immediate ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
@@ -8052,6 +8061,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const camera = engine.camera.position;
       return { ...observePose, camera: { x: camera.x, y: camera.y, z: camera.z } };
     },
+    /**
+     * QA hook: put the free camera where the family-home bed can actually be
+     * seen. The orbit camera is collision-clamped against the bedroom walls and
+     * ends up on the ceiling looking at a wall, which is no use for judging
+     * whether a body is lying on the mattress. `view` picks the shot:
+     * 'side' looks along the bed, 'head' looks down the mattress at the pillow,
+     * 'top' looks straight down on it.
+     */
+    debugBedCamera({ view = 'side' } = {}) {
+      // The bed runs along z toward the pillow end (−z), centred on x −6.
+      const BED = { x: -6, pillowZ: -6.1, footZ: -4.6 };
+      const shots = {
+        side: { x: BED.x + 2.1, y: 1.75, z: (BED.pillowZ + BED.footZ) / 2, tx: BED.x, ty: 0.78, tz: BED.pillowZ + 0.35 },
+        head: { x: BED.x, y: 1.35, z: BED.pillowZ - 1.9, tx: BED.x, ty: 0.78, tz: BED.pillowZ },
+        top: { x: BED.x, y: 2.5, z: (BED.pillowZ + BED.footZ) / 2, tx: BED.x, ty: 0.74, tz: BED.pillowZ + 0.1 },
+      };
+      const shot = shots[view] || shots.side;
+      return this.debugObserve(shot);
+    },
     /** QA hook: orbit and zoom the acceptance camera without touching input. */
     debugCamera({ yaw = orbitYaw, pitch = orbitPitch, distance = cameraDistance } = {}) {
       orbitYaw = yaw;
@@ -8641,6 +8669,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugStagedPose() {
       return stagedPose ? { ...stagedPose } : null;
     },
+    /**
+     * QA hook: whether the body the cinematic is posing is actually on screen —
+     * its world placement, visibility and draw state. A body can be posed
+     * perfectly and still be invisible; these numbers tell the two apart.
+     */
+    debugBodyRender() {
+      if (!playerMesh) return null;
+      playerMesh.updateMatrixWorld(true);
+      const p = new THREE.Vector3();
+      playerMesh.getWorldPosition(p);
+      let inScene = false;
+      const root = engine.scene;
+      for (let n = playerMesh; n; n = n.parent) if (n === root) { inScene = true; break; }
+      let visibleUp = true;
+      for (let n = playerMesh; n; n = n.parent) if (!n.visible) { visibleUp = false; break; }
+      return {
+        position: p.toArray().map((v) => Number(v.toFixed(3))),
+        rotationX: Number(playerMesh.rotation.x.toFixed(3)),
+        visible: playerMesh.visible,
+        visibleInTree: visibleUp,
+        inScene,
+        frustumCulled: playerMesh.frustumCulled,
+        role: playerFigure?.role ?? null,
+      };
+    },
     /** QA hook: where the head sits in world space, and how high the pillow is. */
     debugHeadRest() {
       if (!playerMesh) return null;
@@ -8705,6 +8758,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * QA hook: put the real player body at a point in the waking animation.
      * Stages the lie, puts the authored body in its waking clip, and seeks it.
      */
+    /** QA hook: the live wake clock, for sampling the rise without seeking it. */
+    debugWakeState() {
+      if (!wakeFromBed) return null;
+      return { t: Math.min(1, wakeFromBed.elapsed / WAKE_SECONDS), seconds: wakeFromBed.elapsed };
+    },
     debugShowWakeAt(fraction = 0) {
       const t = Math.max(0, Math.min(1, Number(fraction) || 0));
       if (playerFigure) playerFigure.setRole('wake', { fade: 0 });
