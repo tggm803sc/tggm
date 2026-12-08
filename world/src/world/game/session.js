@@ -5217,11 +5217,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (stagedPose) {
       if (stagedPose.waking) advanceWake(delta);
       else placeStagedBody(performance.now());
-      swingDoors(delta);
       return;
     }
     playerMesh.position.set(player.x, player.y || 0, player.z);
-    swingDoors(delta);
     playerMesh.rotation.y = player.heading;
     if (playerFigure) {
       // Sprint reads as a run; the authored clips carry the foot contact, so
@@ -7517,6 +7515,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (stagedPose) placeStagedBody(performance.now());
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
+    // Doors react to wherever the body is, however it got there. This belonged
+    // to the walk step, so a staged or teleported body left the leaves shut.
+    swingDoors(delta);
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
