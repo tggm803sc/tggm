@@ -422,6 +422,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicFrame = null;
   let cinematicShotKey = null;
   let cinematicRestore = null;
+  let sleepingRig = null;
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -894,6 +895,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const staged = cinematicRestore && cinematicPlayer?.active ? {
           position: playerMesh.position.clone(), quaternion: playerMesh.quaternion.clone(), visible: playerMesh.visible,
         } : null;
+        releaseSleepingRig();
         playerMesh.parent?.remove(playerMesh);
         engine.disposeScene(playerMesh);
         playerFigure = figure;
@@ -5280,9 +5282,63 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return npcs.find((npc) => npc.data?.id === id || npc.data?.castId === id || npc.data?.name === id) || null;
   }
 
+  // A walking frame is not a sleeping pose: align the actual authored limbs
+  // with the bed and fit the skinned body's bounds, excluding the crowd proxy.
+  // Run once per staged model, not once per rendered frame on Android.
+  function releaseSleepingRig() {
+    if (!sleepingRig) return;
+    for (const [bone, rotation] of sleepingRig.rotations) bone.quaternion.copy(rotation);
+    sleepingRig.mesh.updateMatrixWorld(true);
+    sleepingRig = null;
+  }
+
+  function fitSleepingRig(stage) {
+    if (!playerMesh || sleepingRig?.mesh === playerMesh) return;
+    releaseSleepingRig();
+    const model = playerFigure?.model || playerMesh;
+    const bones = new Map();
+    model.traverse(node => {
+      if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
+    });
+    const rotations = new Map();
+    const find = names => names.map(name => bones.get(name.toLowerCase())).find(Boolean);
+    const align = (names, childNames, direction) => {
+      const bone = find(names), child = find(childNames);
+      if (!bone || !child || !bone.parent) return;
+      model.updateWorldMatrix(true, true);
+      const origin = bone.getWorldPosition(new THREE.Vector3());
+      const axis = child.getWorldPosition(new THREE.Vector3()).sub(origin);
+      if (axis.lengthSq() < 1e-8) return;
+      const delta = new THREE.Quaternion().setFromUnitVectors(axis.normalize(), direction.normalize());
+      const world = bone.getWorldQuaternion(new THREE.Quaternion());
+      const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      rotations.set(bone, bone.quaternion.clone());
+      bone.quaternion.copy(parent.invert().multiply(delta).multiply(world));
+    };
+    for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
+      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,1));
+      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,1));
+      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
+      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
+    }
+    model.updateWorldMatrix(true, true);
+    // Precise world bounds include the currently deformed skinned vertices.
+    // The model is the high-detail child, never the whole LOD hierarchy.
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      playerMesh.position.x += -6 - center.x;
+      playerMesh.position.z += -5.3 - center.z;
+      playerMesh.position.y += 0.79 - bounds.min.y;
+      playerMesh.updateMatrixWorld(true);
+    }
+    sleepingRig = { mesh: playerMesh, rotations };
+  }
+
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
+      releaseSleepingRig();
       if (!cinematicRestore) cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
       const x = Number(stage.x ?? player.x);
       const z = Number(stage.z ?? player.z);
@@ -5308,6 +5364,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function restoreCinematicActor() {
+    releaseSleepingRig();
     if (!cinematicRestore) return;
     player = { ...player, x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading, speed: 0 };
     footYaw = cinematicRestore.heading;
@@ -5448,6 +5505,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       audio,
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
+        if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && !entry.motion && playerMesh) {
+          fitSleepingRig(entry.stage);
+        }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           const pose = bedExitPose(progress, reduced);
           // Presentation only: keep collision state and saved progress outside
