@@ -43,6 +43,74 @@ export function bedExitPose(progress, reducedMotion = false) {
   return pose;
 }
 
+/**
+ * Limb articulation for the wake-up, in radians, keyed to the same progress
+ * the root motion uses.
+ *
+ * The root motion above only moves the whole body. A body that slides out of
+ * bed with straight legs and straight arms reads as a mannequin on rails, so
+ * each phase also drives the authored limbs:
+ *
+ *   lie      knees drawn up slightly, arms resting along the body
+ *   sit      thighs fold up to clear the mattress, spine lifts, hands push
+ *   swing    shins drop over the edge while the shins clear the bed frame
+ *   stand    legs straighten under the hips, arms settle
+ *
+ * Values are deltas applied on top of the pose the rig is already in, and are
+ * eased between phases so a dropped frame cannot snap a bone.
+ *
+ * Reduced motion returns the final standing rest pose only: no articulation
+ * is animated, but the limbs still end neutral rather than mid-fold.
+ */
+export const WAKE_LIMB_KEYS = Object.freeze([
+  // t, thigh (hip flexion), shin (knee flexion), spine (sit-up), arm (shoulder)
+  Object.freeze({ t: 0, thigh: 0.20, shin: 0.34, spine: 0.00, arm: 0.06, head: 0.00 }),
+  Object.freeze({ t: 0.36, thigh: 1.15, shin: 1.45, spine: 0.62, arm: 0.55, head: -0.30 }),
+  // Legs swing over the edge: the hip opens gradually while the shin drops,
+  // so the foot clears the frame instead of the whole leg snapping straight.
+  Object.freeze({ t: 0.65, thigh: 1.30, shin: 0.35, spine: 0.30, arm: 0.30, head: -0.10 }),
+  Object.freeze({ t: 0.75, thigh: 0.95, shin: 0.20, spine: 0.20, arm: 0.22, head: -0.05 }),
+  Object.freeze({ t: 0.85, thigh: 0.60, shin: 0.12, spine: 0.12, arm: 0.14, head: 0.00 }),
+  Object.freeze({ t: 0.93, thigh: 0.28, shin: 0.06, spine: 0.05, arm: 0.06, head: 0.00 }),
+  Object.freeze({ t: 1, thigh: 0, shin: 0, spine: 0, arm: 0, head: 0 }),
+]);
+
+/** The rest angles a limb sits at once the character is standing again. */
+export const WAKE_REST = Object.freeze(Object.freeze({ thigh: 0, shin: 0, spine: 0, arm: 0, head: 0 }));
+
+export function wakeLimbPose(progress, reducedMotion = false) {
+  if (reducedMotion) return { ...WAKE_REST };
+  const t = Math.min(1, Math.max(0, Number(progress) || 0));
+  const end = WAKE_LIMB_KEYS.findIndex((key) => key.t >= t);
+  if (end <= 0) return { ...WAKE_LIMB_KEYS[0] };
+  const a = WAKE_LIMB_KEYS[end - 1];
+  const b = WAKE_LIMB_KEYS[end];
+  const u = (t - a.t) / (b.t - a.t);
+  const ease = u * u * (3 - 2 * u);
+  const pose = {};
+  for (const field of ['thigh', 'shin', 'spine', 'arm', 'head']) {
+    pose[field] = a[field] + (b[field] - a[field]) * ease;
+  }
+  return pose;
+}
+
+/**
+ * Every bone the wake-up drives, with the axis its angle belongs on.
+ *
+ * Names are matched after lower-casing and stripping the Mixamo prefix, which
+ * is what `fitSleepingRig` already does, so a rig exported either way works.
+ */
+export const WAKE_BONES = Object.freeze({
+  hipL: Object.freeze({ names: ['leftupleg', 'upperlegl'], axis: 'x', field: 'thigh', sign: 1 }),
+  hipR: Object.freeze({ names: ['rightupleg', 'upperlegr'], axis: 'x', field: 'thigh', sign: 1 }),
+  kneeL: Object.freeze({ names: ['leftleg', 'lowerlegl'], axis: 'x', field: 'shin', sign: -1 }),
+  kneeR: Object.freeze({ names: ['rightleg', 'lowerlegr'], axis: 'x', field: 'shin', sign: -1 }),
+  spine: Object.freeze({ names: ['spine', 'spine1'], axis: 'x', field: 'spine', sign: -1 }),
+  armL: Object.freeze({ names: ['leftarm', 'upperarml'], axis: 'z', field: 'arm', sign: -1 }),
+  armR: Object.freeze({ names: ['rightarm', 'upperarmr'], axis: 'z', field: 'arm', sign: 1 }),
+  head: Object.freeze({ names: ['head'], axis: 'x', field: 'head', sign: -1 }),
+});
+
 export const CINEMATIC_SEQUENCES = Object.freeze({
   'tgg-ident': {
     id: 'tgg-ident',

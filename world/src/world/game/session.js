@@ -131,7 +131,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -5353,7 +5353,35 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y += 0.79 - bounds.min.y;
       playerMesh.updateMatrixWorld(true);
     }
-    sleepingRig = { mesh: playerMesh, rotations };
+    sleepingRig = { mesh: playerMesh, rotations, bones };
+  }
+
+  /**
+   * Drive the wake-up limbs on the rig `fitSleepingRig` captured.
+   *
+   * Each bone is rotated from the quaternion it held when the sleeping pose was
+   * fitted, so repeated frames cannot accumulate drift and a skipped frame lands
+   * on the correct angle rather than partway through it. Bones the rig does not
+   * have are skipped: a crowd proxy or a low-LOD body still gets the root motion.
+   */
+  function applyWakeLimbs(angles) {
+    if (!sleepingRig?.bones) return 0;
+    const axis = new THREE.Vector3();
+    const delta = new THREE.Quaternion();
+    let moved = 0;
+    for (const spec of Object.values(WAKE_BONES)) {
+      const bone = spec.names.map((name) => sleepingRig.bones.get(name)).find(Boolean);
+      if (!bone) continue;
+      const rest = sleepingRig.rotations.get(bone);
+      const angle = Number(angles?.[spec.field]) || 0;
+      if (!rest) continue;
+      axis.set(spec.axis === 'z' ? 0 : 1, 0, spec.axis === 'z' ? 1 : 0);
+      delta.setFromAxisAngle(axis, angle * spec.sign);
+      bone.quaternion.copy(rest).multiply(delta);
+      moved += 1;
+    }
+    if (moved) sleepingRig.mesh.updateMatrixWorld(true);
+    return moved;
   }
 
   function stageCinematicActor(stage = {}) {
@@ -5535,6 +5563,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           // the animated bed. Restore the ordinary player state at cinematic end.
           playerMesh.position.set(pose.x, pose.y, pose.z);
           playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+          // Root motion alone slides a rigid body. Articulate the authored
+          // limbs so the character folds up, swings the legs out and stands.
+          applyWakeLimbs(wakeLimbPose(progress, reduced));
         }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.

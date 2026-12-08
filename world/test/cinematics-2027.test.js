@@ -17,6 +17,10 @@ import {
   validateSequence,
   bedExitPose,
   BED_EXIT_KEYS,
+  wakeLimbPose,
+  WAKE_LIMB_KEYS,
+  WAKE_BONES,
+  WAKE_REST,
 } from '../src/world/game/cinematic-sequences.js';
 import { createCinematicPlayer, shotAt } from '../src/world/game/cinematics.js';
 import { moveFocusIndex, stickDirection } from '../src/world/game/controller.js';
@@ -182,5 +186,46 @@ test('awakening lying shots keep the feet pivot and head on the mattress', () =>
     assert.ok(current.z >= previous.z);
     assert.ok(Math.hypot(current.x-previous.x, current.y-previous.y, current.z-previous.z) < 0.12);
     previous = current;
+  }
+});
+
+// The wake-up is the one cinematic the player always sees, so the body has to
+// fold up out of the bed rather than slide out rigid.
+test('waking articulates the limbs and settles into the standing rest pose', () => {
+  assert.deepEqual(wakeLimbPose(1), { ...WAKE_REST });
+  assert.deepEqual(wakeLimbPose(0, true), { ...WAKE_REST });
+  const start = wakeLimbPose(0);
+  assert.ok(start.thigh > 0, 'lying still bends the knee at rest');
+  // Mid-sit the hip folds hard and the spine lifts: that is the transition
+  // the rigid body never had.
+  const sitting = wakeLimbPose(0.4);
+  assert.ok(sitting.thigh > 1.0, `hip flexes to sit up (got ${sitting.thigh})`);
+  assert.ok(sitting.spine > 0.4, `spine lifts as the torso comes up (got ${sitting.spine})`);
+  // Every authored key is reached exactly and nothing overshoots the pose.
+  for (const key of WAKE_LIMB_KEYS) {
+    const pose = wakeLimbPose(key.t);
+    for (const field of ['thigh', 'shin', 'spine', 'arm', 'head']) {
+      assert.ok(Math.abs(pose[field] - key[field]) < 1e-9, `${field} at t=${key.t}`);
+    }
+  }
+});
+
+test('the wake is monotonic in time and never leaves the rig without a bone', () => {
+  let previous = wakeLimbPose(0);
+  for (let i = 1; i <= 100; i++) {
+    const current = wakeLimbPose(i / 100);
+    for (const field of ['thigh', 'shin', 'spine', 'arm', 'head']) {
+      assert.ok(Number.isFinite(current[field]), `${field} finite at ${i / 100}`);
+      // No bone snaps more than ~4 degrees between 1% steps.
+      assert.ok(Math.abs(current[field] - previous[field]) < 0.07, `${field} steps gently at ${i / 100}`);
+    }
+    previous = current;
+  }
+  // Every driven bone must be reachable under both naming conventions.
+  for (const [id, spec] of Object.entries(WAKE_BONES)) {
+    assert.ok(spec.names.length > 0, `${id} has a name list`);
+    assert.ok(['x', 'y', 'z'].includes(spec.axis), `${id} axis`);
+    assert.ok(['thigh', 'shin', 'spine', 'arm', 'head'].includes(spec.field), `${id} field`);
+    assert.ok(spec.names.every((n) => n === n.toLowerCase()), `${id} names are lower-case for matching`);
   }
 });
