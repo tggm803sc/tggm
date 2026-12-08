@@ -4819,57 +4819,63 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function key(event, down) {
     const code = event.key;
-    if (down && isTyping(event.target)) return;
+    const keyName = code.toLowerCase();
+    const isInteract = keyName === 'e' || keyName === 'f';
+    if (!down) {
+      keys.delete(keyName);
+      if (isInteract) keyInteractHeld = false;
+      return;
+    }
+    if (isTyping(event.target)) return;
     if (cinematicPlayer?.active) {
-      if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
+      if (['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
         cinematicPlayer.skip();
       }
       return;
     }
     if (photoMode) return;
-    if (down && (code === 'y' || code === 'Y')) {
+    if (keyName === 'y') {
       event.preventDefault?.();
       callbacks.onPhotoMode?.();
       return;
     }
     if (hud.phoneOpen) {
-      if (down && (code === 'Escape' || code === 'Esc' || code === 'p' || code === 'P')) {
+      if (code === 'Escape' || code === 'Esc' || keyName === 'p') {
         hud.togglePhone(false);
         event.preventDefault();
       }
       return;
     }
-    if (down && (code === 'Escape' || code === 'Esc')) {
+    if (code === 'Escape' || code === 'Esc') {
       if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
       hud.setPaused(!hud.paused);
       event.preventDefault();
       return;
     }
-    if (down && code === 'F9') {
+    if (code === 'F9') {
       debugCollision();
       event.preventDefault();
       return;
     }
-    if (down && (code === 'c' || code === 'C' || code === 'v' || code === 'V') && mode === 'vehicle') {
+    if ((keyName === 'c' || keyName === 'v') && mode === 'vehicle') {
       cycleVehicleCamera();
       event.preventDefault();
       return;
     }
-    if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
+    if (keyName === 'p' || code === 'Tab') {
       if (sequencerOpen || hud.dialogueOpen || hud.state.completeOpen) return;
       hud.togglePhone();
       event.preventDefault();
       return;
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
-    if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
-      keyInteractHeld = down;
-      if (down) interactPressed = true;
+    if (isInteract) {
+      keyInteractHeld = true;
+      interactPressed = true;
       return;
     }
-    if (down) keys.add(code.toLowerCase());
-    else keys.delete(code.toLowerCase());
+    keys.add(keyName);
   }
 
   function pointerDown(event) {
@@ -7123,12 +7129,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
-    } else if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && !currentMissionId) {
-      const gap = Math.round(Math.hypot(58 - vanState.x, 12 - vanState.z));
-      const angle = Math.atan2(58 - vanState.x, 12 - vanState.z);
-      const turn = Math.atan2(Math.sin(angle - vanState.heading), Math.cos(angle - vanState.heading));
-      const direction = Math.abs(turn) < 0.4 ? 'straight ahead' : Math.abs(turn) > 2.6 ? 'turn around' : turn > 0 ? 'turn left' : 'turn right';
-      setPrompt('I-77 NORTH / CHARLOTTE · ' + gap + ' M · ' + direction + ' · follow Main Street east' + (Math.abs(vanState.speed) < 1.5 ? ' · E to get out' : ''));
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
       const links = roadLinksFor(currentSceneId);
