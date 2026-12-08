@@ -82,6 +82,15 @@ jobs:
           node --check tools/tgg-browser/bootstrap.mjs
           echo "Gate 9 cancellation guard and browser engine present."
 
+      - name: Upload mobile browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-world-mobile-smoke-${{ github.sha }}
+          path: /tmp/tgg-world-mobile-smoke/
+          if-no-files-found: warn
+          retention-days: 14
+
       # Keep the exact verified production bundle available for the intended
       # FreeBuff handoff. This is an artifact only; it does not deploy anywhere.
       - name: Upload verified TGG World build
