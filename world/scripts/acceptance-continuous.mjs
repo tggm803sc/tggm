@@ -19,9 +19,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html#debug';
-const evidenceDir = path.resolve(process.cwd(), '..', 'screenshots');
+const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
-  executablePath: process.env.TGG_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 // 640x400 keeps the software renderer above the movement-integration floor.
@@ -253,18 +253,23 @@ async function driveToCharlotte() {
       break;
     }
   }
-  if (!entered) fail('i77:entered', 'Main Street did not hand over to the corridor');
+  if (!entered) { await page.keyboard.up('w'); throw new Error('Main Street did not hand over to the corridor'); }
 
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if (state.z >= 888) break;
+    if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
   }
   await page.keyboard.up('w');
   await page.keyboard.down('Space');
   await page.waitForTimeout(2200);
   await page.keyboard.up('Space');
+  if ((await scene()) === 'scene-apartments') {
+    record('i77:arrival', { automatic: true });
+    record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
+    return;
+  }
   // The arrival ring is 11 m; creep or reverse with normal controls until the
   // prompt is actually offered instead of guessing a stopping distance.
   let arrivalPrompt = await prompt();
@@ -400,6 +405,9 @@ try {
   fail('run', error.stack || error.message);
   console.error('RUN ERROR', error);
   process.exitCode = 1;
+  await mkdir(evidenceDir, { recursive: true });
+  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
+  await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
   await browser.close();
 }

@@ -1,0 +1,49 @@
+name: TGG World Extended Beta
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/**'
+      - '.github/workflows/tgg-world-extended-beta.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tgg-world-beta-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  continuous:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Drive the normal-control story route
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta
+        run: |
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          set -o pipefail
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html#debug 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - name: Collect beta evidence even when gameplay fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-world-extended-beta-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-beta/
+          if-no-files-found: warn
+          retention-days: 14
