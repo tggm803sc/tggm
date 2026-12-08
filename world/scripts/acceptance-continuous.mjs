@@ -259,7 +259,7 @@ async function driveToCharlotte() {
     await page.waitForTimeout(1000);
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if (state.z >= 888) break;
+    if (state.z >= 888 || (await scene()) === 'scene-apartments') break;
   }
   await page.keyboard.up('w');
   await page.keyboard.down('Space');
