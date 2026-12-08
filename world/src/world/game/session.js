@@ -7376,7 +7376,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  return {
+  // The one public surface the host calls. It is named so the Studio's preview
+  // can hand it to its own player instead of a second overlay.
+  const publicApi = {
     start,
     restart,
     enterScene,
@@ -7399,7 +7401,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     playCinematic,
     playCinematicById,
-    previewTimeline: (...args) => previewTimelineThrough(api, ...args),
+    // The Studio's Preview goes through this session's own player, so a preview
+    // is the shot the player would show — not a second overlay engine.
+    previewTimeline: (timeline, options) => previewTimelineThrough(publicApi, timeline, options),
     cameraPose: () => ({
       pos: cameraPosition.toArray(),
       target: cameraTarget.toArray(),
@@ -9334,6 +9338,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return mode === 'vehicle' ? speedKmh(vanState) : 0;
     },
   };
+  return publicApi;
 }
 
 export { PAR_SECONDS };
