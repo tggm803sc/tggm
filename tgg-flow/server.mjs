@@ -1416,13 +1416,25 @@ async function handle(req, res) {
         const tc = finalStatus.task_counts || { total: 0, pending: 0, running: 0, completed: 0, failed: 0, cancelled: 0 };
         let overall_state;
         if (tc.total === 0) overall_state = 'no_tasks';
-        else if (tc.completed === tc.total) overall_state = 'completed';
+        else if (tc.completed === tc.total) {
+          overall_state = plan.release_handoff_required ? 'release_handoff_required' : 'completed';
+        }
         else if (tc.failed === tc.total) overall_state = 'failed';
         else if (tc.running > 0 || tc.pending > 0) overall_state = 'in_progress';
         else overall_state = 'partial';
 
         // Only return completed if all tasks actually completed.
         const trulyCompleted = overall_state === 'completed';
+        let nextSteps = [];
+        if (overall_state === 'release_handoff_required') {
+          nextSteps = ['Use the explicit release workflow with the verified build and release authorization'];
+        } else if (!trulyCompleted) {
+          nextSteps = [
+            'Wait for agents to claim and execute dispatched tasks',
+            'Check status via GET /v1/flow/projects/:id/status',
+            'Worker recovers stuck tasks on agent disconnection',
+          ];
+        }
 
         return send(res, trulyCompleted ? 201 : 202, {
           ok: trulyCompleted,
@@ -1435,6 +1447,7 @@ async function handle(req, res) {
           plan: {
             task_count: plan.tasks.length,
             dependency_count: plan.dependencies.length,
+            release_handoff_required: plan.release_handoff_required,
             tasks: plan.tasks,
           },
           status: {
@@ -1443,11 +1456,7 @@ async function handle(req, res) {
             agent_workload: finalStatus.agent_workload,
           },
           evidence_id: evidenceId,
-          next_steps: trulyCompleted ? [] : [
-            'Wait for agents to claim and execute dispatched tasks',
-            'Check status via GET /v1/flow/projects/:id/status',
-            'Worker recovers stuck tasks on agent disconnection',
-          ],
+          next_steps: nextSteps,
         });
       } catch (e) {
         return send(res, 500, { ok: false, error: String(e?.message || e), stack: String(e?.stack) });

@@ -296,6 +296,8 @@ class FlowStore {
     }
 
     const id = cleanId(input.id || newId('tgg-flow-task'), 'task_id');
+    const dependsOn = input.depends_on ?? [];
+    if (!Array.isArray(dependsOn)) throw new Error('invalid_task_dependencies');
     const task = {
       id,
       owner: 'TGG',
@@ -312,6 +314,7 @@ class FlowStore {
       max_attempts: input.max_attempts || 3,
       retry_policy: input.retry_policy || { initial_delay_ms: 1000, max_delay_ms: 60000, multiplier: 2 },
       next_retry_at: null,
+      depends_on: [...new Set(dependsOn.map((dependency) => cleanId(dependency, 'depends_on_task_id')))],
       assigned_agent: input.assigned_agent || null,
       claimed_at: null,
       started_at: null,

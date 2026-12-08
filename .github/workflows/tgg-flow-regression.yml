@@ -79,6 +79,9 @@ jobs:
           node --check scripts/test-tgg-coordination-postgres-e2e.mjs
           bash -n tgg-ci/run-canonical-check.sh
 
+      - name: Project planner release handoff regression
+        run: node --test tgg-flow/project-planner.test.mjs
+
       - name: TGG provider directory regression
         run: npm run check:tgg-providers
 
