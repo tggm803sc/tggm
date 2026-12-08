@@ -1,5 +1,7 @@
 import { BUILD_ZONE, FURNITURE_CATALOG, ROOM_FORMAT, footprint, readRoom, changeRoom, roomPreset, validateRoom } from '../life/furniture-room.js';
 
+import { designRoom } from '../life/room-designer.js';
+
 const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
 const money=n=>'$'+Number(n).toLocaleString('en-US');
 
@@ -17,6 +19,8 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  for(const c of FURNITURE_CATALOG){const option=make('option',c.label+' · '+money(c.price));option.value=c.id;select.append(option);}
  const grid=make('div');Object.assign(grid.style,{position:'relative',display:'grid',gridTemplateColumns:'repeat(9,1fr)',gap:'3px',margin:'12px 0'});
  const coords=make('p');
+ const description=make('input');description.type='text';description.maxLength=240;description.placeholder='Recording workspace under $200';description.setAttribute('aria-label','Describe furniture layout');description.style.width='100%';
+ const designStatus=make('p');designStatus.setAttribute('role','status');
  const list=make('div');
  const json=make('textarea');json.rows=4;json.placeholder='Paste a JSON room blueprint';json.setAttribute('aria-label','Room blueprint JSON');json.style.width='100%';
  const btn=(label,fn)=>{const b=make('button',label);b.type='button';b.style.margin='4px';b.style.minHeight='42px';b.addEventListener('click',fn);return b;};
@@ -64,6 +68,18 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   btn('New item',()=>{selected=null;render();}),list,
   btn('Recording lounge preset',()=>{draft=roomPreset('recording-lounge');selected=null;render();}),
   btn('Studio preset',()=>{draft=roomPreset('studio');selected=null;render();}),
+  make('h3','TGG Room Designer · offline'),
+  make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
+  description,btn('Generate layout preview',()=>{
+    const quote=changeRoom(save,draft,{colliders});
+    if(!quote.ok){designStatus.textContent=quote.reason;return;}
+    const result=designRoom(description.value,{room:draft,colliders,cash:Math.max(0,save.profile.cash-quote.cost)});
+    if(!result.ok){designStatus.textContent=result.reason;return;}
+    const finalQuote=changeRoom(save,result.room,{colliders});
+    if(!finalQuote.ok){designStatus.textContent=finalQuote.reason;return;}
+    draft=result.room;selected=null;render();
+    designStatus.textContent=result.label+' · '+result.added.length+' additions · '+money(result.cost)+' additional catalog cost. Review and Apply to commit.';
+  }),designStatus,
   json,btn('Export blueprint',()=>{json.value=JSON.stringify(draft,null,2);}),
   btn('Load blueprint',()=>{const r=validateRoom(json.value,{colliders});if(!r.ok){report(r.reason);return;}draft=r.room;selected=null;render();}),
   status,apply,btn('Cancel',close));
