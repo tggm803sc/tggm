@@ -792,7 +792,6 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       setupPost();
       if (gtaoPass) gtaoPass.enabled = step < 2;
     }
-    return { step, shadows: renderer.shadowMap.enabled, ao: !!(gtaoPass && gtaoPass.enabled), scale, post: !!composer };
   }
 
   function readCounts() {
