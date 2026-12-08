@@ -97,6 +97,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 // module is the authoring engine behind the timeline editor and its previews.
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
+import { advanceNeeds } from './life/needs.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -1824,7 +1825,8 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
-      onWorldClock: ({ hour, day }) => {
+      onWorldClock: ({ hour, day, activeMinutes, seatedMinutes }) => {
+        RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes });
         RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
         persistSave();
         hud.setSave(RUNTIME.save);
