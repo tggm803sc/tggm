@@ -3316,7 +3316,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
     if (seat) {
-      enterVehicle('driver');
+      enterVehicle('driver', { continuing: true });
       vanState.speed = arrivingSpeed;
       hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
     } else {
@@ -3331,7 +3331,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
     loadScene(link.to, null, { freeRoam: true, intro: false,
       spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
-    enterVehicle('driver');
+    enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
     hud.showTutorial(link.to === 'scene-corridor'
@@ -3358,7 +3358,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       vehicleSpawn: { x: home.x, z: home.z, heading: home.heading },
     });
     updateCamera(1 / 60, true);
-    enterVehicle('driver');
+    enterVehicle('driver', { continuing: true });
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
     vanState.heading = home.heading;
     hud.showToast('Chester · Main Street', 3);
@@ -5618,10 +5618,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           targetFrom[1] + (targetTo[1] - targetFrom[1]) * interpolate,
           targetFrom[2] + (targetTo[2] - targetFrom[2]) * interpolate,
         ];
+        const startFov = entry.camera?.fov || source.fov || entry.fov || 46;
+        const endFov = Number.isFinite(entry.cameraEnd?.fov) ? entry.cameraEnd.fov : startFov;
         cinematicFrame = {
           pos,
           target,
-          fov: entry.camera?.fov || source.fov || entry.fov || 46,
+          fov: startFov + (endFov - startFov) * interpolate,
           shake: reduced ? 0 : entry.shake || 0,
           key: `${cinematicPlayer?.current?.id || 'sequence'}:${cinematicPlayer?.shotIndex || 0}`,
         };
@@ -6383,20 +6385,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { entryBlend, finished: false };
   }
 
-  function enterVehicle(seatId = 'driver') {
+  function enterVehicle(seatId = 'driver', { continuing = false } = {}) {
     if (mode === 'vehicle') return false;
     const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
-    audio.door();
+    if (!continuing) audio.door();
     audio.startEngine();
     syncPlayerToVan();
     playerSeatId = requested.id || 'driver';
     // The chosen door is already swinging while the body starts its slide, so
     // the player never walks through paint. A van registers no doors and this
     // is a no-op.
-    openVehicleDoor(vanMesh, requested.door);
+    if (!continuing) openVehicleDoor(vanMesh, requested.door);
     seatPlayerInVan(playerSeatId);
     setVehicleCamera('chase', { announce: false });
     // A short slide from the open door into the chosen seat. It is parented to
@@ -6405,6 +6407,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const seat = seatFor(playerSeatId) || currentDriverSeat();
     const side = seatSide(seat);
     const fitY = seatedBodyY(seat);
+    if (continuing) {
+      seatEntry = null;
+      seatExit = null;
+      if (playerMesh) playerMesh.position.set(seat.x, fitY, seat.z + (playerSeatId === 'driver' ? config.driverLean : 0));
+      return true;
+    }
     seatEntry = {
       elapsed: 0,
       duration: config.entry.duration,

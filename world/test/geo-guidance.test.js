@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CORRIDOR_LANDMARKS } from '../src/world/game/corridor-scene.js';
 import {
   SCENE_GATES,
   SCENE_MILESTONES,
@@ -27,7 +28,7 @@ const guidanceForCorridor = () =>
   createGuidance({
     sceneId: 'scene-corridor',
     map: CORRIDOR_MAP,
-    milestones: SCENE_MILESTONES['scene-corridor'],
+    milestones: Object.values(CORRIDOR_LANDMARKS),
     arrival: { x: 7, z: 916, radius: 18 },
     gate: SCENE_GATES['scene-corridor'].outbound,
   });
