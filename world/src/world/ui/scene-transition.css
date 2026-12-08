@@ -15,6 +15,29 @@
 .tgg-scene-card.is-on { opacity: 1; }
 .tgg-scene-card.is-off { opacity: 0; }
 
+/* A chapter arrives with a letterbox: two black bars draw in over the first
+   frames, then release with the title. The overlay stays pointer-transparent. */
+.tgg-scene-card::before,
+.tgg-scene-card::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(18px, 8vh, 62px);
+  z-index: 0;
+  background: #020306;
+  transform: scaleY(0);
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.tgg-scene-card::before { top: 0; transform-origin: top; }
+.tgg-scene-card::after { bottom: 0; transform-origin: bottom; }
+.tgg-scene-card.is-on::before,
+.tgg-scene-card.is-on::after { transform: scaleY(1); }
+.tgg-scene-card.is-off::before,
+.tgg-scene-card.is-off::after { transform: scaleY(0); }
+.tgg-scene-card-inner { position: relative; z-index: 1; }
+
 .tgg-scene-card-inner {
   display: flex;
   flex-direction: column;
