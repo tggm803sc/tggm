@@ -571,7 +571,10 @@ const VARIANTS = [
     seats: 2,
     paint: '#3a4a3f',
     plate: 'TGG 51',
-    tuning: { maxSpeed: 24, acceleration: 8, grip: 0.93 },
+    // A 2.3-tonne SUV on tyres this soft needs more than eight: at eight the
+    // first metre and a half of throttle is spent overcoming tyre slip.
+    // Braking and grip stay where they were, so it still stops like a truck.
+    tuning: { maxSpeed: 24, acceleration: 11, grip: 0.93 },
   },
   {
     id: VEHICLE_TYPES.PICKUP,
@@ -583,7 +586,9 @@ const VARIANTS = [
     seats: 2,
     paint: '#6b4a2f',
     plate: 'TGG 62',
-    tuning: { maxSpeed: 26, acceleration: 9.5, grip: 0.92 },
+    // Same slip floor as the SUV: the class is defined by its top speed and
+    // grip, not by a launch that cannot leave the kerb inside the first second.
+    tuning: { maxSpeed: 26, acceleration: 12, grip: 0.92 },
   },
 ];
 

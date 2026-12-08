@@ -1364,30 +1364,80 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * written to a save, a district asset or the career; the mount lives in the
    * staging map and is replaced or disposed like any other QA mount.
    */
+  /**
+   * Publish a Builder package inside this session, mount it **and place it**.
+   *
+   * A mount in the staging map is only visible for the frame it was made in and
+   * is never saved, so a delivered object used to survive until the next scene
+   * or reload and then quietly disappear. The delivered object is now also a
+   * real placement: it lands where the player aimed (or where a gate pins it) and
+   * the distance stream mounts it like any other placed asset.
+   */
   async function stageDeliveredPackage(text, placement = null) {
     const delivered = await deliverPackage(text, { delivery: worldDelivery });
     if (!delivered.ok) {
-      return { ok: false, delivered: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
+      return { ok: false, delivered: false, placed: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
     }
     worldDelivery = delivered.delivery;
     await persistDelivery();
-    const mounted = await stageAsset({
+    const aim = placement
+      ? { scale: 1, heading: 0, ...placement }
+      : placementFromPlayer(player, cameraHeading(), { distance: 6 });
+    const base = {
       assetId: delivered.assetId,
       version: delivered.version,
-      base: DELIVERY_BASE,
       ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
       fetchImpl: createDeliveryFetch(worldDelivery),
-      placement: placement
-        ? { scale: 1, heading: 0, ...placement }
-        : placementFromPlayer(player, cameraHeading(), { distance: 6 }),
-    });
+      placement: aim,
+    };
+    const spot = clearSpot(aim);
+    const added = spot.blocked
+      ? { ok: false, error: 'no_room', message: 'There is no clear floor in front of you. Turn around or step back, then deliver it again.' }
+      : addPlacement(placementState, {
+        assetId: delivered.assetId,
+        version: delivered.version,
+        x: spot.x,
+        z: spot.z,
+        heading: spot.heading ?? aim.heading ?? 0,
+        scale: Math.max(0.05, Math.min(20, Number(aim.scale) || 1)),
+        provenance: {
+          packageSha256: delivered.packageSha256 ?? null,
+          manifestSha256: delivered.manifestSha256 ?? null,
+        },
+      }, { bounds: placementBounds() });
+    if (added.ok) {
+      placementState = added.state;
+      savePlacements();
+      const placedMount = await mountPlacement(added.placement, { silent: false });
+      if (placedMount.ok) {
+        return {
+          ok: true,
+          delivered: true,
+          placed: true,
+          state: delivered.state,
+          assetId: delivered.assetId,
+          version: delivered.version,
+          license: delivered.license,
+          placement: added.placement,
+          ...placedMount,
+          record: placedMount.record ? { ...placedMount.record, renderer: engine.renderInfo } : placedMount.record,
+        };
+      }
+      // The placement is only a record until its mount succeeds; one that could
+      // not mount is removed again rather than left as a phantom in the layout.
+      placementState = removePlacement(placementState, added.placement.id).state;
+      savePlacements();
+    }
+    const mounted = await stageAsset(base);
     return {
       ok: mounted.mounted !== false,
       delivered: true,
+      placed: false,
       state: delivered.state,
       assetId: delivered.assetId,
       version: delivered.version,
       license: delivered.license,
+      placementError: added.ok ? 'mount_failed' : added.message,
       ...mounted,
     };
   }

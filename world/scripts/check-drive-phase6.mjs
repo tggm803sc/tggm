@@ -767,7 +767,9 @@ for (const entry of CLASSES) {
   );
   bodyCheck('doors are built and closed', (body?.doorParts || []).length > 0 && body.doorParts.every((d) => d.children > 0 && d.angle < TOL.door), body?.doorParts);
   check('delivered world object is mounted in the renderer', !!resident, { delivery: delivery?.ok ?? delivery, error: delivery?.errors ?? null, placed, streamPass, streamed });
-  check('delivered asset is recorded', !!delivery?.assetId && placed.length > delivery?.placedBefore, { assetId: delivery?.assetId, version: delivery?.version, placeOk: delivery?.placeOk, placeError: delivery?.placeError, placedBefore: delivery?.placedBefore, placed, streamed });
+  // The delivery itself now places the object, so the Builder's own button (and
+  // every other caller) gets a durable placement rather than a staged mount.
+  check('delivered asset is recorded', !!delivery?.assetId && delivery?.placed === true && placed.length > delivery?.placedBefore, { assetId: delivery?.assetId, version: delivery?.version, placed: delivery?.placed, placementError: delivery?.placementError, placedBefore: delivery?.placedBefore, placed, streamed });
 
   // --- get in with E, then drive with real keys ------------------------------
   const entered = await getIn();
