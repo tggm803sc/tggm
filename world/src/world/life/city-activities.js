@@ -10,6 +10,7 @@
 import { readSlice, writeSlice } from './life-save.js';
 import { readApartment } from './apartments.js';
 import { readProducer } from './producer.js';
+import { DEFAULT_NEEDS, normalizeNeeds, needEffects, needMood } from './needs.js';
 
 const activity = (row) => ({
   cost: 0,
@@ -30,7 +31,7 @@ export const ACTIVITIES = Object.freeze([
     cost: 11,
     minutes: 40,
     open: [6, 14],
-    effects: { energy: 22, mood: 8 },
+    effects: { energy: 22, mood: 8, hunger: 45, stress: -8 },
     detail: 'Two eggs, grits, toast, and a refill you did not ask for.',
   }),
   activity({
@@ -41,7 +42,7 @@ export const ACTIVITIES = Object.freeze([
     cost: 6,
     minutes: 25,
     open: [18, 2],
-    effects: { energy: 12, inspiration: 8 },
+    effects: { energy: 12, inspiration: 8, hunger: 4 },
     detail: 'Open until two. The barista is also working on a record.',
   }),
   activity({
@@ -52,7 +53,7 @@ export const ACTIVITIES = Object.freeze([
     cost: 34,
     minutes: 50,
     open: [7, 21],
-    effects: { energy: 10, mood: 4 },
+    effects: { energy: 10, mood: 4, hunger: 20 },
     requires: 'apartment',
     detail: 'A full fridge is a kind of mental health.',
   }),
@@ -179,7 +180,7 @@ export const ACTIVITIES = Object.freeze([
     cost: 0,
     minutes: 40,
     open: [17, 2],
-    effects: { mood: 12, inspiration: 16, energy: 6 },
+    effects: { mood: 12, inspiration: 16, energy: 6, comfort: 12, stress: -18 },
     requires: 'apartment',
     detail: 'The skyline does the talking. Nobody knows you are up here.',
   }),
@@ -187,7 +188,7 @@ export const ACTIVITIES = Object.freeze([
 
 export function defaultActivities() {
   return {
-    stats: { energy: 62, mood: 58, inspiration: 54, social: 46 },
+    stats: { ...DEFAULT_NEEDS },
     history: [],
     last: null,
     count: 0,
@@ -195,7 +196,8 @@ export function defaultActivities() {
 }
 
 export function readActivities(save) {
-  return readSlice(save, 'activities', defaultActivities);
+  const activities = readSlice(save, 'activities', defaultActivities);
+  return { ...activities, stats: normalizeNeeds(activities.stats) };
 }
 
 export function writeActivities(save, patch, action = null) {
@@ -236,8 +238,6 @@ export function availableActivities(save, { hour = 12, day = 1 } = {}) {
   });
 }
 
-const clamp = (value) => Math.min(100, Math.max(0, Math.round(value)));
-
 export function doActivity(save, id, { hour = 12, day = 1, at = Date.now() } = {}) {
   const row = ACTIVITIES.find((entry) => entry.id === id);
   if (!row) return { ok: false, reason: 'That is not something you can do here.', save };
@@ -249,10 +249,7 @@ export function doActivity(save, id, { hour = 12, day = 1, at = Date.now() } = {
   const cost = Number(row.cost) || 0;
   if (cost > cash) return { ok: false, reason: `That costs $${cost}. You have $${cash}.`, save };
   const activities = readActivities(save);
-  const stats = { ...activities.stats };
-  for (const key of ['energy', 'mood', 'inspiration', 'social']) {
-    if (Number.isFinite(row.effects[key])) stats[key] = clamp(stats[key] + row.effects[key]);
-  }
+  const stats = needEffects(activities.stats, row.effects);
   const reputation = Number(row.effects.reputation) || 0;
   const xp = Number(row.effects.xp) || 0;
   const profile = {
@@ -288,6 +285,7 @@ export function citySummary(save, { hour = 12, day = 1 } = {}) {
   const rows = availableActivities(save, { hour, day });
   return {
     ...activities,
+    moodlet: needMood(activities.stats),
     rows,
     openNow: rows.filter((row) => row.enabled).length,
     total: rows.length,
