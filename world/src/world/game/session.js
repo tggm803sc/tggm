@@ -369,11 +369,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // world bounds in `family-home-wake.test.js`.
     // Measured on the live scene: the back settles just into the duvet rather
     // than hovering over it or sinking through it.
+    // Kept at the value measured against the world bounds: the back rests just
+    // into the duvet. Lowering the whole body to bring the head down drove the
+    // back 0.21 m through the mattress instead — the head has to bend, below.
     pivotAboveBed: 0.15,
     // Boots to hair. The lying body is this long along the bed.
     length: 1.8,
-    // How far the head reached past the pillow when staged at the pillow end.
-    overhang: 0.46,
+    // How far the body's pivot sits past the bed's centre, toward the headboard
+    // (`liePivotZ` subtracts it). Measured: the head bone is 0.885 m from the
+    // pivot and the crown sat at z -6.345 — behind the pillows (-6.3…-5.9), up
+    // against the headboard. Bringing the body 0.245 m down the bed puts the
+    // head at the pillow's centre.
+    overhang: 0.215,
     // Distance from the body's pivot down to the crown of the head. The rig is
     // ~1.8 m from boots to hair, and the pivot is not its centre.
     headAbove: 0.15,
@@ -5603,6 +5610,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (playerFigure?.mixer) playerFigure.mixer.timeScale = 0;
       const reset = (names) => names.forEach((n) => b[n]?.rotation.set(0, 0, 0));
       reset(['Hips', 'Spine', 'Spine01', 'Spine02', 'Neck', 'Head']);
+      // The head rests ON the pillow, which takes more than a neck tuck: with
+      // the neck alone the head bone sat at y 0.863, a full 0.12 m above the
+      // 0.74 pillow top, so it floated. Bending the upper spine as well lays the
+      // shoulders back and carries the head down onto the pillow, the way a
+      // sleeper's neck and shoulders actually settle into it.
+      if (b.Spine02) b.Spine02.rotation.x = -0.18;
+      if (b.Spine01) b.Spine01.rotation.x = -0.14;
+      if (b.neck) b.neck.rotation.x = -1.0;
       reset(['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot']);
       reset(['LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm']);
       return true;
@@ -8622,6 +8637,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       };
     },
     /** QA hook: the joints the wake animation drives, in radians. */
+    /** QA hook: the cinematic state that owns the body, if any. */
+    debugStagedPose() {
+      return stagedPose ? { ...stagedPose } : null;
+    },
+    /** QA hook: where the head sits in world space, and how high the pillow is. */
+    debugHeadRest() {
+      if (!playerMesh) return null;
+      playerMesh.updateMatrixWorld(true);
+      const b = bones();
+      const head = b?.Head || null;
+      if (!head) return { head: null };
+      const p = new THREE.Vector3();
+      head.getWorldPosition(p);
+      // The pillow tops in the family home: 0.16 m box centred at y 0.66.
+      const PILLOW = { z: -6.1, top: 0.74, halfDepth: 0.2 };
+      return {
+        head: p.toArray().map((v) => Number(v.toFixed(3))),
+        pillowTop: PILLOW.top,
+        pillowZ: PILLOW.z,
+        headOnPillow: Math.abs(p.z - PILLOW.z) <= PILLOW.halfDepth,
+        headY: Number(p.y.toFixed(3)),
+        // The head should rest on the pillow, not float above it.
+        floatsAbove: p.y > PILLOW.top + 0.04,
+      };
+    },
     debugJoints() {
       const b = bones();
       if (b) {

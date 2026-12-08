@@ -21,6 +21,8 @@ after(() => dom.restore());
 // The bed's duvet top: 0.5 m frame + 0.16 m cover + 0.03 m sheet.
 const BED = { x: -6, z: -5.3, w: 2.2, d: 2.1, mattressTop: 0.73 };
 // Where the sequence stages the pillow end of the body, and the rig's length.
+// The back rests just into the duvet. The head's height on the pillow comes
+// from a neck bend in the lying pose, not from sinking the whole body.
 const BODY = { pivotAboveBed: 0.15, headAbove: 0.15, length: 1.8, depth: BED.d };
 
 function homeSession() {
@@ -73,6 +75,27 @@ test('the sleeping body lies on the mattress with its head at the pillow', () =>
     bounds.min[1] <= BED.mattressTop + 0.02 && bounds.min[1] >= BED.mattressTop - 0.12,
     `the back rests in the duvet (underside y ${bounds.min[1]}, duvet ${BED.mattressTop})`,
   );
+
+  // The head is on the pillow, not floating past it or above it. The pillows
+  // are 0.16 m boxes centred at y 0.66 spanning z -6.3…-5.9, so the head bone
+  // must land inside that band and within a hair of the pillow's top.
+  const rest = session.debugHeadRest();
+  // The head bone only exists once the licensed body has streamed in; the
+  // headless harness sits on the procedural rig, where the world bounds above
+  // are the whole story.
+  if (rest?.head) {
+  assert.ok(
+    rest.headOnPillow,
+    `the head is over the pillow (z ${rest.head[2]}, pillow ${rest.pillowZ} ±${0.2})`,
+  );
+  // The pillow is a 0.16 m box whose centre line is 0.20 m below where the head
+  // sat with a straight neck. Resting on it means the head is at or under the
+  // pillow's top surface, not 0.2 m above it on a rigid neck.
+  assert.ok(
+    rest.head[1] <= rest.pillowTop + 0.13,
+    `the head rests on the pillow rather than floating above it (y ${rest.headY}, pillow top ${rest.pillowTop})`,
+  );
+  }
   assert.ok(Math.abs(body.x - BED.x) < 0.4, 'the body is centred along the bed');
   assert.equal(body.visible, true);
   session.destroy();

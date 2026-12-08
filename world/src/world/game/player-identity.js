@@ -84,10 +84,35 @@ let cached = null;
 export function buildGeneratedClips(scene, authored = new Map()) {
   const baseClip = authored.get('walk');
   if (!baseClip || !baseClip.tracks.length) return new Map();
+  // The standing frame to build the still poses on. Frame 0 of the walk cycle
+  // is a mid-stride contact pose — hips tipped and both knees bent 0.55 — and
+  // basing idle, talk and the wake on it left the avatar standing in a crouch
+  // for the whole game. The walk's most upright frame is used instead.
+  const standingIndex = (() => {
+    const knee = (name) => baseClip.tracks.find((t) => t.name === name);
+    const left = knee('LeftLeg.quaternion');
+    const right = knee('RightLeg.quaternion');
+    const hips = knee('Hips.quaternion');
+    if (!left || !right || !hips) return 0;
+    const n = hips.times.length;
+    const ang = (track, i) => 2 * Math.acos(Math.min(1, Math.abs(track.values[i * 4 + 3])));
+    const roll = (track, i) => Math.abs(track.values[i * 4]);
+    let best = 0;
+    let bestScore = Infinity;
+    for (let i = 0; i < n; i += 1) {
+      const score = ang(left, i) + ang(right, i) + roll(hips, i);
+      if (score < bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    return best;
+  })();
   const basePose = new Map();
   baseClip.tracks.forEach((track) => {
     const size = track.getValueSize();
-    basePose.set(track.name, Array.from(track.values.slice(0, size)));
+    const at = standingIndex * size;
+    basePose.set(track.name, Array.from(track.values.slice(at, at + size)));
   });
 
   const quatBase = (name) => {
@@ -115,8 +140,11 @@ export function buildGeneratedClips(scene, authored = new Map()) {
         tracks.push(replacement);
         return;
       }
-      const size = track.getValueSize();
-      const values = Array.from(track.values.slice(0, size));
+      // Hold the standing frame, not the track's own first key. The walk cycle's
+      // frame 0 is a mid-stride contact pose — hips tipped, both knees bent
+      // 0.55 rad — so an avatar built on it stood in a permanent crouch.
+      const values = basePose.get(track.name);
+      if (!values) return;
       tracks.push(new THREE.VectorKeyframeTrack(track.name, [0, duration], [...values, ...values]));
     });
     return new THREE.AnimationClip(name, duration, tracks);
@@ -227,6 +255,8 @@ export function buildGeneratedClips(scene, authored = new Map()) {
   wakeQuat('RightArm.quaternion', (t) => [-0.45 * curlAt(t) * (1 - swingAt(t)), 0, 0.18 * curlAt(t) * (1 - swingAt(t))]);
   wakeQuat('LeftForeArm.quaternion', (t) => [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
   wakeQuat('RightForeArm.quaternion', (t) => [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
+  // `pose` already holds every unanimated joint at the walk's upright frame, so
+  // the wake finishes standing without a second pass over the clip.
   clips.set('wake', pose('wake', 1, wakeOverrides));
   return clips;
 }

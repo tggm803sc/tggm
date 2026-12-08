@@ -333,7 +333,11 @@ const SEDAN_CONFIG = Object.freeze({
     // procedural fallback keeps the earlier root drop because its body is taller
     // in the seat than the licensed rig.
     seatFit: Object.freeze({
-      bodyY: -0.37,
+      // Tuned to where the licensed rig's pelvis rests. The resting clips are
+      // built on the walk cycle's upright frame rather than its mid-stride
+      // contact frame, which raises the hips 0.029 m, so the fit follows to keep
+      // the pelvis on the cushion rather than in it.
+      bodyY: -0.341,
       bodyPitch: 0,
       proceduralBodyY: -0.54,
       seatCushionDrop: 0.04,

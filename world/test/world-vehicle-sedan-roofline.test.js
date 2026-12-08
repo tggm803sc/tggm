@@ -202,7 +202,9 @@ test('the licensed body fits the sedan seat under the roof and above the floor i
   const clearance = roofUnderside(car);
   const floorTop = footwellFloorTop(car);
   const config = vehicleConfig('performance-sedan');
-  assert.equal(config.seatFit.bodyY, -0.37, 'the sedan owns the seated body fit');
+  // Follows the rig's resting pose: the clips are built on the walk's upright
+  // frame, which sits 0.029 m higher than its mid-stride contact frame.
+  assert.equal(config.seatFit.bodyY, -0.341, 'the sedan owns the seated body fit');
   assert.equal(config.seatFit.seatCushionDrop, 0.04, 'the cushion drop is part of the fit');
   const tolerances = Object.freeze({
     headLine: 1.351,
