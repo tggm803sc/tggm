@@ -1304,6 +1304,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     base = null,
     ledgerUrl = null,
     fetchImpl = undefined,
+    // A delivery already knows where it wants the object (the drive gate pins a
+    // spot in the district instead of in front of the camera).
+    placement = null,
   } = {}) {
     stagingAssets.get(assetId)?.dispose?.();
     stagingAssets.delete(assetId);
@@ -1319,7 +1322,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       base: base ?? undefined,
       ledgerUrl: ledgerUrl ?? undefined,
       fetchImpl,
-      placement: placementFromPlayer(player, cameraHeading(), {
+      placement: placement || placementFromPlayer(player, cameraHeading(), {
         distance: isBlock ? 4.5 : 6,
         side: side ?? (isBlock ? 2.8 : 0),
         scale: isBlock ? 1.6 : 1,
@@ -1361,7 +1364,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * written to a save, a district asset or the career; the mount lives in the
    * staging map and is replaced or disposed like any other QA mount.
    */
-  async function stageDeliveredPackage(text) {
+  async function stageDeliveredPackage(text, placement = null) {
     const delivered = await deliverPackage(text, { delivery: worldDelivery });
     if (!delivered.ok) {
       return { ok: false, delivered: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
@@ -1374,6 +1377,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       base: DELIVERY_BASE,
       ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
       fetchImpl: createDeliveryFetch(worldDelivery),
+      placement: placement
+        ? { scale: 1, heading: 0, ...placement }
+        : placementFromPlayer(player, cameraHeading(), { distance: 6 }),
     });
     return {
       ok: mounted.mounted !== false,
@@ -7657,9 +7663,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /**
      * QA hook: publish a verified `.tggworld` package from the Builder and mount
      * it in the live scene. Reports the measured mount, not the intent.
+     *
+     * `placement` is optional and only for a gate: a mount beside the camera is
+     * the Studio's default, but a drive gate has to prove an object somewhere
+     * real in the district, so it may pin the pose it wants measured.
      */
-    async debugDeliverWorldPackage(text) {
-      return stageDeliveredPackage(text);
+    async debugDeliverWorldPackage(text, placement = null) {
+      return stageDeliveredPackage(text, placement);
     },
     /** QA hook: what this session has delivered, current version per asset. */
     debugDeliveredAssets() {
@@ -7669,6 +7679,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /* ------------------------------------------- world asset library --- */
 
     /** QA hook: is each placed asset actually resident in the render scene? */
+    debugPlacedAssetsSoon() {
+      return this.debugStreamPlacements();
+    },
     debugPlacedAssets() {
       return placementState.placements.map((placement) => {
         const handle = placedAssets.get(placement.id);
@@ -7709,6 +7722,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
 
     /** Everything the in-game asset library lists. Normal interface, not QA. */
+    /**
+     * QA hook: run the distance stream now instead of on its 0.35 s timer,
+     * so a gate sees whether a placed asset mounts rather than whether a
+     * streaming pass happened to run. Swallows no failure: it is the pass.
+     */
+    debugStreamNow() {
+      streamTimer = 0;
+      const plan = streamPlacements(0);
+      return { plan, pending: streaming.size, stream: this.debugStreamPlacements() };
+    },
+
     worldAssetLibrary() {
       return {
         assets: deliveryAssets(worldDelivery),
@@ -7829,6 +7853,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Select a garage vehicle in the live world, not only in the save. */
     setActiveVehicle(id) {
       return switchVehicleType(id);
+    },
+
+    /**
+     * The live class, read from the session rather than the save. A production
+     * build has no `#debug` surface, so a browser gate reads the running
+     * session through this and \`debugVehicleObject\` only.
+     */
+    get activeVehicleType() {
+      return activeVehicleType;
     },
 
     debugSetVan(x, z, heading = vanState?.heading || 0) {
@@ -7972,6 +8005,40 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         handGaps: occupantFit.last.handGaps.slice(),
         toes: occupantFit.bones.toe.map(point),
         knees: occupantFit.bones.lowerLeg.map(point),
+      };
+    },
+    /**
+     * QA hook: the vehicle object the renderer is drawing, for gates that have
+     * to measure the body itself rather than the numbers it was built from.
+     */
+    debugVehicleObject() {
+      if (!vanMesh) return null;
+      vanMesh.updateMatrixWorld(true);
+      return {
+        id: activeVehicleType,
+        name: vanMesh.name,
+        inScene: !!vanMesh.parent,
+        root: vanMesh,
+        // The vehicle group carries the class scale; the body group does not, so
+        // hull measurements start from the body's own frame.
+        hull: vanMesh.getObjectByName(`${activeVehicleType}-body`) || null,
+        wheelGrips: vanMesh.userData.wheelGrips || null,
+        pedalContacts: vanMesh.userData.pedalContacts || null,
+        controls: vanMesh.userData.controls || null,
+        doors: vanMesh.userData.doors || null,
+      };
+    },
+    /**
+     * QA hook: the seat solver's own foot and hand gaps, which is what proves
+     * the driver is riding the pedals rather than near them.
+     */
+    debugOccupantGaps() {
+      if (!occupantFit) return null;
+      return {
+        seat: playerSeatId,
+        footGaps: occupantFit.last.footGaps.slice(),
+        handGaps: occupantFit.last.handGaps.slice(),
+        pose: occupantFit.last.pose,
       };
     },
     /** QA hook: where the driver's hands actually are relative to the rim. */
@@ -9400,6 +9467,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     speedKmh() {
       return mode === 'vehicle' ? speedKmh(vanState) : 0;
+    },
+    /** QA hook: the cluster's own read-out, including the gear it shows. */
+    debugInstruments() {
+      const instruments = vanMesh?.userData?.instruments;
+      if (!instruments) return null;
+      return {
+        speedKmh: instruments.speedKmh,
+        fuel: instruments.fuel,
+        direction: instruments.direction,
+        engine: instruments.engine,
+        brake: instruments.brake,
+        reversing: !!instruments.reversing,
+      };
     },
   };
 }

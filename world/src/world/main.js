@@ -2463,10 +2463,14 @@ function startGame(missionId, options = {}) {
       },
       // Publishes a verified `.tggworld` package from the Builder into the running
       // session and mounts it. A QA surface for the creation-to-game pipeline.
-      debugDeliverWorldPackage: (text) =>
-        RUNTIME.session?.debugDeliverWorldPackage?.(text) ??
+      debugDeliverWorldPackage: (text, placement = null) =>
+        RUNTIME.session?.debugDeliverWorldPackage?.(text, placement) ??
         Promise.resolve({ ok: false, errors: [{ id: 'no_session', message: 'No World session is running.' }] }),
       debugDeliveredAssets: () => RUNTIME.session?.debugDeliveredAssets?.() ?? [],
+      // The showroom gate opens the Vehicle Collection screen through the same
+      // function the main menu calls, so a gate can prove it on a production
+      // build and not only on the dev server.
+      debugOpenCollection: (mode = 'change') => showVehicleCollection(mode),
       debugStartMission: (id) => {
         // In a live game this is the same path the phone uses to switch
         // missions; startGame() is the menu entry point and rebuilds the whole
@@ -3123,7 +3127,12 @@ function boot() {
   }
   document.documentElement.dataset.tggWorld = booted.restored ? 'restored' : 'created';
   // Browser gates (scripts/) drive the screens the menu opens.
-  installGateHooks({ openCollection: (mode) => showVehicleCollection(mode) });
+  installGateHooks({
+    openCollection: (mode) => showVehicleCollection(mode),
+    // The menu's own Continue: a saved life resumes on the street, and a gate
+    // that has to prove the live game can start from it instead of a reload.
+    continueLife: () => startGame(continueTarget(RUNTIME.save)),
+  });
   if (isFullscreenLaunch(location.pathname, location.search)) {
     showLaunch();
     return;
