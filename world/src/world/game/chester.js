@@ -10,7 +10,7 @@
  * collider, not a new vehicle system.
  */
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { box, material, roadSignTexture } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
 import {
   NEIGHBORHOOD,
@@ -22,6 +22,7 @@ import {
   PARKING,
   NEIGHBOURS,
   NEIGHBORHOOD_ANCHORS,
+  TOWN_EXIT,
 } from '../life/neighborhood.js';
 
 const GROUND = 0;
@@ -97,8 +98,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.name = 'scene-neighborhood';
   const colliders = [];
 
-  // Ground and the streets.
-  root.add(box(150, 0.1, 110, material('#3c4a34', { roughness: 1 }), [0, -0.05, 14]));
+  // Ground and the streets. The ground runs past the east end of Main because
+  // the block does not stop where the houses do: SC-9 carries on out of town.
+  root.add(box(200, 0.1, 120, material('#3c4a34', { roughness: 1 }), [10, -0.05, 14]));
   for (const street of STREETS) {
     const horizontal = Math.abs(street.from.z - street.to.z) < 0.01;
     const length = Math.hypot(street.to.x - street.from.x, street.to.z - street.from.z);
@@ -137,6 +139,37 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   HOUSES.forEach((row) => house(root, colliders, row));
   STORES.forEach((row) => store(root, colliders, row));
   playArea(root);
+
+  // --- SC-9: the road out of town -----------------------------------------
+  // Main Street's east end becomes SC-9 and meets the I-77 on-ramp. Without this
+  // the block simply stopped at an invisible wall, which is why the player could
+  // drive to the last house and find nothing beyond it.
+  const exitRoad = box(
+    TOWN_EXIT.to.x - TOWN_EXIT.from.x + 4,
+    0.06,
+    TOWN_EXIT.width,
+    material('#2f3236', { roughness: 0.95 }),
+    [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2, 0.03, TOWN_EXIT.from.z],
+  );
+  exitRoad.name = 'sc9-exit-road';
+  root.add(exitRoad);
+  for (let x = TOWN_EXIT.from.x + 4; x < TOWN_EXIT.to.x; x += 8) {
+    root.add(box(2.4, 0.02, 0.14, material('#c9c2a6'), [x, 0.07, TOWN_EXIT.from.z]));
+  }
+  // Highway gantry: the sign a driver actually sees before the on-ramp.
+  for (const postZ of [TOWN_EXIT.from.z - 7.2, TOWN_EXIT.from.z + 7.2]) {
+    root.add(box(0.28, 6.4, 0.28, material('#767d83', { metalness: 0.4 }), [TOWN_EXIT.signX, 3.2, postZ]));
+  }
+  root.add(box(0.32, 0.32, 15.2, material('#767d83', { metalness: 0.4 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
+  // One readable sign, on the approach, not a blank panel and not a second set:
+  // the return leg is already signed by the corridor's own Exit 78 board.
+  const exitTexture = roadSignTexture('SC-9 EAST\nI-77 NORTH', { width: 768, height: 256 });
+  const exitFace = exitTexture
+    ? new THREE.MeshStandardMaterial({ map: exitTexture, roughness: 0.55, metalness: 0.05 })
+    : material('#1d5a38', { roughness: 0.55 });
+  const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
+  exitSign.name = 'sign-sc9-east';
+  root.add(exitSign);
 
   // Parking lot with painted spaces.
   const lot = PARKING[0];
@@ -200,6 +233,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
 
   const grounds = [
     { minX: -70, maxX: 70, minZ: -16, maxZ: 44, top: 0, y: 0, tag: 'ground' },
+    { minX: 62, maxX: 88, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
     { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
   ];
@@ -211,7 +245,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     geo,
     spawn: { x: -1.4, z: 10.4, heading: Math.PI },
     freeRoamSpawn: { x: -1.4, z: 10.4, heading: Math.PI },
-    bounds: { minX: -66, maxX: 66, minZ: -12, maxZ: 42 },
+    // The east bound reaches past the SC-9 crossing point, so the car and the
+    // walker can leave the block instead of meeting a wall at the last house.
+    bounds: { minX: -66, maxX: 78, minZ: -12, maxZ: 42 },
+    exitRoute: TOWN_EXIT,
     homeAnchors: NEIGHBORHOOD_ANCHORS,
     grounds,
     vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
@@ -226,7 +263,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
       }
     },
     map: {
-      roads: STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
+      roads: [
+        ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
+        { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
+      ],
       buildings: [
         ...HOUSES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         ...STORES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),

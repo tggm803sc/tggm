@@ -383,6 +383,28 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
                     onclick: () => apply(signLease(state, { unitId: selectedUnit, termMonths: term.months, day: state?.world?.day || 1 })),
                   }),
                 ),
+                // The building's own move-in programme, offered where the player
+                // leases instead of only at the leasing office inside the scene.
+                // It waives the deposit and the first month on a first Charlotte
+                // lease; nothing is paid to the player and no balance is invented.
+                h(
+                  'div',
+                  { class: 'w-life-firstkey' },
+                  h('span', { class: 'w-life-firstkey-tag', text: 'First Key' }),
+                  h('p', {
+                    text: 'First Charlotte lease: the building waives the deposit and the first month. Sign 2B for $0 at signing, rent due thirty days later.',
+                  }),
+                  h('button', {
+                    class: 'w-life-btn primary',
+                    type: 'button',
+                    text: 'Sign 2B under First Key · $0 at signing',
+                    onclick: () => apply(signLease(state, { unitId: '2b', termMonths: 12, day: state?.world?.day || 1, firstKey: true })),
+                  }),
+                  h('p', {
+                    class: 'w-life-firstkey-note',
+                    text: 'No cash yet? Shifts at The Vault, street missions and the Jobs app on your phone all pay before the first rent day.',
+                  }),
+                ),
               )
             : h('p', { text: quote.reason }),
         ),
