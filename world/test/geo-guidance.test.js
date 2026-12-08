@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SCENE_GATES,
-  SCENE_MILESTONES,
   compass,
   createGuidance,
   createJourney,
   formatDistance,
   gateForScene,
   handoffAt,
+  journeyChoices,
+  milestonesForScene,
+  polylineCandidates,
   polylineFromRoads,
   polylineLength,
   projectOnPolyline,
@@ -22,11 +24,22 @@ const CORRIDOR_MAP = {
   ],
 };
 
+// What the corridor scene publishes for itself: the sign, the state line, the
+// town and the arrival gate it actually built.
+const CORRIDOR_SCENE = {
+  milestones: [
+    { x: 7, z: 486, label: 'Exit 82 · Rock Hill' },
+    { x: 7, z: 700, label: 'NC state line' },
+    { x: 7, z: 800, label: 'Fort Mill' },
+    { x: 7, z: 916, label: '721 East Apartments' },
+  ],
+};
+
 const guidanceForCorridor = () =>
   createGuidance({
     sceneId: 'scene-corridor',
     map: CORRIDOR_MAP,
-    milestones: SCENE_MILESTONES['scene-corridor'],
+    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
     arrival: { x: 7, z: 916, radius: 18 },
     gate: SCENE_GATES['scene-corridor'].outbound,
   });
@@ -153,4 +166,89 @@ test('a projection reports lateral offset and heading', () => {
   assert.equal(Math.round(hit.along), 40);
   assert.equal(Math.round(hit.remaining), 60);
   assert.equal(compass(hit.heading), 'N');
+});
+
+test('milestones come from the scene that built them, not a duplicate table', () => {
+  const published = milestonesForScene('scene-corridor', CORRIDOR_SCENE);
+  assert.deepEqual(
+    published.map((mark) => mark.label),
+    ['Exit 82 · Rock Hill', 'NC state line', 'Fort Mill', '721 East Apartments'],
+  );
+  // A scene with no landmarks of its own falls back to the table; a scene whose
+  // published points are broken loses them instead of naming "undefined".
+  assert.equal(milestonesForScene('scene-neighborhood')[0].label, 'Main Street · I-77 on-ramp');
+  assert.deepEqual(milestonesForScene('scene-corridor', { milestones: [{ x: NaN, z: 4, label: 'Nowhere' }] }), []);
+});
+
+test('the southbound gate only opens at the Chester end of the corridor', () => {
+  const home = createGuidance({
+    sceneId: 'scene-corridor',
+    map: CORRIDOR_MAP,
+    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
+    gate: SCENE_GATES['scene-corridor'].inbound,
+  });
+  // A southbound gate at z 12 must not fire 300 m up the road: that teleported
+  // a car the moment the phone picked the drive home.
+  assert.equal(home.crossedGate(7, 300), null);
+  assert.equal(home.crossedGate(7, 40), null);
+  assert.deepEqual(home.crossedGate(7, 10), { scene: 'scene-neighborhood', label: 'Chester' });
+});
+
+test('a return drive counts down to Chester and skips the places behind it', () => {
+  const home = createGuidance({
+    sceneId: 'scene-corridor',
+    map: CORRIDOR_MAP,
+    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
+    gate: SCENE_GATES['scene-corridor'].inbound,
+  });
+  const south = home.updateAt(7, 300, Math.PI);
+  assert.equal(Math.round(south.remaining), 288);
+  assert.match(south.instruction, /Chester in 288 m/);
+  assert.equal(south.next, null, 'the exit already passed is not the next instruction');
+  // Turning around mid-corridor keeps the journey: the leg still ends at
+  // Chester rather than picking the exit back up as if it were ahead.
+  const north = home.updateAt(7, 300, 0);
+  assert.match(north.instruction, /Chester in 288 m/);
+});
+
+test('without a gate the car heading decides which milestones are ahead', () => {
+  const guide = createGuidance({
+    map: CORRIDOR_MAP,
+    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
+  });
+  assert.equal(guide.updateAt(7, 300, Math.PI).next, null);
+  assert.equal(guide.updateAt(7, 300, 0).next.label, 'Exit 82 · Rock Hill');
+});
+
+test('a divided road is followed in the lane the car is in', () => {
+  const north = createGuidance({ map: CORRIDOR_MAP, milestones: [] });
+  assert.equal(north.updateAt(7, 400, 0).offRoute, false);
+  // The southbound carriageway is a polyline of its own, the same length, so
+  // driving it is on route and the route line moves with the car.
+  const south = north.updateAt(25, 400, Math.PI);
+  assert.equal(south.offRoute, false);
+  assert.equal(north.routePoints()[0].x, 25);
+  assert.equal(polylineCandidates(CORRIDOR_MAP.roads).length, 2);
+  assert.equal(polylineFromRoads(CORRIDOR_MAP.roads, { x: 25, z: 400 }).points[0].x, 25);
+});
+
+test('standing in the destination scene reads as arrived', () => {
+  const guide = createGuidance({
+    sceneId: 'scene-neighborhood',
+    map: CORRIDOR_MAP,
+    destination: createJourney('chester').destination,
+  });
+  const readout = guide.updateAt(7, 300, 0);
+  assert.equal(readout.arrived, true);
+  assert.equal(readout.remaining, 0);
+  assert.match(readout.instruction, /Arrived · Chester/);
+});
+
+test('the phone offers both destinations and knows which one is being driven', () => {
+  const choices = journeyChoices(createJourney('chester'), 'scene-neighborhood');
+  assert.deepEqual(choices.map((entry) => entry.id), ['charlotte', 'chester']);
+  const home = choices.find((entry) => entry.id === 'chester');
+  assert.equal(home.active, true);
+  assert.equal(home.here, true);
+  assert.equal(choices.find((entry) => entry.id === 'charlotte').active, false);
 });

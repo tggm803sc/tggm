@@ -31,6 +31,23 @@ test('the corridor has divided carriageways, traffic, a fuel stop and an arrival
   assert.notEqual(corridor.traffic[0].z, before, 'traffic advances on the world clock');
 });
 
+test('the milestones the HUD reads are the places this scene built', () => {
+  assert.deepEqual(
+    corridor.milestones.map((mark) => mark.label),
+    ['Exit 82 · Rock Hill', 'NC state line', 'Fort Mill', '721 East Apartments'],
+  );
+  // The arrival milestone, the guidance arrival anchor, the map zone and the
+  // home anchor are one place, not four copies of a z value that can drift.
+  const arrival = corridor.homeAnchors.find((anchor) => anchor.id === 'arrive-charlotte');
+  const zone = corridor.map.zones.find((entry) => entry.label === '721 East Apartments');
+  assert.equal(arrival.z, corridor.arrival.z);
+  assert.equal(zone.z, corridor.arrival.z);
+  assert.equal(corridor.milestones.at(-1).z, corridor.arrival.z);
+  // The anchor belongs to the drive to Charlotte; the return leg ends at the
+  // corridor's own gate, not at an apartment gate behind the driver.
+  assert.equal(corridor.arrival.destination, 'charlotte');
+});
+
 test('the Charlotte approach is clear of skyline colliders', () => {
   const blocking = corridor.colliders.filter(
     (solid) => solid.tag !== 'traffic' && solid.maxZ > 700 && solid.minZ < 918 && solid.maxX > 0.4 && solid.minX < 31.6,

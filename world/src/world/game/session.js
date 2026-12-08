@@ -17,7 +17,15 @@ import { buildApartments } from './apartment-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
-import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt } from '../geo/guidance.js';
+import {
+  DESTINATIONS,
+  createGuidance,
+  createJourney,
+  gateForScene,
+  handoffAt,
+  journeyChoices,
+  milestonesForScene,
+} from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -1757,8 +1765,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     guidance = createGuidance({
       sceneId,
       map: sceneInfo.map,
-      milestones: SCENE_MILESTONES[sceneId] || [],
-      arrival: sceneInfo.arrival || null,
+      // The scene's own landmarks first: a published milestone is the sign the
+      // scene actually built, not a second copy of its z in a table somewhere.
+      milestones: milestonesForScene(sceneId, sceneInfo),
+      arrival: legArrival(sceneInfo),
       gate: gateForScene(sceneId, { destination: journey?.destination?.id || 'charlotte' }),
       destination: journey?.destination || null,
     });
@@ -3279,14 +3289,26 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { scene: 'scene-neighborhood', speed: vanState.speed };
   }
 
+  /**
+   * The end of the leg being driven. An arrival anchor that belongs to one
+   * destination is ignored on the way to the other: driving home through
+   * Charlotte's corridor must not count down to Charlotte's arrival gate.
+   */
+  function legArrival(info) {
+    const arrival = info?.arrival || null;
+    if (!arrival) return null;
+    if (arrival.destination && arrival.destination !== journey?.destination?.id) return null;
+    return arrival;
+  }
+
   /** Choose which way the next drive goes: to Charlotte or back to Chester. */
   function setJourney(destinationId = 'charlotte') {
     journey = createJourney(destinationId);
     guidance = createGuidance({
       sceneId: currentSceneId,
       map: sceneInfo?.map,
-      milestones: SCENE_MILESTONES[currentSceneId] || [],
-      arrival: sceneInfo?.arrival || null,
+      milestones: milestonesForScene(currentSceneId, sceneInfo),
+      arrival: legArrival(sceneInfo),
       gate: gateForScene(currentSceneId, { destination: journey.destination.id }),
       destination: journey.destination,
     });
@@ -3303,6 +3325,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       destination: journey?.destination?.label || null,
       ...readout,
       route: guidance.routePoints(),
+    };
+  }
+
+  /**
+   * The phone's map reads the same guidance the HUD does, so the remaining
+   * distance it shows is the distance the banner is counting down.
+   */
+  function journeyPhoneView() {
+    const point = mode === 'vehicle' ? vanState : player;
+    const readout = guidance?.updateAt(point.x, point.z, point.heading);
+    return {
+      destination: journey?.destination?.id || null,
+      label: journey?.destination?.label || null,
+      instruction: readout?.ok ? readout.instruction : null,
+      remaining: readout?.ok ? readout.remainingLabel : null,
+      arrived: Boolean(readout?.ok && readout.arrived),
+      route: guidance?.routePoints() || [],
+      options: journeyChoices(journey, currentSceneId),
     };
   }
 
@@ -3776,7 +3816,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget },
+      map: {
+        ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })),
+        nav: navTarget,
+        journey: journeyPhoneView(),
+      },
       garage: garageVehicles(view),
       ride: transportPhoneView(view),
       records: recordBoard(save),
@@ -3823,6 +3867,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    // A destination is a journey, not a marker: it swaps which gates the drive
+    // passes through and rebuilds the route for the whole chain of scenes.
+    if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
+      const destination = DESTINATIONS[pointId.slice('journey:'.length)];
+      if (!destination) {
+        hud.showToast('No route to that destination.', 2.4);
+        return false;
+      }
+      if (destination.finalScene === currentSceneId) {
+        hud.showToast(`You are already at ${destination.label}.`, 3);
+        return true;
+      }
+      const result = setJourney(destination.id);
+      const readout = guidanceReadout();
+      hud.togglePhone(false);
+      hud.showToast(
+        readout
+          ? `${result.label} · ${readout.remainingLabel} · ${readout.instruction}`
+          : `Routing to ${result.label}`,
+        4,
+      );
+      drawMap();
+      syncPhone();
+      return true;
+    }
     if (pointId === 'clear') {
       navTarget = null;
       hud.showToast('Route cleared.', 2);

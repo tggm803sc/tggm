@@ -16,6 +16,21 @@ import { box, material } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
 
 const LENGTH = 900;
+
+/**
+ * The places the corridor calls out to a driver, declared once.
+ *
+ * The sign, the ground it stands on, the map zone, the arrival anchor and the
+ * guidance milestone all read these, so the HUD cannot name a place at a z the
+ * scene did not build: Exit 82's sign and its instruction are the same number.
+ */
+export const CORRIDOR_LANDMARKS = Object.freeze({
+  exit82: Object.freeze({ x: 7, z: 486, label: 'Exit 82 · Rock Hill' }),
+  stateLine: Object.freeze({ x: 7, z: 700, label: 'NC state line' }),
+  fortMill: Object.freeze({ x: 7, z: 800, label: 'Fort Mill' }),
+  arrival: Object.freeze({ x: 7, z: 916, label: '721 East Apartments' }),
+});
+
 const NORTH = { minX: 0.4, maxX: 13.6 };
 const SOUTH = { minX: 18.4, maxX: 31.6 };
 const LANES_N = [2.6, 6.6, 10.6];
@@ -158,8 +173,8 @@ export function buildCorridor({ settings = {} } = {}) {
   }
 
   // Rock Hill exit: deceleration lane, ramp and the Fuel & Go.
-  signBoard(root, 'EXIT 82\nRock Hill', { x: 11.6, y: 3.6, z: 486, w: 5.0, h: 1.9 });
-  root.add(box(0.2, 4.6, 0.2, material('#767d83'), [5.2, 2.3, 486]));
+  signBoard(root, 'EXIT 82\nRock Hill', { x: 11.6, y: 3.6, z: CORRIDOR_LANDMARKS.exit82.z, w: 5.0, h: 1.9 });
+  root.add(box(0.2, 4.6, 0.2, material('#767d83'), [5.2, 2.3, CORRIDOR_LANDMARKS.exit82.z]));
   const ramp = box(6.0, 0.08, 120, roadMat, [24, 0.03, 530]);
   ramp.rotation.y = -0.52;
   root.add(ramp);
@@ -181,9 +196,9 @@ export function buildCorridor({ settings = {} } = {}) {
   colliders.push({ minX: 49, maxX: 67, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
 
   // State line.
-  signBoard(root, 'WELCOME TO\nNORTH CAROLINA', { x: 8, y: 4.4, z: 700, w: 6.6, h: 2.3, bg: '#274a7a' });
-  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, 700]));
-  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, 700]));
+  signBoard(root, 'WELCOME TO\nNORTH CAROLINA', { x: 8, y: 4.4, z: CORRIDOR_LANDMARKS.stateLine.z, w: 6.6, h: 2.3, bg: '#274a7a' });
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, CORRIDOR_LANDMARKS.stateLine.z]));
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, CORRIDOR_LANDMARKS.stateLine.z]));
 
   // Charlotte skyline and the arrival gate.
   // A paved forecourt carries the carriageway under the gate; without it the
@@ -272,7 +287,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoFortMill = attachRealPlace(root, 'fort-mill', {
     quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
     radius: 620,
-    transform: { x: 16, z: 800 },
+    transform: { x: 16, z: CORRIDOR_LANDMARKS.fortMill.z },
     layers: {
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
       clearings: [{ minX: -60, maxX: 130, minZ: 640, maxZ: 960 }],
@@ -297,10 +312,26 @@ export function buildCorridor({ settings = {} } = {}) {
     homeAnchors: [
       { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
       { id: 'fuel-stop', label: 'Fuel & Go', prompt: 'Pull in at the Rock Hill fuel stop', x: 58, z: 604, radius: 9 },
-      { id: 'arrive-charlotte', label: 'Charlotte', prompt: 'Arrive in Charlotte · 721 East Apartments', x: 7, z: 916, radius: 11 },
+      {
+        id: 'arrive-charlotte',
+        label: 'Charlotte',
+        prompt: 'Arrive in Charlotte · 721 East Apartments',
+        x: CORRIDOR_LANDMARKS.arrival.x,
+        z: CORRIDOR_LANDMARKS.arrival.z,
+        radius: 11,
+      },
     ],
     traffic,
-    arrival: { x: 7, z: 916, radius: 18 },
+    // Guidance milestones come from the places this scene actually built.
+    milestones: [
+      CORRIDOR_LANDMARKS.exit82,
+      CORRIDOR_LANDMARKS.stateLine,
+      CORRIDOR_LANDMARKS.fortMill,
+      CORRIDOR_LANDMARKS.arrival,
+    ],
+    // The anchor belongs to the drive to Charlotte: on the return leg it is the
+    // far end of the road, not the destination.
+    arrival: { ...CORRIDOR_LANDMARKS.arrival, radius: 18, destination: 'charlotte' },
     fuelStop: { x: 58, z: 604, radius: 16 },
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
@@ -348,7 +379,7 @@ export function buildCorridor({ settings = {} } = {}) {
       ],
       zones: [
         { x: 58, z: 604, r: 9, label: 'Fuel & Go' },
-        { x: 7, z: 916, r: 11, label: '721 East Apartments' },
+        { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],
     },
   };

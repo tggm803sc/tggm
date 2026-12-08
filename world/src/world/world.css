@@ -4912,6 +4912,30 @@ body[data-world-display="tv"] .w-hud {
   font-size: 11px;
 }
 
+/* Phone map: the active drive to a destination, next to the local markers. */
+.w-destination-row {
+  /* One line per destination: the label readable, the action on the right,
+     instead of a full-width button pushed under the dock. */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.w-destination-row.is-active {
+  border-left: 2px solid var(--mint);
+  background: rgba(124, 246, 201, 0.08);
+}
+
+.w-destination-state {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mint);
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
 .w-profile-head {
   display: flex;
   align-items: center;
