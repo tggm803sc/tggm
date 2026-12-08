@@ -342,6 +342,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let currentMissionId = null;
   let playerMesh = null;
   let playerFigure = null;
+  /** A pose a cinematic has staged on the player body (null while walking). */
+  let stagedPose = null;
+  /** The seated push-up that turns a sleeping body into a standing one. */
+  let wakeFromBed = null;
+  /** Mattress top in the family home: the bed solid's height (family-home.js). */
+  const BED_TOP = 0.66;
+  /** Seconds the wake pose takes to get the body upright and off the bed. */
+  const WAKE_SECONDS = 0.9;
   let playerFigureToken = 0;
   let playerSeated = false;
   let playerSeatId = 'driver';
@@ -5148,6 +5156,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
     if (doorwayCrossed()) return;
+    // A body the cinematic has posed (lying in bed) is not a walking body: the
+    // walk update would stand it back up and slide it to the pillow side.
+    if (stagedPose) {
+      if (stagedPose.waking) advanceWake(delta);
+      else placeStagedBody(performance.now());
+      return;
+    }
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
     if (playerFigure) {
@@ -5392,15 +5407,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
       if (!cinematicRestore) cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
+      const wasLying = stagedPose?.pose === 'lie';
       const x = Number(stage.x ?? player.x);
       const z = Number(stage.z ?? player.z);
       const heading = Number(stage.heading ?? player.heading);
       player = { ...player, x, z, heading, speed: 0 };
       footYaw = heading;
       if (footState) footState = { ...footState, x, z };
-      if (playerMesh) {
-        playerMesh.position.set(x, stage.pose === 'lie' ? 0.72 : 0, z);
-        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0);
+      // Waking up is getting out of the bed, not cutting to standing: the body
+      // unfolds from lying as it walks out. Only a stage after the wake, or one
+      // that never came from lying, is a plain standing pose.
+      const waking = wasLying && stage.pose === 'stand';
+      if (waking && !wakeFromBed) {
+        wakeFromBed = { elapsed: 0, from: { x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading } };
+      }
+      if (waking && wakeFromBed) {
+        stagedPose = { pose: 'stand', startedAt: performance.now(), x, z, heading, waking: true };
+      } else {
+        stagedPose = stage.pose ? { pose: stage.pose, startedAt: performance.now(), x, z, heading } : null;
+        wakeFromBed = null;
+      }
+      if (playerMesh && stage.pose) {
+        // The body is driven by the cinematic from here; the walking update
+        // leaves it alone until the sequence restores it.
+        if (stagedPose?.waking) advanceWake(0);
+        else placeStagedBody(performance.now());
         playerMesh.visible = stage.pose !== 'hide';
       }
       return;
@@ -5414,6 +5445,65 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (stage.pose === 'hide') actor.mesh.visible = false;
   }
 
+  /**
+   * Where a staged body actually stands: the pose is applied about the body's
+   * middle, not its feet.
+   *
+   * The mesh's origin is between the boots, so rotating it −90° about x swung a
+   * standing figure into the mattress with its hips on the wall and its legs
+   * buried in the headboard. Lying down is the body pivoted about the hips, so
+   * the hips are lifted back to bed height and the whole body turned along the
+   * bed rather than across it.
+   */
+  function placeStagedBody(now) {
+    if (!playerMesh || !stagedPose) return;
+    const { pose, x, z, heading, startedAt } = stagedPose;
+    if (pose !== 'lie') {
+      playerMesh.position.set(x, 0, z);
+      playerMesh.rotation.set(0, heading, 0);
+      return;
+    }
+    // Hip height on a standing rig, so the pivot lands on the mattress top.
+    const hips = (playerMesh.userData?.rig?.hipsHeight) || 0.92;
+    playerMesh.position.set(x, BED_TOP + hips, z);
+    // Face up, head to the pillow (−z in the bedroom), body along the bed.
+    playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+    // A slow breath while asleep: a millimetre of chest, not a bounce.
+    const sleep = Math.max(0, Math.min(1, (now - startedAt) / 4000));
+    playerMesh.position.y += Math.sin(sleep * Math.PI * 2) * 0.006;
+  }
+
+  /**
+   * The wake: hips come off the mattress, shoulders follow, feet find the floor.
+   * Runs while the standing pose is staged, then the walk update takes over.
+   */
+  function advanceWake(delta = 1 / 60) {
+    if (!playerMesh || !wakeFromBed) return;
+    // The game's own clock: a pause or a slow frame moves the body with the
+    // world, and the wake can be stepped deterministically in a QA run.
+    wakeFromBed.elapsed += Math.max(0, Number(delta) || 0);
+    const t = Math.min(1, wakeFromBed.elapsed / WAKE_SECONDS);
+    // Fast at first (sitting up), settling as the feet land.
+    const eased = 1 - (1 - t) * (1 - t);
+    const start = BED_TOP + 0.92;
+    playerMesh.position.set(
+      wakeFromBed.from.x + (player.x - wakeFromBed.from.x) * eased,
+      start * (1 - eased),
+      wakeFromBed.from.z + (player.z - wakeFromBed.from.z) * eased,
+    );
+    // Rotate from lying flat to upright about the hips as the body rises.
+    playerMesh.rotation.set(-Math.PI / 2 * (1 - eased), player.heading, 0, 'YXZ');
+    // The body settles into a walk out of the bedroom, not a lunge.
+    if (playerFigure && t > 0.55 && playerFigure.role !== 'walk') playerFigure.setRole('walk', { fade: 0.3 });
+    if (t >= 1) {
+      // Upright and on its feet: the walk update owns the body again.
+      playerMesh.position.set(player.x, 0, player.z);
+      playerMesh.rotation.set(0, player.heading, 0);
+      stagedPose = null;
+      wakeFromBed = null;
+    }
+  }
+
   function restoreCinematicActor() {
     if (!cinematicRestore) return;
     player = { ...player, x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading, speed: 0 };
@@ -5424,6 +5514,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.rotation.set(0, cinematicRestore.heading, 0);
       playerMesh.visible = true;
     }
+    stagedPose = null;
     cinematicRestore = null;
     npcs.forEach((npc) => { if (npc.mesh) npc.mesh.visible = true; });
   }
@@ -7121,6 +7212,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
     }
 
+    // A cinema's pose (lying in bed, then unfolding out of it) is driven here:
+    // while the sequence owns the body there is no walk step to carry the wake.
+    if (stagedPose?.waking) advanceWake(delta);
+    else if (stagedPose) placeStagedBody(performance.now());
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
     // Door closing continues after the body is back on foot, so an exit does
@@ -8192,6 +8287,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Toggle the developer collision overlay (also F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
+    /**
+     * QA hook: the player body's real transform, which is what a cinematic
+     * poses. `pose` is null while the player is walking.
+     */
+    debugBody() {
+      if (!playerMesh) return null;
+      return {
+        pose: stagedPose?.pose || null,
+        x: Number(playerMesh.position.x.toFixed(3)),
+        y: Number(playerMesh.position.y.toFixed(3)),
+        z: Number(playerMesh.position.z.toFixed(3)),
+        rx: Number(playerMesh.rotation.x.toFixed(3)),
+        ry: Number(playerMesh.rotation.y.toFixed(3)),
+        visible: playerMesh.visible,
+      };
+    },
+    /** QA hook: drive one cinematic stage exactly as the timeline does. */
+    debugStagePlayer(stage) {
+      stageCinematicActor({ actor: 'player', ...stage });
+      return this.debugBody();
+    },
     debugPose() {
       return {
         scene: currentSceneId,
