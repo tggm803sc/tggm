@@ -924,3 +924,34 @@ export function disposeGroup(group) {
     }
   });
 }
+
+/**
+ * A multi-line road-sign face on a canvas, or null when there is no DOM.
+ *
+ * `signTexture` above paints a title-and-subtitle plate; carriageway guide signs
+ * are stacked lines on a coloured panel, and the corridor and the Chester
+ * on-ramp gantry must letter them identically.
+ */
+export function roadSignTexture(label, { bg = '#1d5a38', fg = '#f2f1e8', width = 512, height = 192 } = {}) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, width - 24, height - 24);
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = String(label).split('\n');
+  const size = Math.min(76, Math.floor((height - 44) / Math.max(1, lines.length)));
+  ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
+  lines.forEach((line, index) => {
+    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 6));
+  });
+  return new THREE.CanvasTexture(canvas);
+}

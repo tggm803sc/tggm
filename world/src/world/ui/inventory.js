@@ -271,9 +271,11 @@ function buildModel(save) {
   };
 }
 
-export function openInventory({ save, onClose, onSelectVehicle, onOpenMap } = {}) {
+export function openInventory({ save, category: initialCategory = 'all', onClose, onSelectVehicle, onOpenMap } = {}) {
   const model = buildModel(save);
-  let category = 'all';
+  // Properties and Garage open their own tab; an unknown category falls back
+  // to the complete list instead of rendering an empty console.
+  let category = Object.hasOwn(model, initialCategory) ? initialCategory : 'all';
   let cursor = 0;
   let notice = null;
 

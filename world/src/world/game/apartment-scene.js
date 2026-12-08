@@ -13,6 +13,9 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apartments.js';
+import { attachRealPlace } from '../geo/district.js';
+import { buildRealisticDoor, doorToFootprint, solidDoorPanels } from './door-system.js';
+import { pbrMaterial } from '../reality/pbr-materials.js';
 
 const CEILING = 2.7;
 const DECK = 3.37;
@@ -22,7 +25,7 @@ const STAIR_START_Z = -8.3;
 const STAIR_TREAD = 0.36;
 
 function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null }) {
-  const mesh = box(w, 0.08, d, material(color, { roughness: 0.94 }), [x, y, z]);
+  const mesh = box(w, 0.08, d, pbrMaterial('concrete', { color: new THREE.Color(color), roughness: 0.94 }), [x, y, z]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
@@ -37,7 +40,7 @@ function wall(root, colliders, x1, z1, x2, z2, color = '#c9bda8', height = CEILI
     horizontal ? length : thickness,
     height,
     horizontal ? thickness : length,
-    material(color, { roughness: 0.95 }),
+    pbrMaterial('plaster', { color: new THREE.Color(color) }),
     [(x1 + x2) / 2, height / 2, (z1 + z2) / 2],
   );
   root.add(mesh);
@@ -52,8 +55,8 @@ function wall(root, colliders, x1, z1, x2, z2, color = '#c9bda8', height = CEILI
 }
 
 function solid(root, colliders, { x, z, w, d, h = 1, color = '#41352c', y = 0, tag = 'prop' }) {
-  root.add(box(w, h, d, material(color, { roughness: 0.85 }), [x, y + h / 2, z]));
-  colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, tag, maxY: y + h });
+  root.add(box(w, h, d, pbrMaterial('concrete-rough', { color: new THREE.Color(color), roughness: 0.85 }), [x, y + h / 2, z]));
+  colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y, top: y + h, tag, maxY: y + h });
 }
 
 function ceilingLamp(root, x, z, color = '#ffe2b8') {
@@ -66,7 +69,7 @@ function ceilingLamp(root, x, z, color = '#ffe2b8') {
 }
 
 function windowPane(root, x, y, z, width = 1.5, height = 1.2, name = null) {
-  const mesh = box(width, height, 0.05, material('#20303c', { metalness: 0.4, roughness: 0.2, transparent: true, opacity: 0.6 }), [x, y, z]);
+  const mesh = box(width, height, 0.05, pbrMaterial('glass', { transparent: true, opacity: 0.42 }), [x, y, z]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
@@ -77,19 +80,19 @@ function unitInterior(root, colliders) {
   // side, bedroom/living on the south, bath in the east bay. The old counter at
   // x=4 and the old bath at x=8.2 were outside the unit footprint or in the
   // kitchen aisle; this plan keeps every fixture inside the 6..26 / -4..8 rooms.
-  const frame = material('#33261f', { roughness: 0.86 });
-  const oak = material('#6b4a30', { roughness: 0.82 });
-  const stone = material('#a6a39a', { roughness: 0.58 });
-  const steel = material('#b9c2c9', { metalness: 0.72, roughness: 0.3 });
-  const linen = material('#d8d2c2', { roughness: 0.96 });
-  const duvet = material('#7d8798', { roughness: 0.98 });
-  const fabric = material('#43515b', { roughness: 1 });
-  const tile = material('#8f9aa0', { roughness: 0.7 });
-  const porcelain = material('#e7ebed', { roughness: 0.36 });
-  const glass = material('#b9c6cc', { metalness: 0.5, roughness: 0.15, transparent: true, opacity: 0.42 });
-  const leaf = material('#36523a', { roughness: 0.95 });
-  const terracotta = material('#9a5f45', { roughness: 0.9 });
-  const warmShade = material('#f4d7a4', { emissive: '#ffb86b', emissiveIntensity: 0.35, roughness: 0.6 });
+  const frame = pbrMaterial('oak-dark', { roughness: 0.86 });
+  const oak = pbrMaterial('oak-light', { roughness: 0.82 });
+  const stone = pbrMaterial('tile-matte', { roughness: 0.58 });
+  const steel = pbrMaterial('steel-brushed', { metalness: 0.72, roughness: 0.3 });
+  const linen = pbrMaterial('linen', { roughness: 0.96 });
+  const duvet = pbrMaterial('duvet', { roughness: 0.98 });
+  const fabric = pbrMaterial('fabric', { roughness: 1 });
+  const tile = pbrMaterial('tile-gloss', { roughness: 0.7 });
+  const porcelain = pbrMaterial('porcelain', { roughness: 0.36 });
+  const glass = pbrMaterial('glass', { transparent: true, opacity: 0.42 });
+  const leaf = pbrMaterial('grass', { roughness: 0.95 });
+  const terracotta = pbrMaterial('terracotta', { roughness: 0.9 });
+  const warmShade = pbrMaterial('warmShade', { roughness: 0.6 });
   const detail = (name, w, h, d, mat, x, y, z, ry = 0) => {
     const mesh = box(w, h, d, mat, [x, y, z]);
     mesh.name = name;
@@ -215,7 +218,7 @@ export function buildApartments({ settings = {} } = {}) {
   const grounds = [];
 
   // Ground outside: courtyard grass, path, parking lot.
-  root.add(box(70, 0.1, 60, material('#3c4a3a', { roughness: 1 }), [0, -0.05, 4]));
+  root.add(box(70, 0.1, 60, pbrMaterial('grass', { roughness: 1 }), [0, -0.05, 4]));
   grounds.push({ minX: -34, maxX: 34, minZ: -26, maxZ: 32, top: 0, y: 0, tag: 'ground' });
   floor(root, { x: 0, z: 22, w: 30, d: 10, color: '#3a3d41', name: 'parking' });
   for (let i = 0; i < 8; i += 1) root.add(box(0.12, 0.02, 4.4, material('#c9c2a6'), [-12 + i * 3.2, 0.05, 22]));
@@ -321,6 +324,30 @@ export function buildApartments({ settings = {} } = {}) {
   unitInterior(root, colliders);
   ceilingLamp(root, 16, 2, '#ffe2b8');
 
+  // Realistic hinged doors connected to the door-collision solver.
+  const apartmentDoors = [
+    // Front entrance: lobby to street, opens outward to the south.
+    buildRealisticDoor({
+      id: 'front-entrance', x: -12, z: -14, y: 0,
+      heading: 0, open: 1, hingeSide: 1,
+    }),
+    // Unit 2B entrance: hallway into the unit, opens inward.
+    buildRealisticDoor({
+      id: 'unit-2b-entrance', x: 6, z: -0.5, y: 0,
+      heading: -Math.PI / 2, open: 1, hingeSide: -1,
+    }),
+    // Bedroom entrance inside unit 2B.
+    buildRealisticDoor({
+      id: 'unit-2b-bedroom', x: 18, z: -1.2, y: 0,
+      heading: Math.PI / 2, open: 1, hingeSide: 1,
+    }),
+  ];
+  apartmentDoors.forEach(({ group }) => root.add(group));
+
+  // Door colliders feed the solver when shut; open doors clear the opening.
+  const doorColliders = solidDoorPanels(apartmentDoors);
+  doorColliders.forEach((c) => colliders.push(c));
+
   // The staircase: 16 x 0.23 m rises inside the stairwell, finishing exactly at
   // the 3.68 m roof deck. Twelve 0.30 m rises were inside the nominal step
   // height but each tread's centre advanced faster than the capsule could climb,
@@ -352,6 +379,19 @@ export function buildApartments({ settings = {} } = {}) {
   root.add(box(0.14, 2.5, 0.14, material('#5b6066'), [-9.2, 1.25, -1.6]));
 
   // Neighbours at home.
+  // The block around 721 East is real Charlotte: the extract's own streets,
+  // buildings, waterways and elevation. Kept clear of the apartment footprint
+  // and the courtyard, and flattened under the building pad.
+  const geo = attachRealPlace(root, '721-east', {
+    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
+    radius: 800,
+    transform: { x: 0, z: 0 },
+    layers: {
+      flatten: [{ x: 0, z: 4, r: 50 }],
+      clearings: [{ x: 0, z: 0, r: 46 }],
+    },
+  });
+
   const placements = {
     'darius-cole': { x: 19.4, z: 2.2, heading: -1.4 },
     'marcus-vance': { x: 3.2, z: 10.6, heading: 0.2 },
@@ -390,19 +430,20 @@ export function buildApartments({ settings = {} } = {}) {
     { id: 'courtyard', label: 'Courtyard', prompt: 'Sit in the courtyard', x: -7, z: 10, radius: 2.2 },
     { id: 'roof', label: 'Rooftop', prompt: 'Look out over Charlotte', x: 2, z: -10, radius: 2.4 },
     { id: 'parking', label: 'Parking lot', prompt: 'Check the parking lot', x: 0, z: 22, radius: 2.2 },
-    { id: 'exit', label: 'Street', prompt: 'Walk out to East 7th Street', x: -12, z: -2.2, radius: 1.8 },
+    { id: 'exit', label: 'Travel', prompt: 'Choose where to travel', x: -12, z: -2.2, radius: 1.8 },
   ];
 
   return {
     root,
     colliders,
     npcs,
+    geo,
     // Face the front door (south) so W walks out of the lobby rather than into
     // the mailboxes. Spawn in the middle of the opening, not beside its jamb.
     spawn: { x: -12, z: -8, heading: 0 },
     freeRoamSpawn: { x: -12, z: -8, heading: 0 },
     // Arriving from I-77 parks the selected car here; the player then walks in.
-    vanSpawn: { x: 3, z: 24, heading: 0 },
+    vanSpawn: { x: 5.5, z: 24, heading: Math.PI / 2 },
     ceiling: CEILING,
     indoor: true,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
