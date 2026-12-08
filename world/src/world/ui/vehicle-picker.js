@@ -11,6 +11,7 @@ import { h } from '../../ui/dom.js';
 import { VEHICLE_CATALOG } from '../entry.js';
 import { vehicleConfig } from '../game/vehicle-config.js';
 import { createShowroomPreview } from './showroom-preview.js';
+import { createHoverGate } from './hover-freshness.js';
 import './showroom-2027.css';
 
 const money = (value) => `$${Math.max(0, Math.round(value || 0)).toLocaleString('en-US')}`;
@@ -160,6 +161,14 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
   const buttons = [];
   const catalog = VEHICLE_CATALOG;
   const state = { index: 0, paint: 'factory' };
+  // Selecting a car scrolls the rail, which slides other cards under a resting
+  // cursor and fires mouseenter on them. Those synthetic enters used to steal
+  // the selection, so the panel, the active card and the stage ended up
+  // describing three different vehicles. Hover now only counts when the pointer
+  // really moved first.
+  const hover = createHoverGate();
+  rail.addEventListener('pointermove', () => hover.notePointerMove(performance.now()), { passive: true });
+  const pointerIsFresh = () => hover.accepts(performance.now());
 
   catalog.forEach((vehicle, index) => {
     const isOwned = owned.has(vehicle.id) || vehicle.included;
@@ -182,7 +191,8 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
         disabled,
         'aria-label': `${vehicle.name}, ${vehicle.klass}${isOwned ? ', in your garage' : `, ${money(price)}`}`,
         onclick: disabled ? null : () => commit(index),
-        onmouseenter: () => previewVehicle(index),
+        onmouseenter: () => { if (pointerIsFresh()) previewVehicle(index); },
+        onpointerenter: () => { if (pointerIsFresh()) previewVehicle(index); },
         onfocus: () => previewVehicle(index),
       },
       h('span', { class: 'sr-car-index', text: String(index + 1).padStart(2, '0') }),
@@ -256,6 +266,9 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
   function previewVehicle(index, { scroll = true } = {}) {
     if (!catalog[index]) return;
     state.index = index;
+    // Hovering the stage host would otherwise leave a stale "hovering" gate open
+    // across screens; a fresh mount starts closed.
+    if (!pointerIsFresh()) hover.reset();
     if (preview.id !== catalog[index].id) preview.show(catalog[index].id);
     preview.setPaint(paintFor(catalog[index]));
     renderSpecs(index);
@@ -281,6 +294,20 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
     });
     preview.setPaint(paintFor(catalog[state.index]));
   }
+
+  // Observation hook: the selector, the panel and the stage are three surfaces
+  // driven by one selection, and this is how that claim is checked from outside.
+  window.__SHOWROOM__ = {
+    get selectedId() { return catalog[state.index]?.id ?? null; },
+    get stageId() { return preview.id; },
+    get panelId() { return catalog.find((vehicle) => vehicle.name === specName.textContent)?.id ?? null; },
+    get coherent() { return this.selectedId === this.stageId && this.selectedId === this.panelId; },
+    select: (id) => {
+      const index = catalog.findIndex((vehicle) => vehicle.id === id);
+      if (index >= 0) previewVehicle(index, { scroll: false });
+      return catalog[state.index]?.id ?? null;
+    },
+  };
 
   const initial = Math.max(0, catalog.findIndex((vehicle) => vehicle.id === activeId));
   screen.append(canvasHost, h('div', { class: 'sr-vignette', 'aria-hidden': 'true' }), header, copy, dock);
