@@ -102,7 +102,7 @@ check(Boolean(state.seen.awakening), 'awakening recorded as seen');
 
 // 4. A story conversation plays on the real family and can be skipped.
 await page.evaluate(() => window.__TGG_WORLD__.playCinematic('family-goodbye'));
-await page.locator('.w-cinema:not([hidden])').waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
+await page.waitForTimeout(2600);
 check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'family goodbye is on screen');
 await shot('03-family-goodbye');
 await page.keyboard.press('Space');
@@ -111,36 +111,25 @@ check(await page.locator('.w-cinema').isHidden(), 'space skips a cinematic');
 
 // 5. Leaving the house automatically plays the departure beat in the real
 // street, without a menu and without losing the save.
-//
-// The beat is armed 480 ms after the scene change, and the scene load itself
-// blocks for as long as the street takes to build. A fixed 2600 ms wait is a
-// race on a loaded runner: it passed on main and failed twice in CI while the
-// evidence screenshot showed the cinematic running. Poll for the overlay and
-// keep the timeout generous.
-await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-neighborhood'));
-const departure = page.locator('.w-cinema:not([hidden])');
-let departureVisible = true;
-let departureWhy = '';
-await departure.waitFor({ state: 'visible', timeout: 20000 }).catch(async (error) => {
-  departureVisible = false;
-  // Say why it did not arrive instead of a bare timeout: the overlay state,
-  // the scene the player is in and whether the engine thinks a cinematic
-  // is running. A silent failure cost two CI round trips.
-  const diag = await page.evaluate(() => {
-    const world = window.__TGG_WORLD__;
-    const overlay = document.querySelector('.w-cinema');
-    return {
-      scene: world?.session?.sceneName ?? null,
-      cinematicActive: world?.session?.cinematicActive ?? null,
-      overlayPresent: Boolean(overlay),
-      overlayHidden: overlay?.hidden ?? null,
-      overlayDisplay: overlay ? getComputedStyle(overlay).display : null,
-      seenDeparture: Boolean(world?.save?.world?.cinematics?.seen?.departure),
-    };
-  });
-  departureWhy = `${error.message.split('\n')[0]} ${JSON.stringify(diag)}`;
+const departureBefore = await page.evaluate(() => {
+  const w = window.__TGG_WORLD__;
+  return {scene:w.session.sceneName,active:w.session.cinematicActive,seen:!!w.save.world?.cinematics?.seen?.departure};
 });
-check(departureVisible, `departure auto-plays on leaving home ${departureWhy}`.trim());
+check(departureBefore.scene === 'family-home' && !departureBefore.active && !departureBefore.seen, 'departure starts from an unseen family-home beat');
+await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-neighborhood'));
+try {
+  await page.waitForFunction(() => {
+    const s = window.__TGG_WORLD__.session;
+    return s.sceneName === 'neighborhood' && s.cinematicActive && s.cinematicId === 'departure';
+  }, null, { timeout: 15000 });
+} catch (error) {
+  const diagnostic = await page.evaluate(() => {
+    const w = window.__TGG_WORLD__;
+    return {scene:w.session.sceneName,active:w.session.cinematicActive,id:w.session.cinematicId,entry:w.save.world?.entry,seen:w.save.world?.cinematics?.seen};
+  });
+  throw new Error('FAIL departure auto-plays on leaving home: '+JSON.stringify(diagnostic), { cause:error });
+}
+check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'departure auto-plays on leaving home');
 await shot('04a-departure');
 await page.locator('.w-cinema-skip').click();
 await page.waitForTimeout(500);

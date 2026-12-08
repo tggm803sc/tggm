@@ -14,6 +14,9 @@ import { buildFamilyHome } from './family-home.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
+import { refreshApartmentFurniture } from './apartment-furniture.js';
+import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
+import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
@@ -128,6 +131,7 @@ import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './ve
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
 import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
+import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -138,7 +142,8 @@ import {
 import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
-import { createDrivingAnimator } from './driving-animation.js';
+import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
@@ -336,6 +341,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigure = null;
   let playerFigureToken = 0;
   let playerSeated = false;
+  let furnitureSeat = null;
+  // Only unblocked, simulated free-roam time contributes to life needs.
+  let needsActiveMinutes = 0;
+  let needsSeatedMinutes = 0;
+  let furnitureBuild = null;
+  let furnitureRig = null;
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
   let playerIdentity = resolvePlayerIdentity(playerAvatar);
@@ -576,6 +587,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    furnitureBuild?.close();
+    furnitureBuild = null;
     navTarget = null;
     resetCrownShow();
     resetCircuitShow();
@@ -621,6 +634,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Remove the player's current body without touching shared authored assets. */
   function releasePlayerMesh() {
+    clearFurnitureSeat();
     playerFigureToken += 1;
     playerSeated = false;
     drivingAnimator?.reset();
@@ -895,6 +909,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const staged = cinematicRestore && cinematicPlayer?.active ? {
           position: playerMesh.position.clone(), quaternion: playerMesh.quaternion.clone(), visible: playerMesh.visible,
         } : null;
+        clearFurnitureSeat();
         releaseSleepingRig();
         playerMesh.parent?.remove(playerMesh);
         engine.disposeScene(playerMesh);
@@ -1730,6 +1745,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
     } else if (sceneId === 'scene-wild-kingdom') {
       sceneInfo = buildWildKingdom({ settings: engine.settings });
     } else if (sceneId === 'scene-studio') {
@@ -3175,6 +3191,48 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function homeObjectives() {
     if (mode !== 'foot') return;
+    if (furnitureSeat) {
+      setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
+      return;
+    }
+    // Build/Buy is local to the tenant's reserved furnishing area. The
+    // player remains outside the footprint during preview and commitment.
+    if (currentSceneId === 'scene-apartments' && !currentMissionId &&
+        ownsBuildZone(save) && Math.hypot(player.x-12.5,player.z-5.2)<0.65 &&
+        player.x < BUILD_ZONE.maxX && player.z < BUILD_ZONE.minZ-0.42) {
+      setPrompt('Press E for Build / Buy · furnish your apartment');
+      if (interactPressed) {
+        interactPressed = false;
+        keys.clear();
+        const scene=sceneInfo;
+        const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
+        furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
+          onApply:draft=>{
+            if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
+            const result=callbacks.onFurnitureRoom?.(draft,obstacles());
+            if(result?.ok && result.save){
+              save=result.save;
+              refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
+              hud.setSave?.(save);
+            }
+            return result;
+          },
+          onClose:()=>{furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
+        });
+      }
+      return;
+    }
+    const seat = !currentMissionId && footState.grounded
+      ? availableFurnitureSeat(sceneInfo?.furnitureSeats, player, solidColliders())
+      : null;
+    if (seat && playerIdentityStatus !== 'loading') {
+      setPrompt(`Press E to sit on the ${seat.label}`);
+      if (interactPressed) {
+        interactPressed = false;
+        startFurnitureSeat(seat);
+      }
+      return;
+    }
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
     let near = null;
@@ -4858,7 +4916,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (down && isTyping(event.target)) return;
+    if (furnitureBuild || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -4907,8 +4965,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
+      if (down && (!furnitureSeat || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
-      if (down) interactPressed = true;
       return;
     }
     if (down) keys.add(code.toLowerCase());
@@ -5026,9 +5084,79 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.renderer.domElement.focus?.();
   }
 
+  // Furniture sits use the current body's joint handles or authored sit role.
+  // The physics capsule stays at its safe approach position. Nothing writes
+  // a seated position into the save or relaxes the furniture's collision.
+  function startFurnitureSeat(seat) {
+    if (!playerMesh || furnitureSeat || mode !== 'foot') return false;
+    const procedural = playerMesh.userData?.rig;
+    const pelvis = playerFigure ? boneFor(playerFigure.model, AUTHORED_GROUPS.hips) : null;
+    const hips = procedural?.legs || [];
+    const knees = procedural?.knees || [];
+    if (!pelvis && (hips.length !== 2 || knees.length !== 2)) return false;
+    playerMesh.updateMatrixWorld(true);
+    const standingHipY = pelvis
+      ? pelvis.getWorldPosition(new THREE.Vector3()).y - playerMesh.position.y
+      : hips[0].position.y;
+    if (!Number.isFinite(standingHipY) || standingHipY <= 0) return false;
+    furnitureSeat = beginFurnitureSeat(seat, player);
+    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
+      rotations: [...hips,...knees].map(joint => [joint,joint.quaternion.clone()]) };
+    player.speed = 0;
+    if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
+    return true;
+  }
+
+  function clearFurnitureSeat() {
+    if (!furnitureSeat) return;
+    if (furnitureRig?.mesh === playerMesh && playerMesh) {
+      for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
+      const origin = furnitureSeat.origin;
+      playerMesh.position.set(origin.x, origin.y, origin.z);
+      playerMesh.rotation.set(0, origin.heading, 0);
+      if (playerFigure) {
+        playerFigure.setRole('idle', { fade: 0 });
+        playerFigure.mixer.update(0);
+      }
+    }
+    furnitureSeat = null;
+    furnitureRig = null;
+  }
+
+  function updateFurnitureSeat(delta, input) {
+    if (!furnitureSeat) return false;
+    if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
+    if (furnitureSeat.phase !== 'standing-up' &&
+        (interactPressed || Math.hypot(input.x,input.y) > 0.2)) {
+      furnitureSeat = requestFurnitureStand(furnitureSeat);
+      if (playerFigure) playerFigure.setRole('idle', { fade: SEAT_DURATION });
+    }
+    interactPressed = false;
+    const next = advanceFurnitureSeat(furnitureSeat,delta,reducedMotion);
+    if (!next) { clearFurnitureSeat(); return true; }
+    furnitureSeat = next;
+    const {pelvis,hips,knees,standingHipY} = furnitureRig;
+    const pose = furnitureSeatPose(next,standingHipY);
+    playerMesh.position.set(pose.x,next.origin.y,pose.z);
+    playerMesh.rotation.set(0,pose.heading,0);
+    if (playerFigure && pelvis) {
+      playerFigure.mixer.update(delta);
+      playerMesh.updateMatrixWorld(true);
+      playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+    } else {
+      hips.forEach(joint => { joint.rotation.x = pose.hip; });
+      knees.forEach(joint => { joint.rotation.x = pose.knee; });
+      playerMesh.position.y = pose.pelvisY-standingHipY;
+      updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
+    }
+    player.speed = 0;
+    return true;
+  }
+
   function updateFoot(delta) {
     updateDoors(delta);
     const input = inputVector();
+    if (updateFurnitureSeat(delta,input)) return;
     // A teleport (spawn, interior door, vehicle exit) moves `player` without the
     // solver seeing it. Re-seat the capsule instead of walking it back.
     if (Math.hypot(footState.x - player.x, footState.z - player.z) > 0.9) {
@@ -5380,6 +5508,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
     });
     const rotations = new Map();
+    const procedural = playerFigure ? null : proceduralBedRig(playerMesh);
+    // The fallback has actual hip/knee pivot groups, even without skin bones.
+    // Save and restore their previous pose just like the authored bones.
+    if (procedural) {
+      for (const joint of [...procedural.hips, ...procedural.knees]) {
+        rotations.set(joint, joint.quaternion.clone());
+        joint.rotation.x = 0;
+      }
+    }
     const find = names => names.map(name => bones.get(name.toLowerCase())).find(Boolean);
     const align = (names, childNames, direction) => {
       const bone = find(names), child = find(childNames);
@@ -5411,7 +5548,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y += 0.79 - bounds.min.y;
       playerMesh.updateMatrixWorld(true);
     }
-    sleepingRig = { mesh: playerMesh, rotations };
+    sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
   }
 
   function stageCinematicActor(stage = {}) {
@@ -5588,7 +5725,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           fitSleepingRig(entry.stage);
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
-          const pose = bedExitPose(progress, reduced);
+          // The procedural body has its own articulated sit/rise path. Keep
+          // authored GLTF behavior unchanged until its real clip is accepted.
+          if (!playerFigure) fitSleepingRig(entry.stage);
+          const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
+          const pose = rig
+            ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
+            : bedExitPose(progress, reduced);
+          if (rig) {
+            rig.hips.forEach(joint => { joint.rotation.x = pose.hip; });
+            rig.knees.forEach(joint => { joint.rotation.x = pose.knee; });
+          }
           // Presentation only: keep collision state and saved progress outside
           // the animated bed. Restore the ordinary player state at cinematic end.
           playerMesh.position.set(pose.x, pose.y, pose.z);
@@ -5680,6 +5827,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function playCinematic(input, { onEnd = null } = {}) {
     if (!input) return { ok: false, reason: 'no-sequence' };
+    clearFurnitureSeat();
     const playerPlayer = ensureCinematicPlayer();
     if (!playerPlayer) return { ok: false, reason: 'no-cinematic-player' };
     if (photoMode) endPhotoMode();
@@ -6388,7 +6536,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function enterVehicle(seatId = 'driver', { continuing = false } = {}) {
-    if (mode === 'vehicle') return false;
+    if (mode === 'vehicle' || furnitureSeat) return false;
     const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
@@ -7075,7 +7223,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -7130,6 +7278,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     elapsed += delta;
     // One in-game hour every 24 seconds, so schedules visibly change.
     const previousHour = cityHour;
+    if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
+      const minutes = delta * 2.5;
+      needsActiveMinutes += minutes;
+      if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
+    }
     cityHour = (cityHour + delta / 24) % 24;
     const midnight = cityHour < previousHour;
     if (midnight) {
@@ -7146,8 +7299,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
     if (midnight || Math.floor(cityHour) !== Math.floor(previousHour)) {
-      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
-      if (clocked) save = clocked;
+      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay,
+        activeMinutes: needsActiveMinutes, seatedMinutes: needsSeatedMinutes });
+      if (clocked) {
+        save = clocked;
+        needsActiveMinutes = 0;
+        needsSeatedMinutes = 0;
+      }
     }
     if (midnight) syncPhone();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
@@ -7563,6 +7721,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     get cinematicActive() {
       return Boolean(cinematicPlayer?.active);
     },
+    get cinematicId() {
+      return cinematicPlayer?.active ? cinematicPlayer.current?.id || null : null;
+    },
     get cinematicSpeaker() {
       return cinematicSpeakerName;
     },
@@ -7902,6 +8063,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncSave(next) {
       if (!next) return save;
       save = next;
+      if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
       hud.setSave?.(save);
       return save;
     },
