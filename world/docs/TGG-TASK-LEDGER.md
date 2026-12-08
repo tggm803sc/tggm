@@ -105,3 +105,56 @@ the controller a synthesized Gamepad API), no hardware-GPU performance numbers, 
 the other teams' PRs (#306, #298) were not merged into this release — the shared
 engine here is the one from #305, so any later cinematic work must extend it rather
 than add a second player.
+
+## Phase 24 — #306 disposition and the merged-suite baseline (Team 1 / Team 10)
+
+`#306` (`feat/world-interactive-batch3-2027`, head `41b13358`) was reconciled against
+current `main` (`08a49339`) in a detached worktree, one conflict at a time, and the
+merged tree was compared with `main`:
+
+- Merging `origin/main` into `41b13358` produced **exactly one conflicting file**,
+  `world/src/world/main.js`, in two hunks (the `./ui/cinematics.js` import and the
+  `previewCinematic` / `openCinematicEditor` acceptance routes).
+- Both hunks resolve in `main`'s favour. `main` routes the timeline editor and its
+  previews through the one session player (`previewTimelineInWorld` →
+  `session.playCinematic`); `#306`'s side called `playCinematic` from
+  `ui/cinematics.js`, the duplicate DOM player `#335` deliberately removed.
+  Keeping it would re-introduce the second player Phase 23 eliminated.
+- After resolving, `git diff --cached origin/main` reports **0 changed files**.
+  Every file `#306` adds is already on `main`, and every file it edits already
+  carries its content: `#335` (`08a49339`) absorbed the whole branch, screenshot
+  evidence included.
+
+So `#306` is **superseded, not blocked**: nothing in it is missing from `main`, and
+merging it would only duplicate the cinematic player. Its studio session book,
+tuning presets, First Key path and keyboard Atlas are already live from `#335`.
+
+### Measured baseline on `main` `08a49339` (this merge)
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Unit/integration suite | `world/npm test` | **2,377 tests — 2,374 pass, 0 fail, 3 skipped** (60.1 s) |
+| Production build | `world/npm run build` | pass (7.8 s); main chunk 2,130 kB (692 kB gzip) |
+
+The three skipped tests are all in `test/world-asset-texture-slots.test.js`
+(`the delivered block resolves every texture slot its glTF declares`, `a corrupt
+embedded image refuses the level as a texture failure, not a mount`, `a declaration
+pointing at an image the file does not contain is malformed`). They skip because
+`public/assets/world/tgg.textured-block/1.0.1/lod/pc/lod0.glb` is not present. This
+is **not** a missing local unpack: `npm run world:unpack` cannot run either, because
+its inputs (`artifacts/handoff/*.tggworld.json`) are not in the repository or in any
+checkout on this machine. The tests self-skip by design (`SKIP_DELIVERED`) and the
+rest of that file still runs. They remain skipped until the delivered world package
+is committed or produced.
+
+### Count reconciliation
+
+| Source | Tests | Note |
+| --- | --- | --- |
+| Phase 23 ledger (`2169db46`) | 2,369 | branch built on `b2c8c3ec` |
+| `main` `08a49339` (this run) | 2,377 | +8 from `#335`: `cinematic-timeline.test.js` |
+| "2,285 / 6 new studio tests" (outside report) | 2,285 | not reproducible at any head tested here |
+
+The external 2,285 figure does not match this repository: `main` and the reconciled
+`#306` tree both run 2,377 tests with 0 failures. No test was added, removed or
+skipped to reach any of these numbers.
