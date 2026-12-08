@@ -41,7 +41,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     sceneInfo: null,
   };
 
-  const hud = h('div', { class: 'w-hud' });
+  const hud = h('div', { class: touch ? 'w-hud w-hud--touch' : 'w-hud' });
 
   // Left: mission objectives.
   const missionTitle = h('strong', { class: 'w-objective-title', text: 'Ready' });
