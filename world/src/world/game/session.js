@@ -157,7 +157,7 @@ import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
-import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
+import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnimationSpeed } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
@@ -4963,6 +4963,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Bounded yaw keeps a long session numerically honest without a snap.
       footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
     }
+    const gaitStart = { x: player.x, z: player.z };
     const heading = cameraHeading();
     // The avatar always faces the way the camera and the walk direction point.
     player.heading = heading;
@@ -5041,14 +5042,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
+    const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
     if (playerFigure) {
       // Sprint reads as a run; the authored clips carry the foot contact, so
       // there is no procedural bob layered on top.
-      const role = player.speed > 5.2 ? 'jog' : player.speed > 0.25 ? 'walk' : 'idle';
+      const role = gaitSpeed > 5.2 ? 'jog' : gaitSpeed > 0.25 ? 'walk' : 'idle';
       if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
       playerFigure.mixer.update(delta);
     } else {
-      animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+      animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, talking: false });
       updateStudioFace(playerMesh, {
         time: elapsed,
         expression: playerAvatar?.faceExpression,
