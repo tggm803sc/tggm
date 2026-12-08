@@ -7,6 +7,7 @@
  * menu releases the context.
  */
 import * as THREE from 'three';
+import { advanceRenderCadence, createRenderCadence } from '../game/render-cadence.js';
 
 function windowTexture() {
   const canvas = document.createElement('canvas');
@@ -61,16 +62,22 @@ export function mountCityBackdrop(host) {
   canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(canvas);
 
+  const mobile = window.matchMedia?.('(pointer: coarse)').matches || /Android/i.test(window.navigator.userAgent);
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !mobile,
+      alpha: true,
+      powerPreference: mobile ? 'low-power' : 'high-performance',
+    });
   } catch {
     host.classList.add('is-flat');
     return () => {};
   }
 
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(mobile ? 1 : 2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -150,6 +157,7 @@ export function mountCityBackdrop(host) {
       backIndex += 1;
     }
   }
+  backs.count = backIndex;
   city.instanceMatrix.needsUpdate = true;
   backs.instanceMatrix.needsUpdate = true;
   scene.add(backs, city);
@@ -199,6 +207,8 @@ export function mountCityBackdrop(host) {
   observer.observe(host);
 
   const clock = new THREE.Clock();
+  const cadence = createRenderCadence();
+  let elapsed = 0;
   let raf = 0;
   let disposed = false;
   const frame = () => {
@@ -208,8 +218,11 @@ export function mountCityBackdrop(host) {
       return;
     }
     raf = requestAnimationFrame(frame);
-    const t = clock.getElapsedTime();
-    const motion = reduced ? 0 : t;
+    const tick = clock.getDelta();
+    elapsed += tick;
+    const interval = reduced ? 1 / 10 : mobile ? 1 / 30 : 0;
+    if (!advanceRenderCadence(cadence, tick, interval).render) return;
+    const motion = reduced ? 0 : elapsed;
     camera.position.x = Math.sin(motion * 0.07) * 4.4 + pointer.x * 2.6;
     camera.position.y = 13 + Math.sin(motion * 0.11) * 0.9 - pointer.y * 0.8;
     camera.position.z = 44 - Math.sin(motion * 0.045) * 14;
@@ -230,6 +243,8 @@ export function mountCityBackdrop(host) {
       else node.material?.dispose?.();
     });
     windows.dispose();
+    for (const sprite of [crownGold, crownBlue, horizon]) sprite.material.map.dispose();
+    for (const instances of [dashes, city, backs]) instances.dispose();
     renderer.dispose();
     host.classList.add('is-flat');
   }
