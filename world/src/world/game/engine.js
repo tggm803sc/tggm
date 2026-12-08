@@ -14,6 +14,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
+import { resizePostChain, disposePostChain } from './render-resources.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -263,7 +264,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let gtaoPass = null;
   let vignettePass = null;
   function teardownPost() {
-    composer?.dispose?.();
+    disposePostChain(composer);
     composer = null;
     bloomPass = null;
     renderPass = null;
@@ -333,7 +334,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       vignettePass.uniforms.uAmount.value = settings.vignette;
       composer.addPass(vignettePass);
     }
-    composer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+    resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
   }
 
   // Image-based lighting. The HDR is a real Radiance file (Poly Haven CC0), run
@@ -344,7 +345,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let hdrTarget = null;
   let environmentMode = null;
   let environmentToken = 0;
+  let environmentDisposed = false;
   async function applyEnvironment(mode) {
+    if (environmentDisposed) return;
     const key = HDR_SOURCES[mode] ? mode : 'night';
     if (environmentMode === key || !settings.environmentSize) return;
     environmentMode = key;
@@ -353,7 +356,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       let source = hdrCache.get(key);
       if (!source) {
         source = await new RGBELoader().loadAsync(HDR_SOURCES[key]);
-        hdrCache.set(key, source);
+        if (environmentDisposed) { source.dispose(); return; }
+        // A rapid day/night/day change can start two requests for one sky.
+        // Keep only one texture per key and release the redundant download.
+        const cached = hdrCache.get(key);
+        if (cached) { if (cached !== source) source.dispose(); source = cached; }
+        else hdrCache.set(key, source);
       }
       if (token !== environmentToken) return;
       const next = pmrem.fromEquirectangular(source);
@@ -363,6 +371,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       // Ultra boosts the same HDR probes; there is no planar/SSR pass yet.
       scene.environmentIntensity = settings.reflections ? 1.25 : 1;
     } catch (error) {
+      if (environmentDisposed || token !== environmentToken) return;
       console.warn('[world] HDR environment unavailable', key, error);
       // Keep the procedural probe rather than leaving the scene with none.
       scene.environment = ensureProceduralEnvironment();
@@ -382,12 +391,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * start-up and no bytes.
    */
   let proceduralEnvironment = null;
+  let proceduralEnvironmentTarget = null;
   function ensureProceduralEnvironment() {
     if (proceduralEnvironment) return proceduralEnvironment;
     try {
       const room = new RoomEnvironment();
-      proceduralEnvironment = pmrem.fromScene(room, 0.04).texture;
-      room.dispose?.();
+      try {
+        proceduralEnvironmentTarget = pmrem.fromScene(room, 0.04);
+        proceduralEnvironment = proceduralEnvironmentTarget.texture;
+      } finally { room.dispose?.(); }
     } catch (error) {
       console.warn('[world] procedural environment unavailable', error);
       return null;
@@ -525,8 +537,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
     renderer.setSize(width, height);
-    composer?.setSize(width, height);
-    gtaoPass?.setSize(width, height);
+    // The composer owns its pass sizes, including AO, in physical pixels.
+    resizePostChain(composer, renderer, width, height);
   }
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(container);
@@ -720,6 +732,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     camera.far = settings.drawDistance * adaptiveScale + 80;
     camera.updateProjectionMatrix();
     renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
+    resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
     return adaptiveScale;
   }
 
@@ -1004,10 +1017,21 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     applyWeather,
     resize,
     stop() {
+      if (!running) return;
       running = false;
+      environmentDisposed = true;
+      environmentToken += 1;
       if (frame) cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener('orientationchange', resize);
+      teardownPost();
+      scene.environment = null;
+      hdrTarget?.dispose?.();
+      proceduralEnvironmentTarget?.dispose?.();
+      for (const source of hdrCache.values()) source.dispose?.();
+      hdrCache.clear();
+      pmrem.dispose();
+      moon.shadow.map?.dispose?.();
       renderer.dispose();
       renderer.domElement.remove();
     },
