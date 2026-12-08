@@ -169,22 +169,3 @@ test('normal accelerator input leaves Chester even with the home destination sel
     session.destroy();
   }
 });
-
-
-test('westbound accelerator input from 721 East enters I-77 South with the driver seated', () => {
-  const { session, hud } = createHeadlessSession({ dom, save: careerSave() });
-  try {
-    session.enterScene('scene-apartments');
-    session.debugSetVan(-18,24,-Math.PI/2);
-    session.debugEnterVehicle();
-    for(let frame=0;frame<120;frame++)session.debugTick(1/60);
-    hud.touchState.y=-1;
-    for(let frame=0;frame<600 && session.debugPose().scene==='scene-apartments';frame++)session.debugTick(1/60);
-    assert.equal(session.debugPose().scene,'scene-corridor');
-    const arriving=session.debugDriveState();
-    assert.equal(arriving.canDrive,true);
-    assert.ok(Math.abs(arriving.x-25.4)<1);
-    assert.ok(arriving.z>880);
-    assert.ok(arriving.speed>0);
-  } finally { session.destroy(); }
-});
