@@ -40,6 +40,7 @@ export const HYSTERESIS = 0.85;
  * @param {object} [options]
  * @param {string} [options.profile] shipped quality profile id, for the stats
  * @param {number} [options.targetFps] the frame rate this profile promises
+ * @param {boolean} [options.capped] whether the renderer deliberately limits its frame rate
  * @param {number} [options.warmupMs]
  * @param {number} [options.sustainMs]
  * @param {number} [options.recoverMs]
@@ -48,6 +49,7 @@ export const HYSTERESIS = 0.85;
 export function createRenderLadder({
   profile = 'pc-high',
   targetFps = 60,
+  capped = false,
   warmupMs = WARMUP_MS,
   sustainMs = SUSTAIN_MS,
   recoverMs = RECOVER_MS,
@@ -110,7 +112,10 @@ export function createRenderLadder({
     }
 
     overSince = null;
-    if (frameMs <= budgetMs * HYSTERESIS) {
+    // A capped renderer tops out near 90% of the engine's budget period.
+    // Leave room for pacing jitter so reaching the cap can restore quality.
+    const recoveryRatio = capped ? 0.93 : HYSTERESIS;
+    if (frameMs <= budgetMs * recoveryRatio) {
       if (underSince === null) underSince = now;
       if (now - underSince >= recoverMs && step > 0) {
         step -= 1;
@@ -130,8 +135,9 @@ export function createRenderLadder({
   }
 
   /** A new scene or a new profile has a new warm-up and no spent steps. */
-  function reset({ now = 0, nextProfile = profile, nextTargetFps = targetFps } = {}) {
+  function reset({ now = 0, nextProfile = profile, nextTargetFps = targetFps, nextCapped = capped } = {}) {
     profile = nextProfile;
+    capped = nextCapped;
     targetFps = Number.isFinite(nextTargetFps) && nextTargetFps > 0 ? nextTargetFps : targetFps;
     budgetMs = 1000 / Math.max(1, targetFps);
     step = 0;
