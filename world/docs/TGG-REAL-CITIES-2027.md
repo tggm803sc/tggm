@@ -232,9 +232,24 @@ Charlotte and driving to `z 906` made the same row read `Arrived · Charlotte ·
 721 East`; crossing the return gate landed in Chester with `Arrived · Chester ·
 family home · 0 m remaining`.
 
-Still missing: the corridor has no junction to the Meridian district, so the
-city drive stops at the apartment gate until the Connected World road links
-land; straying past 45 m reports `offRoute` and uses the car's own heading to say turn left, right, straight ahead or turn back, though that is not yet a full re-plan.
-The corridor publishes no southbound off-ramp: below `z 86` the return lane has
-no road polyline and the last ~62 m to the gate is driven on the verge, so the
-guide honestly reports `offRoute` there until that ramp is built.
+The way home has its own road. Exit 84 (`CORRIDOR_LANDMARKS.exit84`) diverges
+from the southbound carriageway at `z 150` and runs as a paved, edge-lined,
+barrier-railed ramp down to the SC-9 pavement, where it merges and continues to
+the Chester gate: the last 62 m are built ground with matching `grounds`
+surfaces, road polylines in `map.roads`, collider posts and the `EXIT 84 /
+Chester · SC-9` sign, so the return drive is never on the verge.
+
+Straying more than 45 m for 45 consecutive frames is now a re-plan, not only a
+warning: `updateAt` rebuilds the route onto the nearest published road
+(`REJOIN_FRAMES`, `guidance.replans`) and the instruction reads
+`Re-route · …` on that frame.
+
+The city junction is #300's: the 721 East lot links east to Meridian Avenue and
+back, so `meridian` is a phone destination reached through Charlotte's lot and
+the picker says so (`via`). Road links and gates share a 1.5 s transition
+cooldown, and a link spawn outside its target scene's authored bounds is
+discarded in favour of the scene's own spawn, so a crossing can neither fire
+twice nor drop the car into the void.
+
+Not yet: the airport still has no drivable road from the interstate net, and
+there are no signal heads on the SC-9 junction, so those two remain open.

@@ -10,6 +10,7 @@ import {
   handoffAt,
   journeyChoices,
   milestonesForScene,
+  REJOIN_FRAMES,
   polylineCandidates,
   polylineFromRoads,
   polylineLength,
@@ -244,11 +245,42 @@ test('standing in the destination scene reads as arrived', () => {
   assert.match(readout.instruction, /Arrived · Chester/);
 });
 
-test('the phone offers both destinations and knows which one is being driven', () => {
+test('a sustained stray re-plans onto the nearest road instead of warning forever', () => {
+  const map = {
+    roads: [
+      { from: { x: 0, z: 0 }, to: { x: 0, z: 200 }, width: 10 },
+      // A shorter side road is not a spine, but it is a real road to rejoin.
+      { from: { x: 60, z: 20 }, to: { x: 60, z: 140 }, width: 9 },
+    ],
+  };
+  const guide = createGuidance({ map, milestones: [] });
+  assert.equal(guide.updateAt(2, 100).offRoute, false, 'on the road is not a re-plan');
+
+  // 62 m off the main road: inside the 45 m band that counts as off route, and
+  // the side road is 2 m away. One frame is not enough to re-plan.
+  assert.equal(guide.updateAt(62, 100).replanned, false);
+  let replanned = null;
+  for (let frame = 2; frame < REJOIN_FRAMES; frame += 1) replanned = guide.updateAt(62, 100);
+  assert.equal(replanned.replanned, false, 'the re-plan waits for the threshold');
+  replanned = guide.updateAt(62, 100);
+  assert.equal(replanned.replanned, true, 'the route is rebuilt after a sustained stray');
+  assert.equal(replanned.offRoute, false, 'the car is on the new road');
+  assert.match(replanned.instruction, /^Re-route · /);
+  assert.equal(guide.replans, 1, 'one re-plan, not one per frame');
+  assert.equal(guide.routePoints()[0].x, 60, 'the phone route now follows the road the car is on');
+});
+
+test('the phone offers every destination and knows which one is being driven', () => {
   const choices = journeyChoices(createJourney('chester'), 'scene-neighborhood');
-  assert.deepEqual(choices.map((entry) => entry.id), ['charlotte', 'chester']);
+  assert.deepEqual(choices.map((entry) => entry.id), ['charlotte', 'chester', 'meridian']);
   const home = choices.find((entry) => entry.id === 'chester');
   assert.equal(home.active, true);
   assert.equal(home.here, true);
   assert.equal(choices.find((entry) => entry.id === 'charlotte').active, false);
+  // Meridian is reached through Charlotte's lot, and the phone must say so
+  // rather than pretending there is a direct interstate exit to it.
+  const city = choices.find((entry) => entry.id === 'meridian');
+  assert.equal(city.via, 'charlotte');
+  assert.equal(city.viaLabel, 'Charlotte · 721 East');
+  assert.equal(journeyChoices(createJourney('meridian'), 'scene-district').find((entry) => entry.id === 'meridian').here, true);
 });

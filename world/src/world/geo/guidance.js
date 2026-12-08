@@ -39,6 +39,14 @@ export const OUTBOUND_CHAIN = Object.freeze(['scene-neighborhood', 'scene-corrid
 export const DESTINATIONS = Object.freeze({
   charlotte: Object.freeze({ id: 'charlotte', label: 'Charlotte · 721 East', finalScene: 'scene-apartments' }),
   chester: Object.freeze({ id: 'chester', label: 'Chester · family home', finalScene: 'scene-neighborhood' }),
+  // Meridian is reached through #300's authored apartment-to-city link: the
+  // drive is Charlotte first, then east out of the 721 East lot.
+  meridian: Object.freeze({
+    id: 'meridian',
+    label: 'Meridian · Main City',
+    finalScene: 'scene-district',
+    via: 'charlotte',
+  }),
 });
 
 /** "420 m" / "1.4 km" — never "0.4 km" for something a driver can see. */
@@ -140,18 +148,33 @@ export function projectOnPolyline(points, x, z) {
  * `arrival` marks the end of the leg; `gate` is where the drive continues into
  * the next scene, which is a separate event from arriving.
  */
+/** Consecutive off-route frames before the route is rebuilt onto the nearest road. */
+export const REJOIN_FRAMES = 45;
+
 export function createGuidance({ sceneId = null, map = null, milestones = [], arrival = null, gate = null, destination = null } = {}) {
   const candidates = polylineCandidates(map?.roads);
   // The lane the car is in, re-read every frame: crossing from one carriageway
   // to the other must move the route line with it, not report "off route".
   let spine = candidates[0] || null;
   let points = spine?.points || null;
+  // Every published road is a re-plan candidate, including the ramps that are
+  // too short to be a spine. A driver who leaves the carriageway gets the route
+  // rebuilt onto the nearest real road instead of a warning for the whole trip.
+  const allRoads = (map?.roads || [])
+    .filter((road) => road?.from && road?.to)
+    .map((road) => {
+      const line = [road.from, ...(road.via || []), road.to].map((p) => ({ x: p.x, z: p.z }));
+      return { points: line, width: road.width || 8, length: polylineLength(line) };
+    })
+    .filter((line) => line.length >= 20);
+  let offRouteFrames = 0;
+  let replanCount = 0;
 
-  function nearestSpine(x, z) {
-    if (candidates.length <= 1) return candidates[0] || null;
-    let best = candidates[0];
+  function nearestRoad(pool, x, z, skip = null) {
+    let best = null;
     let bestDistance = Infinity;
-    for (const line of candidates) {
+    for (const line of pool) {
+      if (line === skip) continue;
       const hit = projectOnPolyline(line.points, x, z);
       if (hit && hit.lateral < bestDistance) {
         bestDistance = hit.lateral;
@@ -159,6 +182,11 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
       }
     }
     return best;
+  }
+
+  function nearestSpine(x, z) {
+    if (candidates.length <= 1) return candidates[0] || null;
+    return nearestRoad(candidates, x, z) || candidates[0];
   }
 
   /**
@@ -180,16 +208,33 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   }
 
   function updateAt(x, z, heading = null) {
-    const active = nearestSpine(x, z);
+    let active = nearestSpine(x, z);
     if (!active) {
       return { ok: false, reason: 'no-spine', remaining: null, instruction: null, next: null, lateral: null, arrived: false };
     }
-    spine = active;
-    points = active.points;
-    const hit = projectOnPolyline(points, x, z);
+    let hit = projectOnPolyline(active.points, x, z);
     if (!hit) {
       return { ok: false, reason: 'no-projection', remaining: null, instruction: null, next: null, lateral: null, arrived: false };
     }
+    // Automatic re-plan: a sustained stray is a wrong road, so the guide picks
+    // the nearest published road and continues from there. A single frame off
+    // the line (a lane change, a pothole in the geometry) is not a re-plan.
+    let replanned = false;
+    if (hit.lateral > 45) {
+      offRouteFrames += 1;
+      const rejoin = offRouteFrames >= REJOIN_FRAMES ? nearestRoad(allRoads, x, z, active) : null;
+      if (rejoin) {
+        active = rejoin;
+        hit = projectOnPolyline(active.points, x, z) || hit;
+        offRouteFrames = 0;
+        replanned = true;
+        replanCount += 1;
+      }
+    } else {
+      offRouteFrames = 0;
+    }
+    spine = active;
+    points = active.points;
     // Which way along the spine the car is pointing. The corridor is driven
     // both ways, so "ahead" is increasing z on the way out and decreasing z on
     // the way home; without this a southbound driver is told the exit they just
@@ -245,6 +290,9 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     else if (gate && gateAhead) instruction = `${gate.label} in ${formatDistance(gateRemaining)}`;
     else if (gate) instruction = `Turn back · ${gate.label} in ${formatDistance(gateRemaining)}`;
     else instruction = `Continue ${formatDistance(hit.remaining)}`;
+    // A re-plan is announced on the frame it happens, so the driver knows the
+    // route moved rather than wondering why the distance jumped.
+    if (replanned) instruction = `Re-route · ${instruction}`;
     return {
       ok: true,
       remaining,
@@ -253,6 +301,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
       next: next ? { label: next.label, distance: next.distance } : null,
       lateral: hit.lateral,
       offRoute,
+      replanned,
       arrived,
       progress: hit.total > 0
         ? Math.max(0, Math.min(1, travelSign > 0 ? 1 - hit.remaining / hit.total : hit.along / hit.total))
@@ -296,6 +345,9 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     },
     get length() {
       return spine?.length || 0;
+    },
+    get replans() {
+      return replanCount;
     },
   };
 }
@@ -360,6 +412,10 @@ export function journeyChoices(journey = null, sceneId = null) {
     label: entry.label,
     active: entry.id === active,
     here: entry.finalScene === sceneId,
+    // A city you reach through another destination is still a real destination:
+    // the drive is Charlotte first, then #300's lot-to-Meridian link.
+    via: entry.via || null,
+    viaLabel: entry.via ? DESTINATIONS[entry.via]?.label || null : null,
   }));
 }
 

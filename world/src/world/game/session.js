@@ -379,6 +379,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let arrivalCommitted = false;
   let vanDistance = 0;
   let collisionCooldown = 0;
+  // Scene gates share a cooldown with the road links: a fresh scene builds a
+  // fresh guidance, so without this a spawn that starts past a threshold would
+  // fire the gate again on the first frame.
+  let gateCooldown = 0;
   // TGG RIDE: the live fare, the seconds it has been running and the hard hits
   // it has taken. The world observes all three; the phone only opens the ride.
   let transportRideTick = 0;
@@ -3313,11 +3317,40 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { scene: 'scene-corridor', speed: arrivingSpeed };
   }
 
+  /**
+   * Authored drivable bounds for a road-link target. A link's spawn is checked
+   * against these before it is used, so a stale link cannot drop the car into
+   * the void; the scene's own default spawn is the fallback.
+   */
+  const ROAD_LINK_BOUNDS = Object.freeze({
+    'scene-neighborhood': Object.freeze({ minX: -66, maxX: 66, minZ: -12, maxZ: 42 }),
+    'scene-corridor': Object.freeze({ minX: -90, maxX: 120, minZ: -10, maxZ: 1020 }),
+    'scene-apartments': Object.freeze({ minX: -32, maxX: 32, minZ: -24, maxZ: 30 }),
+    'scene-district': Object.freeze({ minX: -150, maxX: 150, minZ: -152, maxZ: 206 }),
+  });
+
+  /**
+   * A spawn is only used if it is inside the scene it is spawning into. A link
+   * or gate that points outside its own map is a bug in the link, not a reason
+   * to drop the car into the void.
+   */
+  function safeSpawnFor(sceneId, spawn) {
+    if (!spawn || !Number.isFinite(spawn.x) || !Number.isFinite(spawn.z)) return null;
+    // The target scene is built by loadScene; without a preview we can only
+    // check the authored bounds the link was written against.
+    const bounds = ROAD_LINK_BOUNDS[sceneId];
+    if (!bounds) return { ...spawn };
+    const inside = spawn.x >= bounds.minX && spawn.x <= bounds.maxX && spawn.z >= bounds.minZ && spawn.z <= bounds.maxZ;
+    return inside ? { ...spawn } : null;
+  }
+
   function transferRoadLink(link) {
     const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
     callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
+    const spawn = safeSpawnFor(link.to, link.spawn);
     loadScene(link.to, null, { freeRoam: true, intro: false,
-      spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
+      ...(spawn ? { spawn, vehicleSpawn: spawn } : {}) });
+    gateCooldown = 1.5;
     enterVehicle('driver');
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
@@ -3335,58 +3368,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * interstate allowed.
    */
   function enterNeighborhoodFromCorridor(hop = {}) {
+    // #300's return spawn: on the Main Street carriageway, clear of the gate.
     loadScene('scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
       spawn: { x: 44, z: 12, heading: -Math.PI / 2 },
       vehicleSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
-    });
-    updateCamera(1 / 60, true);
-    enterVehicle('driver');
-    vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
-    vanState.heading = -Math.PI / 2;
-    hud.showToast('Chester · Main Street', 3);
-    engine.renderer.domElement.focus?.();
-    return { scene: 'scene-neighborhood', speed: vanState.speed };
-  }
-
-  /** Choose which way the next drive goes: to Charlotte or back to Chester. */
-  function setJourney(destinationId = 'charlotte') {
-    journey = createJourney(destinationId);
-    guidance = createGuidance({
-      sceneId: currentSceneId,
-      map: sceneInfo?.map,
-      milestones: milestonesForScene(currentSceneId, sceneInfo),
-      arrival: sceneInfo?.arrival || null,
-      gate: gateForScene(currentSceneId, { destination: journey.destination.id }),
-      destination: journey.destination,
-    });
-    return { ok: true, destination: journey.destination.id, label: journey.destination.label };
-  }
-
-  /** The live guidance readout, for the HUD and the acceptance harness. */
-  function guidanceReadout() {
-    const point = mode === 'vehicle' ? vanState : player;
-    const readout = guidance?.updateAt(point.x, point.z, point.heading);
-    if (!readout?.ok) return null;
-    return {
-      scene: currentSceneId,
-      destination: journey?.destination?.label || null,
-      ...readout,
-      route: guidance.routePoints(),
-    };
-  }
-
-  /**
-   * The drive home: southbound through the corridor gate and back onto Main
-   * Street, still in the driver's seat and still moving at the speed the
-   * interstate allowed.
-   */
-  function enterNeighborhoodFromCorridor(hop = {}) {
-    loadScene('scene-neighborhood', null, {
-      freeRoam: true,
-      intro: false,
-      spawn: { x: 44, z: 0, heading: -Math.PI / 2 },
     });
     updateCamera(1 / 60, true);
     enterVehicle('driver');
@@ -7074,9 +7061,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
-    if (mode === 'vehicle') {
+    gateCooldown = Math.max(0, gateCooldown - delta);
+    if (mode === 'vehicle' && gateCooldown <= 0) {
       const hop = handoffAt(currentSceneId, guidance, vanState, journey);
       if (hop) {
+        gateCooldown = 1.5;
         if (hop.to === 'scene-corridor') {
           enterCorridorFromNeighborhood();
           return;
