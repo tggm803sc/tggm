@@ -355,7 +355,7 @@ function garden(root) {
  * Interior finishings. Everything here is decoration: no colliders, so the
  * verified bedroom -> hall -> porch -> drive route cannot change.
  */
-function finishings(root, withPracticals) {
+function finishings(root, withPracticals, walls) {
   const trimMat = material('#efe6d6', { roughness: 0.62 });
   const darkTrim = material('#6d5a46', { roughness: 0.7 });
   const fabric = material('#7d6b5c', { roughness: 1 });
@@ -376,17 +376,21 @@ function finishings(root, withPracticals) {
     return mesh;
   };
 
-  // Baseboards and crown moulding make the rooms read as plaster, not slabs.
-  HOME_ROOMS.forEach((room) => {
-    const w = room.maxX - room.minX;
-    const d = room.maxZ - room.minZ;
-    const cx = (room.minX + room.maxX) / 2;
-    const cz = (room.minZ + room.maxZ) / 2;
-    [[cx, room.minZ + 0.06, w, 0.09], [cx, room.maxZ - 0.06, w, 0.09], [room.minX + 0.06, cz, 0.09, d], [room.maxX - 0.06, cz, 0.09, d]].forEach(([x, z, sw, sd]) => {
-      add(sw, 0.13, sd, trimMat, x, 0.065, z);
-      add(sw, 0.08, sd, trimMat, x, CEILING - 0.1, z);
-    });
-  });
+  // Trim follows actual wall segments, never the abstract room rectangles:
+  // the latter cross openings and create floating rails across walkways.
+  for (const wall of walls) {
+    const horizontal = wall.maxX - wall.minX > wall.maxZ - wall.minZ;
+    const x = (wall.minX + wall.maxX) / 2;
+    const z = (wall.minZ + wall.maxZ) / 2;
+    const w = wall.maxX - wall.minX;
+    const d = wall.maxZ - wall.minZ;
+    for (const side of [-1, 1]) {
+      const tx = horizontal ? x : x + side * (w / 2 + 0.025);
+      const tz = horizontal ? z + side * (d / 2 + 0.025) : z;
+      add(horizontal ? w : 0.05, 0.12, horizontal ? 0.05 : d, trimMat, tx, 0.06, tz);
+      add(horizontal ? w : 0.06, 0.08, horizontal ? 0.06 : d, trimMat, tx, CEILING - 0.04, tz);
+    }
+  }
 
   // Door casings around every opening, including the front door.
   [[-3, -3.9, -2.1], [-3, 1.1, 2.7], [3, 1.0, 2.2]].forEach(([x, z1, z2]) => {
@@ -519,7 +523,6 @@ export function buildFamilyHome({ settings = {} } = {}) {
   HOME_ROOMS.forEach((room) => root.add(floorSlab(room, 0, wood)));
 
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
-  const trim = material('#e6dccb', { roughness: 0.9 });
 
   // Exterior walls, front wall split by the doorway.
   wall(root, colliders, -9.15, -7.15, 9.15, -7.15, wallMat);
@@ -547,12 +550,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // from inside.
   const ceiling = box(18.6, 0.16, 14.6, material('#e8e2d6'), [0, CEILING + 0.08, 0]);
   root.add(ceiling);
-  // Skirting, so wall bases do not read as floating boxes.
-  HOME_ROOMS.forEach((room) => {
-    root.add(box(room.maxX - room.minX, 0.12, 0.06, trim, [(room.minX + room.maxX) / 2, 0.06, room.minZ + 0.04]));
-  });
-
-  finishings(root, withPracticals);
+  finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);
