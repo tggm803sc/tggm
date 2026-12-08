@@ -49,7 +49,10 @@ concurrency:
 jobs:
   studio:
     name: Studio in a real browser
-    runs-on: ubuntu-latest
+    # Pinned, not `-latest`: this job installs Playwright's Chromium, and the
+    # Playwright this lockfile resolves does not support ubuntu26.04, which
+    # `ubuntu-latest` now selects. The other browser jobs pin 24.04 for this.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
       run:
