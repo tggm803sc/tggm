@@ -56,20 +56,20 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
     score: 'home',
     skippable: true,
     shots: [
-      shot(3.4, { pos: [-6, 2.35, -2.6], target: [-6, 0.95, -5.3], fov: 50 }, {
+      shot(3.4, { pos: [-6, 2.47, -1.85], target: [-6, 0.98, -5.35], fov: 62 }, {
         title: '6:12 AM',
         chapter: 'CHESTER · MOVING DAY',
-        stage: { actor: 'player', x: -6, z: -5.2, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
         cue: { kind: 'clock' },
       }),
-      push(3.6, { pos: [-7.9, 1.62, -3.5], target: [-6, 1.1, -5.1], fov: 42 },
-        { pos: [-7.2, 1.55, -4.1], target: [-6, 1.18, -5.2], fov: 39 }, {
+      push(3.6, { pos: [-7.9, 2.24, -2.2], target: [-6, 0.98, -5.35], fov: 65 },
+        { pos: [-7.6, 2.16, -2.65], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'Denise', text: 'Six twelve. You said you would be on the road by seven.' },
-        stage: { actor: 'player', x: -6, z: -5.2, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
       }),
-      shot(3.2, { pos: [-5.1, 1.78, -3.0], target: [-6, 1.45, -6.7], fov: 45 }, {
+      shot(3.2, { pos: [-4.65, 2.32, -2.15], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'You', text: 'Seven. Right.' },
-        stage: { actor: 'player', x: -6, z: -5.2, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
       }),
       shot(3.0, { pos: [-6.2, 1.6, -4.7], target: [-5.5, 1.32, -2.7], fov: 52 }, {
         line: { speaker: 'Denise', text: 'Coffee is on. Do not make me come up there.' },
