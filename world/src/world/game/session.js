@@ -128,6 +128,7 @@ import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './ve
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
 import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
+import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -5470,6 +5471,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
     });
     const rotations = new Map();
+    const procedural = playerFigure ? null : proceduralBedRig(playerMesh);
+    // The fallback has actual hip/knee pivot groups, even without skin bones.
+    // Save and restore their previous pose just like the authored bones.
+    if (procedural) {
+      for (const joint of [...procedural.hips, ...procedural.knees]) {
+        rotations.set(joint, joint.quaternion.clone());
+        joint.rotation.x = 0;
+      }
+    }
     const find = names => names.map(name => bones.get(name.toLowerCase())).find(Boolean);
     const align = (names, childNames, direction) => {
       const bone = find(names), child = find(childNames);
@@ -5501,7 +5511,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y += 0.79 - bounds.min.y;
       playerMesh.updateMatrixWorld(true);
     }
-    sleepingRig = { mesh: playerMesh, rotations };
+    sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
   }
 
   function stageCinematicActor(stage = {}) {
@@ -5678,7 +5688,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           fitSleepingRig(entry.stage);
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
-          const pose = bedExitPose(progress, reduced);
+          // The procedural body has its own articulated sit/rise path. Keep
+          // authored GLTF behavior unchanged until its real clip is accepted.
+          if (!playerFigure) fitSleepingRig(entry.stage);
+          const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
+          const pose = rig
+            ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
+            : bedExitPose(progress, reduced);
+          if (rig) {
+            rig.hips.forEach(joint => { joint.rotation.x = pose.hip; });
+            rig.knees.forEach(joint => { joint.rotation.x = pose.knee; });
+          }
           // Presentation only: keep collision state and saved progress outside
           // the animated bed. Restore the ordinary player state at cinematic end.
           playerMesh.position.set(pose.x, pose.y, pose.z);
