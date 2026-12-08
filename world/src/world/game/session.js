@@ -158,6 +158,7 @@ import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
+import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
@@ -3382,6 +3383,41 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * disables collision and never edits the save.
    */
   function unstuck() {
+    if (mode === 'vehicle') {
+      if (!vanMesh || playerSeatId !== 'driver' || seatEntry || seatExit || Math.abs(vanState.speed) > 2) {
+        hud.showToast('Stop the vehicle and finish entering or exiting before recovery.', 4);
+        return { ok: false, reason: 'vehicle-not-ready' };
+      }
+      const config = currentVehicleConfig();
+      // Keep recovery on this leg, not across a scene handoff threshold.
+      const bounds = { ...sceneInfo.bounds };
+      if (currentSceneId === 'scene-corridor') {
+        bounds.minZ = Math.max(bounds.minZ, 12);
+        bounds.maxZ = Math.min(bounds.maxZ, 908);
+      } else if (currentSceneId === 'scene-neighborhood') {
+        bounds.maxX = Math.min(bounds.maxX, 52);
+      }
+      const spot = findVehicleRecovery(vanState, {
+        roads: sceneInfo.map?.roads || [],
+        colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
+        bounds,
+        radius: config.collision.halfWidth ?? config.collision.radius,
+        halfLength: config.collision.halfLength ?? 1.3,
+      });
+      if (!spot) {
+        hud.showToast('Unstuck found no clear road nearby.', 4);
+        return { ok: false, reason: 'no-safe-road' };
+      }
+      vanState = { ...vanState, x: spot.x, z: spot.z, heading: spot.heading, speed: 0, steer: 0 };
+      vanMesh.position.set(spot.x, 0, spot.z);
+      vanMesh.rotation.y = spot.heading;
+      vanMesh.updateMatrixWorld(true);
+      syncPlayerToVan();
+      updateCamera(1 / 60, true);
+      drawMap();
+      hud.showToast(`Unstuck · vehicle moved ${spot.moved.toFixed(1)} m to clear road`, 4);
+      return { ok: true, ...spot, vehicle: true };
+    }
     const colliders = solidColliders();
     const feetY = player.y || 0;
     const spot = safeSpot({
