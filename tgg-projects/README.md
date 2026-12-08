@@ -35,3 +35,8 @@ commit and verification timestamp. Review the run's conclusion and commit before
 adding evidence. A milestone without evidence is pending or blocked, depending on
 whether a blocker is recorded. Projects without a milestone plan return null
 completion. The endpoint reports recorded evidence as of its listed revisions.
+
+All currently registered projects have a scoped verification plan. Percentages measure
+those milestones at the recorded revisions. A successful candidate or CI fixture
+qualifies only for the milestone it exercised. Record target-environment checks and
+operator acceptance as separate milestones.

@@ -23,5 +23,340 @@
         "blocker": "Acceptance evidence has not been recorded for this revision."
       }
     ]
+  },
+  "tgg-projects": {
+    "scope": "Authenticated project tracking, state capture and recovery",
+    "milestones": [
+      {
+        "id": "contracts",
+        "title": "Pass Projects registry, progress and ledger contract tests",
+        "evidence": {
+          "run_id": 47919437687,
+          "commit": "96fba2a6df2a42d55faec46f081104a53b8fc917",
+          "verified_at": "2026-12-07T21:08:55Z"
+        }
+      },
+      {
+        "id": "restore-drill",
+        "title": "Restore project state from a sealed checkpoint and compare hashes"
+      },
+      {
+        "id": "hq-acceptance",
+        "title": "Verify authenticated milestone access from Production Headquarters"
+      }
+    ]
+  },
+  "tgg-source": {
+    "scope": "Repository operations and recovery in the owned source host",
+    "milestones": [
+      {
+        "id": "contracts",
+        "title": "Pass Source service and patch branch checks",
+        "evidence": {
+          "run_id": 47919437687,
+          "commit": "96fba2a6df2a42d55faec46f081104a53b8fc917",
+          "verified_at": "2026-12-07T21:08:55Z"
+        }
+      },
+      {
+        "id": "restore",
+        "title": "Restore a representative bundle and compare commit and tree identities"
+      },
+      {
+        "id": "protected-main",
+        "title": "Record a protected-branch review and required-check handoff"
+      }
+    ]
+  },
+  "tgg-connect": {
+    "scope": "Connector worker and relay acceptance",
+    "milestones": [
+      {
+        "id": "mcp-worker",
+        "title": "Pass MCP and worker verification",
+        "evidence": {
+          "run_id": 47693623379,
+          "commit": "aca4041fbd450ea5530b21dc5e978ded002d7830",
+          "verified_at": "2026-12-06T19:48:01Z"
+        }
+      },
+      {
+        "id": "deployment",
+        "title": "Verify authenticated adapter discovery on the team runtime"
+      },
+      {
+        "id": "resume",
+        "title": "Demonstrate interruption and resumption of a representative artifact relay"
+      }
+    ]
+  },
+  "tgg-runtime": {
+    "scope": "Self-hosted release staging and recovery",
+    "milestones": [
+      {
+        "id": "integrity",
+        "title": "Pass Deploy release integrity and rollback tests",
+        "evidence": {
+          "run_id": 47919907774,
+          "commit": "27c2d496939d677725665874c124932b02eca58d",
+          "verified_at": "2026-12-07T21:11:20Z"
+        }
+      },
+      {
+        "id": "platform-smoke",
+        "title": "Serve candidate Hub and browser releases from the isolated CI runtime",
+        "evidence": {
+          "run_id": 47919907774,
+          "commit": "27c2d496939d677725665874c124932b02eca58d",
+          "verified_at": "2026-12-07T21:11:20Z"
+        }
+      },
+      {
+        "id": "host-recovery",
+        "title": "Complete a release and rollback drill on the intended host"
+      }
+    ]
+  },
+  "tgg-cloud": {
+    "scope": "Cloud adapter and owned release operation",
+    "milestones": [
+      {
+        "id": "pages-adapter",
+        "title": "Pass Cloudflare Pages adapter tests",
+        "evidence": {
+          "run_id": 47693623405,
+          "commit": "aca4041fbd450ea5530b21dc5e978ded002d7830",
+          "verified_at": "2026-12-06T19:48:04Z"
+        }
+      },
+      {
+        "id": "read-only-target",
+        "title": "Verify adapter reads using a scoped credential on the intended environment"
+      },
+      {
+        "id": "owned-recovery",
+        "title": "Prove health and recovery after a release on the owned runtime"
+      }
+    ]
+  },
+  "tgg-ci": {
+    "scope": "CI evidence for branch and release coordination",
+    "milestones": [
+      {
+        "id": "bundle-gate",
+        "title": "Pass the required World bundle build and smoke gate",
+        "evidence": {
+          "run_id": 47920709063,
+          "commit": "79b55bcba4a66aa0d395e29717464074783e1353",
+          "verified_at": "2026-12-07T21:22:12Z"
+        }
+      },
+      {
+        "id": "head-ordering",
+        "title": "Verify dependency ordering and exact-head checks with concurrent PR updates"
+      },
+      {
+        "id": "release-rollback",
+        "title": "Record an approved release gate and recovery drill"
+      }
+    ]
+  },
+  "tgg-creator-os": {
+    "scope": "Creator tool discovery and handoff in the Creative Universe bundle",
+    "milestones": [
+      {
+        "id": "creative-build",
+        "title": "Build the Creative Universe entry points in CI",
+        "evidence": {
+          "run_id": 47817838408,
+          "commit": "28339e1d8e90d430f905e867b032c35791603b8b",
+          "verified_at": "2026-12-07T12:13:55Z"
+        }
+      },
+      {
+        "id": "tool-handoff",
+        "title": "Exercise Creator tools from the unified OS and return without losing work"
+      },
+      {
+        "id": "acceptance",
+        "title": "Record mobile and desktop creator acceptance"
+      }
+    ]
+  },
+  "tgg-game-studio": {
+    "scope": "Game editing, playtesting and publishing",
+    "milestones": [
+      {
+        "id": "domain-tests",
+        "title": "Pass game production and concept designer domain tests",
+        "evidence": {
+          "run_id": 47817838408,
+          "commit": "28339e1d8e90d430f905e867b032c35791603b8b",
+          "verified_at": "2026-12-07T12:13:55Z"
+        }
+      },
+      {
+        "id": "edit-playtest",
+        "title": "Create a level, edit it and run the result in the browser"
+      },
+      {
+        "id": "publish",
+        "title": "Package and publish a test game, then verify its artifact and playable endpoint"
+      }
+    ]
+  },
+  "tgg-vfx": {
+    "scope": "Effects authoring and game export",
+    "milestones": [
+      {
+        "id": "export-tests",
+        "title": "Pass the World regression suite containing animation and VFX export tests",
+        "evidence": {
+          "run_id": 47920709063,
+          "commit": "79b55bcba4a66aa0d395e29717464074783e1353",
+          "verified_at": "2026-12-07T21:22:12Z"
+        }
+      },
+      {
+        "id": "round-trip",
+        "title": "Author an effect, export it and re-open the exported project"
+      },
+      {
+        "id": "device-playback",
+        "title": "Verify exported effects render within the device performance budget"
+      }
+    ]
+  },
+  "tgg-avatar-maker": {
+    "scope": "Avatar identity editing, save and reuse",
+    "milestones": [
+      {
+        "id": "identity-tests",
+        "title": "Pass the World regression suite containing Avatar Studio identity tests",
+        "evidence": {
+          "run_id": 47920709063,
+          "commit": "79b55bcba4a66aa0d395e29717464074783e1353",
+          "verified_at": "2026-12-07T21:22:12Z"
+        }
+      },
+      {
+        "id": "saved-avatar",
+        "title": "Create an avatar and verify its saved appearance in a fresh session"
+      },
+      {
+        "id": "device-acceptance",
+        "title": "Record avatar editing and in-game rendering acceptance on the intended device"
+      }
+    ]
+  },
+  "tgg-recording-studio": {
+    "scope": "Recording, project persistence and output acceptance",
+    "milestones": [
+      {
+        "id": "recording-tests",
+        "title": "Pass the World regression suite containing Studio recording tests",
+        "evidence": {
+          "run_id": 47920709063,
+          "commit": "79b55bcba4a66aa0d395e29717464074783e1353",
+          "verified_at": "2026-12-07T21:22:12Z"
+        }
+      },
+      {
+        "id": "session-audio",
+        "title": "Complete a microphone-backed recording and confirm playback after reopening"
+      },
+      {
+        "id": "export-audio",
+        "title": "Export a recording and verify that it plays in an external client"
+      }
+    ]
+  },
+  "tgg-higgsfield": {
+    "scope": "Provider catalog and creative job recovery",
+    "milestones": [
+      {
+        "id": "catalog",
+        "title": "Pass Higgsfield syntax and provider catalog checks on the catalog branch",
+        "evidence": {
+          "run_id": 46774044103,
+          "commit": "3beb10a2b0d2b82e08d0495bedf6ac96b43f7da9",
+          "verified_at": "2026-12-01T23:54:06Z"
+        }
+      },
+      {
+        "id": "local-job",
+        "title": "Complete a free local or bundled fixture job and confirm its saved asset and checkpoint"
+      },
+      {
+        "id": "recover-job",
+        "title": "Verify job cancellation, retry and project ledger behavior on the target runtime"
+      }
+    ]
+  },
+  "tgg-app": {
+    "scope": "Typed application, data schema and deployment acceptance",
+    "milestones": [
+      {
+        "id": "app-check",
+        "title": "Pass Prisma validation, TypeScript and unit tests",
+        "evidence": {
+          "run_id": 47919973958,
+          "commit": "a3d8f1e67d9de5719a9daf1f2488ea91c65d5ece",
+          "verified_at": "2026-12-07T21:11:49Z"
+        }
+      },
+      {
+        "id": "deployed-smoke",
+        "title": "Verify health, play and builder on the intended deployment"
+      },
+      {
+        "id": "service-auth",
+        "title": "Verify private service bridges require appropriate credentials end to end"
+      }
+    ]
+  },
+  "tgg-kilo": {
+    "scope": "Agent identity, work assignment and orchestration acceptance",
+    "milestones": [
+      {
+        "id": "integration",
+        "title": "Pass live Agent integration across the existing platform services in CI",
+        "evidence": {
+          "run_id": 47919876432,
+          "commit": "60d9297b94f40d74b4d0e5cbdfc270b360a7c464",
+          "verified_at": "2026-12-07T21:12:08Z"
+        }
+      },
+      {
+        "id": "parallel",
+        "title": "Demonstrate two workers scheduling dependent tasks without a file ownership collision"
+      },
+      {
+        "id": "authorized-publish",
+        "title": "Trace a task through testing, review and an authorized publish gate"
+      }
+    ]
+  },
+  "tgg-visual-intelligence": {
+    "scope": "Code navigation, diagnostics and approval-bound patch acceptance",
+    "milestones": [
+      {
+        "id": "intelligence",
+        "title": "Pass Visual Intelligence regressions including Code Doctor",
+        "evidence": {
+          "run_id": 47919574860,
+          "commit": "c9006e0f79ab77de3cb702f81d6f8c50b4239cb3",
+          "verified_at": "2026-12-07T21:10:32Z"
+        }
+      },
+      {
+        "id": "diagnostic-handoff",
+        "title": "Trace a build diagnostic into a reviewed Flow repair task"
+      },
+      {
+        "id": "patch-acceptance",
+        "title": "Record a patch approval, an exact-target apply and a verified regression rerun"
+      }
+    ]
   }
 }

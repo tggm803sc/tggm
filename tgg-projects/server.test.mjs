@@ -54,7 +54,8 @@ test('TGG Projects registry requires the configured internal bearer token', asyn
       headers: { authorization: 'Bearer ' + token },
     });
     assert.equal(authorizedRegistry.status, 200);
-    assert.equal((await authorizedRegistry.json()).ok, true);
+    const registry = await authorizedRegistry.json();
+    assert.equal(registry.ok, true);
     assert.equal((await fetch(endpoint + '/v1/progress')).status, 401);
     const progressResponse = await fetch(endpoint + '/v1/progress', {
       headers: { authorization: 'Bearer ' + token },
@@ -62,9 +63,19 @@ test('TGG Projects registry requires the configured internal bearer token', asyn
     assert.equal(progressResponse.status, 200);
     const progress = await progressResponse.json();
     assert.equal(progress.schema, 'tgg.projects.progress.v1');
-    const world = progress.projects.find(project => project.id === 'tgg-world');
-    assert.ok(world.total_milestones > 0);
-    assert.equal(world.completion_percent, Math.round(100 * world.verified_milestones / world.total_milestones));
+    assert.deepEqual(progress.projects.map(project => project.id), registry.projects.map(project => project.id));
+    for (const project of progress.projects) {
+      assert.ok(project.scope, `Missing scope for ${project.id}`);
+      assert.ok(project.total_milestones > 0, `Missing milestones for ${project.id}`);
+      assert.equal(project.total_milestones, project.milestones.length);
+      const verified = project.milestones.filter(milestone => milestone.status === 'verified');
+      assert.equal(project.verified_milestones, verified.length);
+      assert.equal(project.completion_percent, Math.round(100 * verified.length / project.total_milestones));
+      for (const milestone of verified) {
+        assert.match(milestone.evidence.commit, /^[a-f0-9]{40}$/);
+        assert.match(milestone.evidence.url, /^https:\/\/github\.com\/tggm803sc\/tggm\/actions\/runs\/\d+$/);
+      }
+    }
     const publicHealth = await fetch(endpoint + '/health');
     assert.equal(publicHealth.status, 200, 'health check remains available to container probes');
   } finally {
