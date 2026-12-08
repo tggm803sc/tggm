@@ -103,7 +103,15 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
       const dz = z - now.player.z;
       const distance = Math.hypot(dx, dz);
       if (distance <= tolerance) return arrived(now);
-      await steer(norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw));
+      const headingError = norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw);
+      // Align in place before walking through a narrow opening.
+      if (Math.abs(headingError) > 0.45) {
+        await release();
+        await steer(headingError);
+        await page.waitForTimeout(100);
+        continue;
+      }
+      await steer(headingError);
 
       // Near the point, walk in short steps: one poll of held W at the software
       // renderer's frame rate covers half a metre, more than the tolerance, so a
@@ -137,9 +145,10 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
           nudges += 1;
           nudgeRight = !nudgeRight;
           const side = nudgeRight ? 'd' : 'a';
-          await hold();
+          await release();
+          await steer(0);
           await page.keyboard.down(side);
-          await page.waitForTimeout(420);
+          await page.waitForTimeout(240);
           await page.keyboard.up(side);
           stalled = 0;
           closest = Infinity;
@@ -218,7 +227,7 @@ async function movingDay() {
   for (const [x, z, label] of [
     [-2.8, -3.0, 'bedroom door'],
     [-2.2, -1.0, 'hall'],
-    [1.2, 1.5, 'hall south'],
+    [-1.6, 1.5, 'hall south'],
     [-1.6, 2.8, 'living opening'],
     [-1.6, 4.2, 'living'],
     [2.5, 5.4, 'kitchen approach'],
