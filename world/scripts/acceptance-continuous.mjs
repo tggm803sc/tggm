@@ -152,10 +152,16 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
 }
 
 async function interact(expected, label) {
-  const text = await prompt();
+  // A newly mounted scene can render several frames before its first HUD prompt.
+  // Wait for the actual interaction, not just the existence of the debug object.
+  const deadline = Date.now() + 20000;
+  let text = await prompt();
+  while (!expected.test(text) && Date.now() < deadline) {
+    await page.waitForTimeout(200);
+    text = await prompt();
+  }
   if (!expected.test(text)) {
-    fail(`interact:${label}`, `expected ${expected} but prompt was "${text}"`);
-    return false;
+    throw new Error(`interact:${label}: expected ${expected} but prompt was "${text}"`);
   }
   await page.keyboard.press('e');
   await page.waitForTimeout(850);
@@ -184,7 +190,7 @@ async function createLife() {
 }
 
 async function movingDay() {
-  if (!(await interact(/get out of bed/i, 'wake'))) return;
+  await interact(/get out of bed/i, 'wake');
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');
   await walkTo(-6.0, -0.9, { tolerance: 0.9, label: 'boxes' });
@@ -371,7 +377,9 @@ async function apartmentAndStudio() {
 try {
   await createLife();
   await movingDay();
+  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
   await driveToCharlotte();
+  if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
   await apartmentAndStudio();
 
   const save = JSON.parse(await saveJson());
