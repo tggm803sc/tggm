@@ -3297,11 +3297,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * waiting in the near lane, so the exit works on foot too.
    */
   function enterCorridorFromNeighborhood({ seat = true } = {}) {
-    const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
+    const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
+    const link = roadLinksFor('scene-neighborhood').find(row => row.id === 'chester-i77');
+    callbacks.onHomeAction?.('road-link', { save, sceneId: 'scene-neighborhood', linkId: link.id });
+    // Leaving Chester is a physical road crossing, not a GPS permission.
+    journey = createJourney('charlotte');
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
     if (seat) {
       enterVehicle('driver');
+      // The driver is already seated when crossing a road boundary.
+      if (seatEntry) advanceSeatTransition(seatEntry.duration);
       vanState.speed = arrivingSpeed;
       hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
     } else {
@@ -3396,7 +3402,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         bounds.minZ = Math.max(bounds.minZ, 12);
         bounds.maxZ = Math.min(bounds.maxZ, 908);
       } else if (currentSceneId === 'scene-neighborhood') {
-        bounds.maxX = Math.min(bounds.maxX, 52);
+        bounds.maxX = Math.min(bounds.maxX, sceneInfo.exitRoute?.triggerX ?? 55);
       }
       const spot = findVehicleRecovery(vanState, {
         roads: sceneInfo.map?.roads || [],
@@ -7010,7 +7016,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
     if (mode === 'vehicle') {
-      const hop = handoffAt(currentSceneId, guidance, vanState, journey);
+      const driving = playerSeatId === 'driver' && !seatEntry && !seatExit && !currentMissionId;
+      if (driving && currentSceneId === 'scene-neighborhood') {
+        const link = crossedRoadLink(currentSceneId, vanState, { driving: true });
+        if (link) { enterCorridorFromNeighborhood(); return; }
+      }
+      // Chester uses the lane-bounded authored road link above, never the
+      // competing destination-dependent gate. No passenger or entry handoffs.
+      const hop = driving && currentSceneId !== 'scene-neighborhood'
+        ? handoffAt(currentSceneId, guidance, vanState, journey) : null;
       if (hop) {
         if (hop.to === 'scene-corridor') {
           enterCorridorFromNeighborhood();

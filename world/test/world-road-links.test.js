@@ -40,3 +40,14 @@ test('road checkpoints resume their own scenes instead of the family home',()=>{
   save.world.entry.stage='first-apartment';
   assert.equal(continueDecision(save).target,'scene-apartments');
 });
+
+
+test('Chester exit is one shared lane-bounded crossing even when GPS points home', async () => {
+  const { TOWN_EXIT } = await import('../src/world/life/neighborhood.js');
+  const { gateForScene } = await import('../src/world/geo/guidance.js');
+  const link = roadLinksFor('scene-neighborhood')[0];
+  assert.equal(link.edge,TOWN_EXIT.triggerX);
+  assert.equal(gateForScene('scene-neighborhood',{destination:'chester'}).at,link.edge);
+  assert.equal(crossedRoadLink('scene-neighborhood',{x:link.edge+1,z:12},drive)?.to,'scene-corridor');
+  assert.equal(crossedRoadLink('scene-neighborhood',{x:link.edge+1,z:3},drive),null);
+});
