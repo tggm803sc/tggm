@@ -14,6 +14,9 @@ import { buildFamilyHome } from './family-home.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
+import { refreshApartmentFurniture } from './apartment-furniture.js';
+import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
+import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
@@ -339,6 +342,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
+  // Only unblocked, simulated free-roam time contributes to life needs.
+  let needsActiveMinutes = 0;
+  let needsSeatedMinutes = 0;
+  let furnitureBuild = null;
   let furnitureRig = null;
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
@@ -580,6 +587,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    furnitureBuild?.close();
+    furnitureBuild = null;
     navTarget = null;
     resetCrownShow();
     resetCircuitShow();
@@ -1736,6 +1745,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
     } else if (sceneId === 'scene-wild-kingdom') {
       sceneInfo = buildWildKingdom({ settings: engine.settings });
     } else if (sceneId === 'scene-studio') {
@@ -3183,6 +3193,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot') return;
     if (furnitureSeat) {
       setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
+      return;
+    }
+    // Build/Buy is local to the tenant's reserved furnishing area. The
+    // player remains outside the footprint during preview and commitment.
+    if (currentSceneId === 'scene-apartments' && !currentMissionId &&
+        ownsBuildZone(save) && Math.hypot(player.x-12.5,player.z-5.2)<0.65 &&
+        player.x < BUILD_ZONE.maxX && player.z < BUILD_ZONE.minZ-0.42) {
+      setPrompt('Press E for Build / Buy · furnish your apartment');
+      if (interactPressed) {
+        interactPressed = false;
+        keys.clear();
+        const scene=sceneInfo;
+        const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
+        furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
+          onApply:draft=>{
+            if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
+            const result=callbacks.onFurnitureRoom?.(draft,obstacles());
+            if(result?.ok && result.save){
+              save=result.save;
+              refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
+              hud.setSave?.(save);
+            }
+            return result;
+          },
+          onClose:()=>{furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
+        });
+      }
       return;
     }
     const seat = !currentMissionId && footState.grounded
@@ -4879,7 +4916,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (down && isTyping(event.target)) return;
+    if (furnitureBuild || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -7186,7 +7223,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -7241,6 +7278,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     elapsed += delta;
     // One in-game hour every 24 seconds, so schedules visibly change.
     const previousHour = cityHour;
+    if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
+      const minutes = delta * 2.5;
+      needsActiveMinutes += minutes;
+      if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
+    }
     cityHour = (cityHour + delta / 24) % 24;
     const midnight = cityHour < previousHour;
     if (midnight) {
@@ -7257,8 +7299,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
     if (midnight || Math.floor(cityHour) !== Math.floor(previousHour)) {
-      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
-      if (clocked) save = clocked;
+      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay,
+        activeMinutes: needsActiveMinutes, seatedMinutes: needsSeatedMinutes });
+      if (clocked) {
+        save = clocked;
+        needsActiveMinutes = 0;
+        needsSeatedMinutes = 0;
+      }
     }
     if (midnight) syncPhone();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
@@ -7674,6 +7721,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     get cinematicActive() {
       return Boolean(cinematicPlayer?.active);
     },
+    get cinematicId() {
+      return cinematicPlayer?.active ? cinematicPlayer.current?.id || null : null;
+    },
     get cinematicSpeaker() {
       return cinematicSpeakerName;
     },
@@ -8013,6 +8063,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncSave(next) {
       if (!next) return save;
       save = next;
+      if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
       hud.setSave?.(save);
       return save;
     },

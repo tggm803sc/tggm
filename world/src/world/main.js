@@ -1,3 +1,4 @@
+import { createSceneCinematicScheduler } from './game/scene-cinematic-scheduler.js';
 /**
  * TGG World — application bootstrap.
  *
@@ -96,6 +97,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 // module is the authoring engine behind the timeline editor and its previews.
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
+import { advanceNeeds } from './life/needs.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -111,6 +113,7 @@ import {
   setupStudio as apartmentSetupStudio,
   signLease as apartmentSignLease,
 } from './life/apartments.js';
+import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
@@ -1230,25 +1233,27 @@ function entryCinematicsFor(sceneId, missionId) {
 }
 
 function installSceneCinematics(session) {
+  const scheduler = createSceneCinematicScheduler();
   session.onSceneChange?.(({ sceneId, missionId }) => {
-    // QA URLs enter on the first gameplay frame: the continuous acceptance
-    // journey must never have its held movement keys consumed by title cards.
+    scheduler.clear();
     if (location.hash === '#debug') return;
-    // A travel sequence belongs to driving. Entering the corridor on foot (a
-    // map jump, a debug spawn) must not cut to a car that is parked.
-    if (sceneId === 'scene-corridor' && session.debugDriveState?.().mode !== 'vehicle') return;
-    const pick = entryCinematicsFor(sceneId, missionId);
-    if (!pick) return;
-    // Let the scene's first frame land first: the camera should move from the
-    // world the player just arrived in, not from the loading card.
-    setTimeout(() => {
-      if (RUNTIME.session !== session || session.cinematicActive) return;
-      if (session.sceneName && session.sceneName !== String(sceneId).replace(/^scene-/, '')) return;
-      const started = session.playCinematic(pick.list.length === 1 ? pick.list[0] : pick.list, {
-        onEnd: () => markCinematicSeen(pick.ids),
-      });
-      if (!started?.ok) markCinematicSeen(pick.ids);
-    }, 480);
+    const valid = () => RUNTIME.session === session &&
+      session.sceneName === String(sceneId).replace(/^scene-/, '') &&
+      !(sceneId === 'scene-corridor' && session.debugDriveState?.().mode !== 'vehicle');
+    if (!entryCinematicsFor(sceneId, missionId)) return;
+    scheduler.enqueue({
+      valid,
+      busy: () => session.cinematicActive,
+      start: () => {
+        // Re-read flags after waiting: the beat may have been played meanwhile.
+        const pick = entryCinematicsFor(sceneId, missionId);
+        if (!pick) return;
+        session.playCinematic(pick.list.length === 1 ? pick.list[0] : pick.list, {
+          onEnd: () => markCinematicSeen(pick.ids),
+        });
+        // A refused start must not mark an unseen story beat as completed.
+      },
+    });
   });
 }
 
@@ -1820,7 +1825,8 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
-      onWorldClock: ({ hour, day }) => {
+      onWorldClock: ({ hour, day, activeMinutes, seatedMinutes }) => {
+        RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes });
         RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
         persistSave();
         hud.setSave(RUNTIME.save);
@@ -2221,6 +2227,17 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
+      },
+      onFurnitureRoom: (draft, colliders) => {
+        if (!RUNTIME.save || RUNTIME.session?.sceneName !== 'apartments') return { ok: false, reason: 'Visit your apartment first.' };
+        const previous=RUNTIME.save;
+        const result=changeRoom(previous,draft,{colliders});
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return {ok:false,reason:written?.message||'Save failed; no purchase made.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
       },
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
