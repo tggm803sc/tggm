@@ -3425,7 +3425,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       if (!spot) {
         const pose = { sceneId: currentSceneId, x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed };
-        hud.showToast(`Unstuck found no clear road nearby · x ${pose.x.toFixed(1)} · z ${pose.z.toFixed(1)}`, 5);
+        hud.showToast(`Unstuck found no clear floor within 120 m of ${Number.isFinite(vanState.x) ? vanState.x.toFixed(0) : '?'}, ${Number.isFinite(vanState.z) ? vanState.z.toFixed(0) : '?'}.`, 4);
         return { ok: false, reason: 'no-safe-road', pose };
       }
       vanState = { ...vanState, x: spot.x, z: spot.z, heading: spot.heading, speed: 0, steer: 0 };
