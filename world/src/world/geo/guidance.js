@@ -17,13 +17,13 @@ const RAD = Math.PI / 180;
 /** Scene gates: where a drive leaves one built place and continues in the next. */
 export const SCENE_GATES = Object.freeze({
   'scene-neighborhood': Object.freeze({
-    outbound: Object.freeze({ axis: 'x', at: 52, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
+    outbound: Object.freeze({ axis: 'x', at: 52, sense: 'gte', scene: 'scene-corridor', label: 'I-77 on-ramp' }),
     inbound: null,
   }),
   'scene-corridor': Object.freeze({
-    outbound: Object.freeze({ axis: 'z', at: 908, scene: 'scene-apartments', label: '721 East Apartments' }),
+    outbound: Object.freeze({ axis: 'z', at: 908, sense: 'gte', scene: 'scene-apartments', label: '721 East Apartments' }),
     // Southbound is the return trip: the same corridor, the other direction.
-    inbound: Object.freeze({ axis: 'z', at: 12, scene: 'scene-neighborhood', label: 'Chester' }),
+    inbound: Object.freeze({ axis: 'z', at: 12, sense: 'lte', scene: 'scene-neighborhood', label: 'Chester' }),
   }),
 });
 
@@ -186,7 +186,11 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   function crossedGate(x, z) {
     if (!gate) return null;
     const value = gate.axis === 'x' ? x : z;
-    const beyond = gate.at >= 0 ? value >= gate.at : value <= gate.at;
+    if (!Number.isFinite(value)) return null;
+    // Threshold sign is a coordinate, not a direction of travel. The
+    // southbound Chester exit has a positive coordinate and decreasing z.
+    const sense = gate.sense || (gate.at >= 0 ? 'gte' : 'lte');
+    const beyond = sense === 'lte' ? value <= gate.at : value >= gate.at;
     if (!beyond) {
       gateLatched = false;
       return null;
@@ -234,7 +238,7 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
 /** Named points a driver should see called out on each leg. */
 export const SCENE_MILESTONES = Object.freeze({
   'scene-neighborhood': Object.freeze([
-    Object.freeze({ x: 52, z: 0, label: 'Main Street · I-77 on-ramp' }),
+    Object.freeze({ x: 52, z: 12, label: 'Main Street · I-77 on-ramp' }),
   ]),
   'scene-corridor': Object.freeze([
     Object.freeze({ x: 7, z: 486, label: 'Exit 82 · Rock Hill' }),
