@@ -10,8 +10,10 @@
  * source of truth for where each room is.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
+import { pbrMaterial } from '../reality/pbr-materials.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -51,13 +53,48 @@ export function homeRoomAt(x, z) {
   return HOME_ROOMS.find((room) => inside(room, x, z)) || null;
 }
 
-function floorSlab(room, y = 0) {
+// Deterministic, DOM-free plank texture: shared pixels, world-scale UVs, no network assets.
+function woodFloorTexture() {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  for (let z = 0; z < size; z++) {
+    const plank = Math.floor(z / 16);
+    for (let x = 0; x < size; x++) {
+      const seam = z % 16 === 0 || (x + (plank % 4) * 64) % 256 === 0;
+      const grain = Math.sin(z * 2.7 + Math.sin(x * 0.05 + plank) * 2) * 7;
+      const tone = 105 + (plank * 17 % 23) + grain + Math.sin(x * 0.19 + z * 0.31) * 3;
+      const i = (z * size + x) * 4;
+      data[i] = seam ? 48 : tone;
+      data[i + 1] = seam ? 30 : tone * 0.68;
+      data[i + 2] = seam ? 21 : tone * 0.44;
+      data[i + 3] = 255;
+    }
+  }
+  const map = new THREE.DataTexture(data, size, size);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return map;
+}
+
+function floorSlab(room, y = 0, wood = null) {
   const width = room.maxX - room.minX;
   const depth = room.maxZ - room.minZ;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
+    wood && !['bathroom', 'utility'].includes(room.id)
+      ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.57 })
+      : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
+  // Bake metre-scaled UVs into geometry; all rooms share a single texture.
+  if (wood && floor.material.map === wood) {
+    const uv = floor.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (room.minX + uv.getX(i) * width) / 3.2, (-room.maxZ + uv.getY(i) * depth) / 2.56);
+    uv.needsUpdate = true;
+  }
   floor.rotation.x = -Math.PI / 2;
   floor.position.set((room.minX + room.maxX) / 2, y, (room.minZ + room.maxZ) / 2);
   floor.receiveShadow = true;
@@ -120,28 +157,75 @@ function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
 }
 
 function bedroom(root, colliders, withLight) {
-  // Bed with headboard, duvet and two pillows.
-  solid(root, colliders, { x: -6, z: -5.3, w: 2.2, d: 2.1, h: 0.5, color: '#2b2f38', tag: 'bed' });
-  solid(root, colliders, { x: -6, z: -5.3, w: 2.0, d: 1.9, h: 0.16, color: '#8d94a6', tag: 'bed-cover', y: 0.5 });
-  root.add(box(2.3, 0.9, 0.18, material('#3a2a24'), [-6, 0.75, -6.38]));
-  [-6.6, -5.4].forEach((x) => {
-    root.add(box(0.7, 0.16, 0.4, material('#e6e2d8', { roughness: 0.95 }), [x, 0.66, -6.1]));
-  });
+  // Keep the established collision envelope, but replace solid prototype
+  // boxes with a raised platform, upholstered headboard and rounded soft goods.
+  const bedBounds = { minX: -7.1, maxX: -4.9, minZ: -6.35, maxZ: -4.25 };
+  colliders.push({ ...bedBounds, tag: 'bed' });
+  colliders.push({ minX: -7, maxX: -5, minZ: -6.25, maxZ: -4.35, tag: 'bed-cover' });
+  const wood = pbrMaterial('walnut', { color: '#49352a' });
+  const linen = pbrMaterial('linen', { color: '#e5dfd1' });
+  const duvet = pbrMaterial('duvet', { color: '#848c99' });
+  const upholstered = pbrMaterial('fabric', { color: '#a39b8f' });
+  const soft = (name, w, h, d, radius, mat, x, y, z) => {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
+    mesh.name = name;
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    return mesh;
+  };
+  for (const x of [-6.91, -5.09]) for (const z of [-6.15, -4.45]) {
+    soft('bed-leg', 0.12, 0.18, 0.12, 0.02, wood, x, 0.09, z);
+  }
+  soft('bed-platform', 2.2, 0.32, 2.1, 0.045, wood, -6, 0.34, -5.3);
+  soft('bed-mattress', 2.04, 0.19, 1.94, 0.07, linen, -6, 0.595, -5.3);
+  soft('bed-duvet', 1.98, 0.045, 1.83, 0.02, duvet, -6, 0.713, -5.29);
+  soft('bed-headboard', 2.2, 0.9, 0.18, 0.075, upholstered, -6, 0.75, -6.38);
+  for (const x of [-6.56, -5.44]) {
+    soft('bed-pillow', 0.78, 0.13, 0.39, 0.06, linen, x, 0.755, -6.04);
+  }
+  // A folded throw stays below the actor's established sleeping height.
+  soft('bed-folded-throw', 1.98, 0.045, 0.32, 0.02,
+    pbrMaterial('fabric', { color: '#394958' }), -6, 0.754, -4.56);
   // Nightstand and lamp.
   solid(root, colliders, { x: -7.6, z: -5.9, w: 0.5, d: 0.45, h: 0.55, color: '#3d2c24', tag: 'nightstand' });
-  root.add(box(0.22, 0.3, 0.22, material('#f0cf9a', { roughness: 0.5 }), [-7.6, 0.72, -5.9]));
+  const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.26, 24), pbrMaterial('warmShade'));
+  lampShade.position.set(-7.6, 0.87, -5.9);
+  root.add(lampShade);
+  const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 12), pbrMaterial('brass'));
+  lampStem.position.set(-7.6, 0.65, -5.9);
+  root.add(lampStem);
+  if (withLight) {
+    const bedside = new THREE.PointLight('#ffd0a0', 3, 3.5, 2);
+    bedside.position.set(-7.6, 0.88, -5.9);
+    root.add(bedside);
+  }
   // Wardrobe.
   solid(root, colliders, { x: -8.2, z: -1.6, w: 0.7, d: 1.6, h: 2.1, color: '#4a372c', tag: 'wardrobe' });
-  root.add(box(0.04, 0.9, 0.9, material('#8a8f99', { metalness: 0.4 }), [-7.84, 1.2, -1.6]));
+  // Door fronts sit on the wardrobe face, with narrow brass handles instead of a floating slab.
+  const cabinet = pbrMaterial('walnut', { color: '#654735' });
+  const brass = pbrMaterial('brass');
+  for (const z of [-1.98, -1.22]) {
+    root.add(box(0.035, 1.94, 0.73, cabinet, [-7.832, 1.05, z]));
+    root.add(box(0.045, 0.32, 0.035, brass, [-7.79, 1.08, z + (z < -1.6 ? 0.28 : -0.28)]));
+  }
   // Desk and the gear that has to be packed: two monitors, a keyboard, headphones.
-  solid(root, colliders, { x: -3.9, z: -5.9, w: 1.8, d: 0.7, h: 0.76, color: '#2c2723', tag: 'desk' });
-  root.add(box(1.8, 0.06, 0.7, material('#4a3a2e'), [-3.9, 0.78, -5.9]));
-  [-4.5, -4.2].forEach((x) => {
+  // Maintain the original desk footprint for navigation, but leave real legroom.
+  colliders.push({ minX: -4.8, maxX: -3, minZ: -6.25, maxZ: -5.55, tag: 'desk' });
+  root.add(box(1.8, 0.06, 0.7, wood, [-3.9, 0.78, -5.9]));
+  const deskMetal = pbrMaterial('steel-dark');
+  for (const x of [-4.68, -3.12]) for (const z of [-6.16, -5.64]) {
+    root.add(box(0.075, 0.75, 0.075, deskMetal, [x, 0.375, z]));
+  }
+  root.add(box(0.48, 0.19, 0.58, wood, [-3.28, 0.655, -5.9]));
+  root.add(box(0.22, 0.025, 0.035, brass, [-3.28, 0.66, -5.595]));
+  [-4.48, -3.88].forEach((x) => {
     root.add(box(0.5, 0.32, 0.16, material('#15171c', { roughness: 0.5 }), [x, 1.02, -6.05]));
     root.add(box(0.42, 0.24, 0.01, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), [x, 1.02, -5.96]));
   });
-  root.add(box(0.9, 0.05, 0.3, material('#20242c'), [-3.2, 0.82, -5.75]));
-  root.add(box(0.16, 0.16, 0.05, material('#c8ced8', { metalness: 0.5 }), [-2.85, 0.86, -5.7]));
+  root.add(box(0.72, 0.035, 0.24, material('#20242c'), [-4.06, 0.8275, -5.7]));
+  root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.56, 0.835, -5.7]));
   // The boxes to pack. They used to stand in the doorway's capsule clearance:
   // the opening was wide but the boxes' radius band reached into it, so walking
   // east from the bed wedged the player at x = -5. They now sit against the west
@@ -151,21 +235,43 @@ function bedroom(root, colliders, withLight) {
   solid(root, colliders, { x: -7.0, z: -0.9, w: 0.7, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
   // Rug and a poster.
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
-  roofArt(root, -3.15, 1.8, -3.2);
+  // The previous picture was mounted inside the bedroom doorway. Move it onto solid wall.
+  roofArt(root, -3.19, 1.8, -1.65, -1);
   windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2);
   ceilingLamp(root, -6, -3.4, withLight);
 }
 
-function roofArt(root, x, y, z) {
+function roofArt(root, x, y, z, face = 1) {
   root.add(box(0.06, 0.9, 0.7, material('#20242c'), [x, y, z]));
-  root.add(box(0.02, 0.7, 0.5, material('#d8b073', { roughness: 0.7 }), [x + 0.05, y, z]));
+  root.add(box(0.02, 0.7, 0.5, material('#d8b073', { roughness: 0.7 }), [x + face * 0.045, y, z]));
 }
 
 function bathroom(root, colliders) {
-  solid(root, colliders, { x: -8.3, z: 1.4, w: 0.45, d: 0.65, h: 0.75, color: '#e6e6e6', tag: 'toilet' });
-  solid(root, colliders, { x: -5.6, z: 1.1, w: 0.9, d: 0.5, h: 0.85, color: '#dfe3e6', tag: 'sink' });
-  root.add(box(0.7, 0.06, 0.36, material('#9fb0ba', { roughness: 0.3 }), [-5.6, 0.88, 1.1]));
-  root.add(box(0.9, 0.8, 0.04, material('#b9c6cc', { metalness: 0.7, roughness: 0.15 }), [-5.6, 1.7, 0.72]));
+  const porcelain = pbrMaterial('plaster', { color: '#f1efe9', roughness: 0.26 });
+  const vanityWood = pbrMaterial('walnut', { color: '#78634e' });
+  const chrome = pbrMaterial('steel-dark', { color: '#a6afb4', metalness: 0.85, roughness: 0.22 });
+  colliders.push({ minX: -8.525, maxX: -8.075, minZ: 1.075, maxZ: 1.725, tag: 'toilet' });
+  roundedProp(root, 'toilet-pedestal', [0.27, 0.34, 0.37], 0.08, porcelain, [-8.3, 0.17, 1.46]);
+  roundedProp(root, 'toilet-cistern', [0.43, 0.43, 0.18], 0.05, porcelain, [-8.3, 0.535, 1.18]);
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), porcelain);
+  bowl.name = 'toilet-bowl'; bowl.position.set(-8.3, 0.32, 1.49);
+  bowl.scale.set(0.215, 0.16, 0.225); root.add(bowl);
+  roundedProp(root, 'toilet-closed-seat', [0.43, 0.055, 0.45], 0.026, porcelain, [-8.3, 0.476, 1.49]);
+  root.add(box(0.065, 0.012, 0.055, chrome, [-8.3, 0.756, 1.18]));
+  colliders.push({ minX: -6.05, maxX: -5.15, minZ: 0.85, maxZ: 1.35, tag: 'sink' });
+  roundedProp(root, 'vanity-cabinet', [0.88, 0.75, 0.48], 0.025, vanityWood, [-5.6, 0.425, 1.1]);
+  roundedProp(root, 'vanity-counter', [0.90, 0.05, 0.50], 0.02, porcelain, [-5.6, 0.825, 1.1]);
+  // A rim and inset basin, rather than a solid rectangular sink block.
+  const basin = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), porcelain.clone());
+  basin.material.side = THREE.DoubleSide; basin.scale.set(0.31, 0.13, 0.17);
+  basin.position.set(-5.6, 0.96, 1.13); basin.name = 'vanity-basin'; root.add(basin);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 6, 24), porcelain);
+  rim.rotation.x = Math.PI / 2; rim.scale.set(0.31, 0.17, 0.19);
+  rim.position.set(-5.6, 0.96, 1.13); root.add(rim);
+  for (const x of [-5.82, -5.38]) {
+    root.add(box(0.40, 0.64, 0.025, vanityWood, [x, 0.44, 1.351]));
+    root.add(box(0.12, 0.025, 0.025, chrome, [x, 0.66, 1.38]));
+  }
   // Shower tray and screen.
   solid(root, colliders, { x: -7.9, z: 2.6, w: 1.5, d: 1.1, h: 0.12, color: '#cfd6da', tag: 'shower', y: 0 });
   root.add(box(0.04, 2.0, 1.1, material('#b9c6cc', { metalness: 0.6, roughness: 0.2, transparent: true, opacity: 0.5 }), [-7.2, 1.0, 2.6]));
@@ -181,11 +287,39 @@ function hall(root, colliders) {
   ceilingLamp(root, 0, 0.6, false);
 }
 
+// Shared compact interior furniture geometry. No new external assets or lights.
+function roundedProp(root, name, size, radius, mat, position) {
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 2, radius), mat);
+  mesh.name = name;
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  root.add(mesh);
+  return mesh;
+}
+
 function living(root, colliders, withLight) {
-  // Sofa faces the television.
-  solid(root, colliders, { x: -6, z: 4.6, w: 2.8, d: 0.9, h: 0.42, color: '#3c4a52', tag: 'sofa' });
-  root.add(box(2.8, 0.6, 0.2, material('#33424a'), [-6, 0.75, 5.0]));
-  solid(root, colliders, { x: -6, z: 5.6, w: 1.2, d: 0.6, h: 0.4, color: '#3a2b22', tag: 'coffee-table' });
+  // Preserve the original footprint. Seats and arms are separate upholstered
+  // meshes, and the back is on the north side so the sofa faces the TV.
+  const fabric = pbrMaterial('fabric', { color: '#53616a' });
+  const seat = pbrMaterial('fabric', { color: '#65727b' });
+  const walnut = pbrMaterial('walnut', { color: '#644937' });
+  const metal = pbrMaterial('steel-dark');
+  colliders.push({ minX: -7.4, maxX: -4.6, minZ: 4.15, maxZ: 5.05, tag: 'sofa' });
+  roundedProp(root, 'sofa-base', [2.8, 0.29, 0.9], 0.06, fabric, [-6, 0.235, 4.6]);
+  for (const x of [-6.85, -6, -5.15]) {
+    roundedProp(root, 'sofa-seat', [0.78, 0.14, 0.62], 0.05, seat, [x, 0.45, 4.72]);
+    roundedProp(root, 'sofa-back-cushion', [0.78, 0.48, 0.2], 0.06, fabric, [x, 0.69, 4.27]);
+  }
+  for (const x of [-7.27, -4.73]) {
+    roundedProp(root, 'sofa-arm', [0.24, 0.49, 0.87], 0.06, fabric, [x, 0.44, 4.6]);
+    for (const z of [4.25, 4.95]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, z]));
+  }
+  colliders.push({ minX: -6.6, maxX: -5.4, minZ: 5.3, maxZ: 5.9, tag: 'coffee-table' });
+  roundedProp(root, 'coffee-table-top', [1.2, 0.08, 0.6], 0.025, walnut, [-6, 0.36, 5.6]);
+  for (const x of [-6.49, -5.51]) for (const z of [5.39, 5.81]) {
+    root.add(box(0.065, 0.32, 0.065, metal, [x, 0.16, z]));
+  }
   // The Atlas of Echoes: a dark book with a gold edge, lying open on the table.
   root.add(box(0.52, 0.06, 0.36, material('#1b2430', { roughness: 0.7 }), [-6, 0.44, 5.6]));
   root.add(box(0.46, 0.02, 0.3, material('#e9d9a8', { roughness: 0.9 }), [-6, 0.475, 5.6]));
@@ -204,23 +338,58 @@ function living(root, colliders, withLight) {
 }
 
 function kitchen(root, colliders, withLight) {
-  // Counter run along the front wall.
-  solid(root, colliders, { x: 7.4, z: 6.5, w: 3.0, d: 0.65, h: 0.9, color: '#3a3f45', tag: 'counter' });
-  root.add(box(3.1, 0.08, 0.72, material('#8a929a', { roughness: 0.4 }), [7.4, 0.94, 6.5]));
-  root.add(box(0.6, 0.08, 0.42, material('#7b848d', { metalness: 0.6 }), [6.4, 0.97, 6.5]));
-  // Hob with rings.
-  [5.7, 6.1].forEach((x) => root.add(box(0.3, 0.02, 0.3, material('#1a1c20'), [x, 0.99, 6.5])));
+  // Separate cabinet panels and a recessed sink, with the original walk envelope.
+  const cabinetMat = pbrMaterial('walnut', { color: '#6e6559' });
+  const stone = pbrMaterial('plaster', { color: '#b9b4a8', roughness: 0.31 });
+  const steel = pbrMaterial('steel-dark', { color: '#b2b9bd', metalness: 0.8 });
+  colliders.push({ minX: 5.9, maxX: 8.9, minZ: 6.175, maxZ: 6.825, tag: 'counter' });
+  root.add(box(3, 0.08, 0.54, cabinetMat, [7.4, 0.04, 6.54]));
+  for (const x of [6.2, 6.8, 7.4, 8.0, 8.6]) {
+    roundedProp(root, 'kitchen-cabinet', [0.59, 0.82, 0.61], 0.015, cabinetMat, [x, 0.49, 6.52]);
+    root.add(box(0.20, 0.025, 0.035, steel, [x, 0.77, 6.19]));
+  }
+  // Four countertop sections leave a real aperture above the sink.
+  for (const [w,d,x,z] of [[0.2,0.72,5.95,6.5],[2.2,0.72,7.85,6.5],[0.6,0.14,6.35,6.21],[0.6,0.14,6.35,6.79]]) {
+    roundedProp(root, 'kitchen-countertop', [w,0.08,d], 0.01, stone, [x,0.94,z]);
+  }
+  roundedProp(root, 'kitchen-sink-basin', [0.58,0.035,0.43], 0.015, steel, [6.35,0.79,6.5]);
+  for (const x of [6.065,6.635]) root.add(box(0.018,0.19,0.43,steel,[x,0.885,6.5]));
+  for (const z of [6.285,6.715]) root.add(box(0.58,0.19,0.018,steel,[6.35,0.885,z]));
+  // Cooktop sits entirely on supported counter space.
+  const cooktop = material('#171a1e', { roughness: 0.24, metalness: 0.15 });
+  roundedProp(root, 'kitchen-cooktop', [0.58,0.025,0.54], 0.01, cooktop, [7.3,0.9925,6.5]);
+  for (const x of [7.16,7.44]) for (const z of [6.37,6.63]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105,0.008,6,20),steel);
+    ring.rotation.x = -Math.PI/2; ring.position.set(x,1.009,z); root.add(ring);
+  }
   // Fridge.
   solid(root, colliders, { x: 8.5, z: 2.0, w: 0.7, d: 0.7, h: 1.9, color: '#c9cfd4', tag: 'fridge' });
-  root.add(box(0.04, 1.0, 0.06, material('#8b939a', { metalness: 0.7 }), [8.15, 1.2, 2.0]));
+  for (const [y,h] of [[0.65,1.26],[1.61,0.52]]) {
+    roundedProp(root, 'fridge-door', [0.035,h,0.68], 0.012, steel, [8.135,y,2]);
+    root.add(box(0.05,h*0.55,0.045,steel,[8.09,y,1.76]));
+  }
   // Table and chairs where breakfast happens.
-  solid(root, colliders, { x: 6.0, z: 4.7, w: 1.5, d: 1.0, h: 0.74, color: '#5a3f2c', tag: 'table' });
+  const diningWood = pbrMaterial('walnut', { color: '#76533a' });
+  colliders.push({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2, tag: 'table' });
+  roundedProp(root, 'dining-table-top', [1.5, 0.07, 1], 0.025, diningWood, [6, 0.705, 4.7]);
+  for (const x of [5.38, 6.62]) for (const z of [4.34, 5.06]) {
+    root.add(box(0.075, 0.67, 0.075, diningWood, [x, 0.335, z]));
+  }
   // Three chairs stay around the table, but the south one sits on the east side:
   // at (5.3, 5.4) its capsule band and the hall wall left a 0.59 m gap, which is
   // narrower than the player, so leaving the kitchen west was impossible.
   [[5.3, 4.0], [6.7, 4.0], [6.9, 4.7]].forEach(([x, z]) => {
-    solid(root, colliders, { x, z, w: 0.42, d: 0.42, h: 0.45, color: '#4c3626', tag: 'chair' });
-    root.add(box(0.42, 0.5, 0.06, material('#4c3626'), [x, 0.7, z + (z < 4.7 ? -0.19 : 0.19)]));
+    colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: 'chair' });
+    const chair = new THREE.Group();
+    chair.position.set(x, 0, z);
+    chair.rotation.y = x > 6.8 ? -Math.PI / 2 : 0;
+    root.add(chair);
+    roundedProp(chair, 'dining-chair-seat', [0.42, 0.075, 0.42], 0.025, diningWood, [0, 0.4125, 0]);
+    for (const lx of [-0.16, 0.16]) for (const lz of [-0.16, 0.16]) {
+      chair.add(box(0.045, 0.375, 0.045, diningWood, [lx, 0.1875, lz]));
+    }
+    for (const lx of [-0.17, 0.17]) chair.add(box(0.045, 0.48, 0.045, diningWood, [lx, 0.67, -0.18]));
+    roundedProp(chair, 'dining-chair-back', [0.37, 0.20, 0.055], 0.02, diningWood, [0, 0.82, -0.18]);
   });
   root.add(box(0.3, 0.06, 0.22, material('#e8e2d4', { roughness: 0.6 }), [6.0, 0.78, 4.7]));
   rug(root, 6.3, 3.0, 2.6, 2.4, '#4b4b52');
@@ -270,7 +439,7 @@ function garden(root) {
  * Interior finishings. Everything here is decoration: no colliders, so the
  * verified bedroom -> hall -> porch -> drive route cannot change.
  */
-function finishings(root, withPracticals) {
+function finishings(root, withPracticals, walls) {
   const trimMat = material('#efe6d6', { roughness: 0.62 });
   const darkTrim = material('#6d5a46', { roughness: 0.7 });
   const fabric = material('#7d6b5c', { roughness: 1 });
@@ -291,17 +460,21 @@ function finishings(root, withPracticals) {
     return mesh;
   };
 
-  // Baseboards and crown moulding make the rooms read as plaster, not slabs.
-  HOME_ROOMS.forEach((room) => {
-    const w = room.maxX - room.minX;
-    const d = room.maxZ - room.minZ;
-    const cx = (room.minX + room.maxX) / 2;
-    const cz = (room.minZ + room.maxZ) / 2;
-    [[cx, room.minZ + 0.06, w, 0.09], [cx, room.maxZ - 0.06, w, 0.09], [room.minX + 0.06, cz, 0.09, d], [room.maxX - 0.06, cz, 0.09, d]].forEach(([x, z, sw, sd]) => {
-      add(sw, 0.13, sd, trimMat, x, 0.065, z);
-      add(sw, 0.08, sd, trimMat, x, CEILING - 0.1, z);
-    });
-  });
+  // Trim follows actual wall segments, never the abstract room rectangles:
+  // the latter cross openings and create floating rails across walkways.
+  for (const wall of walls) {
+    const horizontal = wall.maxX - wall.minX > wall.maxZ - wall.minZ;
+    const x = (wall.minX + wall.maxX) / 2;
+    const z = (wall.minZ + wall.maxZ) / 2;
+    const w = wall.maxX - wall.minX;
+    const d = wall.maxZ - wall.minZ;
+    for (const side of [-1, 1]) {
+      const tx = horizontal ? x : x + side * (w / 2 + 0.025);
+      const tz = horizontal ? z + side * (d / 2 + 0.025) : z;
+      add(horizontal ? w : 0.05, 0.12, horizontal ? 0.05 : d, trimMat, tx, 0.06, tz);
+      add(horizontal ? w : 0.06, 0.08, horizontal ? 0.06 : d, trimMat, tx, CEILING - 0.04, tz);
+    }
+  }
 
   // Door casings around every opening, including the front door.
   [[-3, -3.9, -2.1], [-3, 1.1, 2.7], [3, 1.0, 2.2]].forEach(([x, z1, z2]) => {
@@ -326,13 +499,10 @@ function finishings(root, withPracticals) {
   curtain(5.95, 6.76);
 
   // --- Bedroom: recording corner, soft goods, personal objects -------------
-  add(1.9, 0.03, 1.7, material('#6a7486', { roughness: 1 }), -6, 0.73, -5.3);
-  add(0.7, 0.16, 0.4, material('#f0ece2', { roughness: 0.95 }), -6.55, 0.68, -6.08);
-  add(0.7, 0.16, 0.4, material('#e6e1d6', { roughness: 0.95 }), -5.45, 0.68, -6.08);
-  add(1.9, 0.5, 0.06, material('#8d94a6', { roughness: 1 }), -6, 0.52, -4.27);
-  add(1.5, 1.0, 0.06, material('#2e3a40', { roughness: 0.9 }), -8.9, 1.65, -4.4);
+  // Bedding is authored once in bedroom(); avoid duplicate blankets and floating panels.
+  add(0.06, 1.0, 1.5, material('#2e3a40', { roughness: 0.9 }), -8.9, 1.65, -4.4);
   for (let i = 0; i < 6; i += 1) {
-    add(0.42, 0.42, 0.06, material('#3b4a50', { roughness: 1 }), -8.82, 2.05 - Math.floor(i / 3) * 0.48, -4.9 + (i % 3) * 0.5);
+    add(0.06, 0.42, 0.42, material('#3b4a50', { roughness: 1 }), -8.82, 2.05 - Math.floor(i / 3) * 0.48, -4.9 + (i % 3) * 0.5);
   }
   // Microphone on a boom and two near-field monitors on the desk.
   root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.03, 16), steel).translateX(-3.2).translateY(0.80).translateZ(-5.7));
@@ -340,10 +510,9 @@ function finishings(root, withPracticals) {
   const mic = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.12, 4, 12), material('#1d2126', { roughness: 0.4 }));
   mic.position.set(-3.2, 1.46, -5.7);
   root.add(mic);
-  add(0.24, 0.34, 0.22, material('#23272c'), -4.62, 1.11, -5.92);
-  add(0.24, 0.34, 0.22, material('#23272c'), -3.16, 1.11, -5.92);
-  add(0.34, 0.05, 0.24, material('#121417'), -4.62, 0.81, -5.7);
-  add(0.34, 0.05, 0.24, material('#121417'), -3.16, 0.81, -5.7);
+  // One near-field speaker at the desk end, clear of both screens and mic.
+  add(0.20, 0.30, 0.22, material('#23272c'), -3.14, 0.96, -6.07);
+  add(0.17, 0.19, 0.025, material('#121417'), -3.14, 0.98, -5.947);
   add(0.5, 0.34, 0.05, material('#22262b'), -8.9, 1.32, -5.6);
   add(0.4, 0.5, 0.04, material('#c9a25c', { roughness: 0.8 }), -3.19, 1.75, -4.7);
   practical(-6, 2.25, -3.4, '#ffe0b5', 8, 7);
@@ -352,14 +521,14 @@ function finishings(root, withPracticals) {
   // --- Bathroom: mirror, vanity, fixtures, towels -------------------------
   add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
   add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.725);
-  add(0.72, 0.62, 0.42, material('#e8e4dc', { roughness: 0.55 }), -5.6, 0.34, 1.16);
-  add(0.18, 0.04, 0.04, steel, -5.6, 0.97, 0.98);
-  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 10), steel).translateX(-5.78).translateY(1.02).translateZ(0.92));
+  // Vanity cabinet and sink are authored once in bathroom().
+  add(0.04, 0.04, 0.17, steel, -5.6, 1.12, 1.01);
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.27, 12), steel).translateX(-5.6).translateY(0.985).translateZ(0.92));
   root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), steel).translateX(-7.9).translateY(2.25).translateZ(2.75));
   add(0.04, 0.3, 0.04, steel, -7.9, 2.38, 2.75);
   add(0.34, 0.5, 0.06, material('#d9e2e6', { roughness: 1 }), -4.4, 1.28, 2.9);
   add(0.34, 0.5, 0.06, material('#c9d6dc', { roughness: 1 }), -4.05, 1.28, 2.9);
-  add(0.7, 0.04, 0.4, material('#dfe5e8', { roughness: 1 }), -7.9, 0.16, 2.6);
+  // Shower tray already supplies its floor surface; no floating insert.
   practical(-5.6, 2.1, 1.5, '#fff0d8', 5, 4);
 
   // --- Living room: frames, cushions, plant, clock, console -----------------
@@ -367,9 +536,11 @@ function finishings(root, withPracticals) {
   add(0.86, 0.56, 0.02, material('#8fa3ad', { roughness: 0.9 }), -8.67, 1.75, 5.7, Math.PI / 2);
   add(0.5, 0.38, 0.04, darkTrim, 2.9, 1.8, 5.2, Math.PI / 2);
   add(0.4, 0.28, 0.02, material('#c9b089', { roughness: 0.9 }), 2.87, 1.8, 5.2, Math.PI / 2);
-  add(0.44, 0.16, 0.16, material('#7d8a92', { roughness: 1 }), -6.9, 0.76, 4.7);
-  add(0.44, 0.16, 0.16, material('#c1a06c', { roughness: 1 }), -5.1, 0.76, 4.7);
-  add(0.9, 0.62, 0.05, material('#3f4b52', { roughness: 1 }), -5.2, 0.55, 4.95);
+  // Cushion bottoms rest on the new seat instead of floating in the air.
+  roundedProp(root, 'sofa-accent-pillow', [0.36, 0.32, 0.15], 0.06,
+    pbrMaterial('fabric', { color: '#aeb7b9' }), [-6.85, 0.68, 4.49]);
+  roundedProp(root, 'sofa-accent-pillow', [0.36, 0.32, 0.15], 0.06,
+    pbrMaterial('fabric', { color: '#c1a06c' }), [-5.15, 0.68, 4.49]);
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.38, 12), material('#9a5f45', { roughness: 0.8 }));
   pot.position.set(2.4, 0.35, 4.8);
   root.add(pot);
@@ -387,12 +558,12 @@ function finishings(root, withPracticals) {
   // --- Kitchen: cabinets, backsplash, hood, small appliances, sink ----------
   add(3.1, 0.78, 0.34, material('#dcd5c6', { roughness: 0.65 }), 7.35, 1.94, 6.58);
   add(3.1, 0.75, 0.03, material('#cfc8bb', { roughness: 0.85 }), 7.35, 1.32, 6.83);
-  add(0.66, 0.34, 0.5, steel, 5.9, 2.1, 6.55);
-  add(0.3, 0.62, 0.3, steel, 5.9, 2.62, 6.75);
-  add(0.5, 0.3, 0.32, material('#2c3136', { roughness: 0.4 }), 3.8, 1.55, 6.72);
-  add(0.48, 0.34, 0.36, material('#d7dbde', { roughness: 0.5 }), 8.0, 1.17, 6.5);
-  add(0.24, 0.02, 0.24, material('#8e979e', { metalness: 0.4 }), 6.4, 0.985, 6.5);
-  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10), steel).translateX(6.4).translateY(1.12).translateZ(6.3));
+  add(0.66, 0.22, 0.5, steel, 7.3, 1.92, 6.55);
+  add(0.3, 0.50, 0.3, steel, 7.3, 2.32, 6.75);
+  add(0.45, 0.27, 0.32, material('#2c3136', { roughness: 0.4 }), 8.47, 1.115, 6.5);
+  add(0.40, 0.29, 0.32, material('#d7dbde', { roughness: 0.5 }), 7.95, 1.125, 6.5);
+  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10), steel).translateX(6.35).translateY(1.11).translateZ(6.79));
+  add(0.04,0.04,0.22,steel,6.35,1.24,6.68);
   add(0.7, 0.02, 0.02, material('#c9f4ff'), 7.35, 1.72, 6.78);
   add(0.16, 0.2, 0.16, material('#31363b'), 6.9, 1.08, 6.5);
   add(0.3, 0.1, 0.3, material('#d9d3c4'), 7.7, 1.02, 6.5);
@@ -403,8 +574,9 @@ function finishings(root, withPracticals) {
   add(2.0, 0.05, 0.44, darkTrim, 0.5, 0.95, 1.8);
   add(0.06, 0.93, 0.06, darkTrim, -0.4, 0.46, 1.8);
   add(0.06, 0.93, 0.06, darkTrim, 1.4, 0.46, 1.8);
-  add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, 1.9, Math.PI / 2);
-  add(0.02, 0.8, 0.6, glass, -2.8, 1.55, 1.9, Math.PI / 2);
+  // Keep the bathroom opening clear: mount the mirror on the solid hallway wall.
+  add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, 0.35);
+  add(0.02, 0.8, 0.6, glass, -2.80, 1.55, 0.35);
   add(0.7, 0.32, 0.34, material('#5b4b3c'), 7.9, 1.05, -2.0);
   add(0.32, 0.24, 0.28, material('#c96f4a'), 8.0, 1.35, -2.0);
   add(0.3, 0.22, 0.26, material('#e0d8c8'), 7.6, 1.35, -2.0);
@@ -433,10 +605,10 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // The shell has to be invisible from inside, so it is built as a floor plan
   // first: individual room floors, then walls with real doorways.
   root.add(floorSlab({ id: 'continuous-home', minX: -9, maxX: 9, minZ: -7, maxZ: 7, floor: '#3f322c' }, -0.01));
-  HOME_ROOMS.forEach((room) => root.add(floorSlab(room)));
+  const wood = woodFloorTexture();
+  HOME_ROOMS.forEach((room) => root.add(floorSlab(room, 0, wood)));
 
-  const wallMat = material('#c9bda8', { roughness: 0.96 });
-  const trim = material('#e6dccb', { roughness: 0.9 });
+  const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
   // Exterior walls, front wall split by the doorway.
   wall(root, colliders, -9.15, -7.15, 9.15, -7.15, wallMat);
@@ -464,12 +636,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // from inside.
   const ceiling = box(18.6, 0.16, 14.6, material('#e8e2d6'), [0, CEILING + 0.08, 0]);
   root.add(ceiling);
-  // Skirting, so wall bases do not read as floating boxes.
-  HOME_ROOMS.forEach((room) => {
-    root.add(box(room.maxX - room.minX, 0.12, 0.06, trim, [(room.minX + room.maxX) / 2, 0.06, room.minZ + 0.04]));
-  });
-
-  finishings(root, withPracticals);
+  finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);

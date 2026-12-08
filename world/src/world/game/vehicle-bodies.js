@@ -1,32 +1,25 @@
 /**
  * Class-specific vehicle bodies: coupe, muscle car, SUV and pickup.
  *
- * The nine-class collection used to be nine ids on two silhouettes (the cargo
- * van and the GT sedan). `vehicle-config.js` called that out as the open item:
- * "a body per class is still open". These four bodies close the most visible
- * half of it, because a sports coupe, a muscle car, an SUV and a pickup are
- * read from the pavement in one glance and nothing else in the collection can
- * stand in for them.
+ * Phase 1 built these from separate boxes and they read as separate boxes on
+ * the real GPU. Phase 3 rebuilds them as lofted hulls (`vehicle-hull.js`): each
+ * body is a set of cross-sections along its length, stitched into one
+ * continuous surface, with glass, doors, arches, bonnet, boot and bed taken out
+ * of that same surface. Panels are flush because they are the same ring
+ * coordinates; shut lines are the seams between two panels built from them.
  *
- * Every builder is authored at its *base* footprint (the van for SUV/pickup,
- * the sedan for coupe/muscle) and the factory applies the class's `meshScale`
- * afterwards, exactly like the existing shared bodies. That keeps the interiors
- * authored in `van-cockpit.js` / `sedan-cockpit.js` in register: the cabin is
- * built once, at the size it was tuned for, and scales with the shell instead
- * of being re-authored per class.
+ * The interior is `class-cabin.js`, fitted to the same volume, and every body
+ * keeps the shared userData contract so seating, cameras, lighting and motion
+ * need no vehicle branch.
  *
- * All four return the same `userData` contract as the van and the GT, so
- * seating, cameras, instruments, lighting, doors and the driving model need no
- * vehicle branch.
+ * Stations are authored in base-body space; `meshScale` maps them to the class.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
-import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
+import { buildLoftBody, archFor, refineAtArches, refineAtZ } from './vehicle-hull.js';
+import { buildClassCabin, cabinSpecFor } from './class-cabin.js';
 import { material, box } from './meshes.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
 import {
-  lampHalo,
   vehicleChrome,
   vehicleGlass,
   vehiclePaint,
@@ -35,14 +28,24 @@ import {
 } from './vehicle-finish.js';
 import { updateVehicleMotion } from './vehicle-motion.js';
 
-/**
- * One wheel: tyre, tread band, rim face and brake disc, on the shared pivot
- * contract (`steer` turns about Y, `spin` rolls about X).
- *
- * The tread band is what stops a wheel reading as a black drum at 3 m: it is a
- * slightly proud ring with a saw-tooth profile cut by alternating radii, merged
- * into a single geometry so a wheel is four draws, not forty.
- */
+/* ------------------------------------------------------------------ wheel --- */
+
+function mergeTwo(a, b) {
+  const as = a.index ? a.toNonIndexed() : a;
+  const bs = b.index ? b.toNonIndexed() : b;
+  const position = new Float32Array((as.attributes.position.count + bs.attributes.position.count) * 3);
+  position.set(as.attributes.position.array, 0);
+  position.set(bs.attributes.position.array, as.attributes.position.array.length);
+  const normal = new Float32Array((as.attributes.normal.count + bs.attributes.normal.count) * 3);
+  normal.set(as.attributes.normal.array, 0);
+  normal.set(bs.attributes.normal.array, as.attributes.normal.array.length);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  return geometry;
+}
+
+/** One wheel: tyre, tread band, rim face and brake disc on the shared pivot contract. */
 function buildWheel({
   name,
   x,
@@ -62,16 +65,12 @@ function buildWheel({
   const spin = new THREE.Group();
   spin.name = `${name}-spin`;
   steer.add(spin);
-  // A rear wheel has no steering axis, so its spin group is parented straight
-  // to the body and has to carry the axle position itself.
   if (!front) spin.position.set(x, y, z);
 
   const tyre = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 26), rubber);
   tyre.rotation.z = Math.PI / 2;
   spin.add(tyre);
 
-  // Tread: one merged ring of blocks around the crown, so the tyre has a
-  // rotating texture without a map and without a draw per block.
   const treadParts = [];
   for (let index = 0; index < treads; index += 1) {
     const angle = (index / treads) * Math.PI * 2;
@@ -99,40 +98,149 @@ function buildWheel({
     rim.rotation.z = Math.PI / 2;
     spin.add(rim);
   }
-  const disc = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, 0.016, 20),
-    discMaterial,
-  );
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, 0.016, 20), discMaterial);
   disc.rotation.z = Math.PI / 2;
   disc.position.x = width * 0.34;
   disc.name = `${name}-disc`;
   spin.add(disc);
 
-  return { steer: front ? steer : null, spin, group: front ? steer : spin };
+  return { steer, spin, group: steer };
 }
 
-/** Merge two geometries without pulling in the addon for a 16-block ring. */
-function mergeTwo(a, b) {
-  const as = a.toNonIndexed ? (a.index ? a.toNonIndexed() : a) : a;
-  const bs = b.toNonIndexed ? (b.index ? b.toNonIndexed() : b) : b;
-  const position = new Float32Array((as.attributes.position.count + bs.attributes.position.count) * 3);
-  position.set(as.attributes.position.array, 0);
-  position.set(bs.attributes.position.array, as.attributes.position.array.length);
-  const normal = new Float32Array((as.attributes.normal.count + bs.attributes.normal.count) * 3);
-  normal.set(as.attributes.normal.array, 0);
-  normal.set(bs.attributes.normal.array, as.attributes.normal.array.length);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  return geometry;
+/** Four wheels at the class's axle positions, expressed in base-body space. */
+function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
+  const dims = config.dimensions || {};
+  const scale = config.meshScale || { x: 1, y: 1, z: 1 };
+  const radius = (dims.wheelRadius ?? 0.34) / scale.y;
+  const wheelWidth = Math.max(0.2, radius * 0.7);
+  // The tyre face sits just inside the widest body station, so the wheels are
+  // visibly attached under the arches instead of bolted on outside the paint.
+  // Measuring from the hull (not the inherited class box) is what fixed the SUV
+  // and pickup, whose borrowed van width put the tyres outside the bodywork.
+  const halfTrack = Math.max(0.4, maxHalfW - wheelWidth * 0.5 - 0.02);
+  const halfBase = ((dims.wheelbase ?? 3.05) / 2) / scale.z;
+  const f = finishes(config);
+  const wheelPivots = new Set();
+  const wheels = [];
+  for (const [front, z] of [
+    [true, halfBase],
+    [false, -halfBase],
+  ]) {
+    for (const side of [-1, 1]) {
+      const label = `${front ? 'front' : 'rear'}-${side < 0 ? 'left' : 'right'}`;
+      const wheel = buildWheel({
+        name: `${config.id}-wheel-${label}`,
+        x: side * halfTrack,
+        y: radius,
+        z,
+        front,
+        radius,
+        width: wheelWidth,
+        rubber: f.rubber,
+        rimMaterial: f.trim,
+        discMaterial: f.disc,
+      });
+      if (front) {
+        group.add(wheel.steer);
+        wheelPivots.add(wheel.steer);
+      } else {
+        group.add(wheel.spin);
+        wheelPivots.add(wheel.spin);
+      }
+      wheels.push({ ...wheel, radius, front, side, z, x: side * halfTrack });
+    }
+  }
+  return { wheelPivots, wheels, radius, halfTrack, halfBase };
+}
+
+/* -------------------------------------------------------------- materials --- */
+
+function finishes(config, { roofTint = '#101318' } = {}) {
+  return {
+    paint: vehiclePaint(config.paint, { roughness: 0.2, metalness: 0.66, envMapIntensity: 1.55 }),
+    dark: material('#0b0d11', { roughness: 0.74, metalness: 0.2 }),
+    trim: vehicleChrome({ color: '#939ca4' }),
+    rubber: vehicleRubber(),
+    // Tinted but legible: under 0.5 the glass reads as a hole and the roof
+    // above it looks detached, which is exactly what the first capture showed.
+    glass: vehicleGlass({ color: '#0a1219', opacity: 0.78, metalness: 0.55, envMapIntensity: 2.4 }),
+    screen: vehicleGlass({ color: '#0c1720', opacity: 0.74, metalness: 0.4, roughness: 0.06, envMapIntensity: 2.2 }),
+    disc: material('#7b848c', { metalness: 0.82, roughness: 0.34 }),
+  };
 }
 
 /**
- * Stamp the shared userData contract and split the shell off the wheels.
+ * Lamps: headlights, brake lamps, reverse lamps and indicators.
  *
- * The shell gets its own group so the body can pitch and roll over wheels that
- * stay on the road; every handle set before the re-parent survives it.
+ * Every lamp is an emissive quad slightly proud of the hull, so it reads as
+ * glass over a reflector rather than a painted rectangle. The indicator pair is
+ * exposed at `userData.lights.indicators` with its own material so Team B's
+ * hazard/indicator channel can flash it without touching geometry.
  */
+function buildLamps(group, f, { noseZ, tailZ, width, lampY }) {
+  const headlightLamps = [];
+  const brakeLights = [];
+  const reverseLamps = [];
+  const indicatorLamps = [];
+  const brakeMaterial = new THREE.MeshBasicMaterial({ color: '#c8242c', toneMapped: false });
+  const reverseMaterial = new THREE.MeshBasicMaterial({ color: '#c8ccd0', toneMapped: false });
+  const indicatorMaterial = new THREE.MeshBasicMaterial({ color: '#5a4416', toneMapped: false });
+  const lensMaterial = new THREE.MeshBasicMaterial({ color: '#fff3d2', toneMapped: false });
+
+  const halfWidth = width / 2;
+  for (const side of [-1, 1]) {
+    const head = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.13), lensMaterial);
+    head.name = `headlight-${side < 0 ? 'left' : 'right'}`;
+    head.position.set(side * (halfWidth - 0.34), lampY, noseZ + 0.015);
+    head.rotation.y = Math.PI;
+    group.add(head);
+    headlightLamps.push(head);
+
+    const brake = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.12), brakeMaterial);
+    brake.name = `brake-${side < 0 ? 'left' : 'right'}`;
+    brake.position.set(side * (halfWidth - 0.36), lampY + 0.06, tailZ - 0.015);
+    group.add(brake);
+    brakeLights.push(brake);
+
+    const reverse = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.09), reverseMaterial);
+    reverse.position.set(side * (halfWidth - 0.72), lampY, tailZ - 0.015);
+    group.add(reverse);
+    reverseLamps.push(reverse);
+
+    const indicator = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.08), indicatorMaterial);
+    indicator.name = `indicator-${side < 0 ? 'left' : 'right'}`;
+    indicator.position.set(side * (halfWidth - 0.12), lampY + 0.02, noseZ - 0.02);
+    indicator.rotation.y = Math.PI;
+    group.add(indicator);
+    indicatorLamps.push(indicator);
+
+    const tailIndicator = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.07), indicatorMaterial);
+    tailIndicator.position.set(side * (halfWidth - 0.12), lampY + 0.02, tailZ - 0.02);
+    group.add(tailIndicator);
+    indicatorLamps.push(tailIndicator);
+  }
+
+  const headlight = new THREE.SpotLight('#ffe7c2', 0, 42, 0.5, 0.45, 1.4);
+  headlight.name = 'headlight-beam';
+  headlight.position.set(0, lampY + 0.1, noseZ - 0.1);
+  headlight.target.position.set(0, 0, noseZ + 12);
+  group.add(headlight, headlight.target);
+
+  return {
+    headlight,
+    headlightLamps,
+    brakeLights,
+    brakeMaterial,
+    reverseLamps,
+    reverseMaterial,
+    indicators: indicatorLamps,
+    indicatorMaterial,
+    lensMaterial,
+  };
+}
+
+/* ---------------------------------------------------------------- assembly --- */
+
 function assemble({
   group,
   config,
@@ -142,7 +250,6 @@ function assemble({
   wheelPivots,
   wheels,
   lights,
-  body,
   lightingSpec,
 }) {
   const updateInstruments = (vehicle, state = {}) => {
@@ -164,7 +271,7 @@ function assemble({
     return true;
   };
 
-  group.userData.body = body;
+  group.userData.body = 'class-shell';
   group.userData.driverSeat = config.driverSeat;
   group.userData.seats = config.seats;
   group.userData.vehicleId = config.id;
@@ -184,13 +291,7 @@ function assemble({
   group.userData.doorCount = Object.keys(doors).length;
   group.userData.doors = doors;
 
-  attachVehicleLighting(group, {
-    width: lightingSpec.width,
-    length: lightingSpec.length,
-    lampY: lightingSpec.lampY,
-    brakeRest: lightingSpec.brakeRest,
-    brakeLit: lightingSpec.brakeLit,
-  });
+  attachVehicleLighting(group, lightingSpec);
 
   const bodyGroup = new THREE.Group();
   bodyGroup.name = `${config.id}-shell`;
@@ -210,842 +311,331 @@ function assemble({
   return group;
 }
 
-/** Shared exterior paint, trim and glazing for the four bodies. */
-function finishes(config, { roofTint = '#101318' } = {}) {
-  return {
-    paint: vehiclePaint(config.paint, { roughness: 0.2, metalness: 0.66, envMapIntensity: 1.55 }),
-    roofPaint: vehiclePaint(roofTint, { roughness: 0.32, metalness: 0.42, clearcoatRoughness: 0.08 }),
-    dark: material('#0b0d11', { roughness: 0.74, metalness: 0.2 }),
-    trim: vehicleChrome({ color: '#939ca4' }),
-    rubber: vehicleRubber(),
-    interior: material('#171a1f', { roughness: 0.94, metalness: 0.02 }),
-    glass: vehicleGlass({ color: '#0a1219', opacity: 0.54, metalness: 0.5, envMapIntensity: 2.4 }),
-    screen: vehicleGlass({ color: '#0c1720', opacity: 0.28, metalness: 0.18, roughness: 0.05 }),
-    disc: material('#7b848c', { metalness: 0.82, roughness: 0.34 }),
-  };
+/* -------------------------------------------------------------- stations ---- */
+
+const COUPE = [
+  { z: 2.43, halfW: 0.66, bottom: 0.44, belt: 0.58, roof: 0.64, phase: 'nose' },
+  { z: 2.2, halfW: 0.82, bottom: 0.36, belt: 0.68, roof: 0.74, phase: 'nose' },
+  { z: 1.8, halfW: 0.9, bottom: 0.3, belt: 0.76, roof: 0.82, phase: 'bonnet' },
+  { z: 1.35, halfW: 0.92, bottom: 0.28, belt: 0.79, roof: 0.85, phase: 'bonnet' },
+  { z: 1.02, halfW: 0.92, bottom: 0.28, belt: 0.8, roof: 0.86, phase: 'cowl' },
+  { z: 0.72, halfW: 0.91, bottom: 0.28, belt: 0.8, roof: 1.24, phase: 'screen' },
+  { z: 0.45, halfW: 0.91, bottom: 0.28, belt: 0.8, roof: 1.3, phase: 'roof' },
+  { z: -0.55, halfW: 0.91, bottom: 0.28, belt: 0.8, roof: 1.29, phase: 'roof' },
+  { z: -1.05, halfW: 0.9, bottom: 0.3, belt: 0.82, roof: 1.16, phase: 'backlight' },
+  { z: -1.6, halfW: 0.93, bottom: 0.32, belt: 0.84, roof: 0.98, phase: 'backlight' },
+  { z: -2.1, halfW: 0.9, bottom: 0.34, belt: 0.84, roof: 0.94, phase: 'deck' },
+  { z: -2.43, halfW: 0.78, bottom: 0.44, belt: 0.82, roof: 0.9, phase: 'tail' },
+];
+
+const MUSCLE = [
+  { z: 2.43, halfW: 0.68, bottom: 0.44, belt: 0.6, roof: 0.66, phase: 'nose' },
+  { z: 2.15, halfW: 0.86, bottom: 0.36, belt: 0.7, roof: 0.76, phase: 'nose' },
+  { z: 1.75, halfW: 0.92, bottom: 0.3, belt: 0.78, roof: 0.84, phase: 'bonnet' },
+  { z: 1.3, halfW: 0.94, bottom: 0.28, belt: 0.82, roof: 0.88, phase: 'bonnet' },
+  { z: 1.05, halfW: 0.94, bottom: 0.28, belt: 0.84, roof: 0.9, phase: 'cowl' },
+  { z: 0.75, halfW: 0.94, bottom: 0.28, belt: 0.86, roof: 1.28, phase: 'screen' },
+  { z: 0.45, halfW: 0.94, bottom: 0.28, belt: 0.86, roof: 1.38, phase: 'roof' },
+  { z: -0.55, halfW: 0.94, bottom: 0.28, belt: 0.86, roof: 1.37, phase: 'roof' },
+  { z: -0.95, halfW: 0.93, bottom: 0.3, belt: 0.88, roof: 1.3, phase: 'roof' },
+  { z: -1.3, halfW: 0.92, bottom: 0.3, belt: 0.88, roof: 1.14, phase: 'backlight' },
+  { z: -1.85, halfW: 0.94, bottom: 0.32, belt: 0.88, roof: 0.98, phase: 'backlight' },
+  { z: -2.25, halfW: 0.9, bottom: 0.34, belt: 0.88, roof: 0.94, phase: 'deck' },
+  { z: -2.43, halfW: 0.8, bottom: 0.44, belt: 0.86, roof: 0.92, phase: 'tail' },
+];
+
+const SUV = [
+  { z: 2.45, halfW: 0.86, bottom: 0.5, belt: 0.72, roof: 0.82, phase: 'nose' },
+  { z: 2.25, halfW: 1.02, bottom: 0.42, belt: 0.84, roof: 0.94, phase: 'nose' },
+  { z: 1.9, halfW: 1.1, bottom: 0.4, belt: 0.9, roof: 0.98, phase: 'bonnet' },
+  { z: 1.82, halfW: 1.11, bottom: 0.4, belt: 0.9, roof: 1.0, phase: 'cowl' },
+  { z: 1.5, halfW: 1.11, bottom: 0.4, belt: 0.9, roof: 1.6, phase: 'screen' },
+  { z: 1.2, halfW: 1.12, bottom: 0.4, belt: 0.9, roof: 1.86, phase: 'roof' },
+  { z: -0.95, halfW: 1.12, bottom: 0.4, belt: 0.9, roof: 1.86, phase: 'roof' },
+  { z: -1.4, halfW: 1.1, bottom: 0.42, belt: 0.9, roof: 1.74, phase: 'backlight' },
+  { z: -1.95, halfW: 1.08, bottom: 0.44, belt: 0.9, roof: 1.3, phase: 'backlight' },
+  { z: -2.3, halfW: 1.04, bottom: 0.5, belt: 0.9, roof: 1.04, phase: 'deck' },
+  { z: -2.45, halfW: 0.94, bottom: 0.56, belt: 0.88, roof: 0.96, phase: 'tail' },
+];
+
+const PICKUP = [
+  { z: 2.45, halfW: 0.88, bottom: 0.5, belt: 0.74, roof: 0.84, phase: 'nose' },
+  { z: 2.25, halfW: 1.04, bottom: 0.42, belt: 0.86, roof: 0.96, phase: 'nose' },
+  { z: 2.02, halfW: 1.12, bottom: 0.4, belt: 0.92, roof: 1.0, phase: 'bonnet' },
+  { z: 1.96, halfW: 1.13, bottom: 0.4, belt: 0.92, roof: 1.02, phase: 'cowl' },
+  { z: 1.65, halfW: 1.13, bottom: 0.4, belt: 0.92, roof: 1.56, phase: 'screen' },
+  { z: 1.35, halfW: 1.14, bottom: 0.4, belt: 0.92, roof: 1.84, phase: 'roof' },
+  { z: -0.6, halfW: 1.14, bottom: 0.4, belt: 0.92, roof: 1.86, phase: 'roof' },
+  { z: -0.85, halfW: 1.14, bottom: 0.4, belt: 0.94, roof: 1.62, phase: 'backlight' },
+  { z: -1.1, halfW: 1.14, bottom: 0.44, belt: 1.06, roof: 1.1, phase: 'deck' },
+  { z: -2.2, halfW: 1.14, bottom: 0.44, belt: 1.02, roof: 1.06, phase: 'bed' },
+  { z: -2.45, halfW: 1.06, bottom: 0.5, belt: 1.0, roof: 1.04, phase: 'bed' },
+];
+
+/**
+ * Cabin volumes, already at base-body height.
+ *
+ * The four station tables are authored with the Greenhouse at a readable
+ * proportion and `heightScale` applies the class's real height, so a 1.3 m
+ * sports-coupe cabin and a 2.3 m SUV cabin come from the same authoring pass.
+ * The cabin is fitted to these numbers, and the fit test reads the same table,
+ * so a body cannot drift away from its own interior without failing a test.
+ */
+export const CLASS_VOLUMES = Object.freeze({
+  // `roofFrontZ`/`roofBackZ` are where the flat roof actually starts and ends.
+  // The headliner is hung from them, not from the windscreen base to the cabin
+  // back, which is what made it poke out over the screen on the tall bodies.
+  coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05, roofFrontZ: 0.45, roofBackZ: -1.05 },
+  muscle: { floorY: 0.309, beltY: 0.865, roofY: 1.401, screenZ: 1.05, cabinBackZ: -1.15, roofFrontZ: 0.45, roofBackZ: -0.95, rearSeatZ: -0.7 },
+  suv: { floorY: 0.521, beltY: 1.116, roofY: 2.257, screenZ: 1.78, cabinBackZ: -1.35, roofFrontZ: 1.2, roofBackZ: -0.95, rearSeatZ: 0.3 },
+  pickup: { floorY: 0.546, beltY: 1.141, roofY: 2.257, screenZ: 1.95, cabinBackZ: -0.85, roofFrontZ: 1.35, roofBackZ: -0.6 },
+});
+
+/** Shared body pipeline: hull, wheels, cabin, lamps, assembly. */
+function buildClassBody(config, spec) {
+  const group = new THREE.Group();
+  group.name = config.meshName;
+  const f = finishes(config, { roofTint: spec.roofTint });
+  group.userData.paint = f.paint;
+  group.userData.chrome = f.trim;
+
+  const maxHalfW = Math.max(...spec.stations.map((station) => station.halfW));
+  const { wheelPivots, wheels, radius, halfTrack, halfBase } = addWheels(group, config, { maxHalfW });
+
+  // The greenhouse scale raises only the roof: belt and sill stay where the
+  // body was designed. Scaling the belt with the roof lifted the door panels
+  // until they closed over the door glass on the tall bodies.
+  const h = spec.heightScale ?? 1;
+  const stations = h === 1
+    ? spec.stations
+    : spec.stations.map((station) => ({ ...station, roof: station.roof * h }));
+
+  // The arch is cut around the wheel's own centre. Using the scaled greenhouse
+  // radius put the cut ten centimetres above the tyre on the tall bodies, so
+  // the wheels hung below the arches.
+  const arches = [
+    archFor({ z: halfBase, wheelRadius: radius }),
+    archFor({ z: -halfBase, wheelRadius: radius }),
+  ];
+
+  const hull = buildLoftBody({
+    id: spec.id,
+    stations: refineAtArches(refineAtZ(stations, spec.seamZs), arches),
+    materials: { paint: f.paint, glass: f.screen, dark: f.dark, chrome: f.trim },
+    doors: spec.doors,
+    panels: spec.panels,
+    arches,
+    glassPhases: spec.glassPhases,
+    glassTopRanges: spec.glassTopRanges,
+    openTopPhases: spec.openTopPhases,
+    greenhouse: spec.greenhouse,
+    pillarRanges: spec.pillarRanges,
+    doorGlassRanges: spec.doorGlassRanges,
+  });
+  group.add(hull.group);
+
+  // Rocker: a sill strip under the doors, inset behind the wheel faces. A box
+  // as wide as the widest station read as a black rail sticking past the tyres.
+  const doorRange = spec.doors[0].range;
+  const bodyBottom = Math.min(...stations.map((station) => station.bottom));
+  const rocker = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.min(maxHalfW, halfTrack - radius * 0.9) * 2, 0.1, Math.abs(doorRange[0] - doorRange[1])),
+    f.dark,
+  );
+  rocker.position.set(0, bodyBottom - 0.02, (doorRange[0] + doorRange[1]) / 2);
+  group.add(rocker);
+
+  // Wheel liners: a dark arch inside each cut, so the tyre is set into the body
+  // rather than floating beside it. Cheap open half-cylinder, two draw calls.
+  for (const side of [-1, 1]) {
+    for (const z of [halfBase, -halfBase]) {
+      const liner = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius + 0.03, radius + 0.03, 0.34, 12, 1, true, 0, Math.PI),
+        f.dark,
+      );
+      liner.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+      liner.position.set(side * (maxHalfW - 0.28), radius, z);
+      liner.material.side = THREE.DoubleSide;
+      group.add(liner);
+    }
+  }
+
+  const cabinSpec = cabinSpecFor(config, spec.id, spec.volume);
+  const cockpit = buildClassCabin(cabinSpec);
+  cockpit.paint = f.paint;
+  cockpit.chrome = f.trim;
+  group.add(cockpit.group);
+
+  const lights = buildLamps(group, f, {
+    noseZ: stations[0].z - 0.02,
+    tailZ: stations[stations.length - 1].z + 0.02,
+    width: stations[Math.floor(stations.length / 2)].halfW * 2,
+    lampY: spec.lampY * h,
+  });
+
+  return { group, cockpit, doors: hull.doors, wheelPivots, wheels, lights, hull };
 }
 
 /* ------------------------------------------------------------------ coupe --- */
 
-/**
- * Vortex GT — a two-door fastback.
- *
- * The silhouette is the whole point: a long bonnet, a cabin set back over the
- * rear axle and a roof that falls continuously into the tail, with wide rear
- * haunches. The GT sedan's own coupe-shaped roof would still read as a saloon
- * because of its upright C-pillar and its rear deck; this body has neither.
- */
 export function makeCoupe(config) {
-  const group = new THREE.Group();
-  group.name = config.meshName;
-  const f = finishes(config, { roofTint: '#0d1015' });
-  group.userData.paint = f.paint;
-  group.userData.chrome = f.trim;
-
-  const cockpit = buildSedanCockpit();
-  cockpit.paint = f.paint;
-  cockpit.chrome = f.trim;
-  // The borrowed headliner is authored at the GT's 1.38 m roof line. This body
-  // tops out at 1.32 m, so the whole liner group drops with it instead of
-  // hanging through the paint.
-  const coupeHeadliner = cockpit.group.getObjectByName('sedan-headliner');
-  if (coupeHeadliner) coupeHeadliner.position.y -= 0.06;
-  const doors = {};
-
-  // Lower body: a long nose, a short deck and sills that tuck in under the
-  // doors. Split front/mid/rear so the cabin stays a cavity.
-  group.add(box(1.84, 0.46, 1.42, f.paint, [0, 0.52, 1.62]));
-  group.add(box(1.8, 0.44, 1.1, f.paint, [0, 0.52, -1.82]));
-  [-0.88, 0.88].forEach((x) => {
-    group.add(box(0.14, 0.46, 1.9, f.paint, [x, 0.52, 0.28]));
+  const { group, cockpit, doors, wheelPivots, wheels, lights } = buildClassBody(config, {
+    id: 'coupe',
+    roofTint: '#0d1015',
+    stations: COUPE,
+    lampY: 0.66,
+    doors: [
+      { id: 'front-left', side: 'left', range: [0.98, -0.9], hingeZ: 0.98, sign: 1, openAngle: 1.06 },
+      { id: 'front-right', side: 'right', range: [0.98, -0.9], hingeZ: 0.98, sign: -1, openAngle: 1.06 },
+    ],
+    panels: [
+      { id: 'hood', range: [1.02, 2.4], kind: 'top', openAngle: 0.7, name: 'coupe-hood' },
+      { id: 'trunk', range: [-2.4, -1.62], kind: 'top', openAngle: 0.8, name: 'coupe-trunk' },
+    ],
+    glassTopRanges: [[0.45, 1.04], [-1.62, -1.02]],
+    heightScale: 1.08,
+    volume: CLASS_VOLUMES.coupe,
   });
-  group.add(box(1.84, 0.04, 2.0, f.interior, [0, 0.3, 0.28]));
-
-  // Bonnet: long, low and wider at the base than the cabin, with power bulges.
-  const bonnet = box(1.76, 0.07, 1.5, f.paint, [0, 0.78, 1.66]);
-  bonnet.rotation.x = -0.045;
-  group.add(bonnet);
-  [-0.62, 0.62].forEach((x) => {
-    const bulge = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.05, 1.2, 2, 0.02), f.paint);
-    bulge.position.set(x, 0.79, 1.62);
-    bulge.rotation.x = -0.045;
-    group.add(bulge);
-  });
-
-  // Fastback greenhouse: roof short and set back, rear glass raked flat.
-  // The roof runs from the tail to the windscreen header: a short roof plate
-  // left a 0.6 m hole over the front seats, which read as an open cockpit.
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.66, 0.05, 1.72, 3, 0.04), f.paint);
-  roof.position.set(0, 1.32, 0.0);
-  group.add(roof);
-  // A-pillars carry the roof over the screen, and the header closes the seam.
-  [-0.78, 0.78].forEach((x) => {
-    const aPillar = box(0.07, 0.66, 0.07, f.paint, [x, 1.22, 0.66]);
-    aPillar.rotation.x = -0.66;
-    group.add(aPillar);
-  });
-  group.add(box(1.62, 0.05, 0.12, f.paint, [0, 1.32, 0.8]));
-  const windshield = box(1.68, 0.62, 0.03, f.screen, [0, 1.09, 0.62]);
-  windshield.rotation.x = -0.68;
-  group.add(windshield);
-  const backlight = box(1.5, 0.72, 0.03, f.glass, [0, 1.02, -1.32]);
-  backlight.rotation.x = 0.92;
-  group.add(backlight);
-  // Flying buttresses: the roof rails sweep down to the tail instead of
-  // stopping at a vertical pillar.
-  [-0.84, 0.84].forEach((x) => {
-    const buttress = box(0.1, 0.42, 0.5, f.paint, [x, 1.12, -1.02]);
-    buttress.rotation.x = 0.72;
-    group.add(buttress);
-    const rail = box(0.035, 0.035, 1.0, f.trim, [x * 0.98, 1.28, -0.42]);
-    group.add(rail);
-  });
-  // Raised haunches over the rear wheels.
-  [-1, 1].forEach((side) => {
-    const haunch = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.34, 1.24, 3, 0.06), f.paint);
-    haunch.position.set(side * 0.9, 0.66, -1.36);
-    group.add(haunch);
-  });
-
-  // Two doors, front-hinged, with frameless glass.
-  [-1, 1].forEach((side) => {
-    const sideSign = side;
-    const label = sideSign < 0 ? 'left' : 'right';
-    const door = new THREE.Group();
-    door.name = `coupe-door-front-${label}`;
-    door.position.set(sideSign * 0.9, 0, 0.72);
-    door.add(box(0.05, 0.46, 1.34, f.paint, [sideSign * 0.006, 0.54, -0.34]));
-    // Frameless glass runs from the beltline to the roof rail at 1.32 m.
-    door.add(box(0.025, 0.42, 1.02, f.glass, [sideSign * -0.008, 1.11, -0.2]));
-    const handle = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.032, 0.15, 2, 0.01), f.trim);
-    handle.position.set(sideSign * 0.038, 0.82, -0.52);
-    door.add(handle);
-    group.add(door);
-    doors[`front-${label}`] = { group: door, sign: -sideSign, openAngle: 1.06 };
-    // Side skirt and the shoulder line that ties the door to the haunch.
-    group.add(box(0.09, 0.09, 1.86, f.dark, [sideSign * 1.0, 0.3, 0.2]));
-    group.add(box(0.02, 0.03, 1.72, f.trim, [sideSign * 0.932, 0.74, 0.24]));
-  });
-
-  // Front: splitter, slim quad lamps, a wide low intake and a badge.
-  group.add(box(1.8, 0.09, 0.14, f.dark, [0, 0.26, 2.4]));
-  group.add(box(1.86, 0.1, 0.1, f.dark, [0, 0.38, 2.38]));
-  group.add(box(1.1, 0.16, 0.1, f.dark, [0, 0.56, 2.4]));
-  group.add(box(1.06, 0.02, 0.02, f.trim, [0, 0.56, 2.46]));
-  const headMat = new THREE.MeshBasicMaterial({ color: '#eaf7ff', toneMapped: false });
-  const tailMat = new THREE.MeshBasicMaterial({ color: '#c8242c', toneMapped: false });
-  const headlightLamps = [];
-  [-0.66, 0.66].forEach((x) => {
-    [0.72, 0.79].forEach((y, index) => {
-      const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.045, 0.05, 2, 0.02), headMat);
-      lamp.position.set(x, y, 2.4 + index * 0.005);
-      group.add(lamp);
-      headlightLamps.push(lamp);
-    });
-    group.add(lampHalo({ color: '#eaf7ff', width: 0.8, height: 0.34, opacity: 0.34, x, y: 0.76, z: 2.44 }));
-  });
-  const badge = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.005, 6, 20), f.trim);
-  badge.position.set(0, 0.56, 2.47);
-  group.add(badge);
-
-  // Rear: full-width light bar, ducktail, diffuser, central quad exhausts.
-  const tailBar = new THREE.Mesh(new RoundedBoxGeometry(1.6, 0.05, 0.045, 2, 0.015), tailMat);
-  tailBar.position.set(0, 0.82, -2.36);
-  group.add(tailBar);
-  group.add(lampHalo({ color: '#ff2f2f', width: 1.9, height: 0.34, opacity: 0.24, y: 0.82, z: -2.4, facing: -1 }));
-  const duck = box(1.5, 0.05, 0.2, f.roofPaint, [0, 0.95, -2.24]);
-  duck.rotation.x = -0.1;
-  group.add(duck);
-  group.add(box(1.42, 0.1, 0.1, f.dark, [0, 0.3, -2.34]));
-  [-0.16, -0.05, 0.05, 0.16].forEach((x) => {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.12, 12), f.trim);
-    pipe.rotation.x = Math.PI / 2;
-    pipe.position.set(x, 0.34, -2.4);
-    group.add(pipe);
-  });
-  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
-  const reverseLamps = [];
-  [-0.4, 0.4].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.07, 0.04, 2, 0.015), reverseMat);
-    lamp.position.set(x, 0.72, -2.36);
-    group.add(lamp);
-    reverseLamps.push(lamp);
-  });
-
-  // Exhaust note and light on the nose.
-  const headlight = new THREE.SpotLight('#eaf4ff', 0, 62, Math.PI / 5.2, 0.5, 1.7);
-  headlight.position.set(0, 0.76, 2.32);
-  headlight.target.position.set(0, 0, 24);
-  group.add(headlight, headlight.target);
-
-  // Wheels: 19-inch, diamond-cut rim, wide rear tyre.
-  const wheelPivots = new Set();
-  const wheels = [];
-  [
-    [0.9, 0.9, 1.58, true, 0.24],
-    [-0.9, 0.9, 1.58, true, 0.24],
-    [0.9, 0.9, -1.52, false, 0.28],
-    [-0.9, 0.9, -1.52, false, 0.28],
-  ].forEach(([x, , z, front, width]) => {
-    // x is authored as a side sign only: the wheel sits just inside the arch.
-    const side = Math.sign(x);
-    const wheel = buildWheel({
-      name: `${config.id}-wheel-${side > 0 ? 'r' : 'l'}${front ? 'f' : 'r'}`,
-      x: side * 0.82,
-      y: 0.34,
-      z,
-      front,
-      radius: 0.34,
-      width,
-      rubber: f.rubber,
-      rimMaterial: f.trim,
-      discMaterial: f.disc,
-    });
-    group.add(wheel.group);
-    wheelPivots.add(wheel.group);
-    wheels.push({ steer: wheel.steer, spin: wheel.spin });
-  });
-  // Wheel wells so the arch reads as an opening.
-  [-1, 1].forEach((side) => {
-    [1.58, -1.52].forEach((z) => {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.03, 8, 26, Math.PI), f.paint);
-      arch.rotation.y = Math.PI / 2;
-      arch.position.set(side * 0.93, 0.36, z);
-      group.add(arch);
-    });
-  });
-
-  group.add(cockpit.group);
 
   return assemble({
     group,
     config,
     cockpit,
-    updateCockpit: updateSedanInstruments,
+    updateCockpit: cockpit.update,
     doors,
     wheelPivots,
     wheels,
-    body: bonnet,
-    lights: { headlight, headlightLamps, brakeLights: [tailBar], brakeMaterial: tailMat, reverseLamps, reverseMaterial: reverseMat },
-    lightingSpec: { width: 1.88, length: 4.86, lampY: 0.78, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
+    lights,
+    lightingSpec: { width: 1.88, length: 4.6, lampY: 0.7, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
   });
 }
 
 /* ----------------------------------------------------------------- muscle --- */
 
-/**
- * Ironcrest Rumble — a long-bonnet two/four-door muscle car.
- *
- * Muscle is proportion, not decoration: a bonnet longer than the cabin, a
- * beltline high enough that the glass is a slot, square shoulders and a
- * ducktail. The twin stripes and the scoop are the identifiers, but the stance
- * is what makes it read at distance.
- */
 export function makeMuscle(config) {
-  const group = new THREE.Group();
-  group.name = config.meshName;
-  const f = finishes(config, { roofTint: '#14161b' });
-  group.userData.paint = f.paint;
-  group.userData.chrome = f.trim;
+  const { group, cockpit, doors, wheelPivots, wheels, lights } = buildClassBody(config, {
+    id: 'muscle',
+    roofTint: '#14161b',
+    stations: MUSCLE,
+    lampY: 0.7,
+    doors: [
+      { id: 'front-left', side: 'left', range: [1.0, -0.08], hingeZ: 1.0, sign: 1, openAngle: 1.0 },
+      { id: 'front-right', side: 'right', range: [1.0, -0.08], hingeZ: 1.0, sign: -1, openAngle: 1.0 },
+      { id: 'rear-left', side: 'left', range: [-0.08, -1.1], hingeZ: -0.08, sign: 1, openAngle: 0.92 },
+      { id: 'rear-right', side: 'right', range: [-0.08, -1.1], hingeZ: -0.08, sign: -1, openAngle: 0.92 },
+    ],
+    panels: [
+      { id: 'hood', range: [1.05, 2.4], kind: 'top', openAngle: 0.7, name: 'muscle-hood' },
+      { id: 'trunk', range: [-2.4, -1.88], kind: 'top', openAngle: 0.8, name: 'muscle-trunk' },
+    ],
+    glassTopRanges: [[0.42, 1.08], [-1.88, -1.28]],
+    heightScale: 1.03,
+    volume: CLASS_VOLUMES.muscle,
+  });
+
+  // Twin stripes across the roof only. A full-length stripe at one height
+  // floated over the sloping bonnet, which is worse than no stripe.
   const stripe = vehiclePaint('#e8e4d8', { roughness: 0.28, metalness: 0.2, clearcoat: 0.6 });
-
-  const cockpit = buildSedanCockpit();
-  cockpit.paint = f.paint;
-  cockpit.chrome = f.trim;
-  const doors = {};
-
-  // Long lower body, deep sills, squared-off tail.
-  group.add(box(1.9, 0.56, 1.72, f.paint, [0, 0.56, 1.66]));
-  group.add(box(1.9, 0.52, 1.18, f.paint, [0, 0.56, -1.86]));
-  [-0.9, 0.9].forEach((x) => {
-    group.add(box(0.16, 0.52, 1.86, f.paint, [x, 0.56, 0.2]));
-  });
-  group.add(box(1.86, 0.04, 2.0, f.interior, [0, 0.32, 0.2]));
-
-  // Bonnet with a raised centre and a shaker scoop.
-  const bonnet = box(1.84, 0.1, 1.62, f.paint, [0, 0.86, 1.7]);
-  group.add(bonnet);
-  const scoop = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.14, 0.52, 2, 0.03), f.dark);
-  scoop.position.set(0, 0.95, 1.62);
-  group.add(scoop);
-  group.add(box(0.46, 0.03, 0.1, f.paint, [0, 0.96, 1.9]));
-  // Twin stripes, bonnet to boot, laid just proud of the paint.
   [-0.2, 0.2].forEach((x) => {
-    group.add(box(0.15, 0.012, 1.6, stripe, [x, 0.916, 1.7]));
+    group.add(box(0.15, 0.012, 1.3, stripe, [x, 1.43, -0.15]));
   });
-
-  // Upright cabin: taller windscreen, thick C-pillar, flat roof.
-  // Roof reaches the windscreen header: the upright screen tops out at about
-  // z = 0.84, so a 1.24 m plate centred at -0.34 left the cabin open in front.
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.74, 0.07, 1.86, 2, 0.03), f.paint);
-  roof.position.set(0, 1.4, -0.02);
-  group.add(roof);
-  [-0.2, 0.2].forEach((x) => {
-    group.add(box(0.15, 0.014, 1.78, stripe, [x, 1.44, -0.02]));
-  });
-  [-0.82, 0.82].forEach((x) => {
-    const aPillar = box(0.09, 0.68, 0.09, f.paint, [x, 1.24, 0.66]);
-    aPillar.rotation.x = -0.48;
-    group.add(aPillar);
-  });
-  const windshield = box(1.74, 0.6, 0.03, f.screen, [0, 1.16, 0.7]);
-  windshield.rotation.x = -0.5;
-  group.add(windshield);
-  const rearWindow = box(1.66, 0.5, 0.03, f.glass, [0, 1.16, -1.16]);
-  rearWindow.rotation.x = 0.44;
-  group.add(rearWindow);
-  [-0.86, 0.86].forEach((x) => {
-    const cPillar = box(0.13, 0.56, 0.22, f.paint, [x, 1.12, -1.08]);
-    cPillar.rotation.x = 0.36;
-    group.add(cPillar);
-    group.add(box(0.05, 0.12, 1.2, f.paint, [x * 0.99, 1.34, -0.34]));
-  });
-  // Wide rear quarters and a bulged bonnet edge: the shoulders.
-  [-1, 1].forEach((side) => {
-    const quarter = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.4, 1.3, 3, 0.04), f.paint);
-    quarter.position.set(side * 0.94, 0.7, -1.5);
-    group.add(quarter);
-  });
-
-  // Four doors, front-hinged; rear doors carrry the same shut line family.
-  [-1, 1].forEach((side) => {
-    const sideSign = side;
-    const label = sideSign < 0 ? 'left' : 'right';
-    const specs = [
-      { id: `front-${label}`, hingeZ: 0.86, length: 1.02, handleZ: 0.3, openAngle: 1.0, sign: -sideSign },
-      { id: `rear-${label}`, hingeZ: -0.24, length: 0.86, handleZ: -0.6, openAngle: 0.92, sign: sideSign },
-    ];
-    specs.forEach((spec) => {
-      const door = new THREE.Group();
-      door.name = `muscle-door-${spec.id}`;
-      door.position.set(sideSign * 0.92, 0, spec.hingeZ);
-      door.add(box(0.05, 0.5, spec.length, f.paint, [sideSign * 0.005, 0.58, -spec.length / 2 + 0.06]));
-      // Glass meets the 1.40 m roof: a 0.34 m pane stopped 9 cm short and the
-      // cabin read as open above the door cards.
-      door.add(box(0.024, 0.44, spec.length * 0.82, f.glass, [sideSign * -0.008, 1.19, -spec.length / 2 + 0.06]));
-      const handle = new THREE.Mesh(new RoundedBoxGeometry(0.024, 0.032, 0.14, 2, 0.01), f.trim);
-      handle.position.set(sideSign * 0.036, 0.88, spec.handleZ - spec.hingeZ);
-      door.add(handle);
-      group.add(door);
-      doors[spec.id] = { group: door, sign: spec.sign, openAngle: spec.openAngle };
-    });
-    group.add(box(0.1, 0.1, 2.04, f.dark, [sideSign * 1.0, 0.32, 0.14]));
-  });
-
-  // Front: square headlamps in a full-width grille.
-  group.add(box(1.86, 0.24, 0.1, f.dark, [0, 0.68, 2.52]));
-  for (let bar = 0; bar < 3; bar += 1) {
-    group.add(box(1.72, 0.03, 0.03, f.trim, [0, 0.6 + bar * 0.07, 2.56]));
-  }
-  group.add(box(1.9, 0.1, 0.12, f.trim, [0, 0.44, 2.5]));
-  const headMat = new THREE.MeshBasicMaterial({ color: '#ffeccd', toneMapped: false });
-  const tailMat = new THREE.MeshBasicMaterial({ color: '#c8242c', toneMapped: false });
-  const headlightLamps = [];
-  [-0.68, 0.68].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.16, 0.05, 2, 0.015), headMat);
-    lamp.position.set(x, 0.72, 2.54);
-    group.add(lamp);
-    headlightLamps.push(lamp);
-    group.add(lampHalo({ color: '#ffeed2', width: 0.78, height: 0.4, opacity: 0.32, x, y: 0.72, z: 2.58 }));
-  });
-
-  // Rear: dual round lamps per side, a ducktail, four exhausts.
-  const brakeLights = [];
-  [-0.66, -0.5, 0.5, 0.66].forEach((x) => {
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 16), tailMat);
-    lamp.rotation.x = Math.PI / 2;
-    lamp.position.set(x, 0.78, -2.44);
-    group.add(lamp);
-    brakeLights.push(lamp);
-  });
-  group.add(lampHalo({ color: '#ff2f2f', width: 1.9, height: 0.4, opacity: 0.26, y: 0.78, z: -2.48, facing: -1 }));
-  const ducktail = box(1.62, 0.06, 0.24, f.roofPaint, [0, 1.0, -2.3]);
-  ducktail.rotation.x = -0.14;
-  group.add(ducktail);
-  [-0.76, -0.56, 0.56, 0.76].forEach((x) => {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.14, 12), f.trim);
-    pipe.rotation.x = Math.PI / 2;
-    pipe.position.set(x, 0.36, -2.46);
-    group.add(pipe);
-  });
-  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
-  const reverseLamps = [];
-  [-0.58, 0.58].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.07, 0.04, 2, 0.012), reverseMat);
-    lamp.position.set(x, 0.68, -2.44);
-    group.add(lamp);
-    reverseLamps.push(lamp);
-  });
-
-  const headlight = new THREE.SpotLight('#fff0d8', 0, 58, Math.PI / 5.4, 0.5, 1.7);
-  headlight.position.set(0, 0.78, 2.46);
-  headlight.target.position.set(0, 0, 22);
-  group.add(headlight, headlight.target);
-
-  // Big tyres with a tall sidewall; wider at the back.
-  const wheelPivots = new Set();
-  const wheels = [];
-  [
-    [0.86, 1.6, true, 0.26],
-    [-0.86, 1.6, true, 0.26],
-    [0.86, -1.56, false, 0.3],
-    [-0.86, -1.56, false, 0.3],
-  ].forEach(([x, z, front, width]) => {
-    const wheel = buildWheel({
-      name: `${config.id}-wheel-${x > 0 ? 'r' : 'l'}${front ? 'f' : 'r'}`,
-      x,
-      y: 0.36,
-      z,
-      front,
-      radius: 0.36,
-      width,
-      rubber: f.rubber,
-      rimMaterial: f.trim,
-      discMaterial: f.disc,
-      treads: 14,
-    });
-    group.add(wheel.group);
-    wheelPivots.add(wheel.group);
-    wheels.push({ steer: wheel.steer, spin: wheel.spin });
-  });
-  [-1, 1].forEach((side) => {
-    [1.6, -1.56].forEach((z) => {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 8, 22, Math.PI), f.dark);
-      arch.rotation.y = Math.PI / 2;
-      arch.position.set(side * 0.96, 0.38, z);
-      group.add(arch);
-    });
-  });
-
-  group.add(cockpit.group);
 
   return assemble({
     group,
     config,
     cockpit,
-    updateCockpit: updateSedanInstruments,
+    updateCockpit: cockpit.update,
     doors,
     wheelPivots,
     wheels,
-    body: bonnet,
-    lights: { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat, reverseLamps, reverseMaterial: reverseMat },
-    lightingSpec: { width: 1.9, length: 4.86, lampY: 0.74, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
+    lights,
+    lightingSpec: { width: 1.96, length: 4.9, lampY: 0.74, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
   });
 }
 
 /* -------------------------------------------------------------------- SUV --- */
 
-/**
- * Crown Summit — a tall four-door SUV on the van's footprint.
- *
- * An SUV is not a lifted van: it has a defined beltline, a glasshouse with
- * pillars, a tailgate rather than barn doors, roof rails and body-coloured
- * arches over black cladding. The cabin is the van cockpit, which is already
- * authored for this footprint and seat position.
- */
 export function makeSuv(config) {
-  const group = new THREE.Group();
-  group.name = config.meshName;
-  const f = finishes(config, { roofTint: '#141a1c' });
-  group.userData.paint = f.paint;
-  group.userData.chrome = f.trim;
-
-  const cockpit = buildVanCockpit();
-  cockpit.paint = f.paint;
-  cockpit.chrome = f.trim;
-  // The van's headliner sits at 2.12 m for its own roof. This body's roof is
-  // at 1.94 m, so the liner group is lowered rather than left as a pale slab
-  // floating over the glasshouse.
-  const suvHeadliner = cockpit.group.getObjectByName('van-headliner');
-  if (suvHeadliner) {
-    suvHeadliner.position.y -= 0.2;
-    // The van liner is centred over its cab at z = 1.6; this roof spans
-    // -1.35..1.11, so the liner moves back with the cabin instead of hanging
-    // over the bonnet.
-    suvHeadliner.position.z -= 1.7;
-  }
-  const doors = {};
-
-  // Taller floor, body-coloured sides, dark rocker cladding.
-  group.add(box(2.22, 0.72, 1.5, f.paint, [0, 0.66, 1.6]));
-  group.add(box(2.22, 0.72, 1.18, f.paint, [0, 0.66, -1.92]));
-  [-1.06, 1.06].forEach((x) => {
-    group.add(box(0.16, 0.7, 1.86, f.paint, [x, 0.66, 0.18]));
+  const { group, cockpit, doors, wheelPivots, wheels, lights } = buildClassBody(config, {
+    id: 'suv',
+    roofTint: '#12161b',
+    stations: SUV,
+    lampY: 0.82,
+    doors: [
+      { id: 'front-left', side: 'left', range: [1.2, 0.1], hingeZ: 1.2, sign: 1, openAngle: 1.0 },
+      { id: 'front-right', side: 'right', range: [1.2, 0.1], hingeZ: 1.2, sign: -1, openAngle: 1.0 },
+      { id: 'rear-left', side: 'left', range: [0.1, -1.15], hingeZ: 0.1, sign: 1, openAngle: 0.94 },
+      { id: 'rear-right', side: 'right', range: [0.1, -1.15], hingeZ: 0.1, sign: -1, openAngle: 0.94 },
+    ],
+    panels: [
+      { id: 'hood', range: [1.82, 2.44], kind: 'top', openAngle: 0.6, name: 'suv-hood' },
+      { id: 'tailgate', range: [-2.44, -1.95], kind: 'top', openAngle: 0.7, name: 'suv-tailgate' },
+    ],
+    // A tall greenhouse: the glass runs to the roof rail, the crown is inset,
+    // and body-colour bands split the door glass at the B-pillar and close the
+    // side glazing at the C-pillar.
+    greenhouse: { windowTop: 0.95, roofInset: 0.97 },
+    pillarRanges: [[0.18, 0.02], [-0.95, -1.06]],
+    seamZs: [1.2, 0.1, 0.18, 0.02, -0.95, -1.06, -1.15],
+    // Rear doors carry their own panel and glass up to the C-pillar, so the
+    // quarter behind the rear door stays body colour instead of glassing past it.
+    doorGlassRanges: { 'rear-left': [0.02, -0.95], 'rear-right': [0.02, -0.95] },
+    glassTopRanges: [[1.18, 1.84], [-1.98, -1.38]],
+    heightScale: 1.24,
+    volume: CLASS_VOLUMES.suv,
   });
-  group.add(box(2.14, 0.06, 2.0, f.interior, [0, 0.36, 0.18]));
-  // Rocker cladding and skid plates.
-  [-1.08, 1.08].forEach((x) => {
-    group.add(box(0.12, 0.16, 2.3, f.dark, [x, 0.32, 0.12]));
-  });
-  group.add(box(1.7, 0.1, 0.16, f.trim, [0, 0.3, 2.38]));
-  group.add(box(1.7, 0.1, 0.16, f.trim, [0, 0.3, -2.4]));
-
-  // Bonnet and a short, upright windscreen.
-  const bonnet = box(2.16, 0.09, 1.34, f.paint, [0, 1.02, 1.66]);
-  bonnet.rotation.x = -0.03;
-  group.add(bonnet);
-  // The screen runs from the cowl to the roof header. A 0.68 m screen stopped
-  // 14 cm short of the roof and read as a slot rather than a windscreen.
-  const windshield = box(2.08, 0.9, 0.03, f.screen, [0, 1.44, 0.84]);
-  windshield.rotation.x = -0.42;
-  group.add(windshield);
-
-  // Roof with rails and a high-level brake lamp.
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(2.16, 0.07, 2.46, 3, 0.04), f.paint);
-  roof.position.set(0, 1.94, -0.12);
-  group.add(roof);
-  [-0.86, 0.86].forEach((x) => {
-    group.add(box(0.07, 0.07, 2.32, f.dark, [x, 2.0, -0.12]));
-    const mountA = box(0.05, 0.09, 0.05, f.dark, [x, 1.97, 0.8]);
-    group.add(mountA);
-    group.add(box(0.05, 0.09, 0.05, f.dark, [x, 1.97, -1.3]));
-  });
-  const highBrake = box(1.0, 0.04, 0.04, new THREE.MeshBasicMaterial({ color: '#c8242c', toneMapped: false }), [0, 1.99, -1.42]);
-  group.add(highBrake);
-
-  // Tailgate with glass and a spoiler lip.
-  const tailgate = new THREE.Group();
-  tailgate.name = 'suv-tailgate';
-  tailgate.position.set(0, 1.32, -2.52);
-  tailgate.add(box(2.04, 0.62, 0.05, f.glass, [0, 0.28, 0]));
-  tailgate.add(box(2.06, 0.5, 0.07, f.paint, [0, -0.28, 0.01]));
-  group.add(tailgate);
-  const spoiler = box(2.06, 0.06, 0.18, f.paint, [0, 1.9, -2.42]);
-  spoiler.rotation.x = -0.12;
-  group.add(spoiler);
-
-  // Four doors with real glass and body-coloured arches over dark wells.
-  [-1, 1].forEach((side) => {
-    const sideSign = side;
-    const label = sideSign < 0 ? 'left' : 'right';
-    const specs = [
-      { id: `front-${label}`, hingeZ: 0.92, length: 1.12, handleZ: 0.34, openAngle: 1.04, glassY: 1.5 },
-      { id: `rear-${label}`, hingeZ: -0.2, length: 1.0, handleZ: -0.62, openAngle: 0.96, glassY: 1.5 },
-    ];
-    specs.forEach((spec) => {
-      const door = new THREE.Group();
-      door.name = `suv-door-${spec.id}`;
-      door.position.set(sideSign * 1.11, 0, spec.hingeZ);
-      door.add(box(0.06, 0.66, spec.length, f.paint, [sideSign * 0.005, 0.68, -spec.length / 2 + 0.08]));
-      door.add(box(0.026, 0.88, spec.length * 0.8, f.glass, [sideSign * -0.01, spec.glassY, -spec.length / 2 + 0.08]));
-      const handle = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.036, 0.16, 2, 0.012), f.trim);
-      handle.position.set(sideSign * 0.042, 1.04, spec.handleZ - spec.hingeZ);
-      door.add(handle);
-      // Mirror on the front door only.
-      if (spec.id.startsWith('front')) {
-        const mirror = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.1, 0.05, 2, 0.02), f.dark);
-        mirror.position.set(sideSign * 0.06, 1.2, 0.02);
-        door.add(mirror);
-      }
-      group.add(door);
-      doors[spec.id] = { group: door, sign: -sideSign * (spec.id.startsWith('front') ? 1 : -1), openAngle: spec.openAngle };
-    });
-    // Pillars between the glass panes.
-    [0.96, -0.18, -1.28].forEach((z) => {
-      group.add(box(0.07, 0.76, 0.1, f.paint, [sideSign * 1.1, 1.44, z]));
-    });
-  });
-
-  // Front end: upright grille, roof-height lamp clusters, bumper with intakes.
-  group.add(box(2.02, 0.3, 0.09, f.dark, [0, 0.86, 2.46]));
-  for (let bar = 0; bar < 4; bar += 1) {
-    group.add(box(1.9, 0.03, 0.03, f.trim, [0, 0.75 + bar * 0.07, 2.5]));
-  }
-  group.add(box(2.24, 0.26, 0.16, f.dark, [0, 0.48, 2.44]));
-  const headMat = new THREE.MeshBasicMaterial({ color: '#eaf7ff', toneMapped: false });
-  const tailMat = new THREE.MeshBasicMaterial({ color: '#c8242c', toneMapped: false });
-  const headlightLamps = [];
-  [-0.8, 0.8].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.16, 0.05, 2, 0.018), headMat);
-    lamp.position.set(x, 0.96, 2.48);
-    group.add(lamp);
-    headlightLamps.push(lamp);
-    group.add(lampHalo({ color: '#eaf7ff', width: 0.86, height: 0.42, opacity: 0.34, x, y: 0.96, z: 2.52 }));
-  });
-
-  // Rear: tall vertical lamp clusters either side of the tailgate.
-  const brakeLights = [];
-  [-0.94, 0.94].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.46, 0.05, 2, 0.02), tailMat);
-    lamp.position.set(x, 1.1, -2.54);
-    group.add(lamp);
-    brakeLights.push(lamp);
-  });
-  group.add(lampHalo({ color: '#ff2f2f', width: 2.1, height: 0.5, opacity: 0.22, y: 1.1, z: -2.58, facing: -1 }));
-  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
-  const reverseLamps = [];
-  [-0.7, 0.7].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.08, 0.04, 2, 0.012), reverseMat);
-    lamp.position.set(x, 0.86, -2.55);
-    group.add(lamp);
-    reverseLamps.push(lamp);
-  });
-
-  const headlight = new THREE.SpotLight('#eaf4ff', 0, 66, Math.PI / 5.0, 0.5, 1.7);
-  headlight.position.set(0, 1.02, 2.4);
-  headlight.target.position.set(0, 0, 26);
-  group.add(headlight, headlight.target);
-
-  // 18-inch wheels under chunky arches.
-  const wheelPivots = new Set();
-  const wheels = [];
-  [
-    [0.98, 1.58, true],
-    [-0.98, 1.58, true],
-    [0.98, -1.62, false],
-    [-0.98, -1.62, false],
-  ].forEach(([x, z, front]) => {
-    const wheel = buildWheel({
-      name: `${config.id}-wheel-${x > 0 ? 'r' : 'l'}${front ? 'f' : 'r'}`,
-      x,
-      y: 0.44,
-      z,
-      front,
-      radius: 0.44,
-      width: 0.3,
-      rubber: f.rubber,
-      rimMaterial: f.trim,
-      discMaterial: f.disc,
-      treads: 18,
-    });
-    group.add(wheel.group);
-    wheelPivots.add(wheel.group);
-    wheels.push({ steer: wheel.steer, spin: wheel.spin });
-  });
-  [-1, 1].forEach((side) => {
-    [1.58, -1.62].forEach((z) => {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 8, 22, Math.PI), f.dark);
-      arch.rotation.y = Math.PI / 2;
-      arch.position.set(side * 1.1, 0.46, z);
-      group.add(arch);
-    });
-  });
-
-  group.add(cockpit.group);
 
   return assemble({
     group,
     config,
     cockpit,
-    updateCockpit: updateVanInstruments,
+    updateCockpit: cockpit.update,
     doors,
     wheelPivots,
     wheels,
-    body: bonnet,
-    lights: { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat, reverseLamps, reverseMaterial: reverseMat },
-    lightingSpec: { width: 2.3, length: 4.9, lampY: 0.96, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
+    lights,
+    lightingSpec: { width: 2.25, length: 4.1, lampY: 0.86, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
   });
 }
 
 /* ----------------------------------------------------------------- pickup --- */
 
-/**
- * Ironcrest Ranger — a crew-cab pickup on the van's footprint.
- *
- * The body is two objects, not one: a cab with a rear-hinged half door behind
- * the front door, and an open bed with rails, a tailgate and a visible ladder
- * frame. The bed is genuinely open — you can see the floor from above — which
- * is what separates a pickup from a van with the roof taken off.
- */
 export function makePickup(config) {
-  const group = new THREE.Group();
-  group.name = config.meshName;
-  const f = finishes(config, { roofTint: '#191a1d' });
-  group.userData.paint = f.paint;
-  group.userData.chrome = f.trim;
-  const bedLiner = material('#20242a', { roughness: 0.92, metalness: 0.06 });
-
-  const cockpit = buildVanCockpit();
-  cockpit.paint = f.paint;
-  cockpit.chrome = f.trim;
-  // This cab's roof is at 1.86 m against the van's 2.12 m headliner.
-  const pickupHeadliner = cockpit.group.getObjectByName('van-headliner');
-  if (pickupHeadliner) {
-    pickupHeadliner.position.y -= 0.28;
-    // This cab roof is centred at z = 0.5, not the van's 1.6.
-    pickupHeadliner.position.z -= 1.1;
-  }
-  const doors = {};
-
-  // Cab sides and floor, then the open bed behind them.
-  [-1.1, 1.1].forEach((x) => {
-    group.add(box(0.16, 0.74, 1.66, f.paint, [x, 0.64, 1.32]));
+  const { group, cockpit, doors, wheelPivots, wheels, lights } = buildClassBody(config, {
+    id: 'pickup',
+    roofTint: '#15181c',
+    stations: PICKUP,
+    lampY: 0.86,
+    doors: [
+      { id: 'front-left', side: 'left', range: [1.3, -0.35], hingeZ: 1.3, sign: 1, openAngle: 1.0 },
+      { id: 'front-right', side: 'right', range: [1.3, -0.35], hingeZ: 1.3, sign: -1, openAngle: 1.0 },
+    ],
+    panels: [
+      { id: 'hood', range: [1.96, 2.44], kind: 'top', openAngle: 0.6, name: 'pickup-hood' },
+      { id: 'tailgate', range: [-2.44, -2.1], kind: 'top', openAngle: 0.6, name: 'pickup-tailgate' },
+    ],
+    openTopPhases: ['bed'],
+    // Regular cab: the door glass ends at a B-pillar, a short quarter light
+    // follows, and the cab back closes the glazing.
+    greenhouse: { windowTop: 0.95, roofInset: 0.97 },
+    pillarRanges: [[-0.28, -0.42], [-0.6, -0.72]],
+    seamZs: [1.35, -0.28, -0.42, -0.6, -0.72],
+    // The door glass stops at the B-pillar: only the quarter light behind it stays.
+    doorGlassRanges: { 'front-left': [1.35, -0.28], 'front-right': [1.35, -0.28] },
+    glassTopRanges: [[1.33, 1.98], [-1.12, -0.83]],
+    heightScale: 1.24,
+    volume: CLASS_VOLUMES.pickup,
   });
-  group.add(box(2.24, 0.06, 1.7, f.interior, [0, 0.36, 1.32]));
-  // Bed: floor, two tall sides and a front bulkhead.
-  group.add(box(2.2, 0.1, 2.1, bedLiner, [0, 0.44, -1.16]));
-  [-1.06, 1.06].forEach((x) => {
-    group.add(box(0.1, 0.42, 2.1, f.paint, [x, 0.68, -1.16]));
-    group.add(box(0.06, 0.06, 2.1, f.trim, [x, 0.9, -1.16]));
-  });
-  group.add(box(2.2, 0.44, 0.1, f.paint, [0, 0.68, -0.12]));
-  // Bed floor ribs, so the bed reads as a floor and not a hole.
-  for (let rib = 0; rib < 6; rib += 1) {
-    group.add(box(2.0, 0.02, 0.06, f.trim, [0, 0.5, -0.28 - rib * 0.32]));
-  }
-  const tailgate = new THREE.Group();
-  tailgate.name = 'pickup-tailgate';
-  tailgate.position.set(0, 0.46, -2.2);
-  tailgate.add(box(2.16, 0.44, 0.08, f.paint, [0, 0.22, 0]));
-  tailgate.add(box(0.5, 0.06, 0.04, f.trim, [0, 0.3, 0.05]));
-  group.add(tailgate);
-  // Visible frame rails and a tow hitch under the bed.
-  [-0.72, 0.72].forEach((x) => {
-    group.add(box(0.12, 0.14, 3.4, f.dark, [x, 0.34, -0.24]));
-  });
-  group.add(box(0.3, 0.12, 0.2, f.dark, [0, 0.38, -2.34]));
-
-  // Cab: bonnet, upright screen, flat roof.
-  const bonnet = box(2.14, 0.1, 1.24, f.paint, [0, 1.0, 1.94]);
-  group.add(bonnet);
-  const windshield = box(2.06, 0.84, 0.03, f.screen, [0, 1.44, 1.1]);
-  windshield.rotation.x = -0.4;
-  group.add(windshield);
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(2.14, 0.07, 1.34, 3, 0.04), f.paint);
-  roof.position.set(0, 1.86, 0.5);
-  group.add(roof);
-  const rearCabGlass = box(2.0, 0.72, 0.03, f.glass, [0, 1.48, -0.18]);
-  rearCabGlass.rotation.x = 0.12;
-  group.add(rearCabGlass);
-  // Front wings and a valance close the body between the bumper and the cab.
-  // Without them the bonnet floated over two bare wheels.
-  [-1, 1].forEach((side) => {
-    group.add(box(0.12, 0.66, 1.28, f.paint, [side * 1.1, 0.62, 1.94]));
-    group.add(box(0.14, 0.2, 1.3, f.dark, [side * 1.12, 0.34, 1.94]));
-  });
-  group.add(box(2.2, 0.5, 0.1, f.paint, [0, 0.66, 2.5]));
-  [-0.86, 0.86].forEach((x) => {
-    group.add(box(0.07, 0.07, 0.8, f.dark, [x, 1.96, 0.6]));
-  });
-
-  // Front doors plus a rear-hinged half door: four openings, one cab.
-  [-1, 1].forEach((side) => {
-    const sideSign = side;
-    const label = sideSign < 0 ? 'left' : 'right';
-    const specs = [
-      { id: `front-${label}`, hingeZ: 1.0, length: 1.0, handleZ: 0.42, openAngle: 1.04, sign: -sideSign, glassY: 1.42 },
-      { id: `rear-${label}`, hingeZ: -0.16, length: 0.82, handleZ: -0.52, openAngle: 0.9, sign: sideSign, glassY: 1.4 },
-    ];
-    specs.forEach((spec) => {
-      const door = new THREE.Group();
-      door.name = `pickup-door-${spec.id}`;
-      door.position.set(sideSign * 1.14, 0, spec.hingeZ);
-      door.add(box(0.06, 0.68, spec.length, f.paint, [sideSign * 0.005, 0.66, -spec.length / 2 + 0.08]));
-      door.add(box(0.026, 0.84, spec.length * 0.78, f.glass, [sideSign * -0.01, spec.glassY, -spec.length / 2 + 0.08]));
-      const handle = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.036, 0.16, 2, 0.012), f.trim);
-      handle.position.set(sideSign * 0.042, 1.0, spec.handleZ - spec.hingeZ);
-      door.add(handle);
-      if (spec.id.startsWith('front')) {
-        const mirror = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.12, 0.05, 2, 0.02), f.dark);
-        mirror.position.set(sideSign * 0.07, 1.22, 0.04);
-        door.add(mirror);
-      }
-      group.add(door);
-      doors[spec.id] = { group: door, sign: spec.sign, openAngle: spec.openAngle };
-    });
-    // B-pillar between the doors, and the cab-to-bed shut line.
-    group.add(box(0.08, 0.8, 0.12, f.paint, [sideSign * 1.13, 1.42, 0.02]));
-    group.add(box(0.08, 0.8, 0.1, f.paint, [sideSign * 1.13, 1.42, -0.34]));
-  });
-
-  // Front end: upright grille, round lamps in square housings, tow hooks.
-  group.add(box(2.02, 0.28, 0.1, f.dark, [0, 0.86, 2.5]));
-  for (let bar = 0; bar < 3; bar += 1) {
-    group.add(box(1.9, 0.035, 0.03, f.trim, [0, 0.76 + bar * 0.08, 2.54]));
-  }
-  group.add(box(2.26, 0.24, 0.18, f.dark, [0, 0.5, 2.48]));
-  group.add(box(2.26, 0.08, 0.1, f.trim, [0, 0.36, 2.52]));
-  const headMat = new THREE.MeshBasicMaterial({ color: '#ffeccd', toneMapped: false });
-  const tailMat = new THREE.MeshBasicMaterial({ color: '#c8242c', toneMapped: false });
-  const headlightLamps = [];
-  [-0.82, 0.82].forEach((x) => {
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 18), headMat);
-    lamp.rotation.x = Math.PI / 2;
-    lamp.position.set(x, 1.0, 2.5);
-    group.add(lamp);
-    headlightLamps.push(lamp);
-    group.add(lampHalo({ color: '#ffeed2', width: 0.8, height: 0.44, opacity: 0.34, x, y: 1.0, z: 2.54 }));
-  });
-
-  // Rear: tall lamps on the bed sides, a step bumper.
-  const brakeLights = [];
-  [-0.94, 0.94].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.34, 0.05, 2, 0.02), tailMat);
-    lamp.position.set(x, 0.76, -2.24);
-    group.add(lamp);
-    brakeLights.push(lamp);
-  });
-  group.add(lampHalo({ color: '#ff2f2f', width: 2.1, height: 0.4, opacity: 0.22, y: 0.76, z: -2.28, facing: -1 }));
-  group.add(box(2.24, 0.16, 0.16, f.trim, [0, 0.4, -2.3]));
-  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
-  const reverseLamps = [];
-  [-0.5, 0.5].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.07, 0.04, 2, 0.012), reverseMat);
-    lamp.position.set(x, 0.58, -2.24);
-    group.add(lamp);
-    reverseLamps.push(lamp);
-  });
-
-  const headlight = new THREE.SpotLight('#fff0d8', 0, 64, Math.PI / 5.1, 0.5, 1.7);
-  headlight.position.set(0, 1.0, 2.44);
-  headlight.target.position.set(0, 0, 26);
-  group.add(headlight, headlight.target);
-
-  // All-terrain wheels: tall sidewall, chunky tread.
-  const wheelPivots = new Set();
-  const wheels = [];
-  [
-    [0.98, 1.7, true],
-    [-0.98, 1.7, true],
-    [0.98, -1.66, false],
-    [-0.98, -1.66, false],
-  ].forEach(([x, z, front]) => {
-    const wheel = buildWheel({
-      name: `${config.id}-wheel-${x > 0 ? 'r' : 'l'}${front ? 'f' : 'r'}`,
-      x,
-      y: 0.46,
-      z,
-      front,
-      radius: 0.46,
-      width: 0.32,
-      rubber: f.rubber,
-      rimMaterial: f.trim,
-      discMaterial: f.disc,
-      treads: 12,
-    });
-    group.add(wheel.group);
-    wheelPivots.add(wheel.group);
-    wheels.push({ steer: wheel.steer, spin: wheel.spin });
-  });
-  [-1, 1].forEach((side) => {
-    [1.7, -1.66].forEach((z) => {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.06, 8, 20, Math.PI), f.dark);
-      arch.rotation.y = Math.PI / 2;
-      arch.position.set(side * 1.12, 0.48, z);
-      group.add(arch);
-    });
-  });
-
-  group.add(cockpit.group);
 
   return assemble({
     group,
     config,
     cockpit,
-    updateCockpit: updateVanInstruments,
+    updateCockpit: cockpit.update,
     doors,
     wheelPivots,
     wheels,
-    body: bonnet,
-    lights: { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat, reverseLamps, reverseMaterial: reverseMat },
-    lightingSpec: { width: 2.3, length: 4.9, lampY: 1.0, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
+    lights,
+    lightingSpec: { width: 2.3, length: 5.0, lampY: 0.9, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
   });
 }
-
-/** Body id -> builder. Registered by `vehicle-factory.js`. */
-export const CLASS_BODIES = Object.freeze({
-  coupe: makeCoupe,
-  muscle: makeMuscle,
-  suv: makeSuv,
-  pickup: makePickup,
-});

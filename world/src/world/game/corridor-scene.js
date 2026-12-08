@@ -17,11 +17,89 @@ import { attachRealPlace } from '../geo/district.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
 
 const LENGTH = 900;
+
+/**
+ * The places the corridor calls out to a driver, declared once.
+ *
+ * The sign, the ground it stands on, the map zone, the arrival anchor and the
+ * guidance milestone all read these, so the HUD cannot name a place at a z the
+ * scene did not build: Exit 82's sign and its instruction are the same number.
+ */
+export const CORRIDOR_LANDMARKS = Object.freeze({
+  exit82: Object.freeze({ x: 7, z: 486, label: 'Exit 82 · Rock Hill' }),
+  stateLine: Object.freeze({ x: 7, z: 700, label: 'NC state line' }),
+  fortMill: Object.freeze({ x: 7, z: 800, label: 'Fort Mill' }),
+  arrival: Object.freeze({ x: 7, z: 916, label: '721 East Apartments' }),
+  // The way home: the southbound carriageway leaves at Exit 84 and crosses to
+  // SC-9 at the Chester end. The sign and the guidance read this one point.
+  exit84: Object.freeze({ x: 25, z: 150, label: 'Exit 84 · Chester · SC-9' }),
+});
+
+/**
+ * The physical southbound off-ramp: from the southbound carriageway at Exit 84
+ * down to the SC-9 pavement at the Chester end. Before this existed the return
+ * drive left the built road at z 86 and crossed 74 m of verge to reach the gate.
+ */
+const OFF_RAMP = Object.freeze({
+  diverge: Object.freeze({ x: CORRIDOR_LANDMARKS.exit84.x, z: CORRIDOR_LANDMARKS.exit84.z }),
+  join: Object.freeze({ x: 2.4, z: 48 }),
+  width: 7.6,
+});
+
 const NORTH = { minX: 0.4, maxX: 13.6 };
 const SOUTH = { minX: 18.4, maxX: 31.6 };
 const LANES_N = [2.6, 6.6, 10.6];
 const LANES_S = [21.4, 25.4, 29.4];
 const RETURN_ROAD = { from: { x: 25, z: 130 }, to: { x: 2, z: 58 }, width: 7, label: 'Exit 78 · Chester' };
+
+/**
+ * Is a point on the drive-home ramp? The ramp's last stretch to SC-9 is also
+ * the northbound on-ramp's, so anything solid or parked there would close the
+ * only way back to Chester.
+ */
+/**
+ * How far a point sits from the drive-home lane: `t` is how far along the ramp
+ * (−0.3 is the mouth before its start), `lateral` the signed distance from the
+ * centreline. Measured against the line, not the clamped segment: clamping the
+ * anchor to the ramp's end turned a car 18 m out into "3 m from the anchor".
+ */
+function returnLaneOffset(x, z) {
+  const { from, to } = RETURN_ROAD;
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const lengthSq = dx * dx + dz * dz;
+  if (!(lengthSq > 0)) return { t: 0, lateral: Infinity };
+  const length = Math.sqrt(lengthSq);
+  const px = x - from.x;
+  const pz = z - from.z;
+  return {
+    t: (px * dx + pz * dz) / lengthSq,
+    lateral: (px * -dz + pz * dx) / length,
+  };
+}
+
+/**
+ * Does a solid stand in the drive-home lane? A racing line either side of the
+ * centreline is the road; anything reaching over the pavement is an obstacle.
+ * Tested on the box's own corners, since the van's bumper meets the corner.
+ */
+function insideReturnLane(x, z, margin = 4.5, box = null) {
+  const halfPavement = RETURN_ROAD.width / 2 + margin;
+  if (!box) {
+    const point = returnLaneOffset(x, z);
+    return point.t >= -0.3 && point.t <= 1.15 && Math.abs(point.lateral) <= halfPavement;
+  }
+  const corners = [
+    [box.minX, box.minZ],
+    [box.minX, box.maxZ],
+    [box.maxX, box.minZ],
+    [box.maxX, box.maxZ],
+  ].map(([cx, cz]) => returnLaneOffset(cx, cz));
+  const inRange = corners.some((point) => point.t >= -0.3 && point.t <= 1.15);
+  if (!inRange) return false;
+  const offsets = corners.map((point) => point.lateral);
+  return Math.min(...offsets) <= halfPavement && Math.max(...offsets) >= -halfPavement;
+}
 // The turnaround is before the Charlotte gate at z=908. Both median
 // openings use these same intervals for geometry and guardrail dressing.
 const TURNAROUND = { from: { x: 7, z: 860 }, to: { x: 25, z: 860 }, width: 36, label: 'Chester return turnaround' };
@@ -90,9 +168,12 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Chester street, then the on-ramp.
   root.add(box(10, 0.08, 86, material('#303439', { roughness: 0.96 }), [0, 0.02, 40]));
-  root.add(box(10.5, 0.08, 50, material('#303439', { roughness: 0.96 }), [2.4, 0.03, 92]));
+  // The on-ramp has to reach the carriageway it feeds. It used to be 10.5 m
+  // wide on the city centreline and stop at x 7.65, 5.4 m short of the near
+  // northbound lane, so a car merged straight onto the verge.
+  root.add(box(16.4, 0.08, 40, material('#303439', { roughness: 0.96 }), [5.6, 0.03, 97]));
   grounds.push({ minX: -5.2, maxX: 5.2, minZ: 0, maxZ: 86, top: 0.06, y: 0.06, tag: 'sc9' });
-  grounds.push({ minX: -2.8, maxX: 7.8, minZ: 80, maxZ: 118, top: 0.06, y: 0.06, tag: 'on-ramp' });
+  grounds.push({ minX: -2.6, maxX: 13.8, minZ: 80, maxZ: 118, top: 0.06, y: 0.06, tag: 'on-ramp' });
 
   // Divided carriageway: two 13.2 m roadways with a 4.8 m median.
   const roadMat = material('#2c3034', { roughness: 0.93 });
@@ -117,7 +198,12 @@ export function buildCorridor({ settings = {} } = {}) {
   // Exit 82 opens the right barrier between 460 m and 610 m.
   guardRail(root, 32.9, 78, 460);
   guardRail(root, 32.9, 610, LENGTH);
-  for (const [from, to] of MEDIAN_SEGMENTS) guardRail(root, 15.9, from, to, '#b9bdc0');
+  for (const [from, to] of MEDIAN_SEGMENTS) {
+    guardRail(root, 15.9, from, to, '#b9bdc0');
+    // The visible divider must also stop a vehicle. Both authored openings
+    // remain clear; the collision interval is identical to the rail mesh.
+    colliders.push({ minX: 15.84, maxX: 15.96, minZ: from, maxZ: to, tag: 'median-guardrail', maxY: 0.76 });
+  }
 
   // Street lights every 70 m.
   for (let z = 140; z < LENGTH; z += 70) {
@@ -145,8 +231,8 @@ export function buildCorridor({ settings = {} } = {}) {
   }
 
   // Rock Hill exit: deceleration lane, ramp and the Fuel & Go.
-  signBoard(root, 'EXIT 82\nRock Hill', { x: 11.6, y: 3.6, z: 486, w: 5.0, h: 1.9 });
-  root.add(box(0.2, 4.6, 0.2, material('#767d83'), [5.2, 2.3, 486]));
+  signBoard(root, 'EXIT 82\nRock Hill', { x: 11.6, y: 3.6, z: CORRIDOR_LANDMARKS.exit82.z, w: 5.0, h: 1.9 });
+  root.add(box(0.2, 4.6, 0.2, material('#767d83'), [5.2, 2.3, CORRIDOR_LANDMARKS.exit82.z]));
   const ramp = box(6.0, 0.08, 120, roadMat, [24, 0.03, 530]);
   ramp.rotation.y = -0.52;
   root.add(ramp);
@@ -167,6 +253,63 @@ export function buildCorridor({ settings = {} } = {}) {
   colliders.push({ minX: 65, maxX: 79, minZ: 601, maxZ: 611, tag: 'fuel-store', maxY: 4.2 });
   colliders.push({ minX: 49, maxX: 67, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
 
+  // Southbound off-ramp: Exit 78 to SC-9. Paved, marked and railed, so the
+  // drive home stays on the road the GPS is counting down.
+  {
+    const from = OFF_RAMP.diverge;
+    const to = OFF_RAMP.join;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const length = Math.hypot(dx, dz);
+    const angle = Math.atan2(dx, dz);
+    const ramp = box(OFF_RAMP.width, 0.08, length, roadMat, [(from.x + to.x) / 2, 0.035, (from.z + to.z) / 2]);
+    ramp.rotation.y = angle;
+    root.add(ramp);
+    // Gore and merge apron where the ramp meets the SC-9 pavement.
+    root.add(box(9, 0.07, 26, roadMat, [3.6, 0.032, 54]));
+    // Edge lines follow the ramp rather than the world axes.
+    for (const side of [-1, 1]) {
+      const ox = Math.cos(angle) * side * (OFF_RAMP.width / 2 - 0.25);
+      const oz = -Math.sin(angle) * side * (OFF_RAMP.width / 2 - 0.25);
+      const edge = box(0.14, 0.02, length - 6, material('#ded9c5', { roughness: 0.8 }), [
+        (from.x + to.x) / 2 + ox,
+        0.085,
+        (from.z + to.z) / 2 + oz,
+      ]);
+      edge.rotation.y = angle;
+      root.add(edge);
+    }
+    // Dashed centre line down the ramp.
+    for (let t = 0.12; t < 0.95; t += 0.14) {
+      const x = from.x + dx * t;
+      const z = from.z + dz * t;
+      const dash = box(0.14, 0.02, 3.2, material('#e7e2cf', { roughness: 0.7 }), [x, 0.082, z]);
+      dash.rotation.y = angle;
+      root.add(dash);
+    }
+    // Barriers both sides, as a chain of short posts so the collision boxes can
+    // stay axis-aligned while the road runs diagonally. The return ramp crosses
+    // this one, so a post that would stand in the drive-home lane is left out:
+    // the two exits share their last stretch to SC-9, and a barrier there
+    // stopped the car mid-ramp with its wheels still on the pavement.
+    for (const side of [-1, 1]) {
+      const ox = Math.cos(angle) * side * (OFF_RAMP.width / 2 + 1.1);
+      const oz = -Math.sin(angle) * side * (OFF_RAMP.width / 2 + 1.1);
+      for (let t = 0.08; t < 0.96; t += 0.11) {
+        const x = from.x + dx * t + ox;
+        const z = from.z + dz * t + oz;
+        if (insideReturnLane(x, z, 2.4, { minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.9, maxZ: z + 0.9 })) continue;
+        root.add(box(0.16, 0.72, 1.5, material('#9aa1a6', { metalness: 0.5, roughness: 0.4 }), [x, 0.36, z]));
+        colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.9, maxZ: z + 0.9, tag: 'off-ramp-barrier', maxY: 0.8 });
+      }
+    }
+    // The drivable and walkable surface, as axis-aligned steps along the ramp.
+    grounds.push({ minX: 18, maxX: 32, minZ: 74, maxZ: 160, top: 0.07, y: 0.07, tag: 'off-ramp' });
+    grounds.push({ minX: 10, maxX: 30, minZ: 70, maxZ: 130, top: 0.07, y: 0.07, tag: 'off-ramp' });
+    grounds.push({ minX: 3, maxX: 20, minZ: 50, maxZ: 100, top: 0.07, y: 0.07, tag: 'off-ramp' });
+    grounds.push({ minX: -2, maxX: 10, minZ: 34, maxZ: 70, top: 0.07, y: 0.07, tag: 'off-ramp' });
+    signBoard(root, 'EXIT 78\nChester · SC-9', { x: 31.4, y: 3.8, z: CORRIDOR_LANDMARKS.exit84.z, w: 5.6, h: 2.1, rotation: Math.PI });
+  }
   // --- Southbound exit back to Chester -------------------------------------
   // The corridor used to be one-way in practice: the south carriageway ran out
   // of road at the Chester end and the player had no way home except a menu.
@@ -199,9 +342,9 @@ export function buildCorridor({ settings = {} } = {}) {
   signBoard(root, 'CHESTER\nRETURN TURN', { x: 2, y: 3.4, z: 834, w: 4.8, h: 1.8 });
 
   // State line.
-  signBoard(root, 'WELCOME TO\nNORTH CAROLINA', { x: 8, y: 4.4, z: 700, w: 6.6, h: 2.3, bg: '#274a7a' });
-  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, 700]));
-  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, 700]));
+  signBoard(root, 'WELCOME TO\nNORTH CAROLINA', { x: 8, y: 4.4, z: CORRIDOR_LANDMARKS.stateLine.z, w: 6.6, h: 2.3, bg: '#274a7a' });
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, CORRIDOR_LANDMARKS.stateLine.z]));
+  root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, CORRIDOR_LANDMARKS.stateLine.z]));
 
   // Charlotte skyline and the arrival gate.
   // A paved forecourt carries the carriageway under the gate; without it the
@@ -235,10 +378,18 @@ export function buildCorridor({ settings = {} } = {}) {
     const truck = i === 3 || i === 7;
     const car = trafficCar(colors[i % colors.length], truck);
     root.add(car);
-    const x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
-    const z = 60 + i * 88;
+    let x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
+    let z = 60 + i * 88;
+    // Every car sits on its own carriageway, and nosing its way onto SC-9 it
+    // shares the merge with the drive-home ramp: a car parked there blocks the
+    // return trip before it has left the corridor. Each one keeps its own lane,
+    // just further down the road, so a crowded merge never removes traffic.
     const halfWidth = truck ? 1.3 : 1.05;
     const halfLength = truck ? 3.4 : 2.25;
+    const swath = { minX: x - halfWidth, maxX: x + halfWidth, minZ: z - halfLength, maxZ: z + halfLength };
+    while (insideReturnLane(x, z, 4.5, { ...swath, minZ: z - halfLength, maxZ: z + halfLength })) {
+      z = northbound ? z + 34 : z - 34;
+    }
     const collider = { minX: x - halfWidth, maxX: x + halfWidth, minZ: z - halfLength, maxZ: z + halfLength, tag: 'traffic', maxY: truck ? 2.8 : 1.5 };
     colliders.push(collider);
     traffic.push({
@@ -290,7 +441,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoFortMill = attachRealPlace(root, 'fort-mill', {
     quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
     radius: 620,
-    transform: { x: 16, z: 800 },
+    transform: { x: 16, z: CORRIDOR_LANDMARKS.fortMill.z },
     layers: {
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
       clearings: [{ minX: -60, maxX: 130, minZ: 640, maxZ: 960 }],
@@ -315,7 +466,14 @@ export function buildCorridor({ settings = {} } = {}) {
     homeAnchors: [
       { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
       { id: 'fuel-stop', label: 'Fuel & Go', prompt: 'Pull in at the Rock Hill fuel stop', x: 58, z: 604, radius: 9 },
-      { id: 'arrive-charlotte', label: 'Charlotte', prompt: 'Arrive in Charlotte · 721 East Apartments', x: 7, z: 916, radius: 11 },
+      {
+        id: 'arrive-charlotte',
+        label: 'Charlotte',
+        prompt: 'Arrive in Charlotte · 721 East Apartments',
+        x: CORRIDOR_LANDMARKS.arrival.x,
+        z: CORRIDOR_LANDMARKS.arrival.z,
+        radius: 11,
+      },
     ],
     traffic,
     // Where the southbound drive becomes the drive back into Downtown Chester.
@@ -325,7 +483,17 @@ export function buildCorridor({ settings = {} } = {}) {
       z: TOWN_EXIT.returnSpawn.z,
       spawn: TOWN_EXIT.returnSpawn,
     },
-    arrival: { x: 7, z: 916, radius: 18 },
+    // Guidance milestones come from the places this scene actually built.
+    milestones: [
+      CORRIDOR_LANDMARKS.exit82,
+      CORRIDOR_LANDMARKS.stateLine,
+      CORRIDOR_LANDMARKS.fortMill,
+      CORRIDOR_LANDMARKS.arrival,
+      CORRIDOR_LANDMARKS.exit84,
+    ],
+    // The anchor belongs to the drive to Charlotte: on the return leg it is the
+    // far end of the road, not the destination.
+    arrival: { ...CORRIDOR_LANDMARKS.arrival, radius: 18, destination: 'charlotte' },
     fuelStop: { x: 58, z: 604, radius: 16 },
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
@@ -366,6 +534,9 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { x: 0, z: 0 }, to: { x: 0, z: 86 }, width: 10 },
         { from: { x: 7, z: 86 }, to: { x: 7, z: LENGTH }, width: 13 },
         { from: { x: 25, z: 86 }, to: { x: 25, z: LENGTH }, width: 13 },
+        // The built southbound off-ramp, published so the guide can follow it.
+        { from: { ...OFF_RAMP.diverge }, to: { ...OFF_RAMP.join }, width: OFF_RAMP.width },
+        { from: { ...OFF_RAMP.join }, to: { x: 0, z: 12 }, width: 8 },
         RETURN_ROAD,
         TURNAROUND,
       ],
@@ -375,7 +546,7 @@ export function buildCorridor({ settings = {} } = {}) {
       ],
       zones: [
         { x: 58, z: 604, r: 9, label: 'Fuel & Go' },
-        { x: 7, z: 916, r: 11, label: '721 East Apartments' },
+        { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],
     },
   };

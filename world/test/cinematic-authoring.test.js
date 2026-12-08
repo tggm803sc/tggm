@@ -127,9 +127,16 @@ test('the export is the literal the file itself uses', () => {
 });
 
 test('a push is exported with both camera frames', () => {
-  const code = toSequenceSource(sequenceToTimeline(CINEMATIC_SEQUENCES.awakening));
+  const sequence = CINEMATIC_SEQUENCES.awakening;
+  const authored = sequence.shots[1];
+  assert.ok(authored.cameraEnd, 'the sequence contains an authored push');
+  assert.notDeepEqual(authored.camera, authored.cameraEnd, 'the push has distinct frames');
+  const code = toSequenceSource(sequenceToTimeline(sequence));
   assert.match(code, /\n      push\(3\.6, /, 'the authored push keeps its helper');
-  assert.match(code, /\{ pos: \[?-7\.2, 1\.55, -4\.1\], target: \[-6, 1.18, -5\.2\], fov: 39 \}/);
+  const restored = parsePasted(code);
+  assert.equal(restored.ok, true);
+  assert.deepEqual(restored.sequence.shots[1].camera, authored.camera, 'start frame survives export');
+  assert.deepEqual(restored.sequence.shots[1].cameraEnd, authored.cameraEnd, 'end frame survives export');
 });
 
 test('a shipped entry is located in the real file and replaced in place', () => {
@@ -240,8 +247,11 @@ test('a preview of a real sequence uses that sequence’s cameras', () => {
 
   const { input } = calls[0];
   assert.equal(input.shots.length, CINEMATIC_SEQUENCES.awakening.shots.length);
-  assert.deepEqual(input.shots[0].camera.pos, [-6, 2.35, -2.6], 'the authored camera, not the author’s viewpoint');
-  assert.deepEqual(input.shots[1].cameraEnd.pos, [-7.2, 1.55, -4.1], 'a push previews as a push');
+  const authored = CINEMATIC_SEQUENCES.awakening.shots;
+  assert.deepEqual(input.shots[0].camera, authored[0].camera, 'the authored camera, not the author’s viewpoint');
+  assert.deepEqual(input.shots[1].camera, authored[1].camera, 'a push keeps its start frame');
+  assert.deepEqual(input.shots[1].cameraEnd, authored[1].cameraEnd, 'a push previews as a push');
+  assert.notDeepEqual(input.shots[1].camera, input.shots[1].cameraEnd, 'the camera actually moves');
   assert.equal(input.shots[1].line.speaker, 'Denise', 'the preview shows the real speaker');
   assert.deepEqual(input.shots[0].stage, CINEMATIC_SEQUENCES.awakening.shots[0].stage);
   assert.equal(input.kind, 'editor', 'a preview is still marked as a tool preview');

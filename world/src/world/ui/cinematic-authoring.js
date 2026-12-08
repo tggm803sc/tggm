@@ -707,6 +707,7 @@ export function previewShotFrom(entry, pose) {
       ...(story.cameraEnd.target
         ? { target: story.relative ? shift(story.cameraEnd.target) : story.cameraEnd.target }
         : {}),
+      ...(Number.isFinite(story.cameraEnd.fov) ? { fov: story.cameraEnd.fov } : {}),
     };
   }
   if (entry.title) shot.title = String(entry.title);
@@ -716,7 +717,7 @@ export function previewShotFrom(entry, pose) {
   } else if (entry.sub) {
     shot.line = { speaker: '', text: String(entry.sub) };
   }
-  for (const key of ['stage', 'gesture', 'expression', 'logo', 'fade', 'shake']) {
+  for (const key of ['stage', 'gesture', 'expression', 'logo', 'fade', 'shake', 'motion', 'cue']) {
     if (story[key] !== undefined) shot[key] = story[key];
   }
   return shot;

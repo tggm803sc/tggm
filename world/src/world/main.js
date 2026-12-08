@@ -117,6 +117,7 @@ import { continueDecision } from './entry.js';
 import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
+import { installGateHooks } from './gate-hooks.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
   chooseVehicle,
@@ -2472,7 +2473,10 @@ function startGame(missionId, options = {}) {
     walkability: () => RUNTIME.session?.debugWalkability?.() || null,
     collision: (on) => RUNTIME.session?.debugCollision?.(on) || null,
     showMenu,
+    showCreation,
     showDashboard,
+    // Browser gates (scripts/) drive the same screens the menu opens.
+    showVehicleCollection,
     showAgency,
     missions: MISSIONS,
     persistSave,
@@ -3159,6 +3163,8 @@ function boot() {
     return;
   }
   document.documentElement.dataset.tggWorld = booted.restored ? 'restored' : 'created';
+  // Browser gates (scripts/) drive the screens the menu opens.
+  installGateHooks({ openCollection: (mode) => showVehicleCollection(mode) });
   if (isFullscreenLaunch(location.pathname, location.search)) {
     showLaunch();
     return;
