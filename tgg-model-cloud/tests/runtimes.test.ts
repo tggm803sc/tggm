@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { createApp } from "../src/app.ts";
 import { HashedCentroidClassifier, cosineSimilarity, embedText } from "../src/runtimes/builtin.ts";
+import { OllamaRuntime } from "../src/runtimes/ollama.ts";
 import { RuntimeUnavailableError } from "../src/runtimes/types.ts";
 
 async function appFor(overrides: { enableSimulated?: boolean } = {}) {
@@ -89,4 +91,39 @@ test("simulated output only appears when explicitly enabled and is labelled", as
     await app.shutdown();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("Ollama reports loaded model memory and keeps readiness when usage is unavailable", async (context) => {
+  let running: unknown[] | null = [{ name: "local:small", size: 128, size_vram: 0 }, { model: "local:other" }];
+  const server = createServer((request, response) => {
+    response.setHeader("content-type", "application/json");
+    if (request.url === "/api/tags") {
+      response.end(JSON.stringify({ models: [{ name: "local:small" }] }));
+    } else if (running !== null) {
+      response.end(JSON.stringify({ models: running }));
+    } else {
+      response.writeHead(404).end("{}");
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => new Promise<void>((resolve) => { server.close(() => resolve()); }));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const runtime = new OllamaRuntime(`http://127.0.0.1:${address.port}`);
+
+  const available = await runtime.probe();
+  assert.equal(available.status, "available");
+  assert.deepEqual(available.models, ["local:small"]);
+  assert.deepEqual(available.detail?.loadedModels, [
+    { name: "local:small", memoryBytes: 128, vramBytes: 0 },
+    { name: "local:other", memoryBytes: null, vramBytes: null },
+  ]);
+
+  running = [];
+  assert.deepEqual((await runtime.probe()).detail?.loadedModels, []);
+
+  running = null;
+  const unavailableMetrics = await runtime.probe();
+  assert.equal(unavailableMetrics.status, "available");
+  assert.equal(unavailableMetrics.detail?.loadedModels, null);
 });

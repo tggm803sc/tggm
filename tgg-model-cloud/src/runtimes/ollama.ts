@@ -7,6 +7,16 @@ interface OllamaTagsResponse {
   models?: Array<{ name?: string; model?: string; size?: number; modified_at?: string }>;
 }
 
+interface LoadedOllamaModel {
+  name: string;
+  memoryBytes: number | null;
+  vramBytes: number | null;
+}
+
+function measuredBytes(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
 export class OllamaRuntime {
   readonly id = "ollama";
   readonly label = "Ollama (local)";
@@ -22,6 +32,7 @@ export class OllamaRuntime {
   async probe(): Promise<RuntimeDescriptor> {
     const checkedAt = nowIso();
     try {
+      const resources = this.probeResources();
       const response = await fetch(`${this.baseUrl}/api/tags`, { signal: AbortSignal.timeout(this.timeoutMs) });
       if (!response.ok) {
         return {
@@ -46,7 +57,7 @@ export class OllamaRuntime {
         reason: `Ollama reachable at ${this.baseUrl}; ${models.length} model${models.length === 1 ? "" : "s"} installed`,
         checkedAt,
         models,
-        detail: { baseUrl: this.baseUrl },
+        detail: { baseUrl: this.baseUrl, loadedModels: await resources },
       };
     } catch (error) {
       return {
@@ -67,6 +78,24 @@ export class OllamaRuntime {
           ],
         },
       };
+    }
+  }
+
+  private async probeResources(): Promise<LoadedOllamaModel[] | null> {
+    try {
+      const response = await fetch(`${this.baseUrl}/api/ps`, { signal: AbortSignal.timeout(this.timeoutMs) });
+      if (!response.ok) return null;
+      const payload = await response.json() as { models?: Array<{ name?: unknown; model?: unknown; size?: unknown; size_vram?: unknown }> };
+      if (!Array.isArray(payload.models)) return null;
+      const loaded: LoadedOllamaModel[] = [];
+      for (const entry of payload.models.slice(0, 50)) {
+        const name = entry?.name ?? entry?.model;
+        if (typeof name !== "string" || !name) continue;
+        loaded.push({ name, memoryBytes: measuredBytes(entry.size), vramBytes: measuredBytes(entry.size_vram) });
+      }
+      return loaded;
+    } catch {
+      return null;
     }
   }
 
