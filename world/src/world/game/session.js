@@ -3320,13 +3320,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function transferRoadLink(link) {
     const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
     callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
+    if (link.destination) journey = createJourney(link.destination);
     loadScene(link.to, null, { freeRoam: true, intro: false,
       spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
     enterVehicle('driver');
+    if (seatEntry) advanceSeatTransition(seatEntry.duration);
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
     hud.showTutorial(link.to === 'scene-corridor'
-      ? 'I-77 North · keep driving to Charlotte · follow the arrival signs'
+      ? (link.destination === 'chester' ? 'I-77 South · follow Exit 78 toward Chester' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
@@ -3350,6 +3352,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     updateCamera(1 / 60, true);
     enterVehicle('driver');
+    if (seatEntry) advanceSeatTransition(seatEntry.duration);
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
     vanState.heading = home.heading;
     hud.showToast('Chester · Main Street', 3);
@@ -7083,7 +7086,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
-      const route = roadLinksFor(currentSceneId)[0];
+      const links = roadLinksFor(currentSceneId);
+      const route = links.find(link => navTarget?.id === 'road:' + link.id)
+        || (currentSceneId === 'scene-apartments' && Math.sin(vanState.heading) < -0.5
+          ? links.find(link => link.destination === 'chester') : null) || links[0];
       const stopped = Math.abs(vanState.speed) < 1.5;
       setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
