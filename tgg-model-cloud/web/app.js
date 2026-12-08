@@ -875,7 +875,7 @@ async function handleAction(action, element) {
         host.innerHTML = result.files.length === 0
           ? `<div class="callout" style="margin:8px 0">No local model files found in ${result.roots.map((root) => `<code>${esc(root)}</code>`).join(", ")}. Nothing is downloaded automatically.</div>`
           : `<div class="callout ok" style="margin:8px 0"><strong>${result.files.length} local artifact(s)</strong><div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>File</th><th>Format</th><th>Size</th><th>Status</th></tr></thead><tbody>
-              ${result.files.map((file) => `<tr><td class="mono small truncate">${esc(file.path)}</td><td>${esc(file.format)}</td><td class="mono">${fmtBytes(file.sizeBytes)}</td><td>${file.alreadyRegistered ? badge(`${file.registeredModel}@${file.registeredVersion}`, "available") : badge("available to adopt")}</td></tr>`).join("")}
+              ${result.files.map((file) => `<tr><td class="mono small truncate">${esc(file.path)}</td><td>${esc(file.format)}</td><td class="mono">${fmtBytes(file.sizeBytes)}</td><td>${file.alreadyRegistered ? badge(`${file.registeredModel}@${file.registeredVersion}`, "available") : badge(file.registrationCheck === "unverified" ? "checksum unavailable" : "available to adopt")}</td></tr>`).join("")}
             </tbody></table></div></div>`;
       }
       toast(`${result.files.length} local artifact(s) found`);
