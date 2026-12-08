@@ -9,7 +9,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import * as THREE from 'three';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { setupStudio } from '../test-support/studio-harness.js';
 import { buildObjectGLB, formatExportReport, parseGLTFAsset } from '../src/assets/io.js';
 import { applyShaderAsset, createShaderGraphAsset, starterGraph } from '../src/vfx/shader-graph.js';

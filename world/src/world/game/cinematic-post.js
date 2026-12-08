@@ -7,7 +7,7 @@
  * and toggles per quality profile: on for PC, off for mobile-low.
  */
 import * as THREE from 'three';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 /** Filmic S-curve tone mapping with a slight teal/orange grade. */
 export const COLOR_GRADING_SHADER = {

@@ -10,7 +10,7 @@
  * source of truth for where each room is.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';

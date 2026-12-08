@@ -4,8 +4,8 @@
  * lossless for the current mesh.
  */
 import * as THREE from 'three';
-import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
-import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js';
+import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
+import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
 import { commit, getSelectedObject, setSelection } from '../core/state.js';
 import { view } from '../core/scene.js';
 import { makeGeometry } from './primitives.js';

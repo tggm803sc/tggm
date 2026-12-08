@@ -12,7 +12,7 @@
  * cockpitHands, wheelGrips, pedalContacts, doorCards, cargo, update.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { buildDashboard, defaultInstrumentState } from './vehicle-dashboard.js';
 

@@ -7,7 +7,7 @@
  * cabin: same seats, dash, wheel, headliner and glasshouse volume.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildClassCabin, cabinSpecFor } from './class-cabin.js';
 import { vehicleConfig } from './vehicle-config.js';
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { exportAndValidate } from '../src/forge/exporter.js';
 import { applyRestPose, authoredRoot, captureRestPose, createRestPoseExportRoot } from '../src/forge/pose.js';
