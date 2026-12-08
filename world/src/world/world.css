@@ -1825,6 +1825,10 @@ body[data-world-display="tv"] .w-hud {
   transition: width 0.05s linear;
 }
 
+.w-subtitles-off .w-subtitles {
+  display: none;
+}
+
 .w-subtitles {
   display: flex;
   flex-direction: column;
@@ -1895,6 +1899,15 @@ body[data-world-display="tv"] .w-hud {
    nowhere to sit but under the card's own Continue button. The conversation is
    modal: hide the pair rather than leave two invisible 48 px targets on it. */
 @media (max-width: 910px) {
+  /* The touch pad owns the bottom corners. Keep the phone/pause pair clear of
+     it, under the stats rail, so ACT cannot intercept a pause tap. */
+  .w-hud-buttons {
+    top: max(112px, calc(env(safe-area-inset-top) + 104px));
+    right: max(18px, env(safe-area-inset-right));
+    bottom: auto;
+    z-index: 30;
+  }
+
   .w-game.in-conversation .w-hud-buttons {
     opacity: 0;
     visibility: hidden;
