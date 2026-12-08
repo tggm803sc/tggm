@@ -9,6 +9,7 @@ import './world.css';
 import './visual-2027.css';
 import './ui/tgg-theme.css';
 import './ui/menu-2027.css';
+import './ui/game-shell-2027.css';
 // Browser-only stylesheets. They live here, in the single application entry,
 // rather than inside gameplay modules: the session and its overlays are loaded
 // directly by the Node test runner, which cannot resolve a `.css` import.
