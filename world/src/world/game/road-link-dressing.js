@@ -23,10 +23,8 @@ function board(root, text, x,z,rotation) {
 }
 export function dressRoadLinks(sceneId, info) {
   const links=roadLinksFor(sceneId);if(!links.length || !info?.root)return;
-  if(sceneId==='scene-neighborhood'){
-    board(info.root,'SC-9 EAST / I-77 N\nCHARLOTTE  ↑',39,12,-Math.PI/2);
-    board(info.root,'I-77 NORTH\nCONTINUE STRAIGHT  ↑',57,12,-Math.PI/2);
-  }
+  // Chester's physical gantry is owned by buildNeighbourhood; avoid the
+  // duplicate signs that previously advertised two different crossing points.
   if(sceneId==='scene-apartments'){
     // Connect the existing lot to a paved, visible exit, with no new barriers.
     info.root.add(box(19,0.06,10,material('#30353b'),[23.5,0.04,24]));
