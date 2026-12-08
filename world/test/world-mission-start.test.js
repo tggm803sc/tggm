@@ -218,3 +218,40 @@ test('the story menu renders a locked row for an unavailable mission without thr
   play.click();
   assert.deepEqual(calls, [`play:${GATE9_MISSION_ID}`]);
 });
+
+test('game-first menu groups secondary modes and retains live actions', () => {
+  const root = dom.createElement('div');
+  const calls = [];
+  mountMenu(root, {
+    save: freshSave(), project: null,
+    onNewLife: () => calls.push('new'),
+    onContinue: () => calls.push('continue'),
+    onFreeRoam: () => calls.push('roam'),
+    onVehicles: () => calls.push('garage'),
+    onAgency: () => calls.push('agency'),
+    onProduction: () => calls.push('production'),
+  });
+  const button = (label) => root.querySelectorAll('button').find((node) => node.textContent.startsWith(label));
+  assert.ok(root.querySelector('.w-game-front'));
+  assert.ok(button('Continue').classList.contains('is-primary'));
+  assert.ok(button('New Game'));
+  button('Game Modes').click();
+  assert.ok(root.querySelector('.tgg-drawer').querySelector('.tgg-more'));
+  button('Free Roam').click();
+  button('Vehicles').click();
+  button('Agency HQ').click();
+  button('Production').click();
+  assert.deepEqual(calls, ['roam', 'garage', 'agency', 'production']);
+  button('Story & Missions').click();
+  assert.ok(root.querySelector('.tgg-drawer').querySelector('.w-mission'));
+});
+
+test('new careers receive New Game as the primary game action', () => {
+  const root = dom.createElement('div');
+  const calls = [];
+  mountMenu(root, { save: null, project: null, onNewLife: () => calls.push('new') });
+  const primary = root.querySelector('.is-primary');
+  assert.ok(primary.textContent.startsWith('New Game'));
+  primary.click();
+  assert.deepEqual(calls, ['new']);
+});
