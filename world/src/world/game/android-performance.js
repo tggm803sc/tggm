@@ -11,7 +11,7 @@
  * Pure data + detection: no renderer, no DOM, testable in Node.
  */
 
-import { detectQualityProfile, hintsFromEnvironment } from '../quality-profiles.js';
+import { detectQualityProfile, hintsFromEnvironment, QUALITY_PROFILES } from '../quality-profiles.js';
 
 /** GPU family prefixes that indicate a weak mobile GPU. */
 const WEAK_GPU_FAMILIES = [
@@ -51,9 +51,12 @@ export function isWeakGpu(rendererString) {
  * performance contract. Returns a profile id and the reasons why.
  */
 export function detectAndroidProfile(hints = {}) {
-  const resolved = detectQualityProfile(hints);
-  const profile = resolved.profile.name;
-  const reasons = [resolved.reason];
+  const detected = detectQualityProfile(hints);
+  // detectQualityProfile returns a profile id string (e.g. 'mobile-low');
+  // resolve it to the actual profile object for the Android contract.
+  const profileId = typeof detected === 'string' ? detected : detected?.profile;
+  const profile = QUALITY_PROFILES[profileId];
+  const reasons = [typeof detected === 'string' ? 'detected' : detected?.reason];
 
   const renderer = String(hints.renderer || '');
   const memory = Number(hints.deviceMemory) || 0;
@@ -65,7 +68,7 @@ export function detectAndroidProfile(hints = {}) {
   if (cores > 0 && cores <= 4) reasons.push('few cores: ' + cores);
   if (viewportWidth > 0 && viewportWidth <= 720) reasons.push('small viewport: ' + viewportWidth + 'px');
 
-  return { profile, source: resolved.source, reasons, weakGpu: isWeakGpu(renderer) };
+  return { profile, source: 'detected', reasons, weakGpu: isWeakGpu(renderer) };
 }
 
 /**
