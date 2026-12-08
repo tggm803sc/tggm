@@ -143,3 +143,18 @@ test('photo filters are real CSS grades with a natural default', () => {
   assert.equal(PHOTO_FILTERS[0].css, 'none');
   assert.ok(PHOTO_FILTERS.every((filter) => filter.id && filter.label));
 });
+
+// Guard the authored mattress placement and framing at narrow phone aspect.
+test('awakening lying shots keep the feet pivot and head on the mattress', () => {
+  const lying = CINEMATIC_SEQUENCES.awakening.shots.filter((shot) => shot.stage?.pose === 'lie');
+  assert.equal(lying.length, 3);
+  for (const { stage, camera } of lying) {
+    // Bed cover spans z -6.25..-4.35. An upright 1.8 m avatar pitched
+    // -90 degrees extends toward negative z from its feet pivot.
+    assert.ok(stage.z <= -4.35 && stage.z - 1.8 >= -6.25);
+    assert.ok(Math.abs(stage.x + 6) < 0.2);
+    assert.ok(stage.y >= 0.9);
+    assert.ok(camera.fov >= 60);
+    assert.ok(Math.abs(camera.target[2] + 5.3) < 0.2);
+  }
+});
