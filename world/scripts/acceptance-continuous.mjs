@@ -4,24 +4,24 @@
  * One browser session, no debug teleport, no debug scene jump:
  *   Chester bedroom → all ten Moving Day steps → front door → driveway car →
  *   Main Street → I-77 transfer → 900 m corridor → 721 East arrival → parking
- *   lot → leasing office (2B lease + keys) → hall → 2B door (boxes) → recording
- *   corner → TGG Studio console.
+ *   lot → Meridian main city → back to 721 East → leasing office (2B lease +
+ *   keys) → hall → 2B door (boxes) → recording corner → TGG Studio console.
  *
  * Only read-only QA hooks are used (debugPose, debugDriveState, perf). Every
  * movement is W/A/D, every interaction is E or a normal UI click.
  *
  * Usage:
  *   node scripts/acceptance-continuous.mjs [baseUrl]
- *   TGG_BASE=http://127.0.0.1:4173/world.html#debug node scripts/acceptance-continuous.mjs
+ *   TGG_BASE=http://127.0.0.1:4173/world.html node scripts/acceptance-continuous.mjs
  */
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html#debug';
-const evidenceDir = path.resolve(process.cwd(), '..', 'screenshots');
+const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
+const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
-  executablePath: process.env.TGG_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 // 640x400 keeps the software renderer above the movement-integration floor.
@@ -43,7 +43,7 @@ const fail = (name, reason) => {
   console.log('FAIL', name, reason);
 };
 
-page.on('pageerror', (error) => fail('pageerror', error.message));
+page.on('pageerror', (error) => fail('pageerror', error.stack || error.message));
 page.on('console', (message) => {
   if (message.type() === 'error') console.log('CONSOLE', message.text().slice(0, 240));
 });
@@ -56,6 +56,14 @@ const apartment = () => page.evaluate(() => window.__TGG_WORLD__.save.world.life
 const scene = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose().scene);
 const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
+
+async function skipCinematic(checkpoint) {
+  const skip = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
+  if (!await skip.isVisible()) return;
+  await skip.click();
+  await skip.waitFor({ state: 'hidden' });
+  record('cinematic:skip', { checkpoint });
+}
 
 async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {}) {
   const start = Date.now();
@@ -89,12 +97,21 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
 
   try {
     while (Date.now() - start < timeout) {
+      await skipCinematic(name);
       const now = await pose();
       const dx = x - now.player.x;
       const dz = z - now.player.z;
       const distance = Math.hypot(dx, dz);
       if (distance <= tolerance) return arrived(now);
-      await steer(norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw));
+      const headingError = norm(Math.atan2(dx, dz) - now.player.orbitYaw - now.player.yaw);
+      // Align in place before walking through a narrow opening.
+      if (Math.abs(headingError) > 0.45) {
+        await release();
+        await steer(headingError);
+        await page.waitForTimeout(100);
+        continue;
+      }
+      await steer(headingError);
 
       // Near the point, walk in short steps: one poll of held W at the software
       // renderer's frame rate covers half a metre, more than the tolerance, so a
@@ -128,9 +145,10 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
           nudges += 1;
           nudgeRight = !nudgeRight;
           const side = nudgeRight ? 'd' : 'a';
-          await hold();
+          await release();
+          await steer(0);
           await page.keyboard.down(side);
-          await page.waitForTimeout(420);
+          await page.waitForTimeout(240);
           await page.keyboard.up(side);
           stalled = 0;
           closest = Infinity;
@@ -152,10 +170,18 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
 }
 
 async function interact(expected, label) {
-  const text = await prompt();
+  // A newly mounted scene can render several frames before its first HUD prompt.
+  // Wait for the actual interaction, not just the existence of the debug object.
+  const deadline = Date.now() + 20000;
+  let text = '';
+  while (Date.now() < deadline) {
+    await skipCinematic(label);
+    text = await prompt();
+    if (expected.test(text)) break;
+    await page.waitForTimeout(200);
+  }
   if (!expected.test(text)) {
-    fail(`interact:${label}`, `expected ${expected} but prompt was "${text}"`);
-    return false;
+    throw new Error(`interact:${label}: expected ${expected} but prompt was "${text}"`);
   }
   await page.keyboard.press('e');
   await page.waitForTimeout(850);
@@ -175,44 +201,16 @@ async function createLife() {
   await page.getByRole('button', { name: /^continue$/i }).first().click();
   await page.getByRole('button', { name: /^start career$/i }).first().click();
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click();
-  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 30000 });
-  // The opening is a real in-world cinematic now, so it holds movement until
-  // it ends or is skipped. The opening itself is covered by
-  // accept-cinematics-2027.mjs; this run starts from normal control.
-  await page.waitForFunction(
-    () => window.__TGG_WORLD__?.session?.cinematicActive === true,
-    null,
-    { timeout: 15000 },
-  ).catch(() => {});
-  await page.evaluate(() => window.__TGG_WORLD__?.session?.skipCinematic?.());
-  await page.waitForFunction(
-    () => window.__TGG_WORLD__?.session?.cinematicActive === false,
-    null,
-    { timeout: 5000 },
-  ).catch(() => {});
-  await page.waitForTimeout(1200);
-  // This is the continuous gameplay run: story cinematics are covered by
-  // accept-cinematics-2027.mjs and would otherwise block each scene hand-off
-  // for their full duration. Mark them seen so this run measures normal
-  // control, missions and the journey only.
-  await page.evaluate(() => {
-    const world = window.__TGG_WORLD__;
-    const seen = Object.fromEntries((world.cinematics || []).map((id) => [id, true]));
-    world.save.world = world.save.world || {};
-    world.save.world.cinematics = { ...(world.save.world.cinematics || {}), seen };
-    world.persistSave();
-    // The live session holds its own save copy; without this it would still
-    // auto-play the arrival beats and hold input during the phone step.
-    world.session.syncSave(world.save);
-  });
+  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
+  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
+  await page.waitForTimeout(2000);
   const start = await pose();
   record('life:start', { scene: start.scene, position: start.player, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
   if (start.scene !== 'scene-family-home') fail('life:start', `expected family home, got ${start.scene}`);
 }
 
 async function movingDay() {
-  if (!(await interact(/get out of bed/i, 'wake'))) return;
+  await interact(/get out of bed/i, 'wake');
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');
   await walkTo(-6.0, -0.9, { tolerance: 0.9, label: 'boxes' });
@@ -229,7 +227,7 @@ async function movingDay() {
   for (const [x, z, label] of [
     [-2.8, -3.0, 'bedroom door'],
     [-2.2, -1.0, 'hall'],
-    [1.2, 1.5, 'hall south'],
+    [-1.6, 1.5, 'hall south'],
     [-1.6, 2.8, 'living opening'],
     [-1.6, 4.2, 'living'],
     [2.5, 5.4, 'kitchen approach'],
@@ -277,22 +275,33 @@ async function driveToCharlotte() {
     await page.waitForTimeout(1000);
     if ((await scene()) === 'scene-corridor') {
       entered = true;
+      await skipCinematic('interstate');
       record('i77:entered', { second, speed: (await drive()).speed, position: await pose().then((p) => p.player) });
       break;
     }
   }
-  if (!entered) fail('i77:entered', 'Main Street did not hand over to the corridor');
+  if (!entered) { await page.keyboard.up('w'); throw new Error('Main Street did not hand over to the corridor'); }
 
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
+    if ((await scene()) === 'scene-apartments') break;
+    await skipCinematic('interstate');
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if (state.z >= 888 || (await scene()) === 'scene-apartments') break;
+    if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
   }
   await page.keyboard.up('w');
-  await page.keyboard.down('Space');
-  await page.waitForTimeout(2200);
-  await page.keyboard.up('Space');
+  if ((await scene()) !== 'scene-apartments') {
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(2200);
+    await page.keyboard.up('Space');
+  }
+  if ((await scene()) === 'scene-apartments') {
+    await skipCinematic('charlotte');
+    record('i77:arrival', { automatic: true });
+    record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
+    return;
+  }
   // The arrival ring is 11 m; creep or reverse with normal controls until the
   // prompt is actually offered instead of guessing a stopping distance.
   let arrivalPrompt = await prompt();
@@ -306,22 +315,44 @@ async function driveToCharlotte() {
     arrivalPrompt = await prompt();
     console.log('ARRIVAL NUDGE', tryIndex, state.z, arrivalPrompt);
   }
-  const autoArrived = (await scene()) === 'scene-apartments';
   const arrival = await drive();
-  record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt, autoArrived });
-  // #312's drive-through handoff can enter the apartments as the car crosses
-  // the gate, without asking for the old E anchor. Accept either the explicit
-  // prompt path or the completed handoff, but still prove the arrival happened.
-  if (autoArrived) record('interact:arrive', { mode: 'drive-through', scene: await scene() });
-  else if (!/arrive in charlotte|721 east/i.test(arrivalPrompt)) {
-    fail('interact:arrive', `expected /arrive in charlotte|721 east/i but prompt was "${arrivalPrompt}"`);
-  } else {
-    await interact(/arrive in charlotte|721 east/i, 'arrive');
-  }
+  record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt });
+  await interact(/arrive in charlotte|721 east/i, 'arrive');
   await page.waitForTimeout(3500);
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
   if (parked.scene !== 'scene-apartments') fail('apartments:parked', `expected apartments, got ${parked.scene}`);
+}
+
+async function driveUntil(key, predicate, checkpoint) {
+  const deadline = Date.now() + 60000;
+  await page.keyboard.down(key);
+  try {
+    while (Date.now() < deadline) {
+      const [currentScene, state] = await Promise.all([scene(), drive()]);
+      if (predicate(currentScene, state)) {
+        record(checkpoint, { scene: currentScene, vehicle: state });
+        return;
+      }
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    await page.keyboard.up(key);
+  }
+  throw new Error(`${checkpoint} stalled in ${await scene()}: ${JSON.stringify(await drive())}`);
+}
+
+async function visitMainCity() {
+  await walkTo(2.7, 24, { tolerance: 0.65, label: '721 East car' });
+  await interact(/get in your car/i, '721 East car');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  await driveUntil('w', (currentScene) => currentScene === 'scene-district', 'meridian:entered');
+  // Reverse along the same northbound junction for a return to the parking lot.
+  await driveUntil('s', (currentScene) => currentScene === 'scene-apartments', 'meridian:return');
+  await driveUntil('w', (currentScene, state) => currentScene === 'scene-apartments' && state.x <= 9, 'apartments:return-parking');
+  await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'apartments:stopped');
+  await interact(/e to get out/i, 'park at 721 East');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
 }
 
 async function apartmentAndStudio() {
@@ -379,9 +410,7 @@ async function apartmentAndStudio() {
 
   await page.keyboard.press('p');
   await page.waitForTimeout(800);
-  // #312's phone opens on the home app grid; the rail's Records tab exists in
-  // the DOM but is hidden until an app is open. Tap the home tile.
-  await page.locator('.w-phone .w-home-app').filter({ hasText: /Records/i }).first().click();
+  await page.locator('.w-phone button').filter({ hasText: /Records/i }).first().click();
   await page.waitForTimeout(500);
   await page.locator('.w-phone button').filter({ hasText: /Open the studio console/i }).first().click();
   await page.locator('.w-console').waitFor({ state: 'visible', timeout: 15000 });
@@ -405,7 +434,10 @@ async function apartmentAndStudio() {
 try {
   await createLife();
   await movingDay();
+  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
   await driveToCharlotte();
+  if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
+  await visitMainCity();
   await apartmentAndStudio();
 
   const save = JSON.parse(await saveJson());
@@ -439,6 +471,9 @@ try {
   fail('run', error.stack || error.message);
   console.error('RUN ERROR', error);
   process.exitCode = 1;
+  await mkdir(evidenceDir, { recursive: true });
+  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
+  await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
   await browser.close();
 }

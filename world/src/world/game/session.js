@@ -19,7 +19,7 @@ import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { dressRoadLinks } from './road-link-dressing.js';
-import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt } from '../geo/guidance.js';
+import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -130,7 +130,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -161,7 +161,7 @@ import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
-import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
+import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnimationSpeed } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
@@ -442,6 +442,7 @@ export function createSession({
   let cinematicFrame = null;
   let cinematicShotKey = null;
   let cinematicRestore = null;
+  let sleepingRig = null;
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -910,6 +911,11 @@ export function createSession({
         });
         // Swap only after the identity is fully built, so there is never a
         // frame with no player in it.
+        // Preserve the staged pose when the detailed identity arrives during a shot.
+        const staged = cinematicRestore && cinematicPlayer?.active ? {
+          position: playerMesh.position.clone(), quaternion: playerMesh.quaternion.clone(), visible: playerMesh.visible,
+        } : null;
+        releaseSleepingRig();
         playerMesh.parent?.remove(playerMesh);
         engine.disposeScene(playerMesh);
         playerFigure = figure;
@@ -917,6 +923,11 @@ export function createSession({
         addFaceFill(playerMesh);
         playerMesh.position.set(player.x, 0, player.z);
         playerMesh.rotation.y = player.heading;
+        if (staged) {
+          playerMesh.position.copy(staged.position);
+          playerMesh.quaternion.copy(staged.quaternion);
+          playerMesh.visible = staged.visible;
+        }
         engine.scene.add(playerMesh);
         playerIdentityStatus = 'licensed';
         // The authored rig goes through the character pipeline here: skeleton
@@ -1852,8 +1863,8 @@ export function createSession({
     guidance = createGuidance({
       sceneId,
       map: sceneInfo.map,
-      milestones: SCENE_MILESTONES[sceneId] || [],
-      arrival: sceneInfo.arrival || null,
+      milestones: milestonesForScene(sceneId, sceneInfo),
+      arrival: legArrival(sceneInfo),
       gate: gateForScene(sceneId, { destination: journey?.destination?.id || 'charlotte' }),
       destination: journey?.destination || null,
     });
@@ -3234,19 +3245,22 @@ export function createSession({
     if (mode !== 'foot') return;
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
-    if (currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
+    let near = null;
+    let best = Infinity;
+    let priority = -Infinity;
+    for (const anchor of anchors) {
+      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      const rank = anchor.priority ?? 1;
+      if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
+        best = gap;
+        priority = rank;
+        near = anchor;
+      }
+    }
+    if (!near && currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
       setPrompt('Press E to get in your car · drive east to the Main City');
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
-    }
-    let near = null;
-    let best = Infinity;
-    for (const anchor of anchors) {
-      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
-      if (gap <= anchor.radius && gap < best) {
-        best = gap;
-        near = anchor;
-      }
     }
     if (!near && currentSceneId === 'scene-apartments') {
       const npc = nearestNpc(2.6);
@@ -3367,10 +3381,11 @@ export function createSession({
    */
   function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
+    if (seat) callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: 'chester-i77' });
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
     if (seat) {
-      enterVehicle('driver');
+      enterVehicle('driver', { continuing: true });
       vanState.speed = arrivingSpeed;
       hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
     } else {
@@ -3383,15 +3398,22 @@ export function createSession({
   function transferRoadLink(link) {
     const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
     callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
+    if (link.destination) journey = createJourney(link.destination);
     loadScene(link.to, null, { freeRoam: true, intro: false,
       spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
-    enterVehicle('driver');
+    enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     // main's camera pose and destination-aware arrival copy, with the vehicle
     // branch's indicator and exit keys kept in the corridor line.
     updateCamera(1 / 60, true);
     hud.showTutorial(link.to === 'scene-corridor'
-      ? 'I-77 North · W/S accelerate and reverse · A/D steer · Space brake · Z/X indicators · H hazards · keep driving to Charlotte'
+      ? link.destination === 'chester'
+        // Chester return keeps main's own southbound line: it is the arrival
+        // copy for a destination the vehicle keys do not apply to.
+        ? 'I-77 South · follow the Chester exit signs'
+        // Northbound is the drive the vehicle work is about, so main's arrival
+        // copy and the branch's indicator / hazards / brake keys are both here.
+        : 'I-77 North · W/S accelerate and reverse · A/D steer · Space brake · Z/X indicators · H hazards · keep driving to Charlotte'
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
@@ -3414,12 +3436,19 @@ export function createSession({
       vehicleSpawn: { x: home.x, z: home.z, heading: home.heading },
     });
     updateCamera(1 / 60, true);
-    enterVehicle('driver');
+    enterVehicle('driver', { continuing: true });
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
     vanState.heading = home.heading;
     hud.showToast('Chester · Main Street', 3);
     engine.renderer.domElement.focus?.();
     return { scene: 'scene-neighborhood', speed: vanState.speed };
+  }
+
+  function legArrival(info) {
+    const arrival = info?.arrival || null;
+    if (!arrival) return null;
+    if (arrival.destination && arrival.destination !== journey?.destination?.id) return null;
+    return arrival;
   }
 
   /** Choose which way the next drive goes: to Charlotte or back to Chester. */
@@ -3428,12 +3457,26 @@ export function createSession({
     guidance = createGuidance({
       sceneId: currentSceneId,
       map: sceneInfo?.map,
-      milestones: SCENE_MILESTONES[currentSceneId] || [],
-      arrival: sceneInfo?.arrival || null,
+      milestones: milestonesForScene(currentSceneId, sceneInfo),
+      arrival: legArrival(sceneInfo),
       gate: gateForScene(currentSceneId, { destination: journey.destination.id }),
       destination: journey.destination,
     });
     return { ok: true, destination: journey.destination.id, label: journey.destination.label };
+  }
+
+  // Infer the return leg from sustained forward driving on the correct
+  // carriageway, not merely from a stationary turn or reversing in a bay.
+  function followDirectionOfTravel() {
+    if (currentSceneId !== 'scene-corridor' || mode !== 'vehicle' ||
+        playerSeatId !== 'driver' || seatEntry || seatExit || currentMissionId) return;
+    const destination = corridorTravelDestination(vanState);
+    // Meridian is reached through Charlotte, so northbound travel keeps that itinerary.
+    if (destination === 'charlotte' && journey?.destination?.id === 'meridian') return;
+    if (destination && destination !== journey?.destination?.id) {
+      setJourney(destination);
+      hud.showToast(destination === 'chester' ? 'I-77 South · Chester return' : 'I-77 North · Charlotte', 3);
+    }
   }
 
   /** The live guidance readout, for the HUD and the acceptance harness. */
@@ -3446,6 +3489,20 @@ export function createSession({
       destination: journey?.destination?.label || null,
       ...readout,
       route: guidance.routePoints(),
+    };
+  }
+
+  function journeyPhoneView() {
+    const point = mode === 'vehicle' ? vanState : player;
+    const readout = guidance?.updateAt(point.x, point.z, point.heading);
+    return {
+      destination: journey?.destination?.id || null,
+      label: journey?.destination?.label || null,
+      instruction: readout?.ok ? readout.instruction : null,
+      remaining: readout?.ok ? readout.remainingLabel : null,
+      arrived: Boolean(readout?.ok && readout.arrived),
+      route: guidance?.routePoints() || [],
+      options: journeyChoices(journey, currentSceneId),
     };
   }
 
@@ -3471,14 +3528,17 @@ export function createSession({
       }
       const spot = findVehicleRecovery(vanState, {
         roads: sceneInfo.map?.roads || [],
+        surfaces: sceneInfo.grounds || [],
+        maxDistance: 120,
         colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
         bounds,
         radius: config.collision.halfWidth ?? config.collision.radius,
         halfLength: config.collision.halfLength ?? 1.3,
       });
       if (!spot) {
-        hud.showToast('Unstuck found no clear road nearby.', 4);
-        return { ok: false, reason: 'no-safe-road' };
+        const pose = { sceneId: currentSceneId, x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed };
+        hud.showToast(`Unstuck found no clear floor within 120 m of ${Number.isFinite(vanState.x) ? vanState.x.toFixed(0) : '?'}, ${Number.isFinite(vanState.z) ? vanState.z.toFixed(0) : '?'}.`, 4);
+        return { ok: false, reason: 'no-safe-road', pose };
       }
       vanState = { ...vanState, x: spot.x, z: spot.z, heading: spot.heading, speed: 0, steer: 0 };
       vanMesh.position.set(spot.x, 0, spot.z);
@@ -3958,7 +4018,7 @@ export function createSession({
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget },
+      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget, journey: journeyPhoneView() },
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
@@ -4008,6 +4068,31 @@ export function createSession({
   }
 
   function navigateTo(pointId) {
+    // A destination is a journey, not a marker: it swaps which gates the drive
+    // passes through and rebuilds the route for the whole chain of scenes.
+    if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
+      const destination = DESTINATIONS[pointId.slice('journey:'.length)];
+      if (!destination) {
+        hud.showToast('No route to that destination.', 2.4);
+        return false;
+      }
+      if (destination.finalScene === currentSceneId) {
+        hud.showToast(`You are already at ${destination.label}.`, 3);
+        return true;
+      }
+      const result = setJourney(destination.id);
+      const readout = guidanceReadout();
+      hud.togglePhone(false);
+      hud.showToast(
+        readout
+          ? `${result.label} · ${readout.remainingLabel} · ${readout.instruction}`
+          : `Routing to ${result.label}`,
+        4,
+      );
+      drawMap();
+      syncPhone();
+      return true;
+    }
     if (pointId === 'clear') {
       navTarget = null;
       hud.showToast('Route cleared.', 2);
@@ -4844,6 +4929,11 @@ export function createSession({
 
   function key(event, down) {
     const code = event.key;
+    // Release held controls even when an overlay consumes key events.
+    if (!down) {
+      keys.delete(code.toLowerCase());
+      if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
+    }
     if (down && isTyping(event.target)) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
@@ -4883,6 +4973,10 @@ export function createSession({
     }
     if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
       if (sequencerOpen || hud.dialogueOpen || hud.state.completeOpen) return;
+      keys.clear();
+      keyInteractHeld = false;
+      interactHeld = false;
+      interactPressed = false;
       hud.togglePhone();
       event.preventDefault();
       return;
@@ -5032,6 +5126,7 @@ export function createSession({
       // Bounded yaw keeps a long session numerically honest without a snap.
       footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
     }
+    const gaitStart = { x: player.x, z: player.z };
     const heading = cameraHeading();
     // The avatar always faces the way the camera and the walk direction point.
     player.heading = heading;
@@ -5110,14 +5205,15 @@ export function createSession({
     if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
+    const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
     if (playerFigure) {
       // Sprint reads as a run; the authored clips carry the foot contact, so
       // there is no procedural bob layered on top.
-      const role = player.speed > 5.2 ? 'jog' : player.speed > 0.25 ? 'walk' : 'idle';
+      const role = gaitSpeed > 5.2 ? 'jog' : gaitSpeed > 0.25 ? 'walk' : 'idle';
       if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
       playerFigure.mixer.update(delta);
     } else {
-      animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+      animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, talking: false });
       updateStudioFace(playerMesh, {
         time: elapsed,
         expression: playerAvatar?.faceExpression,
@@ -5388,9 +5484,63 @@ export function createSession({
     return npcs.find((npc) => npc.data?.id === id || npc.data?.castId === id || npc.data?.name === id) || null;
   }
 
+  // A walking frame is not a sleeping pose: align the actual authored limbs
+  // with the bed and fit the skinned body's bounds, excluding the crowd proxy.
+  // Run once per staged model, not once per rendered frame on Android.
+  function releaseSleepingRig() {
+    if (!sleepingRig) return;
+    for (const [bone, rotation] of sleepingRig.rotations) bone.quaternion.copy(rotation);
+    sleepingRig.mesh.updateMatrixWorld(true);
+    sleepingRig = null;
+  }
+
+  function fitSleepingRig(stage) {
+    if (!playerMesh || sleepingRig?.mesh === playerMesh) return;
+    releaseSleepingRig();
+    const model = playerFigure?.model || playerMesh;
+    const bones = new Map();
+    model.traverse(node => {
+      if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
+    });
+    const rotations = new Map();
+    const find = names => names.map(name => bones.get(name.toLowerCase())).find(Boolean);
+    const align = (names, childNames, direction) => {
+      const bone = find(names), child = find(childNames);
+      if (!bone || !child || !bone.parent) return;
+      model.updateWorldMatrix(true, true);
+      const origin = bone.getWorldPosition(new THREE.Vector3());
+      const axis = child.getWorldPosition(new THREE.Vector3()).sub(origin);
+      if (axis.lengthSq() < 1e-8) return;
+      const delta = new THREE.Quaternion().setFromUnitVectors(axis.normalize(), direction.normalize());
+      const world = bone.getWorldQuaternion(new THREE.Quaternion());
+      const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      rotations.set(bone, bone.quaternion.clone());
+      bone.quaternion.copy(parent.invert().multiply(delta).multiply(world));
+    };
+    for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
+      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,1));
+      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,1));
+      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
+      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
+    }
+    playerMesh.updateMatrixWorld(true);
+    // Precise world bounds include the currently deformed skinned vertices.
+    // The model is the high-detail child, never the whole LOD hierarchy.
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      playerMesh.position.x += -6 - center.x;
+      playerMesh.position.z += -5.3 - center.z;
+      playerMesh.position.y += 0.79 - bounds.min.y;
+      playerMesh.updateMatrixWorld(true);
+    }
+    sleepingRig = { mesh: playerMesh, rotations };
+  }
+
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
+      releaseSleepingRig();
       if (!cinematicRestore) cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
       const x = Number(stage.x ?? player.x);
       const z = Number(stage.z ?? player.z);
@@ -5399,8 +5549,9 @@ export function createSession({
       footYaw = heading;
       if (footState) footState = { ...footState, x, z };
       if (playerMesh) {
-        playerMesh.position.set(x, stage.pose === 'lie' ? 0.72 : 0, z);
-        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0);
+        playerMesh.position.set(x, Number(stage.y ?? (stage.pose === 'lie' ? 0.9 : 0)), z);
+        // Yaw in world space, then pitch about the actor's local right axis.
+        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0, 'YXZ');
         playerMesh.visible = stage.pose !== 'hide';
       }
       return;
@@ -5415,13 +5566,14 @@ export function createSession({
   }
 
   function restoreCinematicActor() {
+    releaseSleepingRig();
     if (!cinematicRestore) return;
     player = { ...player, x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading, speed: 0 };
     footYaw = cinematicRestore.heading;
     if (footState) footState = { ...footState, x: cinematicRestore.x, z: cinematicRestore.z };
     if (playerMesh) {
       playerMesh.position.set(cinematicRestore.x, 0, cinematicRestore.z);
-      playerMesh.rotation.set(0, cinematicRestore.heading, 0);
+      playerMesh.rotation.set(0, cinematicRestore.heading, 0, 'YXZ');
       playerMesh.visible = true;
     }
     cinematicRestore = null;
@@ -5555,6 +5707,16 @@ export function createSession({
       audio,
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
+        if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && !entry.motion && playerMesh) {
+          fitSleepingRig(entry.stage);
+        }
+        if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
+          const pose = bedExitPose(progress, reduced);
+          // Presentation only: keep collision state and saved progress outside
+          // the animated bed. Restore the ordinary player state at cinematic end.
+          playerMesh.position.set(pose.x, pose.y, pose.z);
+          playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+        }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.
         const relativeData = entry.relative || entry.camera?.relative || null;
@@ -5581,10 +5743,12 @@ export function createSession({
           targetFrom[1] + (targetTo[1] - targetFrom[1]) * interpolate,
           targetFrom[2] + (targetTo[2] - targetFrom[2]) * interpolate,
         ];
+        const startFov = entry.camera?.fov || source.fov || entry.fov || 46;
+        const endFov = Number.isFinite(entry.cameraEnd?.fov) ? entry.cameraEnd.fov : startFov;
         cinematicFrame = {
           pos,
           target,
-          fov: entry.camera?.fov || source.fov || entry.fov || 46,
+          fov: startFov + (endFov - startFov) * interpolate,
           shake: reduced ? 0 : entry.shake || 0,
           key: `${cinematicPlayer?.current?.id || 'sequence'}:${cinematicPlayer?.shotIndex || 0}`,
         };
@@ -6346,20 +6510,20 @@ export function createSession({
     return { entryBlend, finished: false };
   }
 
-  function enterVehicle(seatId = 'driver') {
+  function enterVehicle(seatId = 'driver', { continuing = false } = {}) {
     if (mode === 'vehicle') return false;
     const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
-    audio.door();
+    if (!continuing) audio.door();
     audio.startEngine();
     syncPlayerToVan();
     playerSeatId = requested.id || 'driver';
     // The chosen door is already swinging while the body starts its slide, so
     // the player never walks through paint. A van registers no doors and this
     // is a no-op.
-    openVehicleDoor(vanMesh, requested.door);
+    if (!continuing) openVehicleDoor(vanMesh, requested.door);
     seatPlayerInVan(playerSeatId);
     setVehicleCamera('chase', { announce: false });
     // A short slide from the open door into the chosen seat. It is parented to
@@ -6368,6 +6532,12 @@ export function createSession({
     const seat = seatFor(playerSeatId) || currentDriverSeat();
     const side = seatSide(seat);
     const fitY = seatedBodyY(seat);
+    if (continuing) {
+      seatEntry = null;
+      seatExit = null;
+      if (playerMesh) playerMesh.position.set(seat.x, fitY, seat.z + (playerSeatId === 'driver' ? config.driverLean : 0));
+      return true;
+    }
     seatEntry = {
       elapsed: 0,
       duration: config.entry.duration,
@@ -7138,6 +7308,7 @@ export function createSession({
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
     if (mode === 'vehicle') {
+      followDirectionOfTravel();
       const hop = handoffAt(currentSceneId, guidance, vanState, journey);
       if (hop) {
         if (hop.to === 'scene-corridor') {
@@ -7195,15 +7366,12 @@ export function createSession({
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
-    } else if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && !currentMissionId) {
-      const gap = Math.round(Math.hypot(58 - vanState.x, 12 - vanState.z));
-      const angle = Math.atan2(58 - vanState.x, 12 - vanState.z);
-      const turn = Math.atan2(Math.sin(angle - vanState.heading), Math.cos(angle - vanState.heading));
-      const direction = Math.abs(turn) < 0.4 ? 'straight ahead' : Math.abs(turn) > 2.6 ? 'turn around' : turn > 0 ? 'turn left' : 'turn right';
-      setPrompt('I-77 NORTH / CHARLOTTE · ' + gap + ' M · ' + direction + ' · follow Main Street east' + (Math.abs(vanState.speed) < 1.5 ? ' · E to get out' : ''));
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
-      const route = roadLinksFor(currentSceneId)[0];
+      const links = roadLinksFor(currentSceneId);
+      const route = links.find(link => navTarget?.id === 'road:' + link.id)
+        || (currentSceneId === 'scene-apartments' && Math.sin(vanState.heading) < -0.5
+          ? links.find(link => link.destination === 'chester') : null) || links[0];
       const stopped = Math.abs(vanState.speed) < 1.5;
       setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
@@ -7492,7 +7660,9 @@ export function createSession({
     return true;
   }
 
-  return {
+  // The one public surface the host calls. It is named so the Studio's preview
+  // can hand it to its own player instead of a second overlay.
+  const publicApi = {
     start,
     restart,
     enterScene,
@@ -7518,7 +7688,9 @@ export function createSession({
     },
     playCinematic,
     playCinematicById,
-    previewTimeline: (...args) => previewTimelineThrough(api, ...args),
+    // The Studio's Preview goes through this session's own player, so a preview
+    // is the shot the player would show — not a second overlay engine.
+    previewTimeline: (timeline, options) => previewTimelineThrough(publicApi, timeline, options),
     cameraPose: () => ({
       pos: cameraPosition.toArray(),
       target: cameraTarget.toArray(),
@@ -8265,6 +8437,18 @@ export function createSession({
     /** Toggle the developer collision overlay (also F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
+    /** Read-only QA evidence from the real rendered actor, not a synthetic pose. */
+    debugBody() {
+      if (!playerMesh) return null;
+      playerMesh.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(playerFigure?.model || playerMesh, true);
+      return {
+        x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
+        rx: playerMesh.rotation.x, visible: playerMesh.visible,
+        cinematic: Boolean(cinematicPlayer?.active),
+        bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
+      };
+    },
     debugPose() {
       return {
         scene: currentSceneId,
@@ -9527,6 +9711,7 @@ export function createSession({
       };
     },
   };
+  return publicApi;
 }
 
 export { PAR_SECONDS };

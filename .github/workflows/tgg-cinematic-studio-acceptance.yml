@@ -1,0 +1,132 @@
+name: TGG Cinematic Studio Acceptance
+
+# Drives the Cinematic Studio in a real browser: load a shipped sequence, edit
+# it, preview it through the session player, export the literal back into the
+# shipped file, re-import it and refuse a pasted attack.
+#
+# This exists because a broken Preview shipped to main: `previewTimeline` threw
+# `api is not defined` and no unit test caught it, because the failure was in
+# wiring the browser-only session to the editor. A check here fails the pull
+# request instead of waiting for someone to click Preview by hand.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'world/src/world/ui/cinematic-timeline.js'
+      - 'world/src/world/ui/cinematic-timeline.css'
+      - 'world/src/world/ui/cinematic-authoring.js'
+      - 'world/src/world/ui/cinematics.js'
+      - 'world/src/world/game/cinematics.js'
+      - 'world/src/world/game/cinematic-sequences.js'
+      - 'world/src/world/game/session.js'
+      - 'world/src/world/main.js'
+      - 'world/scripts/accept-cinematic-studio.mjs'
+      - 'world/scripts/accept-cinematics-2027.mjs'
+      - '.github/workflows/tgg-cinematic-studio-acceptance.yml'
+  pull_request:
+    paths:
+      - 'world/src/world/ui/cinematic-timeline.js'
+      - 'world/src/world/ui/cinematic-timeline.css'
+      - 'world/src/world/ui/cinematic-authoring.js'
+      - 'world/src/world/ui/cinematics.js'
+      - 'world/src/world/game/cinematics.js'
+      - 'world/src/world/game/cinematic-sequences.js'
+      - 'world/src/world/game/session.js'
+      - 'world/src/world/main.js'
+      - 'world/scripts/accept-cinematic-studio.mjs'
+      - 'world/scripts/accept-cinematics-2027.mjs'
+      - '.github/workflows/tgg-cinematic-studio-acceptance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-cinematic-studio-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  studio:
+    name: Studio in a real browser
+    # Pinned, not `-latest`: this job installs Playwright's Chromium, and the
+    # Playwright this lockfile resolves does not support ubuntu26.04, which
+    # `ubuntu-latest` now selects. The other browser jobs pin 24.04 for this.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+
+      - name: Install the World dependencies
+        run: npm ci
+
+      - name: Install Chromium for the acceptance runs
+        run: npx playwright install --with-deps chromium
+
+      - name: Cinematic unit tests
+        # The round-trip and paste-parser tests are cheap and name the exact
+        # field that was lost; run them before the browser so a data bug is not
+        # reported as a UI timeout.
+        run: node --test test/cinematic-authoring.test.js test/cinematic-editor-loop.test.js test/world-cinematics.test.js
+
+      - name: Start the World dev server
+        run: |
+          npx vite --host 127.0.0.1 --port 5185 --strictPort > /tmp/tgg-vite.log 2>&1 &
+          echo $! > /tmp/tgg-vite.pid
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null -m 2 http://127.0.0.1:5185/world.html; then
+              echo "dev server answered on attempt $attempt"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the dev server never answered; its log follows"
+          cat /tmp/tgg-vite.log
+          exit 1
+
+      - name: Prove the server serves the game, not just a 200
+        run: |
+          curl -fsS -m 10 http://127.0.0.1:5185/world.html -o /tmp/world.html
+          grep -qi '<script' /tmp/world.html || { echo "world.html has no script tag"; exit 1; }
+          grep -q '/src/world' /tmp/world.html || { echo "world.html does not load the world entry"; exit 1; }
+
+      - name: Cinematic Studio acceptance
+        run: node scripts/accept-cinematic-studio.mjs http://127.0.0.1:5185/world.html
+
+      - name: Cinematic 2027 acceptance
+        env:
+          TGG_WORLD_URL: http://127.0.0.1:5185/world.html
+        run: node scripts/accept-cinematics-2027.mjs
+
+      - name: Stop the dev server
+        if: always()
+        run: |
+          if [ -f /tmp/tgg-vite.pid ]; then
+            kill "$(cat /tmp/tgg-vite.pid)" 2>/dev/null || true
+          fi
+          if [ -f /tmp/tgg-vite.log ]; then
+            echo '--- dev server log (last 40 lines) ---'
+            tail -n 40 /tmp/tgg-vite.log || true
+          fi
+
+      - name: Upload the evidence screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinematic-studio-evidence
+          path: |
+            world/screenshots/cinematic-studio/
+            world/screenshots/cinematic-2027/
+          if-no-files-found: ignore
+          retention-days: 14

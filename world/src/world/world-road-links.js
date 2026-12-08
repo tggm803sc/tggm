@@ -1,15 +1,22 @@
+import { TOWN_EXIT } from './life/neighborhood.js';
+
 /** Authored compressed scene connections, not surveyed geographic roads.
  * Coordinates match the existing road meshes; no menu or mission is required.
  */
 export const ROAD_LINKS = Object.freeze([
   { id:'chester-i77', from:'scene-neighborhood', to:'scene-corridor',
     label:'SC-9 East / I-77 North', detail:'Charlotte · stay on Main Street east',
-    x:58,z:12,radius:6, axis:'x', edge:55, direction:1, crossMin:7.5,crossMax:16.5,
+    x:TOWN_EXIT.triggerX+3,z:TOWN_EXIT.from.z,radius:6, axis:'x', edge:TOWN_EXIT.triggerX, direction:1, crossMin:TOWN_EXIT.from.z-TOWN_EXIT.width/2,crossMax:TOWN_EXIT.from.z+TOWN_EXIT.width/2,
     spawn:{x:2.6,z:9,heading:0}, stage:'corridor' },
   { id:'apartments-meridian', from:'scene-apartments', to:'scene-district',
     label:'Main City / Meridian', detail:'Drive east out of the parking lot',
     x:28,z:24,radius:5,axis:'x',edge:27,direction:1,crossMin:19,crossMax:29,
-    spawn:{x:4.6,z:-132,heading:0},stage:'city' },
+    // The gateway's clear approach sits between the circulating traffic lanes.
+    spawn:{x:0,z:-137,heading:0},stage:'city' },
+  { id:'apartments-i77-south', from:'scene-apartments', to:'scene-corridor',
+    label:'I-77 South / Chester', detail:'Drive west out of the parking lot',
+    x:-28,z:24,radius:5,axis:'x',edge:-27,direction:-1,crossMin:19,crossMax:29,
+    spawn:{x:25.4,z:890,heading:Math.PI},stage:'corridor',destination:'chester' },
   { id:'meridian-apartments', from:'scene-district',to:'scene-apartments',
     label:'Charlotte / 721 East',detail:'North exit on Meridian Avenue',
     x:0,z:-145,radius:7,axis:'z',edge:-142,direction:-1,crossMin:-10,crossMax:10,

@@ -32,6 +32,7 @@ import { createSplashField } from './weather.js';
 
 export { REALITY_PROFILES, resolveRealityProfile } from './profiles.js';
 export { applyWetness, wetAsphalt } from './surfaces.js';
+export { pbrMaterial } from './pbr-materials.js';
 export { planFacadeDetail, planDistrictFacades, facadeGrid } from './architecture.js';
 export { planVegetation } from './vegetation.js';
 export { createSplashField, RIPPLE_RATE } from './weather.js';

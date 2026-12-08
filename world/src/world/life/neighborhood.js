@@ -95,8 +95,8 @@ export const TOWN_EXIT = Object.freeze({
   // Must equal SCENE_GATES['scene-neighborhood'].outbound.at: the gate is the
   // crossing point, and the painted road beyond it is the continuation the
   // corridor scene actually plays.
-  triggerX: 52,
-  signX: 44,
+  triggerX: 55,
+  signX: 39,
   // West of the outbound gate, so coming home does not immediately re-cross it
   // and bounce the car back onto the interstate.
   returnSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
@@ -121,7 +121,7 @@ export const LOCAL_ACTIVITIES = Object.freeze([
 /** Anchors the world turns into press-E prompts. */
 export const NEIGHBORHOOD_ANCHORS = Object.freeze([
   { id: 'home-door', label: 'Go back inside', prompt: 'Go back into the house', x: 0, z: 7.4, radius: 1.7 },
-  { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', x: -5.6, z: 9.6, radius: 2.6 },
+  { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', x: -5.6, z: 9.6, radius: 2.6, priority: 0 },
   { id: 'bus-stop', label: 'Wait for the bus', prompt: 'Check the Charlotte bus', x: 7, z: 17.5, radius: 2.0 },
   { id: 'diner', label: 'The Chester Counter', prompt: 'Go to the diner', x: -18, z: 17.4, radius: 1.9 },
   { id: 'market', label: 'Chester Market', prompt: 'Go to the market', x: 18, z: 17.4, radius: 1.9 },
