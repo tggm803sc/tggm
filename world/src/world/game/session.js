@@ -40,6 +40,7 @@ import { careerIdentity } from '../career-identity.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
+import { previewTimelineThrough } from '../ui/cinematic-timeline.js';
 import { drawnTier, tierName } from './pedestrian-population.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import {
@@ -179,7 +180,7 @@ import {
 import { createRidePassengerFigure } from './ride-figure.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
-import { missionById, sceneById, MISSIONS } from '../data/story.js';
+import { CHAPTERS, missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
@@ -5399,8 +5400,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         for (let node = object; node; node = node.parent) if (node === playerMesh) return true;
         return false;
       };
-      const hit = ray.intersectObject(sceneInfo.root, true)
-        .find((entry) => entry.object.visible && !isPlayerPart(entry.object));
+      let hit = null;
+      try {
+        hit = ray.intersectObject(sceneInfo.root, true)
+          .find((entry) => entry.object.visible && !isPlayerPart(entry.object));
+      } catch (error) {
+        // A malformed child in a city scene must not take photo mode down with
+        // it; without a usable hit the requested orbit is used unchanged.
+        console.warn('[TGG World] photo camera collision skipped', error?.message || error);
+      }
       if (hit) distance = Math.max(0.4, Math.min(distance, hit.distance - 0.25));
     }
     const horizontal = Math.cos(pitch) * distance;
@@ -7200,6 +7208,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ------------------------------------------------------------------ api ---
 
   function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
+    const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
     if (typeof missionId === 'string' && missionId.startsWith('scene-')) {
@@ -7277,6 +7286,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loadScene(sceneForMission(missionId), missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();
+    // A chapter card between written missions makes continuation read as a
+    // story beat instead of a level select. It is pointer-transparent and
+    // removes itself; Reduced Motion skips it through playSceneCard.
+    const loadedMission = missionById(missionId);
+    if (
+      loadedMission &&
+      !save?.settings?.reducedMotion &&
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function' &&
+      typeof CustomEvent === 'function'
+    ) {
+      const chapter = CHAPTERS.find((entry) => entry.id === loadedMission.chapterId) || null;
+      // Presentation is the host's job: the session announces the chapter and
+      // the application plays the card. Importing UI here would drag CSS into
+      // the pure Node test imports of this module.
+      window.dispatchEvent(
+        new CustomEvent('tgg:chapter', {
+          detail: {
+            kicker: previousMissionId
+              ? 'STORY CONTINUES'
+              : chapter
+                ? `CHAPTER ${String(chapter.number).padStart(2, '0')}`
+                : 'STORY',
+            label: chapter?.title || loadedMission.title,
+            sub: previousMissionId ? loadedMission.title : chapter?.logline || loadedMission.title,
+            duration: 3200,
+          },
+        }),
+      );
+    }
     return { missionId };
   }
 
@@ -7341,6 +7380,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     playCinematic,
     playCinematicById,
+    previewTimeline: (...args) => previewTimelineThrough(api, ...args),
+    cameraPose: () => ({
+      pos: cameraPosition.toArray(),
+      target: cameraTarget.toArray(),
+      fov: engine.camera.fov || 46,
+    }),
     skipCinematic,
     seekCinematic,
     get cinematicActive() {
@@ -7687,6 +7732,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = next;
       hud.setSave?.(save);
       return save;
+    },
+
+    /** Photo Mode's one hook: a real frame through the active post chain. */
+    captureFrame() {
+      return engine.captureFrame?.() || null;
+    },
+
+    /** Select a garage vehicle in the live world, not only in the save. */
+    setActiveVehicle(id) {
+      return switchVehicleType(id);
     },
 
     debugSetVan(x, z, heading = vanState?.heading || 0) {
