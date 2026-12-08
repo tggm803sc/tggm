@@ -5,6 +5,8 @@ import { buildApartments } from '../src/world/game/apartment-scene.js';
 import { refreshApartmentFurniture } from '../src/world/game/apartment-furniture.js';
 import { blockedByCapsule } from '../src/world/game/foot-physics.js';
 import { availableFurnitureSeat } from '../src/world/game/furniture-seating.js';
+import { createCareerSave, writeSave, loadSave } from '../src/world/save.js';
+import { writeApartment } from '../src/world/life/apartments.js';
 
 const save=(cash=1000)=>({profile:{cash,xp:5},world:{life:{apartment:{lease:{unitId:'2b'},keys:true,movedIn:['boxes']}}}});
 const item={id:'chair-1',catalogId:'lounge-chair',x:12.25,z:7,rotation:180};
@@ -59,4 +61,38 @@ test('apartment mounts purchase, registers solid and seat, reloads without dupli
  assert.equal(scene.playerFurniture.group.children.length,0);
  assert.ok(!scene.colliders.some(b=>b.tag==='bought:chair-1'));
  assert.ok(!scene.furnitureSeats.some(s=>s.id===slot.id));
+});
+
+test('real career storage commits furniture and money together and refuses stale-tab purchases',()=>{
+ const values=new Map();
+ const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value)),removeItem:key=>values.delete(key)};
+ const career=(id,slot)=>{
+  const c=createCareerSave({profile:{id,name:id,careerId:'producer',districtId:'runway',cash:1000,xp:0,reputation:0}});
+  assert.ok(c.ok);
+  return writeApartment({...c.save,slot},{lease:{unitId:'2b'},keys:true},'test-lease');
+ };
+ assert.ok(writeSave(career('buyer','slot-1'),storage).ok);
+ assert.ok(writeSave(career('other','slot-2'),storage).ok);
+ const before=loadSave('slot-1',storage).save;
+ const purchase=changeRoom(before,room());
+ assert.ok(purchase.ok,purchase.reason);
+ assert.ok(writeSave(purchase.save,storage).ok);
+ const after=loadSave('slot-1',storage).save;
+ assert.equal(after.profile.cash,880);
+ assert.deepEqual(readRoom(after),room());
+ const other=loadSave('slot-2',storage).save;
+ assert.equal(other.profile.cash,1000);
+ assert.deepEqual(readRoom(other),emptyRoom());
+ const stale=changeRoom(before,room([{...item,id:'different'}]));
+ assert.ok(stale.ok);
+ const refused=writeSave(stale.save,storage);
+ assert.equal(refused.ok,false);
+ assert.equal(refused.stale,true);
+ assert.deepEqual(readRoom(loadSave('slot-1',storage).save),room());
+ assert.equal(loadSave('slot-1',storage).save.profile.cash,880);
+ const sale=changeRoom(after,emptyRoom());
+ assert.ok(sale.ok);
+ assert.ok(writeSave(sale.save,storage).ok);
+ assert.equal(loadSave('slot-1',storage).save.profile.cash,940);
+ assert.deepEqual(readRoom(loadSave('slot-1',storage).save),emptyRoom());
 });
