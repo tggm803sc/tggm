@@ -8,13 +8,28 @@
  * engine and no second story-state store.
  *
  * A timeline is plain data — shots with a kicker, title, subtitle and hold — so
- * it can be edited, validated, exported and replayed without the renderer.
+ * it can be edited, validated, exported and replayed without the renderer. The
+ * fields the editor does not show (camera coordinates, stage directions, cues)
+ * ride along in `shot.story`; `ui/cinematic-authoring.js` owns that bridge and
+ * the round-trip back into `cinematic-sequences.js`.
  */
+
+import {
+  findSequenceLiteral,
+  parsePasted,
+  previewSequenceFrom,
+  replaceSequenceLiteral,
+  sequenceToTimeline,
+  toSequenceSource,
+} from './cinematic-authoring.js';
 
 export const TIMELINE_VERSION = 1;
 export const MIN_HOLD = 600;
 export const MAX_HOLD = 12000;
 const DEFAULT_HOLD = 2400;
+
+/** The fields the editor renders; everything else travels in `shot.story`. */
+const EDITOR_FIELDS = new Set(['id', 'kicker', 'title', 'sub', 'hold', 'transition', 'camera', 'story']);
 
 export const TRANSITIONS = Object.freeze(['cut', 'dissolve', 'push', 'whip']);
 export const CAMERA_MOVES = Object.freeze(['push', 'pull', 'pan-left', 'pan-right', 'crane-up', 'static']);
@@ -73,7 +88,10 @@ export function validateTimeline(timeline) {
 export function addShot(timeline, shot = {}, at = null) {
   const shots = [...timeline.shots];
   const index = at == null ? shots.length : Math.max(0, Math.min(shots.length, at));
-  shots.splice(index, 0, normalizeShot(shot, index));
+  // A duplicate keeps what the editor does not show, so re-adding a real shot
+  // does not lose its camera.
+  const added = normalizeShot(shot, index);
+  shots.splice(index, 0, shot.story === undefined ? added : { ...added, story: shot.story });
   return { ...timeline, shots: shots.map((row, i) => ({ ...row, id: row.id || `shot-${i + 1}` })) };
 }
 
@@ -84,7 +102,14 @@ export function removeShot(timeline, index) {
 export function updateShot(timeline, index, patch = {}) {
   return {
     ...timeline,
-    shots: timeline.shots.map((shot, i) => (i === index ? normalizeShot({ ...shot, ...patch }, i) : shot)),
+    shots: timeline.shots.map((shot, i) => {
+      if (i !== index) return shot;
+      const next = normalizeShot({ ...shot, ...patch }, i);
+      // `story` is the sequence data the editor cannot show (camera, cues,
+      // stage). The normaliser only knows the editor's own fields, so an edit
+      // to a title would otherwise erase the shot's camera.
+      return shot.story === undefined ? next : { ...next, story: shot.story };
+    }),
   };
 }
 
@@ -131,23 +156,23 @@ export function previewTimelineThrough(session, timeline, { onEnd = null } = {})
   if (!session?.playCinematic) return { ok: false, reason: 'no-session' };
   if (!timeline?.shots?.length) return { ok: false, reason: 'empty-timeline' };
   const pose = session.cameraPose?.() || { pos: [0, 3, 8], target: [0, 1.2, 0], fov: 46 };
-  return session.playCinematic({
-    id: `editor-${timeline.id || 'preview'}`,
-    kind: 'editor',
-    title: timeline.title || 'Cinematic preview',
-    subtitle: 'Timeline preview',
-    // A tool preview should not restart the story score under the editor.
-    score: 'explore',
-    skippable: true,
-    shots: timeline.shots.map((entry) => ({
-      duration: Math.max(0.6, (entry.hold || 2400) / 1000),
-      camera: { pos: pose.pos, target: pose.target, fov: pose.fov },
-      title: entry.title || '',
-      chapter: entry.kicker || '',
-      ...(entry.sub ? { line: { speaker: '', text: entry.sub } } : {}),
-    })),
-  }, { onEnd });
+  // A real sequence previews through its own camera, so a preview is the shot
+  // the player would show; a timeline authored from scratch has no camera data
+  // yet and falls back to the frame the author is looking at.
+  const sequence = previewSequenceFrom(timeline, pose);
+  return session.playCinematic(sequence, { onEnd });
 }
+
+const downloadFile = (name, text) => {
+  if (typeof document === 'undefined' || typeof URL?.createObjectURL !== 'function') return false;
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return true;
+};
 
 const make = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -163,10 +188,18 @@ const make = (tag, className, text) => {
  * timeline through the session's cinematic player. The editor never plays,
  * pauses or stores story state itself.
  */
-export function openTimelineEditor({ timeline, onPreview = null, onClose = null, onSaved = null } = {}) {
+export function openTimelineEditor({
+  timeline,
+  onPreview = null,
+  onClose = null,
+  onSaved = null,
+  sequences = null,
+  loadSequence = null,
+} = {}) {
   if (typeof document === 'undefined' || !document.body) return null;
   document.querySelector('.tgg-timeline')?.remove();
   let working = createTimeline(timeline || starterTimeline());
+  let workingSource = null;
   const previouslyFocused = document.activeElement;
 
   const root = make('div', 'tgg-timeline');
@@ -186,18 +219,60 @@ export function openTimelineEditor({ timeline, onPreview = null, onClose = null,
   previewBtn.type = 'button';
   previewBtn.disabled = !onPreview;
   previewBtn.title = onPreview ? 'Play through the session cinematic player' : 'Preview is unavailable here';
+  const importBtn = make('button', 'tgg-timeline-action', 'Paste…');
+  importBtn.type = 'button';
+  importBtn.title = 'Load a timeline or a story sequence from pasted JSON';
   const exportBtn = make('button', 'tgg-timeline-action', 'Copy JSON');
   exportBtn.type = 'button';
+  const codeBtn = make('button', 'tgg-timeline-action', 'To sequence code');
+  codeBtn.type = 'button';
+  codeBtn.title = 'Export as the literal for cinematic-sequences.js';
   const closeBtn = make('button', 'tgg-timeline-action is-close', 'Close');
   closeBtn.type = 'button';
-  actions.append(previewBtn, exportBtn, closeBtn);
+  actions.append(previewBtn, importBtn, exportBtn, codeBtn, closeBtn);
   head.append(heading, actions);
+
+  // Real story sequences open read-only-in-shape but fully editable: their
+  // camera, cues and lines travel in `shot.story` and survive the round-trip.
+  let sourcePicker = null;
+  if (Array.isArray(sequences) && sequences.length) {
+    sourcePicker = make('label', 'tgg-timeline-source');
+    sourcePicker.append(make('span', null, 'Sequence'));
+    const select = make('select');
+    select.append(new Option('New cinematic', ''));
+    for (const id of sequences) select.append(new Option(id, id));
+    select.addEventListener('change', () => {
+      if (!select.value) return;
+      const loaded = loadSequence?.(select.value) || null;
+      const sequenceTimeline = loaded ? { timeline: sequenceToTimeline(loaded.sequence || loaded), source: loaded.source || null } : null;
+      if (!sequenceTimeline) {
+        status.textContent = `Could not read ${select.value}.`;
+        status.classList.add('is-error');
+        return;
+      }
+      working = sequenceTimeline.timeline;
+      workingSource = sequenceTimeline.source;
+      renderTitle();
+      render();
+    });
+    sourcePicker.append(select);
+    head.insertBefore(sourcePicker, actions);
+  }
 
   const list = make('ol', 'tgg-timeline-list');
   const status = make('p', 'tgg-timeline-status');
   status.setAttribute('role', 'status');
-  root.append(head, list, status);
+  const panel = make('section', 'tgg-timeline-panel');
+  panel.hidden = true;
+  root.append(head, list, panel, status);
   document.body.append(root);
+
+  const renderTitle = () => {
+    heading.replaceChildren(
+      make('span', 'tgg-timeline-kicker', workingSource ? 'Authored sequence' : 'Cinematic timeline'),
+      make('strong', 'tgg-timeline-title', working.title),
+    );
+  };
 
   const refreshStatus = () => {
     const problems = validateTimeline(working);
@@ -207,10 +282,46 @@ export function openTimelineEditor({ timeline, onPreview = null, onClose = null,
     status.classList.toggle('is-error', problems.length > 0);
   };
 
+  const showPanel = (title, text, actions = []) => {
+    panel.replaceChildren(make('h2', 'tgg-timeline-panel-title', title));
+    if (text != null) {
+      const area = make('textarea', 'tgg-timeline-export');
+      area.value = text;
+      area.readOnly = true;
+      area.spellcheck = false;
+      area.setAttribute('aria-label', title);
+      area.addEventListener('focus', () => area.select());
+      panel.append(area);
+    }
+    if (actions.length) {
+      const bar = make('div', 'tgg-timeline-actions');
+      for (const [label, run] of actions) {
+        const control = make('button', 'tgg-timeline-action', label);
+        control.type = 'button';
+        control.addEventListener('click', run);
+        bar.append(control);
+      }
+      panel.append(bar);
+    }
+    panel.hidden = false;
+    panel.querySelector('textarea')?.focus({ preventScroll: true });
+  };
+
+  const hidePanel = () => {
+    panel.hidden = true;
+    panel.replaceChildren();
+  };
+
+  const copyText = (text) => {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text).catch(() => false);
+    return Promise.resolve(false);
+  };
+
   const close = () => {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keydown', anchorKeys, true);
     root.remove();
+    panel.replaceChildren();
     if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
       try {
         previouslyFocused.focus({ preventScroll: true });
@@ -337,16 +448,78 @@ export function openTimelineEditor({ timeline, onPreview = null, onClose = null,
 
   exportBtn.addEventListener('click', () => {
     const text = toJSON(working);
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => {});
-    else {
-      const area = make('textarea', 'tgg-timeline-export');
-      area.value = text;
-      root.append(area);
-      area.select();
-    }
-    status.textContent = 'Timeline JSON copied.';
+    copyText(text);
+    showPanel('Timeline JSON — paste back with “Paste…”', text);
+    status.textContent = 'Timeline JSON ready to copy.';
     status.classList.remove('is-error');
     onSaved?.(working);
+  });
+
+  codeBtn.addEventListener('click', () => {
+    const code = toSequenceSource(working);
+    // `workingSource` is the real file (or a captured `__SOURCE__`) when the
+    // timeline came from a shipped sequence; a freestanding one has none.
+    const file = workingSource?.source || (typeof workingSource === 'string' ? workingSource : null);
+    const located = file ? findSequenceLiteral(file, working.id) : null;
+    // The host supplies the replacement, because only it knows where the file
+    // is; without one the literal is still produced, just not applied.
+    const applied = typeof workingSource?.replace === 'function'
+      ? (() => {
+          const result = workingSource.replace(code);
+          return result?.ok ? result.source : null;
+        })()
+      : null;
+    const text = applied || code;
+    const title = applied
+      ? `cinematic-sequences.js — ${working.id} replaced; save the file to apply`
+      : `cinematic-sequences.js — add or replace the “${working.id}” entry with this`;
+    copyText(text);
+    showPanel(title, text, [
+      ['Copy again', () => copyText(text)],
+      ['Download file', () => downloadFile(applied ? 'cinematic-sequences.js' : `${working.id}.js`, text)],
+      ['Close', hidePanel],
+    ]);
+    status.textContent = located
+      ? `Found ${working.id} at offset ${located.start}.`
+      : applied
+        ? `${working.id} written into the shipped source.`
+        : `${working.id} is built at play time — add its literal as a new entry.`;
+    status.classList.toggle('is-error', !applied && Boolean(located));
+    onSaved?.(working);
+  });
+
+  importBtn.addEventListener('click', () => {
+    const area = make('textarea', 'tgg-timeline-import');
+    area.placeholder = 'Paste a timeline JSON, a story sequence, or a whole entry from cinematic-sequences.js';
+    area.setAttribute('aria-label', 'Paste a timeline or sequence');
+    panel.replaceChildren(make('h2', 'tgg-timeline-panel-title', 'Paste JSON'), area);
+    const bar = make('div', 'tgg-timeline-actions');
+    const load = make('button', 'tgg-timeline-action', 'Load');
+    load.type = 'button';
+    load.addEventListener('click', () => {
+      const parsed = parsePasted(area.value);
+      if (!parsed.ok) {
+        status.textContent = `Could not load: ${parsed.reason.replace('-', ' ')}.`;
+        status.classList.add('is-error');
+        return;
+      }
+      working = parsed.timeline;
+      workingSource = null;
+      renderTitle();
+      hidePanel();
+      render();
+      status.textContent = parsed.kind === 'sequence'
+        ? `Loaded sequence ${working.id} · ${working.shots.length} shots.`
+        : `Loaded timeline ${working.id} · ${working.shots.length} shots.`;
+      status.classList.remove('is-error');
+    });
+    const cancel = make('button', 'tgg-timeline-action', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', hidePanel);
+    bar.append(load, cancel);
+    panel.append(bar);
+    panel.hidden = false;
+    area.focus({ preventScroll: true });
   });
 
   closeBtn.addEventListener('click', close);
@@ -355,9 +528,13 @@ export function openTimelineEditor({ timeline, onPreview = null, onClose = null,
 
   render();
   list.querySelector('input')?.focus({ preventScroll: true });
+  renderTitle();
   return {
     get timeline() {
       return working;
+    },
+    get source() {
+      return workingSource;
     },
     close,
   };
