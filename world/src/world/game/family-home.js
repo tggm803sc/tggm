@@ -321,13 +321,31 @@ function finishings(root, withPracticals) {
   // against the room side of its own jamb so the walking line stays clear.
   const leafMat = material('#e2d8c6', { roughness: 0.72 });
   const knob = material('#c8ab6a', { metalness: 0.8, roughness: 0.3 });
+  // Each leaf hangs from its own hinge at the jamb, so it can be swung rather
+  // than being a fixed panel. The pivot sits on the hinge line and the leaf is
+  // built along +x from it; `doorLeaves` lets the session swing them.
+  const doorLeaves = [];
   const doorLeaf = (x, z, width, openIntoZ) => {
-    // Hinged on the z jamb, swung 90° into the room: the leaf lies along x.
-    add(width, 2.06, 0.05, leafMat, x + openIntoZ * (width / 2 + 0.03), 1.03, z);
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0, z);
+    root.add(pivot);
+    const panel = (w, h, d, mat, cx, cy, cz) => {
+      const mesh = box(w, h, d, mat, [cx, cy, cz]);
+      pivot.add(mesh);
+      return mesh;
+    };
+    panel(width, 2.06, 0.05, leafMat, width / 2, 1.03, 0);
     // Two raised panels on the visible face.
-    add(width * 0.62, 0.72, 0.02, material('#d8cdb8', { roughness: 0.78 }), x + openIntoZ * (width / 2 + 0.03), 1.55, z + 0.035);
-    add(width * 0.62, 0.62, 0.02, material('#d8cdb8', { roughness: 0.78 }), x + openIntoZ * (width / 2 + 0.03), 0.62, z + 0.035);
-    add(0.05, 0.05, 0.1, knob, x + openIntoZ * (width - 0.1), 1.02, z + 0.06);
+    panel(width * 0.62, 0.72, 0.02, material('#d8cdb8', { roughness: 0.78 }), width / 2, 1.55, 0.035);
+    panel(width * 0.62, 0.62, 0.02, material('#d8cdb8', { roughness: 0.78 }), width / 2, 0.62, 0.035);
+    panel(0.05, 0.05, 0.1, knob, width - 0.1, 1.02, 0.06);
+    // Closed is the leaf lying across the opening; open swings it back against
+    // the wall on the room side. Doors start closed and swing when someone uses
+    // them, which is what makes the swing read as a door and not a wall panel.
+    const closed = openIntoZ < 0 ? 0 : Math.PI;
+    const open = closed + (openIntoZ < 0 ? Math.PI / 2 : -Math.PI / 2);
+    pivot.rotation.y = closed;
+    doorLeaves.push({ pivot, closed, open });
   };
   // Bedroom door (x = -3, gap z -3.9..-2.1): open into the bedroom.
   doorLeaf(-3, -3.88, 0.9, -1);
@@ -335,6 +353,7 @@ function finishings(root, withPracticals) {
   doorLeaf(-3, 1.12, 0.8, -1);
   // Kitchen door (x = 3, gap z 1.0..2.2): open into the hallway.
   doorLeaf(3, 1.02, 0.6, -1);
+  return { doorLeaves };
 
   // Curtains: two panels per window, hung just inside the room.
   const curtain = (x, z) => {
@@ -499,7 +518,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root.add(box(room.maxX - room.minX, 0.12, 0.06, trim, [(room.minX + room.maxX) / 2, 0.06, room.minZ + 0.04]));
   });
 
-  finishings(root, withPracticals);
+  const { doorLeaves } = finishings(root, withPracticals);
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);
@@ -555,6 +574,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root,
     colliders,
     npcs,
+    doorLeaves,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
