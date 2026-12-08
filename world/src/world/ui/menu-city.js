@@ -69,7 +69,11 @@ export function mountCityBackdrop(host) {
     return () => {};
   }
 
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const onMotionChange = (event) => {
+    reduced = !!event.detail?.reduced;
+  };
+  window.addEventListener('tgg:motionchange', onMotionChange);
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -224,6 +228,7 @@ export function mountCityBackdrop(host) {
     cancelAnimationFrame(raf);
     observer.disconnect();
     window.removeEventListener('pointermove', onPointer);
+    window.removeEventListener('tgg:motionchange', onMotionChange);
     scene.traverse((node) => {
       node.geometry?.dispose?.();
       if (Array.isArray(node.material)) node.material.forEach((entry) => entry.dispose?.());

@@ -29,6 +29,8 @@ import { HEROES, heroById } from '../mystic/companion.js';
 import { cinematicFor } from '../mystic/portal.js';
 import { seedFrom } from '../mystic/dice.js';
 import { readMystic, openRun, recordClear, updateRun, markDiscovered } from '../mystic/save.js';
+// `mystic-2027.css` is loaded by the browser entry, so this module stays
+// importable from Node (tests and tooling) without a stylesheet loader.
 
 const h = (tag, props = {}, ...children) => {
   const el = document.createElement(tag);
@@ -38,6 +40,7 @@ const h = (tag, props = {}, ...children) => {
     else if (key === 'text') el.textContent = value;
     else if (key === 'html') el.innerHTML = value;
     else if (key === 'style') Object.assign(el.style, value);
+    else if (key === 'vars') for (const [prop, raw] of Object.entries(value)) el.style.setProperty(prop, raw);
     else if (key.startsWith('on')) el.addEventListener(key.slice(2).toLowerCase(), value);
     else el.setAttribute(key, value);
   }
@@ -48,55 +51,12 @@ const h = (tag, props = {}, ...children) => {
   return el;
 };
 
-const STYLE_ID = 'tgg-mystic-style';
-const CSS = `
-.w-mystic-root{position:fixed;inset:0;z-index:120;background:#070b12;color:#eae6dd;font-family:inherit;overflow:auto;-webkit-overflow-scrolling:touch}
-.w-mystic-shell{max-width:1080px;margin:0 auto;padding:18px 18px 40px}
-.w-mystic-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
-.w-mystic-kicker{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#c8a55a}
-.w-mystic-title{font-size:26px;line-height:1.1;margin:2px 0 0;font-weight:600}
-.w-mystic-close{border:1px solid #3a4250;background:#131a24;color:#cfd6e2;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer}
-.w-mystic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:14px}
-.w-mystic-card{text-align:left;border:1px solid #26303d;background:linear-gradient(160deg,#101722,#0b1119);border-radius:14px;padding:12px;color:#e8e4da;cursor:pointer;min-height:104px}
-.w-mystic-card[disabled]{opacity:.42;cursor:not-allowed}
-.w-mystic-card:hover:not([disabled]){border-color:#c8a55a}
-.w-mystic-num{font-size:11px;letter-spacing:.18em;color:#c8a55a}
-.w-mystic-name{font-size:16px;margin:4px 0 2px;font-weight:600}
-.w-mystic-meta{font-size:11px;color:#93a0b4;line-height:1.45}
-.w-mystic-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.w-mystic-btn{border:1px solid #3a4250;background:#182231;color:#eae6dd;border-radius:10px;padding:9px 14px;font-size:13px;cursor:pointer}
-.w-mystic-btn.primary{background:#c8a55a;border-color:#c8a55a;color:#141008;font-weight:600}
-.w-mystic-btn.ghost{background:transparent}
-.w-mystic-btn[disabled]{opacity:.4;cursor:not-allowed}
-.w-mystic-panel{border:1px solid #26303d;background:#0c1219;border-radius:14px;padding:14px;margin-top:12px}
-.w-mystic-track{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:10px}
-.w-mystic-cell{border:1px solid #26303d;border-radius:10px;padding:8px;font-size:11px;color:#93a0b4;text-align:center;background:#0a0f16}
-.w-mystic-cell.on{border-color:#c8a55a;color:#f4e6c4;background:#1b1709}
-.w-mystic-cell.portal.on{box-shadow:0 0 0 1px #c8a55a inset,0 0 18px rgba(200,165,90,.35)}
-.w-mystic-bar{height:8px;border-radius:99px;background:#1b2330;overflow:hidden;margin-top:6px}
-.w-mystic-bar > i{display:block;height:100%;background:linear-gradient(90deg,#7fb8a4,#c8a55a,#d1495b)}
-.w-mystic-log{font-size:12px;color:#9fabbf;line-height:1.6;margin:8px 0 0;padding-left:16px}
-.w-mystic-canvas{width:100%;max-width:720px;aspect-ratio:3/2;display:block;border-radius:12px;border:1px solid #26303d;background:#08110d;margin-top:10px}
-.w-mystic-dpad{display:grid;grid-template-columns:repeat(3,52px);gap:6px;margin-top:10px;justify-content:center}
-.w-mystic-dpad button{height:48px;border-radius:12px;border:1px solid #3a4250;background:#182231;color:#eae6dd;font-size:16px;cursor:pointer}
-.w-mystic-dial{display:flex;align-items:center;gap:10px;margin:6px 0}
-.w-mystic-dial span{width:24px;color:#93a0b4}
-.w-mystic-dial b{width:34px;text-align:center;font-size:18px;color:#f4e6c4}
-.w-mystic-cap{font-size:18px;line-height:1.4;color:#f4e6c4;text-align:center;padding:26px 12px}
-.w-mystic-cine{position:absolute;inset:0;background:#05080d;display:flex;align-items:center;justify-content:center;z-index:2}
-`;
-
-function injectStyle(doc) {
-  if (doc.getElementById(STYLE_ID)) return;
-  doc.head.append(h('style', { id: STYLE_ID, text: CSS }));
-}
-
 export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = {}) {
-  injectStyle(document);
   const state = {
     save,
     mystic: readMystic(save),
-    view: 'atlas',
+    view: 'universes',
+    focusIndex: 0,
     realm: null,
     heroId: 'warden',
     seed: 0,
@@ -285,6 +245,107 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
   }
 
   // ---------------------------------------------------------------- rendering
+  // ------------------------------------------------------- the universes
+  /**
+   * One door per universe the game actually contains: the living career, the
+   * Atlas and the 3D reserve. Every door calls an existing entry point, so this
+   * screen selects between worlds rather than inventing any.
+   */
+  function universeView() {
+    const mystic = state.mystic;
+    const held = new Set(mystic.seals).size;
+    const doors = [
+      {
+        tone: 'living',
+        num: 'Universe 01 · the living world',
+        title: 'Meridian',
+        sub: 'Chester to Charlotte with the phone in your pocket. Your career, your cars and this exact day.',
+        foot: `${state.save?.profile?.name || 'Your life'}`,
+        footMeta: 'Close the Atlas',
+        onclick: close,
+      },
+      {
+        tone: 'atlas',
+        num: 'Universe 02 · the mythic',
+        title: 'Atlas of Echoes',
+        sub: 'Twelve realms bound in one book. A board, a shrine and a seal that has to leave with you.',
+        foot: `${held} of ${REALMS.length} seals`,
+        footMeta: 'Choose a realm',
+        onclick: () => {
+          state.view = 'atlas';
+          render();
+        },
+      },
+      {
+        tone: onEnter3D ? 'wild' : 'locked',
+        num: 'Universe 03 · the open realm',
+        title: 'Wild Kingdom',
+        sub: 'The reserve as a place you can walk: three runes, a shrine and wildlife that keeps its distance.',
+        foot: onEnter3D ? 'Walk it in 3D' : 'Needs a live career',
+        footMeta: onEnter3D ? 'Leave the menu' : 'Locked here',
+        disabled: !onEnter3D,
+        onclick: () => {
+          close();
+          onEnter3D();
+        },
+      },
+    ];
+
+    return h(
+      'div',
+      {},
+      h(
+        'div',
+        { class: 'w-mystic-top' },
+        h(
+          'div',
+          {},
+          h('div', { class: 'w-mystic-kicker', text: 'Game universe · the Atlas of Echoes' }),
+          h('h2', { class: 'w-mystic-title', text: 'Select a universe' }),
+          h('p', {
+            class: 'w-mystic-meta',
+            text: 'The Atlas is read, never entered by accident. Whichever door you open, your life in TGG World is held exactly where you left it.',
+          }),
+        ),
+        h('button', { class: 'w-mystic-close', type: 'button', text: 'Close', onclick: close }),
+      ),
+      h('div', { class: 'w-mystic-universes' }, ...doors.map((door) => h(
+        'button',
+        {
+          class: 'w-mystic-door',
+          type: 'button',
+          'data-tone': door.tone,
+          disabled: door.disabled ? 'true' : null,
+          onclick: door.disabled ? null : door.onclick,
+        },
+        h('span', { class: 'w-mystic-door-num', text: door.num }),
+        h('span', { class: 'w-mystic-door-title', text: door.title }),
+        h('span', { class: 'w-mystic-door-sub', text: door.sub }),
+        h(
+          'span',
+          { class: 'w-mystic-door-foot' },
+          h('em', { text: door.foot }),
+          h('span', { text: door.footMeta }),
+        ),
+      ))),
+      h('p', { class: 'w-mystic-meta', text: 'Reading the Atlas is always voluntary. Your career, garage and save are untouched by anything in this book.' }),
+    );
+  }
+
+  /** The twelve seal sockets, filled from the save. */
+  function sealStrip(mystic) {
+    const held = new Set(mystic.seals);
+    return h(
+      'div',
+      { class: 'w-mystic-seals', 'aria-label': `${held.size} of ${REALMS.length} realm seals held` },
+      ...REALMS.map((realm) => h('span', {
+        class: `w-mystic-seal${held.has(realm.seal.id) ? ' held' : ''}`,
+        title: held.has(realm.seal.id) ? `${realm.seal.name} · held` : `${realm.seal.name} · not yet held`,
+      })),
+      h('span', { class: 'w-mystic-seals-count', text: `${held.size} / ${REALMS.length} seals` }),
+    );
+  }
+
   function atlasView() {
     const mystic = state.mystic;
     const seals = new Set(mystic.seals);
@@ -315,6 +376,7 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
                 },
               })
             : null,
+          h('button', { class: 'w-mystic-close', type: 'button', text: 'Universes', onclick: () => { state.view = 'universes'; render(); } }),
           h('button', { class: 'w-mystic-close', type: 'button', text: 'Close', onclick: close }),
         ),
       ),
@@ -347,6 +409,7 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
             ),
           )
         : null,
+      sealStrip(mystic),
       h(
         'div',
         { class: 'w-mystic-grid' },
@@ -359,6 +422,11 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
               class: 'w-mystic-card',
               type: 'button',
               disabled: unlocked ? null : 'true',
+              vars: {
+                '--realm-accent': realm.palette?.accent || '#d8a850',
+                '--realm-glow': tint(realm.palette?.accent, 0.3),
+                '--realm-top': tint(realm.palette?.sky || realm.palette?.ground, 0.62),
+              },
               onclick: () => chooseRealm(realm),
             },
             h('div', { class: 'w-mystic-num', text: `${realm.numeral}${done ? ' · SEAL HELD' : ''}` }),
@@ -577,7 +645,8 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
       shell.append(h('div', { class: 'w-mystic-cap', text: state.caption.card }));
       return;
     }
-    if (state.view === 'atlas') shell.append(atlasView());
+    if (state.view === 'universes') shell.append(universeView());
+    else if (state.view === 'atlas') shell.append(atlasView());
     else if (state.view === 'hero') shell.append(heroView());
     else if (state.view === 'board') shell.append(boardView());
     else if (state.view === 'jungle') shell.append(jungleView());
@@ -612,8 +681,78 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
     toast('Nothing to take hold of here.');
   }
 
+  /** Every focusable control in the current view, in reading order. */
+  function viewFocusables() {
+    return [...root.querySelectorAll('button:not([disabled])')].filter((el) => el.offsetParent !== null);
+  }
+
+  /**
+   * Arrow / D-pad travel between cards, so the Atlas is usable from a keyboard
+   * or a controller without hunting for the pointer. Enter and Space are native
+   * on a button; Escape steps back one room and then closes the book.
+   */
+  function moveFocus(step) {
+    const items = viewFocusables();
+    if (!items.length) return;
+    // Follow whatever is actually focused (a click, a Tab, a D-pad), and fall
+    // back to the stored cursor when the browser reports no active element.
+    const focused = items.indexOf(document.activeElement);
+    const current = focused >= 0 ? focused : (Number.isInteger(state.focusIndex) ? state.focusIndex : 0);
+    const next = (current + step + items.length) % items.length;
+    state.focusIndex = next;
+    items[next]?.focus();
+  }
+
+  function stepBack() {
+    if (state.caption) {
+      state.caption = null;
+      render();
+      return;
+    }
+    if (state.view === 'universes') {
+      close();
+      return;
+    }
+    if (state.view === 'atlas') {
+      state.view = 'universes';
+      render();
+      return;
+    }
+    state.view = 'atlas';
+    render();
+  }
+
   function onKey(event) {
-    if (state.view !== 'jungle' || state.caption) return;
+    if (state.view !== 'jungle') {
+      const forward = ['ArrowRight', 'ArrowDown'];
+      const back = ['ArrowLeft', 'ArrowUp'];
+      if (forward.includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        moveFocus(1);
+      } else if (back.includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        moveFocus(-1);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        stepBack();
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        // Activate explicitly: a controller or D-pad maps to this key and must
+        // open the focused door, not depend on the browser's default action.
+        const items = viewFocusables();
+        const focused = items.indexOf(document.activeElement);
+        const target = items[focused >= 0 ? focused : (Number.isInteger(state.focusIndex) ? state.focusIndex : 0)];
+        if (target) {
+          event.preventDefault();
+          event.stopPropagation();
+          target.click();
+        }
+      }
+      return;
+    }
+    if (state.caption) return;
     const key = event.key.toLowerCase();
     const moves = {
       w: [0, -1], arrowup: [0, -1],
@@ -659,6 +798,13 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
  * Draw the realm. Everything comes from the engine's tiles, so what the QC pass
  * walks and what the player sees are the same world.
  */
+function tint(hex, alpha = 0.35) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!match) return `rgba(216, 168, 80, ${alpha})`;
+  const value = parseInt(match[1], 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+}
+
 function drawJungle(canvas, exp) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return [];

@@ -16,6 +16,24 @@ import { enterFullscreen, isFullscreen, toggleFullscreen } from '../fullscreen.j
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
 
+/**
+ * A speaker's resting expression, used when a line does not author one. It is
+ * presentation, not a simulation stat: the portrait ring and the label change
+ * together, and a written line can always override it with `line.expression`.
+ */
+const EXPRESSION_BY_SPEAKER = Object.freeze({
+  Mom: 'WARM',
+  Dad: 'STEADY',
+  Imani: 'DIRECT',
+  Maya: 'GUARDED',
+  Tariq: 'MEASURED',
+  Zoe: 'BRIGHT',
+  Ivy: 'ASSESSING',
+  Crown: 'COOL',
+  Player: 'OPEN',
+  'Wild Kingdom': 'WONDER',
+});
+
 function fmtClock(seconds) {
   const total = Math.max(0, Math.floor(seconds));
   const m = Math.floor(total / 60);
@@ -41,7 +59,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     sceneInfo: null,
   };
 
-  const hud = h('div', { class: 'w-hud' });
+  const hud = h('div', { class: touch ? 'w-hud w-hud--touch' : 'w-hud' });
 
   // Left: mission objectives.
   const missionTitle = h('strong', { class: 'w-objective-title', text: 'Ready' });
@@ -242,10 +260,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             pauseItem('08', 'Properties', 'Homes, rooms and holdings', () => call('properties')),
             h('span', { class: 'tgg-pause-group', text: 'SYSTEM' }),
             pauseItem('09', 'Settings', 'Display, audio and accessibility', () => call('settings')),
-            pauseItem('10', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
-            pauseItem('11', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
+            pauseItem('10', 'Photo mode', 'Freeze the frame, choose a look, save a shot', () => call('photo'), { badge: 'PHOTO' }),
+            pauseItem('11', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
+            pauseItem('12', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
             h('span', { class: 'tgg-pause-group', text: 'SAVE & EXIT' }),
-            pauseItem('12', 'Main menu', 'Save first; this career stays loaded', () => call('menu'), { badge: 'EXIT', danger: true }),
+            pauseItem('13', 'Main menu', 'Save first; this career stays loaded', () => call('menu'), { badge: 'EXIT', danger: true }),
           ),
         ),
         h(
@@ -268,7 +287,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             pauseAction('Phone', () => openPhoneTab('home')),
             pauseAction('Life & World', () => call('life')),
             pauseAction('Atlas of Echoes', () => call('atlas')),
+            pauseAction('Studio 808', () => call('studio')),
             pauseAction('Production', () => call('dashboard')),
+            pauseAction('Photo mode', () => call('photo')),
             fullscreenButton,
           ),
           h('span', { class: 'tgg-pause-card-label', text: 'RECOVERY' }),
@@ -364,6 +385,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const dialoguePortrait = h('span', { class: 'w-dialogue-portrait', text: 'T' });
   const dialogueBeat = h('span', { class: 'w-dialogue-beat', text: '01 / 01' });
   const dialogueRole = h('span', { class: 'w-dialogue-role', text: 'IN CONVERSATION' });
+  const dialogueExpression = h('span', { class: 'w-dialogue-expression', text: 'NEUTRAL' });
   const dialogueBox = h(
     'div',
     { class: 'w-dialogue-box' },
@@ -371,7 +393,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h(
       'div',
       { class: 'w-dialogue-stage' },
-      h('div', { class: 'w-dialogue-ident' }, dialoguePortrait, h('div', { class: 'w-dialogue-name' }, dialogueSpeaker, dialogueRole)),
+      h('div', { class: 'w-dialogue-ident' }, dialoguePortrait, h('div', { class: 'w-dialogue-name' }, dialogueSpeaker, h('div', { class: 'w-dialogue-meta' }, dialogueRole, dialogueExpression))),
       h('div', { class: 'w-dialogue-copy' }, dialogueLine),
       dialogueChoices,
       h('div', { class: 'w-dialogue-foot' }, dialogueBeat, dialogueNext),
@@ -464,7 +486,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
+  // Full panels opened from the pause menu (inventory, career, map, settings)
+  // close by restoring pause. Hide the pause overlay first, but keep the paused
+  // state so the world stays frozen; otherwise the panel opens underneath the
+  // pause layer and cannot be clicked.
+  const PAUSE_PANELS = new Set(['map', 'inventory', 'garage', 'properties', 'career', 'settings', 'atlas', 'studio', 'life', 'production']);
   function call(name, payload) {
+    if (paused && PAUSE_PANELS.has(name)) pauseOverlay.hidden = true;
     state.handlers[name]?.(payload);
   }
 
@@ -561,6 +589,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     subtitles.classList.remove('hidden');
     if (subtitleTimer) clearTimeout(subtitleTimer);
     subtitleTimer = setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
+  }
+
+  function hideSubtitle() {
+    if (subtitleTimer) clearTimeout(subtitleTimer);
+    subtitleTimer = null;
+    subtitles.classList.add('hidden');
   }
 
   function showToast(text, seconds = 3.2) {
@@ -694,8 +728,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         })
       : h('p', { class: 'w-fineprint', text: 'Phone starting…' });
     // The launcher owns the whole glass; every app keeps the rail as its dock.
+    // Do not leave a CSS-hidden rail in the launcher: its buttons would still be
+    // in the DOM, focusable and the first match for tab queries.
     phoneHost.closest('.w-phone-shell')?.classList.toggle('is-home', tab === 'home');
-    phoneHost.append(rail, body);
+    if (tab === 'home') phoneHost.append(body);
+    else phoneHost.append(rail, body);
   }
 
   function setPhoneData(payload) {
@@ -772,8 +809,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     // queue already has a name, so the monogram is honest and needs no asset.
     dialoguePortrait.textContent = (String(line.speaker || 'T').trim()[0] || 'T').toUpperCase();
     dialogueRole.textContent = dialogueIndex === 0 ? 'IN CONVERSATION' : 'CONTINUED';
+    const expression = String(line.expression || EXPRESSION_BY_SPEAKER[line.speaker] || 'NEUTRAL').toUpperCase();
+    dialogueExpression.textContent = expression;
     dialogueBeat.textContent = `${String(dialogueIndex + 1).padStart(2, '0')} / ${String(dialogueQueue.length).padStart(2, '0')}`;
     dialogueBox.dataset.speaker = line.speaker || '';
+    dialogueBox.dataset.expression = expression.toLowerCase();
+    dialoguePortrait.dataset.expression = expression.toLowerCase();
     setDialogueFooter('Continue ▸');
     if (dialogueIndex === dialogueQueue.length - 1 && dialogueBranch) {
       setDialogueFooter(null);
@@ -921,7 +962,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null } = {}) {
+  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
     if (!map) return;
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
@@ -979,6 +1020,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     (map.roads || []).forEach((road) => {
       ctx.fillRect(px(road.x - road.w / 2), py(road.z - road.d / 2), Math.max(2, road.w * scale), Math.max(2, road.d * scale));
     });
+    // The active route is drawn over the roads, as one continuous line: it is
+    // the road graph's answer, not a suggested straight line.
+    if (Array.isArray(route) && route.length > 1) {
+      ctx.strokeStyle = 'rgba(124,246,201,0.92)';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      route.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(px(point.x), py(point.z));
+        else ctx.lineTo(px(point.x), py(point.z));
+      });
+      ctx.stroke();
+    }
     ctx.fillStyle = '#3d4854';
     (map.buildings || []).forEach((building) => {
       ctx.fillRect(px(building.x - building.w / 2), py(building.z - building.d / 2), Math.max(2, building.w * scale), Math.max(2, building.d * scale));
@@ -1188,6 +1242,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setTimer,
     setPrompt,
     showSubtitle,
+    hideSubtitle,
     showToast,
     showTutorial,
     playDialogue,

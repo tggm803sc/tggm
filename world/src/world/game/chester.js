@@ -10,7 +10,9 @@
  * collider, not a new vehicle system.
  */
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { box, roadSignTexture } from './meshes.js';
+import { attachRealPlace } from '../geo/district.js';
+import { pbrMaterial } from '../reality/pbr-materials.js';
 import {
   NEIGHBORHOOD,
   STREETS,
@@ -21,12 +23,36 @@ import {
   PARKING,
   NEIGHBOURS,
   NEIGHBORHOOD_ANCHORS,
+  TOWN_EXIT,
 } from '../life/neighborhood.js';
 
 const GROUND = 0;
 
+const HOUSE_WALL = pbrMaterial('plaster', { roughness: 0.92, metalness: 0.0 });
+const HOUSE_ROOF = pbrMaterial('asphalt-faded', { roughness: 0.98, metalness: 0.0 });
+const HOUSE_DOOR = pbrMaterial('oak-dark', { roughness: 0.82, metalness: 0.0 });
+const HOUSE_WINDOW = pbrMaterial('glass-tinted', { metalness: 0.55, roughness: 0.12 });
+const HOUSE_PORCH = pbrMaterial('concrete', { roughness: 0.9, metalness: 0.0 });
+const HOUSE_COLUMN = pbrMaterial('oak-dark', { roughness: 0.8, metalness: 0.0 });
+const DRIVEWAY = pbrMaterial('asphalt', { roughness: 0.94, metalness: 0.0 });
+const STORE_WALL = pbrMaterial('brick-painted', { roughness: 0.88, metalness: 0.0 });
+const STORE_TRIM = pbrMaterial('plaster-rough', { roughness: 0.95, metalness: 0.0 });
+const STORE_GLASS = pbrMaterial('glass', { metalness: 0.5, roughness: 0.15 });
+const STORE_DOOR = pbrMaterial('oak-dark', { roughness: 0.78, metalness: 0.0 });
+const STORE_AWNING = pbrMaterial('fabric', { roughness: 0.85, metalness: 0.0 });
+const STREET_SLAB = pbrMaterial('concrete', { roughness: 0.95, metalness: 0.02 });
+const TREE_TRUNK = pbrMaterial('concrete-rough', { color: 0x3d2c22, roughness: 0.95, metalness: 0.0 });
+const TREE_LEAF = pbrMaterial('grass', { roughness: 1.0, metalness: 0.0 });
+const PARK_COURT = pbrMaterial('asphalt', { roughness: 0.94, metalness: 0.0 });
+const BUS_STOP_POLE = pbrMaterial('steel-dark', { roughness: 0.6, metalness: 0.7 });
+const BUS_STOP_SIGN = pbrMaterial('steel', { roughness: 0.3, metalness: 0.72 });
+
+function pbrColor(color) {
+  return typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color;
+}
+
 function slab(root, { x, z, w, d, y = 0.02, color = '#3d4438', roughness = 1, name = null }) {
-  const mesh = box(w, 0.08, d, material(color, { roughness }), [x, y, z]);
+  const mesh = box(w, 0.08, d, pbrMaterial('concrete', { color: pbrColor(color), roughness }), [x, y, z]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
@@ -37,22 +63,24 @@ function collider(colliders, { x, z, w, d, tag = 'building' }) {
 }
 
 function house(root, colliders, row) {
-  const body = box(row.w, 3.0, row.d, material(row.color, { roughness: 0.92 }), [row.x, 1.5, row.z]);
+  const wallColor = pbrColor(row.color);
+  const body = box(row.w, 3.0, row.d, HOUSE_WALL, [row.x, 1.5, row.z]);
+  body.material.color.setHex(wallColor);
   root.add(body);
   // Roof: a shallow slab overhanging the walls.
-  root.add(box(row.w + 0.8, 0.45, row.d + 0.8, material('#3a2f2c', { roughness: 0.95 }), [row.x, 3.18, row.z]));
+  root.add(box(row.w + 0.8, 0.45, row.d + 0.8, HOUSE_ROOF, [row.x, 3.18, row.z]));
   // Door on the street side (+z).
-  root.add(box(1.0, 2.05, 0.1, material(row.player ? '#6b4a30' : '#4a3626'), [row.x, 1.02, row.z + row.d / 2 + 0.02]));
+  root.add(box(1.0, 2.05, 0.1, HOUSE_DOOR, [row.x, 1.02, row.z + row.d / 2 + 0.02]));
   // Windows.
   for (const offset of [-row.w / 3, row.w / 3]) {
-    root.add(box(1.3, 1.1, 0.06, material('#22323c', { metalness: 0.3, roughness: 0.25 }), [row.x + offset, 1.7, row.z + row.d / 2 + 0.03]));
+    root.add(box(1.3, 1.1, 0.06, HOUSE_WINDOW, [row.x + offset, 1.7, row.z + row.d / 2 + 0.03]));
   }
   if (row.porch) {
-    root.add(box(row.w + 1.2, 0.14, 2.2, material('#6d6f72'), [row.x, 0.07, row.z + row.d / 2 + 1.15]));
+    root.add(box(row.w + 1.2, 0.14, 2.2, HOUSE_PORCH, [row.x, 0.07, row.z + row.d / 2 + 1.15]));
     for (const side of [-1, 1]) {
-      root.add(box(0.14, 2.3, 0.14, material('#5b4a3c'), [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
+      root.add(box(0.14, 2.3, 0.14, HOUSE_COLUMN, [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
     }
-    root.add(box(row.w + 1.2, 0.16, 2.4, material('#7c6a58'), [row.x, 2.4, row.z + row.d / 2 + 1.2]));
+    root.add(box(row.w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, row.z + row.d / 2 + 1.2]));
   }
   if (row.driveway) {
     slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2, color: '#565a5e' });
@@ -61,34 +89,62 @@ function house(root, colliders, row) {
 }
 
 function store(root, colliders, row) {
-  root.add(box(row.w, 3.2, row.d, material(row.color, { roughness: 0.88 }), [row.x, 1.6, row.z]));
-  root.add(box(row.w + 0.6, 0.5, row.d + 0.6, material('#2f2a26'), [row.x, 3.35, row.z]));
+  const wallColor = pbrColor(row.color);
+  const body = box(row.w, 3.2, row.d, STORE_WALL, [row.x, 1.6, row.z]);
+  body.material.color.setHex(wallColor);
+  root.add(body);
+  root.add(box(row.w + 0.6, 0.5, row.d + 0.6, STORE_TRIM, [row.x, 3.35, row.z]));
   // Window band and door.
-  root.add(box(row.w - 1.4, 1.3, 0.08, material('#1e2c34', { metalness: 0.4, roughness: 0.2 }), [row.x - 0.4, 1.65, row.z - row.d / 2 - 0.03]));
-  root.add(box(1.1, 2.1, 0.1, material('#3a2c22'), [row.x + row.w / 2 - 1.2, 1.05, row.z - row.d / 2 - 0.04]));
+  root.add(box(row.w - 1.4, 1.3, 0.08, STORE_GLASS, [row.x - 0.4, 1.65, row.z - row.d / 2 - 0.03]));
+  root.add(box(1.1, 2.1, 0.1, STORE_DOOR, [row.x + row.w / 2 - 1.2, 1.05, row.z - row.d / 2 - 0.04]));
   // Awning.
-  const awning = box(row.w - 0.6, 0.12, 1.5, material('#b8543f', { roughness: 0.85 }), [row.x, 2.55, row.z - row.d / 2 - 0.8]);
+  const awningColor = pbrColor('#b8543f');
+  const awning = box(row.w - 0.6, 0.12, 1.5, pbrMaterial('fabric', { color: awningColor, roughness: 0.85 }), [row.x, 2.55, row.z - row.d / 2 - 0.8]);
+  awning.material.color.setHex(awningColor);
   awning.rotation.x = -0.12;
   root.add(awning);
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: row.kind });
 }
 
 function tree(root, x, z, scale = 1) {
-  root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, material('#3d2c22'), [x, 1.2 * scale, z]));
-  root.add(box(2.2 * scale, 1.8 * scale, 2.2 * scale, material('#2f4b2f', { roughness: 1 }), [x, 2.8 * scale, z]));
+  root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, TREE_TRUNK, [x, 1.2 * scale, z]));
+  root.add(box(2.2 * scale, 1.8 * scale, 2.2 * scale, TREE_LEAF, [x, 2.8 * scale, z]));
 }
 
 function playArea(root) {
   slab(root, { x: PARK.x, z: PARK.z, w: 12, d: 8, color: '#3a5f45', name: 'park-court' });
-  root.add(box(0.2, 3.2, 0.2, material('#5a5f66'), [PARK.x - 5.4, 1.6, PARK.z]));
-  root.add(box(0.2, 3.2, 0.2, material('#5a5f66'), [PARK.x + 5.4, 1.6, PARK.z]));
-  root.add(box(0.5, 0.7, 0.08, material('#d8d2c4'), [PARK.x - 5.0, 3.0, PARK.z]));
-  root.add(box(0.5, 0.7, 0.08, material('#d8d2c4'), [PARK.x + 5.0, 3.0, PARK.z]));
+  root.add(box(0.2, 3.2, 0.2, BUS_STOP_POLE, [PARK.x - 5.4, 1.6, PARK.z]));
+  root.add(box(0.2, 3.2, 0.2, BUS_STOP_POLE, [PARK.x + 5.4, 1.6, PARK.z]));
+  root.add(box(0.5, 0.7, 0.08, pbrMaterial('plaster', { color: 0xd8d2c4, roughness: 0.8 }), [PARK.x - 5.0, 3.0, PARK.z]));
+  root.add(box(0.5, 0.7, 0.08, pbrMaterial('plaster', { color: 0xd8d2c4, roughness: 0.8 }), [PARK.x + 5.0, 3.0, PARK.z]));
   for (const offset of [-7, -4, 4, 7]) {
-    root.add(box(1.8, 0.5, 0.6, material('#6b4f34'), [PARK.x + offset, 0.25, PARK.z + 6]));
+    root.add(box(1.8, 0.5, 0.6, HOUSE_PORCH, [PARK.x + offset, 0.25, PARK.z + 6]));
   }
   tree(root, PARK.x - 8, PARK.z + 5, 1.2);
   tree(root, PARK.x + 8, PARK.z + 5, 1.1);
+}
+
+// Signs face west, toward eastbound traffic. MeshBasicMaterial stays readable
+// at night; the pole is outside the road and does not obstruct the exit.
+function highwaySign(root, x, lines) {
+  if (typeof document === 'undefined') return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 768; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx?.fillText || !ctx?.fillRect) return;
+  ctx.fillStyle = '#15563b'; ctx.fillRect(0, 0, 768, 256);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8;
+  ctx.strokeRect?.(10, 10, 748, 236);
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle'; ctx.font = 'bold 54px Arial';
+  lines.forEach((line, i) => ctx.fillText(line, 384, 86 + i * 83, 720));
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 2.2),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) }));
+  panel.name = 'chester-highway-exit-sign';
+  panel.position.set(x, 5.3, 12);
+  panel.rotation.y = -Math.PI / 2;
+  root.add(panel);
+  root.add(box(0.15, 6.4, 0.15, pbrMaterial('steel-dark', { color: 0x727a80, metalness: 0.6, roughness: 0.5 }), [x, 3.2, 18]));
 }
 
 export function buildNeighbourhood({ settings = {} } = {}) {
@@ -96,8 +152,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.name = 'scene-neighborhood';
   const colliders = [];
 
-  // Ground and the streets.
-  root.add(box(150, 0.1, 110, material('#3c4a34', { roughness: 1 }), [0, -0.05, 14]));
+  // Ground and the streets. The ground runs past the east end of Main because
+  // the block does not stop where the houses do: SC-9 carries on out of town.
+  root.add(box(200, 0.1, 120, pbrMaterial('grass', { color: 0x3c4a34, roughness: 1, metalness: 0.0 }), [10, -0.05, 14]));
   for (const street of STREETS) {
     const horizontal = Math.abs(street.from.z - street.to.z) < 0.01;
     const length = Math.hypot(street.to.x - street.from.x, street.to.z - street.from.z);
@@ -106,7 +163,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
         horizontal ? length : street.width,
         0.06,
         horizontal ? street.width : length,
-        material('#2f3236', { roughness: 0.95 }),
+        pbrMaterial('asphalt', { color: 0x2f3236, roughness: 0.95 }),
         [(street.from.x + street.to.x) / 2, 0.03, (street.from.z + street.to.z) / 2],
       ),
     );
@@ -116,7 +173,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
       const t = (i + 0.5) / lineCount;
       const x = street.from.x + (street.to.x - street.from.x) * t;
       const z = street.from.z + (street.to.z - street.from.z) * t;
-      root.add(box(horizontal ? 2.4 : 0.14, 0.02, horizontal ? 0.14 : 2.4, material('#c9c2a6'), [x, 0.07, z]));
+      root.add(box(horizontal ? 2.4 : 0.14, 0.02, horizontal ? 0.14 : 2.4, pbrMaterial('concrete', { color: 0xc9c2a6 }), [x, 0.07, z]));
     }
     // Sidewalk slabs along both edges.
     for (const side of [-1, 1]) {
@@ -126,35 +183,69 @@ export function buildNeighbourhood({ settings = {} } = {}) {
           horizontal ? length : 2.4,
           0.12,
           horizontal ? 2.4 : length,
-          material('#8d8c84', { roughness: 0.95 }),
+          pbrMaterial('concrete', { color: 0x8d8c84, roughness: 0.95 }),
           [horizontal ? (street.from.x + street.to.x) / 2 : street.from.x + side * offset, 0.06, horizontal ? street.from.z + side * offset : (street.from.z + street.to.z) / 2],
         ),
       );
     }
   }
 
+  highwaySign(root, 35, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
+  highwaySign(root, 57, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
+
   HOUSES.forEach((row) => house(root, colliders, row));
   STORES.forEach((row) => store(root, colliders, row));
   playArea(root);
+
+  // --- SC-9: the road out of town -----------------------------------------
+  // Main Street's east end becomes SC-9 and meets the I-77 on-ramp. Without this
+  // the block simply stopped at an invisible wall, which is why the player could
+  // drive to the last house and find nothing beyond it.
+  const exitRoad = box(
+    TOWN_EXIT.to.x - TOWN_EXIT.from.x + 4,
+    0.06,
+    TOWN_EXIT.width,
+    pbrMaterial('asphalt', { color: 0x2f3236, roughness: 0.95 }),
+    [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2, 0.03, TOWN_EXIT.from.z],
+  );
+  exitRoad.name = 'sc9-exit-road';
+  root.add(exitRoad);
+  for (let x = TOWN_EXIT.from.x + 4; x < TOWN_EXIT.to.x; x += 8) {
+    root.add(box(2.4, 0.02, 0.14, pbrMaterial('concrete', { color: 0xc9c2a6 }), [x, 0.07, TOWN_EXIT.from.z]));
+  }
+  // Highway gantry: the sign a driver actually sees before the on-ramp.
+  for (const postZ of [TOWN_EXIT.from.z - 7.2, TOWN_EXIT.from.z + 7.2]) {
+    root.add(box(0.28, 6.4, 0.28, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 3.2, postZ]));
+  }
+  root.add(box(0.32, 0.32, 15.2, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
+  // One readable sign, on the approach, not a blank panel and not a second set:
+  // the return leg is already signed by the corridor's own Exit 78 board.
+  const exitTexture = roadSignTexture('SC-9 EAST\nI-77 NORTH', { width: 768, height: 256 });
+  const exitFace = exitTexture
+    ? new THREE.MeshStandardMaterial({ map: exitTexture, roughness: 0.55, metalness: 0.05 })
+    : pbrMaterial('plaster', { color: 0x1d5a38, roughness: 0.55 });
+  const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
+  exitSign.name = 'sign-sc9-east';
+  root.add(exitSign);
 
   // Parking lot with painted spaces.
   const lot = PARKING[0];
   slab(root, { x: lot.x, z: 24, w: 16, d: 12, color: '#3a3d41' });
   for (let i = 0; i < 8; i += 1) {
-    root.add(box(0.12, 0.02, 4.6, material('#c9c2a6'), [lot.x - 7 + i * 2, 0.09, 24]));
+    root.add(box(0.12, 0.02, 4.6, pbrMaterial('concrete', { color: 0xc9c2a6 }), [lot.x - 7 + i * 2, 0.09, 24]));
   }
 
   // Bus stop: pole, sign, bench.
-  root.add(box(0.1, 2.6, 0.1, material('#6a6f75'), [BUS_STOP.x, 1.3, BUS_STOP.z]));
-  root.add(box(1.2, 0.5, 0.06, material('#c8a55a'), [BUS_STOP.x, 2.3, BUS_STOP.z]));
-  root.add(box(2.0, 0.12, 0.5, material('#5a4632'), [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
-  root.add(box(0.12, 1.4, 0.12, material('#5a4632'), [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
+  root.add(box(0.1, 2.6, 0.1, BUS_STOP_POLE, [BUS_STOP.x, 1.3, BUS_STOP.z]));
+  root.add(box(1.2, 0.5, 0.06, pbrMaterial('plaster', { color: 0xc8a55a, roughness: 0.8 }), [BUS_STOP.x, 2.3, BUS_STOP.z]));
+  root.add(box(2.0, 0.12, 0.5, HOUSE_PORCH, [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
+  root.add(box(0.12, 1.4, 0.12, HOUSE_PORCH, [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
 
   // Streetlights and the odd tree on the verge.
   for (const x of [-48, -24, 0, 24, 48]) {
-    root.add(box(0.12, 4.4, 0.12, material('#5b6066'), [x, 2.2, 8.4]));
-    root.add(box(0.5, 0.12, 1.4, material('#5b6066'), [x, 4.4, 8.9]));
-    root.add(box(0.3, 0.16, 0.5, material('#f0e0b0'), [x, 4.32, 9.5]));
+    root.add(box(0.12, 4.4, 0.12, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 2.2, 8.4]));
+    root.add(box(0.5, 0.12, 1.4, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 4.4, 8.9]));
+    root.add(box(0.3, 0.16, 0.5, pbrMaterial('plaster', { color: 0xf0e0b0, roughness: 0.7 }), [x, 4.32, 9.5]));
   }
   for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
 
@@ -164,8 +255,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const carColors = ['#8a4a4a', '#4a6a8a', '#6a6a6a'];
   for (let i = 0; i < 3; i += 1) {
     const car = new THREE.Group();
-    car.add(box(1.9, 0.7, 4.2, material(carColors[i], { roughness: 0.5, metalness: 0.3 }), [0, 0.55, 0]));
-    car.add(box(1.6, 0.55, 2.0, material('#1d2429', { roughness: 0.3 }), [0, 1.15, -0.2]));
+    const bodyColor = pbrColor(carColors[i]);
+    car.add(box(1.9, 0.7, 4.2, pbrMaterial('steel', { color: bodyColor, roughness: 0.5, metalness: 0.3 }), [0, 0.55, 0]));
+    car.add(box(1.6, 0.55, 2.0, pbrMaterial('concrete-rough', { color: 0x1d2429, roughness: 0.3, metalness: 0.0 }), [0, 1.15, -0.2]));
     root.add(car);
     traffic.push({ mesh: car, offset: i * 24, speed: 8 + i * 2, lane: i % 2 === 0 ? 14.8 : 9.2, direction: i % 2 === 0 ? -1 : 1 });
   }
@@ -181,8 +273,25 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     lines: person.lines,
   }));
 
+  // Real Chester, from the OSM extract: the town's own street network, building
+  // footprints, waterways and elevation surround this authored block. The
+  // fabric is placed 430 m north so it reads as the town beyond the yards, and
+  // the flatten circle keeps the playable street dead level under the player.
+  const geo = attachRealPlace(root, 'chester', {
+    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
+    radius: 900,
+    // 70 m north: inside the session's 220 m draw distance, so the town reads
+    // from the street, while the authored block stays clear of real footprints.
+    transform: { x: 0, z: -70 },
+    layers: {
+      flatten: [{ x: 0, z: 84, r: 70 }],
+      clearings: [{ minX: -80, maxX: 80, minZ: -30, maxZ: 60 }],
+    },
+  });
+
   const grounds = [
     { minX: -70, maxX: 70, minZ: -16, maxZ: 44, top: 0, y: 0, tag: 'ground' },
+    { minX: 62, maxX: 88, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
     { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
   ];
@@ -191,9 +300,13 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     root,
     colliders,
     npcs,
+    geo,
     spawn: { x: -1.4, z: 10.4, heading: Math.PI },
     freeRoamSpawn: { x: -1.4, z: 10.4, heading: Math.PI },
-    bounds: { minX: -66, maxX: 66, minZ: -12, maxZ: 42 },
+    // The east bound reaches past the SC-9 crossing point, so the car and the
+    // walker can leave the block instead of meeting a wall at the last house.
+    bounds: { minX: -66, maxX: 78, minZ: -12, maxZ: 42 },
+    exitRoute: TOWN_EXIT,
     homeAnchors: NEIGHBORHOOD_ANCHORS,
     grounds,
     vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
@@ -208,7 +321,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
       }
     },
     map: {
-      roads: STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
+      roads: [
+        ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
+        { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
+      ],
       buildings: [
         ...HOUSES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         ...STORES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),

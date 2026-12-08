@@ -26,10 +26,12 @@ import { chainForQuality } from './asset-loader.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
+import { attachRealPlace } from '../geo/district.js';
 import { nightFactor } from '../lighting.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
+import { applyReality, pbrMaterial } from '../reality/index.js';
 /**
  * Shared surface materials.
  *
@@ -433,17 +435,7 @@ let pavingSurface = null;
 function pavingMaterial() {
   if (pavingSurface) return pavingSurface;
   const map = pavingSlabTexture();
-  pavingSurface = new THREE.MeshStandardMaterial({
-    // The map supplies the tone; the colour stays a neutral multiplier rather
-    // than white so the albedo cannot ride to the top of the tone curve.
-    color: '#b4b8bc',
-    map,
-    roughness: 0.95,
-    metalness: 0.02,
-  });
-  // A stone footway gets almost no specular lift from the sky probe; at the
-  // default 1.0 the procedural room probe was adding a broad sheen across the
-  // whole pavement, which is most of what made it glow at night.
+  pavingSurface = pbrMaterial('concrete', { color: 0xb4b8bc, roughness: 0.95, metalness: 0.02, map });
   pavingSurface.envMapIntensity = 0.3;
   if (map) pavingSurface.userData.pavingMap = true;
   // Pavement always wins against the ground slab it is embedded in.
@@ -1257,6 +1249,13 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
   group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.48]));
   group.add(box(0.07, 0.6, 0.1, sharedMaterial('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
 
+  // Entry stoop: concrete landing at door threshold with a step down to grade.
+  const stoopMat = sharedMaterial('#9a9284', { roughness: 0.86, metalness: 0.03 });
+  const stoopW = 2.4;
+  const stoopD = 1.2;
+  group.add(box(stoopW, 0.14, stoopD, stoopMat, [doorX, 0.07, 1.4 + stoopD / 2]));
+  group.add(box(stoopW, 0.07, 0.6, stoopMat, [doorX, 0.035, 1.4 + stoopD + 0.3]));
+
   // Each unit gets its own fascia and striped awning, so the ground floor
   // reads as a row of businesses instead of one anonymous lit band.
   const paletteUnits = units.length
@@ -1368,12 +1367,39 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
 
   // Parapet, cornice and a stepped cap give every roof a profile.
-  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, sharedMaterial(palette.trim, { roughness: 0.85 }), [0, building.height + 0.2, 0]));
-  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, sharedMaterial(palette.trim, { metalness: 0.3 }), [0, building.height - 0.9, 0]));
-  group.add(box(building.w * 0.42, 0.7, 1.1, sharedMaterial(palette.trim, { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
+  group.add(box(building.w + 0.5, 0.5, building.d + 0.5, pbrMaterial('concrete-polished', { roughness: 0.85 }), [0, building.height + 0.2, 0]));
+  group.add(box(building.w + 0.3, 0.28, building.d + 0.3, pbrMaterial('concrete-polished', { metalness: 0.3 }), [0, building.height - 0.9, 0]));
+  group.add(box(building.w * 0.42, 0.7, 1.1, pbrMaterial('concrete-polished', { roughness: 0.8 }), [0, building.height + 0.55, building.d * 0.18]));
+
+  // Pitched gable roof for residential-scale brick stock.
+  if (building.style === 'brick' && building.height <= 16) {
+    const roofMat = pbrMaterial('concrete-polished', { roughness: 0.82 });
+    const pitch = 0.5;
+    const rise = 2.4;
+    const roofY = building.height + 1.0;
+    const overhang = 0.6;
+    const rw = building.w + overhang * 2;
+    const rd = building.d + overhang * 2;
+    const halfW = rw / 2;
+    const slopeLen = Math.sqrt(halfW * halfW + rise * rise);
+    const slopeGeo = new THREE.BoxGeometry(slopeLen, 0.18, rd);
+    const leftSlope = new THREE.Mesh(slopeGeo, roofMat);
+    leftSlope.position.set(-halfW / 2, roofY + rise / 2, 0);
+    leftSlope.rotation.z = pitch;
+    group.add(leftSlope);
+    const rightSlope = new THREE.Mesh(slopeGeo.clone(), roofMat);
+    rightSlope.position.set(halfW / 2, roofY + rise / 2, 0);
+    rightSlope.rotation.z = -pitch;
+    group.add(rightSlope);
+    slopeGeo.dispose();
+    const gableMat = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
+    [-1, 1].forEach((side) => {
+      group.add(box(0.3, rise * 0.9, rd * 0.85, gableMat, [side * (halfW - 0.15), roofY + rise * 0.45, 0]));
+    });
+  }
 
   // Pilasters, slab ledges and corner quoins break the box silhouette.
-  const trim = sharedMaterial(palette.trim, { roughness: 0.72, metalness: 0.2 });
+  const trim = pbrMaterial('plaster', { roughness: 0.72, metalness: 0.2 });
   const pilasters = Math.max(2, Math.min(5, Math.round(building.w / 8)));
   for (let i = 0; i < pilasters; i += 1) {
     const x = -building.w / 2 + 1.4 + ((building.w - 2.8) * i) / Math.max(1, pilasters - 1);
@@ -1391,12 +1417,12 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   }
   // Downpipes and a service conduit.
   [-1, 1].forEach((side) => {
-    group.add(box(0.12, building.height - 1, 0.12, sharedMaterial('#22272d', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
+    group.add(box(0.12, building.height - 1, 0.12, pbrMaterial('iron-cast', { metalness: 0.5 }), [side * (building.w / 2 - 0.4), (building.height - 1) / 2, building.d / 2 + 0.12]));
   });
 
   // Fire escapes on the older brick and warehouse stock.
   if ((building.style === 'brick' || building.style === 'warehouse') && building.height > 12) {
-    const escapeMat = sharedMaterial('#20252b', { metalness: 0.55, roughness: 0.5 });
+    const escapeMat = pbrMaterial('iron-cast', { metalness: 0.55, roughness: 0.5 });
     const levels = Math.min(3, Math.floor(building.height / 5));
     for (let level = 0; level < levels; level += 1) {
       const y = 5.2 + level * 3.4;
@@ -1413,7 +1439,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
 
   // Balconies on the deco and stone fronts along the avenue.
   if ((building.style === 'deco' || building.style === 'bank') && building.height > 14) {
-    const rail = sharedMaterial('#2a2e34', { metalness: 0.5, roughness: 0.5 });
+    const rail = pbrMaterial('steel-dark', { metalness: 0.5, roughness: 0.5 });
     for (let i = -1; i <= 1; i += 1) {
       const x = i * (building.w / 3.1);
       group.add(box(3.4, 0.18, 1.3, trim, [x, 8.4, building.d / 2 + 0.65]));
@@ -1435,7 +1461,7 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
       group.add(spill);
     }
   } else {
-    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, sharedMaterial(palette.trim, { roughness: 0.88 }), [0, 0.55, 0]));
+    group.add(box(building.w + 0.24, 1.1, building.d + 0.24, pbrMaterial('concrete-polished', { roughness: 0.88 }), [0, 0.55, 0]));
   }
 
   // The name sign faces the gateway (south). Retail fascia carry the identity
@@ -1590,18 +1616,48 @@ function skyDome() {
 
 function skyline() {
   const group = new THREE.Group();
+  group.name = 'district-skyline';
+  // A ring of towers on the horizon. Real skylines are not a row of equal
+  // boxes: they step back as they rise, carry a crown, and only the tallest
+  // grow a spire. The heights here are authored to read from the avenue.
   const ring = [
-    [-138, 168, 26, 44], [-104, 186, 22, 56], [-58, 190, 30, 38], [16, 192, 26, 62],
-    [62, 188, 24, 48], [110, 182, 30, 40], [140, 160, 24, 58], [-146, 128, 22, 34],
-    [146, 118, 22, 46], [-148, 40, 20, 30], [148, 52, 26, 52], [-140, -40, 24, 36],
-    [146, -34, 22, 44],
+    [-138, 168, 26, 44, 0], [-104, 186, 22, 56, 2], [-58, 190, 30, 38, 1],
+    [16, 192, 26, 74, 2], [62, 188, 24, 48, 0], [110, 182, 30, 40, 1],
+    [140, 160, 24, 62, 2], [-146, 128, 22, 34, 0], [146, 118, 22, 46, 1],
+    [-148, 40, 20, 30, 0], [148, 52, 26, 58, 2], [-140, -40, 24, 36, 1],
+    [146, -34, 22, 44, 0],
   ];
-  ring.forEach(([x, z, w, h], index) => {
-    const tower = box(w, h, w * 0.8, sharedMaterial(index % 3 === 0 ? '#1a2330' : '#141b25', { roughness: 0.95 }), [x, h / 2, z]);
-    group.add(tower);
-    // Sparse lit windows so the skyline is not a black wall.
-    const lit = box(w * 0.8, 0.4, 0.2, new THREE.MeshBasicMaterial({ color: index % 2 ? '#ffd9a0' : '#9fd8e8' }), [x, h * 0.62, z + w * 0.4 + 0.1]);
-    group.add(lit);
+  const shell = [
+    sharedMaterial('#1a2330', { roughness: 0.95 }),
+    sharedMaterial('#141b25', { roughness: 0.95 }),
+    sharedMaterial('#202a36', { roughness: 0.9, metalness: 0.12 }),
+  ];
+  const crownDark = sharedMaterial('#0f151d', { roughness: 0.8, metalness: 0.2 });
+  const bandWarm = new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false });
+  const bandCool = new THREE.MeshBasicMaterial({ color: '#9fd8e8', toneMapped: false });
+  ring.forEach(([x, z, w, h, silhouette], index) => {
+    const body = shell[silhouette % shell.length];
+    const stages = h > 50 ? 3 : 2;
+    const weights = stages === 3 ? [0.6, 0.24, 0.14] : [0.7, 0.28];
+    let top = 0;
+    weights.forEach((weight, stage) => {
+      const stageWidth = w * (1 - stage * (stages === 3 ? 0.2 : 0.26));
+      const stageHeight = h * weight;
+      group.add(box(stageWidth, stageHeight, stageWidth * 0.8, body, [x, top + stageHeight / 2, z]));
+      // A lit floor band on the face the district sees, so the horizon glows.
+      if (stage === 0) {
+        group.add(box(stageWidth * 0.84, 0.34, 0.16, index % 2 ? bandWarm : bandCool, [x, top + stageHeight * 0.74, z + stageWidth * 0.4 + 0.09]));
+      }
+      top += stageHeight;
+    });
+    // Crown: a dark mechanical band and a narrower cap. The tallest towers get
+    // a spire; the rest stop at the cap.
+    group.add(box(w * 0.46, 1.8, w * 0.38, crownDark, [x, top + 0.9, z]));
+    const crownHeight = stages === 3 ? 3.4 : 1.8;
+    group.add(box(w * 0.24, crownHeight, w * 0.2, body, [x, top + 1.8 + crownHeight / 2, z]));
+    if (h > 60) {
+      group.add(box(0.2, h * 0.18, 0.2, body, [x, top + 1.8 + crownHeight + h * 0.09, z]));
+    }
   });
   return group;
 }
@@ -2100,8 +2156,8 @@ export function buildDistrict({
   // district has enough draw calls already. At eye height this is what stops a
   // facade meeting the pavement with a raw intersection.
   const detailMeshes = [];
-  const plinthSurface = sharedMaterial('#5a564f', { roughness: 0.88, metalness: 0.04 });
-  const pipeSurface = sharedMaterial('#4a4e55', { roughness: 0.7, metalness: 0.15 });
+  const plinthSurface = pbrMaterial('concrete-polished', { roughness: 0.88, metalness: 0.04 });
+  const pipeSurface = pbrMaterial('iron-cast', { roughness: 0.7, metalness: 0.15 });
   const plinthGeometries = [];
   const pipeGeometries = [];
   buildings.filter((b) => b.style !== 'lot').forEach((building) => {
@@ -2423,6 +2479,23 @@ export function buildDistrict({
   });
   mergeAdditiveGlow(root);
 
+  // TGG Reality Engine. Added after the static merge on purpose: an
+  // InstancedMesh is still `isMesh`, so batching it would fold the instances
+  // away. The layer is additive — it never edits a district mesh, a collider or
+  // a gameplay coordinate, and it costs a fixed number of draw calls.
+  const reality = applyReality({
+    root,
+    buildings,
+    roads,
+    carriageways: carriagewayRects(),
+    quality,
+    settings,
+    hour,
+    weather,
+    footwayY: FOOTWAY_Y,
+    roadY: ROAD_Y,
+  });
+
   // Studio Row 2026 and Studio 808's frontage are authored Midtown streets,
   // not district furniture: another preset can switch them off rather than
   // carry a copied block of Midtown into its layout.
@@ -2498,6 +2571,9 @@ export function buildDistrict({
     facades.materials.forEach((mat) => {
       mat.emissiveIntensity = glow * breathe;
     });
+    // Planting, rain and the wet-road response follow the same clock and the
+    // same wetness the footway puddles use.
+    reality.update(time, { hour, wetness: detailWetness });
     signs.materials.forEach((mat) => mat.color.setScalar(reducedMotion ? 1 : 0.98 + Math.sin(time * 0.9) * 0.02));
     if (festoons.bulbMaterial) {
       const warmth = reducedMotion ? 1 : 0.94 + Math.sin(time * 2.1) * 0.06;
@@ -2664,6 +2740,20 @@ export function buildDistrict({
     { minX: -230, maxX: 230, minZ: -210, maxZ: 250, top: GROUND_Y, kind: 'ground' },
   ];
 
+  // Downtown Charlotte from the real extract, surrounding the authored Meridian
+  // district. The clearing rectangle is the district footprint, so the real
+  // fabric can never grow through a building the story uses.
+  const geo = attachRealPlace(root, 'charlotte', {
+    quality: settings?.detail === 'low' ? 'low' : settings?.detail === 'high' ? 'high' : 'balanced',
+    radius: 1250,
+    transform: { x: 0, z: 0 },
+    layers: {
+      flatten: [{ x: 0, z: 0, r: 170 }],
+      clearings: [{ minX: -290, maxX: 290, minZ: -270, maxZ: 310 }],
+      exaggerate: 1.2,
+    },
+  });
+
   return {
     root,
     detailLod,
@@ -2676,6 +2766,10 @@ export function buildDistrict({
     // Surface detail is exposed so weather refreshes can update the water
     // without rebuilding the district.
     streetDetail,
+    // The reality layer: facade detail, planting and rain-on-the-ground. `stats`
+    // carries its counts and draw calls so QA can read them without a walk.
+    reality,
+    geo,
     streetFurniture: streetFurniture.stats,
     npcs,
     landmarks,
