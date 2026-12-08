@@ -314,3 +314,39 @@ test('switching while seated stands the body on the kerb and leaves one vehicle'
   assert.ok(session.debugVehicle().meshCount > 60);
   session.destroy();
 });
+
+for (const id of ['suv', 'pickup']) {
+  test(`${id}: independently selected vehicle drives, brakes and reverses`, () => {
+    const { session, hud, live } = createHeadlessSession({ dom, save: careerSave() });
+    try {
+      session.start('free-roam');
+      session.debugSetVan(-38, -96.5, Math.PI / 2);
+      const switched = session.debugSetVehicleType(id);
+      assert.equal(switched.ok, true);
+      assert.equal(session.debugVehicle().id, id);
+      assert.equal(live().world.garage.activeVehicleId, id);
+      assert.equal(session.debugEnterVehicle().mode, 'vehicle');
+      for (let frame = 0; frame < 40; frame++) session.debugTick(1 / 60);
+      hud.touchState.y = -1;
+      for (let frame = 0; frame < 45; frame++) session.debugTick(1 / 60);
+      assert.ok(session.debugState.van.speed > 0.5, 'forward movement');
+      const fit = session.debugDriverFit();
+      assert.ok(fit, 'driver fit telemetry');
+      assert.equal(fit.feet.length, 2);
+      hud.touchState.y = 0;
+      hud.touchState.brake = true;
+      for (let frame = 0; frame < 60; frame++) session.debugTick(1 / 60);
+      hud.touchState.brake = false;
+      for (let frame = 0; frame < 50; frame++) session.debugTick(1 / 60);
+      hud.touchState.y = 1;
+      for (let frame = 0; frame < 45; frame++) session.debugTick(1 / 60);
+      assert.ok(session.debugState.van.speed < 0, 'reverse after brake release');
+      assert.equal(session.debugState.instruments.direction, 'R');
+      assert.equal(session.debugVehicle().id, id, 'selected class remains unchanged');
+    } finally {
+      hud.touchState.y = 0;
+      hud.touchState.brake = false;
+      session.destroy();
+    }
+  });
+}
