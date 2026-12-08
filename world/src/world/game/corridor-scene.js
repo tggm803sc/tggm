@@ -12,8 +12,9 @@
  * the planner writes.
  */
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { box, material, roadSignTexture } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
+import { TOWN_EXIT } from '../life/neighborhood.js';
 
 const LENGTH = 900;
 const NORTH = { minX: 0.4, maxX: 13.6 };
@@ -21,31 +22,8 @@ const SOUTH = { minX: 18.4, maxX: 31.6 };
 const LANES_N = [2.6, 6.6, 10.6];
 const LANES_S = [21.4, 25.4, 29.4];
 
-function signTexture(label, { bg = '#1d5a38', fg = '#f2f1e8', width = 512, height = 192 } = {}) {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = fg;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(12, 12, width - 24, height - 24);
-  ctx.fillStyle = fg;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const lines = String(label).split('\n');
-  const size = Math.min(76, Math.floor((height - 44) / Math.max(1, lines.length)));
-  ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
-  lines.forEach((line, index) => {
-    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 6));
-  });
-  return new THREE.CanvasTexture(canvas);
-}
-
 function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rotation = 0 } = {}) {
-  const texture = signTexture(label, { bg });
+  const texture = roadSignTexture(label, { bg });
   const front = texture
     ? new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.05 })
     : material(bg, { roughness: 0.55 });
@@ -180,6 +158,25 @@ export function buildCorridor({ settings = {} } = {}) {
   colliders.push({ minX: 65, maxX: 79, minZ: 601, maxZ: 611, tag: 'fuel-store', maxY: 4.2 });
   colliders.push({ minX: 49, maxX: 67, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
 
+  // --- Southbound exit back to Chester -------------------------------------
+  // The corridor used to be one-way in practice: the south carriageway ran out
+  // of road at the Chester end and the player had no way home except a menu.
+  // This is the physical exit, from the southbound lane onto SC-9 and back into
+  // the block.
+  const returnRamp = box(7, 0.08, 76, roadMat, [13.5, 0.04, 94]);
+  returnRamp.rotation.y = -2.833;
+  returnRamp.name = 'sc9-return-ramp';
+  root.add(returnRamp);
+  const returnApron = box(17, 0.08, 16, roadMat, [1.5, 0.03, -4]);
+  returnApron.name = 'sc9-return-apron';
+  root.add(returnApron);
+  grounds.push({ minX: -6, maxX: 34, minZ: 44, maxZ: 132, top: 0.06, y: 0.06, tag: 'chester-return' });
+  grounds.push({ minX: -7, maxX: 10, minZ: -12, maxZ: 3, top: 0.06, y: 0.06, tag: 'chester-return-gate' });
+  signBoard(root, 'EXIT 78\nChester · SC-9', { x: 29, y: 3.6, z: 150, w: 5.2, h: 1.9 });
+  root.add(box(0.2, 4.4, 0.2, material('#767d83'), [26.6, 2.2, 150]));
+  signBoard(root, 'CHESTER\nSC-9 WEST', { x: 9, y: 4.4, z: 62, w: 4.6, h: 1.8, bg: '#274a7a' });
+  root.add(box(0.2, 4.0, 0.2, material('#767d83'), [7, 2.0, 62]));
+
   // State line.
   signBoard(root, 'WELCOME TO\nNORTH CAROLINA', { x: 8, y: 4.4, z: 700, w: 6.6, h: 2.3, bg: '#274a7a' });
   root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, 700]));
@@ -300,6 +297,13 @@ export function buildCorridor({ settings = {} } = {}) {
       { id: 'arrive-charlotte', label: 'Charlotte', prompt: 'Arrive in Charlotte · 721 East Apartments', x: 7, z: 916, radius: 11 },
     ],
     traffic,
+    // Where the southbound drive becomes the drive back into Downtown Chester.
+    // `z` must equal SCENE_GATES['scene-corridor'].inbound.at, and the spawn sits
+    // west of Chester's outbound gate so arrival cannot bounce straight back out.
+    returnExit: {
+      z: TOWN_EXIT.returnSpawn.z,
+      spawn: TOWN_EXIT.returnSpawn,
+    },
     arrival: { x: 7, z: 916, radius: 18 },
     fuelStop: { x: 58, z: 604, radius: 16 },
     update(delta, context = {}) {
@@ -341,6 +345,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { x: 0, z: 0 }, to: { x: 0, z: 86 }, width: 10 },
         { from: { x: 7, z: 86 }, to: { x: 7, z: LENGTH }, width: 13 },
         { from: { x: 25, z: 86 }, to: { x: 25, z: LENGTH }, width: 13 },
+        { from: { x: 25, z: 130 }, to: { x: 2, z: 58 }, width: 7, label: 'Exit 78 · Chester' },
       ],
       buildings: [
         { x: 58, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },

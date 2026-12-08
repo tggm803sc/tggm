@@ -78,6 +78,30 @@ export const NEIGHBOURS = Object.freeze([
   { id: 'marsh-man', name: 'Mr. Marsh', castId: 'harlan-voss', x: -48, z: 8, heading: 0.6, role: 'Neighbour, porch, newspaper', lines: { idle: 'Car sounds alright. Sounds like it needs oil.', near: 'Take the interstate, not the back road. Trust me.' } },
 ]);
 
+/**
+ * The road out of town.
+ *
+ * Main Street does not stop at the last house: it becomes SC-9 and meets the
+ * I-77 on-ramp. Both the 3D block and the session read this one record, so the
+ * painted road, the sign, the crossing point and the prompt cannot drift apart.
+ * `triggerX` is where the block ends and the corridor scene takes over; it sits
+ * inside `bounds.maxX` so a car or a walker can actually reach it.
+ */
+export const TOWN_EXIT = Object.freeze({
+  road: 'SC-9',
+  from: { x: 62, z: 12 },
+  to: { x: 86, z: 12 },
+  width: 9,
+  // Must equal SCENE_GATES['scene-neighborhood'].outbound.at: the gate is the
+  // crossing point, and the painted road beyond it is the continuation the
+  // corridor scene actually plays.
+  triggerX: 52,
+  signX: 44,
+  // West of the outbound gate, so coming home does not immediately re-cross it
+  // and bounce the car back onto the interstate.
+  returnSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
+});
+
 export const TRAFFIC = Object.freeze([
   { id: 'main-east', street: 'main', direction: 1, speed: 22, vehicles: 3, color: '#8a4a4a' },
   { id: 'main-west', street: 'main', direction: -1, speed: 20, vehicles: 2, color: '#4a6a8a' },

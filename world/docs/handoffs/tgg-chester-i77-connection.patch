@@ -1,0 +1,350 @@
+diff --git a/world/src/world/game/chester.js b/world/src/world/game/chester.js
+index 4cd160c..10bcb6d 100644
+--- a/world/src/world/game/chester.js
++++ b/world/src/world/game/chester.js
+@@ -10,7 +10,7 @@
+  * collider, not a new vehicle system.
+  */
+ import * as THREE from 'three';
+-import { box, material } from './meshes.js';
++import { box, material, roadSignTexture } from './meshes.js';
+ import { attachRealPlace } from '../geo/district.js';
+ import {
+   NEIGHBORHOOD,
+@@ -22,6 +22,7 @@ import {
+   PARKING,
+   NEIGHBOURS,
+   NEIGHBORHOOD_ANCHORS,
++  TOWN_EXIT,
+ } from '../life/neighborhood.js';
+ 
+ const GROUND = 0;
+@@ -97,8 +98,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
+   root.name = 'scene-neighborhood';
+   const colliders = [];
+ 
+-  // Ground and the streets.
+-  root.add(box(150, 0.1, 110, material('#3c4a34', { roughness: 1 }), [0, -0.05, 14]));
++  // Ground and the streets. The ground runs past the east end of Main because
++  // the block does not stop where the houses do: SC-9 carries on out of town.
++  root.add(box(200, 0.1, 120, material('#3c4a34', { roughness: 1 }), [10, -0.05, 14]));
+   for (const street of STREETS) {
+     const horizontal = Math.abs(street.from.z - street.to.z) < 0.01;
+     const length = Math.hypot(street.to.x - street.from.x, street.to.z - street.from.z);
+@@ -138,6 +140,37 @@ export function buildNeighbourhood({ settings = {} } = {}) {
+   STORES.forEach((row) => store(root, colliders, row));
+   playArea(root);
+ 
++  // --- SC-9: the road out of town -----------------------------------------
++  // Main Street's east end becomes SC-9 and meets the I-77 on-ramp. Without this
++  // the block simply stopped at an invisible wall, which is why the player could
++  // drive to the last house and find nothing beyond it.
++  const exitRoad = box(
++    TOWN_EXIT.to.x - TOWN_EXIT.from.x + 4,
++    0.06,
++    TOWN_EXIT.width,
++    material('#2f3236', { roughness: 0.95 }),
++    [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2, 0.03, TOWN_EXIT.from.z],
++  );
++  exitRoad.name = 'sc9-exit-road';
++  root.add(exitRoad);
++  for (let x = TOWN_EXIT.from.x + 4; x < TOWN_EXIT.to.x; x += 8) {
++    root.add(box(2.4, 0.02, 0.14, material('#c9c2a6'), [x, 0.07, TOWN_EXIT.from.z]));
++  }
++  // Highway gantry: the sign a driver actually sees before the on-ramp.
++  for (const postZ of [TOWN_EXIT.from.z - 7.2, TOWN_EXIT.from.z + 7.2]) {
++    root.add(box(0.28, 6.4, 0.28, material('#767d83', { metalness: 0.4 }), [TOWN_EXIT.signX, 3.2, postZ]));
++  }
++  root.add(box(0.32, 0.32, 15.2, material('#767d83', { metalness: 0.4 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
++  // One readable sign, on the approach, not a blank panel and not a second set:
++  // the return leg is already signed by the corridor's own Exit 78 board.
++  const exitTexture = roadSignTexture('SC-9 EAST\nI-77 NORTH', { width: 768, height: 256 });
++  const exitFace = exitTexture
++    ? new THREE.MeshStandardMaterial({ map: exitTexture, roughness: 0.55, metalness: 0.05 })
++    : material('#1d5a38', { roughness: 0.55 });
++  const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
++  exitSign.name = 'sign-sc9-east';
++  root.add(exitSign);
++
+   // Parking lot with painted spaces.
+   const lot = PARKING[0];
+   slab(root, { x: lot.x, z: 24, w: 16, d: 12, color: '#3a3d41' });
+@@ -200,6 +233,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
+ 
+   const grounds = [
+     { minX: -70, maxX: 70, minZ: -16, maxZ: 44, top: 0, y: 0, tag: 'ground' },
++    { minX: 62, maxX: 88, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
+     { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
+     { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
+   ];
+@@ -211,7 +245,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
+     geo,
+     spawn: { x: -1.4, z: 10.4, heading: Math.PI },
+     freeRoamSpawn: { x: -1.4, z: 10.4, heading: Math.PI },
+-    bounds: { minX: -66, maxX: 66, minZ: -12, maxZ: 42 },
++    // The east bound reaches past the SC-9 crossing point, so the car and the
++    // walker can leave the block instead of meeting a wall at the last house.
++    bounds: { minX: -66, maxX: 78, minZ: -12, maxZ: 42 },
++    exitRoute: TOWN_EXIT,
+     homeAnchors: NEIGHBORHOOD_ANCHORS,
+     grounds,
+     vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+@@ -226,7 +263,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
+       }
+     },
+     map: {
+-      roads: STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
++      roads: [
++        ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
++        { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
++      ],
+       buildings: [
+         ...HOUSES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
+         ...STORES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
+diff --git a/world/src/world/game/corridor-scene.js b/world/src/world/game/corridor-scene.js
+index 3f9240a..982bbee 100644
+--- a/world/src/world/game/corridor-scene.js
++++ b/world/src/world/game/corridor-scene.js
+@@ -12,8 +12,9 @@
+  * the planner writes.
+  */
+ import * as THREE from 'three';
+-import { box, material } from './meshes.js';
++import { box, material, roadSignTexture } from './meshes.js';
+ import { attachRealPlace } from '../geo/district.js';
++import { TOWN_EXIT } from '../life/neighborhood.js';
+ 
+ const LENGTH = 900;
+ const NORTH = { minX: 0.4, maxX: 13.6 };
+@@ -21,31 +22,8 @@ const SOUTH = { minX: 18.4, maxX: 31.6 };
+ const LANES_N = [2.6, 6.6, 10.6];
+ const LANES_S = [21.4, 25.4, 29.4];
+ 
+-function signTexture(label, { bg = '#1d5a38', fg = '#f2f1e8', width = 512, height = 192 } = {}) {
+-  if (typeof document === 'undefined') return null;
+-  const canvas = document.createElement('canvas');
+-  canvas.width = width;
+-  canvas.height = height;
+-  const ctx = canvas.getContext('2d');
+-  ctx.fillStyle = bg;
+-  ctx.fillRect(0, 0, width, height);
+-  ctx.strokeStyle = fg;
+-  ctx.lineWidth = 10;
+-  ctx.strokeRect(12, 12, width - 24, height - 24);
+-  ctx.fillStyle = fg;
+-  ctx.textAlign = 'center';
+-  ctx.textBaseline = 'middle';
+-  const lines = String(label).split('\n');
+-  const size = Math.min(76, Math.floor((height - 44) / Math.max(1, lines.length)));
+-  ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
+-  lines.forEach((line, index) => {
+-    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 6));
+-  });
+-  return new THREE.CanvasTexture(canvas);
+-}
+-
+ function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rotation = 0 } = {}) {
+-  const texture = signTexture(label, { bg });
++  const texture = roadSignTexture(label, { bg });
+   const front = texture
+     ? new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.05 })
+     : material(bg, { roughness: 0.55 });
+@@ -180,6 +158,25 @@ export function buildCorridor({ settings = {} } = {}) {
+   colliders.push({ minX: 65, maxX: 79, minZ: 601, maxZ: 611, tag: 'fuel-store', maxY: 4.2 });
+   colliders.push({ minX: 49, maxX: 67, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
+ 
++  // --- Southbound exit back to Chester -------------------------------------
++  // The corridor used to be one-way in practice: the south carriageway ran out
++  // of road at the Chester end and the player had no way home except a menu.
++  // This is the physical exit, from the southbound lane onto SC-9 and back into
++  // the block.
++  const returnRamp = box(7, 0.08, 76, roadMat, [13.5, 0.04, 94]);
++  returnRamp.rotation.y = -2.833;
++  returnRamp.name = 'sc9-return-ramp';
++  root.add(returnRamp);
++  const returnApron = box(17, 0.08, 16, roadMat, [1.5, 0.03, -4]);
++  returnApron.name = 'sc9-return-apron';
++  root.add(returnApron);
++  grounds.push({ minX: -6, maxX: 34, minZ: 44, maxZ: 132, top: 0.06, y: 0.06, tag: 'chester-return' });
++  grounds.push({ minX: -7, maxX: 10, minZ: -12, maxZ: 3, top: 0.06, y: 0.06, tag: 'chester-return-gate' });
++  signBoard(root, 'EXIT 78\nChester · SC-9', { x: 29, y: 3.6, z: 150, w: 5.2, h: 1.9 });
++  root.add(box(0.2, 4.4, 0.2, material('#767d83'), [26.6, 2.2, 150]));
++  signBoard(root, 'CHESTER\nSC-9 WEST', { x: 9, y: 4.4, z: 62, w: 4.6, h: 1.8, bg: '#274a7a' });
++  root.add(box(0.2, 4.0, 0.2, material('#767d83'), [7, 2.0, 62]));
++
+   // State line.
+   signBoard(root, 'WELCOME TO\nNORTH CAROLINA', { x: 8, y: 4.4, z: 700, w: 6.6, h: 2.3, bg: '#274a7a' });
+   root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, 700]));
+@@ -300,6 +297,13 @@ export function buildCorridor({ settings = {} } = {}) {
+       { id: 'arrive-charlotte', label: 'Charlotte', prompt: 'Arrive in Charlotte · 721 East Apartments', x: 7, z: 916, radius: 11 },
+     ],
+     traffic,
++    // Where the southbound drive becomes the drive back into Downtown Chester.
++    // `z` must equal SCENE_GATES['scene-corridor'].inbound.at, and the spawn sits
++    // west of Chester's outbound gate so arrival cannot bounce straight back out.
++    returnExit: {
++      z: TOWN_EXIT.returnSpawn.z,
++      spawn: TOWN_EXIT.returnSpawn,
++    },
+     arrival: { x: 7, z: 916, radius: 18 },
+     fuelStop: { x: 58, z: 604, radius: 16 },
+     update(delta, context = {}) {
+@@ -341,6 +345,7 @@ export function buildCorridor({ settings = {} } = {}) {
+         { from: { x: 0, z: 0 }, to: { x: 0, z: 86 }, width: 10 },
+         { from: { x: 7, z: 86 }, to: { x: 7, z: LENGTH }, width: 13 },
+         { from: { x: 25, z: 86 }, to: { x: 25, z: LENGTH }, width: 13 },
++        { from: { x: 25, z: 130 }, to: { x: 2, z: 58 }, width: 7, label: 'Exit 78 · Chester' },
+       ],
+       buildings: [
+         { x: 58, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
+diff --git a/world/src/world/game/meshes.js b/world/src/world/game/meshes.js
+index 9f00de0..8ef82a2 100644
+--- a/world/src/world/game/meshes.js
++++ b/world/src/world/game/meshes.js
+@@ -924,3 +924,34 @@ export function disposeGroup(group) {
+     }
+   });
+ }
++
++/**
++ * A multi-line road-sign face on a canvas, or null when there is no DOM.
++ *
++ * `signTexture` above paints a title-and-subtitle plate; carriageway guide signs
++ * are stacked lines on a coloured panel, and the corridor and the Chester
++ * on-ramp gantry must letter them identically.
++ */
++export function roadSignTexture(label, { bg = '#1d5a38', fg = '#f2f1e8', width = 512, height = 192 } = {}) {
++  if (typeof document === 'undefined') return null;
++  const canvas = document.createElement('canvas');
++  canvas.width = width;
++  canvas.height = height;
++  const ctx = canvas.getContext('2d');
++  if (!ctx) return null;
++  ctx.fillStyle = bg;
++  ctx.fillRect(0, 0, width, height);
++  ctx.strokeStyle = fg;
++  ctx.lineWidth = 10;
++  ctx.strokeRect(12, 12, width - 24, height - 24);
++  ctx.fillStyle = fg;
++  ctx.textAlign = 'center';
++  ctx.textBaseline = 'middle';
++  const lines = String(label).split('\n');
++  const size = Math.min(76, Math.floor((height - 44) / Math.max(1, lines.length)));
++  ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
++  lines.forEach((line, index) => {
++    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 6));
++  });
++  return new THREE.CanvasTexture(canvas);
++}
+diff --git a/world/src/world/game/session.js b/world/src/world/game/session.js
+index 0d3ffb6..da5e1cc 100644
+--- a/world/src/world/game/session.js
++++ b/world/src/world/game/session.js
+@@ -3290,17 +3290,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+    * Driving east out of the block is the normal route out of town. The corridor
+    * is a separate compressed scene, so the transfer rebuilds it and puts the
+    * player back in the driver's seat with the speed they arrived with instead of
+-   * asking them to get out and walk onto the interstate.
++   * asking them to get out and walk onto the interstate. A player who walked out
++   * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
++   * waiting in the near lane, so the exit works on foot too.
+    */
+-  function enterCorridorFromNeighborhood() {
++  function enterCorridorFromNeighborhood({ seat = true } = {}) {
+     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
+     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
+     updateCamera(1 / 60, true);
+-    enterVehicle('driver');
+-    vanState.speed = arrivingSpeed;
+-    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
++    if (seat) {
++      enterVehicle('driver');
++      vanState.speed = arrivingSpeed;
++      hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
++    } else {
++      hud.showTutorial('SC-9 · your car is in the near lane · E to get in · I-77 North to Charlotte', 7);
++    }
+     engine.renderer.domElement.focus?.();
+-    return { scene: 'scene-corridor', speed: arrivingSpeed };
++    return { scene: 'scene-corridor', speed: seat ? arrivingSpeed : 0, seated: seat };
+   }
+ 
+   function transferRoadLink(link) {
+@@ -3325,16 +3331,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+    * interstate allowed.
+    */
+   function enterNeighborhoodFromCorridor(hop = {}) {
++    // The corridor's own return contract: the car comes home on Main Street,
++    // not in the driveway, and the player starts beside it.
++    const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
+     loadScene('scene-neighborhood', null, {
+       freeRoam: true,
+       intro: false,
+-      spawn: { x: 44, z: 12, heading: -Math.PI / 2 },
+-      vehicleSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
++      spawn: { x: home.x, z: home.z, heading: home.heading },
++      vehicleSpawn: { x: home.x, z: home.z, heading: home.heading },
+     });
+     updateCamera(1 / 60, true);
+     enterVehicle('driver');
+     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
+-    vanState.heading = -Math.PI / 2;
++    vanState.heading = home.heading;
+     hud.showToast('Chester · Main Street', 3);
+     engine.renderer.domElement.focus?.();
+     return { scene: 'scene-neighborhood', speed: vanState.speed };
+@@ -6984,6 +6993,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+         const readout = guidance.updateAt(vanState.x, vanState.z, vanState.heading);
+         if (readout?.ok) setPrompt(vanState.speed < 1.5 ? `${readout.instruction} · E to get out` : readout.instruction);
+       }
++    } else if (currentSceneId === 'scene-neighborhood') {
++      // The gate above is a vehicle edge, so a walker still had no way out of
++      // the block. The same SC-9 crossing point now works on foot, and the car
++      // waits in the near lane on the other side.
++      const trigger = sceneInfo?.exitRoute?.triggerX ?? 70;
++      if (player.x > trigger - 4) {
++        setPrompt('Press E to walk out of Chester onto SC-9 · I-77 North');
++        if (interactPressed) {
++          interactPressed = false;
++          enterCorridorFromNeighborhood({ seat: false });
++          return;
++        }
++      }
+     }
+     // Local city links complement the existing inter-city guidance gates.
+     if (['scene-apartments', 'scene-district'].includes(currentSceneId)) {
+diff --git a/world/src/world/life/neighborhood.js b/world/src/world/life/neighborhood.js
+index dab6d02..59015bb 100644
+--- a/world/src/world/life/neighborhood.js
++++ b/world/src/world/life/neighborhood.js
+@@ -78,6 +78,30 @@ export const NEIGHBOURS = Object.freeze([
+   { id: 'marsh-man', name: 'Mr. Marsh', castId: 'harlan-voss', x: -48, z: 8, heading: 0.6, role: 'Neighbour, porch, newspaper', lines: { idle: 'Car sounds alright. Sounds like it needs oil.', near: 'Take the interstate, not the back road. Trust me.' } },
+ ]);
+ 
++/**
++ * The road out of town.
++ *
++ * Main Street does not stop at the last house: it becomes SC-9 and meets the
++ * I-77 on-ramp. Both the 3D block and the session read this one record, so the
++ * painted road, the sign, the crossing point and the prompt cannot drift apart.
++ * `triggerX` is where the block ends and the corridor scene takes over; it sits
++ * inside `bounds.maxX` so a car or a walker can actually reach it.
++ */
++export const TOWN_EXIT = Object.freeze({
++  road: 'SC-9',
++  from: { x: 62, z: 12 },
++  to: { x: 86, z: 12 },
++  width: 9,
++  // Must equal SCENE_GATES['scene-neighborhood'].outbound.at: the gate is the
++  // crossing point, and the painted road beyond it is the continuation the
++  // corridor scene actually plays.
++  triggerX: 52,
++  signX: 44,
++  // West of the outbound gate, so coming home does not immediately re-cross it
++  // and bounce the car back onto the interstate.
++  returnSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
++});
++
+ export const TRAFFIC = Object.freeze([
+   { id: 'main-east', street: 'main', direction: 1, speed: 22, vehicles: 3, color: '#8a4a4a' },
+   { id: 'main-west', street: 'main', direction: -1, speed: 20, vehicles: 2, color: '#4a6a8a' },
