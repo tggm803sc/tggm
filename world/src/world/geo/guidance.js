@@ -399,6 +399,19 @@ function travelUnit(points, travelSign = 1) {
   return { x: (dx / length) * travelSign, z: (dz / length) * travelSign };
 }
 
+/** A forward-driving vehicle may change its journey anywhere in the corridor.
+ * A stop, reverse or nearly transverse turn is not a destination change.
+ * Physical road collision still controls where the vehicle can travel.
+ */
+export function corridorTravelDestination({ x, z, heading, speed } = {}) {
+  if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5) return null;
+  const forward = Math.cos(heading);
+  if (forward < -0.25) return 'chester';
+  if (forward > 0.25) return 'charlotte';
+  return null;
+}
+}
+
 /** The next legitimate gate for a journey, honouring direction of travel. */
 export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
   const gates = SCENE_GATES[sceneId];
