@@ -10,6 +10,7 @@
  * source of truth for where each room is.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
@@ -156,13 +157,37 @@ function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
 }
 
 function bedroom(root, colliders, withLight) {
-  // Bed with headboard, duvet and two pillows.
-  solid(root, colliders, { x: -6, z: -5.3, w: 2.2, d: 2.1, h: 0.5, color: '#2b2f38', tag: 'bed' });
-  solid(root, colliders, { x: -6, z: -5.3, w: 2.0, d: 1.9, h: 0.16, color: '#8d94a6', tag: 'bed-cover', y: 0.5 });
-  root.add(box(2.3, 0.9, 0.18, material('#3a2a24'), [-6, 0.75, -6.38]));
-  [-6.6, -5.4].forEach((x) => {
-    root.add(box(0.7, 0.16, 0.4, material('#e6e2d8', { roughness: 0.95 }), [x, 0.66, -6.1]));
-  });
+  // Keep the established collision envelope, but replace solid prototype
+  // boxes with a raised platform, upholstered headboard and rounded soft goods.
+  const bedBounds = { minX: -7.1, maxX: -4.9, minZ: -6.35, maxZ: -4.25 };
+  colliders.push({ ...bedBounds, tag: 'bed' });
+  colliders.push({ minX: -7, maxX: -5, minZ: -6.25, maxZ: -4.35, tag: 'bed-cover' });
+  const wood = pbrMaterial('walnut', { color: '#49352a' });
+  const linen = pbrMaterial('linen', { color: '#e5dfd1' });
+  const duvet = pbrMaterial('duvet', { color: '#848c99' });
+  const upholstered = pbrMaterial('fabric', { color: '#a39b8f' });
+  const soft = (name, w, h, d, radius, mat, x, y, z) => {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
+    mesh.name = name;
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    return mesh;
+  };
+  for (const x of [-6.91, -5.09]) for (const z of [-6.15, -4.45]) {
+    soft('bed-leg', 0.12, 0.18, 0.12, 0.02, wood, x, 0.09, z);
+  }
+  soft('bed-platform', 2.2, 0.32, 2.1, 0.045, wood, -6, 0.34, -5.3);
+  soft('bed-mattress', 2.04, 0.19, 1.94, 0.07, linen, -6, 0.595, -5.3);
+  soft('bed-duvet', 1.98, 0.045, 1.83, 0.02, duvet, -6, 0.713, -5.29);
+  soft('bed-headboard', 2.2, 0.9, 0.18, 0.075, upholstered, -6, 0.75, -6.38);
+  for (const x of [-6.56, -5.44]) {
+    soft('bed-pillow', 0.78, 0.13, 0.39, 0.06, linen, x, 0.755, -6.04);
+  }
+  // A folded throw stays below the actor's established sleeping height.
+  soft('bed-folded-throw', 1.98, 0.045, 0.32, 0.02,
+    pbrMaterial('fabric', { color: '#394958' }), -6, 0.754, -4.56);
   // Nightstand and lamp.
   solid(root, colliders, { x: -7.6, z: -5.9, w: 0.5, d: 0.45, h: 0.55, color: '#3d2c24', tag: 'nightstand' });
   const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.26, 24), pbrMaterial('warmShade'));
@@ -186,14 +211,21 @@ function bedroom(root, colliders, withLight) {
     root.add(box(0.045, 0.32, 0.035, brass, [-7.79, 1.08, z + (z < -1.6 ? 0.28 : -0.28)]));
   }
   // Desk and the gear that has to be packed: two monitors, a keyboard, headphones.
-  solid(root, colliders, { x: -3.9, z: -5.9, w: 1.8, d: 0.7, h: 0.76, color: '#2c2723', tag: 'desk' });
-  root.add(box(1.8, 0.06, 0.7, material('#4a3a2e'), [-3.9, 0.78, -5.9]));
-  [-4.5, -4.2].forEach((x) => {
+  // Maintain the original desk footprint for navigation, but leave real legroom.
+  colliders.push({ minX: -4.8, maxX: -3, minZ: -6.25, maxZ: -5.55, tag: 'desk' });
+  root.add(box(1.8, 0.06, 0.7, wood, [-3.9, 0.78, -5.9]));
+  const deskMetal = pbrMaterial('steel-dark');
+  for (const x of [-4.68, -3.12]) for (const z of [-6.16, -5.64]) {
+    root.add(box(0.075, 0.75, 0.075, deskMetal, [x, 0.375, z]));
+  }
+  root.add(box(0.48, 0.19, 0.58, wood, [-3.28, 0.655, -5.9]));
+  root.add(box(0.22, 0.025, 0.035, brass, [-3.28, 0.66, -5.595]));
+  [-4.48, -3.88].forEach((x) => {
     root.add(box(0.5, 0.32, 0.16, material('#15171c', { roughness: 0.5 }), [x, 1.02, -6.05]));
     root.add(box(0.42, 0.24, 0.01, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), [x, 1.02, -5.96]));
   });
-  root.add(box(0.9, 0.05, 0.3, material('#20242c'), [-3.2, 0.82, -5.75]));
-  root.add(box(0.16, 0.16, 0.05, material('#c8ced8', { metalness: 0.5 }), [-2.85, 0.86, -5.7]));
+  root.add(box(0.72, 0.035, 0.24, material('#20242c'), [-4.06, 0.8275, -5.7]));
+  root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.56, 0.835, -5.7]));
   // The boxes to pack. They used to stand in the doorway's capsule clearance:
   // the opening was wide but the boxes' radius band reached into it, so walking
   // east from the bed wedged the player at x = -5. They now sit against the west
@@ -379,12 +411,10 @@ function finishings(root, withPracticals) {
   curtain(5.95, 6.76);
 
   // --- Bedroom: recording corner, soft goods, personal objects -------------
-  add(1.9, 0.03, 1.7, material('#6a7486', { roughness: 1 }), -6, 0.73, -5.3);
-  // Pillows are authored once in bedroom(); duplicate intersecting meshes removed.
-  add(1.9, 0.5, 0.06, material('#8d94a6', { roughness: 1 }), -6, 0.52, -4.27);
-  add(1.5, 1.0, 0.06, material('#2e3a40', { roughness: 0.9 }), -8.9, 1.65, -4.4);
+  // Bedding is authored once in bedroom(); avoid duplicate blankets and floating panels.
+  add(0.06, 1.0, 1.5, material('#2e3a40', { roughness: 0.9 }), -8.9, 1.65, -4.4);
   for (let i = 0; i < 6; i += 1) {
-    add(0.42, 0.42, 0.06, material('#3b4a50', { roughness: 1 }), -8.82, 2.05 - Math.floor(i / 3) * 0.48, -4.9 + (i % 3) * 0.5);
+    add(0.06, 0.42, 0.42, material('#3b4a50', { roughness: 1 }), -8.82, 2.05 - Math.floor(i / 3) * 0.48, -4.9 + (i % 3) * 0.5);
   }
   // Microphone on a boom and two near-field monitors on the desk.
   root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.03, 16), steel).translateX(-3.2).translateY(0.80).translateZ(-5.7));
@@ -392,10 +422,9 @@ function finishings(root, withPracticals) {
   const mic = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.12, 4, 12), material('#1d2126', { roughness: 0.4 }));
   mic.position.set(-3.2, 1.46, -5.7);
   root.add(mic);
-  add(0.24, 0.34, 0.22, material('#23272c'), -4.62, 1.11, -5.92);
-  add(0.24, 0.34, 0.22, material('#23272c'), -3.16, 1.11, -5.92);
-  add(0.34, 0.05, 0.24, material('#121417'), -4.62, 0.81, -5.7);
-  add(0.34, 0.05, 0.24, material('#121417'), -3.16, 0.81, -5.7);
+  // One near-field speaker at the desk end, clear of both screens and mic.
+  add(0.20, 0.30, 0.22, material('#23272c'), -3.14, 0.96, -6.07);
+  add(0.17, 0.19, 0.025, material('#121417'), -3.14, 0.98, -5.947);
   add(0.5, 0.34, 0.05, material('#22262b'), -8.9, 1.32, -5.6);
   add(0.4, 0.5, 0.04, material('#c9a25c', { roughness: 0.8 }), -3.19, 1.75, -4.7);
   practical(-6, 2.25, -3.4, '#ffe0b5', 8, 7);
