@@ -220,11 +220,12 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.add(box(0.32, 0.32, 15.2, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
   // One readable sign, on the approach, not a blank panel and not a second set:
   // the return leg is already signed by the corridor's own Exit 78 board.
-  const exitTexture = roadSignTexture('SC-9 EAST\nI-77 NORTH', { width: 768, height: 256 });
+  const exitTexture = roadSignTexture('SC-9 EAST / I-77 N\nCHARLOTTE ↑', { width: 768, height: 256 });
   const exitFace = exitTexture
     ? new THREE.MeshStandardMaterial({ map: exitTexture, roughness: 0.55, metalness: 0.05 })
     : pbrMaterial('plaster', { color: 0x1d5a38, roughness: 0.55 });
   const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
+  exitSign.rotation.y = -Math.PI / 2;
   exitSign.name = 'sign-sc9-east';
   root.add(exitSign);
 
@@ -284,8 +285,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     // from the street, while the authored block stays clear of real footprints.
     transform: { x: 0, z: -70 },
     layers: {
-      flatten: [{ x: 0, z: 84, r: 70 }],
-      clearings: [{ minX: -80, maxX: 80, minZ: -30, maxZ: 60 }],
+      // Include a coarse DEM cell of padding so triangles cannot rise through
+      // the playable road or the on-ramp even on the lowest quality tier.
+      flatten: [{ x: 10, z: 84, r: 190 }],
+      clearings: [{ minX: -90, maxX: 110, minZ: -35, maxZ: 65 }],
     },
   });
 
