@@ -287,7 +287,7 @@ async function driveToCharlotte() {
     await page.waitForTimeout(1000);
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if (state.z >= 888) break;
+    if (state.z >= 888 || (await scene()) === 'scene-apartments') break;
   }
   await page.keyboard.up('w');
   await page.keyboard.down('Space');
@@ -309,14 +309,14 @@ async function driveToCharlotte() {
   const autoArrived = (await scene()) === 'scene-apartments';
   const arrival = await drive();
   record('i77:arrival', { position: { x: arrival.x, z: arrival.z }, prompt: arrivalPrompt, autoArrived });
-  // Main's drive-through handoff changes the scene at the corridor exit. On
-  // that path there is no E prompt to press; stopping at the ring still works.
-  if (!autoArrived) {
-    if (!/arrive in charlotte|721 east/i.test(arrivalPrompt)) {
-      fail('interact:arrive', `expected /arrive in charlotte|721 east/i but prompt was "${arrivalPrompt}"`);
-    } else {
-      await interact(/arrive in charlotte|721 east/i, 'arrive');
-    }
+  // #312's drive-through handoff can enter the apartments as the car crosses
+  // the gate, without asking for the old E anchor. Accept either the explicit
+  // prompt path or the completed handoff, but still prove the arrival happened.
+  if (autoArrived) record('interact:arrive', { mode: 'drive-through', scene: await scene() });
+  else if (!/arrive in charlotte|721 east/i.test(arrivalPrompt)) {
+    fail('interact:arrive', `expected /arrive in charlotte|721 east/i but prompt was "${arrivalPrompt}"`);
+  } else {
+    await interact(/arrive in charlotte|721 east/i, 'arrive');
   }
   await page.waitForTimeout(3500);
   const parked = await pose();
