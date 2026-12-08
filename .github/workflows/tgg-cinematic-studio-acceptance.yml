@@ -23,6 +23,12 @@ on:
       - 'world/src/world/main.js'
       - 'world/scripts/accept-cinematic-studio.mjs'
       - 'world/scripts/accept-cinematics-2027.mjs'
+      # The acceptances launch a browser through this helper, and serve the game
+      # through the dev server: either can break both scripts without a single
+      # cinematic file changing.
+      - 'world/tools/tgg-browser/**'
+      - 'world/vite.config.js'
+      - 'world/world.html'
       - '.github/workflows/tgg-cinematic-studio-acceptance.yml'
   pull_request:
     paths:
@@ -36,6 +42,9 @@ on:
       - 'world/src/world/main.js'
       - 'world/scripts/accept-cinematic-studio.mjs'
       - 'world/scripts/accept-cinematics-2027.mjs'
+      - 'world/tools/tgg-browser/**'
+      - 'world/vite.config.js'
+      - 'world/world.html'
       - '.github/workflows/tgg-cinematic-studio-acceptance.yml'
   workflow_dispatch:
 
