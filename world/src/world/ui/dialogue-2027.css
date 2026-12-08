@@ -227,3 +227,50 @@
   .w-choice { transition: none; }
   .w-choice:hover, .w-choice:focus-visible { transform: none; }
 }
+
+/* Speaker expression + framing.
+   The portrait and the label are one read: a warm line rings gold, a guarded
+   one cools to platinum, and the name block never reflows between lines. */
+.w-dialogue-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+.w-dialogue-expression {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 7px;
+  border: 1px solid rgba(236, 232, 221, 0.16);
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: rgba(236, 232, 221, 0.56);
+  transition: color 180ms, border-color 180ms, background 180ms;
+}
+.w-dialogue-box[data-expression='warm'] .w-dialogue-expression { color: #f4d391; border-color: rgba(216, 168, 80, 0.55); background: rgba(216, 168, 80, 0.1); }
+.w-dialogue-box[data-expression='steady'] .w-dialogue-expression { color: #d9d4c6; border-color: rgba(236, 232, 221, 0.3); }
+.w-dialogue-box[data-expression='direct'] .w-dialogue-expression { color: #b9c8ff; border-color: rgba(95, 139, 255, 0.45); background: rgba(95, 139, 255, 0.1); }
+.w-dialogue-box[data-expression='guarded'] .w-dialogue-expression { color: #b7b2a7; border-color: rgba(236, 232, 221, 0.22); }
+.w-dialogue-box[data-expression='measured'] .w-dialogue-expression { color: #e7d5ad; border-color: rgba(216, 168, 80, 0.35); }
+.w-dialogue-box[data-expression='bright'] .w-dialogue-expression { color: #9fe7c2; border-color: rgba(124, 246, 201, 0.4); }
+.w-dialogue-portrait[data-expression='warm'] { border-color: rgba(216, 168, 80, 0.85); }
+.w-dialogue-portrait[data-expression='direct'] { border-color: rgba(95, 139, 255, 0.65); }
+.w-dialogue-portrait[data-expression='guarded'] { border-color: rgba(236, 232, 221, 0.38); }
+.w-dialogue-portrait[data-expression='bright'] { border-color: rgba(124, 246, 201, 0.6); }
+
+/* Conversation framing: the world is still there, but the stage owns the eye. */
+.w-dialogue-stage { position: relative; }
+.w-dialogue-stage::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 64px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--tgg-gold, #d8a850), transparent);
+  opacity: 0.65;
+  pointer-events: none;
+}

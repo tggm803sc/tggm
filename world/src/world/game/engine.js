@@ -946,6 +946,22 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene,
     camera,
     settings,
+    /**
+     * Render the current frame through the active post chain and read it back
+     * as a PNG. This is the only honest photo path: the canvas has no
+     * `preserveDrawingBuffer`, so a later `toDataURL` would return an empty
+     * frame. Rendering and reading happen in the same task, before composite.
+     */
+    captureFrame() {
+      try {
+        if (composer) composer.render();
+        else renderer.render(scene, camera);
+        return renderer.domElement.toDataURL('image/png');
+      } catch (error) {
+        console.warn('[world] photo capture failed', error);
+        return null;
+      }
+    },
     profileId,
     get elapsed() {
       return elapsed;
