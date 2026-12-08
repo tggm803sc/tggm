@@ -2,6 +2,8 @@
  * This module parses supplied text only: it never executes commands, reads
  * project files, or sends log content to an external provider.
  */
+import {stripVTControlCharacters} from 'node:util';
+
 const MAX_LOG_CHARS = 200000;
 const MAX_DIAGNOSTICS = 500;
 const SECRET_PATTERNS = [
@@ -21,9 +23,9 @@ function redact(value){
 
 function classifyHint(code,message){
   const value=(String(code||'')+' '+String(message||'')).toLowerCase();
-  if(/module_not_found|cannot find module|module not found|err_module_not_found/.test(value))
+  if(/module_not_found|cannot find module|module not found|failed to resolve import|could not resolve|is not exported by/.test(value))
     return {category:'dependency_or_import',hint:'A referenced package or module may be missing or unresolved.',confidence:'medium'};
-  if(/cannot find name|is not defined|undeclared identifier|undefined reference/.test(value))
+  if(/cannot find name|cannot find symbol|is not defined|undeclared identifier|undefined reference|unresolved reference/.test(value))
     return {category:'missing_symbol',hint:'A symbol may be misspelled, out of scope, or not imported/declared.',confidence:'low'};
   if(/permission denied|eacces|eperm|access is denied/.test(value))
     return {category:'permissions',hint:'The process may lack permission for the referenced resource.',confidence:'medium'};
@@ -43,10 +45,13 @@ function parseLine(line,lineNumber){
   if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:/warning/i.test(match[4])?'warning':/note/i.test(match[4])?'info':'error',code:null,message:redact(match[5]),log_line:lineNumber};
   match=line.match(/^(.+?):(\d+):\s*(fatal error|error|warning|note):\s*(.*)$/i);
   if(match)return {file:redact(match[1]),line:Number(match[2]),column:null,severity:/warning/i.test(match[3])?'warning':/note/i.test(match[3])?'info':'error',code:null,message:redact(match[4]),log_line:lineNumber};
-  match=line.match(/^(.+?)\((\d+),(\d+)\)\s*:\s*(error|warning)\s+(TS\d+)\s*:\s*(.*)$/i);
-  if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:match[4].toLowerCase(),code:match[5],message:redact(match[6]),log_line:lineNumber};
   match=line.match(/^(error|warning)\s+(TS\d+)\s*:\s*(.*)$/i);
   if(match)return {file:null,line:null,column:null,severity:match[1].toLowerCase(),code:match[2],message:redact(match[3]),log_line:lineNumber};
+  match=line.match(/^([ewi]):\s+(?:file:\/\/)?(.+?\.(?:kt|kts)):(\d+):(\d+):\s*(.+)$/i);
+  if(match){
+    const severity={e:'error',w:'warning',i:'info'}[match[1].toLowerCase()];
+    return {file:redact(match[2]),line:Number(match[3]),column:Number(match[4]),severity,code:null,message:redact(match[5]),log_line:lineNumber};
+  }
   match=line.match(/^(?:e: )?(?:file:\/\/)?(.+?\.(?:java|kt|kts|scala)):\s*\((\d+),\s*(\d+)\):\s*(error|warning):\s*(.*)$/i);
   if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:match[4].toLowerCase(),code:null,message:redact(match[5]),log_line:lineNumber};
   match=line.match(/^(.+?\.(?:java|kt|kts)):(\d+):\s*(error|warning):\s*(.*)$/i);
@@ -55,6 +60,10 @@ function parseLine(line,lineNumber){
   if(match)return {file:redact(match[1]),line:Number(match[2]),column:null,severity:'error',code:'PY_TRACEBACK',message:'Python traceback frame',log_line:lineNumber};
   match=line.match(/^(.+?\.go):(\d+):(\d+):\s*(.*)$/);
   if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3]),severity:'error',code:null,message:redact(match[4]),log_line:lineNumber};
+  match=line.match(/^(.+?) \((\d+):(\d+)\):\s*(.+? is not exported by .+)$/);
+  if(match)return {file:redact(match[1]),line:Number(match[2]),column:Number(match[3])+1,severity:'error',code:'ROLLUP_MISSING_EXPORT',message:redact(match[4]),log_line:lineNumber};
+  match=line.match(/^(?:Error:\s+)?\[vite\]:\s+(Rollup failed to resolve import ["'][^"']+["'] from ["']([^"']+)["']\.?)/i);
+  if(match)return {file:redact(match[2]),line:null,column:null,severity:'error',code:'VITE_UNRESOLVED_IMPORT',message:redact(match[1]),log_line:lineNumber};
   match=line.match(/^(not ok\s+\d+\s*-?\s*.*)$/i);
   if(match)return {file:null,line:null,column:null,severity:'error',code:'TEST_FAILURE',message:redact(match[1]),log_line:lineNumber};
   if(/^(AssertionError|Error:|TypeError:|ReferenceError:|SyntaxError:|NameError:|ImportError:|ModuleNotFoundError:)/.test(line.trim()))
@@ -68,7 +77,7 @@ export function analyzeBuildLog(input,{maxDiagnostics=100}={}){
   const lines=input.split(/\r?\n/);
   const diagnostics=[];
   for(let i=0;i<lines.length && diagnostics.length<MAX_DIAGNOSTICS;i++){
-    const parsed=parseLine(lines[i],i+1);
+    const parsed=parseLine(stripVTControlCharacters(lines[i]),i+1);
     if(!parsed)continue;
     parsed.hint=classifyHint(parsed.code,parsed.message);
     diagnostics.push(parsed);
