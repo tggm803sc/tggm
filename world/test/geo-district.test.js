@@ -75,3 +75,23 @@ test('the same place builds identically twice', async () => {
   first.dispose();
   second.dispose();
 });
+
+
+test('real Chester terrain and imported buildings leave the authored exit open at every quality', async () => {
+  const clearing = { minX: -90, maxX: 110, minZ: -35, maxZ: 65 };
+  for (const quality of ['low','balanced','high']) {
+    const place = await buildRealPlace('chester', { dataset: chester, quality, radius: 900,
+      transform: { x: 0, z: -70 },
+      layers: { flatten: [{ x: 10, z: 84, r: 190 }], clearings: [clearing] } });
+    for (let x = -62; x <= 86; x += 2) {
+      for (const z of [8,12,16]) assert.ok(Math.abs(place.heightAt(x,z)) < 1e-6, 'road terrain is flat');
+    }
+    const pos = place.terrain.mesh.geometry.getAttribute('position');
+    for (let i=0;i<pos.count;i++) {
+      if (pos.getX(i)>-125 && pos.getX(i)<140 && pos.getZ(i)>-65 && pos.getZ(i)<85)
+        assert.ok(Math.abs(pos.getY(i))<1e-6, 'nearby DEM vertices cannot bury road');
+    }
+    assert.ok(place.colliders.every(b => b.maxX<=clearing.minX || b.minX>=clearing.maxX || b.maxZ<=clearing.minZ || b.minZ>=clearing.maxZ));
+    place.dispose();
+  }
+});
