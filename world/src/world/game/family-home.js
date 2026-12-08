@@ -151,7 +151,8 @@ function bedroom(root, colliders, withLight) {
   solid(root, colliders, { x: -7.0, z: -0.9, w: 0.7, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
   // Rug and a poster.
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
-  roofArt(root, -3.15, 1.8, -3.2);
+  // On the wall run north of the door gap (z -7..-3.9), not inside the opening.
+  roofArt(root, -3.15, 1.8, -3.6);
   windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2);
   ceilingLamp(root, -6, -3.4, withLight);
 }
@@ -176,7 +177,9 @@ function bathroom(root, colliders) {
 
 function hall(root, colliders) {
   solid(root, colliders, { x: -2.4, z: 3.1, w: 0.8, d: 0.4, h: 1.9, color: '#3d2c24', tag: 'coat-rack' });
-  roofArt(root, -2.85, 1.9, 1.0);
+  // The hall wall on x = -3 runs z -2.1..1.1, so the frame hangs on the run
+  // between the bedroom and bathroom doors rather than across the opening.
+  roofArt(root, -2.85, 1.9, -1.2);
   rug(root, 0, 1.2, 1.6, 4.2, '#4a3b34');
   ceilingLamp(root, 0, 0.6, false);
 }
@@ -313,6 +316,26 @@ function finishings(root, withPracticals) {
   add(0.12, 2.3, 0.42, trimMat, -0.9, 1.15, 7.15);
   add(0.12, 2.3, 0.42, trimMat, 0.9, 1.15, 7.15);
 
+  // Interior doors. The gaps were only holes in the wall: a 1.8 m opening with
+  // no leaf reads as a missing wall, not a doorway. Each leaf stands open
+  // against the room side of its own jamb so the walking line stays clear.
+  const leafMat = material('#e2d8c6', { roughness: 0.72 });
+  const knob = material('#c8ab6a', { metalness: 0.8, roughness: 0.3 });
+  const doorLeaf = (x, z, width, openIntoZ) => {
+    // Hinged on the z jamb, swung 90° into the room: the leaf lies along x.
+    add(width, 2.06, 0.05, leafMat, x + openIntoZ * (width / 2 + 0.03), 1.03, z);
+    // Two raised panels on the visible face.
+    add(width * 0.62, 0.72, 0.02, material('#d8cdb8', { roughness: 0.78 }), x + openIntoZ * (width / 2 + 0.03), 1.55, z + 0.035);
+    add(width * 0.62, 0.62, 0.02, material('#d8cdb8', { roughness: 0.78 }), x + openIntoZ * (width / 2 + 0.03), 0.62, z + 0.035);
+    add(0.05, 0.05, 0.1, knob, x + openIntoZ * (width - 0.1), 1.02, z + 0.06);
+  };
+  // Bedroom door (x = -3, gap z -3.9..-2.1): open into the bedroom.
+  doorLeaf(-3, -3.88, 0.9, -1);
+  // Bathroom door (x = -3, gap z 1.1..2.7): open into the bathroom.
+  doorLeaf(-3, 1.12, 0.8, -1);
+  // Kitchen door (x = 3, gap z 1.0..2.2): open into the hallway.
+  doorLeaf(3, 1.02, 0.6, -1);
+
   // Curtains: two panels per window, hung just inside the room.
   const curtain = (x, z) => {
     add(0.34, 2.05, 0.09, fabric, x, 1.5, z);
@@ -330,9 +353,11 @@ function finishings(root, withPracticals) {
   add(0.7, 0.16, 0.4, material('#f0ece2', { roughness: 0.95 }), -6.55, 0.68, -6.08);
   add(0.7, 0.16, 0.4, material('#e6e1d6', { roughness: 0.95 }), -5.45, 0.68, -6.08);
   add(1.9, 0.5, 0.06, material('#8d94a6', { roughness: 1 }), -6, 0.52, -4.27);
-  add(1.5, 1.0, 0.06, material('#2e3a40', { roughness: 0.9 }), -8.9, 1.65, -4.4);
+  // On the WEST wall (x = -9.15), turned to face into the room. These used to sit
+  // at x = -8.9 with no rotation, hanging in open air 0.25 m off the plaster.
+  add(0.06, 1.0, 1.5, material('#2e3a40', { roughness: 0.9 }), -8.97, 1.65, -4.4);
   for (let i = 0; i < 6; i += 1) {
-    add(0.42, 0.42, 0.06, material('#3b4a50', { roughness: 1 }), -8.82, 2.05 - Math.floor(i / 3) * 0.48, -4.9 + (i % 3) * 0.5);
+    add(0.06, 0.42, 0.42, material('#3b4a50', { roughness: 1 }), -8.95, 2.05 - Math.floor(i / 3) * 0.48, -4.9 + (i % 3) * 0.5);
   }
   // Microphone on a boom and two near-field monitors on the desk.
   root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.03, 16), steel).translateX(-3.2).translateY(0.80).translateZ(-5.7));
@@ -344,29 +369,34 @@ function finishings(root, withPracticals) {
   add(0.24, 0.34, 0.22, material('#23272c'), -3.16, 1.11, -5.92);
   add(0.34, 0.05, 0.24, material('#121417'), -4.62, 0.81, -5.7);
   add(0.34, 0.05, 0.24, material('#121417'), -3.16, 0.81, -5.7);
-  add(0.5, 0.34, 0.05, material('#22262b'), -8.9, 1.32, -5.6);
-  add(0.4, 0.5, 0.04, material('#c9a25c', { roughness: 0.8 }), -3.19, 1.75, -4.7);
+  add(0.05, 0.34, 0.5, material('#22262b'), -8.97, 1.32, -5.6);
+  add(0.04, 0.5, 0.4, material('#c9a25c', { roughness: 0.8 }), -3.17, 1.75, -4.7);
   practical(-6, 2.25, -3.4, '#ffe0b5', 8, 7);
   practical(-3.3, 1.35, -5.8, '#9fe8ff', 3, 3);
 
   // --- Bathroom: mirror, vanity, fixtures, towels -------------------------
-  add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
-  add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.725);
+  // Over the vanity, on the bedroom|bathroom wall (z = 0). They were at z = 0.70,
+  // floating 0.7 m into the middle of the bathroom.
+  add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.18);
+  add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.215);
   add(0.72, 0.62, 0.42, material('#e8e4dc', { roughness: 0.55 }), -5.6, 0.34, 1.16);
   add(0.18, 0.04, 0.04, steel, -5.6, 0.97, 0.98);
   root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 10), steel).translateX(-5.78).translateY(1.02).translateZ(0.92));
   root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), steel).translateX(-7.9).translateY(2.25).translateZ(2.75));
   add(0.04, 0.3, 0.04, steel, -7.9, 2.38, 2.75);
-  add(0.34, 0.5, 0.06, material('#d9e2e6', { roughness: 1 }), -4.4, 1.28, 2.9);
-  add(0.34, 0.5, 0.06, material('#c9d6dc', { roughness: 1 }), -4.05, 1.28, 2.9);
+  // On the east wall of the bathroom (x = -3), not in the doorway gap at z = 2.9.
+  add(0.06, 0.5, 0.34, material('#d9e2e6', { roughness: 1 }), -3.17, 1.28, 0.35);
+  add(0.06, 0.5, 0.34, material('#c9d6dc', { roughness: 1 }), -3.17, 1.28, 0.8);
   add(0.7, 0.04, 0.4, material('#dfe5e8', { roughness: 1 }), -7.9, 0.16, 2.6);
   practical(-5.6, 2.1, 1.5, '#fff0d8', 5, 4);
 
   // --- Living room: frames, cushions, plant, clock, console -----------------
-  add(1.0, 0.7, 0.04, darkTrim, -8.7, 1.75, 5.7, Math.PI / 2);
-  add(0.86, 0.56, 0.02, material('#8fa3ad', { roughness: 0.9 }), -8.67, 1.75, 5.7, Math.PI / 2);
-  add(0.5, 0.38, 0.04, darkTrim, 2.9, 1.8, 5.2, Math.PI / 2);
-  add(0.4, 0.28, 0.02, material('#c9b089', { roughness: 0.9 }), 2.87, 1.8, 5.2, Math.PI / 2);
+  // The frames hang on the west (x = -9.15) and east (x = 9.15) walls. The rotated
+  // copies sat at x = -8.7 and 2.9, in open air in front of the walls.
+  add(0.05, 0.7, 1.0, darkTrim, -8.97, 1.75, 5.7);
+  add(0.02, 0.56, 0.86, material('#8fa3ad', { roughness: 0.9 }), -8.94, 1.75, 5.7);
+  add(0.05, 0.38, 0.5, darkTrim, 8.97, 1.8, 5.2);
+  add(0.02, 0.28, 0.4, material('#c9b089', { roughness: 0.9 }), 8.94, 1.8, 5.2);
   add(0.44, 0.16, 0.16, material('#7d8a92', { roughness: 1 }), -6.9, 0.76, 4.7);
   add(0.44, 0.16, 0.16, material('#c1a06c', { roughness: 1 }), -5.1, 0.76, 4.7);
   add(0.9, 0.62, 0.05, material('#3f4b52', { roughness: 1 }), -5.2, 0.55, 4.95);
@@ -403,8 +433,8 @@ function finishings(root, withPracticals) {
   add(2.0, 0.05, 0.44, darkTrim, 0.5, 0.95, 1.8);
   add(0.06, 0.93, 0.06, darkTrim, -0.4, 0.46, 1.8);
   add(0.06, 0.93, 0.06, darkTrim, 1.4, 0.46, 1.8);
-  add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, 1.9, Math.PI / 2);
-  add(0.02, 0.8, 0.6, glass, -2.8, 1.55, 1.9, Math.PI / 2);
+  add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, -1.2, Math.PI / 2);
+  add(0.02, 0.8, 0.6, glass, -2.8, 1.55, -1.2, Math.PI / 2);
   add(0.7, 0.32, 0.34, material('#5b4b3c'), 7.9, 1.05, -2.0);
   add(0.32, 0.24, 0.28, material('#c96f4a'), 8.0, 1.35, -2.0);
   add(0.3, 0.22, 0.26, material('#e0d8c8'), 7.6, 1.35, -2.0);

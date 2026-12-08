@@ -346,8 +346,54 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let stagedPose = null;
   /** The seated push-up that turns a sleeping body into a standing one. */
   let wakeFromBed = null;
-  /** Mattress top in the family home: the bed solid's height (family-home.js). */
-  const BED_TOP = 0.66;
+  /**
+   * The surface the body lies on in the family home: the top of the duvet, not
+   * the frame. The bed solid is 0.5 m, the cover 0.16 m on top of it, and a
+   * 0.03 m sheet over that (family-home.js `bedroom`), so the duvet top is at
+   * 0.73 m. Seating the body at the frame height sank it inside the bedding.
+   */
+  const BED_TOP = 0.73;
+  /**
+   * The body's proportions on the bed, in metres, for the rig the player wears.
+   *
+   * The mesh is a ~1.8 m standing figure with its origin between the boots: an
+   * earlier version lifted it a full standing hip height (0.92 m) above the
+   * mattress, which laid the head past the bed's north edge and left the legs
+   * hanging off the foot. The back rests on the cover, the head on the pillow
+   * and the feet inside the footboard.
+   */
+  const LIE = Object.freeze({
+    // Where the rig's origin goes above the duvet, so the back rests on the
+    // cover. The origin is between the boots, not at the hips, and the body is
+    // 0.36 m thick lying down; this value is checked against the measured
+    // world bounds in `family-home-wake.test.js`.
+    // Measured on the live scene: the back settles just into the duvet rather
+    // than hovering over it or sinking through it.
+    pivotAboveBed: 0.15,
+    // Boots to hair. The lying body is this long along the bed.
+    length: 1.8,
+    // How far the head reached past the pillow when staged at the pillow end.
+    overhang: 0.46,
+    // Distance from the body's pivot down to the crown of the head. The rig is
+    // ~1.8 m from boots to hair, and the pivot is not its centre.
+    headAbove: 0.15,
+  });
+  /** z of the pillows in the family home's bed (family-home.js, `bedroom`). */
+  const BED_PILLOW_Z = -6.06;
+  /**
+   * Where the lying body's pivot goes, along the bed.
+   *
+   * The cinematic stages the bed's centre (x −6, z −5.2). The mattress runs from
+   * the headboard at −6.35 to the footboard at −4.25 and the pillows are at
+   * −6.10, so the crown of the head goes just below the pillows and the boots
+   * stop short of the footboard. Staged as a fixed offset from the bed's centre
+   * instead, the legs ran 0.85 m past the foot of the bed, through the cover.
+   */
+  function liePivotZ(bedCentreZ) {
+    // Measured on the live scene, the body's head sat 0.46 m past the pillow
+    // with the origin at the pillow end; the origin moves down the bed by that.
+    return bedCentreZ - LIE.overhang;
+  }
   /** Seconds the wake pose takes to get the body upright and off the bed. */
   const WAKE_SECONDS = 0.9;
   let playerFigureToken = 0;
@@ -915,8 +961,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerFigure = figure;
         playerMesh = figure.lod;
         addFaceFill(playerMesh);
-        playerMesh.position.set(player.x, 0, player.z);
-        playerMesh.rotation.y = player.heading;
+        // The identity streams in after the scene is playable, which is often
+        // *during* the awakening cinematic: staging the body there and then
+        // resetting it to standing here threw the lying pose away and put the
+        // swapped-in body on its feet at the spawn point.
+        if (stagedPose?.pose) {
+          if (stagedPose.waking) advanceWake(0);
+          else placeStagedBody(performance.now());
+        } else {
+          playerMesh.position.set(player.x, 0, player.z);
+          playerMesh.rotation.y = player.heading;
+        }
         engine.scene.add(playerMesh);
         playerIdentityStatus = 'licensed';
         // The authored rig goes through the character pipeline here: skeleton
@@ -5463,10 +5518,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.rotation.set(0, heading, 0);
       return;
     }
-    // Hip height on a standing rig, so the pivot lands on the mattress top.
-    const hips = (playerMesh.userData?.rig?.hipsHeight) || 0.92;
-    playerMesh.position.set(x, BED_TOP + hips, z);
-    // Face up, head to the pillow (−z in the bedroom), body along the bed.
+    // The rig's origin is between the boots, so rotating −90° about x swings the
+    // whole body *backwards* from the feet: measured on the live scene, the
+    // lying body sat from z −7.71 to −5.91 — right through the headboard — and
+    // 0.67 m up. Lying down is the body pivoted about the hips, so the hips are
+    // lifted to duvet height and the origin is pushed forward by half the body,
+    // which puts the back on the bed with the head at the pillow end.
+    playerMesh.position.set(x, BED_TOP + LIE.pivotAboveBed, liePivotZ(z) + LIE.length / 2);
+    // Face up, head toward the pillow (−z in the bedroom), body along the bed.
     playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
     // A slow breath while asleep: a millimetre of chest, not a bounce.
     const sleep = Math.max(0, Math.min(1, (now - startedAt) / 4000));
@@ -5483,14 +5542,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // world, and the wake can be stepped deterministically in a QA run.
     wakeFromBed.elapsed += Math.max(0, Number(delta) || 0);
     const t = Math.min(1, wakeFromBed.elapsed / WAKE_SECONDS);
+    const x0 = wakeFromBed.from.x;
     // Fast at first (sitting up), settling as the feet land.
     const eased = 1 - (1 - t) * (1 - t);
-    const start = BED_TOP + 0.92;
+    // From where the body actually lay to where it now stands: sitting up from
+    // the pillow end, not from the middle of the room.
+    // From lying on the bed to standing: the body swings off the mattress and
+    // settles upright. The rig's origin is between the boots, so the start is
+    // the hips, not the head end of the bed, or the wake swings out over the
+    // footboard instead of sitting up.
+    const startY = BED_TOP + LIE.pivotAboveBed;
+    const startZ = liePivotZ(BED_PILLOW_Z);
     playerMesh.position.set(
-      wakeFromBed.from.x + (player.x - wakeFromBed.from.x) * eased,
-      start * (1 - eased),
-      wakeFromBed.from.z + (player.z - wakeFromBed.from.z) * eased,
+      x0 + (player.x - x0) * eased,
+      startY * (1 - eased),
+      startZ + (player.z - startZ) * eased,
     );
+    // Feet lead: the body stays over the bed until it is upright, so it reads as
+    // getting up rather than sliding off the edge.
     // Rotate from lying flat to upright about the hips as the body rises.
     playerMesh.rotation.set(-Math.PI / 2 * (1 - eased), player.heading, 0, 'YXZ');
     // The body settles into a walk out of the bedroom, not a lunge.
@@ -8301,6 +8370,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         rx: Number(playerMesh.rotation.x.toFixed(3)),
         ry: Number(playerMesh.rotation.y.toFixed(3)),
         visible: playerMesh.visible,
+      };
+    },
+    /**
+     * QA hook: the body's world-space bounds, which is what a camera sees.
+     * Needed because the mesh's own transform says nothing about whether the
+     * geometry inside it sits where the transform claims.
+     */
+    debugBodyBounds() {
+      if (!playerMesh) return null;
+      playerMesh.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(playerMesh);
+      const size = box.getSize(new THREE.Vector3());
+      return {
+        min: box.min.toArray().map((v) => Number(v.toFixed(2))),
+        max: box.max.toArray().map((v) => Number(v.toFixed(2))),
+        size: size.toArray().map((v) => Number(v.toFixed(2))),
+        scale: playerMesh.scale.toArray().map((v) => Number(v.toFixed(2))),
+        role: playerFigure?.role || null,
       };
     },
     /** QA hook: drive one cinematic stage exactly as the timeline does. */

@@ -18,7 +18,10 @@ const dom = installDom();
 after(() => dom.restore());
 
 // The family home publishes its bed as a solid: centre, size and the mattress.
-const BED = { x: -6, z: -5.3, w: 2.2, d: 2.1, mattressTop: 0.66 };
+// The bed's duvet top: 0.5 m frame + 0.16 m cover + 0.03 m sheet.
+const BED = { x: -6, z: -5.3, w: 2.2, d: 2.1, mattressTop: 0.73 };
+// Where the sequence stages the pillow end of the body, and the rig's length.
+const BODY = { pivotAboveBed: 0.15, headAbove: 0.15, length: 1.8, depth: BED.d };
 
 function homeSession() {
   const profile = createPlayerProfile({
@@ -43,20 +46,33 @@ test('the sleeping body lies on the mattress with its head at the pillow', () =>
   assert.ok(body, 'the player body exists in the bedroom');
   assert.equal(body.pose, 'lie');
 
-  // Flat on its back: −90° about x, and the hips — not the boots — on the bed.
+  // Flat on its back: −90° about x, with the back just above the duvet. Lifting
+  // it a standing hip height (0.92 m) put the head past the headboard and the
+  // legs off the foot of the bed, which is what the report showed.
   assert.equal(body.rx, Math.round(-Math.PI / 2 * 1000) / 1000);
   assert.ok(
-    Math.abs(body.y - (BED.mattressTop + 0.92)) < 0.02,
-    `the body is lifted to hip height over the mattress (y ${body.y})`,
+    Math.abs(body.y - (BED.mattressTop + BODY.pivotAboveBed)) < 0.03,
+    `the body rests on the mattress (y ${body.y})`,
   );
 
-  // The whole body is over the bed, not hanging off a side: head toward −z
-  // (the pillow), feet toward +z, both inside the mattress footprint.
-  const hipsHeight = 0.92;
-  const headZ = body.z - hipsHeight;
-  const feetZ = body.z + hipsHeight;
-  assert.ok(headZ >= BED.z - BED.d / 2, `the head is over the bed (z ${headZ.toFixed(2)})`);
-  assert.ok(feetZ <= BED.z + BED.d / 2 + 0.3, `the feet are at the foot of the bed (z ${feetZ.toFixed(2)})`);
+  // The whole body is over the bed: head at the pillow (−z), feet toward the
+  // footboard (+z), both inside the mattress footprint.
+  // The transform is only half the story: the rig's origin sits between the
+  // boots, so a rotation about it threw the body backwards through the
+  // headboard however sensible the position looked. It is checked by its world
+  // bounds instead, which is what the camera sees.
+  const bounds = session.debugBodyBounds();
+  assert.ok(bounds, 'the staged body has bounds');
+  const headZ = bounds.min[2];
+  const feetZ = bounds.max[2];
+  assert.ok(headZ >= BED.z - BED.d / 2 - 0.3, `the head is at the pillow end (z ${headZ.toFixed(2)})`);
+  assert.ok(feetZ <= BED.z + BED.d / 2, `the feet stop at the footboard (z ${feetZ.toFixed(2)})`);
+  // The back rests on the duvet: not hovering over it, not sunk inside it.
+  // Sitting a little into the duvet, not hovering above it nor sinking through.
+  assert.ok(
+    bounds.min[1] <= BED.mattressTop + 0.02 && bounds.min[1] >= BED.mattressTop - 0.12,
+    `the back rests in the duvet (underside y ${bounds.min[1]}, duvet ${BED.mattressTop})`,
+  );
   assert.ok(Math.abs(body.x - BED.x) < 0.4, 'the body is centred along the bed');
   assert.equal(body.visible, true);
   session.destroy();
