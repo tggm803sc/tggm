@@ -64,3 +64,44 @@ Not done: the story hand-off behind Continue story was not reproduced in a
 browser (it needs Moving Day complete and a set-up 2B, which a new life cannot
 afford); the pause menu's controller/D-pad travel and the realm board's
 keyboard play were not driven.
+
+## Phase 23 — Cinematic Experience 2027 (team 1, shipped in #310)
+
+Merged to `main` as `087f22ea` (squash of `2169db46`, which reconciled `b33c247c`
+with main `b2c8c3ec` — #322, #317, #318, #323). The cinematic layer is now the
+single engine from `#305`: `game/cinematics.js` + `game/cinematic-sequences.js`.
+The branch-local player, stylesheet, gamepad navigator and photo stylesheet were
+deleted, so the game, missions and studio tools share one timeline and playback
+contract.
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| C-01 | One cinematic engine and sequence library; opening, chapter transitions, departure, interstate, Charlotte arrival, mission briefs, dorm/apartment beats | `game/cinematics.js`, `game/cinematic-sequences.js` | `cinematic-2027/01..05` | shipped, verified |
+| C-02 | Photo mode captures the real gameplay frame (failure-tolerant camera raycast in the city) | `game/session.js`, `ui/photo-mode.js` | `2027-phase2/06-photo-captured.png` (768x432 capture) | shipped, verified |
+| C-03 | Live settings, subtitles, reduced motion and camera shake wired to the save writer | `ui/settings-2027.js`, `game/hud.js` | `2027-phase2/11-settings.png` | shipped, verified |
+| C-04 | GPS destination-id fixes and properties opening the right inventory tab | `ui/world-map.js`, `ui/inventory.js` | `2027-phase2/09..10` | shipped, verified |
+| C-05 | Recursive pause-panel stacking fixed; pause overlay hidden under a panel while the world stays paused | `game/hud.js` | 63-step run, cinematic acceptance pause actions | shipped, verified |
+| C-06 | Mobile ACT button no longer swallows pause; touch, phone and fullscreen at 390x844 | `game/mobile-controls*`, `ui/*-2027.css` | `cinematic-2027/07-awakening-mobile.png`, `screenshots/acceptance-42b1c6e1/` | shipped, verified |
+| C-07 | Reproducible evidence recorder for stills and the walkthrough | `scripts/record-walkthrough-2027.mjs` | `2027-phase2/tgg-world-phase2-walkthrough.webm` (95 s) | shipped |
+
+Verification on the merged build `42b1c6e1`/`2169db46` (identical runtime):
+
+- `npm test` — 2,369 tests, 2,366 pass, 3 skipped, 0 fail (61.6 s).
+- `npm run build` — pass (7.7 s).
+- `scripts/acceptance-continuous.mjs` — **PASS 63 steps, 0 failures** (creation,
+  career, opening, family home, bed, walking, leasing 2B, boxes, recording corner,
+  studio self-test 5/5).
+- `tools/tgg-browser/run.mjs --only mission,mobile` — **PASS 2/2 tasks, 5/5 steps**.
+- `scripts/accept-cinematics-2027.mjs` — **21/21 checks pass** (ident, awakening,
+  skip keeps scene and save, family goodbye, departure, mission brief, interstate,
+  Charlotte arrival, photo capture, pause actions, mobile letterbox, D-pad/B).
+- Exact-head CI on `2169db46`: all ten required checks pass.
+- Pages run 48012031775 on `087f22ea` (build, publish, live smoke) succeeded;
+  `https://tggm803sc.github.io/tggm/world/` serves the same `world-e242_oFr.js`
+  chunk this build produced.
+
+Limits: no physical Android device or controller (mobile was a 390x844 viewport and
+the controller a synthesized Gamepad API), no hardware-GPU performance numbers, and
+the other teams' PRs (#306, #298) were not merged into this release — the shared
+engine here is the one from #305, so any later cinematic work must extend it rather
+than add a second player.
