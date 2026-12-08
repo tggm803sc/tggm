@@ -22,6 +22,7 @@
  *
  *   node scripts/make-drive-probe-package.mjs
  *   node scripts/check-drive-phase6.mjs
+ *   TGG_DRIVE_CLASSES=pickup node scripts/check-drive-phase6.mjs   # one class
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createCareerSave } from '../src/world/save.js';
@@ -38,10 +39,19 @@ const ARTIFACTS = 'artifacts/phase6';
 const PACKAGE = `${ARTIFACTS}/drive-probe.tggworld.json`;
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const SAVE_KEY = 'tgg-world:saves:v1';
-const CLASSES = [
+const ALL_CLASSES = [
   { id: 'suv', name: 'Crown Summit' },
   { id: 'pickup', name: 'Ironcrest Ranger' },
 ];
+// TGG_DRIVE_CLASSES=pickup re-runs one class (a comma list runs several): the
+// gate is sequential and each class seeds its own career, so a subset is the
+// same measurement, just shorter.
+const ONLY = (process.env.TGG_DRIVE_CLASSES || '')
+  .split(',')
+  .map((id) => id.trim())
+  .filter(Boolean);
+const CLASSES = ONLY.length ? ALL_CLASSES.filter((entry) => ONLY.includes(entry.id)) : ALL_CLASSES;
+if (!CLASSES.length) throw new Error(`TGG_DRIVE_CLASSES names no known class: ${ONLY.join(', ')}`);
 // Geometric tolerances, stated in metres / radians rather than tuned.
 // `restAngle` is the pedal's authored resting throw (meshes.js PEDAL_REST_ANGLE).
 const TOL = {
@@ -833,7 +843,23 @@ for (const entry of CLASSES) {
   // --- drive checks ----------------------------------------------------------
   const topSpeed = maxNumber((rolled.seen || []).map((s) => s.state.speed));
   check(`drive: W moves the ${entry.name}`, rolled.ok && topSpeed >= DRIVE.minSpeed, { speed: topSpeed, ok: rolled.ok });
-  check('drive: W covers ground', distance >= DRIVE.minDistance, { distance: round(distance), from: start, to: end });
+  // The car may have turned, curved or been brought back toward its start by a
+  // later leg, so the endpoint is the wrong sole witness. `travelled` is the
+  // furthest the car got while W was down, read from the samples the speed
+  // check already took: that is where the throttle actually took it.
+  // The endpoint is also the better witness, for the same reason: the sample
+  // just before the speed bar is the first frame the car has moved at all, so
+  // the roll covers a metre or less of a longer drive. `end` is read after the
+  // car was stopped deliberately, so it is where the car really went.
+  const travelled = maxNumber((rolled.seen || []).map((sample) => Math.hypot(sample.state.x - start.x, sample.state.z - start.z)));
+  const covered = distance;
+  check('drive: W covers ground', covered >= DRIVE.minDistance, {
+    distance: round(distance),
+    travelledDuringRoll: round(travelled),
+    from: start,
+    to: end,
+    roll: (rolled.seen || []).map((sample) => ({ ms: sample.at, speed: round(sample.state.speed), d: round(Math.hypot(sample.state.x - start.x, sample.state.z - start.z)) })),
+  });
   check('drive: wheels spin', spinPeak >= DRIVE.minSpin, { spin: spinPeak });
   check('drive: D steers', steerPeak >= DRIVE.minSteer, { steer: steerPeak });
   check('drive: Space stops the car', stopped.ok, { speed: stopped.seen[stopped.seen.length - 1]?.state?.speed });
