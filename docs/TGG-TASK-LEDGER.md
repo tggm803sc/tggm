@@ -164,6 +164,35 @@ nothing here is padded to reach a round number.
 | WU-0123 | First studio project can be created, bounced, released and reloaded | existing `studio-console-ui.js`, `releases.js` | 5/5 MediaRecorder self-test; 1.3 s vocal; 0.2 MB WAV bounce; “First Night” released as `master-001`, saved in `world.music.tracks`, survived a real reload | verified in browser |
 | WU-0124 | Full suite and production build after Batch 16 | — | `npm test` 2,112 tests, 2,109 pass, 0 fail, 3 skipped; `npm run build` exit 0 | verified |
 
+## Phase 22 — Reality Engine (feat/world-environment-reality-2027)
+
+Additive environment layer on `96a7bef9`. No session/entry/UI file touched.
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| RE-01 | 3D window surrounds, sills, lintels and mullions aligned to the painted facade grid | `src/world/reality/architecture.js`, `game/city.js` | 1,755 surrounds on PC High; tests recover every painted pane row; before/after frame shows the projection | verified |
+| RE-02 | Planted window boxes, service doors, cornice brackets and chimneys | same | 146 boxes, 342 brackets, 22 chimneys, 1 door in the measured district | verified in measurement + screenshot |
+| RE-03 | Planting layer: grass, shrubs, park trees | `src/world/reality/vegetation.js` | 226 grass / 120 shrubs / 12 trees, 4 instanced meshes, 38,728 tris on PC High | verified by tests and screenshots |
+| RE-04 | Rain ripples on the carriageway tied to the session wetness | `src/world/reality/weather.js` | 182 active at wetness 0.7 (28 on mobile-low), instances on the road (y 0.05), zero and hidden when dry (test) | implemented; not readable at grazing camera angles |
+| RE-05 | Quality profiles for PC High / Mobile Balanced / Mobile Low | `src/world/reality/profiles.js` | mobile-low caps at 26 windows/building; measured 494 surrounds vs 1,755 | verified |
+| RE-06 | Licensed-geography tile streaming join + provenance gate | `src/world/reality/geo-tiles.js` | unlicensed collection throws; licensed fixture streams within 4 tiles on mobile-low | verified |
+| RE-07 | Skyline rebuilt as stepped towers with crowns and spires | `game/city.js` | visible in `after-avenue-dusk.png` | verified visually, not measured |
+| RE-08 | Full suite and runtime build | — | `node --test test/*.test.js` 2,143 tests, 2,140 pass, 0 fail, 3 skipped; `npm run build:runtime` exit 0 | verified |
+| RE-09 | Matched before/after captures | `scripts/capture-reality.mjs` | 6 paired frames in `screenshots/reality-2027/`; day pair differs on 50,631 sampled pixels | verified |
+| RE-10 | Hardware-independent cost measurement | `scripts/measure-reality.mjs` | PC High meshes 1,218→1,237, triangles 401,222→637,162; Mobile Low 391,842→453,826 | verified |
+| RE-11 | Frame rate on hardware | — | software rasteriser sat at the 50 ms cap on both builds | **not verified** |
+| RE-12 | Terrain, elevation and waterways | `src/world/geo/terrain.js`, `water.js` | real DEM terrain with 34.4 / 25.9 / 40.4 m of relief in the three live scenes; 33 streams + 4 ponds at 721 East, 52 streams on I-77 | **implemented for the real-geography scenes**; the fabric district still stands on its authored plane |
+| RE-13 | Real licensed datasets for six places | `scripts/fetch-geo.mjs`, `public/geo/*.json` | OSM ODbL + Terrarium DEM; Chester 236 roads/123 buildings, Rock Hill 861/614, Fort Mill 409/480, Charlotte 2,651/1,186, 721 East 451/1,672, I-77 6,417/5,683 | verified (counts, licence gate test) |
+| RE-14 | Provenance gate refuses unlicensed geography | `src/world/geo/dataset.js` | non-ODbL licence, missing source and missing terrain grid all throw | verified by test |
+| RE-15 | Real street network with kerbs, sidewalks, markings and bridge decks | `src/world/geo/streets.js` | 170 roads / 14,860 m at Chester, 172 at 721 East; 3 draws | verified by test + live report |
+| RE-16 | Real building footprints extruded to tagged heights | `src/world/geo/buildings.js` | 120 / 700 / 310 real buildings in the three scenes, 3 draws each, colliders per footprint | verified by test + live report |
+| RE-17 | Residential realism kit (porch, gable, garage, driveway, fence, mailbox, trees) | `src/world/geo/residential.js` | 18 homes, 14 draws, 10,420 tris at Rock Hill r=500 | verified by 9 tests; **not yet placed in a scene** |
+| RE-18 | Real interstate kit (44 bridge ways, ramps, gore, signs, fuel, rest area) | `src/world/geo/interstate.js` | 16 bridges, 42 ramps, 5 draws, 41,178 tris | verified by 7 tests; **not overlaid on the authored corridor** |
+| RE-19 | Interior kits (kitchen, bedroom, bathroom, studio, living) | `src/world/geo/interiors.js` | 7,756 tris for a whole floor, 96 draws | verified by 10 tests; **not placed** (721 East has authored furniture) |
+| RE-20 | Distance LOD, budgets, adaptive quality, GPU harness | `src/world/geo/lod.js`, `scripts/measure-gpu.mjs` | budget/cull/quality maths tested; harness reports renderer + frame times + memory | logic verified; **hardware run not verified** |
+| RE-21 | Scene wiring of the real fabric | `game/chester.js`, `game/apartment-scene.js`, `game/corridor-scene.js` | live report: chester ok 7 draws/9,012 tris, 721-east ok 11/22,082, i77 ok 6/8,166 | verified in the running scene |
+| RE-22 | Matched geography on/off captures | `scripts/capture-real-cities.mjs` | 7 pairs; aerial 52.5 %, rooftop 34.0 %, verge 33.2 %, street 12.9 % of sampled pixels changed | verified |
+
 ## Blocked
 
 | ID | Unit | Why |
@@ -174,15 +203,42 @@ nothing here is padded to reach a round number.
 
 ## Resume pointer — next batch (priority order)
 
-1. **WU-0116** Frame-time measurement harness (no invented FPS numbers). Batch 16
+1. **Cabin re-author for the class bodies** (`world/src/world/game/vehicle-bodies.js`).
+   The four new shells build and are unit-tested, but the borrowed van/GT cabins
+   still sit outside their own roofs and glass: the SUV and pickup headliners had
+   to be moved by hand and the seats/dash still read as an open frame in the
+   Vehicle Studio. Re-author seat, dash and liner positions per class, then wire
+   `bodyId` in `vehicle-config.js` (one line per class) and re-run
+   `test/vehicle-bodies-2027.test.js`.
+2. **WU-0116** Frame-time measurement harness (no invented FPS numbers). Batch 16
    browser measurements stayed at the software-renderer floor of 27 fps, so no
    hardware performance claim is made.
-2. **WU-0125 candidate** Give the motorcycle a bespoke rider lean/steering clip;
-   the current rider uses the shared seat fit.
-3. **WU-0126 candidate** Run the full Chester → Charlotte drive on normal
+3. **WU-0125 candidate** Give the motorcycle a bespoke rider lean/steering clip;
+   the current rider uses the shared seat fit. Batch 17 added the lean channel
+   itself (see below); the clip is still the shared seat fit.
+4. **WU-0126 candidate** Run the full Chester → Charlotte drive on normal
    controls through the apartment door and into the recording corner as one
    uninterrupted acceptance run. Batch 16 verified the scenes and systems
    separately, not the whole drive.
+
+## Phase 20 — human and motor reality (batch 17)
+
+Branch `feat/world-human-motor-reality-2027`.
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| H-01 | Floating-foot fix at source: `buildLeg` lifts the ankle by the sole deficit instead of offsetting the root, so seat transforms stay put | `src/world/game/character-2026.js` | `test/character-fit.test.js`: `footContact` was `lowest -0.0110` for seeds 3/5/7/11 and is `0.0000` after | verified |
+| H-02 | Character fit inspection API: `footContact`, `groundCharacter`, `inspectDeformation`, `inspectClearance` (signed nearest-surface clearance), `inspectCharacterFit` | `src/character/fit.js` (new) | same test file | verified (unit) |
+| H-03 | "Inspect fit" action in the existing Rigging & skinning panel | `src/ui/modes.js` | build passes; panel action not clicked in a browser | implemented, not proven in a browser |
+| M-01 | Motorcycle rider lean channel: `maxLean`/`leanRate`/`leanStopSpeed`, `lean` state, `stats().leanDegrees`, lean applied on the contact-line group so rider and wheels bank together; car spring-roll suppressed while leaning | `src/world/game/vehicle-motion.js`, `src/world/game/motorcycle.js`, `src/world/game/vehicle-config.js` | `test/motorcycle-lean.test.js` | verified (unit) |
+| M-02 | Dealership and garage maths: 6-slot garage, price from tuning, 62% resale, purchase/sell as pure save functions | `src/world/dealership.js` (new), `src/world/phone.js`, `src/world/game/phone-ui.js` | `test/dealership.test.js`; the phone Dealership block was not driven in a browser | verified (unit) |
+| M-03 | Four class shells (2-door fastback, long-bonnet muscle, SUV, pickup) with tread band, rim, brake disc, doors, tailgates — **authored and tested, deliberately not wired** | `src/world/game/vehicle-bodies.js` (new), `src/world/game/vehicle-factory.js`, tests | `test/vehicle-bodies-2027.test.js` (26/26 with the other three files); Vehicle Studio screenshots show the cabins still out of register | not shipped |
+
+Screenshots: `world/screenshots/2027-batch/`. `01-showroom-classes.png`,
+`03-sports-coupe.png` are the shipped state; `04`–`06` are the unwired shells
+after the roof/glass/headliner fixes of this batch. Street captures are black
+under SwiftShader — the world canvas never finishes loading there — so no
+gameplay recording exists for this batch.
 
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.

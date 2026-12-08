@@ -1,10 +1,10 @@
 /**
- * TGG World main menu.
+ * TGG World 2027 main menu.
  *
- * The menu is where a player decides what they are doing: start a life, continue
- * one, play the original campaign, or walk into the city with no mission at all.
- * None of those entries starts Deadline at Gate 9 by accident; the campaign is
- * one item on the list and it says so.
+ * A premium game front end: a live three.js city behind a title block and one
+ * short column of actions. The story chapters, the save slot and the settings
+ * live in a side drawer so the menu never becomes a dashboard, and every old
+ * entry (campaign, free roam, garage, Atlas, creator) is still one click away.
  */
 import { h } from '../../ui/dom.js';
 import { CHAPTERS, MISSIONS } from '../data/story.js';
@@ -13,7 +13,6 @@ import { careerSummary } from '../save.js';
 import { missionAvailable } from '../progression.js';
 import { endingRecord } from '../act4-offer.js';
 import { launchMissionId } from '../launch.js';
-import { worldSummary } from '../schema.js';
 import { continueDecision, entrySummary } from '../entry.js';
 import { mysticSummary } from '../mystic/save.js';
 import { avatarSvg } from './avatar-preview.js';
@@ -39,6 +38,10 @@ export function mountMenu(root, {
   onVehicles,
   onRecovery,
   onNewCareer,
+  onMap,
+  onInventory,
+  onCareerSelect,
+  onSettingsScreen,
   onPlayMission,
   onProduction,
   onAgency,
@@ -49,246 +52,267 @@ export function mountMenu(root, {
   recovery = null,
 }) {
   const summary = save ? careerSummary(save) : null;
-  const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
   const ending = save ? endingRecord(save) : null;
   const entry = save ? entrySummary(save) : null;
-  // The Atlas is an artifact, so it sits on the menu as a book you may open, not
-  // as a mission you are handed.
   const mystic = save ? mysticSummary(save) : null;
-  // What the campaign button would open, computed but never auto-started.
   const campaignId = save ? launchMissionId(save, MISSIONS) : 'm1-01-deadline-gate-9';
   const campaignMission = MISSIONS.find((mission) => mission.id === campaignId) || null;
-  // Continue resumes what the player is actually doing. The decision lives in
-  // entry.js so this label and the place it opens cannot disagree.
   const resume = save ? continueDecision(save, { nextMissionId: campaignId }) : null;
   const resumeId = resume?.target || 'free-roam';
 
-  const screen = h('div', { class: 'w-screen w-menu' });
-  screen.innerHTML = `
-    <div class="w-menu-sky" aria-hidden="true">
-      <div class="w-runway"></div>
-      <div class="w-terminal"></div>
-      <div class="w-menu-glow"></div>
-      <div class="w-menu-grain"></div>
-    </div>
-  `;
+  const screen = h('div', { class: 'w-screen w-menu w-menu-2027 w-game-front' });
+  const cityHost = h('div', { class: 'tgg-city' });
+  cityHost.setAttribute('aria-hidden', 'true');
+  screen.append(
+    cityHost,
+    h('div', { class: 'tgg-vignette', 'aria-hidden': 'true' }),
+    h('div', { class: 'tgg-grain', 'aria-hidden': 'true' }),
+  );
+
+  /* ------------------------------------------------------------------ top */
 
   const header = h(
     'header',
-    { class: 'w-menu-top' },
+    { class: 'tgg-top' },
     h(
       'div',
-      { class: 'w-brand' },
-      h('span', { class: 'w-brand-mark', text: 'TGG' }),
-      h('span', { class: 'w-brand-text' }, 'CREATIVE UNIVERSE ', h('em', { text: '·' }), ' WORLD'),
+      { class: 'tgg-brand' },
+      h('span', { class: 'tgg-mark', text: 'TGG' }),
+      h(
+        'div',
+        { class: 'tgg-brand-copy' },
+        h('strong', { text: 'TGG World' }),
+        h('em', { text: 'Tru Go Getta Productions · 2027' }),
+      ),
     ),
     h(
       'div',
-      { class: 'w-menu-top-actions' },
+      { class: 'tgg-top-actions' },
       createFullscreenButton(),
-      h('a', { class: 'w-btn ghost w-tv-link', href: './play.html', text: 'TV mode' }),
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Agency HQ', onclick: onAgency }),
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Production dashboard', onclick: onProduction }),
+      h('a', { class: 'tgg-top-btn', href: './play.html', text: 'TV mode' }),
+
     ),
   );
   screen.appendChild(header);
 
-  const settingsPanel = h('div', { class: 'w-menu-settings', hidden: true });
-  let settingsOpen = false;
+  /* ----------------------------------------------------------------- nav */
 
-  function renderSettings() {
-    settingsPanel.innerHTML = '';
-    settingsPanel.append(
-      h('h3', { class: 'w-side-title small', text: 'SETTINGS' }),
-      ...SETTINGS_ROWS.map((row) => {
-        const on = save ? save.settings?.[row.id] !== false : true;
-        return h(
-          'button',
-          {
-            class: `w-btn ${on ? '' : 'ghost'}`,
-            type: 'button',
-            text: `${row.label} · ${on ? 'ON' : 'OFF'}`,
-            onclick: () => {
-              onSettings?.(row.id, !on);
-              renderSettings();
-            },
-          },
-        );
-      }),
-      h('p', {
-        class: 'w-phone-sub',
-        text: 'Display scale and touch controls live in the phone’s Settings app once you are in the world.',
-      }),
-    );
-  }
-  renderSettings();
-
-  function entryButton(label, sub, onclick, { primary = false, disabled = false, tag = '' } = {}) {
-    return h(
+  function navItem({ index, label, sub, onclick, disabled = false, primary = false, ariaLabel = '', tag = '' }) {
+    const button = h(
       'button',
       {
-        class: `w-menu-entry ${primary ? 'primary' : ''} ${disabled ? 'is-disabled' : ''}`.trim(),
+        class: `w-menu-entry tgg-nav-item ${primary ? 'is-primary' : ''} ${disabled ? 'is-disabled' : ''}`.trim(),
         type: 'button',
         disabled,
+        dataset: { index },
         'aria-disabled': disabled ? 'true' : 'false',
         onclick: disabled ? null : onclick,
       },
-      h('span', { class: 'w-menu-entry-label', text: label }),
-      h('span', { class: 'w-menu-entry-sub', text: sub }),
-      tag ? h('span', { class: 'w-menu-entry-tag', text: tag }) : null,
+      h(
+        'span',
+        { class: 'tgg-nav-copy' },
+        h(
+          'span',
+          { class: 'w-menu-entry-label tgg-nav-label' },
+          label,
+          tag ? h('em', { class: 'tgg-nav-tag', text: tag }) : null,
+        ),
+        h('span', { class: 'w-menu-entry-sub tgg-nav-sub', text: sub }),
+      ),
+      h('span', { class: 'tgg-nav-go', 'aria-hidden': 'true', text: '›' }),
+    );
+    if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
+    return button;
+  }
+
+  function moreItem(label, onclick, { disabled = false, tag = '' } = {}) {
+    return h(
+      'button',
+      {
+        class: `w-menu-entry tgg-more-btn ${disabled ? 'is-disabled' : ''}`.trim(),
+        type: 'button',
+        disabled,
+        text: tag ? `${label} · ${tag}` : label,
+        onclick: disabled ? null : onclick,
+      },
     );
   }
 
-  const entryGrid = h(
-    'div',
-    { class: 'w-menu-grid' },
-    entryButton('Start a New Life', 'A life, a hometown and a car of your own. No mission attached.', onNewLife, {
+  const nav = h(
+    'nav',
+    { class: 'tgg-nav', 'aria-label': 'Main menu' },
+    navItem({
+      index: '01',
+      label: 'New Game',
+      sub: 'Start Your Life · create a character',
       primary: !save,
+      ariaLabel: 'Start a New Life',
+      onclick: () => onNewLife?.(),
     }),
-    save
-      ? entryButton('Continue Your Story', `${summary.name} · ${resume?.detail || 'in the city'}`, () => onContinue(resumeId), { primary: true })
-      : entryButton('Continue Your Story', 'No career yet.', null, { disabled: true }),
-    entryButton(
-      'Original Campaign',
-      campaignMission ? `Meridian story · ${campaignMission.title}` : 'The Meridian story.',
-      () => onCampaign(campaignId),
-      { tag: 'GATE 9' },
-    ),
-    save
-      ? entryButton('Free Roam', `Walk out with no mission · ${entry?.vehicle.name || 'your car'}`, () => onFreeRoam())
-      : entryButton('Free Roam', 'Needs a career first.', null, { disabled: true }),
-    save
-      ? entryButton('Vehicle Collection', `Currently driving ${entry?.vehicle.name || 'a car'}`, () => onVehicles())
-      : entryButton('Vehicle Collection', 'Needs a career first.', null, { disabled: true }),
-    entryButton(
-      'Atlas of Echoes',
-      mystic?.discovered
-        ? `${mystic.seals} of 12 Realm Seals carried · ${mystic.runs} expeditions`
-        : 'A book that opens twelve realms. Reading it is optional.',
-      save && onAtlas ? onAtlas : null,
-      save ? { tag: 'MYSTIC REALMS' } : { disabled: true },
-    ),
-    entryButton('Character Creator', 'Build a person, then choose where they wake up.', onNewCareer),
-    entryButton('Story Universe', 'Chapters, missions and the cast.', () => {
-      const side = screen.querySelector('.w-menu-side');
-      side?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-      side?.classList?.add('is-open');
+    navItem({
+      index: '02',
+      label: 'Continue',
+      sub: save ? `${summary.name} · ${resume?.detail || 'in the city'}` : 'No career on this device',
+      disabled: !save,
+      primary: !!save,
+      onclick: () => onContinue?.(resumeId),
     }),
-    entryButton(
-      'Life & World',
-      'Apartment, travel, World Atlas, school, producer career and city activities.',
-      save && onLife ? onLife : null,
-      save ? { tag: 'LIVING UNIVERSE' } : { disabled: true },
-    ),
-    entryButton('Career Universe', 'Every career, and what each one unlocks.', null, {
-      disabled: true,
-      tag: 'IN PRODUCTION',
+    navItem({
+      index: '03',
+      label: 'Load Game',
+      sub: save ? `${entry?.vehicle.name || 'Garage ready'} · saved on this device` : 'No saved career yet',
+      onclick: () => openPanel('load'),
     }),
-    entryButton('Settings', 'Sound, motion, text size and subtitles.', () => {
-      settingsOpen = !settingsOpen;
-      settingsPanel.hidden = !settingsOpen;
-      settingsPanel.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    navItem({
+      index: '04',
+      label: 'World Map',
+      sub: save ? 'Meridian · Chester · Charlotte · Fort Mill' : 'Start a life to open the map',
+      disabled: !save || !(onMap || onLife),
+      onclick: () => (onMap ? onMap() : onLife?.()),
+    }),
+    navItem({
+      index: '05',
+      label: 'Game Modes',
+      sub: 'Campaign · free roam · career · universe',
+      onclick: () => openPanel('modes'),
+    }),
+    navItem({
+      index: '06',
+      label: 'Settings',
+      sub: 'Sound, motion, text size and subtitles.',
+      onclick: () => (onSettingsScreen ? onSettingsScreen() : openPanel('settings')),
     }),
   );
+
+  const more = h(
+    'div',
+    { class: 'tgg-more', 'aria-label': 'More game modes' },
+    moreItem('Story & Missions', () => openPanel('story')),
+    moreItem('Agency HQ', () => onAgency?.(), { disabled: !onAgency }),
+    moreItem('Production', () => onProduction?.(), { disabled: !onProduction }),
+    moreItem('Original Campaign', () => onCampaign?.(campaignId), { tag: campaignMission ? 'Gate 9' : '' }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Free Roam', () => onFreeRoam?.(), { disabled: !save || !onFreeRoam }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Vehicles', () => onVehicles?.(), { disabled: !save || !onVehicles }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Character Creator', () => onNewCareer?.(), { disabled: !onNewCareer }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Careers', () => (onCareerSelect ? onCareerSelect() : onNewCareer?.()), { disabled: !save || !(onCareerSelect || onNewCareer) }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Inventory', () => onInventory?.(), { disabled: !save || !onInventory }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Life & World', () => onLife?.(), { disabled: !save || !onLife }),
+    h('span', { class: 'tgg-more-sep', text: '·' }),
+    moreItem('Atlas of Echoes', () => onAtlas?.(), { disabled: !save || !onAtlas, tag: mystic?.discovered ? `${mystic.seals}/12` : '' }),
+  );
+
+  const profileStrip = save && entry
+    ? h(
+        'div',
+        { class: 'tgg-profile' },
+        h('div', { class: 'w-continue-avatar', html: avatarSvg(save.profile.avatar || defaultAvatarConfig()) }),
+        h(
+          'div',
+          { class: 'tgg-profile-info' },
+          h('strong', { text: summary.name }),
+          h('span', { text: `${summary.career} · ${summary.rank} · LV ${summary.level}` }),
+          h('span', {
+            text: ending
+              ? `Act 4 · ${ending.title}`
+              : entry.origin
+                ? `${entry.origin.hometown}, ${entry.origin.state} → ${entry.origin.destination}`
+                : entry.label,
+          }),
+        ),
+        h(
+          'div',
+          { class: 'tgg-profile-stats' },
+          h('span', {}, h('em', { text: 'Cash' }), h('b', { text: fmtMoney(summary.cash) })),
+          h('span', {}, h('em', { text: 'Rep' }), h('b', { text: summary.reputation })),
+          h('span', {}, h('em', { text: 'Sessions' }), h('b', { text: summary.releases })),
+        ),
+        h('button', { class: 'w-icon-btn', type: 'button', title: 'Delete career', 'aria-label': 'Delete career', text: '⌫', onclick: onDelete }),
+      )
+    : null;
+
+  const recoveryStrip = recovery?.stuck
+    ? h(
+        'div',
+        { class: 'tgg-recovery' },
+        h('strong', { text: 'Mission recovery' }),
+        h('p', { text: recovery.line }),
+        h(
+          'div',
+          { class: 'tgg-recovery-actions' },
+          ...recovery.options.map((option) =>
+            h('button', {
+              class: `tgg-action ${option.id === 'suspend' ? 'primary' : ''}`.trim(),
+              type: 'button',
+              disabled: !option.enabled,
+              title: option.line,
+              text: option.label,
+              onclick: option.enabled ? () => onRecovery?.(option.id) : null,
+            }),
+          ),
+        ),
+      )
+    : null;
 
   const hero = h(
     'section',
-    { class: 'w-hero' },
-    h('span', { class: 'w-kicker', text: 'A TGG CREATIVE UNIVERSE PRODUCTION' }),
-    h('h1', { class: 'w-title' }, 'TGG ', h('span', { text: 'WORLD' })),
-    h('p', {
-      class: 'w-hero-logline',
-      text: 'One world, one life, one legacy. Start where you want, keep what you earn.',
-    }),
+    { class: 'tgg-hero' },
+    h('span', { class: 'tgg-kicker', text: 'A Tru Go Getta Production' }),
     h(
-      'div',
-      { class: 'w-hero-chips' },
-      h('span', { class: 'w-chip' }, 'OPEN-WORLD CAREER SIM'),
-      h('span', { class: 'w-chip' }, 'PC + ANDROID'),
-      h('span', { class: 'w-chip', text: save ? `${completed.length} MISSIONS CLEARED` : 'NEW LIFE READY' }),
+      'h1',
+      { class: 'tgg-title' },
+      h('span', { class: 'tgg-title-world', text: 'TGG World' }),
+      h('span', { class: 'tgg-title-year', text: '2027' }),
     ),
-    entryGrid,
-    settingsPanel,
-    save && entry
-      ? h(
-          'div',
-          { class: 'w-continue-card' },
-          h('div', { class: 'w-continue-avatar', html: avatarSvg(save.profile.avatar || defaultAvatarConfig()) }),
-          h(
-            'div',
-            { class: 'w-continue-info' },
-            h('strong', { text: summary.name }),
-            h('span', { class: 'w-continue-role', text: `${summary.career} · ${summary.rank} · LV ${summary.level}` }),
-            h(
-              'div',
-              { class: 'w-continue-stats' },
-              h('span', {}, h('em', { text: 'CASH' }), h('b', { text: fmtMoney(summary.cash) })),
-              h('span', {}, h('em', { text: 'REP' }), h('b', { text: summary.reputation })),
-              h('span', {}, h('em', { text: 'SESSIONS' }), h('b', { text: summary.releases })),
-            ),
-            h('span', {
-              class: 'w-continue-next',
-              text: ending
-                ? `Act 4 ending · ${ending.title} · ${ending.career.label}`
-                : `${entry.label} · ${entry.vehicle.name}`,
-            }),
-            h('span', {
-              class: 'w-continue-next',
-              text: entry.origin
-                ? `${entry.origin.hometown}, ${entry.origin.state} → ${entry.origin.destination}, ${entry.origin.destinationState}`
-                : '',
-            }),
-          ),
-          h('button', { class: 'w-icon-btn', type: 'button', title: 'Delete career', 'aria-label': 'Delete career', text: '⌫', onclick: onDelete }),
-        )
-      : null,
-    save && entry?.mode === 'new-life'
-      ? h(
-          'div',
-          { class: 'w-continue-card w-moving-card' },
-          h(
-            'div',
-            { class: 'w-continue-info' },
-            h('strong', { text: `Chapter 1 · ${entry.movingDay.chapter}` }),
-            h('span', {
-              class: 'w-continue-role',
-              text: `${entry.movingDay.done.length}/${entry.movingDay.total} objectives · ${entry.movingDay.rows.filter((row) => !row.done).map((row) => row.label).join(' · ') || 'complete'}`,
-            }),
-            h('span', { class: 'w-continue-next', text: 'Continue Your Story drops you back on the street where you left off.' }),
-          ),
-        )
-      : null,
-    recovery?.stuck
-      ? h(
-          'div',
-          { class: 'w-continue-card w-recovery-card' },
-          h(
-            'div',
-            { class: 'w-continue-info' },
-            h('strong', { text: 'Mission recovery' }),
-            h('span', { class: 'w-continue-role', text: recovery.line }),
-            h(
-              'div',
-              { class: 'w-phone-actions' },
-              ...recovery.options.map((option) =>
-                h('button', {
-                  class: `w-btn ${option.id === 'suspend' ? 'primary' : ''}`,
-                  type: 'button',
-                  disabled: !option.enabled,
-                  title: option.line,
-                  text: option.label,
-                  onclick: option.enabled ? () => onRecovery?.(option.id) : null,
-                }),
-              ),
-            ),
-          ),
-        )
-      : null,
+    h('p', { class: 'tgg-tagline', text: 'Your Life. Your City. Your Legacy.' }),
+    nav,
+    recoveryStrip,
   );
 
-  const chapterList = h(
+  const side = h(
     'aside',
+    { class: 'tgg-side' },
+    h('span', { class: 'tgg-side-city', text: 'Meridian' }),
+    h('span', { class: 'tgg-side-rule' }),
+    h('span', { class: 'tgg-side-meta', text: 'Chester · Rock Hill · Charlotte' }),
+    h('span', { class: 'tgg-side-objective', text: save ? `${summary.career} · ${summary.rank}` : 'New life ready' }),
+    h('span', { class: 'tgg-side-meta', text: `${completed.length} missions cleared · ${entry?.vehicle.name || 'no car yet'}` }),
+    profileStrip,
+    h('span', { class: 'tgg-side-hint' }, h('b', { text: '↑ ↓' }), ' select · ', h('b', { text: 'Enter' }), ' confirm · ', h('b', { text: 'Esc' }), ' back'),
+  );
+
+  const main = h('main', { class: 'tgg-main' }, hero, side);
+
+  const foot = h(
+    'footer',
+    { class: 'tgg-foot' },
+    h('span', { text: '↑ ↓  SELECT     ENTER  CONFIRM' }),
+    h('span', { text: 'TGG WORLD / 2027' }),
+  );
+
+  /* --------------------------------------------------------------- drawer */
+
+  const scrim = h('div', { class: 'tgg-scrim', hidden: true, onclick: () => closePanel() });
+  const drawer = h('aside', { class: 'tgg-drawer', 'aria-label': 'TGG World panel', role: 'dialog', hidden: true });
+  let panelKind = null;
+
+  function panelHead(title, kicker) {
+    return h(
+      'div',
+      { class: 'tgg-drawer-head' },
+      h('div', {}, h('span', { class: 'tgg-kicker', text: kicker }), h('h2', { class: 'tgg-drawer-title', text: title })),
+      h('button', { class: 'tgg-drawer-close', type: 'button', 'aria-label': 'Close panel', text: '✕', onclick: () => closePanel() }),
+    );
+  }
+
+  const chapterList = h(
+    'div',
     { class: 'w-menu-side' },
     h('h2', { class: 'w-side-title', text: 'THE STORY SO FAR' }),
     CHAPTERS.map((chapter) => {
@@ -296,7 +320,13 @@ export function mountMenu(root, {
       return h(
         'div',
         { class: 'w-chapter' },
-        h('div', { class: 'w-chapter-head' }, h('span', { class: 'w-chapter-no', text: `CH ${chapter.number}` }), h('strong', { text: chapter.title }), h('span', { class: `w-status ${chapter.status}`, text: chapter.status === 'in-production' ? 'IN PRODUCTION' : 'DESIGNED' })),
+        h(
+          'div',
+          { class: 'w-chapter-head' },
+          h('span', { class: 'w-chapter-no', text: `CH ${chapter.number}` }),
+          h('strong', { text: chapter.title }),
+          h('span', { class: `w-status ${chapter.status}`, text: chapter.status === 'in-production' ? 'IN PRODUCTION' : 'DESIGNED' }),
+        ),
         h('p', { class: 'w-chapter-line', text: chapter.logline }),
         h(
           'ul',
@@ -316,7 +346,10 @@ export function mountMenu(root, {
                     class: 'w-mission-play',
                     type: 'button',
                     text: done ? 'Replay' : 'Play',
-                    onclick: () => onPlayMission(mission.id),
+                    onclick: () => {
+                      closePanel();
+                      onPlayMission?.(mission.id);
+                    },
                   })
                 : h('span', { class: 'w-mission-lock', text: locked ? 'Locked' : 'In production', title: locked ? access.reason : '' }),
             );
@@ -326,27 +359,187 @@ export function mountMenu(root, {
     }),
   );
 
-  const cast = h(
-    'div',
-    { class: 'w-menu-cast' },
-    h('span', { class: 'w-side-title small', text: 'OPENING CAST' }),
-    h(
-      'div',
-      { class: 'w-cast-strip' },
-      CHARACTERS.filter((character) => ['maya-osei', 'tariq-vaughn', 'marisol-vega', 'zara-kade'].includes(character.id)).map((character) =>
-        h('span', { class: 'w-cast-chip', title: character.role }, character.name),
+  function renderSettings(body) {
+    body.innerHTML = '';
+    body.append(
+      ...[
+        h(
+        'div',
+        { class: 'tgg-panel-rows' },
+        ...SETTINGS_ROWS.map((row) => {
+          const on = save ? save.settings?.[row.id] !== false : true;
+          return h(
+            'button',
+            {
+              class: 'tgg-toggle',
+              type: 'button',
+              'aria-pressed': on ? 'true' : 'false',
+              onclick: () => {
+                onSettings?.(row.id, !on);
+                if (save?.settings) save.settings[row.id] = !on;
+                renderSettings(body);
+              },
+            },
+            h('span', { text: row.label }),
+            h('b', { text: on ? 'ON' : 'OFF' }),
+          );
+        }),
       ),
-    ),
-  );
+      onSettingsScreen
+        ? h('button', {
+            class: 'tgg-action primary',
+            type: 'button',
+            text: 'Open full settings',
+            style: { marginTop: '14px', width: '100%' },
+            onclick: () => {
+              closePanel();
+              onSettingsScreen();
+            },
+          })
+        : null,
+      h('p', {
+        class: 'tgg-note',
+        text: 'Display scale, accessibility and touch controls also live in the full settings screen; the phone’s Settings app has the in-world copy.',
+      }),
+      h('p', { class: 'tgg-note', text: `${CHARACTERS.length} cast members · ${completed.length} missions cleared · ${mystic?.discovered ? `${mystic.seals}/12 realm seals` : 'Atlas unopened'}` }),
+      ].filter(Boolean),
+    );
+  }
 
-  const footer = h(
-    'footer',
-    { class: 'w-menu-footer' },
-    h('span', { text: `${world?.playable || 0} playable missions · ${world?.departments || 0} director departments · ${world?.stagesComplete || 0}/${world?.stagesTotal || 0} production stages generated` }),
-    h('span', { text: 'Build 1.0.0-alpha · Meridian, night' }),
-  );
+  function renderLoad(body) {
+    body.innerHTML = '';
+    body.append(
+      h(
+        'div',
+        { class: 'tgg-slot' },
+        h('span', { class: 'tgg-slot-kicker', text: 'Slot 01 · this device' }),
+        h('strong', { text: summary?.name || 'Empty slot' }),
+        h('p', {
+          text: summary
+            ? `${summary.career} · ${summary.rank} · LV ${summary.level} · ${fmtMoney(summary.cash)} cash`
+            : 'No career has been saved here. Start a new life to fill it.',
+        }),
+        h(
+          'div',
+          { class: 'tgg-slot-actions' },
+          save
+            ? h('button', {
+                class: 'tgg-action primary',
+                type: 'button',
+                text: 'Load',
+                onclick: () => {
+                  closePanel();
+                  onContinue?.(resumeId);
+                },
+              })
+            : null,
+          h('button', {
+            class: 'tgg-action',
+            type: 'button',
+            text: save ? 'New Life' : 'Start a New Life',
+            onclick: () => {
+              closePanel();
+              onNewLife?.();
+            },
+          }),
+          save
+            ? h('button', {
+                class: 'tgg-action danger',
+                type: 'button',
+                text: 'Delete career',
+                onclick: () => {
+                  closePanel();
+                  onDelete?.();
+                },
+              })
+            : null,
+        ),
+      ),
+      h('p', { class: 'tgg-note', text: 'Saves are local to this browser. Loading replaces the career currently in memory; the slot above is the only one.' }),
+    );
+  }
 
-  const main = h('main', { class: 'w-menu-main' }, hero, h('div', { class: 'w-menu-side-wrap' }, chapterList, cast));
-  screen.append(main, footer);
+  function openPanel(kind) {
+    panelKind = kind;
+    drawer.hidden = false;
+    scrim.hidden = false;
+    screen.classList.add('has-panel');
+    drawer.innerHTML = '';
+    if (kind === 'modes') {
+      drawer.append(panelHead('Game Modes', 'Choose your next move'), h('div', { class: 'tgg-drawer-body' }, more));
+    } else if (kind === 'story') {
+      drawer.append(panelHead('Game Universe', 'chapters · cast · realms'), h('div', { class: 'tgg-drawer-body' }, chapterList));
+    } else if (kind === 'settings') {
+      const body = h('div', { class: 'tgg-drawer-body' });
+      renderSettings(body);
+      drawer.append(panelHead('Settings', 'system'), body);
+    } else {
+      const body = h('div', { class: 'tgg-drawer-body' });
+      renderLoad(body);
+      drawer.append(panelHead('Load Game', 'save management'), body);
+    }
+    drawer.querySelector('.tgg-drawer-close')?.focus?.();
+  }
+
+  function closePanel() {
+    panelKind = null;
+    drawer.hidden = true;
+    scrim.hidden = true;
+    screen.classList.remove('has-panel');
+  }
+
+  // The story list lives in the hidden drawer from mount time: the menu tests
+  // and the mission board read `.w-mission` rows even while the drawer is shut,
+  // and opening the drawer moves the same nodes into view.
+  drawer.appendChild(chapterList);
+  screen.append(main, foot, scrim, drawer);
   root.appendChild(screen);
+
+  // The live city is a large three.js scene. Load it after the menu has painted
+  // and the browser is idle, so the title, the save summary and the first
+  // button are interactive before the backdrop costs a frame. The CSS gradient
+  // underneath is the fallback and is visible immediately.
+  const startCity = () => {
+    import('./menu-city.js')
+      .then(({ mountCityBackdrop }) => {
+        if (!screen.isConnected) return;
+        mountCityBackdrop(cityHost);
+      })
+      .catch((error) => console.warn('[world] menu backdrop unavailable', error));
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(startCity, { timeout: 1400 });
+  else setTimeout(startCity, 280);
+
+  /* ------------------------------------------------------- game controls */
+
+  const onKeyDown = (event) => {
+    if (!screen.isConnected) {
+      document.removeEventListener('keydown', onKeyDown);
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (panelKind) {
+        event.preventDefault();
+        closePanel();
+        screen.querySelector('.tgg-nav-item')?.focus?.();
+      }
+      return;
+    }
+    if (panelKind) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = [...nav.querySelectorAll('.tgg-nav-item:not(.is-disabled)')];
+    const index = items.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const last = items.length - 1;
+    let next = index;
+    if (event.key === 'ArrowDown') next = index === last ? 0 : index + 1;
+    if (event.key === 'ArrowUp') next = index === 0 ? last : index - 1;
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = last;
+    items[next]?.focus?.();
+  };
+  document.addEventListener('keydown', onKeyDown);
+  // Keyboard navigation begins on the appropriate playable action.
+  (nav.querySelector('.is-primary') || nav.querySelector('.tgg-nav-item'))?.focus?.();
 }

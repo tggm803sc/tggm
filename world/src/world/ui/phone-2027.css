@@ -1,0 +1,970 @@
+/*
+ * TGG World 2027 — the in-game phone.
+ *
+ * A device OS, not a web panel: a glass shell with a dynamic island, a status
+ * bar, a launcher of app tiles, one contextual "now" strip and a bottom dock.
+ * Every selector is scoped under `.w-phone` so the overlay cannot repaint the
+ * world HUD behind it. The markup and every action come from phone-ui.js.
+ */
+
+.w-phone {
+  --phone-ink: #f2f4fa;
+  --phone-muted: #98a2b8;
+  --phone-dim: #667188;
+  --phone-gold: #e8b465;
+  --phone-gold-hi: #ffd9a0;
+  --phone-mint: #7cf6c9;
+  --phone-blue: #8fb6ff;
+  --phone-violet: #bda9ff;
+  --phone-pink: #ff8fb0;
+  --phone-line: rgba(206, 220, 255, 0.1);
+  --phone-line-strong: rgba(206, 220, 255, 0.2);
+  --phone-panel: rgba(18, 25, 38, 0.82);
+  --phone-deep: #05070c;
+  padding: 12px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(34, 48, 82, 0.32), transparent 62%),
+    rgba(2, 4, 8, 0.86);
+  backdrop-filter: blur(6px);
+}
+
+/* ------------------------------------------------------------- device --- */
+
+.w-phone .w-phone-shell {
+  position: relative;
+  width: min(432px, 100%);
+  height: min(860px, calc(100dvh - 44px));
+  max-height: calc(100dvh - 44px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 46px;
+  border: 1px solid rgba(226, 236, 255, 0.16);
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(48, 68, 112, 0.34), transparent 58%),
+    linear-gradient(170deg, #0b1019 0%, #06090f 55%, #03050a 100%);
+  box-shadow:
+    inset 0 0 0 6px #010204,
+    inset 0 0 0 7px rgba(255, 255, 255, 0.04),
+    0 40px 120px rgba(0, 0, 0, 0.78),
+    0 0 140px rgba(95, 139, 255, 0.09);
+  overflow: hidden;
+  isolation: isolate;
+  animation: phone-rise 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.w-phone .w-phone-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.05), transparent 28%),
+    radial-gradient(90% 50% at 85% 100%, rgba(216, 168, 80, 0.07), transparent 70%);
+}
+
+@keyframes phone-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ----------------------------------------------------------- status bar --- */
+
+.w-phone .w-phone-head {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 34px 20px 10px;
+  border-bottom: 1px solid var(--phone-line);
+  background: rgba(4, 7, 12, 0.55);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--phone-muted);
+}
+
+.w-phone .w-phone-notch {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 98px;
+  height: 26px;
+  border-radius: 999px;
+  background: #010204;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.w-phone .w-phone-notch::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #1c3350, #04070d 70%);
+  box-shadow: 0 0 0 1px rgba(120, 160, 255, 0.1);
+}
+
+.w-phone .w-phone-time {
+  font-family: var(--tgg-body);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--phone-ink);
+}
+
+.w-phone .w-phone-carrier {
+  justify-self: center;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--phone-dim);
+}
+
+.w-phone .w-phone-unread {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #ff6b88, #e0345a);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 14px rgba(255, 77, 109, 0.35);
+}
+
+.w-phone .w-phone-unread.hidden {
+  display: none;
+}
+
+.w-phone .w-phone-head .w-icon-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--phone-line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--phone-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.w-phone .w-phone-head .w-icon-btn:hover {
+  color: var(--phone-ink);
+  border-color: var(--phone-gold);
+  background: rgba(216, 168, 80, 0.12);
+}
+
+.w-phone .w-phone-head .w-phone-homekey,
+.w-phone .w-phone-head .w-phone-close {
+  justify-self: end;
+}
+
+.w-phone .w-phone-head .w-phone-close {
+  width: 24px;
+  height: 24px;
+  border-color: transparent;
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------- body --- */
+
+.w-phone .w-phone-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The rail is the OS dock at the bottom of the shell, not a header tab row. */
+.w-phone .w-phone-rail {
+  order: 2;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 8px 10px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--phone-line);
+  border-bottom: 0;
+  background: rgba(4, 7, 12, 0.82);
+  backdrop-filter: blur(20px);
+  scrollbar-width: none;
+}
+
+.w-phone .w-phone-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.w-phone .w-phone-tab {
+  flex: 1 0 58px;
+  min-width: 58px;
+  max-width: 76px;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--phone-dim);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  position: relative;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.w-phone .w-phone-tab .w-tab-icon {
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.9;
+}
+
+.w-phone .w-phone-tab:hover:not(.active) {
+  color: var(--phone-ink);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.w-phone .w-phone-tab.active {
+  color: var(--phone-gold-hi);
+  background: rgba(216, 168, 80, 0.12);
+  border-color: rgba(216, 168, 80, 0.24);
+  font-weight: 800;
+}
+
+.w-phone .w-phone-tab.active::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--phone-gold);
+}
+
+.w-phone .w-phone-tab:active {
+  transform: scale(0.95);
+}
+
+.w-phone .w-tab-badge {
+  position: absolute;
+  top: 3px;
+  right: 8px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ff4d6d;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0;
+  display: grid;
+  place-items: center;
+}
+
+.w-phone .w-phone-content {
+  order: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 16px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 168, 80, 0.35) transparent;
+}
+
+.w-phone .w-phone-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.w-phone .w-phone-content::-webkit-scrollbar-thumb {
+  background: rgba(216, 168, 80, 0.3);
+  border-radius: 999px;
+}
+
+.w-phone .w-phone-app {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The rail disappears on the launcher; the launcher owns the whole screen. */
+.w-phone .w-phone-shell.is-home .w-phone-rail {
+  display: none;
+}
+
+/* -------------------------------------------------------------- app bar --- */
+
+.w-phone .w-phone-appbar {
+  position: sticky;
+  top: -14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -6px -4px 2px;
+  padding: 8px 4px 9px;
+  background: linear-gradient(180deg, #080c14 72%, rgba(8, 12, 20, 0));
+}
+
+.w-phone .w-phone-appback {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--phone-line);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--phone-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.w-phone .w-phone-appback:hover {
+  color: var(--phone-gold-hi);
+  border-color: rgba(216, 168, 80, 0.45);
+  background: rgba(216, 168, 80, 0.1);
+}
+
+.w-phone .w-phone-appback-glyph {
+  font-size: 16px;
+  line-height: 1;
+  margin-top: -1px;
+}
+
+.w-phone .w-phone-appbar-title {
+  margin-left: auto;
+  font-family: var(--tgg-display);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--phone-gold);
+}
+
+.w-phone .w-phone-appbar-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--phone-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--phone-muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* ------------------------------------------------------------- launcher --- */
+
+.w-phone .w-home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+  padding: 4px 2px 6px;
+}
+
+.w-phone .w-home-statusline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--phone-dim);
+}
+
+.w-phone .w-home-os {
+  color: var(--phone-gold);
+}
+
+.w-phone .w-home-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 18px 15px;
+  border-radius: 26px;
+  border: 1px solid rgba(210, 224, 255, 0.13);
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgba(95, 139, 255, 0.18), transparent 55%),
+    linear-gradient(150deg, rgba(28, 38, 60, 0.88), rgba(8, 12, 20, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 44px rgba(0, 0, 0, 0.35);
+}
+
+.w-phone .w-home-hero::after {
+  content: '';
+  position: absolute;
+  right: -40px;
+  bottom: -70px;
+  width: 180px;
+  height: 180px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(232, 180, 101, 0.16), transparent 68%);
+  pointer-events: none;
+}
+
+.w-phone .w-home-hello-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.w-phone .w-home-hello {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--phone-muted);
+}
+
+.w-phone .w-home-rank {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--phone-gold-hi);
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 168, 80, 0.3);
+  background: rgba(216, 168, 80, 0.08);
+  white-space: nowrap;
+}
+
+.w-phone .w-home-cash {
+  display: block;
+  margin: 10px 0 12px;
+  font-family: var(--tgg-display);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: var(--phone-ink);
+  text-shadow: 0 10px 34px rgba(95, 139, 255, 0.2);
+  font-variant-numeric: tabular-nums;
+}
+
+.w-phone .w-home-meters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.w-phone .w-home-meters > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 9px;
+  border-left: 1px solid var(--phone-line);
+}
+
+.w-phone .w-home-meters em {
+  font-style: normal;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--phone-dim);
+}
+
+.w-phone .w-home-meters b {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--phone-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-phone .w-home-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.w-phone .w-home-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--phone-gold), var(--phone-gold-hi));
+  box-shadow: 0 0 12px rgba(232, 180, 101, 0.5);
+}
+
+/* One contextual strip: route, mission or the open city. */
+.w-phone .w-home-now {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px 12px 17px;
+  border-radius: 18px;
+  border: 1px solid var(--phone-line);
+  background: var(--phone-panel);
+}
+
+.w-phone .w-home-now::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--phone-gold), rgba(216, 168, 80, 0));
+}
+
+.w-phone .w-home-now-kicker {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--phone-gold);
+}
+
+.w-phone .w-home-now-title {
+  font-family: var(--tgg-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--phone-ink);
+}
+
+.w-phone .w-home-now-sub {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--phone-muted);
+}
+
+.w-phone .w-home-now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.w-phone .w-home-now-btn {
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 180, 101, 0.4);
+  background: rgba(232, 180, 101, 0.12);
+  color: var(--phone-gold-hi);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.w-phone .w-home-now-btn:hover {
+  background: rgba(232, 180, 101, 0.22);
+  border-color: var(--phone-gold);
+}
+
+.w-phone .w-home-now-btn.ghost {
+  border-color: var(--phone-line-strong);
+  background: transparent;
+  color: var(--phone-muted);
+}
+
+.w-phone .w-home-now-btn.ghost:hover {
+  color: var(--phone-ink);
+  border-color: var(--phone-gold);
+}
+
+.w-phone .w-home-group {
+  display: block;
+  margin: 2px 0 -6px 2px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--phone-dim);
+}
+
+.w-phone .w-home-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.w-phone .w-home-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  aspect-ratio: 1 / 1.04;
+  min-width: 0;
+  padding: 10px 6px 9px;
+  border-radius: 21px;
+  border: 1px solid rgba(214, 228, 255, 0.08);
+  background:
+    linear-gradient(160deg, rgba(36, 46, 70, 0.72), rgba(10, 14, 23, 0.92));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 26px rgba(0, 0, 0, 0.32);
+  color: var(--phone-ink);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.w-phone .w-home-app:hover {
+  transform: translateY(-2px);
+  border-color: rgba(232, 180, 101, 0.45);
+  background:
+    linear-gradient(160deg, rgba(48, 61, 90, 0.82), rgba(12, 17, 27, 0.94));
+}
+
+.w-phone .w-home-app:active {
+  transform: scale(0.96);
+}
+
+.w-phone .w-home-app-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--phone-gold-hi);
+  background: radial-gradient(circle at 32% 24%, rgba(232, 180, 101, 0.26), rgba(232, 180, 101, 0.05) 70%);
+  box-shadow: inset 0 0 0 1px rgba(232, 180, 101, 0.16);
+}
+
+.w-phone .w-home-app.tone-mint .w-home-app-icon {
+  color: var(--phone-mint);
+  background: radial-gradient(circle at 32% 24%, rgba(124, 246, 201, 0.24), rgba(124, 246, 201, 0.04) 70%);
+  box-shadow: inset 0 0 0 1px rgba(124, 246, 201, 0.16);
+}
+
+.w-phone .w-home-app.tone-blue .w-home-app-icon {
+  color: var(--phone-blue);
+  background: radial-gradient(circle at 32% 24%, rgba(143, 182, 255, 0.26), rgba(143, 182, 255, 0.04) 70%);
+  box-shadow: inset 0 0 0 1px rgba(143, 182, 255, 0.18);
+}
+
+.w-phone .w-home-app.tone-violet .w-home-app-icon {
+  color: var(--phone-violet);
+  background: radial-gradient(circle at 32% 24%, rgba(189, 169, 255, 0.26), rgba(189, 169, 255, 0.04) 70%);
+  box-shadow: inset 0 0 0 1px rgba(189, 169, 255, 0.18);
+}
+
+.w-phone .w-home-app.tone-pink .w-home-app-icon {
+  color: var(--phone-pink);
+  background: radial-gradient(circle at 32% 24%, rgba(255, 143, 176, 0.26), rgba(255, 143, 176, 0.04) 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 143, 176, 0.18);
+}
+
+.w-phone .w-home-app.tone-muted .w-home-app-icon {
+  color: var(--phone-muted);
+  background: radial-gradient(circle at 32% 24%, rgba(152, 162, 184, 0.22), rgba(152, 162, 184, 0.04) 70%);
+  box-shadow: inset 0 0 0 1px rgba(152, 162, 184, 0.16);
+}
+
+.w-phone .w-home-app-label {
+  max-width: 100%;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--phone-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-phone .w-home-app-badge {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #ff6b88, #e0345a);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 12px rgba(255, 77, 109, 0.38);
+}
+
+/* The dock: the four apps a player reaches for without looking. */
+.w-phone .w-home-dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: auto;
+  padding: 9px;
+  border-radius: 26px;
+  border: 1px solid rgba(214, 228, 255, 0.11);
+  background: rgba(11, 16, 26, 0.72);
+  backdrop-filter: blur(22px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.w-phone .w-home-app.is-dock {
+  aspect-ratio: auto;
+  gap: 5px;
+  padding: 8px 4px 7px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.w-phone .w-home-app.is-dock:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.04);
+  border: 0;
+}
+
+.w-phone .w-home-app.is-dock .w-home-app-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  font-size: 21px;
+}
+
+.w-phone .w-home-app.is-dock .w-home-app-label {
+  font-size: 7.5px;
+}
+
+.w-phone .w-home-homebar {
+  display: block;
+  width: 118px;
+  height: 4px;
+  margin: 2px auto 0;
+  border-radius: 999px;
+  background: rgba(236, 242, 255, 0.28);
+}
+
+/* ------------------------------------------------------------ existing --- */
+
+.w-phone .w-phone-heading h3 {
+  font-family: var(--tgg-display);
+  font-size: 22px;
+  letter-spacing: 0.01em;
+  color: var(--phone-ink);
+}
+
+.w-phone .w-phone-heading .w-phone-sub {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--phone-dim);
+}
+
+.w-phone .w-phone-content h4 {
+  margin: 16px 0 6px;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--phone-dim);
+}
+
+.w-phone .w-phone-card,
+.w-phone .w-phone-list li,
+.w-phone .w-phone-stat {
+  border-radius: 14px;
+  border-color: var(--phone-line);
+  background: rgba(19, 26, 40, 0.72);
+}
+
+.w-phone .w-phone-stat {
+  padding: 9px 10px;
+}
+
+.w-phone .w-phone-stat span {
+  font-size: 7.5px;
+  letter-spacing: 0.16em;
+  color: var(--phone-dim);
+}
+
+.w-phone .w-phone-stat strong {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--phone-ink);
+}
+
+.w-phone .w-btn {
+  min-height: 36px;
+  border-radius: 11px;
+}
+
+.w-phone .w-btn.primary {
+  background: linear-gradient(120deg, var(--phone-gold-hi), var(--phone-gold));
+  border-color: rgba(255, 217, 160, 0.7);
+  color: #171005;
+}
+
+.w-phone .w-input,
+.w-phone .w-select {
+  border-radius: 11px;
+  border-color: var(--phone-line-strong);
+  background: rgba(4, 8, 14, 0.8);
+  color: var(--phone-ink);
+}
+
+.w-phone .w-phone-app :is(button, a, input, select):focus-visible,
+.w-phone .w-home :is(button, a):focus-visible {
+  outline: 2px solid var(--phone-gold);
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------  narrow --- */
+
+@media (max-width: 460px) {
+  .w-phone {
+    padding: 0;
+  }
+
+  .w-phone .w-phone-shell {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .w-phone .w-phone-head {
+    padding: 30px 16px 9px;
+  }
+
+  .w-phone .w-home {
+    padding: 2px 0 4px;
+    gap: 14px;
+  }
+
+  .w-phone .w-home-hero {
+    padding: 16px 15px 13px;
+    border-radius: 22px;
+  }
+
+  .w-phone .w-home-cash {
+    font-size: 36px;
+  }
+
+  .w-phone .w-home-grid {
+    gap: 8px;
+  }
+
+  .w-phone .w-home-app {
+    border-radius: 18px;
+  }
+
+  .w-phone .w-phone-content {
+    padding: 12px 13px 18px;
+  }
+}
+
+@media (max-width: 350px) {
+  .w-phone .w-home-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .w-phone .w-home-app-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+  }
+
+  .w-phone .w-home-app-label {
+    font-size: 8px;
+  }
+
+  .w-phone .w-home-meters {
+    gap: 5px;
+  }
+
+  .w-phone .w-home-cash {
+    font-size: 32px;
+  }
+
+  .w-phone .w-phone-tab {
+    flex: 0 0 50px;
+    min-width: 50px;
+  }
+}
+
+@media (max-height: 720px) {
+  .w-phone .w-home {
+    gap: 12px;
+  }
+
+  .w-phone .w-home-hero {
+    padding: 13px 14px 11px;
+  }
+
+  .w-phone .w-home-cash {
+    margin: 6px 0 9px;
+    font-size: 34px;
+  }
+
+  .w-phone .w-home-app {
+    aspect-ratio: auto;
+    min-height: 64px;
+  }
+
+  .w-phone .w-home-app-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-phone .w-phone-shell {
+    animation: none;
+  }
+
+  .w-phone .w-home-app,
+  .w-phone .w-phone-tab,
+  .w-phone .w-home-now-btn {
+    transition: none;
+  }
+}

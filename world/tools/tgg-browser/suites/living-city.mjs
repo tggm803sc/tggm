@@ -107,9 +107,18 @@ async function createCareer(session, baseURL, name) {
   // world exists; the picker is the last gate, not part of the wizard.
   await page.getByRole('button', { name: /^start career$/i }).first().click();
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click();
+  // Selecting a car boots the world in this document; it never navigates. The
+  // click used to leave Playwright waiting on a navigation it inferred from the
+  // handler, and a cold production bundle could outlive the 20 s action timeout
+  // before the engine even started. The readiness wait below is the real gate.
+  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 20000 });
   await page.waitForTimeout(1500);
+  // A new life opens on the production ident and the Moving Day awakening.
+  // Gameplay suites start after the opening, exactly as a returning player
+  // does; otherwise the touch layer is intentionally behind the letterbox.
+  await page.evaluate(() => window.__TGG_WORLD__?.skipCinematic?.());
+  await page.waitForTimeout(350);
 }
 
 /** Close the opening mission's dialogue so the simulation loop stops being blocked. */

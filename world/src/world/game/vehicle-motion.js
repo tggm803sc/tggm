@@ -49,6 +49,11 @@ export const VEHICLE_MOTION_DEFAULTS = Object.freeze({
   maxRoll: 0.042,
   maxHeave: 0.022,
   idleBob: 0.0035,
+  // A two-wheel body leans where a car rolls. `maxLean: 0` keeps the channel
+  // off for every car, so nothing about the cars changes.
+  maxLean: 0,
+  leanRate: 3.2,
+  leanStopSpeed: 1.2,
 });
 
 /**
@@ -65,6 +70,7 @@ export function createVehicleMotion(options = {}) {
     rollVelocity: 0,
     heave: 0,
     heaveVelocity: 0,
+    lean: 0,
     time: 0,
     lastSpeed: 0,
     lastAccel: 0,
@@ -139,12 +145,35 @@ export function createVehicleMotion(options = {}) {
       state.heave, state.heaveVelocity, heaveTarget, config.stiffness, config.damping, step,
     );
 
+    // --- lean: two-wheel bodies ---------------------------------------------
+    // A motorcycle does not roll on springs, it holds a lean angle that is a
+    // function of lateral acceleration: tan(theta) = v^2 / (R g). In a steady
+    // turn that is atan(lateral / g), which is exactly what the car above
+    // already computes as `lateral`. The lean is rate-limited rather than
+    // sprung, because a bike's roll rate is what a rider controls, and it is
+    // cancelled below walking pace so a parked bike stands upright.
+    if (config.maxLean > 0) {
+      const fade = clamp((Math.abs(speed) - config.leanStopSpeed) / 3, 0, 1);
+      const leanTarget = grounded
+        ? clamp(Math.atan2(lateral, GRAVITY) * fade, -config.maxLean, config.maxLean)
+        : 0;
+      if (step > 0) {
+        const maxDelta = config.leanRate * step;
+        state.lean += clamp(leanTarget - state.lean, -maxDelta, maxDelta);
+      } else {
+        state.lean = leanTarget;
+      }
+    } else {
+      state.lean = 0;
+    }
+
     // --- clamp, and never let a NaN escape into the render graph -----------
     state.pitch = clamp(finite(state.pitch), -config.maxPitch, config.maxPitch);
     state.roll = clamp(finite(state.roll), -config.maxRoll, config.maxRoll);
     state.heave = clamp(finite(state.heave), -config.maxHeave, config.maxHeave);
     state.steer = clamp(finite(state.steer), -config.maxSteer, config.maxSteer);
     state.spin = finite(state.spin);
+    state.lean = clamp(finite(state.lean), -config.maxLean, config.maxLean);
     return read();
   }
 
@@ -155,6 +184,7 @@ export function createVehicleMotion(options = {}) {
       pitch: state.pitch,
       roll: state.roll,
       heave: state.heave,
+      lean: state.lean,
     };
   }
 
@@ -172,8 +202,17 @@ export function createVehicleMotion(options = {}) {
     }
     if (rig.body) {
       rig.body.rotation.x = state.pitch;
-      rig.body.rotation.z = state.roll;
+      // On a leaning body the shell must not also roll: the whole group is
+      // already tilted, so a second roll would double the angle and lift the
+      // inside wheel off the road.
+      rig.body.rotation.z = state.lean !== 0 ? 0 : state.roll;
       rig.body.position.y = state.heave;
+    }
+    if (rig.lean?.object) {
+      // Written on the vehicle group, whose origin is the tyre contact line, so
+      // the wheels, the rider and the bars lean about the road rather than
+      // about the middle of the frame.
+      rig.lean.object.rotation.z = state.lean;
     }
     return true;
   }
@@ -190,6 +229,8 @@ export function createVehicleMotion(options = {}) {
       rollDegrees: state.roll * DEGREES,
       heave: state.heave,
       heaveMillimetres: state.heave * 1000,
+      lean: state.lean,
+      leanDegrees: state.lean * DEGREES,
       // How far the nose has travelled from rest because of pitch.
       noseMillimetres: Math.sin(state.pitch) * (config.wheelbase / 2) * 1000,
       tailMillimetres: Math.sin(state.pitch) * (config.wheelbase / 2) * -1000,
@@ -240,6 +281,9 @@ export function updateVehicleMotion(group, dt, input = {}) {
       wheelRadius: rig.wheelRadius ?? VEHICLE_MOTION_DEFAULTS.wheelRadius,
       wheelbase: rig.wheelbase ?? VEHICLE_MOTION_DEFAULTS.wheelbase,
       track: rig.track ?? VEHICLE_MOTION_DEFAULTS.track,
+      maxLean: rig.maxLean ?? VEHICLE_MOTION_DEFAULTS.maxLean,
+      leanRate: rig.leanRate ?? VEHICLE_MOTION_DEFAULTS.leanRate,
+      leanStopSpeed: rig.leanStopSpeed ?? VEHICLE_MOTION_DEFAULTS.leanStopSpeed,
     });
   }
   const motion = group.userData.motionState;
