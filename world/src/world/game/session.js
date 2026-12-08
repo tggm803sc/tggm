@@ -890,6 +890,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
         // Swap only after the identity is fully built, so there is never a
         // frame with no player in it.
+        // Preserve the staged pose when the detailed identity arrives during a shot.
+        const staged = cinematicRestore && cinematicPlayer?.active ? {
+          position: playerMesh.position.clone(), quaternion: playerMesh.quaternion.clone(), visible: playerMesh.visible,
+        } : null;
         playerMesh.parent?.remove(playerMesh);
         engine.disposeScene(playerMesh);
         playerFigure = figure;
@@ -897,6 +901,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         addFaceFill(playerMesh);
         playerMesh.position.set(player.x, 0, player.z);
         playerMesh.rotation.y = player.heading;
+        if (staged) {
+          playerMesh.position.copy(staged.position);
+          playerMesh.quaternion.copy(staged.quaternion);
+          playerMesh.visible = staged.visible;
+        }
         engine.scene.add(playerMesh);
         playerIdentityStatus = 'licensed';
         // The authored rig goes through the character pipeline here: skeleton
@@ -5282,8 +5291,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       footYaw = heading;
       if (footState) footState = { ...footState, x, z };
       if (playerMesh) {
-        playerMesh.position.set(x, stage.pose === 'lie' ? 0.72 : 0, z);
-        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0);
+        playerMesh.position.set(x, Number(stage.y ?? (stage.pose === 'lie' ? 0.9 : 0)), z);
+        // Yaw in world space, then pitch about the actor's local right axis.
+        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0, 'YXZ');
         playerMesh.visible = stage.pose !== 'hide';
       }
       return;
