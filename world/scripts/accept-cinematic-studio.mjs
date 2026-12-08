@@ -10,14 +10,17 @@
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
 const base = process.argv[2] || process.env.TGG_WORLD_URL || 'http://127.0.0.1:5185/world.html';
 const out = new URL('../screenshots/cinematic-studio/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 await mkdir(out, { recursive: true });
 
+// The same browser resolution the TGG browser suite uses: Playwright's own
+// Chromium in CI, an installed one locally, `TGG_CHROMIUM` to override both.
 const browser = await chromium.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  executablePath: chromiumExecutable(),
+  args: chromiumArgs(),
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await context.newPage();
