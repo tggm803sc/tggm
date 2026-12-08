@@ -13,7 +13,6 @@ import { careerSummary } from '../save.js';
 import { missionAvailable } from '../progression.js';
 import { endingRecord } from '../act4-offer.js';
 import { launchMissionId } from '../launch.js';
-import { worldSummary } from '../schema.js';
 import { continueDecision, entrySummary } from '../entry.js';
 import { mysticSummary } from '../mystic/save.js';
 import { avatarSvg } from './avatar-preview.js';
@@ -54,7 +53,6 @@ export function mountMenu(root, {
   recovery = null,
 }) {
   const summary = save ? careerSummary(save) : null;
-  const world = worldSummary(project);
   const completed = save?.progress?.missionsCompleted || [];
   const ending = save ? endingRecord(save) : null;
   const entry = save ? entrySummary(save) : null;
@@ -64,7 +62,7 @@ export function mountMenu(root, {
   const resume = save ? continueDecision(save, { nextMissionId: campaignId }) : null;
   const resumeId = resume?.target || 'free-roam';
 
-  const screen = h('div', { class: 'w-screen w-menu w-menu-2027' });
+  const screen = h('div', { class: 'w-screen w-menu w-menu-2027 w-game-front' });
   const cityHost = h('div', { class: 'tgg-city' });
   cityHost.setAttribute('aria-hidden', 'true');
   screen.append(
@@ -94,8 +92,7 @@ export function mountMenu(root, {
       { class: 'tgg-top-actions' },
       createFullscreenButton(),
       h('a', { class: 'tgg-top-btn', href: './play.html', text: 'TV mode' }),
-      onAgency ? h('button', { class: 'tgg-top-btn', type: 'button', text: 'Agency HQ', onclick: onAgency }) : null,
-      onProduction ? h('button', { class: 'tgg-top-btn', type: 'button', text: 'Production', onclick: onProduction }) : null,
+
     ),
   );
   screen.appendChild(header);
@@ -148,9 +145,9 @@ export function mountMenu(root, {
     { class: 'tgg-nav', 'aria-label': 'Main menu' },
     navItem({
       index: '01',
-      label: 'Start Your Life',
-      sub: 'A new name, a hometown and a first car.',
-      primary: true,
+      label: 'New Game',
+      sub: 'Start Your Life · create a character',
+      primary: !save,
       ariaLabel: 'Start a New Life',
       onclick: () => onNewLife?.(),
     }),
@@ -159,6 +156,7 @@ export function mountMenu(root, {
       label: 'Continue',
       sub: save ? `${summary.name} · ${resume?.detail || 'in the city'}` : 'No career on this device',
       disabled: !save,
+      primary: !!save,
       onclick: () => onContinue?.(resumeId),
     }),
     navItem({
@@ -176,9 +174,9 @@ export function mountMenu(root, {
     }),
     navItem({
       index: '05',
-      label: 'Game Universe',
-      sub: 'Chapters, cast, Atlas of Echoes and production.',
-      onclick: () => openPanel('story'),
+      label: 'Game Modes',
+      sub: 'Campaign · free roam · career · universe',
+      onclick: () => openPanel('modes'),
     }),
     navItem({
       index: '06',
@@ -191,6 +189,9 @@ export function mountMenu(root, {
   const more = h(
     'div',
     { class: 'tgg-more', 'aria-label': 'More game modes' },
+    moreItem('Story & Missions', () => openPanel('story')),
+    moreItem('Agency HQ', () => onAgency?.(), { disabled: !onAgency }),
+    moreItem('Production', () => onProduction?.(), { disabled: !onProduction }),
     moreItem('Original Campaign', () => onCampaign?.(campaignId), { tag: campaignMission ? 'Gate 9' : '' }),
     h('span', { class: 'tgg-more-sep', text: '·' }),
     moreItem('Free Roam', () => onFreeRoam?.(), { disabled: !save || !onFreeRoam }),
@@ -272,19 +273,18 @@ export function mountMenu(root, {
     ),
     h('p', { class: 'tgg-tagline', text: 'Your Life. Your City. Your Legacy.' }),
     nav,
-    more,
-    profileStrip,
     recoveryStrip,
   );
 
   const side = h(
     'aside',
-    { class: 'tgg-side', 'aria-hidden': 'true' },
+    { class: 'tgg-side' },
     h('span', { class: 'tgg-side-city', text: 'Meridian' }),
     h('span', { class: 'tgg-side-rule' }),
     h('span', { class: 'tgg-side-meta', text: 'Chester · Rock Hill · Charlotte' }),
     h('span', { class: 'tgg-side-objective', text: save ? `${summary.career} · ${summary.rank}` : 'New life ready' }),
     h('span', { class: 'tgg-side-meta', text: `${completed.length} missions cleared · ${entry?.vehicle.name || 'no car yet'}` }),
+    profileStrip,
     h('span', { class: 'tgg-side-hint' }, h('b', { text: '↑ ↓' }), ' select · ', h('b', { text: 'Enter' }), ' confirm · ', h('b', { text: 'Esc' }), ' back'),
   );
 
@@ -293,8 +293,8 @@ export function mountMenu(root, {
   const foot = h(
     'footer',
     { class: 'tgg-foot' },
-    h('span', { text: `${world?.playable || 0} playable missions · ${world?.departments || 0} director departments · ${world?.stagesComplete || 0}/${world?.stagesTotal || 0} stages` }),
-    h('span', { text: 'Build 2027.1 · Meridian, night' }),
+    h('span', { text: '↑ ↓  SELECT     ENTER  CONFIRM' }),
+    h('span', { text: 'TGG WORLD / 2027' }),
   );
 
   /* --------------------------------------------------------------- drawer */
@@ -466,7 +466,9 @@ export function mountMenu(root, {
     scrim.hidden = false;
     screen.classList.add('has-panel');
     drawer.innerHTML = '';
-    if (kind === 'story') {
+    if (kind === 'modes') {
+      drawer.append(panelHead('Game Modes', 'Choose your next move'), h('div', { class: 'tgg-drawer-body' }, more));
+    } else if (kind === 'story') {
       drawer.append(panelHead('Game Universe', 'chapters · cast · realms'), h('div', { class: 'tgg-drawer-body' }, chapterList));
     } else if (kind === 'settings') {
       const body = h('div', { class: 'tgg-drawer-body' });
@@ -526,4 +528,6 @@ export function mountMenu(root, {
     items[next]?.focus?.();
   };
   document.addEventListener('keydown', onKeyDown);
+  // Keyboard navigation begins on the appropriate playable action.
+  (nav.querySelector('.is-primary') || nav.querySelector('.tgg-nav-item'))?.focus?.();
 }
