@@ -10,8 +10,9 @@
  * collider, not a new vehicle system.
  */
 import * as THREE from 'three';
-import { box, material, roadSignTexture } from './meshes.js';
+import { box, roadSignTexture } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
+import { pbrMaterial } from '../reality/pbr-materials.js';
 import {
   NEIGHBORHOOD,
   STREETS,
@@ -27,8 +28,31 @@ import {
 
 const GROUND = 0;
 
+const HOUSE_WALL = pbrMaterial('plaster', { roughness: 0.92, metalness: 0.0 });
+const HOUSE_ROOF = pbrMaterial('asphalt-faded', { roughness: 0.98, metalness: 0.0 });
+const HOUSE_DOOR = pbrMaterial('oak-dark', { roughness: 0.82, metalness: 0.0 });
+const HOUSE_WINDOW = pbrMaterial('glass-tinted', { metalness: 0.55, roughness: 0.12 });
+const HOUSE_PORCH = pbrMaterial('concrete', { roughness: 0.9, metalness: 0.0 });
+const HOUSE_COLUMN = pbrMaterial('oak-dark', { roughness: 0.8, metalness: 0.0 });
+const DRIVEWAY = pbrMaterial('asphalt', { roughness: 0.94, metalness: 0.0 });
+const STORE_WALL = pbrMaterial('brick-painted', { roughness: 0.88, metalness: 0.0 });
+const STORE_TRIM = pbrMaterial('plaster-rough', { roughness: 0.95, metalness: 0.0 });
+const STORE_GLASS = pbrMaterial('glass', { metalness: 0.5, roughness: 0.15 });
+const STORE_DOOR = pbrMaterial('oak-dark', { roughness: 0.78, metalness: 0.0 });
+const STORE_AWNING = pbrMaterial('fabric', { roughness: 0.85, metalness: 0.0 });
+const STREET_SLAB = pbrMaterial('concrete', { roughness: 0.95, metalness: 0.02 });
+const TREE_TRUNK = pbrMaterial('concrete-rough', { color: 0x3d2c22, roughness: 0.95, metalness: 0.0 });
+const TREE_LEAF = pbrMaterial('grass', { roughness: 1.0, metalness: 0.0 });
+const PARK_COURT = pbrMaterial('asphalt', { roughness: 0.94, metalness: 0.0 });
+const BUS_STOP_POLE = pbrMaterial('steel-dark', { roughness: 0.6, metalness: 0.7 });
+const BUS_STOP_SIGN = pbrMaterial('steel', { roughness: 0.3, metalness: 0.72 });
+
+function pbrColor(color) {
+  return typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color;
+}
+
 function slab(root, { x, z, w, d, y = 0.02, color = '#3d4438', roughness = 1, name = null }) {
-  const mesh = box(w, 0.08, d, material(color, { roughness }), [x, y, z]);
+  const mesh = box(w, 0.08, d, pbrMaterial('concrete', { color: pbrColor(color), roughness }), [x, y, z]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
@@ -39,22 +63,24 @@ function collider(colliders, { x, z, w, d, tag = 'building' }) {
 }
 
 function house(root, colliders, row) {
-  const body = box(row.w, 3.0, row.d, material(row.color, { roughness: 0.92 }), [row.x, 1.5, row.z]);
+  const wallColor = pbrColor(row.color);
+  const body = box(row.w, 3.0, row.d, HOUSE_WALL, [row.x, 1.5, row.z]);
+  body.material.color.setHex(wallColor);
   root.add(body);
   // Roof: a shallow slab overhanging the walls.
-  root.add(box(row.w + 0.8, 0.45, row.d + 0.8, material('#3a2f2c', { roughness: 0.95 }), [row.x, 3.18, row.z]));
+  root.add(box(row.w + 0.8, 0.45, row.d + 0.8, HOUSE_ROOF, [row.x, 3.18, row.z]));
   // Door on the street side (+z).
-  root.add(box(1.0, 2.05, 0.1, material(row.player ? '#6b4a30' : '#4a3626'), [row.x, 1.02, row.z + row.d / 2 + 0.02]));
+  root.add(box(1.0, 2.05, 0.1, HOUSE_DOOR, [row.x, 1.02, row.z + row.d / 2 + 0.02]));
   // Windows.
   for (const offset of [-row.w / 3, row.w / 3]) {
-    root.add(box(1.3, 1.1, 0.06, material('#22323c', { metalness: 0.3, roughness: 0.25 }), [row.x + offset, 1.7, row.z + row.d / 2 + 0.03]));
+    root.add(box(1.3, 1.1, 0.06, HOUSE_WINDOW, [row.x + offset, 1.7, row.z + row.d / 2 + 0.03]));
   }
   if (row.porch) {
-    root.add(box(row.w + 1.2, 0.14, 2.2, material('#6d6f72'), [row.x, 0.07, row.z + row.d / 2 + 1.15]));
+    root.add(box(row.w + 1.2, 0.14, 2.2, HOUSE_PORCH, [row.x, 0.07, row.z + row.d / 2 + 1.15]));
     for (const side of [-1, 1]) {
-      root.add(box(0.14, 2.3, 0.14, material('#5b4a3c'), [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
+      root.add(box(0.14, 2.3, 0.14, HOUSE_COLUMN, [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
     }
-    root.add(box(row.w + 1.2, 0.16, 2.4, material('#7c6a58'), [row.x, 2.4, row.z + row.d / 2 + 1.2]));
+    root.add(box(row.w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, row.z + row.d / 2 + 1.2]));
   }
   if (row.driveway) {
     slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2, color: '#565a5e' });
@@ -63,31 +89,36 @@ function house(root, colliders, row) {
 }
 
 function store(root, colliders, row) {
-  root.add(box(row.w, 3.2, row.d, material(row.color, { roughness: 0.88 }), [row.x, 1.6, row.z]));
-  root.add(box(row.w + 0.6, 0.5, row.d + 0.6, material('#2f2a26'), [row.x, 3.35, row.z]));
+  const wallColor = pbrColor(row.color);
+  const body = box(row.w, 3.2, row.d, STORE_WALL, [row.x, 1.6, row.z]);
+  body.material.color.setHex(wallColor);
+  root.add(body);
+  root.add(box(row.w + 0.6, 0.5, row.d + 0.6, STORE_TRIM, [row.x, 3.35, row.z]));
   // Window band and door.
-  root.add(box(row.w - 1.4, 1.3, 0.08, material('#1e2c34', { metalness: 0.4, roughness: 0.2 }), [row.x - 0.4, 1.65, row.z - row.d / 2 - 0.03]));
-  root.add(box(1.1, 2.1, 0.1, material('#3a2c22'), [row.x + row.w / 2 - 1.2, 1.05, row.z - row.d / 2 - 0.04]));
+  root.add(box(row.w - 1.4, 1.3, 0.08, STORE_GLASS, [row.x - 0.4, 1.65, row.z - row.d / 2 - 0.03]));
+  root.add(box(1.1, 2.1, 0.1, STORE_DOOR, [row.x + row.w / 2 - 1.2, 1.05, row.z - row.d / 2 - 0.04]));
   // Awning.
-  const awning = box(row.w - 0.6, 0.12, 1.5, material('#b8543f', { roughness: 0.85 }), [row.x, 2.55, row.z - row.d / 2 - 0.8]);
+  const awningColor = pbrColor('#b8543f');
+  const awning = box(row.w - 0.6, 0.12, 1.5, pbrMaterial('fabric', { color: awningColor, roughness: 0.85 }), [row.x, 2.55, row.z - row.d / 2 - 0.8]);
+  awning.material.color.setHex(awningColor);
   awning.rotation.x = -0.12;
   root.add(awning);
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: row.kind });
 }
 
 function tree(root, x, z, scale = 1) {
-  root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, material('#3d2c22'), [x, 1.2 * scale, z]));
-  root.add(box(2.2 * scale, 1.8 * scale, 2.2 * scale, material('#2f4b2f', { roughness: 1 }), [x, 2.8 * scale, z]));
+  root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, TREE_TRUNK, [x, 1.2 * scale, z]));
+  root.add(box(2.2 * scale, 1.8 * scale, 2.2 * scale, TREE_LEAF, [x, 2.8 * scale, z]));
 }
 
 function playArea(root) {
   slab(root, { x: PARK.x, z: PARK.z, w: 12, d: 8, color: '#3a5f45', name: 'park-court' });
-  root.add(box(0.2, 3.2, 0.2, material('#5a5f66'), [PARK.x - 5.4, 1.6, PARK.z]));
-  root.add(box(0.2, 3.2, 0.2, material('#5a5f66'), [PARK.x + 5.4, 1.6, PARK.z]));
-  root.add(box(0.5, 0.7, 0.08, material('#d8d2c4'), [PARK.x - 5.0, 3.0, PARK.z]));
-  root.add(box(0.5, 0.7, 0.08, material('#d8d2c4'), [PARK.x + 5.0, 3.0, PARK.z]));
+  root.add(box(0.2, 3.2, 0.2, BUS_STOP_POLE, [PARK.x - 5.4, 1.6, PARK.z]));
+  root.add(box(0.2, 3.2, 0.2, BUS_STOP_POLE, [PARK.x + 5.4, 1.6, PARK.z]));
+  root.add(box(0.5, 0.7, 0.08, pbrMaterial('plaster', { color: 0xd8d2c4, roughness: 0.8 }), [PARK.x - 5.0, 3.0, PARK.z]));
+  root.add(box(0.5, 0.7, 0.08, pbrMaterial('plaster', { color: 0xd8d2c4, roughness: 0.8 }), [PARK.x + 5.0, 3.0, PARK.z]));
   for (const offset of [-7, -4, 4, 7]) {
-    root.add(box(1.8, 0.5, 0.6, material('#6b4f34'), [PARK.x + offset, 0.25, PARK.z + 6]));
+    root.add(box(1.8, 0.5, 0.6, HOUSE_PORCH, [PARK.x + offset, 0.25, PARK.z + 6]));
   }
   tree(root, PARK.x - 8, PARK.z + 5, 1.2);
   tree(root, PARK.x + 8, PARK.z + 5, 1.1);
@@ -113,7 +144,7 @@ function highwaySign(root, x, lines) {
   panel.position.set(x, 5.3, 12);
   panel.rotation.y = -Math.PI / 2;
   root.add(panel);
-  root.add(box(0.15, 6.4, 0.15, material('#727a80'), [x, 3.2, 18]));
+  root.add(box(0.15, 6.4, 0.15, pbrMaterial('steel-dark', { color: 0x727a80, metalness: 0.6, roughness: 0.5 }), [x, 3.2, 18]));
 }
 
 export function buildNeighbourhood({ settings = {} } = {}) {
@@ -123,7 +154,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
 
   // Ground and the streets. The ground runs past the east end of Main because
   // the block does not stop where the houses do: SC-9 carries on out of town.
-  root.add(box(200, 0.1, 120, material('#3c4a34', { roughness: 1 }), [10, -0.05, 14]));
+  root.add(box(200, 0.1, 120, pbrMaterial('grass', { color: 0x3c4a34, roughness: 1, metalness: 0.0 }), [10, -0.05, 14]));
   for (const street of STREETS) {
     const horizontal = Math.abs(street.from.z - street.to.z) < 0.01;
     const length = Math.hypot(street.to.x - street.from.x, street.to.z - street.from.z);
@@ -132,7 +163,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
         horizontal ? length : street.width,
         0.06,
         horizontal ? street.width : length,
-        material('#2f3236', { roughness: 0.95 }),
+        pbrMaterial('asphalt', { color: 0x2f3236, roughness: 0.95 }),
         [(street.from.x + street.to.x) / 2, 0.03, (street.from.z + street.to.z) / 2],
       ),
     );
@@ -142,7 +173,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
       const t = (i + 0.5) / lineCount;
       const x = street.from.x + (street.to.x - street.from.x) * t;
       const z = street.from.z + (street.to.z - street.from.z) * t;
-      root.add(box(horizontal ? 2.4 : 0.14, 0.02, horizontal ? 0.14 : 2.4, material('#c9c2a6'), [x, 0.07, z]));
+      root.add(box(horizontal ? 2.4 : 0.14, 0.02, horizontal ? 0.14 : 2.4, pbrMaterial('concrete', { color: 0xc9c2a6 }), [x, 0.07, z]));
     }
     // Sidewalk slabs along both edges.
     for (const side of [-1, 1]) {
@@ -152,7 +183,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
           horizontal ? length : 2.4,
           0.12,
           horizontal ? 2.4 : length,
-          material('#8d8c84', { roughness: 0.95 }),
+          pbrMaterial('concrete', { color: 0x8d8c84, roughness: 0.95 }),
           [horizontal ? (street.from.x + street.to.x) / 2 : street.from.x + side * offset, 0.06, horizontal ? street.from.z + side * offset : (street.from.z + street.to.z) / 2],
         ),
       );
@@ -174,26 +205,27 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     TOWN_EXIT.to.x - TOWN_EXIT.from.x + 4,
     0.06,
     TOWN_EXIT.width,
-    material('#2f3236', { roughness: 0.95 }),
+    pbrMaterial('asphalt', { color: 0x2f3236, roughness: 0.95 }),
     [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2, 0.03, TOWN_EXIT.from.z],
   );
   exitRoad.name = 'sc9-exit-road';
   root.add(exitRoad);
   for (let x = TOWN_EXIT.from.x + 4; x < TOWN_EXIT.to.x; x += 8) {
-    root.add(box(2.4, 0.02, 0.14, material('#c9c2a6'), [x, 0.07, TOWN_EXIT.from.z]));
+    root.add(box(2.4, 0.02, 0.14, pbrMaterial('concrete', { color: 0xc9c2a6 }), [x, 0.07, TOWN_EXIT.from.z]));
   }
   // Highway gantry: the sign a driver actually sees before the on-ramp.
   for (const postZ of [TOWN_EXIT.from.z - 7.2, TOWN_EXIT.from.z + 7.2]) {
-    root.add(box(0.28, 6.4, 0.28, material('#767d83', { metalness: 0.4 }), [TOWN_EXIT.signX, 3.2, postZ]));
+    root.add(box(0.28, 6.4, 0.28, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 3.2, postZ]));
   }
-  root.add(box(0.32, 0.32, 15.2, material('#767d83', { metalness: 0.4 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
+  root.add(box(0.32, 0.32, 15.2, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
   // One readable sign, on the approach, not a blank panel and not a second set:
   // the return leg is already signed by the corridor's own Exit 78 board.
-  const exitTexture = roadSignTexture('SC-9 EAST\nI-77 NORTH', { width: 768, height: 256 });
+  const exitTexture = roadSignTexture('SC-9 EAST / I-77 N\nCHARLOTTE ↑', { width: 768, height: 256 });
   const exitFace = exitTexture
     ? new THREE.MeshStandardMaterial({ map: exitTexture, roughness: 0.55, metalness: 0.05 })
-    : material('#1d5a38', { roughness: 0.55 });
+    : pbrMaterial('plaster', { color: 0x1d5a38, roughness: 0.55 });
   const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
+  exitSign.rotation.y = -Math.PI / 2;
   exitSign.name = 'sign-sc9-east';
   root.add(exitSign);
 
@@ -201,20 +233,20 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const lot = PARKING[0];
   slab(root, { x: lot.x, z: 24, w: 16, d: 12, color: '#3a3d41' });
   for (let i = 0; i < 8; i += 1) {
-    root.add(box(0.12, 0.02, 4.6, material('#c9c2a6'), [lot.x - 7 + i * 2, 0.09, 24]));
+    root.add(box(0.12, 0.02, 4.6, pbrMaterial('concrete', { color: 0xc9c2a6 }), [lot.x - 7 + i * 2, 0.09, 24]));
   }
 
   // Bus stop: pole, sign, bench.
-  root.add(box(0.1, 2.6, 0.1, material('#6a6f75'), [BUS_STOP.x, 1.3, BUS_STOP.z]));
-  root.add(box(1.2, 0.5, 0.06, material('#c8a55a'), [BUS_STOP.x, 2.3, BUS_STOP.z]));
-  root.add(box(2.0, 0.12, 0.5, material('#5a4632'), [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
-  root.add(box(0.12, 1.4, 0.12, material('#5a4632'), [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
+  root.add(box(0.1, 2.6, 0.1, BUS_STOP_POLE, [BUS_STOP.x, 1.3, BUS_STOP.z]));
+  root.add(box(1.2, 0.5, 0.06, pbrMaterial('plaster', { color: 0xc8a55a, roughness: 0.8 }), [BUS_STOP.x, 2.3, BUS_STOP.z]));
+  root.add(box(2.0, 0.12, 0.5, HOUSE_PORCH, [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
+  root.add(box(0.12, 1.4, 0.12, HOUSE_PORCH, [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
 
   // Streetlights and the odd tree on the verge.
   for (const x of [-48, -24, 0, 24, 48]) {
-    root.add(box(0.12, 4.4, 0.12, material('#5b6066'), [x, 2.2, 8.4]));
-    root.add(box(0.5, 0.12, 1.4, material('#5b6066'), [x, 4.4, 8.9]));
-    root.add(box(0.3, 0.16, 0.5, material('#f0e0b0'), [x, 4.32, 9.5]));
+    root.add(box(0.12, 4.4, 0.12, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 2.2, 8.4]));
+    root.add(box(0.5, 0.12, 1.4, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 4.4, 8.9]));
+    root.add(box(0.3, 0.16, 0.5, pbrMaterial('plaster', { color: 0xf0e0b0, roughness: 0.7 }), [x, 4.32, 9.5]));
   }
   for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
 
@@ -224,8 +256,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const carColors = ['#8a4a4a', '#4a6a8a', '#6a6a6a'];
   for (let i = 0; i < 3; i += 1) {
     const car = new THREE.Group();
-    car.add(box(1.9, 0.7, 4.2, material(carColors[i], { roughness: 0.5, metalness: 0.3 }), [0, 0.55, 0]));
-    car.add(box(1.6, 0.55, 2.0, material('#1d2429', { roughness: 0.3 }), [0, 1.15, -0.2]));
+    const bodyColor = pbrColor(carColors[i]);
+    car.add(box(1.9, 0.7, 4.2, pbrMaterial('steel', { color: bodyColor, roughness: 0.5, metalness: 0.3 }), [0, 0.55, 0]));
+    car.add(box(1.6, 0.55, 2.0, pbrMaterial('concrete-rough', { color: 0x1d2429, roughness: 0.3, metalness: 0.0 }), [0, 1.15, -0.2]));
     root.add(car);
     traffic.push({ mesh: car, offset: i * 24, speed: 8 + i * 2, lane: i % 2 === 0 ? 14.8 : 9.2, direction: i % 2 === 0 ? -1 : 1 });
   }
@@ -252,8 +285,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     // from the street, while the authored block stays clear of real footprints.
     transform: { x: 0, z: -70 },
     layers: {
-      flatten: [{ x: 0, z: 84, r: 70 }],
-      clearings: [{ minX: -80, maxX: 80, minZ: -30, maxZ: 60 }],
+      // Include a coarse DEM cell of padding so triangles cannot rise through
+      // the playable road or the on-ramp even on the lowest quality tier.
+      flatten: [{ x: 10, z: 84, r: 190 }],
+      clearings: [{ minX: -90, maxX: 110, minZ: -35, maxZ: 65 }],
     },
   });
 

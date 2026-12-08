@@ -107,3 +107,26 @@ test('the capsule constants still match the authored kerb', () => {
   assert.ok(FOOT.stepHeight < 0.45, 'a wall must not be climbable');
   assert.ok(FOOT.radius > 0.3 && FOOT.radius < 0.5);
 });
+
+test('visual gait follows the swept capsule rather than walking against a wall', async () => {
+  const { footAnimationSpeed } = await import('../src/world/game/foot-physics.js');
+  const before = { x: 0, y: 0, z: 0, grounded: true, vy: 0 };
+  const input = { dirX: 1, dirZ: 0, speed: 3.5 };
+  const wall = { minX: 0.42, maxX: 1, minZ: -2, maxZ: 2 };
+  const blocked = stepFoot(before, input, { colliders: [wall], floorY: 0 }, 0.05);
+  assert.equal(blocked.blocked, true);
+  assert.equal(footAnimationSpeed(before, blocked, 0.05, 3.5, blocked.depenetrated), 0);
+  const clear = stepFoot(before, input, { floorY: 0 }, 0.05);
+  assert.ok(Math.abs(footAnimationSpeed(before, clear, 0.05, 3.5) - 3.5) < 1e-8);
+});
+
+test('visual gait excludes correction and clamps speed to the input budget', async () => {
+  const { footAnimationSpeed } = await import('../src/world/game/foot-physics.js');
+  const before = { x: 0, z: 0 };
+  assert.equal(footAnimationSpeed(before, { x: 4, z: 0 }, 0.05, 3.5, true), 0);
+  assert.equal(footAnimationSpeed(before, { x: 4, z: 0 }, 0.05, 0), 0);
+  assert.equal(footAnimationSpeed(before, { x: 4, z: 0 }, 0.05, 3.5), 3.5);
+  assert.equal(footAnimationSpeed(before, { x: 4, z: 0 }, 0, 3.5), 0);
+  assert.equal(footAnimationSpeed(before, { x: NaN, z: 0 }, 0.05, 3.5), 0);
+  assert.ok(Math.abs(footAnimationSpeed(before, { x: 0.1, z: 0 }, 0.05, 3.5) - 2) < 1e-8);
+});
