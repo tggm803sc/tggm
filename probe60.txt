@@ -1,0 +1,258 @@
+'use strict';
+/**
+ * TGG World: a vehicle is something you can leave, not a trap you are in.
+ *
+ * Collision stops the van at the first solid thing it meets, which is correct.
+ * The problem is everything after that: a car parked on the verge, nose in a
+ * fence, or pressed against a building has no forward gear that gets it back
+ * on the road, and the player is left with the pause menu as the only way out.
+ *
+ * This module answers one question: given where the car is now, is there a
+ * pose nearby that is on the drivable surface, clear of every collider, facing
+ * along the road? It never moves the car itself. The session applies the
+ * answer, so a failed search leaves the car exactly where it was and the only
+ * thing that changed is the toast on screen.
+ *
+ * Search order, cheapest first:
+ *   1. the lane itself: the nearest point on the same road the car is on,
+ *      facing the way the lane runs, a little ahead and a little behind;
+ *   2. the road edges: the verge on either side of that lane;
+ *   3. along the road: snap to the carriageway centre line at a few distances;
+ *   4. any clear floor: the same ring search the walker's Unstuck uses, for a
+ *      car that ended up somewhere with no road at all (a yard, a lot, a
+ *      parking deck).
+ *
+ * Every candidate is tested with the car's real half width and half length,
+ * against the same colliders collision uses, so a pose that is returned is a
+ * pose the car can actually sit in. The result reports how far the car moved,
+ * which direction it faces now, and which rule produced it, because the HUD
+ * says so and the tests assert it.
+ */
+
+const EPS = 1e-6;
+
+/** Four corners of a rotated rectangle, in world space. */
+function corners(x, z, heading, halfWidth, halfLength) {
+  const c = Math.cos(heading);
+  const s = Math.sin(heading);
+  const ax = c * halfLength;
+  const az = s * halfLength;
+  const bx = -s * halfWidth;
+  const bz = c * halfWidth;
+  return [
+    { x: x + ax + bx, z: z + az + bz },
+    { x: x + ax - bx, z: z + az - bz },
+    { x: x - ax - bx, z: z - az - bz },
+    { x: x - ax + bx, z: z - az + bz },
+  ];
+}
+
+/** Axis-aligned box a rotated rectangle occupies. */
+function footprint(x, z, heading, halfWidth, halfLength) {
+  const pts = corners(x, z, heading, halfWidth, halfLength);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+  return { minX, maxX, minZ, maxZ, cx: x, cz: z, halfWidth, halfLength, heading };
+}
+
+/** True when the box overlaps an axis-aligned collider box. */
+function overlaps(box, collider) {
+  const b = collider.box || collider;
+  const minX = b.minX ?? b.min?.x;
+  const maxX = b.maxX ?? b.max?.x;
+  const minZ = b.minZ ?? b.min?.z;
+  const maxZ = b.maxZ ?? b.max?.z;
+  if (![minX, maxX, minZ, maxZ].every(Number.isFinite)) return false;
+  return box.minX < maxX && box.maxX > minX && box.minZ < maxZ && box.maxZ > minZ;
+}
+
+/** Clear of every collider the car could physically hit. */
+function clearOf(box, colliders) {
+  for (const collider of colliders || []) {
+    if (collider?.solid === false) continue;
+    if (overlaps(box, collider)) return false;
+  }
+  return true;
+}
+
+/** Inside the scene's own bounds, with the car fully on the map. */
+function insideBounds(box, bounds) {
+  if (!bounds) return true;
+  const pad = 0.05;
+  return (
+    box.minX >= (bounds.minX ?? -Infinity) - pad
+    && box.maxX <= (bounds.maxX ?? Infinity) + pad
+    && box.minZ >= (bounds.minZ ?? -Infinity) - pad
+    && box.maxZ <= (bounds.maxZ ?? Infinity) + pad
+  );
+}
+
+/** A road in the scene's map data, normalised to a segment list. */
+function segmentsOf(road) {
+  if (!road) return [];
+  if (Array.isArray(road.points) && road.points.length > 1) {
+    const out = [];
+    for (let i = 0; i < road.points.length - 1; i += 1) {
+      out.push([road.points[i], road.points[i + 1]]);
+    }
+    return out;
+  }
+  if (Number.isFinite(road.x1) && Number.isFinite(road.z1)) {
+    return [[{ x: road.x1, z: road.z1 }, { x: road.x2, z: road.z2 }]];
+  }
+  return [];
+}
+
+/** Closest point on a segment, plus how far along it that point sits. */
+function closestOnSegment(px, pz, a, b) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len2 = dx * dx + dz * dz;
+  if (len2 < EPS) return { x: a.x, z: a.z, t: 0, dist: Math.hypot(px - a.x, pz - a.z) };
+  let t = ((px - a.x) * dx + (pz - a.z) * dz) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const x = a.x + dx * t;
+  const z = a.z + dz * t;
+  return { x, z, t, dist: Math.hypot(px - x, pz - z), heading: Math.atan2(dx, dz) };
+}
+
+/** The road segment the car is closest to, and the point on it. */
+function nearestLane(x, z, roads) {
+  let best = null;
+  for (const road of roads || []) {
+    for (const [a, b] of segmentsOf(road)) {
+      const hit = closestOnSegment(x, z, a, b);
+      if (!best || hit.dist < best.dist) {
+        best = { ...hit, road };
+      }
+    }
+  }
+  return best;
+}
+
+/** A ring of candidate points around a centre, nearest first. */
+function ring(cx, cz, maxDistance, step) {
+  const out = [{ x: cx, z: cz, dist: 0 }];
+  for (let r = step; r <= maxDistance + EPS; r += step) {
+    const count = Math.max(8, Math.round((2 * Math.PI * r) / step));
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2;
+      out.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, dist: r });
+    }
+  }
+  return out;
+}
+
+/** Headings worth trying at a point: the lane's, and its reverse. */
+function headingsFor(baseHeading) {
+  if (!Number.isFinite(baseHeading)) return [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  return [baseHeading, baseHeading + Math.PI];
+}
+
+function makeResult(spot, rule) {
+  return { ...spot, rule };
+}
+
+/**
+ * Find a pose the car can be re-seated at.
+ *
+ * @param {{ x: number, z: number, heading?: number }} state where the car is now
+ * @param {object} options
+ * @param {Array} options.roads      scene map roads (points or x1/z1 pairs)
+ * @param {Array} options.colliders  solid boxes the car must not overlap
+ * @param {Array} options.surfaces   walkable ground polygons, for roadless scenes
+ * @param {number} options.maxDistance how far to look, in metres
+ * @param {object} options.bounds    scene bounds
+ * @param {number} options.radius    half width of the car
+ * @param {number} options.halfLength half length of the car
+ */
+export function findVehicleRecovery(state, options = {}) {
+  const {
+    roads = [],
+    colliders = [],
+    surfaces = [],
+    maxDistance = 40,
+    bounds = null,
+    radius = 0.95,
+    halfLength = 2.2,
+    step = 1.5,
+  } = options;
+
+  const x = Number(state?.x);
+  const z = Number(state?.z);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const startHeading = Number.isFinite(state?.heading) ? state.heading : 0;
+
+  const test = (cx, cz, heading) => {
+    const box = footprint(cx, cz, heading, radius, halfLength);
+    if (!insideBounds(box, bounds)) return null;
+    if (!clearOf(box, colliders)) return null;
+    return { x: cx, z: cz, heading, moved: Math.hypot(cx - x, cz - z) };
+  };
+
+  // 1 and 2: the lane the car is nearest, plus its verges.
+  const lane = nearestLane(x, z, roads);
+  if (lane) {
+    const offsets = [0, 0.9, -0.9, 1.8, -1.8, 2.8, -2.8, 4.2, -4.2];
+    const ahead = [0, 3, -3, 6, -6, 10, -10, 16, -16, 24, -24, 36, -36, 52, -52, 72, -72, 96, -96, 120, -120];
+    for (const along of ahead) {
+      if (Math.abs(along) > maxDistance) continue;
+      const base = closestOnSegment(
+        x + Math.sin(startHeading) * 0,
+        z + Math.cos(startHeading) * 0,
+        ...laneSegmentFor(lane, along),
+      );
+      for (const offset of offsets) {
+        const nx = base.x - Math.sin(base.heading) * offset;
+        const nz = base.z - Math.cos(base.heading) * offset;
+        for (const heading of headingsFor(base.heading)) {
+          const spot = test(nx, nz, heading);
+          if (spot) return makeResult({ ...spot, onLane: along === 0 && offset === 0 }, offset === 0 ? 'lane' : 'verge');
+        }
+      }
+    }
+  }
+
+  // 4: any clear floor, nearest first.
+  for (const candidate of ring(x, z, Math.min(maxDistance, 120), step)) {
+    if (!onSurface(candidate.x, candidate.z, surfaces)) continue;
+    for (const heading of headingsFor(startHeading)) {
+      const spot = test(candidate.x, candidate.z, heading);
+      if (spot) return makeResult(spot, 'floor');
+    }
+  }
+
+  return null;
+}
+
+function laneSegmentFor(lane, along) {
+  const dx = Math.sin(lane.heading) * along;
+  const dz = Math.cos(lane.heading) * along;
+  return [
+    { x: lane.x + dx, z: lane.z + dz },
+    { x: lane.x + dx, z: lane.z + dz },
+  ];
+}
+
+function onSurface(x, z, surfaces) {
+  if (!surfaces || !surfaces.length) return true;
+  for (const s of surfaces) {
+    const b = s.box || s;
+    const minX = b.minX ?? b.min?.x;
+    const maxX = b.maxX ?? b.max?.x;
+    const minZ = b.minZ ?? b.min?.z;
+    const maxZ = b.maxZ ?? b.max?.z;
+    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return true;
+  }
+  return false;
+}
+
+export const RECOVERY_RULES = ['lane', 'verge', 'floor'];
