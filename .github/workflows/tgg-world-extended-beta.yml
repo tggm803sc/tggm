@@ -6,6 +6,11 @@ on:
       - 'world/**'
       - '.github/workflows/tgg-world-extended-beta.yml'
   workflow_dispatch:
+    inputs:
+      record_walkthrough:
+        description: 'Also record the cinematic walkthrough and screenshots (capture only)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -39,6 +44,18 @@ jobs:
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           set -o pipefail
           node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - name: Record the optional cinematic walkthrough
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.record_walkthrough }}
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta/walkthrough
+        run: |
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          set -o pipefail
+          node scripts/record-walkthrough-2027.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
       - name: Collect beta evidence even when gameplay fails
         if: always()
         uses: actions/upload-artifact@v4
