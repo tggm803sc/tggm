@@ -403,6 +403,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
   /** Seconds the wake pose takes to get the body upright and off the bed. */
   const WAKE_SECONDS = 0.9;
+  /**
+   * Where a waking body leaves the mattress: over its east side edge, beside
+   * the family home's bed (bed centre x −6, 2.2 m wide, so the edge is −4.9).
+   *
+   * A body that rises where it lies swings from the boot pivot toward the
+   * headboard and ends up inside it — measured on the live scene, the meshes
+   * reached z −6.76 and x −7.36. Getting up happens sideways, away from the
+   * headboard: feet off the side edge, then stand on the rug.
+   */
+  const BED = Object.freeze({ x: -6, side: -4.62, footZ: -4.9, pillowZ: -6.06 });
+  /** The rest pose while lying: flat on the back, head toward the pillow. */
+  const LIE_EULER = new THREE.Euler(-Math.PI / 2, 0, 0, 'YXZ');
+  const LIE_QUATERNION = new THREE.Quaternion().setFromEuler(LIE_EULER);
+  /** The upright rest orientation. The lying pose is a −90° roll from it. */
+  const STAND_QUATERNION = new THREE.Quaternion();
+  const riseQuaternion = new THREE.Quaternion();
+  const riseYawQuaternion = new THREE.Quaternion();
+  const riseAxis = new THREE.Vector3(0, 1, 0);
   let playerFigureToken = 0;
   let playerSeated = false;
   let playerSeatId = 'driver';
@@ -942,7 +960,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.scene.add(playerMesh);
     addFaceFill(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
-    playerMesh.rotation.y = player.heading;
+    playerMesh.rotation.set(0, player.heading, 0);
+    // A respawn mid-awakening must not stand the body up: the wake owns its
+    // transform until it finishes, or the rise restarts from upright.
+    if (stagedPose?.waking) advanceWake(0);
     if (mode === 'vehicle') seatPlayerInVan();
 
     if (playerIdentity.kind === 'procedural') {
@@ -5536,6 +5557,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // which puts the back on the bed with the head at the pillow end.
     playerMesh.position.set(x, BED_TOP + LIE.pivotAboveBed, liePivotZ(z) + LIE.length / 2);
     // Face up, head toward the pillow (−z in the bedroom), body along the bed.
+    playerMesh.quaternion.copy(LIE_QUATERNION);
     playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
     poseLying();
     // A slow breath while asleep: a millimetre of chest, not a bounce.
@@ -5774,35 +5796,49 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // end, which it is.
     const raw = wakeFromBed.elapsed / WAKE_SECONDS;
     const t = raw >= 1 - 1e-3 ? 1 : Math.min(1, raw);
-    const x0 = wakeFromBed.from.x;
-    // Two clocks, because getting up is not one movement. The torso sits up
-    // first, still over the mattress; only then does the body come off the bed
-    // and swing its feet to the floor. Driving the whole thing with one
-    // fast-out ease lifted the body off the bed while it was still horizontal,
-    // so it hung in the air above the rug before snapping upright.
-    const rise = t * t * (3 - 2 * t);
-    // Weight comes onto the feet in the second half of the rise.
-    const stand = Math.min(1, Math.max(0, (t - 0.45) / 0.55));
-    const eased = stand * stand * (3 - 2 * stand);
-    // Height stays on the bed until the body is most of the way upright.
-    const lifted = rise * rise;
-    // From where the body actually lay to where it now stands: sitting up from
-    // the pillow end, not from the middle of the room.
-    // From lying on the bed to standing: the body swings off the mattress and
-    // settles upright. The rig's origin is between the boots, so the start is
-    // the hips, not the head end of the bed, or the wake swings out over the
-    // footboard instead of sitting up.
-    const startY = BED_TOP + LIE.pivotAboveBed;
-    const startZ = liePivotZ(BED_PILLOW_Z);
-    playerMesh.position.set(
-      x0 + (player.x - x0) * eased,
-      startY * (1 - lifted),
-      startZ + (player.z - startZ) * eased,
-    );
-    // Feet lead: the body stays over the bed until it is upright, so it reads as
-    // getting up rather than sliding off the edge.
-    // Rotate from lying flat to upright about the hips as the body rises.
-    playerMesh.rotation.set(-Math.PI / 2 * (1 - rise), player.heading, 0, 'YXZ');
+    // Getting up is three movements, not one: sit up over the mattress, swing
+    // the feet over the side edge, then stand and walk off. One clock for the
+    // whole rise swung the body backwards from the boots — toward the headboard
+    // — before it was upright, and drove it through the headboard.
+    const smooth = (a, b, x) => {
+      const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return k * k * (3 - 2 * k);
+    };
+    // 1. Sit up: the hips stay over the mattress at bed height while the body
+    //    turns from flat to upright above them.
+    const sitUp = smooth(0, 0.45, t);
+    // 2. Swing out: the hips travel to the side edge and down to the floor.
+    const swingOut = smooth(0.4, 0.9, t);
+    // 3. Walk off: the last of the rise covers the floor to the standing mark.
+    const walkOff = smooth(0.78, 1, t);
+    const hipY = BED_TOP + LIE.pivotAboveBed;
+    // Lateral: from where the body lay, out over the side edge, then across the
+    // rug to the mark. The body never moves toward the pillow end of the bed.
+    const sideX = BED.side;
+    const lieX = Number.isFinite(wakeFromBed.from.x) ? wakeFromBed.from.x : BED.x;
+    const hipX = lieX < BED.x ? Math.min(sideX, lieX + (sideX - lieX) * swingOut) : sideX;
+    const x = hipX + (player.x - sideX) * walkOff;
+    // Along the bed: stays at the pillow end until the body is clear of the
+    // mattress, then turns toward the mark. z only ever increases (toward the
+    // foot of the bed and the room), never toward the headboard.
+    const startZ = liePivotZ(BED.pillowZ);
+    const sideZ = BED.footZ;
+    const z = startZ + (sideZ - startZ) * sitUp * 0.15 + (sideZ - startZ) * 0.85 * swingOut + (player.z - sideZ) * walkOff;
+    const y = hipY * (1 - swingOut) + Math.max(0, player.y || 0) * walkOff;
+    playerMesh.position.set(x, y, z);
+    // Orientation: slerp from the measured lying quaternion to standing, with
+    // the heading turning to face away from the bed over the same clock. Euler
+    // blending from −π/2 to 0 is not the shortest turn and put the body through
+    // the headboard. Lying flat is already a −90° forward roll of the standing
+    // pose (the sleeper faces up), so the slerp runs that roll back; rolling
+    // the other way would sit the body up over its own head.
+    const heading = wakeFromBed.from.heading;
+    const turn = smooth(0.1, 0.95, t);
+    const turnDelta = Math.atan2(Math.sin(player.heading - heading), Math.cos(player.heading - heading));
+    riseYawQuaternion.setFromAxisAngle(riseAxis, heading + turnDelta * turn);
+    riseQuaternion.copy(LIE_QUATERNION).slerp(STAND_QUATERNION, sitUp);
+    riseQuaternion.premultiply(riseYawQuaternion);
+    playerMesh.quaternion.copy(riseQuaternion);
     poseWaking(t);
     // The body settles into a walk out of the bedroom, not a lunge.
     if (playerFigure && t > 0.55 && playerFigure.role !== 'walk') playerFigure.setRole('walk', { fade: 0.3 });
@@ -5815,7 +5851,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // be handed to the authored idle clip rather than left there.
       if (playerFigure?.role === 'wake') playerFigure.setRole('idle', { fade: 0.2 });
       poseStanding();
+      // The walker's own heading, so the walk update does not spin the body.
+      footYaw = player.heading;
       playerMesh.position.set(player.x, 0, player.z);
+      playerMesh.quaternion.copy(STAND_QUATERNION);
       playerMesh.rotation.set(0, player.heading, 0);
       stagedPose = null;
       wakeFromBed = null;

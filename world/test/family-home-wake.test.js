@@ -127,6 +127,66 @@ test('a staged body is not walked, and getting up is a real move', () => {
   session.destroy();
 });
 
+test('the body sits up over the mattress and leaves over the side, not the headboard', () => {
+  const { session } = homeSession();
+  session.debugStagePlayer({ x: -6, z: -5.2, heading: 0, pose: 'lie' });
+  const lying = session.debugBodyBounds();
+  assert.ok(lying, 'the lying body has bounds');
+  session.debugStagePlayer({ x: -5.6, z: -3.0, heading: Math.PI / 2, pose: 'stand' });
+
+  // Walk the whole rise frame by frame and record where the body actually is.
+  // The headboard is at z −6.38 and the mattress's east edge at x −4.9; a body
+  // that rises from the boots swings toward the headboard and drives the mesh
+  // through it, so the bounds are the test, not the pivot.
+  const HEADBOARD_Z = -6.38;
+  const BED_EAST_EDGE = BED.x + BED.w / 2;
+  let maxIntoHeadboard = 0;
+  let satUpBoneRx = null;
+  let satUpHipY = 0;
+  let maxX = -Infinity;
+  let lastWakeT = 0;
+  for (let frame = 0; frame < 90; frame += 1) {
+    const state = session.debugWakeState();
+    if (state) lastWakeT = state.t;
+    session.debugTick(1 / 60);
+    const bounds = session.debugBodyBounds();
+    const body = session.debugBody();
+    if (state && bounds) {
+      maxX = Math.max(maxX, bounds.max[0]);
+      maxIntoHeadboard = Math.max(maxIntoHeadboard, HEADBOARD_Z - bounds.max[2]);
+      // The sit-up finishes around t 0.45: the body is upright while its pivot
+      // is still on the mattress.
+      if (satUpBoneRx == null && state.t >= 0.45) {
+        satUpBoneRx = body.rx;
+        satUpHipY = body.y;
+      }
+    }
+    if (!state) break;
+  }
+
+  // 1. It sits up while still on the bed: upright, at mattress height.
+  assert.ok(satUpBoneRx != null, 'the rise was sampled');
+  assert.ok(Math.abs(satUpBoneRx) < 0.12, `the torso is upright by the sit-up point (rx ${satUpBoneRx})`);
+  assert.ok(satUpHipY > 0.5, `and still up on the mattress (hip y ${satUpHipY})`);
+
+  // 2. It never reaches past the headboard's face at z −6.38. The lying body
+  //    already rests against it, so the rise must not push into it at all.
+  assert.ok(
+    maxIntoHeadboard < 0.02,
+    `nothing goes into the headboard (worst ${maxIntoHeadboard.toFixed(2)} m past z ${HEADBOARD_Z})`,
+  );
+
+  // 3. It gets off over the side edge, east of the mattress at x −4.9.
+  assert.ok(maxX > BED_EAST_EDGE, `the body comes off the side edge (reached x ${maxX.toFixed(2)}, edge ${BED_EAST_EDGE})`);
+
+  // 4. And the rise runs to its end.
+  assert.ok(lastWakeT > 0.9, `the wake clock reaches its end (t ${lastWakeT.toFixed(2)})`);
+  const upright = session.debugBody();
+  assert.ok(Math.abs(upright.x - -5.6) < 0.05 && Math.abs(upright.z - -3.0) < 0.05, 'the body ends at the standing mark');
+  assert.ok(Math.abs(upright.rx) < 0.01, 'standing upright');
+  session.destroy();
+});
+
 test('getting up is a smooth joint movement, not a plank rotating', () => {
   const { session } = homeSession();
   session.debugStagePlayer({ x: -6, z: -5.2, heading: 0, pose: 'lie' });
