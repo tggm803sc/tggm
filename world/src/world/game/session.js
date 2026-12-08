@@ -577,19 +577,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- scene ---
 
-  function clearScene() {
-    navTarget = null;
-    resetCrownShow();
-    resetCircuitShow();
+  function releaseDistrictActors() {
     districtCast?.dispose?.();
     districtCast = null;
     ridePassengerFigure?.dispose?.();
     ridePassengerFigure = null;
+    studioShowcase?.dispose?.();
+    studioShowcase = null;
+  }
+
+  function clearScene() {
+    navTarget = null;
+    resetCrownShow();
+    resetCircuitShow();
+    releaseDistrictActors();
     ridePassenger = null;
     [...stagingAssets.values()].forEach((handle) => handle.dispose?.());
     stagingAssets.clear();
-    studioShowcase?.dispose?.();
-    studioShowcase = null;
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -1708,6 +1712,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
+  function castProfileForRenderer() {
+    return chainForQuality(engine.profile) === 'android' ? 'mobile' : 'pc';
+  }
+
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
     currentSceneId = sceneId;
@@ -1747,12 +1755,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
-      // `typeof` guard: if the profile variable is not in scope here, the cast
-      // must still be built (a ReferenceError silently removed every NPC).
-      const castProfile = typeof displayProfile === 'string' && displayProfile === 'mobile' ? 'mobile' : 'pc';
       districtCast = createDistrictCast({
         root: sceneInfo.root,
-        profile: castProfile,
+        profile: castProfileForRenderer(),
         navGraph: sceneInfo.navGraph ?? null,
       });
       districtCast.setBooked?.(
@@ -1767,10 +1772,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The chain follows the quality profile the renderer is actually running.
       // `engine.graphics` never carried a `mobile` flag, so this used to load the
       // PC file on a phone profile.
-      const showcaseProfile = chainForQuality(engine.profile) === 'android' ? 'mobile' : 'pc';
-      mountStudioShowcase({ root: sceneInfo.root, profile: showcaseProfile })
+      const districtRoot = sceneInfo.root;
+      mountStudioShowcase({ root: districtRoot, profile: castProfileForRenderer() })
         .then((handle) => {
-          if (currentSceneId !== 'scene-district') {
+          if (sceneInfo?.root !== districtRoot) {
             handle?.dispose?.();
             return;
           }
@@ -1990,6 +1995,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    releaseDistrictActors();
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -7402,6 +7408,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
+      districtCast?.setProfile(castProfileForRenderer());
       const g = engine.graphics;
       hud.showToast(
         `${g?.label || applied?.settings?.label || 'Auto'} · ${g?.pixelRatio || 1}× · ${g?.shadows ? `${g.shadowMapSize}px shadows` : 'no shadows'} · ${g?.post ? `bloom ${g.bloom}` : 'no post'} · ${g?.drawDistance || 0} m`,
@@ -7421,6 +7428,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      districtCast?.setProfile(castProfileForRenderer());
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
     },

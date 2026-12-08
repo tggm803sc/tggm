@@ -19,6 +19,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createCrowd } from './crowd-figures.js';
 import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
+import { disposeSkinnedFigure } from './skinned-figure.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
   id: 'casual-man-cc0',
@@ -299,6 +300,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   hidden.name = 'player-identity-hidden';
   lod.addLevel(hidden, CHARACTER_LOD[2].distance);
 
+  let disposed = false;
   const figure = {
     lod,
     model,
@@ -318,13 +320,9 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
       return true;
     },
     dispose() {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(model);
-      for (const mesh of proxy.meshes) {
-        mesh.geometry?.dispose?.();
-        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        materials.forEach((material) => material?.dispose?.());
-      }
+      if (disposed) return;
+      disposed = true;
+      disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
     },
   };
   return figure;

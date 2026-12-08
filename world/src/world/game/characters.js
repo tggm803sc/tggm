@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { disposeSkinnedFigure } from './skinned-figure.js';
 import { createCrowd } from './crowd-figures.js';
 import { AUTHORED_CHARACTERS, CHARACTER_LOD } from './character-catalog.js';
 import { calibrationFor, groundOffsetFor, liftFor } from './cast-calibration.js';
@@ -256,7 +257,14 @@ export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, prox
   lod.addLevel(proxyGroup, CHARACTER_LOD[1].distance);
   lod.addLevel(new THREE.Object3D(), CHARACTER_LOD[2].distance);
 
-  const figure = { lod, model, mixer, setRole, outfit: resource.id, role, action };
+  const figure = { lod, model, mixer, setRole, dispose, outfit: resource.id, role, action };
+  let disposed = false;
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
+  }
 
   /** Swap an animation role (idle -> perform) without rebuilding the figure. */
   function setRole(nextRole, { fade = 0.35 } = {}) {

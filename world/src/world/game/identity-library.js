@@ -269,10 +269,6 @@ export function createIdentityFigure({ identity, resource, role = 'idle', avatar
     const figure = createAuthoredFigure({ resource, role: role === 'sit' ? 'sit' : role });
     figure.identity = identity.id;
     figure.source = 'authored-asset';
-    figure.dispose = () => {
-      figure.mixer.stopAllAction();
-      figure.mixer.uncacheRoot(figure.model);
-    };
     return figure;
   }
   const figure = createPlayerIdentityFigure({ resource, role, avatar });

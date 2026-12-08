@@ -48,7 +48,7 @@ export function createRidePassengerFigure({ root = null, outfit = 'male-hoodie',
 
   function dispose() {
     disposed = true;
-    if (figure && root) root.remove(figure.lod);
+    figure?.dispose();
     figure = null;
   }
 
