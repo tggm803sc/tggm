@@ -19,7 +19,7 @@ import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { dressRoadLinks } from './road-link-dressing.js';
-import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt } from '../geo/guidance.js';
+import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -3374,18 +3374,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function followDirectionOfTravel() {
     if (currentSceneId !== 'scene-corridor' || mode !== 'vehicle' ||
         playerSeatId !== 'driver' || seatEntry || seatExit || currentMissionId) return;
-    const { x, z, heading, speed } = vanState;
-    if (![x, z, heading, speed].every(Number.isFinite) || speed < 1.5) return;
-    const forward = Math.cos(heading);
-    // The crossover is at z=842..878; do not change the destination on
-    // the transverse part of the turn. The exit ramp curves west below 86.
-    if (z >= 86 && z <= 900) {
-      const destination = forward < -0.75 && x >= 18.4 && x <= 31.6 ? 'chester'
-        : forward > 0.75 && x >= 0.4 && x <= 13.6 ? 'charlotte' : null;
-      if (destination && destination !== journey?.destination?.id) {
-        setJourney(destination);
-        hud.showToast(destination === 'chester' ? 'I-77 South · Chester return' : 'I-77 North · Charlotte', 3);
-      }
+    const destination = corridorTravelDestination(vanState);
+    if (destination && destination !== journey?.destination?.id) {
+      setJourney(destination);
+      hud.showToast(destination === 'chester' ? 'I-77 South · Chester return' : 'I-77 North · Charlotte', 3);
     }
   }
 
