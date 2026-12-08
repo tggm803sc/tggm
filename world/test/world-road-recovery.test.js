@@ -54,18 +54,19 @@ test('a car already parked in the lane is not moved by recovery', () => {
   assert.equal(spot.z, 300);
 });
 
-test('the corridor turnaround is the only place the median opens', () => {
-  const gaps = [];
-  let open = null;
-  for (let z = 74; z <= 900; z += 1) {
-    const blocked = corridor.colliders.some((box) => box.minZ <= z && box.maxZ >= z
-      && box.minX < 13.6 && box.maxX > 12.4);
-    if (!blocked && open == null) open = z;
-    if (blocked && open != null) { gaps.push([open, z - 1]); open = null; }
+test('the median has exactly the two authored return openings', () => {
+  const rails = corridor.colliders.filter(box => box.tag === 'median-guardrail');
+  assert.deepEqual(rails.map(box => [box.minZ, box.maxZ]), [[140, 842], [878, 900]]);
+  for (const box of rails) {
+    assert.ok(box.minX <= 15.9 && box.maxX >= 15.9, 'collision matches visible rail');
+    assert.ok(box.maxY >= 0.62, 'rail stops vehicles at its visible height');
   }
-  if (open != null) gaps.push([open, 900]);
-  assert.equal(gaps.length, 1, `median gaps ${JSON.stringify(gaps)}`);
-  assert.ok(gaps[0][1] - gaps[0][0] >= 30, 'the crossover is wide enough to come about in');
+  for (const z of [90, 110, 130, 850, 860, 870]) {
+    assert.ok(!rails.some(box => box.minZ <= z && box.maxZ >= z), `return crossing clear at ${z}`);
+  }
+  for (const z of [200, 500, 800, 890]) {
+    assert.ok(rails.some(box => box.minZ <= z && box.maxZ >= z), `divider is solid at ${z}`);
+  }
 });
 
 test('turning around at the crossover leaves a southbound lane to Chester', () => {

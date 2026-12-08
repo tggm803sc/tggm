@@ -198,7 +198,12 @@ export function buildCorridor({ settings = {} } = {}) {
   // Exit 82 opens the right barrier between 460 m and 610 m.
   guardRail(root, 32.9, 78, 460);
   guardRail(root, 32.9, 610, LENGTH);
-  for (const [from, to] of MEDIAN_SEGMENTS) guardRail(root, 15.9, from, to, '#b9bdc0');
+  for (const [from, to] of MEDIAN_SEGMENTS) {
+    guardRail(root, 15.9, from, to, '#b9bdc0');
+    // The visible divider must also stop a vehicle. Both authored openings
+    // remain clear; the collision interval is identical to the rail mesh.
+    colliders.push({ minX: 15.84, maxX: 15.96, minZ: from, maxZ: to, tag: 'median-guardrail', maxY: 0.76 });
+  }
 
   // Street lights every 70 m.
   for (let z = 140; z < LENGTH; z += 70) {

@@ -13,6 +13,7 @@ import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
+import { CINEMATIC_SEQUENCES } from '../src/world/game/cinematic-sequences.js';
 
 const dom = installDom();
 after(() => dom.restore());
@@ -28,6 +29,7 @@ function homeSession() {
     now: 10,
   }).profile;
   const save = createCareerSave({ profile, now: 20 }).save;
+  save.settings = { ...save.settings, reducedMotion: false };
   const harness = createHeadlessSession({ dom, save });
   const { session } = harness;
   session.start('free-roam');
@@ -36,54 +38,48 @@ function homeSession() {
   return harness;
 }
 
-test('the sleeping body lies on the mattress with its head at the pillow', () => {
+test('the actual awakening cinematic fits the sleeping actor on the mattress', () => {
   const { session } = homeSession();
-  // Exactly what the awakening sequence stages for its first three shots.
-  const body = session.debugStagePlayer({ x: -6, z: -5.2, heading: 0, pose: 'lie' });
-  assert.ok(body, 'the player body exists in the bedroom');
-  assert.equal(body.pose, 'lie');
-
-  // Flat on its back: −90° about x, and the hips — not the boots — on the bed.
-  assert.equal(body.rx, Math.round(-Math.PI / 2 * 1000) / 1000);
-  assert.ok(
-    Math.abs(body.y - (BED.mattressTop + 0.92)) < 0.02,
-    `the body is lifted to hip height over the mattress (y ${body.y})`,
-  );
-
-  // The whole body is over the bed, not hanging off a side: head toward −z
-  // (the pillow), feet toward +z, both inside the mattress footprint.
-  const hipsHeight = 0.92;
-  const headZ = body.z - hipsHeight;
-  const feetZ = body.z + hipsHeight;
-  assert.ok(headZ >= BED.z - BED.d / 2, `the head is over the bed (z ${headZ.toFixed(2)})`);
-  assert.ok(feetZ <= BED.z + BED.d / 2 + 0.3, `the feet are at the foot of the bed (z ${feetZ.toFixed(2)})`);
-  assert.ok(Math.abs(body.x - BED.x) < 0.4, 'the body is centred along the bed');
-  assert.equal(body.visible, true);
-  session.destroy();
+  try {
+    session.skipCinematic();
+    assert.equal(session.playCinematicById('awakening').ok, true);
+    assert.equal(session.seekCinematic(1).ok, true);
+    const body = session.debugBody();
+    assert.ok(body?.visible && body.cinematic);
+    assert.ok(Math.abs(body.rx + Math.PI / 2) < 0.001);
+    const { min, max } = body.bounds;
+    assert.ok([...min, ...max].every(Number.isFinite));
+    assert.ok(Math.abs(min[1] - 0.79) < 0.03, 'actual body rests on the bedding');
+    assert.ok(Math.abs((min[0] + max[0]) / 2 - BED.x) < 0.03);
+    assert.ok(Math.abs((min[2] + max[2]) / 2 - BED.z) < 0.03);
+    assert.ok(min[2] >= BED.z - BED.d / 2 - 0.1, 'body does not extend through headboard');
+    assert.ok(max[2] <= BED.z + BED.d / 2 + 0.1, 'body remains within the bed');
+  } finally { session.destroy(); }
 });
 
-test('a staged body is not walked, and getting up is a real move', () => {
+test('awakening owns the actor and plays the real bed-exit motion', () => {
   const { session } = homeSession();
-  session.debugStagePlayer({ x: -6, z: -5.2, heading: 0, pose: 'lie' });
-  // Seated, but frozen while the cinematic owns the body: the walk update must
-  // not stand it up on the pillow side.
-  for (let frame = 0; frame < 30; frame += 1) session.debugTick(1 / 60);
-  const lying = session.debugBody();
-  assert.equal(lying.pose, 'lie');
-  assert.ok(lying.rx < -1.4, 'still flat on its back after ticking frames');
-
-  // Waking: the sequence stages standing at the doorway.
-  const standing = session.debugStagePlayer({ x: -5.6, z: -3.0, heading: Math.PI / 2, pose: 'stand' });
-  assert.equal(standing.pose, 'stand');
-  // The wake starts from the bed, not from the doorway: the first frame is
-  // still low and still rotated.
-  assert.ok(standing.y > 0.4, `the body rises from the mattress (y ${standing.y})`);
-  assert.ok(standing.rx < -0.6, `the body is still unfolding from lying (rx ${standing.rx})`);
-
-  // Within one second it is upright and on its feet.
-  for (let frame = 0; frame < 90; frame += 1) session.debugTick(1 / 60);
-  const upright = session.debugBody();
-  assert.ok(Math.abs(upright.x - -5.6) < 0.05 && Math.abs(upright.z - -3.0) < 0.05, 'the body reaches the doorway');
-  assert.ok(Math.abs(upright.rx) < 0.01, 'and is standing upright');
-  session.destroy();
+  try {
+    session.skipCinematic();
+    assert.equal(session.playCinematicById('awakening').ok, true);
+    session.seekCinematic(0.5);
+    for (let frame = 0; frame < 5; frame += 1) session.debugTick(1 / 60);
+    assert.ok(session.debugBody().rx < -1.4, 'walking does not stand the cinematic actor up');
+    const shots = CINEMATIC_SEQUENCES.awakening.shots;
+    const motion = shots.findIndex(shot => shot.motion === 'bed-exit');
+    assert.ok(motion >= 0);
+    const start = shots.slice(0, motion).reduce((sum, shot) => sum + shot.duration, 0);
+    session.seekCinematic(start + 0.05);
+    const low = session.debugBody();
+    assert.ok(low.y > 0.4 && low.rx < -0.6);
+    session.seekCinematic(start + shots[motion].duration * 0.6);
+    const rising = session.debugBody();
+    assert.ok(rising.y < low.y && rising.rx > low.rx, 'actor actually unfolds');
+    session.seekCinematic(start + shots[motion].duration + 0.05);
+    const upright = session.debugBody();
+    assert.ok(Math.abs(upright.x + 5.6) < 0.05 && Math.abs(upright.z + 3) < 0.05);
+    assert.ok(Math.abs(upright.rx) < 0.01 && Math.abs(upright.y) < 0.01);
+    session.skipCinematic();
+    assert.equal(session.cinematicActive, false);
+  } finally { session.destroy(); }
 });

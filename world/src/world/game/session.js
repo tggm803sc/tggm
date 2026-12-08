@@ -5396,7 +5396,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
       align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
     }
-    model.updateWorldMatrix(true, true);
+    playerMesh.updateMatrixWorld(true);
     // Precise world bounds include the currently deformed skinned vertices.
     // The model is the high-detail child, never the whole LOD hierarchy.
     const bounds = new THREE.Box3().setFromObject(model, true);
@@ -8219,6 +8219,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Toggle the developer collision overlay (also F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
+    /** Read-only QA evidence from the real rendered actor, not a synthetic pose. */
+    debugBody() {
+      if (!playerMesh) return null;
+      playerMesh.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(playerFigure?.model || playerMesh, true);
+      return {
+        x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
+        rx: playerMesh.rotation.x, visible: playerMesh.visible,
+        cinematic: Boolean(cinematicPlayer?.active),
+        bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
+      };
+    },
     debugPose() {
       return {
         scene: currentSceneId,

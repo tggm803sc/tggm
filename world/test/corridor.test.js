@@ -75,7 +75,8 @@ test('the southbound off-ramp is built, paved and published as a road', () => {
 
 test('the Charlotte approach is clear of skyline colliders', () => {
   const blocking = corridor.colliders.filter(
-    (solid) => solid.tag !== 'traffic' && solid.maxZ > 700 && solid.minZ < 918 && solid.maxX > 0.4 && solid.minX < 31.6,
+    (solid) => solid.tag !== 'traffic' && solid.maxZ > 700 && solid.minZ < 918 &&
+      ((solid.maxX > 0.4 && solid.minX < 13.6) || (solid.maxX > 18.4 && solid.minX < 31.6)),
   );
   assert.deepEqual(blocking, [], 'no building or scenery collider crosses the carriageway before the gate');
 });
