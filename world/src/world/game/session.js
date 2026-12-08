@@ -342,6 +342,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
+  // Only unblocked, simulated free-roam time contributes to life needs.
+  let needsActiveMinutes = 0;
+  let needsSeatedMinutes = 0;
   let furnitureBuild = null;
   let furnitureRig = null;
   let playerSeatId = 'driver';
@@ -7275,6 +7278,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     elapsed += delta;
     // One in-game hour every 24 seconds, so schedules visibly change.
     const previousHour = cityHour;
+    if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
+      const minutes = delta * 2.5;
+      needsActiveMinutes += minutes;
+      if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
+    }
     cityHour = (cityHour + delta / 24) % 24;
     const midnight = cityHour < previousHour;
     if (midnight) {
@@ -7291,8 +7299,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
     if (midnight || Math.floor(cityHour) !== Math.floor(previousHour)) {
-      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
-      if (clocked) save = clocked;
+      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay,
+        activeMinutes: needsActiveMinutes, seatedMinutes: needsSeatedMinutes });
+      if (clocked) {
+        save = clocked;
+        needsActiveMinutes = 0;
+        needsSeatedMinutes = 0;
+      }
     }
     if (midnight) syncPhone();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
@@ -7707,6 +7720,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     seekCinematic,
     get cinematicActive() {
       return Boolean(cinematicPlayer?.active);
+    },
+    get cinematicId() {
+      return cinematicPlayer?.active ? cinematicPlayer.current?.id || null : null;
     },
     get cinematicSpeaker() {
       return cinematicSpeakerName;
