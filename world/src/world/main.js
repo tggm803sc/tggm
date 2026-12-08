@@ -12,6 +12,7 @@ import './ui/menu-2027.css';
 // Browser-only stylesheets. They live here, in the single application entry,
 // rather than inside gameplay modules: the session and its overlays are loaded
 // directly by the Node test runner, which cannot resolve a `.css` import.
+import './ui/cinematics-2027.css';
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
 import { app, loadPrefs } from '../core/state.js';
@@ -90,7 +91,9 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { openMysticAdventure } from './ui/mystic.js';
-
+// The story's own cutscenes are the session's (`cinematic-sequences.js`); this
+// module is the authoring engine behind the timeline editor and its previews.
+import { openTimelineEditor, playCinematic, createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import {
   defaultWildRun,
@@ -207,6 +210,7 @@ import { recordMayaTerms } from './maya-story.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
 import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
 import { publishConsoleMaster } from './releases.js';
+import { saveStudioSession } from './studio-sessions.js';
 import { syncMayaThread } from './maya-phone.js';
 
 function withStoryFlags(save, flags) {
@@ -2208,6 +2212,16 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
         }
       },
+      onStudioSession: (record) => {
+        // The desk keeps its own book: title, tempo, tuning and chain, so the
+        // console reopens onto the same session. No audio and no payout.
+        const result = saveStudioSession(RUNTIME.save, record);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave?.(RUNTIME.save);
+        return { ok: true, session: result.session };
+      },
       onStudioRelease: (payload) => {
         // A bounced console session is a record: it joins the same portfolio and
         // the same royalty ledger as everything else, and pays nothing until the
@@ -2335,6 +2349,9 @@ function startGame(missionId, options = {}) {
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
     playOpening: () => session.playCinematic(identSequenceFor(RUNTIME.save)),
+    studio: (options = {}) => session.openStudioConsole(options),
+    previewCinematic: (timeline, options = {}) => playCinematic({ timeline, save: RUNTIME.save, ...options }),
+    openCinematicEditor: (timeline = null) => openTimelineEditor({ timeline: timeline || creditsTimeline() }),
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
