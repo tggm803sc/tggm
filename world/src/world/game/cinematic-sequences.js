@@ -106,6 +106,7 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(2.6, { pos: [-4.6, 1.72, -1.9], target: [-5.6, 1.3, -3.1], fov: 50 }, {
         title: 'MOVING DAY',
         chapter: 'THE LAST MORNING',
+        stage: { actor: 'player', x: -5.6, y: 0, z: -3.0, heading: Math.PI / 2, pose: 'stand' },
         gesture: { actor: 'player', kind: 'stretch' },
       }),
     ],
