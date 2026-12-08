@@ -131,7 +131,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
+import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose, seatHeadOnPillow, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -5381,7 +5381,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // pillow and the body rests on the mattress top. Centring instead put
       // the head short of the pillow, which read as floating above it.
       const MATTRESS_TOP = BED_ANCHORS.mattressTop;
-      const PILLOW_TOP = BED_ANCHORS.pillowTop;
       const PILLOW_Z = BED_ANCHORS.pillowZ;
       // Prone at heading PI with a PI/2 pitch, the body’s local +Y (the
       // crown) maps to world -Z and its face to world -Y. So the crown is the
@@ -5401,9 +5400,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const headAt = new THREE.Vector3();
         headBone.getWorldPosition(headAt);
         // Sit the skull centre over the pillow and on its top surface, so the
-        // head rests on the pillow rather than hovering above it.
-        playerMesh.position.z += PILLOW_Z - headAt.z;
-        playerMesh.position.y += (PILLOW_TOP + 0.04) - headAt.y;
+        // head rests on the pillow rather than hovering above it. The offset
+        // is solved in seatHeadOnPillow so a test can measure the same seating
+        // without building a skinned rig.
+        const seat = seatHeadOnPillow(headAt);
+        playerMesh.position.z += seat.dz;
+        playerMesh.position.y += seat.dy;
       }
       const seating = playerMesh.position.y;
       playerMesh.updateMatrixWorld(true);

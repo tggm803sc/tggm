@@ -17,6 +17,8 @@ import {
   validateSequence,
   bedExitPose,
   BED_ANCHORS,
+  PILLOW_SEAT_LIFT,
+  seatHeadOnPillow,
   BED_EXIT_KEYS,
   wakeLimbPose,
   WAKE_LIMB_KEYS,
@@ -323,4 +325,52 @@ test('the lying pose faces the pillow instead of the foot of the bed', () => {
   // Prone at heading PI with a PI/2 pitch maps the body's local +Y (the crown)
   // to world -Z, so the crown is the end nearest the pillow anchor in z.
   assert.ok(BED_ANCHORS.pillowZ < BED_ANCHORS.mattressCenterZ, 'the pillow sits toward the headboard');
+});
+
+test('the lying body is seated so its head bone lands on the pillow', () => {
+  // The pose used to be checked by looking at a screenshot. Measure it rather
+  // than trust the eye: the head bone, once seated, must sit over the pillow
+  // centre and on its surface, not above it and not at the foot of the bed.
+  //
+  // A synthetic rig is enough because the seating is solved from the measured
+  // head position alone. Here the head starts short of the pillow and well
+  // above it, which is what a bounds-only fit of hair and hands produced.
+  const headBefore = { x: BED_ANCHORS.mattressCenterX, y: BED_ANCHORS.pillowTop + 0.21, z: BED_ANCHORS.pillowZ + 0.37 };
+  const seat = seatHeadOnPillow(headBefore);
+  const headAfter = { y: headBefore.y + seat.dy, z: headBefore.z + seat.dz };
+
+  assert.ok(
+    Math.abs(headAfter.z - BED_ANCHORS.pillowZ) < 1e-9,
+    `the seated head sits at z ${headAfter.z}; the pillow centre is ${BED_ANCHORS.pillowZ}`
+  );
+  assert.ok(
+    Math.abs(headAfter.y - (BED_ANCHORS.pillowTop + PILLOW_SEAT_LIFT)) < 1e-9,
+    `the seated head sits at y ${headAfter.y}; the pillow top is ${BED_ANCHORS.pillowTop}`
+  );
+  // Contact, not hovering: the skull rests just above the pillow's surface and
+  // still below the headboard top, so it is on the pillow rather than floating.
+  assert.ok(
+    headAfter.y >= BED_ANCHORS.pillowTop,
+    `the head rests ${(headAfter.y - BED_ANCHORS.pillowTop).toFixed(3)} m above the pillow top, so it floats`
+  );
+  assert.ok(headAfter.y - BED_ANCHORS.pillowTop < 0.1, 'the head sits on the pillow rather than high above it');
+  // The head ends over the mattress, not past the foot of the bed.
+  assert.ok(
+    headAfter.z > BED_ANCHORS.mattressFarZ && headAfter.z < BED_ANCHORS.mattressNearZ,
+    `the seated head at z ${headAfter.z} is off the mattress (${BED_ANCHORS.mattressFarZ}..${BED_ANCHORS.mattressNearZ})`
+  );
+
+  // A body already resting on the pillow needs no further correction, so the
+  // fit cannot creep it upward over repeated seeks.
+  const settled = seatHeadOnPillow({ y: BED_ANCHORS.pillowTop + PILLOW_SEAT_LIFT, z: BED_ANCHORS.pillowZ });
+  assert.equal(settled.dy, 0);
+  assert.equal(settled.dz, 0);
+
+  // A bounds-only fit leaves the head short and high; the seat must pull it
+  // toward the headboard (−z) and down, which is the direction the bug was.
+  assert.ok(seat.dz < 0, 'the head is pulled toward the pillow');
+  assert.ok(seat.dy < 0, 'the head is lowered onto the pillow');
+
+  // Non-finite measurements cannot silently seat the body anywhere.
+  assert.deepEqual(seatHeadOnPillow({ y: NaN, z: undefined }), { dz: 0, dy: 0 });
 });

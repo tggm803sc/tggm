@@ -165,6 +165,28 @@ export const WAKE_LIMB_KEYS = Object.freeze([
 /** The rest angles a limb sits at once the character is standing again. */
 export const WAKE_REST = Object.freeze(Object.freeze({ thigh: 0, shin: 0, spine: 0, arm: 0, head: 0 }));
 
+/** How far the skull centre sits above the pillow's top surface. */
+export const PILLOW_SEAT_LIFT = 0.04;
+
+/**
+ * How far to move a lying body so its head bone rests on the pillow.
+ *
+ * Kept apart from the rig plumbing in `fitSleepingRig` so the seating can be
+ * measured without a skinned mesh: the caller measures where the head bone
+ * actually is after the mattress lift and passes that in, and gets back the
+ * remaining offset on y and z. Seating off the head bone rather than the body
+ * bounds matters because hair and hands reach past the skull, so a bounds fit
+ * leaves the head short of the pillow and above its top.
+ */
+export function seatHeadOnPillow(headAt, anchors = BED_ANCHORS) {
+  const z = Number(headAt?.z);
+  const y = Number(headAt?.y);
+  return Object.freeze({
+    dz: Number.isFinite(z) ? anchors.pillowZ - z : 0,
+    dy: Number.isFinite(y) ? anchors.pillowTop + PILLOW_SEAT_LIFT - y : 0,
+  });
+}
+
 export function wakeLimbPose(progress, reducedMotion = false) {
   if (reducedMotion) return { ...WAKE_REST };
   const t = Math.min(1, Math.max(0, Number(progress) || 0));
