@@ -40,6 +40,7 @@ import { careerIdentity } from '../career-identity.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
+import { previewTimelineThrough } from '../ui/cinematic-timeline.js';
 import { drawnTier, tierName } from './pedestrian-population.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import {
@@ -7460,6 +7461,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     playCinematic,
     playCinematicById,
+    previewTimeline: (...args) => previewTimelineThrough(api, ...args),
+    cameraPose: () => ({
+      pos: cameraPosition.toArray(),
+      target: cameraTarget.toArray(),
+      fov: engine.camera.fov || 46,
+    }),
     skipCinematic,
     seekCinematic,
     get cinematicActive() {
