@@ -218,7 +218,7 @@
         "side": "left",
         "foot": {
           "x": 5.717,
-          "y": 0.834,
+          "y": 0.833,
           "z": -113.081
         },
         "toe": {
@@ -290,15 +290,15 @@
       "entryProgress": null,
       "canDrive": true,
       "speed": 0,
-      "x": 12.54,
-      "z": -113.57,
-      "heading": 1.57
+      "x": 13.47,
+      "z": -113.51,
+      "heading": 1.46
     },
-    "topSpeed": 3.04,
-    "distance": 7.81,
-    "spin": 32.69043337843902,
-    "steer": 0.03591887583127335,
-    "reverseSpeed": -0.9,
+    "topSpeed": 3.52,
+    "distance": 8.74,
+    "spin": 37.35074121878188,
+    "steer": 0.490047796569167,
+    "reverseSpeed": -0.83,
     "cluster": {
       "speedKmh": 3,
       "fuel": 92,
@@ -323,7 +323,7 @@
     },
     "toe": {
       "accelerator": 0.058,
-      "brake": 0.075
+      "brake": 0.077
     },
     "palms": [
       0.061,
@@ -334,42 +334,42 @@
         "side": "left",
         "upperArm": 0.243,
         "forearm": 0.225,
-        "elbowDegrees": 72.5
+        "elbowDegrees": 72.6
       },
       {
         "side": "right",
         "upperArm": 0.245,
         "forearm": 0.251,
-        "elbowDegrees": 58.4
+        "elbowDegrees": 58.5
       }
     ]
   },
   "audio": {
     "context": "running",
     "engine": {
-      "frequency": 50.73985290527344,
-      "gain": 0.16696110367774963,
-      "cutoff": 843.6889038085938
+      "frequency": 48.116397857666016,
+      "gain": 0.16452178359031677,
+      "cutoff": 831.0261840820312
     },
     "tyre": {
-      "gain": 0.00010068024130305275,
+      "gain": 0.00010112971358466893,
       "cutoff": 1000
     },
     "brake": {
       "gain": 0.00009999999747378752,
       "frequency": 2400.1171875
     },
-    "rpmIdle": 25.25314712524414,
-    "rpmPeak": 113.9366683959961,
-    "tyrePeak": 0.007558270823210478,
-    "notePeak": 131.35,
+    "rpmIdle": 25.2052059173584,
+    "rpmPeak": 132.64854431152344,
+    "tyrePeak": 0.008434399031102657,
+    "notePeak": 148.37,
     "descriptors": {
       "engine": {
         "running": true,
-        "rpm": 1692,
-        "frequency": 56.39,
-        "gain": 0.177,
-        "cutoffHz": 912,
+        "rpm": 1600,
+        "frequency": 53.33,
+        "gain": 0.174,
+        "cutoffHz": 895,
         "harmonic": 1
       },
       "tyre": {
@@ -385,7 +385,7 @@
       },
       "environment": {
         "windGain": 0.004,
-        "windCutoffHz": 534,
+        "windCutoffHz": 530,
         "surface": "asphalt"
       }
     }
@@ -398,7 +398,7 @@
     },
     "placed": [
       {
-        "id": "place-5d83074p",
+        "id": "place-8z4iut11",
         "inScene": true,
         "visible": true,
         "position": {
@@ -408,7 +408,7 @@
         }
       },
       {
-        "id": "place-aetxbxb7",
+        "id": "place-vp6gfsuj",
         "inScene": true,
         "visible": true,
         "position": {
@@ -429,7 +429,7 @@
       "pending": 0,
       "stream": [
         {
-          "id": "place-5d83074p",
+          "id": "place-8z4iut11",
           "assetId": "tgg.qa.drive-probe",
           "distance": 3,
           "mounted": true,
@@ -439,7 +439,7 @@
           "retryIn": 0
         },
         {
-          "id": "place-aetxbxb7",
+          "id": "place-vp6gfsuj",
           "assetId": "tgg.qa.drive-probe",
           "distance": 5,
           "mounted": true,
@@ -452,7 +452,7 @@
     },
     "streamed": [
       {
-        "id": "place-5d83074p",
+        "id": "place-8z4iut11",
         "assetId": "tgg.qa.drive-probe",
         "distance": 3,
         "mounted": true,
@@ -462,7 +462,7 @@
         "retryIn": 0
       },
       {
-        "id": "place-aetxbxb7",
+        "id": "place-vp6gfsuj",
         "assetId": "tgg.qa.drive-probe",
         "distance": 5,
         "mounted": true,
@@ -741,7 +741,7 @@
         "error": null,
         "placed": [
           {
-            "id": "place-5d83074p",
+            "id": "place-8z4iut11",
             "inScene": true,
             "visible": true,
             "position": {
@@ -751,7 +751,7 @@
             }
           },
           {
-            "id": "place-aetxbxb7",
+            "id": "place-vp6gfsuj",
             "inScene": true,
             "visible": true,
             "position": {
@@ -772,7 +772,7 @@
           "pending": 0,
           "stream": [
             {
-              "id": "place-5d83074p",
+              "id": "place-8z4iut11",
               "assetId": "tgg.qa.drive-probe",
               "distance": 3,
               "mounted": true,
@@ -782,7 +782,7 @@
               "retryIn": 0
             },
             {
-              "id": "place-aetxbxb7",
+              "id": "place-vp6gfsuj",
               "assetId": "tgg.qa.drive-probe",
               "distance": 5,
               "mounted": true,
@@ -795,7 +795,7 @@
         },
         "streamed": [
           {
-            "id": "place-5d83074p",
+            "id": "place-8z4iut11",
             "assetId": "tgg.qa.drive-probe",
             "distance": 3,
             "mounted": true,
@@ -805,7 +805,7 @@
             "retryIn": 0
           },
           {
-            "id": "place-aetxbxb7",
+            "id": "place-vp6gfsuj",
             "assetId": "tgg.qa.drive-probe",
             "distance": 5,
             "mounted": true,
@@ -825,7 +825,7 @@
         "version": "1.0.0",
         "placed": [
           {
-            "id": "place-5d83074p",
+            "id": "place-8z4iut11",
             "inScene": true,
             "visible": true,
             "position": {
@@ -835,7 +835,7 @@
             }
           },
           {
-            "id": "place-aetxbxb7",
+            "id": "place-vp6gfsuj",
             "inScene": true,
             "visible": true,
             "position": {
@@ -848,7 +848,7 @@
         "placedBefore": 0,
         "streamed": [
           {
-            "id": "place-5d83074p",
+            "id": "place-8z4iut11",
             "assetId": "tgg.qa.drive-probe",
             "distance": 3,
             "mounted": true,
@@ -858,7 +858,7 @@
             "retryIn": 0
           },
           {
-            "id": "place-aetxbxb7",
+            "id": "place-vp6gfsuj",
             "assetId": "tgg.qa.drive-probe",
             "distance": 5,
             "mounted": true,
@@ -900,7 +900,7 @@
       "name": "drive: W moves the Crown Summit",
       "pass": true,
       "detail": {
-        "speed": 3.04,
+        "speed": 3.52,
         "ok": true
       }
     },
@@ -908,7 +908,8 @@
       "name": "drive: W covers ground",
       "pass": true,
       "detail": {
-        "distance": 7.81,
+        "distance": 8.74,
+        "travelledDuringRoll": 0.861,
         "from": {
           "mode": "vehicle",
           "seat": "driver",
@@ -931,24 +932,105 @@
           "entryProgress": null,
           "canDrive": true,
           "speed": 0,
-          "x": 12.54,
-          "z": -113.57,
-          "heading": 1.57
-        }
+          "x": 13.47,
+          "z": -113.51,
+          "heading": 1.46
+        },
+        "roll": [
+          {
+            "ms": 14,
+            "speed": 0.03,
+            "d": 0
+          },
+          {
+            "ms": 151,
+            "speed": 0.09,
+            "d": 0.032
+          },
+          {
+            "ms": 294,
+            "speed": 0.07,
+            "d": 0.051
+          },
+          {
+            "ms": 432,
+            "speed": 0.05,
+            "d": 0.073
+          },
+          {
+            "ms": 569,
+            "speed": 0.08,
+            "d": 0.092
+          },
+          {
+            "ms": 699,
+            "speed": 0.07,
+            "d": 0.112
+          },
+          {
+            "ms": 842,
+            "speed": 0.08,
+            "d": 0.141
+          },
+          {
+            "ms": 978,
+            "speed": 0.08,
+            "d": 0.163
+          },
+          {
+            "ms": 1119,
+            "speed": 0.06,
+            "d": 0.182
+          },
+          {
+            "ms": 1256,
+            "speed": 0.08,
+            "d": 0.202
+          },
+          {
+            "ms": 1381,
+            "speed": 0.06,
+            "d": 0.222
+          },
+          {
+            "ms": 1508,
+            "speed": 0.63,
+            "d": 0.252
+          },
+          {
+            "ms": 1649,
+            "speed": 2.12,
+            "d": 0.461
+          },
+          {
+            "ms": 1790,
+            "speed": 3.52,
+            "d": 0.861
+          }
+        ]
+      }
+    },
+    {
+      "name": "drive: W alone moves the car",
+      "pass": true,
+      "detail": {
+        "travelled": 0.861,
+        "floor": 0.5,
+        "speedAtLastSample": 3.52
       }
     },
     {
       "name": "drive: wheels spin",
       "pass": true,
       "detail": {
-        "spin": 32.69043337843902
+        "spin": 37.35074121878188
       }
     },
     {
       "name": "drive: D steers",
       "pass": true,
       "detail": {
-        "steer": 0.03591887583127335
+        "steer": 0.490047796569167
       }
     },
     {
@@ -970,8 +1052,8 @@
       "name": "reverse: S backs the car up",
       "pass": true,
       "detail": {
-        "speed": -0.9,
-        "last": -0.9
+        "speed": -0.83,
+        "last": -0.83
       }
     },
     {
@@ -1031,22 +1113,22 @@
           {
             "side": "left",
             "foot": {
-              "x": 9.439,
+              "x": 9.783,
               "y": 0.869,
               "z": -113.068
             },
             "toe": {
-              "x": 9.513,
-              "y": 0.802,
+              "x": 9.857,
+              "y": 0.801,
               "z": -112.975
             },
             "pedal": {
-              "x": 9.596,
+              "x": 9.939,
               "y": 0.759,
               "z": -112.965
             },
             "contact": {
-              "x": 9.574,
+              "x": 9.917,
               "y": 0.766,
               "z": -112.965
             },
@@ -1056,22 +1138,22 @@
           {
             "side": "right",
             "foot": {
-              "x": 9.397,
-              "y": 0.723,
+              "x": 9.74,
+              "y": 0.722,
               "z": -113.11
             },
             "toe": {
-              "x": 9.487,
-              "y": 0.743,
+              "x": 9.831,
+              "y": 0.742,
               "z": -113.196
             },
             "pedal": {
-              "x": 9.596,
+              "x": 9.939,
               "y": 0.759,
               "z": -113.2
             },
             "contact": {
-              "x": 9.545,
+              "x": 9.888,
               "y": 0.736,
               "z": -113.2
             },
@@ -1085,57 +1167,57 @@
       "name": "pedals: toe rides the brake",
       "pass": true,
       "detail": {
-        "toeGap": 0.075,
+        "toeGap": 0.077,
         "feet": [
           {
             "side": "left",
             "foot": {
-              "x": 13.528,
-              "y": 0.8,
-              "z": -113.062
+              "x": 14.395,
+              "y": 0.803,
+              "z": -112.9
             },
             "toe": {
-              "x": 13.598,
-              "y": 0.736,
-              "z": -112.962
+              "x": 14.453,
+              "y": 0.74,
+              "z": -112.792
             },
             "pedal": {
-              "x": 13.689,
-              "y": 0.723,
-              "z": -112.961
+              "x": 14.544,
+              "y": 0.724,
+              "z": -112.781
             },
             "contact": {
-              "x": 13.659,
-              "y": 0.693,
-              "z": -112.961
+              "x": 14.515,
+              "y": 0.694,
+              "z": -112.784
             },
-            "gap": 0.205,
-            "toeGap": 0.075
+            "gap": 0.207,
+            "toeGap": 0.077
           },
           {
             "side": "right",
             "foot": {
-              "x": 13.498,
+              "x": 14.378,
               "y": 0.687,
-              "z": -113.154
+              "z": -112.994
             },
             "toe": {
-              "x": 13.6,
-              "y": 0.739,
-              "z": -113.2
+              "x": 14.485,
+              "y": 0.74,
+              "z": -113.029
             },
             "pedal": {
-              "x": 13.689,
-              "y": 0.723,
-              "z": -113.196
+              "x": 14.571,
+              "y": 0.724,
+              "z": -113.015
             },
             "contact": {
-              "x": 13.664,
-              "y": 0.74,
-              "z": -113.196
+              "x": 14.546,
+              "y": 0.741,
+              "z": -113.018
             },
-            "gap": 0.199,
-            "toeGap": 0.065
+            "gap": 0.198,
+            "toeGap": 0.063
           }
         ]
       }
@@ -1144,7 +1226,7 @@
       "name": "pedals: both feet reach their pedals",
       "pass": true,
       "detail": {
-        "brake": 0.075,
+        "brake": 0.077,
         "accelerator": 0.058
       }
     },
@@ -1153,7 +1235,7 @@
       "pass": true,
       "detail": {
         "acceleratorAtRest": 0.067,
-        "brakeAtRest": 0.076
+        "brakeAtRest": 0.078
       }
     },
     {
@@ -1176,13 +1258,13 @@
             "side": "left",
             "upperArm": 0.243,
             "forearm": 0.225,
-            "elbowDegrees": 72.5
+            "elbowDegrees": 72.6
           },
           {
             "side": "right",
             "upperArm": 0.245,
             "forearm": 0.251,
-            "elbowDegrees": 58.4
+            "elbowDegrees": 58.5
           }
         ]
       }
@@ -1198,30 +1280,30 @@
       "name": "audio: engine node is live",
       "pass": true,
       "detail": {
-        "frequency": 50.73985290527344,
-        "gain": 0.16696110367774963,
-        "cutoff": 843.6889038085938
+        "frequency": 48.116397857666016,
+        "gain": 0.16452178359031677,
+        "cutoff": 831.0261840820312
       }
     },
     {
       "name": "audio: engine note rises with revs",
       "pass": true,
       "detail": {
-        "idle": 25.25314712524414,
-        "peak": 113.9366683959961
+        "idle": 25.2052059173584,
+        "peak": 132.64854431152344
       }
     },
     {
       "name": "audio: descriptors follow the drive",
       "pass": true,
       "detail": {
-        "note": 131.35,
+        "note": 148.37,
         "descriptors": {
           "running": true,
-          "rpm": 1692,
-          "frequency": 56.39,
-          "gain": 0.177,
-          "cutoffHz": 912,
+          "rpm": 1600,
+          "frequency": 53.33,
+          "gain": 0.174,
+          "cutoffHz": 895,
           "harmonic": 1
         }
       }
@@ -1230,9 +1312,9 @@
       "name": "audio: tyre band bound to the road",
       "pass": true,
       "detail": {
-        "tyrePeak": 0.007558270823210478,
+        "tyrePeak": 0.008434399031102657,
         "tyre": {
-          "gain": 0.00010068024130305275,
+          "gain": 0.00010112971358466893,
           "cutoff": 1000
         }
       }
@@ -1242,8 +1324,8 @@
       "pass": true,
       "detail": {
         "brake": {
-          "gain": 0.0001422414497938007,
-          "frequency": 2403.248291015625
+          "gain": 0.00013689602201338857,
+          "frequency": 2402.93408203125
         }
       }
     },
@@ -1259,9 +1341,9 @@
         "entryProgress": null,
         "canDrive": false,
         "speed": 0,
-        "x": 12.32,
-        "z": -113.57,
-        "heading": 1.57
+        "x": 13.28,
+        "z": -113.53,
+        "heading": 1.46
       }
     }
   ]
