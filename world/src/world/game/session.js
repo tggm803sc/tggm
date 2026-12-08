@@ -23,7 +23,15 @@ import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { dressRoadLinks } from './road-link-dressing.js';
-import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt } from '../geo/guidance.js';
+import {
+  DESTINATIONS,
+  createGuidance,
+  createJourney,
+  gateForScene,
+  handoffAt,
+  journeyChoices,
+  milestonesForScene,
+} from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -378,6 +386,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let arrivalCommitted = false;
   let vanDistance = 0;
   let collisionCooldown = 0;
+  // Scene gates share a cooldown with the road links: a fresh scene builds a
+  // fresh guidance, so without this a spawn that starts past a threshold would
+  // fire the gate again on the first frame.
+  let gateCooldown = 0;
   // TGG RIDE: the live fare, the seconds it has been running and the hard hits
   // it has taken. The world observes all three; the phone only opens the ride.
   let transportRideTick = 0;
@@ -1800,8 +1812,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     guidance = createGuidance({
       sceneId,
       map: sceneInfo.map,
-      milestones: SCENE_MILESTONES[sceneId] || [],
-      arrival: sceneInfo.arrival || null,
+      // The scene's own landmarks first: a published milestone is the sign the
+      // scene actually built, not a second copy of its z in a table somewhere.
+      milestones: milestonesForScene(sceneId, sceneInfo),
+      arrival: legArrival(sceneInfo),
       gate: gateForScene(sceneId, { destination: journey?.destination?.id || 'charlotte' }),
       destination: journey?.destination || null,
     });
@@ -3310,9 +3324,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
    * waiting in the near lane, so the exit works on foot too.
    */
+  /** Where SC-9 becomes I-77 North: the near northbound lane at the top of the
+   *  on-ramp, which the corridor's own on-ramp pavement and lane line cover. */
+  const NORTHBOUND_ON_RAMP = Object.freeze({ x: 2.6, z: 60 });
+
   function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
-    loadScene('scene-corridor', null, { freeRoam: true, intro: false });
+    // Arrive on the northbound on-ramp the corridor actually built, not at the
+    // scene's default point: two and a half metres left of it is the median-side
+    // edge of the carriageway, and the guidance then reads the car as 70 m off
+    // route for the first half kilometre of the drive.
+    const onRamp = { x: NORTHBOUND_ON_RAMP.x, z: 60, heading: 0 };
+    loadScene('scene-corridor', null, {
+      freeRoam: true,
+      intro: false,
+      spawn: onRamp,
+      vehicleSpawn: onRamp,
+    });
     updateCamera(1 / 60, true);
     if (seat) {
       enterVehicle('driver');
@@ -3325,11 +3353,40 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { scene: 'scene-corridor', speed: seat ? arrivingSpeed : 0, seated: seat };
   }
 
+  /**
+   * Authored drivable bounds for a road-link target. A link's spawn is checked
+   * against these before it is used, so a stale link cannot drop the car into
+   * the void; the scene's own default spawn is the fallback.
+   */
+  const ROAD_LINK_BOUNDS = Object.freeze({
+    'scene-neighborhood': Object.freeze({ minX: -66, maxX: 66, minZ: -12, maxZ: 42 }),
+    'scene-corridor': Object.freeze({ minX: -90, maxX: 120, minZ: -10, maxZ: 1020 }),
+    'scene-apartments': Object.freeze({ minX: -32, maxX: 32, minZ: -24, maxZ: 30 }),
+    'scene-district': Object.freeze({ minX: -150, maxX: 150, minZ: -152, maxZ: 206 }),
+  });
+
+  /**
+   * A spawn is only used if it is inside the scene it is spawning into. A link
+   * or gate that points outside its own map is a bug in the link, not a reason
+   * to drop the car into the void.
+   */
+  function safeSpawnFor(sceneId, spawn) {
+    if (!spawn || !Number.isFinite(spawn.x) || !Number.isFinite(spawn.z)) return null;
+    // The target scene is built by loadScene; without a preview we can only
+    // check the authored bounds the link was written against.
+    const bounds = ROAD_LINK_BOUNDS[sceneId];
+    if (!bounds) return { ...spawn };
+    const inside = spawn.x >= bounds.minX && spawn.x <= bounds.maxX && spawn.z >= bounds.minZ && spawn.z <= bounds.maxZ;
+    return inside ? { ...spawn } : null;
+  }
+
   function transferRoadLink(link) {
     const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
     callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
+    const spawn = safeSpawnFor(link.to, link.spawn);
     loadScene(link.to, null, { freeRoam: true, intro: false,
-      spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
+      ...(spawn ? { spawn, vehicleSpawn: spawn } : {}) });
+    gateCooldown = 1.5;
     enterVehicle('driver');
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
@@ -3348,7 +3405,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function enterNeighborhoodFromCorridor(hop = {}) {
     // The corridor's own return contract: the car comes home on Main Street,
-    // not in the driveway, and the player starts beside it.
+    // not in the driveway, and the player starts beside it. The fallback is
+    // #300's return spawn, on the carriageway and clear of the gate.
     const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
     loadScene('scene-neighborhood', null, {
       freeRoam: true,
@@ -3365,14 +3423,26 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { scene: 'scene-neighborhood', speed: vanState.speed };
   }
 
+  /**
+   * The end of the leg being driven. An arrival anchor that belongs to one
+   * destination is ignored on the way to the other: driving home through
+   * Charlotte's corridor must not count down to Charlotte's arrival gate.
+   */
+  function legArrival(info) {
+    const arrival = info?.arrival || null;
+    if (!arrival) return null;
+    if (arrival.destination && arrival.destination !== journey?.destination?.id) return null;
+    return arrival;
+  }
+
   /** Choose which way the next drive goes: to Charlotte or back to Chester. */
   function setJourney(destinationId = 'charlotte') {
     journey = createJourney(destinationId);
     guidance = createGuidance({
       sceneId: currentSceneId,
       map: sceneInfo?.map,
-      milestones: SCENE_MILESTONES[currentSceneId] || [],
-      arrival: sceneInfo?.arrival || null,
+      milestones: milestonesForScene(currentSceneId, sceneInfo),
+      arrival: legArrival(sceneInfo),
       gate: gateForScene(currentSceneId, { destination: journey.destination.id }),
       destination: journey.destination,
     });
@@ -3389,6 +3459,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       destination: journey?.destination?.label || null,
       ...readout,
       route: guidance.routePoints(),
+    };
+  }
+
+  /**
+   * The phone's map reads the same guidance the HUD does, so the remaining
+   * distance it shows is the distance the banner is counting down.
+   */
+  function journeyPhoneView() {
+    const point = mode === 'vehicle' ? vanState : player;
+    const readout = guidance?.updateAt(point.x, point.z, point.heading);
+    return {
+      destination: journey?.destination?.id || null,
+      label: journey?.destination?.label || null,
+      instruction: readout?.ok ? readout.instruction : null,
+      remaining: readout?.ok ? readout.remainingLabel : null,
+      arrived: Boolean(readout?.ok && readout.arrived),
+      route: guidance?.routePoints() || [],
+      options: journeyChoices(journey, currentSceneId),
     };
   }
 
@@ -3901,7 +3989,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget },
+      map: {
+        ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })),
+        nav: navTarget,
+        journey: journeyPhoneView(),
+      },
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
@@ -3951,6 +4043,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    // A destination is a journey, not a marker: it swaps which gates the drive
+    // passes through and rebuilds the route for the whole chain of scenes.
+    if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
+      const destination = DESTINATIONS[pointId.slice('journey:'.length)];
+      if (!destination) {
+        hud.showToast('No route to that destination.', 2.4);
+        return false;
+      }
+      if (destination.finalScene === currentSceneId) {
+        hud.showToast(`You are already at ${destination.label}.`, 3);
+        return true;
+      }
+      const result = setJourney(destination.id);
+      const readout = guidanceReadout();
+      hud.togglePhone(false);
+      hud.showToast(
+        readout
+          ? `${result.label} · ${readout.remainingLabel} · ${readout.instruction}`
+          : `Routing to ${result.label}`,
+        4,
+      );
+      drawMap();
+      syncPhone();
+      return true;
+    }
     if (pointId === 'clear') {
       navTarget = null;
       hud.showToast('Route cleared.', 2);
@@ -7030,9 +7147,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
-    if (mode === 'vehicle') {
+    gateCooldown = Math.max(0, gateCooldown - delta);
+    if (mode === 'vehicle' && gateCooldown <= 0) {
       const hop = handoffAt(currentSceneId, guidance, vanState, journey);
       if (hop) {
+        gateCooldown = 1.5;
         if (hop.to === 'scene-corridor') {
           enterCorridorFromNeighborhood();
           return;
@@ -7070,7 +7189,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
       }
     }
-    // Local city links complement the existing inter-city guidance gates.
+    // Local city links complement the existing inter-city guidance gates: the
+    // apartment lot and Meridian Avenue are joined by #300's authored links.
     if (['scene-apartments', 'scene-district'].includes(currentSceneId)) {
       const link = crossedRoadLink(currentSceneId, vanState, {
         driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,

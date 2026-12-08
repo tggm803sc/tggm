@@ -31,6 +31,46 @@ test('the corridor has divided carriageways, traffic, a fuel stop and an arrival
   assert.notEqual(corridor.traffic[0].z, before, 'traffic advances on the world clock');
 });
 
+test('the milestones the HUD reads are the places this scene built', () => {
+  assert.deepEqual(
+    corridor.milestones.map((mark) => mark.label),
+    ['Exit 82 · Rock Hill', 'NC state line', 'Fort Mill', '721 East Apartments', 'Exit 84 · Chester · SC-9'],
+  );
+  // The arrival milestone, the guidance arrival anchor, the map zone and the
+  // home anchor are one place, not four copies of a z value that can drift.
+  const arrival = corridor.homeAnchors.find((anchor) => anchor.id === 'arrive-charlotte');
+  const zone = corridor.map.zones.find((entry) => entry.label === '721 East Apartments');
+  assert.equal(arrival.z, corridor.arrival.z);
+  assert.equal(zone.z, corridor.arrival.z);
+  assert.equal(corridor.milestones.find((mark) => mark.label === '721 East Apartments').z, corridor.arrival.z);
+  // The anchor belongs to the drive to Charlotte; the return leg ends at the
+  // corridor's own gate, not at an apartment gate behind the driver.
+  assert.equal(corridor.arrival.destination, 'charlotte');
+});
+
+test('the southbound off-ramp is built, paved and published as a road', () => {
+  const ramp = corridor.map.roads.find((road) => road.from?.x === 25 && road.from?.z === 150);
+  assert.ok(ramp, 'the ramp is a published road from Exit 84');
+  assert.equal(ramp.to.z, 48, 'it lands on the SC-9 pavement');
+  assert.ok(corridor.milestones.some((mark) => mark.label.includes('Exit 84')), 'Exit 84 is a milestone');
+  assert.ok(corridor.colliders.some((solid) => solid.tag === 'off-ramp-barrier'), 'the ramp has barriers');
+
+  // The return path from the carriageway to the gate must be paved the whole
+  // way: this is the 62 m of verge the drive home used to cross.
+  const paved = (x, z) =>
+    corridor.grounds.some(
+      (surface) =>
+        surface.top > 0 &&
+        x >= surface.minX &&
+        x <= surface.maxX &&
+        z >= surface.minZ &&
+        z <= surface.maxZ,
+    );
+  for (const [x, z] of [[25, 140], [20, 110], [12, 80], [6, 60], [2.4, 44], [0, 24], [0, 13]]) {
+    assert.ok(paved(x, z), `(${x}, ${z}) is on a paved surface, not the verge`);
+  }
+});
+
 test('the Charlotte approach is clear of skyline colliders', () => {
   const blocking = corridor.colliders.filter(
     (solid) => solid.tag !== 'traffic' && solid.maxZ > 700 && solid.minZ < 918 && solid.maxX > 0.4 && solid.minX < 31.6,
