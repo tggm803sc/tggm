@@ -1,0 +1,792 @@
+{
+  "startedAt": "2026-12-08T21:40:06.351Z",
+  "origin": "http://127.0.0.1:5181",
+  "floors": {
+    "impactSpeed": 3,
+    "restSpeed": 0.6,
+    "pastFace": 0.2
+  },
+  "legs": [
+    "cross street eastbound into the west arcade back wall",
+    "cross street westbound into the east arcade back wall"
+  ],
+  "classes": [
+    {
+      "class": "suv",
+      "name": "Crown Summit",
+      "radius": 1.32,
+      "halfLength": 1.092,
+      "walls": [
+        {
+          "minX": -25.33,
+          "maxX": -22.43,
+          "minZ": -84,
+          "maxZ": -38,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": 22.43,
+          "maxX": 25.33,
+          "minZ": -84,
+          "maxZ": -38,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": -25.33,
+          "maxX": -22.43,
+          "minZ": 0,
+          "maxZ": 46,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": 22.43,
+          "maxX": 25.33,
+          "minZ": 0,
+          "maxZ": 46,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": -25.33,
+          "maxX": -22.43,
+          "minZ": 82,
+          "maxZ": 128,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": 22.43,
+          "maxX": 25.33,
+          "minZ": 82,
+          "maxZ": 128,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        }
+      ],
+      "checks": [
+        {
+          "name": "E seats the driver in the Crown Summit",
+          "pass": true,
+          "detail": {
+            "state": {
+              "mode": "vehicle",
+              "seat": "driver",
+              "seated": true,
+              "entering": false,
+              "exiting": false,
+              "entryProgress": null,
+              "canDrive": true,
+              "speed": 0,
+              "x": 4.6,
+              "z": -114,
+              "heading": 1.57
+            }
+          }
+        },
+        {
+          "name": "the live scene holds the arcade back walls",
+          "pass": true,
+          "detail": {
+            "walls": [
+              {
+                "minX": -25.33,
+                "maxX": -22.43,
+                "minZ": -84,
+                "maxZ": -38,
+                "thickness": 2.9
+              },
+              {
+                "minX": 22.43,
+                "maxX": 25.33,
+                "minZ": -84,
+                "maxZ": -38,
+                "thickness": 2.9
+              },
+              {
+                "minX": -25.33,
+                "maxX": -22.43,
+                "minZ": 0,
+                "maxZ": 46,
+                "thickness": 2.9
+              },
+              {
+                "minX": 22.43,
+                "maxX": 25.33,
+                "minZ": 0,
+                "maxZ": 46,
+                "thickness": 2.9
+              },
+              {
+                "minX": -25.33,
+                "maxX": -22.43,
+                "minZ": 82,
+                "maxZ": 128,
+                "thickness": 2.9
+              },
+              {
+                "minX": 22.43,
+                "maxX": 25.33,
+                "minZ": 82,
+                "maxZ": 128,
+                "thickness": 2.9
+              }
+            ],
+            "radius": 1.32
+          }
+        },
+        {
+          "name": "every arcade back wall is thicker than the car is wide",
+          "pass": true,
+          "detail": {
+            "radius": 1.32,
+            "thin": []
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: the approach is clear over the car's width",
+          "pass": true,
+          "detail": []
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: the car enters the approach at road speed",
+          "pass": true,
+          "detail": {
+            "speed": 17
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: the car reaches road speed before the wall",
+          "pass": true,
+          "detail": {
+            "peakSpeed": 17.05
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: it is stopped short of the wall",
+          "pass": false,
+          "detail": {
+            "noseClearance": -9.76,
+            "at": {
+              "x": -13.76,
+              "z": -90
+            },
+            "finalSpeed": 0.2
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: it never passes through the wall",
+          "pass": true,
+          "detail": {
+            "framesPastFace": 0,
+            "deepestClearance": 11.78,
+            "firstPast": []
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: the approach is clear over the car's width",
+          "pass": true,
+          "detail": []
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: the car enters the approach at road speed",
+          "pass": true,
+          "detail": {
+            "speed": 17
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: the car reaches road speed before the wall",
+          "pass": true,
+          "detail": {
+            "peakSpeed": 22.18
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: it is stopped short of the wall",
+          "pass": false,
+          "detail": {
+            "noseClearance": -16.96,
+            "at": {
+              "x": 6.56,
+              "z": -90
+            },
+            "finalSpeed": 0.12
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: it never passes through the wall",
+          "pass": false,
+          "detail": {
+            "framesPastFace": 9,
+            "deepestClearance": -16.87,
+            "firstPast": [
+              {
+                "at": 1613,
+                "x": 23.26,
+                "z": -90,
+                "speed": 19.79,
+                "clearance": -0.26
+              },
+              {
+                "at": 1706,
+                "x": 21.38,
+                "z": -90,
+                "speed": 20.14,
+                "clearance": -2.14
+              },
+              {
+                "at": 1813,
+                "x": 19.4,
+                "z": -90,
+                "speed": 20.49,
+                "clearance": -4.12
+              }
+            ]
+          }
+        }
+      ],
+      "legs": [
+        {
+          "leg": "cross street eastbound into the west arcade back wall",
+          "heading": 1.571,
+          "side": -1,
+          "wall": {
+            "minX": -25.33,
+            "maxX": -22.43,
+            "minZ": -84,
+            "maxZ": -38
+          },
+          "from": {
+            "x": -36.43,
+            "z": -90
+          },
+          "approachObstacles": [],
+          "entrySpeed": 17,
+          "crossedWallSpan": false,
+          "peakSpeed": 17.05,
+          "rest": {
+            "x": -13.76,
+            "z": -90,
+            "speed": 0.2,
+            "noseClearance": -9.76
+          },
+          "framesPastFace": 0,
+          "deepestClearance": 11.78,
+          "samples": 1,
+          "approachTrace": [
+            {
+              "x": -35.3,
+              "z": -90,
+              "speed": 17.05,
+              "clearance": 11.78
+            }
+          ]
+        },
+        {
+          "leg": "cross street westbound into the east arcade back wall",
+          "heading": -1.571,
+          "side": 1,
+          "wall": {
+            "minX": 22.43,
+            "maxX": 25.33,
+            "minZ": -84,
+            "maxZ": -38
+          },
+          "from": {
+            "x": 36.43,
+            "z": -90
+          },
+          "approachObstacles": [],
+          "entrySpeed": 17,
+          "crossedWallSpan": false,
+          "peakSpeed": 22.18,
+          "rest": {
+            "x": 6.56,
+            "z": -90,
+            "speed": 0.12,
+            "noseClearance": -16.96
+          },
+          "framesPastFace": 9,
+          "deepestClearance": -16.87,
+          "samples": 16,
+          "approachTrace": [
+            {
+              "x": 35.27,
+              "z": -90,
+              "speed": 17.04,
+              "clearance": 11.75
+            },
+            {
+              "x": 27.28,
+              "z": -90,
+              "speed": 18.98,
+              "clearance": 3.76
+            },
+            {
+              "x": 19.4,
+              "z": -90,
+              "speed": 20.49,
+              "clearance": -4.12
+            },
+            {
+              "x": 10.54,
+              "z": -90,
+              "speed": 21.84,
+              "clearance": -12.98
+            }
+          ]
+        }
+      ],
+      "passed": false
+    },
+    {
+      "class": "pickup",
+      "name": "Ironcrest Ranger",
+      "radius": 1.465,
+      "halfLength": 1.326,
+      "walls": [
+        {
+          "minX": -25.33,
+          "maxX": -22.43,
+          "minZ": -84,
+          "maxZ": -38,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": 22.43,
+          "maxX": 25.33,
+          "minZ": -84,
+          "maxZ": -38,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": -25.33,
+          "maxX": -22.43,
+          "minZ": 0,
+          "maxZ": 46,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": 22.43,
+          "maxX": 25.33,
+          "minZ": 0,
+          "maxZ": 46,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": -25.33,
+          "maxX": -22.43,
+          "minZ": 82,
+          "maxZ": 128,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        },
+        {
+          "minX": 22.43,
+          "maxX": 25.33,
+          "minZ": 82,
+          "maxZ": 128,
+          "top": 3.6,
+          "tag": "arcade-wall"
+        }
+      ],
+      "checks": [
+        {
+          "name": "E seats the driver in the Ironcrest Ranger",
+          "pass": true,
+          "detail": {
+            "state": {
+              "mode": "vehicle",
+              "seat": "driver",
+              "seated": true,
+              "entering": false,
+              "exiting": false,
+              "entryProgress": null,
+              "canDrive": true,
+              "speed": 0,
+              "x": 4.6,
+              "z": -114,
+              "heading": 1.57
+            }
+          }
+        },
+        {
+          "name": "the live scene holds the arcade back walls",
+          "pass": true,
+          "detail": {
+            "walls": [
+              {
+                "minX": -25.33,
+                "maxX": -22.43,
+                "minZ": -84,
+                "maxZ": -38,
+                "thickness": 2.9
+              },
+              {
+                "minX": 22.43,
+                "maxX": 25.33,
+                "minZ": -84,
+                "maxZ": -38,
+                "thickness": 2.9
+              },
+              {
+                "minX": -25.33,
+                "maxX": -22.43,
+                "minZ": 0,
+                "maxZ": 46,
+                "thickness": 2.9
+              },
+              {
+                "minX": 22.43,
+                "maxX": 25.33,
+                "minZ": 0,
+                "maxZ": 46,
+                "thickness": 2.9
+              },
+              {
+                "minX": -25.33,
+                "maxX": -22.43,
+                "minZ": 82,
+                "maxZ": 128,
+                "thickness": 2.9
+              },
+              {
+                "minX": 22.43,
+                "maxX": 25.33,
+                "minZ": 82,
+                "maxZ": 128,
+                "thickness": 2.9
+              }
+            ],
+            "radius": 1.465
+          }
+        },
+        {
+          "name": "every arcade back wall is thicker than the car is wide",
+          "pass": true,
+          "detail": {
+            "radius": 1.465,
+            "thin": []
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: the approach is clear over the car's width",
+          "pass": true,
+          "detail": []
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: the car enters the approach at road speed",
+          "pass": true,
+          "detail": {
+            "speed": 17
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: the car reaches road speed before the wall",
+          "pass": true,
+          "detail": {
+            "peakSpeed": 24.91
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: it is stopped short of the wall",
+          "pass": false,
+          "detail": {
+            "noseClearance": -30.31,
+            "at": {
+              "x": 6.55,
+              "z": -89.8
+            },
+            "finalSpeed": 0.03
+          }
+        },
+        {
+          "name": "cross street eastbound into the west arcade back wall: it never passes through the wall",
+          "pass": false,
+          "detail": {
+            "framesPastFace": 14,
+            "deepestClearance": -30.29,
+            "firstPast": [
+              {
+                "at": 945,
+                "x": -23.02,
+                "z": -90,
+                "speed": 20.46,
+                "clearance": -0.74
+              },
+              {
+                "at": 1046,
+                "x": -21.03,
+                "z": -90,
+                "speed": 20.88,
+                "clearance": -2.73
+              },
+              {
+                "at": 1146,
+                "x": -18.81,
+                "z": -90,
+                "speed": 21.33,
+                "clearance": -4.95
+              }
+            ]
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: the approach is clear over the car's width",
+          "pass": true,
+          "detail": []
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: the car enters the approach at road speed",
+          "pass": true,
+          "detail": {
+            "speed": 17
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: the car reaches road speed before the wall",
+          "pass": true,
+          "detail": {
+            "peakSpeed": 25.37
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: it is stopped short of the wall",
+          "pass": false,
+          "detail": {
+            "noseClearance": -79.06,
+            "at": {
+              "x": -55.3,
+              "z": -87.52
+            },
+            "finalSpeed": 0.03
+          }
+        },
+        {
+          "name": "cross street westbound into the east arcade back wall: it never passes through the wall",
+          "pass": false,
+          "detail": {
+            "framesPastFace": 46,
+            "deepestClearance": -79.06,
+            "firstPast": [
+              {
+                "at": 956,
+                "x": 22.18,
+                "z": -90,
+                "speed": 20.67,
+                "clearance": -1.58
+              },
+              {
+                "at": 1066,
+                "x": 19.84,
+                "z": -90,
+                "speed": 21.15,
+                "clearance": -3.92
+              },
+              {
+                "at": 1166,
+                "x": 17.85,
+                "z": -90,
+                "speed": 21.53,
+                "clearance": -5.91
+              }
+            ]
+          }
+        }
+      ],
+      "legs": [
+        {
+          "leg": "cross street eastbound into the west arcade back wall",
+          "heading": 1.571,
+          "side": -1,
+          "wall": {
+            "minX": -25.33,
+            "maxX": -22.43,
+            "minZ": -84,
+            "maxZ": -38
+          },
+          "from": {
+            "x": -36.43,
+            "z": -90
+          },
+          "approachObstacles": [],
+          "entrySpeed": 17,
+          "crossedWallSpan": false,
+          "peakSpeed": 24.91,
+          "rest": {
+            "x": 6.55,
+            "z": -89.8,
+            "speed": 0.03,
+            "noseClearance": -30.31
+          },
+          "framesPastFace": 14,
+          "deepestClearance": -30.29,
+          "samples": 22,
+          "approachTrace": [
+            {
+              "x": -35.39,
+              "z": -90,
+              "speed": 17.17,
+              "clearance": 11.63
+            },
+            {
+              "x": -28.54,
+              "z": -90,
+              "speed": 19.16,
+              "clearance": 4.78
+            },
+            {
+              "x": -21.03,
+              "z": -90,
+              "speed": 20.88,
+              "clearance": -2.73
+            },
+            {
+              "x": -12.22,
+              "z": -90,
+              "speed": 22.5,
+              "clearance": -11.54
+            },
+            {
+              "x": -3.51,
+              "z": -90,
+              "speed": 23.8,
+              "clearance": -20.25
+            },
+            {
+              "x": 5.52,
+              "z": -90,
+              "speed": 24.91,
+              "clearance": -29.28
+            }
+          ]
+        },
+        {
+          "leg": "cross street westbound into the east arcade back wall",
+          "heading": -1.571,
+          "side": 1,
+          "wall": {
+            "minX": 22.43,
+            "maxX": 25.33,
+            "minZ": -84,
+            "maxZ": -38
+          },
+          "from": {
+            "x": 36.43,
+            "z": -90
+          },
+          "approachObstacles": [],
+          "entrySpeed": 17,
+          "crossedWallSpan": false,
+          "peakSpeed": 25.37,
+          "rest": {
+            "x": -55.3,
+            "z": -87.52,
+            "speed": 0.03,
+            "noseClearance": -79.06
+          },
+          "framesPastFace": 46,
+          "deepestClearance": -79.06,
+          "samples": 54,
+          "approachTrace": [
+            {
+              "x": 35.43,
+              "z": -90,
+              "speed": 17.19,
+              "clearance": 11.67
+            },
+            {
+              "x": 28.4,
+              "z": -90,
+              "speed": 19.22,
+              "clearance": 4.64
+            },
+            {
+              "x": 19.84,
+              "z": -90,
+              "speed": 21.15,
+              "clearance": -3.92
+            },
+            {
+              "x": 11.31,
+              "z": -90,
+              "speed": 22.67,
+              "clearance": -12.45
+            },
+            {
+              "x": 7.39,
+              "z": -88.52,
+              "speed": 7.46,
+              "clearance": -16.37
+            },
+            {
+              "x": 3.76,
+              "z": -87.44,
+              "speed": 10.81,
+              "clearance": -20
+            },
+            {
+              "x": -0.85,
+              "z": -87.44,
+              "speed": 13.63,
+              "clearance": -24.61
+            },
+            {
+              "x": -6.38,
+              "z": -87.44,
+              "speed": 16.04,
+              "clearance": -30.14
+            },
+            {
+              "x": -12.81,
+              "z": -87.44,
+              "speed": 18.18,
+              "clearance": -36.57
+            },
+            {
+              "x": -20.46,
+              "z": -87.44,
+              "speed": 20.14,
+              "clearance": -44.22
+            },
+            {
+              "x": -28.1,
+              "z": -87.44,
+              "speed": 21.7,
+              "clearance": -51.86
+            },
+            {
+              "x": -36.4,
+              "z": -87.44,
+              "speed": 23.08,
+              "clearance": -60.16
+            },
+            {
+              "x": -45.52,
+              "z": -87.44,
+              "speed": 24.33,
+              "clearance": -69.28
+            },
+            {
+              "x": -54.67,
+              "z": -87.44,
+              "speed": 25.37,
+              "clearance": -78.43
+            }
+          ]
+        }
+      ],
+      "passed": false
+    }
+  ],
+  "errors": [],
+  "finishedAt": "2026-12-08T21:41:03.785Z",
+  "passed": false
+}

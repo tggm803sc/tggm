@@ -1,0 +1,331 @@
+{
+  "class": "suv",
+  "name": "Crown Summit",
+  "radius": 1.32,
+  "halfLength": 1.092,
+  "walls": [
+    {
+      "minX": -25.33,
+      "maxX": -22.43,
+      "minZ": -84,
+      "maxZ": -38,
+      "top": 3.6,
+      "tag": "arcade-wall"
+    },
+    {
+      "minX": 22.43,
+      "maxX": 25.33,
+      "minZ": -84,
+      "maxZ": -38,
+      "top": 3.6,
+      "tag": "arcade-wall"
+    },
+    {
+      "minX": -25.33,
+      "maxX": -22.43,
+      "minZ": 0,
+      "maxZ": 46,
+      "top": 3.6,
+      "tag": "arcade-wall"
+    },
+    {
+      "minX": 22.43,
+      "maxX": 25.33,
+      "minZ": 0,
+      "maxZ": 46,
+      "top": 3.6,
+      "tag": "arcade-wall"
+    },
+    {
+      "minX": -25.33,
+      "maxX": -22.43,
+      "minZ": 82,
+      "maxZ": 128,
+      "top": 3.6,
+      "tag": "arcade-wall"
+    },
+    {
+      "minX": 22.43,
+      "maxX": 25.33,
+      "minZ": 82,
+      "maxZ": 128,
+      "top": 3.6,
+      "tag": "arcade-wall"
+    }
+  ],
+  "checks": [
+    {
+      "name": "E seats the driver in the Crown Summit",
+      "pass": true,
+      "detail": {
+        "state": {
+          "mode": "vehicle",
+          "seat": "driver",
+          "seated": true,
+          "entering": false,
+          "exiting": false,
+          "entryProgress": null,
+          "canDrive": true,
+          "speed": 0,
+          "x": 4.6,
+          "z": -114,
+          "heading": 1.57
+        }
+      }
+    },
+    {
+      "name": "the live scene holds the arcade back walls",
+      "pass": true,
+      "detail": {
+        "walls": [
+          {
+            "minX": -25.33,
+            "maxX": -22.43,
+            "minZ": -84,
+            "maxZ": -38,
+            "thickness": 2.9
+          },
+          {
+            "minX": 22.43,
+            "maxX": 25.33,
+            "minZ": -84,
+            "maxZ": -38,
+            "thickness": 2.9
+          },
+          {
+            "minX": -25.33,
+            "maxX": -22.43,
+            "minZ": 0,
+            "maxZ": 46,
+            "thickness": 2.9
+          },
+          {
+            "minX": 22.43,
+            "maxX": 25.33,
+            "minZ": 0,
+            "maxZ": 46,
+            "thickness": 2.9
+          },
+          {
+            "minX": -25.33,
+            "maxX": -22.43,
+            "minZ": 82,
+            "maxZ": 128,
+            "thickness": 2.9
+          },
+          {
+            "minX": 22.43,
+            "maxX": 25.33,
+            "minZ": 82,
+            "maxZ": 128,
+            "thickness": 2.9
+          }
+        ],
+        "radius": 1.32
+      }
+    },
+    {
+      "name": "every arcade back wall is thicker than the car is wide",
+      "pass": true,
+      "detail": {
+        "radius": 1.32,
+        "thin": []
+      }
+    },
+    {
+      "name": "cross street eastbound into the west arcade back wall: the approach is clear over the car's width",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "cross street eastbound into the west arcade back wall: the car enters the approach at road speed",
+      "pass": true,
+      "detail": {
+        "speed": 17
+      }
+    },
+    {
+      "name": "cross street eastbound into the west arcade back wall: the car reaches road speed before the wall",
+      "pass": true,
+      "detail": {
+        "peakSpeed": 17.05
+      }
+    },
+    {
+      "name": "cross street eastbound into the west arcade back wall: it is stopped short of the wall",
+      "pass": false,
+      "detail": {
+        "noseClearance": -9.76,
+        "at": {
+          "x": -13.76,
+          "z": -90
+        },
+        "finalSpeed": 0.2
+      }
+    },
+    {
+      "name": "cross street eastbound into the west arcade back wall: it never passes through the wall",
+      "pass": true,
+      "detail": {
+        "framesPastFace": 0,
+        "deepestClearance": 11.78,
+        "firstPast": []
+      }
+    },
+    {
+      "name": "cross street westbound into the east arcade back wall: the approach is clear over the car's width",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "cross street westbound into the east arcade back wall: the car enters the approach at road speed",
+      "pass": true,
+      "detail": {
+        "speed": 17
+      }
+    },
+    {
+      "name": "cross street westbound into the east arcade back wall: the car reaches road speed before the wall",
+      "pass": true,
+      "detail": {
+        "peakSpeed": 22.18
+      }
+    },
+    {
+      "name": "cross street westbound into the east arcade back wall: it is stopped short of the wall",
+      "pass": false,
+      "detail": {
+        "noseClearance": -16.96,
+        "at": {
+          "x": 6.56,
+          "z": -90
+        },
+        "finalSpeed": 0.12
+      }
+    },
+    {
+      "name": "cross street westbound into the east arcade back wall: it never passes through the wall",
+      "pass": false,
+      "detail": {
+        "framesPastFace": 9,
+        "deepestClearance": -16.87,
+        "firstPast": [
+          {
+            "at": 1613,
+            "x": 23.26,
+            "z": -90,
+            "speed": 19.79,
+            "clearance": -0.26
+          },
+          {
+            "at": 1706,
+            "x": 21.38,
+            "z": -90,
+            "speed": 20.14,
+            "clearance": -2.14
+          },
+          {
+            "at": 1813,
+            "x": 19.4,
+            "z": -90,
+            "speed": 20.49,
+            "clearance": -4.12
+          }
+        ]
+      }
+    }
+  ],
+  "legs": [
+    {
+      "leg": "cross street eastbound into the west arcade back wall",
+      "heading": 1.571,
+      "side": -1,
+      "wall": {
+        "minX": -25.33,
+        "maxX": -22.43,
+        "minZ": -84,
+        "maxZ": -38
+      },
+      "from": {
+        "x": -36.43,
+        "z": -90
+      },
+      "approachObstacles": [],
+      "entrySpeed": 17,
+      "crossedWallSpan": false,
+      "peakSpeed": 17.05,
+      "rest": {
+        "x": -13.76,
+        "z": -90,
+        "speed": 0.2,
+        "noseClearance": -9.76
+      },
+      "framesPastFace": 0,
+      "deepestClearance": 11.78,
+      "samples": 1,
+      "approachTrace": [
+        {
+          "x": -35.3,
+          "z": -90,
+          "speed": 17.05,
+          "clearance": 11.78
+        }
+      ]
+    },
+    {
+      "leg": "cross street westbound into the east arcade back wall",
+      "heading": -1.571,
+      "side": 1,
+      "wall": {
+        "minX": 22.43,
+        "maxX": 25.33,
+        "minZ": -84,
+        "maxZ": -38
+      },
+      "from": {
+        "x": 36.43,
+        "z": -90
+      },
+      "approachObstacles": [],
+      "entrySpeed": 17,
+      "crossedWallSpan": false,
+      "peakSpeed": 22.18,
+      "rest": {
+        "x": 6.56,
+        "z": -90,
+        "speed": 0.12,
+        "noseClearance": -16.96
+      },
+      "framesPastFace": 9,
+      "deepestClearance": -16.87,
+      "samples": 16,
+      "approachTrace": [
+        {
+          "x": 35.27,
+          "z": -90,
+          "speed": 17.04,
+          "clearance": 11.75
+        },
+        {
+          "x": 27.28,
+          "z": -90,
+          "speed": 18.98,
+          "clearance": 3.76
+        },
+        {
+          "x": 19.4,
+          "z": -90,
+          "speed": 20.49,
+          "clearance": -4.12
+        },
+        {
+          "x": 10.54,
+          "z": -90,
+          "speed": 21.84,
+          "clearance": -12.98
+        }
+      ]
+    }
+  ],
+  "passed": false
+}
