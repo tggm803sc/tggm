@@ -3290,17 +3290,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * Driving east out of the block is the normal route out of town. The corridor
    * is a separate compressed scene, so the transfer rebuilds it and puts the
    * player back in the driver's seat with the speed they arrived with instead of
-   * asking them to get out and walk onto the interstate.
+   * asking them to get out and walk onto the interstate. A player who walked out
+   * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
+   * waiting in the near lane, so the exit works on foot too.
    */
-  function enterCorridorFromNeighborhood() {
+  function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
-    enterVehicle('driver');
-    vanState.speed = arrivingSpeed;
-    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    if (seat) {
+      enterVehicle('driver');
+      vanState.speed = arrivingSpeed;
+      hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    } else {
+      hud.showTutorial('SC-9 · your car is in the near lane · E to get in · I-77 North to Charlotte', 7);
+    }
     engine.renderer.domElement.focus?.();
-    return { scene: 'scene-corridor', speed: arrivingSpeed };
+    return { scene: 'scene-corridor', speed: seat ? arrivingSpeed : 0, seated: seat };
   }
 
   function transferRoadLink(link) {
@@ -3325,16 +3331,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * interstate allowed.
    */
   function enterNeighborhoodFromCorridor(hop = {}) {
+    // The corridor's own return contract: the car comes home on Main Street,
+    // not in the driveway, and the player starts beside it.
+    const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
     loadScene('scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
-      spawn: { x: 44, z: 12, heading: -Math.PI / 2 },
-      vehicleSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
+      spawn: { x: home.x, z: home.z, heading: home.heading },
+      vehicleSpawn: { x: home.x, z: home.z, heading: home.heading },
     });
     updateCamera(1 / 60, true);
     enterVehicle('driver');
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
-    vanState.heading = -Math.PI / 2;
+    vanState.heading = home.heading;
     hud.showToast('Chester · Main Street', 3);
     engine.renderer.domElement.focus?.();
     return { scene: 'scene-neighborhood', speed: vanState.speed };
@@ -6983,6 +6992,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (guidance?.hasSpine && !currentMissionId) {
         const readout = guidance.updateAt(vanState.x, vanState.z, vanState.heading);
         if (readout?.ok) setPrompt(vanState.speed < 1.5 ? `${readout.instruction} · E to get out` : readout.instruction);
+      }
+    } else if (currentSceneId === 'scene-neighborhood') {
+      // The gate above is a vehicle edge, so a walker still had no way out of
+      // the block. The same SC-9 crossing point now works on foot, and the car
+      // waits in the near lane on the other side.
+      const trigger = sceneInfo?.exitRoute?.triggerX ?? 70;
+      if (player.x > trigger - 4) {
+        setPrompt('Press E to walk out of Chester onto SC-9 · I-77 North');
+        if (interactPressed) {
+          interactPressed = false;
+          enterCorridorFromNeighborhood({ seat: false });
+          return;
+        }
       }
     }
     // Local city links complement the existing inter-city guidance gates.
