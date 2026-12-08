@@ -173,6 +173,15 @@ test('selecting Chester mid-corridor does not trigger the southbound exit', () =
   assert.equal(guidance.crossedGate(0, 12).scene, 'scene-neighborhood');
 });
 
+test('the junction is not a handoff: the player turns there and keeps this scene', () => {
+  // The apartments junction is the outbound gate's scene, but the drive home
+  // comes back to the corridor and does not re-enter the apartments.
+  const journey = createJourney('chester');
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination: 'chester' }) });
+  assert.equal(handoffAt('scene-corridor', guidance, { x: 25.4, z: 908, speed: 5, heading: 0 }, journey), null);
+});
+
 test('the Chester on-ramp milestone is on Main Street', () => {
   assert.equal(SCENE_MILESTONES['scene-neighborhood'][0].z, 12);
 });
