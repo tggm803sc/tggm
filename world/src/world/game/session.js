@@ -127,7 +127,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -5314,7 +5314,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (footState) footState = { ...footState, x: cinematicRestore.x, z: cinematicRestore.z };
     if (playerMesh) {
       playerMesh.position.set(cinematicRestore.x, 0, cinematicRestore.z);
-      playerMesh.rotation.set(0, cinematicRestore.heading, 0);
+      playerMesh.rotation.set(0, cinematicRestore.heading, 0, 'YXZ');
       playerMesh.visible = true;
     }
     cinematicRestore = null;
@@ -5448,6 +5448,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       audio,
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
+        if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
+          const pose = bedExitPose(progress, reduced);
+          // Presentation only: keep collision state and saved progress outside
+          // the animated bed. Restore the ordinary player state at cinematic end.
+          playerMesh.position.set(pose.x, pose.y, pose.z);
+          playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+        }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.
         const relativeData = entry.relative || entry.camera?.relative || null;
