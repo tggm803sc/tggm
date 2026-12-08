@@ -15,6 +15,10 @@ import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
+import { buildEastLofts } from './east-lofts-interior.js';
+import { buildEastTower } from './east-tower-interior.js';
+import { buildHarborline } from './harborline-interior.js';
+import { buildWestAnnex } from './west-annex-interior.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
@@ -1710,6 +1714,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
+    } else if (sceneId === 'scene-east-lofts') {
+      sceneInfo = buildEastLofts({ settings: engine.settings });
+    } else if (sceneId === 'scene-east-tower') {
+      sceneInfo = buildEastTower({ settings: engine.settings });
+    } else if (sceneId === 'scene-harborline') {
+      sceneInfo = buildHarborline({ settings: engine.settings });
+    } else if (sceneId === 'scene-west-annex') {
+      sceneInfo = buildWestAnnex({ settings: engine.settings });
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
     } else if (sceneId === 'scene-corridor') {

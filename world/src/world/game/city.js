@@ -435,17 +435,7 @@ let pavingSurface = null;
 function pavingMaterial() {
   if (pavingSurface) return pavingSurface;
   const map = pavingSlabTexture();
-  pavingSurface = new THREE.MeshStandardMaterial({
-    // The map supplies the tone; the colour stays a neutral multiplier rather
-    // than white so the albedo cannot ride to the top of the tone curve.
-    color: '#b4b8bc',
-    map,
-    roughness: 0.95,
-    metalness: 0.02,
-  });
-  // A stone footway gets almost no specular lift from the sky probe; at the
-  // default 1.0 the procedural room probe was adding a broad sheen across the
-  // whole pavement, which is most of what made it glow at night.
+  pavingSurface = pbrMaterial('concrete', { color: 0xb4b8bc, roughness: 0.95, metalness: 0.02, map });
   pavingSurface.envMapIntensity = 0.3;
   if (map) pavingSurface.userData.pavingMap = true;
   // Pavement always wins against the ground slab it is embedded in.
