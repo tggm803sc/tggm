@@ -979,6 +979,10 @@ for (const entry of CLASSES) {
     checks,
   };
   writeFileSync(`${ARTIFACTS}/drive-${entry.id}.json`, `${JSON.stringify(record, null, 2)}\n`);
+  // The committed evidence too. `artifacts/` is gitignored, so a run that only
+  // wrote there left the committed JSON from an older run sitting in the PR
+  // under a caption claiming the current result.
+  writeFileSync(`${OUT}/drive-${entry.id}.json`, `${JSON.stringify(record, null, 2)}\n`);
   summary.classes.push(record);
   const failures = checks.filter((row) => !row.pass);
   console.log(`DRIVE ${entry.id} ${failures.length ? 'FAIL' : 'PASS'} ${checks.length - failures.length}/${checks.length}`);
@@ -990,6 +994,7 @@ summary.finishedAt = new Date().toISOString();
 summary.errors = pageErrors;
 summary.result = exit === 0 ? 'PASS' : 'FAIL';
 writeFileSync(`${ARTIFACTS}/drive-gate.json`, `${JSON.stringify(summary, null, 2)}\n`);
+writeFileSync(`${OUT}/drive-gate.json`, `${JSON.stringify(summary, null, 2)}\n`);
 console.log(`ERRORS ${JSON.stringify(pageErrors)}`);
 console.log(`DRIVE GATE ${summary.result}`);
 await browser.close();
