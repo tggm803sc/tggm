@@ -467,6 +467,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let running = true;
   let frame = null;
   let adaptiveScale = 1;
+  let pressureScale = 1;
+  let ladderScale = 1;
   let slowSamples = 0;
   let fastSamples = 0;
   // The adaptive path's budget: the scene's first measured window is the
@@ -478,7 +480,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   // Ordered degradation ladder with its own warm-up and hysteresis. The
   // resolution-only path below still runs; this decides when to spend the
   // features that path never touched (shadows, AO, post).
-  const ladder = createRenderLadder({ profile: profileId, targetFps: settings.frameRate, startedAt: clockNow() });
+  const ladder = createRenderLadder({
+    profile: profileId,
+    targetFps: ladderTarget(settings.frameRate),
+    capped: settings.frameRate < 60,
+    startedAt: clockNow(),
+  });
   const frameSamples = [];
   let softwareRenderer = null;
   let textureQualityApplied = false;
@@ -639,12 +646,25 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     return lit;
   }
 
+  function ladderTarget(frameRate) {
+    return frameRate < 60 ? minimumProfileFps(frameRate) : frameRate;
+  }
+
   function applyProfile(nextProfile) {
     const nextId = nextProfile === 'auto' ? detectProfile() : nextProfile;
     const next = QUALITY_PROFILES[nextId] || PERFORMANCE_PROFILES[nextId] || QUALITY_PROFILES['pc-high'];
     Object.assign(settings, next);
     activeProfile = settings.id;
     adaptiveScale = 1;
+    pressureScale = 1;
+    ladderScale = 1;
+    sampleStart = 0;
+    sampleFrames = 0;
+    frameSamples.length = 0;
+    stats.fps = 0;
+    stats.frameMs = 0;
+    stats.qualityStep = 0;
+    stats.qualityLever = null;
     slowSamples = 0;
     fastSamples = 0;
     budgetBaseline = null;
@@ -659,7 +679,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     fitShadowFrustum();
     // A new profile is a new contract: no spent rungs, fresh warm-up, and the
     // textures get the allowance this profile actually pays for.
-    ladder.reset({ now: clockNow(), nextProfile: settings.id, nextTargetFps: settings.frameRate });
+    ladder.reset({
+      now: clockNow(),
+      nextProfile: settings.id,
+      nextTargetFps: ladderTarget(settings.frameRate),
+      nextCapped: settings.frameRate < 60,
+    });
     applyTextureQuality();
     // The pass chain is a function of `post` and `ao`, so switching profile
     // rebuilds it rather than leaving a stale AO pass in front of a mobile
@@ -727,8 +752,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * far plane. Draw distance is the lever that removes draws; resolution only
    * makes them cheaper.
    */
-  function applyAdaptiveScale(scale) {
-    adaptiveScale = Math.round(Math.max(MIN_ADAPTIVE_SCALE, Math.min(1, scale)) * 100) / 100;
+  function applyAdaptiveScale() {
+    const scale = Math.min(pressureScale, ladderScale);
+    if (scale === adaptiveScale) return;
+    adaptiveScale = scale;
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
     const far = settings.drawDistance * adaptiveScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
     scene.fog.far = far;
@@ -757,8 +784,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       if (wantShadows) renderer.shadowMap.needsUpdate = true;
     }
     if (gtaoPass) gtaoPass.enabled = step < 2;
-    const scale = step >= 4 ? MIN_ADAPTIVE_SCALE : step >= 3 ? 0.75 : 1;
-    if (Math.abs(adaptiveScale - scale) > 0.001) applyAdaptiveScale(scale);
+    ladderScale = step >= 4 ? MIN_ADAPTIVE_SCALE : step >= 3 ? 0.75 : 1;
+    applyAdaptiveScale();
     if (step >= 5) {
       if (composer) teardownPost();
     } else if (!composer && settings.post) {
@@ -831,7 +858,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // Rolling half-second sample on wall-clock timestamps. Using the clamped
     // simulation delta here would hide any frame slower than 50 ms.
     if (!sampleStart) sampleStart = now;
-    sampleFrames += 1;
+    else sampleFrames += 1;
     const sampleSpan = now - sampleStart;
     if (sampleSpan >= 500) {
       stats.fps = Math.round((sampleFrames * 1000) / sampleSpan);
@@ -868,22 +895,24 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       const overBudget = budget.over.length > 0;
       const target = Math.min(
         quality.scale,
-        overBudget ? Math.max(MIN_ADAPTIVE_SCALE, Math.round((adaptiveScale - ADAPTIVE_STEP) * 100) / 100) : 1,
+        overBudget ? Math.max(MIN_ADAPTIVE_SCALE, Math.round((pressureScale - ADAPTIVE_STEP) * 100) / 100) : 1,
       );
-      if (target < adaptiveScale) {
+      if (target < pressureScale) {
         fastSamples = 0;
         slowSamples += 1;
         if (slowSamples >= 2) {
           slowSamples = 0;
-          applyAdaptiveScale(target);
+          pressureScale = target;
+          applyAdaptiveScale();
         }
-      } else if (target > adaptiveScale) {
+      } else if (target > pressureScale) {
         slowSamples = 0;
         fastSamples += 1;
         // Eight good half-second windows restore the profile ceiling.
         if (fastSamples >= 8) {
           fastSamples = 0;
-          applyAdaptiveScale(target);
+          pressureScale = target;
+          applyAdaptiveScale();
         }
       } else {
         slowSamples = 0;
