@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
+import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 
 const WALL = 0.3;
@@ -723,6 +724,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
     ],
     homeAnchors: HOME_ANCHORS,
+    furnitureSeats: HOME_FURNITURE_SEATS,
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
