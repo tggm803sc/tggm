@@ -3313,6 +3313,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
+    if (seat) callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: 'chester-i77' });
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
     if (seat) {
