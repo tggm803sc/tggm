@@ -4,6 +4,7 @@ import {
   SCENE_GATES,
   SCENE_MILESTONES,
   compass,
+  corridorTravelDestination,
   createGuidance,
   createJourney,
   formatDistance,
@@ -184,4 +185,19 @@ test('the junction is not a handoff: the player turns there and keeps this scene
 
 test('the Chester on-ramp milestone is on Main Street', () => {
   assert.equal(SCENE_MILESTONES['scene-neighborhood'][0].z, 12);
+});
+
+test('physical direction of travel selects the Chester return before the exit gate', () => {
+  const south = { x: 25, z: 860, heading: Math.PI, speed: 8 };
+  const destination = corridorTravelDestination(south);
+  assert.equal(destination, 'chester');
+  const journey = createJourney(destination);
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination }) });
+  assert.equal(handoffAt('scene-corridor', guidance, south, journey), null);
+  assert.equal(handoffAt('scene-corridor', guidance, {...south, x: 0, z: 12}, journey).to, 'scene-neighborhood');
+  assert.equal(corridorTravelDestination({x:7,z:500,heading:0,speed:8}), 'charlotte');
+  for (const state of [{...south,speed:0},{...south,speed:-3},{...south,heading:Math.PI/2},{...south,x:16},{...south,z:40},{...south,x:NaN}]) {
+    assert.equal(corridorTravelDestination(state), null);
+  }
 });
