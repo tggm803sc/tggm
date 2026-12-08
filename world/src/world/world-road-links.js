@@ -1,10 +1,12 @@
+import { TOWN_EXIT } from './life/neighborhood.js';
+
 /** Authored compressed scene connections, not surveyed geographic roads.
  * Coordinates match the existing road meshes; no menu or mission is required.
  */
 export const ROAD_LINKS = Object.freeze([
   { id:'chester-i77', from:'scene-neighborhood', to:'scene-corridor',
     label:'SC-9 East / I-77 North', detail:'Charlotte · stay on Main Street east',
-    x:58,z:12,radius:6, axis:'x', edge:55, direction:1, crossMin:7.5,crossMax:16.5,
+    x:TOWN_EXIT.triggerX+3,z:TOWN_EXIT.from.z,radius:6, axis:'x', edge:TOWN_EXIT.triggerX, direction:1, crossMin:TOWN_EXIT.from.z-TOWN_EXIT.width/2,crossMax:TOWN_EXIT.from.z+TOWN_EXIT.width/2,
     spawn:{x:2.6,z:9,heading:0}, stage:'corridor' },
   { id:'apartments-meridian', from:'scene-apartments', to:'scene-district',
     label:'Main City / Meridian', detail:'Drive east out of the parking lot',
