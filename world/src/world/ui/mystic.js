@@ -56,6 +56,7 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
     save,
     mystic: readMystic(save),
     view: 'universes',
+    focusIndex: 0,
     realm: null,
     heroId: 'warden',
     seed: 0,
@@ -680,8 +681,78 @@ export function openMysticAdventure({ save, onSave, onClose, hud, onEnter3D } = 
     toast('Nothing to take hold of here.');
   }
 
+  /** Every focusable control in the current view, in reading order. */
+  function viewFocusables() {
+    return [...root.querySelectorAll('button:not([disabled])')].filter((el) => el.offsetParent !== null);
+  }
+
+  /**
+   * Arrow / D-pad travel between cards, so the Atlas is usable from a keyboard
+   * or a controller without hunting for the pointer. Enter and Space are native
+   * on a button; Escape steps back one room and then closes the book.
+   */
+  function moveFocus(step) {
+    const items = viewFocusables();
+    if (!items.length) return;
+    // Follow whatever is actually focused (a click, a Tab, a D-pad), and fall
+    // back to the stored cursor when the browser reports no active element.
+    const focused = items.indexOf(document.activeElement);
+    const current = focused >= 0 ? focused : (Number.isInteger(state.focusIndex) ? state.focusIndex : 0);
+    const next = (current + step + items.length) % items.length;
+    state.focusIndex = next;
+    items[next]?.focus();
+  }
+
+  function stepBack() {
+    if (state.caption) {
+      state.caption = null;
+      render();
+      return;
+    }
+    if (state.view === 'universes') {
+      close();
+      return;
+    }
+    if (state.view === 'atlas') {
+      state.view = 'universes';
+      render();
+      return;
+    }
+    state.view = 'atlas';
+    render();
+  }
+
   function onKey(event) {
-    if (state.view !== 'jungle' || state.caption) return;
+    if (state.view !== 'jungle') {
+      const forward = ['ArrowRight', 'ArrowDown'];
+      const back = ['ArrowLeft', 'ArrowUp'];
+      if (forward.includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        moveFocus(1);
+      } else if (back.includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        moveFocus(-1);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        stepBack();
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        // Activate explicitly: a controller or D-pad maps to this key and must
+        // open the focused door, not depend on the browser's default action.
+        const items = viewFocusables();
+        const focused = items.indexOf(document.activeElement);
+        const target = items[focused >= 0 ? focused : (Number.isInteger(state.focusIndex) ? state.focusIndex : 0)];
+        if (target) {
+          event.preventDefault();
+          event.stopPropagation();
+          target.click();
+        }
+      }
+      return;
+    }
+    if (state.caption) return;
     const key = event.key.toLowerCase();
     const moves = {
       w: [0, -1], arrowup: [0, -1],

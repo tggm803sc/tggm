@@ -17,6 +17,9 @@ import { buildApartments } from './apartment-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
+import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
+import { dressRoadLinks } from './road-link-dressing.js';
+import { SCENE_MILESTONES, createGuidance, createJourney, gateForScene, handoffAt } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -37,6 +40,7 @@ import { careerIdentity } from '../career-identity.js';
 import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
+import { previewTimelineThrough } from '../ui/cinematic-timeline.js';
 import { drawnTier, tierName } from './pedestrian-population.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import {
@@ -52,6 +56,7 @@ import { mountStudioConsole } from './studio-console-ui.js';
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
+import { readStudioSessions } from '../studio-sessions.js';
 import {
   SECOND_SINGLE,
   SECOND_SINGLE_COMPLETE_LINE,
@@ -104,6 +109,7 @@ import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } 
 const DELIVERY_BASE = 'tgg-delivery';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
 import { activeVehicleId } from '../garage.js';
+import { dealershipStock } from '../dealership.js';
 import {
   QUICK_REPLIES,
   contactRecords,
@@ -154,6 +160,7 @@ import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
+import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
@@ -173,7 +180,7 @@ import {
 import { createRidePassengerFigure } from './ride-figure.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
-import { missionById, sceneById, MISSIONS } from '../data/story.js';
+import { CHAPTERS, missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
@@ -360,6 +367,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     : VEHICLE_TYPES.FAMILY_SEDAN;
   let vanMesh = null;
   let vanState = createVehicleState();
+  // The journey is the chain of scenes a drive passes through. It survives a
+  // scene load, so the corridor knows whether it is going to Charlotte or home.
+  let journey = createJourney('charlotte');
+  let guidance = null;
+  let arrivalCommitted = false;
   let vanDistance = 0;
   let collisionCooldown = 0;
   // TGG RIDE: the live fare, the seconds it has been running and the hard hits
@@ -1131,7 +1143,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null } = {}) {
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null } = {}) {
     clearScene();
     completed = false;
     holdProgress = 0;
@@ -1181,7 +1193,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // kerb by the vista and stands the player at its door; missions keep the
     // spawn their scripts expect.
     const ownCar = freeRoam && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
-    if (ownCar) spawnVan(ownCar, activeVehicleType);
+    if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
+    else if (ownCar) spawnVan(ownCar, activeVehicleType);
     else if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
     spawnPlayer(
@@ -1756,6 +1769,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
+    dressRoadLinks(sceneId, sceneInfo);
     engine.scene.add(sceneInfo.root);
     // Walkable surfaces belong to the scene that was just attached, so the solver
     // is rebuilt with it: a footway, a venue floor and the airport apron are
@@ -1768,6 +1782,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!sceneGate.ok) {
       console.warn(`[walkability] ${currentSceneId}: ${sceneGate.findings.join('; ')}`);
     }
+    // Guidance is rebuilt per leg from the scene's own road polylines, so a
+    // prompt can never name a street this scene did not build.
+    arrivalCommitted = false;
+    guidance = createGuidance({
+      sceneId,
+      map: sceneInfo.map,
+      milestones: SCENE_MILESTONES[sceneId] || [],
+      arrival: sceneInfo.arrival || null,
+      gate: gateForScene(sceneId, { destination: journey?.destination?.id || 'charlotte' }),
+      destination: journey?.destination || null,
+    });
     engine.scene.fog.far = engine.settings.drawDistance;
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
@@ -3141,6 +3166,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot') return;
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
+    if (currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
+      setPrompt('Press E to get in your car · drive east to the Main City');
+      if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
+      return;
+    }
     let near = null;
     let best = Infinity;
     for (const anchor of anchors) {
@@ -3148,6 +3178,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (gap <= anchor.radius && gap < best) {
         best = gap;
         near = anchor;
+      }
+    }
+    if (!near && currentSceneId === 'scene-apartments') {
+      const npc = nearestNpc(2.6);
+      if (npc) {
+        setPrompt(`Press E to talk to ${npc.data.name}`);
+        if (interactPressed) {
+          interactPressed = false;
+          callbacks.onHomeAction?.('neighbor:' + npc.data.id, { save, sceneId: currentSceneId });
+        }
+        return;
       }
     }
     if (!near) {
@@ -3191,10 +3232,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    const remaining = Math.max(0, Math.round((arrival?.z ?? 916) - vanState.z));
-    const toExit = Math.round(486 - vanState.z);
-    const next = vanState.z < 486 ? `Exit 82 in ${Math.max(0, toExit)} m` : vanState.z < 700 ? 'NC state line ahead' : 'Charlotte next';
-    const gps = `I-77 N · 721 East ${remaining} m · ${next}`;
+    // The readout comes from the road graph the merge produced: the next named
+    // milestone ahead and the distance left to the destination anchor.
+    const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
+    const gps = readout?.ok
+      ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
+      : 'I-77 North · follow the carriageway';
     setPrompt(stopped ? `${gps} · E to get out` : gps);
     if (stopped && interactPressed) {
       interactPressed = false;
@@ -3250,17 +3293,90 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * Driving east out of the block is the normal route out of town. The corridor
    * is a separate compressed scene, so the transfer rebuilds it and puts the
    * player back in the driver's seat with the speed they arrived with instead of
-   * asking them to get out and walk onto the interstate.
+   * asking them to get out and walk onto the interstate. A player who walked out
+   * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
+   * waiting in the near lane, so the exit works on foot too.
    */
-  function enterCorridorFromNeighborhood() {
+  function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
+    if (seat) {
+      enterVehicle('driver');
+      vanState.speed = arrivingSpeed;
+      hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    } else {
+      hud.showTutorial('SC-9 · your car is in the near lane · E to get in · I-77 North to Charlotte', 7);
+    }
+    engine.renderer.domElement.focus?.();
+    return { scene: 'scene-corridor', speed: seat ? arrivingSpeed : 0, seated: seat };
+  }
+
+  function transferRoadLink(link) {
+    const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
+    callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
+    loadScene(link.to, null, { freeRoam: true, intro: false,
+      spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
     enterVehicle('driver');
     vanState.speed = arrivingSpeed;
-    hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+    updateCamera(1 / 60, true);
+    hud.showTutorial(link.to === 'scene-corridor'
+      ? 'I-77 North · keep driving to Charlotte · follow the arrival signs'
+      : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
+      : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
-    return { scene: 'scene-corridor', speed: arrivingSpeed };
+    return { scene: link.to, speed: arrivingSpeed };
+  }
+
+  /**
+   * The drive home: southbound through the corridor gate and back onto Main
+   * Street, still in the driver's seat and still moving at the speed the
+   * interstate allowed.
+   */
+  function enterNeighborhoodFromCorridor(hop = {}) {
+    // The corridor's own return contract: the car comes home on Main Street,
+    // not in the driveway, and the player starts beside it.
+    const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
+    loadScene('scene-neighborhood', null, {
+      freeRoam: true,
+      intro: false,
+      spawn: { x: home.x, z: home.z, heading: home.heading },
+      vehicleSpawn: { x: home.x, z: home.z, heading: home.heading },
+    });
+    updateCamera(1 / 60, true);
+    enterVehicle('driver');
+    vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
+    vanState.heading = home.heading;
+    hud.showToast('Chester · Main Street', 3);
+    engine.renderer.domElement.focus?.();
+    return { scene: 'scene-neighborhood', speed: vanState.speed };
+  }
+
+  /** Choose which way the next drive goes: to Charlotte or back to Chester. */
+  function setJourney(destinationId = 'charlotte') {
+    journey = createJourney(destinationId);
+    guidance = createGuidance({
+      sceneId: currentSceneId,
+      map: sceneInfo?.map,
+      milestones: SCENE_MILESTONES[currentSceneId] || [],
+      arrival: sceneInfo?.arrival || null,
+      gate: gateForScene(currentSceneId, { destination: journey.destination.id }),
+      destination: journey.destination,
+    });
+    return { ok: true, destination: journey.destination.id, label: journey.destination.label };
+  }
+
+  /** The live guidance readout, for the HUD and the acceptance harness. */
+  function guidanceReadout() {
+    const point = mode === 'vehicle' ? vanState : player;
+    const readout = guidance?.updateAt(point.x, point.z, point.heading);
+    if (!readout?.ok) return null;
+    return {
+      scene: currentSceneId,
+      destination: journey?.destination?.label || null,
+      ...readout,
+      route: guidance.routePoints(),
+    };
   }
 
   /**
@@ -3269,6 +3385,41 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * disables collision and never edits the save.
    */
   function unstuck() {
+    if (mode === 'vehicle') {
+      if (!vanMesh || playerSeatId !== 'driver' || seatEntry || seatExit || Math.abs(vanState.speed) > 2) {
+        hud.showToast('Stop the vehicle and finish entering or exiting before recovery.', 4);
+        return { ok: false, reason: 'vehicle-not-ready' };
+      }
+      const config = currentVehicleConfig();
+      // Keep recovery on this leg, not across a scene handoff threshold.
+      const bounds = { ...sceneInfo.bounds };
+      if (currentSceneId === 'scene-corridor') {
+        bounds.minZ = Math.max(bounds.minZ, 12);
+        bounds.maxZ = Math.min(bounds.maxZ, 908);
+      } else if (currentSceneId === 'scene-neighborhood') {
+        bounds.maxX = Math.min(bounds.maxX, 52);
+      }
+      const spot = findVehicleRecovery(vanState, {
+        roads: sceneInfo.map?.roads || [],
+        colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
+        bounds,
+        radius: config.collision.halfWidth ?? config.collision.radius,
+        halfLength: config.collision.halfLength ?? 1.3,
+      });
+      if (!spot) {
+        hud.showToast('Unstuck found no clear road nearby.', 4);
+        return { ok: false, reason: 'no-safe-road' };
+      }
+      vanState = { ...vanState, x: spot.x, z: spot.z, heading: spot.heading, speed: 0, steer: 0 };
+      vanMesh.position.set(spot.x, 0, spot.z);
+      vanMesh.rotation.y = spot.heading;
+      vanMesh.updateMatrixWorld(true);
+      syncPlayerToVan();
+      updateCamera(1 / 60, true);
+      drawMap();
+      hud.showToast(`Unstuck · vehicle moved ${spot.moved.toFixed(1)} m to clear road`, 4);
+      return { ok: true, ...spot, vehicle: true };
+    }
     const colliders = solidColliders();
     const feetY = player.y || 0;
     const spot = safeSpot({
@@ -3552,7 +3703,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   };
 
   function objectivePoint() {
-    if (!run) return null;
+    if (!run) {
+      if (currentSceneId === 'scene-corridor') return sceneInfo?.arrival ? { ...sceneInfo.arrival, label: 'Charlotte / 721 East' } : null;
+      if (mode === 'vehicle' && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) return roadLinksFor(currentSceneId)[0] || null;
+      return null;
+    }
     if (isDay4Mission(currentMissionId)) {
       const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
       if (!beat) return null;
@@ -3735,6 +3890,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget },
       garage: garageVehicles(view),
+      garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
@@ -3776,7 +3932,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? mapPoints({ save, player, van, objective, opportunities }) : [];
     return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo, save, player, van,
       objective, districtPoints, districtBounds: DISTRICT_BOUNDS,
-      vehicleName: currentVehicleConfig().shortName || 'Your vehicle' });
+      vehicleName: currentVehicleConfig().shortName || 'Your vehicle',
+      roadLinks: currentMissionId ? [] : roadLinksFor(currentSceneId).map(roadLinkPoint),
+      driving: mode === 'vehicle' });
   }
 
   function navigateTo(pointId) {
@@ -3833,12 +3991,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           rate,
         });
       }
+      const deskSessions = readStudioSessions(save);
       await mountStudioConsole({
         root: hud.overlayRoot || container,
-        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92 },
+        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
         selfTest,
         release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
         onRelease: (payload) => callbacks.onStudioRelease?.(payload) || { ok: false, reason: 'No catalog is open.' },
+        sessions: {
+          list: deskSessions,
+          onSave: (record) => callbacks.onStudioSession?.(record) || { ok: false, reason: 'No session book is open.' },
+        },
       });
     } finally {
       studioConsoleOpen = false;
@@ -4012,6 +4175,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (action === 'retrieveVehicle') {
+      const id = payload.id || activeVehicleId(save);
+      if (!garageVehicles(save).some(vehicle => vehicle.id === id)) {
+        hud.showToast('That vehicle is not in your garage.', 3);
+        return;
+      }
+      if (id !== activeVehicleType) {
+        if (currentMissionId || mode !== 'foot' || !vanMesh ||
+            !['scene-district', 'scene-neighborhood', 'scene-apartments'].includes(currentSceneId)) {
+          hud.showToast('Switch vehicles while on foot in free roam near your parked car.', 4);
+          return;
+        }
+        const result = switchVehicleType(id);
+        if (!result.ok) { hud.showToast('Vehicle unavailable.', 3); return; }
+        hud.togglePhone(false);
+        drawMap();
+        syncPhone();
+        return;
+      }
       retrieveVehicle();
       return;
     }
@@ -4144,6 +4325,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function objectiveMarker() {
+    if (!run) return objectivePoint();
     if (isDay4Mission(currentMissionId)) {
       const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
       if (!beat) return null;
@@ -4199,6 +4381,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         ...placedMarkers,
       ],
       objective: objectiveMarker(),
+      route: mode === 'vehicle' ? guidance?.routePoints() || null : null,
     });
   }
 
@@ -5217,8 +5400,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         for (let node = object; node; node = node.parent) if (node === playerMesh) return true;
         return false;
       };
-      const hit = ray.intersectObject(sceneInfo.root, true)
-        .find((entry) => entry.object.visible && !isPlayerPart(entry.object));
+      let hit = null;
+      try {
+        hit = ray.intersectObject(sceneInfo.root, true)
+          .find((entry) => entry.object.visible && !isPlayerPart(entry.object));
+      } catch (error) {
+        // A malformed child in a city scene must not take photo mode down with
+        // it; without a usable hit the requested orbit is used unchanged.
+        console.warn('[TGG World] photo camera collision skipped', error?.message || error);
+      }
       if (hit) distance = Math.max(0.4, Math.min(distance, hit.distance - 0.25));
     }
     const horizontal = Math.cos(pitch) * distance;
@@ -6721,7 +6911,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || completed || hud.state.completeOpen;
+    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -6824,11 +7014,56 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, vehicle: mode === 'vehicle' ? vanState : null });
-    if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && vanState.x > 55) {
-      // Main Street runs out at the east edge of the block. Beyond it is SC-9 and
-      // the I-77 on-ramp, so the drive continues in the corridor scene.
-      enterCorridorFromNeighborhood();
-      return;
+    // Gate handoff: driving through the edge of a built place continues the
+    // journey in the next one, carrying the speed across. No menu, no E press,
+    // and the same rule works southbound for the drive home.
+    if (mode === 'vehicle') {
+      const hop = handoffAt(currentSceneId, guidance, vanState, journey);
+      if (hop) {
+        if (hop.to === 'scene-corridor') {
+          enterCorridorFromNeighborhood();
+          return;
+        }
+        if (hop.to === 'scene-apartments') {
+          // The trip record and the parked spawn are the arrival path the E
+          // anchor already used; the gate just stops asking for the keypress.
+          if (!arrivalCommitted) {
+            arrivalCommitted = true;
+            callbacks.onHomeAction?.('arrive-charlotte', { save, sceneId: currentSceneId });
+          }
+          return;
+        }
+        if (hop.to === 'scene-neighborhood') {
+          enterNeighborhoodFromCorridor(hop);
+          return;
+        }
+      }
+      // One line of guidance while driving any leg that has a spine.
+      if (guidance?.hasSpine && !currentMissionId) {
+        const readout = guidance.updateAt(vanState.x, vanState.z, vanState.heading);
+        if (readout?.ok) setPrompt(vanState.speed < 1.5 ? `${readout.instruction} · E to get out` : readout.instruction);
+      }
+    } else if (currentSceneId === 'scene-neighborhood') {
+      // The gate above is a vehicle edge, so a walker still had no way out of
+      // the block. The same SC-9 crossing point now works on foot, and the car
+      // waits in the near lane on the other side.
+      const trigger = sceneInfo?.exitRoute?.triggerX ?? 70;
+      if (player.x > trigger - 4) {
+        setPrompt('Press E to walk out of Chester onto SC-9 · I-77 North');
+        if (interactPressed) {
+          interactPressed = false;
+          enterCorridorFromNeighborhood({ seat: false });
+          return;
+        }
+      }
+    }
+    // Local city links complement the existing inter-city guidance gates.
+    if (['scene-apartments', 'scene-district'].includes(currentSceneId)) {
+      const link = crossedRoadLink(currentSceneId, vanState, {
+        driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
+        missionId: currentMissionId,
+      });
+      if (link) { transferRoadLink(link); return; }
     }
     if (sceneInfo?.wild) {
       wildTickAccumulator += delta;
@@ -6847,6 +7082,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const direction = Math.abs(turn) < 0.4 ? 'straight ahead' : Math.abs(turn) > 2.6 ? 'turn around' : turn > 0 ? 'turn left' : 'turn right';
       setPrompt('I-77 NORTH / CHARLOTTE · ' + gap + ' M · ' + direction + ' · follow Main Street east' + (Math.abs(vanState.speed) < 1.5 ? ' · E to get out' : ''));
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
+    else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
+      const route = roadLinksFor(currentSceneId)[0];
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
+      if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
+    }
     else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives();
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
@@ -6856,6 +7097,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       currentMissionId === CHAPTER_EIGHT_PRODUCER_MISSION ||
       currentMissionId === CHAPTER_NINE_PRODUCER_MISSION
     ) studioObjectives(delta);
+    else if (!currentMissionId && currentSceneId === 'scene-studio') {
+      if (mode === 'foot' && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius) {
+        setPrompt('Press E to open the recording console');
+        if (interactPressed) { interactPressed = false; void openStudioConsole(); }
+      } else ambientNpcTalk();
+    }
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
@@ -6967,6 +7214,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ------------------------------------------------------------------ api ---
 
   function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
+    const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
     if (typeof missionId === 'string' && missionId.startsWith('scene-')) {
@@ -7044,6 +7292,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loadScene(sceneForMission(missionId), missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();
+    // A chapter card between written missions makes continuation read as a
+    // story beat instead of a level select. It is pointer-transparent and
+    // removes itself; Reduced Motion skips it through playSceneCard.
+    const loadedMission = missionById(missionId);
+    if (
+      loadedMission &&
+      !save?.settings?.reducedMotion &&
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function' &&
+      typeof CustomEvent === 'function'
+    ) {
+      const chapter = CHAPTERS.find((entry) => entry.id === loadedMission.chapterId) || null;
+      // Presentation is the host's job: the session announces the chapter and
+      // the application plays the card. Importing UI here would drag CSS into
+      // the pure Node test imports of this module.
+      window.dispatchEvent(
+        new CustomEvent('tgg:chapter', {
+          detail: {
+            kicker: previousMissionId
+              ? 'STORY CONTINUES'
+              : chapter
+                ? `CHAPTER ${String(chapter.number).padStart(2, '0')}`
+                : 'STORY',
+            label: chapter?.title || loadedMission.title,
+            sub: previousMissionId ? loadedMission.title : chapter?.logline || loadedMission.title,
+            duration: 3200,
+          },
+        }),
+      );
+    }
     return { missionId };
   }
 
@@ -7089,6 +7367,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     start,
     restart,
     enterScene,
+    setJourney,
+    guidance: guidanceReadout,
     applyWildState,
     destroy,
     vehicleMotion: vehicleMotionSnapshot,
@@ -7106,6 +7386,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     playCinematic,
     playCinematicById,
+    previewTimeline: (...args) => previewTimelineThrough(api, ...args),
+    cameraPose: () => ({
+      pos: cameraPosition.toArray(),
+      target: cameraTarget.toArray(),
+      fov: engine.camera.fov || 46,
+    }),
     skipCinematic,
     seekCinematic,
     get cinematicActive() {
@@ -7194,6 +7480,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return dispatch({ type, ...payload });
     },
     /** QA hook: place the player for a framed acceptance run. */
+    /** QA hook: put the driven car at a pose so a gate can be exercised. */
+    debugDrive({ x, z, speed = 0, heading = vanState.heading } = {}) {
+      if (mode !== 'vehicle') return null;
+      vanState = { ...vanState, x, z, speed, heading };
+      vanMesh?.position.set(x, vanMesh.position.y, z);
+      vanMesh?.rotation.set(0, heading, 0);
+      updateCamera(1 / 60, true);
+      return { x, z, speed, heading, scene: currentSceneId };
+    },
     debugTeleport(x, z, heading = player?.heading || 0) {
       observePose = null;
       if (!playerMesh) return null;
@@ -7443,6 +7738,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = next;
       hud.setSave?.(save);
       return save;
+    },
+
+    /** Photo Mode's one hook: a real frame through the active post chain. */
+    captureFrame() {
+      return engine.captureFrame?.() || null;
+    },
+
+    /** Select a garage vehicle in the live world, not only in the save. */
+    setActiveVehicle(id) {
+      return switchVehicleType(id);
     },
 
     debugSetVan(x, z, heading = vanState?.heading || 0) {

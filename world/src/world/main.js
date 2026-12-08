@@ -9,9 +9,11 @@ import './world.css';
 import './visual-2027.css';
 import './ui/tgg-theme.css';
 import './ui/menu-2027.css';
+import './ui/game-shell-2027.css';
 // Browser-only stylesheets. They live here, in the single application entry,
 // rather than inside gameplay modules: the session and its overlays are loaded
 // directly by the Node test runner, which cannot resolve a `.css` import.
+import './ui/cinematics-2027.css';
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
 import { app, loadPrefs } from '../core/state.js';
@@ -49,6 +51,7 @@ import {
   greetBookingArrival,
 } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
+import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
   arrivePickup,
@@ -89,7 +92,9 @@ import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
 import { openMysticAdventure } from './ui/mystic.js';
-
+// The story's own cutscenes are the session's (`cinematic-sequences.js`); this
+// module is the authoring engine behind the timeline editor and its previews.
+import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import {
   defaultWildRun,
@@ -107,7 +112,9 @@ import {
   signLease as apartmentSignLease,
 } from './life/apartments.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
+import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
+import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
@@ -129,7 +136,10 @@ import { openInventory } from './ui/inventory.js';
 import { openCareerSelect } from './ui/career-select.js';
 import { openSettings } from './ui/settings-2027.js';
 import { playSceneCard, sceneCardFor } from './ui/scene-transition.js';
+import { attachMenuAudio, menuScore } from './ui/menu-score.js';
 import './ui/cinematic-2027.css';
+import './ui/cinematic-timeline.css';
+import { isTimelinePreviewing, openTimelineEditor, starterTimeline } from './ui/cinematic-timeline.js';
 import './ui/photo-2027.css';
 import { CINEMATIC_SEQUENCES, identSequenceFor, missionIntroSequence } from './game/cinematic-sequences.js';
 import { installController } from './game/controller.js';
@@ -195,6 +205,7 @@ const RUNTIME = {
   staleWarned: false,
   lifeHub: null,
   wild: null,
+  wildReturn: null,
   photo: null,
   controller: null,
 };
@@ -203,6 +214,7 @@ import { recordMayaTerms } from './maya-story.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
 import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
 import { publishConsoleMaster } from './releases.js';
+import { saveStudioSession } from './studio-sessions.js';
 import { syncMayaThread } from './maya-phone.js';
 
 function withStoryFlags(save, flags) {
@@ -256,6 +268,7 @@ function persistProject() {
 }
 
 function clearRoot() {
+  menuScore.stop();
   teardownGame();
   root.querySelectorAll('.w-fullscreen-btn').forEach((button) => button.destroy?.());
   root.innerHTML = '';
@@ -284,7 +297,32 @@ function teardownGame() {
 }
 
 function applyAccessibility() {
-  document.body.classList.toggle('w-large-text', !!RUNTIME.save?.settings?.largeText);
+  const settings = RUNTIME.save?.settings || {};
+  document.body.classList.toggle('w-large-text', !!settings.largeText);
+  document.body.classList.toggle('w-subtitles-off', settings.subtitles === false);
+  document.documentElement.classList.toggle('w-reduced-motion', !!settings.reducedMotion);
+  window.dispatchEvent(new CustomEvent('tgg:motionchange', { detail: { reduced: !!settings.reducedMotion } }));
+}
+
+/**
+ * Make a settings change reach the running game, not only the save.
+ *
+ * The settings panel writes the value; this function is the one place that
+ * applies it to the live audio bus, the weather system, the renderer profile,
+ * the session's copy of the save and the document's accessibility classes.
+ */
+function applyRuntimeSetting(id, value) {
+  if (id === '__save') return;
+  if (id === 'sound') {
+    RUNTIME.audio?.setMuted(!value);
+    menuScore.setEnabled(!!value);
+  }
+  if (id === 'reducedMotion' || id === 'largeText' || id === 'subtitles') applyAccessibility();
+  if (id === 'weatherFx' && RUNTIME.session?.setWeatherFx) RUNTIME.session.setWeatherFx(!!value);
+  if (RUNTIME.session?.syncSave) RUNTIME.session.syncSave(RUNTIME.save);
+  if (id === 'displayProfile' || id === 'uiScale') {
+    RUNTIME.session?.applyDisplayProfile?.(normalizeDisplayProfile(RUNTIME.save?.settings?.displayProfile), { silent: true });
+  }
 }
 
 function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
@@ -329,6 +367,15 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+  if (action === 'road-link') {
+    const link = roadLinksFor(sceneId).find(row => row.id === context.linkId);
+    if (!link) return;
+    const entry = readEntry(RUNTIME.save);
+    RUNTIME.save = { ...RUNTIME.save, world: { ...RUNTIME.save.world, entry: { ...entry, stage: link.stage } } };
+    persistSave();
+    RUNTIME.session?.syncSave?.(RUNTIME.save);
+    return;
+  }
 
   // --- Manually driven I-77 corridor -----------------------------------------
   if (sceneId === 'scene-corridor') {
@@ -413,6 +460,29 @@ function handleHomeAction(action, context = {}) {
 
   // --- 721 East Apartments ---------------------------------------------------
   if (sceneId === 'scene-apartments') {
+    if (action.startsWith('neighbor:')) {
+      const id = action.slice('neighbor:'.length);
+      const greeted = greetApartmentNeighbor(RUNTIME.save, id);
+      if (!greeted.ok) { applyLifeAction(greeted); return; }
+      applyLifeAction(greeted);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      RUNTIME.session?.syncPhone?.();
+      RUNTIME.hud?.showSubtitle?.(greeted.person.name, greeted.line, 5);
+      if (greeted.already && greeted.apartment.studio) {
+        const session = RUNTIME.session;
+        void RUNTIME.hud?.choose?.({
+          speaker: greeted.person.name,
+          line: greeted.person.lines.studio,
+          options: [{ id: 'invite', label: 'Invite to a recording session' }, { id: 'leave', label: 'Talk later' }],
+        }).then(choice => {
+          if (choice !== 'invite' || RUNTIME.session !== session || session?.sceneName !== 'apartments') return;
+          applyLifeAction(inviteApartmentNeighbor(RUNTIME.save, id));
+          session.syncSave(RUNTIME.save);
+          session.syncPhone();
+        });
+      }
+      return;
+    }
     if (action === 'office') {
       // The leasing office is where the story's 2B becomes real. A new life with
       // no lease signs under the first-key programme and collects the keys here;
@@ -454,12 +524,18 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'studio') {
+      if (readApartment(RUNTIME.save).studio) {
+        RUNTIME.session?.syncSave?.(RUNTIME.save);
+        void RUNTIME.session?.openStudioConsole?.();
+        return;
+      }
       const setup = apartmentSetupStudio(RUNTIME.save);
       applyLifeAction(setup);
       RUNTIME.session?.syncSave?.(RUNTIME.save);
       if (setup.ok && storyOffer(RUNTIME.save)) {
         RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
       }
+      if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
       return;
     }
     if (['laundry', 'courtyard', 'roof', 'parking'].includes(action)) {
@@ -467,7 +543,10 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'exit') {
-      RUNTIME.session?.enterScene('scene-neighborhood');
+      // The lobby and courtyard are already in one scene. Never send the
+      // player back to Chester just for interacting with the front path.
+      RUNTIME.session?.navigateTo?.('road:apartments-meridian');
+      RUNTIME.hud?.showToast?.('Walk to your car in the parking lot. Drive east to Meridian Main City.', 6);
       return;
     }
   }
@@ -519,8 +598,11 @@ function handleHomeAction(action, context = {}) {
           return;
         }
         RUNTIME.wild = null;
-        RUNTIME.session?.enterScene('scene-family-home');
-        RUNTIME.hud?.showToast?.('Home. The Atlas is on the coffee table where you left it.', 5);
+        const destination = adventureReturnScene(RUNTIME.save, RUNTIME.wildReturn);
+        RUNTIME.wildReturn = null;
+        RUNTIME.session?.syncSave?.(RUNTIME.save);
+        RUNTIME.session?.enterScene(destination);
+        RUNTIME.hud?.showToast?.('Back in your world. Your adventure seal is saved.', 5);
         return;
       }
       const result = wildActivatePedestal(RUNTIME.wild, id);
@@ -595,12 +677,18 @@ function openAtlasInWorld() {
 /** Enter Wild Kingdom as a real 3D place, with its own adventure run. */
 function enterWildKingdom() {
   if (!RUNTIME.save) return;
+  if (RUNTIME.session?.missionId) {
+    RUNTIME.hud?.showToast?.('Finish or leave your current mission before entering the Atlas.', 4);
+    return;
+  }
+  RUNTIME.wildReturn = adventureReturnScene(RUNTIME.save, RUNTIME.session ? 'scene-' + RUNTIME.session.sceneName : null);
   RUNTIME.save = markMysticDiscovered(RUNTIME.save);
   RUNTIME.wild = defaultWildRun();
   persistSave();
   RUNTIME.hud?.setSave?.(RUNTIME.save);
   if (RUNTIME.session) {
     RUNTIME.hud?.setPaused?.(false);
+    RUNTIME.session.syncSave(RUNTIME.save);
     RUNTIME.session.enterScene('scene-wild-kingdom');
     RUNTIME.session.applyWildState?.(RUNTIME.wild);
   } else {
@@ -762,6 +850,9 @@ function showInventory(category = 'all') {
       RUNTIME.save = picked.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      // Swap the live car, not just the saved selection: a garage menu that only
+      // changes the next start is a menu that does not work.
+      RUNTIME.session?.setActiveVehicle?.(id);
       syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
       RUNTIME.inventory?.close?.();
@@ -784,17 +875,25 @@ function showCareerSelect() {
     return;
   }
   const inGame = Boolean(RUNTIME.session);
+  // `close()` already calls this callback. Calling `panel.close()` from inside
+  // it was an infinite loop (close → onClose → close), and deferring a second
+  // navigation after the close animation would replace the creator with the
+  // menu. The intent is remembered here instead.
+  let pending = null;
   const panel = openCareerSelect({
     save: RUNTIME.save,
     onClose: () => {
-      // The panel closes itself before this runs; calling close again re-entered
-      // this handler and overflowed the stack.
+      if (pending === 'create') {
+        pending = null;
+        showCreation();
+        return;
+      }
       if (inGame) RUNTIME.hud?.setPaused?.(true);
       else showMenu();
     },
     onCreate: () => {
+      pending = 'create';
       panel?.close?.();
-      showCreation();
     },
     onChoose: (id) => {
       const result = switchCareer(RUNTIME.save, id, { day: RUNTIME.save?.world?.day });
@@ -805,6 +904,9 @@ function showCareerSelect() {
       RUNTIME.save = result.save;
       persistSave();
       RUNTIME.hud?.setSave?.(RUNTIME.save);
+      // The running session holds its own save copy. Without this the board
+      // said "now working the … track" while prompts and work still read the
+      // old career until a reload.
       syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       RUNTIME.hud?.showToast?.(`Now working the ${result.label} track.`, 3.4);
       panel?.close?.();
@@ -839,6 +941,7 @@ function showSettingsScreen() {
       persistSave();
       applyAccessibility();
       applyDisplaySettings();
+      applyRuntimeSetting(id, value);
       RUNTIME.hud?.setSave?.(RUNTIME.save);
       syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       applyLiveSetting({ session: RUNTIME.session, audio: RUNTIME.audio, hud: RUNTIME.hud }, id, value);
@@ -916,6 +1019,8 @@ function showMenu() {
       };
       persistSave();
       applyAccessibility();
+      applyRuntimeSetting(id, value);
+      menuScore.setEnabled(RUNTIME.save?.settings?.sound !== false);
     },
     onPlayMission: (missionId) => {
       if (!RUNTIME.save) {
@@ -937,6 +1042,10 @@ function showMenu() {
       showMenu();
     },
   });
+  attachMenuAudio(root);
+  const sound = RUNTIME.save?.settings?.sound !== false;
+  menuScore.setEnabled(sound);
+  menuScore.start();
 }
 
 function showCreation() {
@@ -1050,6 +1159,11 @@ function markCinematicSeen(ids = []) {
 function openPhotoModeInGame() {
   if (!RUNTIME.session) return null;
   if (RUNTIME.photo) return RUNTIME.photo;
+  // The timeline editor owns the screen (and may be previewing a shot).
+  if (isTimelinePreviewing() || document.querySelector('.tgg-timeline')) {
+    RUNTIME.hud?.showToast?.('Close the cinematic timeline first.', 3);
+    return null;
+  }
   if (RUNTIME.session.cinematicActive) {
     RUNTIME.hud?.showToast?.('Let the scene finish before taking a photo.', 3);
     return null;
@@ -1115,6 +1229,9 @@ function entryCinematicsFor(sceneId, missionId) {
 
 function installSceneCinematics(session) {
   session.onSceneChange?.(({ sceneId, missionId }) => {
+    // QA URLs enter on the first gameplay frame: the continuous acceptance
+    // journey must never have its held movement keys consumed by title cards.
+    if (location.hash === '#debug') return;
     // A travel sequence belongs to driving. Entering the corridor on foot (a
     // map jump, a debug spawn) must not cut to a car that is parked.
     if (sceneId === 'scene-corridor' && session.debugDriveState?.().mode !== 'vehicle') return;
@@ -1190,11 +1307,10 @@ function startGame(missionId, options = {}) {
   // sequence, so a new life cannot stack two openings.
   // A scene card over the first frames names where the player just arrived. It
   // is pointer-transparent and removes itself; Reduced Motion skips it entirely.
-  if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard) {
-    const card = requestedMission
-      ? { label: requestedMission.title, sub: 'Chapter mission · Meridian' }
-      : sceneCardFor(missionId);
-    playSceneCard(card);
+  if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard && !requestedMission) {
+    // Missions get their chapter card from the session, which is the only layer
+    // that knows whether this is the first chapter or a continuation.
+    playSceneCard(sceneCardFor(missionId));
   }
 
   const display = applyDisplaySettings();
@@ -1842,6 +1958,12 @@ function startGame(missionId, options = {}) {
             body: `${venueById(payload.venueId)?.name || 'Midtown'} · $${payload.pay}`,
             section: 'jobs',
           });
+        } else if (action === 'buyVehicle' || action === 'sellVehicle') {
+          const result = dealershipAction(save, action, payload.id, { missionId: session.missionId });
+          if (result.ok) {
+            next = result.save;
+            hud.showToast(result.line, 4);
+          } else hud.showToast(result.reason, 4);
         } else if (action === 'repairVehicle' || action === 'refuelVehicle') {
           const result = action === 'repairVehicle' ? applyRepair(save, payload.id) : applyRefuel(save, payload.id);
           if (result) {
@@ -2148,6 +2270,16 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
         }
       },
+      onStudioSession: (record) => {
+        // The desk keeps its own book: title, tempo, tuning and chain, so the
+        // console reopens onto the same session. No audio and no payout.
+        const result = saveStudioSession(RUNTIME.save, record);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        persistSave();
+        hud.setSave?.(RUNTIME.save);
+        return { ok: true, session: result.session };
+      },
       onStudioRelease: (payload) => {
         // A bounced console session is a record: it joins the same portfolio and
         // the same royalty ledger as everything else, and pays nothing until the
@@ -2250,6 +2382,18 @@ function startGame(missionId, options = {}) {
   });
 
   session.start(missionId, options);
+
+  // An authored timeline plays through the session's own player.
+  const previewTimelineInWorld = (timeline, options = {}) => session.previewTimeline(timeline, options);
+
+  function openTimelineEditorInWorld(timeline = null) {
+    return openTimelineEditor({
+      timeline: timeline || starterTimeline(),
+      onPreview: previewTimelineInWorld,
+      onSaved: () => hud.showToast?.('Timeline JSON copied.', 2),
+    });
+  }
+
   window.__TGG_WORLD__ = {
     session,
     hud,
@@ -2275,6 +2419,11 @@ function startGame(missionId, options = {}) {
     wild: () => enterWildKingdom(),
     enterScene: (sceneId) => RUNTIME.session?.enterScene?.(sceneId) || startGame(sceneId),
     playOpening: () => session.playCinematic(identSequenceFor(RUNTIME.save)),
+    studio: (options = {}) => session.openStudioConsole(options),
+    // One editor, one player: previews are the session's cinematic.
+    previewCinematic: (timeline, options = {}) => previewTimelineInWorld(timeline, options),
+    previewCinematicTimeline: (timeline, options = {}) => previewTimelineInWorld(timeline, options),
+    openCinematicEditor: (timeline = null) => openTimelineEditorInWorld(timeline),
     homeAction: (id, sceneId) => handleHomeAction(id, { sceneId }),
     perf: () => RUNTIME.session?.debugFrameStats?.() || null,
     pose: () => RUNTIME.session?.debugPose?.() || null,
@@ -2941,6 +3090,12 @@ function showLaunch() {
 
 function boot() {
   loadPrefs();
+  // The session announces every story mission it starts; the host owns the
+  // presentation, so the chapter card lives here and never in the simulation.
+  window.addEventListener('tgg:chapter', (event) => {
+    if (!event.detail || RUNTIME.save?.settings?.reducedMotion) return;
+    playSceneCard(event.detail);
+  });
   const booted = bootstrapWorldProject({ storage: localStorage });
   RUNTIME.project = booted.project;
   if (!booted.ok && !booted.project) {
