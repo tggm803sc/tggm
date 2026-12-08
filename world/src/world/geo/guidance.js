@@ -239,6 +239,17 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     // Automatic re-plan: a sustained stray is a wrong road, so the guide picks
     // the nearest published road and continues from there. A single frame off
     // the line (a lane change, a pothole in the geometry) is not a re-plan.
+    const homeward = sceneId === 'scene-corridor' && gate?.sense === 'lte';
+    // The built SC-9 approach is shorter than the highway spine. Follow it
+    // immediately when the vehicle is actually on its published pavement.
+    if (homeward && z < 86) {
+      const road = nearestRoad(allRoads, x, z);
+      const approach = road && projectOnPolyline(road.points, x, z);
+      if (approach && approach.lateral <= road.width / 2 + 2) {
+        active = road;
+        hit = approach;
+      }
+    }
     let replanned = false;
     if (hit.lateral > 45) {
       offRouteFrames += 1;
@@ -317,9 +328,17 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     // `side` is how far along the car's own direction of travel the place is:
     // positive is ahead, negative is behind, whichever way the route runs.
     const aheadOfCar = (mark) => (pastLastNode ? mark.side * travelSign >= -2 : routeDistance.get(mark) >= -2);
-    const next = ahead
+    let next = ahead
       .filter(aheadOfCar)
       .sort((a, b) => routeDistance.get(a) - routeDistance.get(b))[0] || null;
+    // Interstate mileposts are shared across carriageways. Their longitudinal
+    // distance, not the median width, determines whether they have been passed.
+    if (homeward) {
+      next = milestones.filter(mark => Number.isFinite(mark.z) && mark.z < z - 1.5 &&
+          mark.z >= gate.at && mark.label !== '721 East Apartments')
+        .sort((a, b) => b.z - a.z)
+        .map(mark => ({ ...mark, distance: z - mark.z }))[0] || null;
+    }
     // The end of this leg: the built arrival anchor when this scene is the
     // destination, otherwise the gate the drive leaves through. A gate leg is
     // measured on the gate's own axis, so the drive home counts down to Main
@@ -333,14 +352,19 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     const atDestinationScene = Boolean(destination?.finalScene && destination.finalScene === sceneId);
     const remaining = atDestinationScene
       ? 0
-      : arrival
-        ? Math.hypot(arrival.x - x, arrival.z - z)
-        : gate && gateAhead
-          ? gateRemaining
-          : travelSign > 0
-            ? hit.remaining
-            : hit.along;
-    const arrived = atDestinationScene || (Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8));
+      : homeward && gateAhead
+        ? gateRemaining
+        : arrival
+          ? Math.hypot(arrival.x - x, arrival.z - z)
+          : gate && gateAhead
+            ? gateRemaining
+            : travelSign > 0
+              ? hit.remaining
+              : hit.along;
+    // A return leg cannot arrive at the outbound Charlotte anchor. Preserve
+    // local arrival-radius behavior for other legs and destination-free guides.
+    const returning = homeward;
+    const arrived = atDestinationScene || (!returning && Boolean(arrival) && Math.hypot(arrival.x - x, arrival.z - z) <= (arrival.radius || 8));
     let instruction;
     const offRoute = hit.lateral > 45;
     if (arrived) instruction = `Arrived · ${destination?.label || departureLabel(arrival)}`;
