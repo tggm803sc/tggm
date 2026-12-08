@@ -1,7 +1,7 @@
 {
   "batch": 17,
-  "startedAt": "2026-12-08T07:18:11.504Z",
-  "finishedAt": "2026-12-08T07:26:00.678Z",
+  "startedAt": "2026-12-08T07:34:01.291Z",
+  "finishedAt": "2026-12-08T07:37:53.103Z",
   "base": "http://127.0.0.1:5182/world.html",
   "normalControlsOnly": true,
   "debugTeleportUsed": false,
@@ -9,7 +9,7 @@
   "steps": [
     {
       "name": "life:start",
-      "at": "2026-12-08T07:18:26.847Z",
+      "at": "2026-12-08T07:34:15.525Z",
       "scene": "scene-family-home",
       "position": {
         "x": -5.6,
@@ -24,173 +24,173 @@
     },
     {
       "name": "interact:wake",
-      "at": "2026-12-08T07:18:27.717Z",
+      "at": "2026-12-08T07:34:16.389Z",
       "prompt": "Press E to get out of bed"
     },
     {
       "name": "walk:wardrobe",
-      "at": "2026-12-08T07:18:38.233Z",
-      "x": -6.94,
-      "z": -3.22,
-      "distance": 0.66
+      "at": "2026-12-08T07:34:24.370Z",
+      "x": -6.9,
+      "z": -3.12,
+      "distance": 0.7
     },
     {
       "name": "interact:dress",
-      "at": "2026-12-08T07:18:39.124Z",
+      "at": "2026-12-08T07:34:25.236Z",
       "prompt": "Press E to open the wardrobe and get dressed"
     },
     {
       "name": "walk:boxes",
-      "at": "2026-12-08T07:18:46.139Z",
-      "x": -6.11,
-      "z": -1.72,
-      "distance": 0.83
+      "at": "2026-12-08T07:34:30.299Z",
+      "x": -6.06,
+      "z": -1.75,
+      "distance": 0.85
     },
     {
       "name": "interact:pack",
-      "at": "2026-12-08T07:18:47.004Z",
+      "at": "2026-12-08T07:34:31.154Z",
       "prompt": "Press E to pack the boxes by the window wall"
     },
     {
       "name": "walk:gear",
-      "at": "2026-12-08T07:18:50.968Z",
-      "x": -3.77,
-      "z": -3.63,
-      "distance": 0.88
+      "at": "2026-12-08T07:34:34.143Z",
+      "x": -3.87,
+      "z": -3.73,
+      "distance": 0.75
     },
     {
       "name": "interact:gear",
-      "at": "2026-12-08T07:18:51.824Z",
+      "at": "2026-12-08T07:34:35.055Z",
       "prompt": "Press E to unplug and pack the studio gear"
     },
     {
       "name": "phone:checked",
-      "at": "2026-12-08T07:18:53.394Z",
+      "at": "2026-12-08T07:34:36.554Z",
       "prompt": "Press E to unplug and pack the studio gear"
     },
     {
       "name": "walk:bedroom door",
-      "at": "2026-12-08T07:18:56.272Z",
-      "x": -3.27,
-      "z": -3.18,
-      "distance": 0.5
+      "at": "2026-12-08T07:34:39.805Z",
+      "x": -3.22,
+      "z": -3.24,
+      "distance": 0.48
     },
     {
       "name": "walk:hall",
-      "at": "2026-12-08T07:18:58.492Z",
-      "x": -2.35,
-      "z": -1.44,
-      "distance": 0.46
-    },
-    {
-      "name": "walk:hall south",
-      "at": "2026-12-08T07:19:01.173Z",
-      "x": 0.91,
-      "z": 1.28,
-      "distance": 0.36
-    },
-    {
-      "name": "walk:living opening",
-      "at": "2026-12-08T07:19:03.661Z",
-      "x": -1.1,
-      "z": 2.89,
-      "distance": 0.51
-    },
-    {
-      "name": "walk:living",
-      "at": "2026-12-08T07:19:04.799Z",
-      "x": -1.55,
-      "z": 3.67,
-      "distance": 0.53
-    },
-    {
-      "name": "walk:kitchen approach",
-      "at": "2026-12-08T07:19:07.011Z",
-      "x": 1.95,
-      "z": 5.51,
-      "distance": 0.56
-    },
-    {
-      "name": "walk:kitchen doorway",
-      "at": "2026-12-08T07:19:08.204Z",
-      "x": 3.49,
-      "z": 5.32,
+      "at": "2026-12-08T07:34:41.528Z",
+      "x": -2.27,
+      "z": -1.52,
       "distance": 0.52
     },
     {
+      "name": "walk:hall south",
+      "at": "2026-12-08T07:34:43.876Z",
+      "x": 0.67,
+      "z": 1.3,
+      "distance": 0.57
+    },
+    {
+      "name": "walk:living opening",
+      "at": "2026-12-08T07:34:48.173Z",
+      "x": -1.2,
+      "z": 2.76,
+      "distance": 0.4
+    },
+    {
+      "name": "walk:living",
+      "at": "2026-12-08T07:34:49.681Z",
+      "x": -1.5,
+      "z": 3.71,
+      "distance": 0.5
+    },
+    {
+      "name": "walk:kitchen approach",
+      "at": "2026-12-08T07:34:51.664Z",
+      "x": 2,
+      "z": 5.56,
+      "distance": 0.52
+    },
+    {
+      "name": "walk:kitchen doorway",
+      "at": "2026-12-08T07:34:52.572Z",
+      "x": 3.5,
+      "z": 5.3,
+      "distance": 0.51
+    },
+    {
       "name": "walk:family",
-      "at": "2026-12-08T07:19:09.490Z",
-      "x": 4.27,
-      "z": 4.13,
-      "distance": 0.55
+      "at": "2026-12-08T07:34:53.257Z",
+      "x": 4.33,
+      "z": 4,
+      "distance": 0.41
     },
     {
       "name": "interact:family",
-      "at": "2026-12-08T07:19:10.353Z",
+      "at": "2026-12-08T07:34:54.122Z",
       "prompt": "Press E to talk to your mother"
     },
     {
       "name": "walk:breakfast",
-      "at": "2026-12-08T07:19:11.858Z",
-      "x": 6.5,
-      "z": 2.67,
-      "distance": 0.77
+      "at": "2026-12-08T07:34:55.469Z",
+      "x": 6.49,
+      "z": 2.87,
+      "distance": 0.72
     },
     {
       "name": "interact:breakfast",
-      "at": "2026-12-08T07:19:12.723Z",
+      "at": "2026-12-08T07:34:56.337Z",
       "prompt": "Press E to eat something from the kitchen table"
     },
     {
       "name": "walk:table east",
-      "at": "2026-12-08T07:19:13.911Z",
-      "x": 7.76,
-      "z": 3.59,
-      "distance": 0.48
+      "at": "2026-12-08T07:34:57.385Z",
+      "x": 7.65,
+      "z": 3.8,
+      "distance": 0.4
     },
     {
       "name": "walk:kitchen south",
-      "at": "2026-12-08T07:19:15.048Z",
-      "x": 7.94,
-      "z": 5.29,
-      "distance": 0.41
+      "at": "2026-12-08T07:34:58.063Z",
+      "x": 8.05,
+      "z": 5.13,
+      "distance": 0.57
     },
     {
       "name": "walk:kitchen exit",
-      "at": "2026-12-08T07:19:17.369Z",
-      "x": 4.57,
-      "z": 5.7,
+      "at": "2026-12-08T07:35:00.543Z",
+      "x": 4.55,
+      "z": 5.84,
       "distance": 0.57
     },
     {
       "name": "walk:living east",
-      "at": "2026-12-08T07:19:18.539Z",
-      "x": 2.84,
-      "z": 5.66,
-      "distance": 0.34
+      "at": "2026-12-08T07:35:01.560Z",
+      "x": 2.98,
+      "z": 5.86,
+      "distance": 0.51
     },
     {
       "name": "walk:front room",
-      "at": "2026-12-08T07:19:19.635Z",
-      "x": 0.78,
-      "z": 5.98,
-      "distance": 0.59
+      "at": "2026-12-08T07:35:03.206Z",
+      "x": 0.56,
+      "z": 5.76,
+      "distance": 0.39
     },
     {
       "name": "walk:front door",
-      "at": "2026-12-08T07:19:20.066Z",
-      "x": 0.46,
-      "z": 6.12,
-      "distance": 0.54
+      "at": "2026-12-08T07:35:03.573Z",
+      "x": 0.3,
+      "z": 6,
+      "distance": 0.5
     },
     {
       "name": "interact:leave",
-      "at": "2026-12-08T07:19:20.963Z",
+      "at": "2026-12-08T07:35:04.442Z",
       "prompt": "Press E to open the front door"
     },
     {
       "name": "moving-day:house",
-      "at": "2026-12-08T07:19:21.071Z",
+      "at": "2026-12-08T07:35:04.699Z",
       "done": [
         "ride",
         "wake",
@@ -206,19 +206,19 @@
     },
     {
       "name": "walk:driveway car",
-      "at": "2026-12-08T07:19:25.036Z",
-      "x": -4.05,
-      "z": 10.24,
-      "distance": 1.68
+      "at": "2026-12-08T07:35:08.851Z",
+      "x": -4.07,
+      "z": 10.19,
+      "distance": 1.64
     },
     {
       "name": "interact:load",
-      "at": "2026-12-08T07:19:25.944Z",
+      "at": "2026-12-08T07:35:09.715Z",
       "prompt": "Press E to get in your car and plan the drive"
     },
     {
       "name": "vehicle:seated",
-      "at": "2026-12-08T07:19:27.749Z",
+      "at": "2026-12-08T07:35:11.544Z",
       "mode": "vehicle",
       "seated": true,
       "canDrive": true,
@@ -227,7 +227,7 @@
     },
     {
       "name": "i77:entered",
-      "at": "2026-12-08T07:19:34.253Z",
+      "at": "2026-12-08T07:35:18.290Z",
       "second": 6,
       "speed": 17.49,
       "position": {
@@ -242,9 +242,9 @@
     },
     {
       "name": "i77:arrival",
-      "at": "2026-12-08T07:23:52.808Z",
+      "at": "2026-12-08T07:36:14.826Z",
       "position": {
-        "x": 3,
+        "x": 5.5,
         "z": 24
       },
       "prompt": "WASD to walk · E to interact · P for the phone",
@@ -252,12 +252,12 @@
     },
     {
       "name": "apartments:parked",
-      "at": "2026-12-08T07:23:56.313Z",
+      "at": "2026-12-08T07:36:18.338Z",
       "scene": "scene-apartments",
       "position": {
         "x": 0,
         "y": 0,
-        "z": 16.54,
+        "z": 16.56,
         "heading": 3.14,
         "yaw": 3.142,
         "orbitYaw": 0,
@@ -267,185 +267,185 @@
     },
     {
       "name": "walk:parking west",
-      "at": "2026-12-08T07:24:04.993Z",
-      "x": -6,
-      "z": 23.88,
-      "distance": 0.12
+      "at": "2026-12-08T07:36:23.561Z",
+      "x": -5.68,
+      "z": 23.64,
+      "distance": 0.48
     },
     {
       "name": "walk:parking exit",
-      "at": "2026-12-08T07:24:08.847Z",
-      "x": -9.86,
-      "z": 22.51,
-      "distance": 0.53
+      "at": "2026-12-08T07:36:26.706Z",
+      "x": -9.95,
+      "z": 22.55,
+      "distance": 0.55
     },
     {
       "name": "walk:courtyard south",
-      "at": "2026-12-08T07:24:15.183Z",
-      "x": -10.01,
-      "z": 16.54,
-      "distance": 0.54
+      "at": "2026-12-08T07:36:30.928Z",
+      "x": -10.11,
+      "z": 16.5,
+      "distance": 0.51
     },
     {
       "name": "walk:courtyard",
-      "at": "2026-12-08T07:24:20.981Z",
-      "x": -10.11,
-      "z": 10.64,
-      "distance": 0.65
+      "at": "2026-12-08T07:36:34.667Z",
+      "x": -9.83,
+      "z": 10.47,
+      "distance": 0.5
     },
     {
       "name": "walk:front path",
-      "at": "2026-12-08T07:24:24.709Z",
-      "x": -11.82,
-      "z": 4.46,
-      "distance": 0.49
+      "at": "2026-12-08T07:36:37.754Z",
+      "x": -11.9,
+      "z": 4.55,
+      "distance": 0.56
     },
     {
       "name": "walk:front entrance",
-      "at": "2026-12-08T07:24:31.155Z",
-      "x": -12.02,
-      "z": -1.84,
-      "distance": 0.36
+      "at": "2026-12-08T07:36:40.642Z",
+      "x": -12.14,
+      "z": -1.88,
+      "distance": 0.35
     },
     {
       "name": "walk:lobby",
-      "at": "2026-12-08T07:24:35.298Z",
-      "x": -11.99,
-      "z": -7.44,
-      "distance": 0.56
+      "at": "2026-12-08T07:36:43.228Z",
+      "x": -11.85,
+      "z": -7.54,
+      "distance": 0.48
     },
     {
       "name": "walk:office door",
-      "at": "2026-12-08T07:24:42.189Z",
-      "x": -4.36,
-      "z": -11.93,
-      "distance": 0.37
+      "at": "2026-12-08T07:36:47.722Z",
+      "x": -4.49,
+      "z": -12.14,
+      "distance": 0.51
     },
     {
       "name": "walk:office",
-      "at": "2026-12-08T07:24:44.119Z",
-      "x": -1.77,
-      "z": -12.28,
-      "distance": 0.6
+      "at": "2026-12-08T07:36:49.655Z",
+      "x": -1.54,
+      "z": -12.23,
+      "distance": 0.36
     },
     {
       "name": "walk:office east",
-      "at": "2026-12-08T07:24:52.810Z",
-      "x": 3.78,
-      "z": -11.95,
-      "distance": 0.62
+      "at": "2026-12-08T07:36:52.548Z",
+      "x": 4.01,
+      "z": -11.94,
+      "distance": 0.39
     },
     {
       "name": "walk:desk east",
-      "at": "2026-12-08T07:24:56.247Z",
-      "x": 7.04,
-      "z": -12.04,
-      "distance": 0.56
+      "at": "2026-12-08T07:36:54.332Z",
+      "x": 7.14,
+      "z": -11.88,
+      "distance": 0.48
     },
     {
       "name": "walk:office north",
-      "at": "2026-12-08T07:24:59.505Z",
-      "x": 8.17,
+      "at": "2026-12-08T07:36:57.917Z",
+      "x": 7.95,
       "z": -9.27,
-      "distance": 0.57
+      "distance": 0.36
     },
     {
       "name": "walk:leasing office",
-      "at": "2026-12-08T07:25:00.723Z",
-      "x": 6.47,
-      "z": -9.27,
-      "distance": 0.57
+      "at": "2026-12-08T07:36:59.235Z",
+      "x": 6.44,
+      "z": -9.19,
+      "distance": 0.54
     },
     {
       "name": "interact:lease",
-      "at": "2026-12-08T07:25:01.591Z",
+      "at": "2026-12-08T07:37:00.096Z",
       "prompt": "Press E to speak to the leasing office"
     },
     {
       "name": "apartment:lease",
-      "at": "2026-12-08T07:25:01.797Z",
+      "at": "2026-12-08T07:37:00.102Z",
       "lease": "2B",
       "keys": true,
       "cash": 975
     },
     {
       "name": "walk:hall",
-      "at": "2026-12-08T07:25:08.757Z",
-      "x": 5.76,
-      "z": -6.6,
-      "distance": 0.62
+      "at": "2026-12-08T07:37:06.034Z",
+      "x": 5.85,
+      "z": -6.51,
+      "distance": 0.51
     },
     {
       "name": "walk:2B door",
-      "at": "2026-12-08T07:25:13.259Z",
-      "x": 14.85,
-      "z": -6.51,
-      "distance": 0.62
+      "at": "2026-12-08T07:37:11.319Z",
+      "x": 14.91,
+      "z": -6.58,
+      "distance": 0.54
     },
     {
       "name": "interact:unit",
-      "at": "2026-12-08T07:25:14.159Z",
+      "at": "2026-12-08T07:37:12.195Z",
       "prompt": "Press E to open the door to 2b"
     },
     {
       "name": "apartment:boxes",
-      "at": "2026-12-08T07:25:14.167Z",
+      "at": "2026-12-08T07:37:12.197Z",
       "movedIn": [
         "boxes"
       ]
     },
     {
       "name": "walk:2B opening",
-      "at": "2026-12-08T07:25:18.720Z",
-      "x": 15.17,
-      "z": -2.97,
-      "distance": 0.44
+      "at": "2026-12-08T07:37:16.668Z",
+      "x": 15.34,
+      "z": -3.13,
+      "distance": 0.54
     },
     {
       "name": "walk:studio east",
-      "at": "2026-12-08T07:25:28.612Z",
-      "x": 17.29,
-      "z": -2.83,
-      "distance": 0.63
+      "at": "2026-12-08T07:37:20.475Z",
+      "x": 16.34,
+      "z": -2.18,
+      "distance": 0.55
     },
     {
       "name": "walk:studio aisle",
-      "at": "2026-12-08T07:25:30.253Z",
-      "x": 16.68,
-      "z": -0.84,
-      "distance": 0.52
+      "at": "2026-12-08T07:37:25.346Z",
+      "x": 16.61,
+      "z": 0.02,
+      "distance": 0.47
     },
     {
       "name": "walk:recording corner",
-      "at": "2026-12-08T07:25:32.030Z",
-      "x": 15.76,
-      "z": -0.42,
-      "distance": 0.56
+      "at": "2026-12-08T07:37:26.707Z",
+      "x": 15.75,
+      "z": -0.18,
+      "distance": 0.59
     },
     {
       "name": "interact:studio",
-      "at": "2026-12-08T07:25:32.943Z",
+      "at": "2026-12-08T07:37:27.577Z",
       "prompt": "Press E to set up the recording corner"
     },
     {
       "name": "apartment:studio",
-      "at": "2026-12-08T07:25:32.946Z",
+      "at": "2026-12-08T07:37:27.584Z",
       "studio": true
     },
     {
       "name": "studio:console-open",
-      "at": "2026-12-08T07:25:35.196Z",
+      "at": "2026-12-08T07:37:29.400Z",
       "visible": true
     },
     {
       "name": "studio:self-test",
-      "at": "2026-12-08T07:25:44.670Z",
+      "at": "2026-12-08T07:37:38.904Z",
       "status": "Self-test passed · 5/5 stages · synthetic mic, real MediaRecorder",
-      "vocalLane": "Vocal take · 0:01.2 · dry chain"
+      "vocalLane": "Vocal take · 0:01.3 · dry chain"
     },
     {
       "name": "screenshot",
-      "at": "2026-12-08T07:25:55.908Z",
+      "at": "2026-12-08T07:37:48.740Z",
       "path": "C:\\Users\\mjaco\\.config\\freebuff-desktop\\local-projects\\58c80cc1-28f4-455e-bee7-42c3e4195ba3\\tgg-consolidate\\screenshots\\batch17-acceptance-studio.png"
     }
   ],
@@ -471,7 +471,7 @@
         "monthly": 860,
         "deposit": 0,
         "firstKey": true,
-        "signedAt": 1796714700760,
+        "signedAt": 1796715419257,
         "signedDay": 2,
         "nextDueDay": 32,
         "paidTotal": 0
@@ -482,7 +482,7 @@
       ],
       "met": [],
       "studio": true,
-      "studioSetupAt": 1796714732036,
+      "studioSetupAt": 1796715446759,
       "rentPaid": [
         2
       ],
@@ -492,11 +492,11 @@
     "vehicle": "family-sedan",
     "scene": "scene-apartments",
     "pose": {
-      "x": 15.76,
+      "x": 15.75,
       "y": 0,
-      "z": -0.42,
-      "heading": -1.25,
-      "yaw": -1.253,
+      "z": -0.18,
+      "heading": -1.8,
+      "yaw": -1.798,
       "orbitYaw": 0,
       "speed": 0
     },
