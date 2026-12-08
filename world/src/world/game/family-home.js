@@ -204,7 +204,7 @@ function bedroom(root, colliders, withLight) {
   // Rug and a poster.
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
   // The previous picture was mounted inside the bedroom doorway. Move it onto solid wall.
-  roofArt(root, -3.19, 1.8, -2.0, -1);
+  roofArt(root, -3.19, 1.8, -1.65, -1);
   windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2);
   ceilingLamp(root, -6, -3.4, withLight);
 }
