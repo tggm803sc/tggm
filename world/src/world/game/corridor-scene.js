@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
+import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
 
 const LENGTH = 900;
@@ -163,17 +164,17 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(320, 0.1, LENGTH + 240, material('#40503a', { roughness: 1 }), [10, -0.07, LENGTH / 2]));
   grounds.push({ minX: -150, maxX: 170, minZ: -40, maxZ: LENGTH + 80, top: 0, y: 0, tag: 'verge' });
 
+  const roadMat = travelRoadMaterial(settings);
   // Chester street, then the on-ramp.
-  root.add(box(10, 0.08, 86, material('#303439', { roughness: 0.96 }), [0, 0.02, 40]));
+  root.add(box(10, 0.08, 86, roadMat, [0, 0.02, 40]));
   // The on-ramp has to reach the carriageway it feeds. It used to be 10.5 m
   // wide on the city centreline and stop at x 7.65, 5.4 m short of the near
   // northbound lane, so a car merged straight onto the verge.
-  root.add(box(16.4, 0.08, 40, material('#303439', { roughness: 0.96 }), [5.6, 0.03, 97]));
+  root.add(box(16.4, 0.08, 40, roadMat, [5.6, 0.03, 97]));
   grounds.push({ minX: -5.2, maxX: 5.2, minZ: 0, maxZ: 86, top: 0.06, y: 0.06, tag: 'sc9' });
   grounds.push({ minX: -2.6, maxX: 13.8, minZ: 80, maxZ: 118, top: 0.06, y: 0.06, tag: 'on-ramp' });
 
   // Divided carriageway: two 13.2 m roadways with a 4.8 m median.
-  const roadMat = material('#2c3034', { roughness: 0.93 });
   root.add(box(NORTH.maxX - NORTH.minX, 0.08, LENGTH - 80, roadMat, [(NORTH.minX + NORTH.maxX) / 2, 0.03, 80 + (LENGTH - 80) / 2]));
   root.add(box(SOUTH.maxX - SOUTH.minX, 0.08, LENGTH - 80, roadMat, [(SOUTH.minX + SOUTH.maxX) / 2, 0.03, 80 + (LENGTH - 80) / 2]));
   for (const [from, to] of MEDIAN_SEGMENTS) {
@@ -446,10 +447,12 @@ export function buildCorridor({ settings = {} } = {}) {
     },
   });
 
+  root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
   const npcs = [];
 
   return {
     root,
+    roads: [roadMat],
     colliders,
     npcs,
     geo,

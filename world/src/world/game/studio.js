@@ -2,6 +2,7 @@
  * Studio 808 — interior control room and the session scene.
  */
 import * as THREE from 'three';
+import { roofVolume } from './weather-exclusion.js';
 import { box, material, signBoard } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { dressInterior } from './interior-dressing.js';
@@ -212,6 +213,7 @@ export function buildStudio({ settings = {} } = {}) {
     grounds: [{ minX: -7.4, maxX: 7.4, minZ: -6, maxZ: 6, top: 0, y: 0, tag: 'studio-floor' }],
     indoor: true,
     ceiling: height,
+    weatherExclusions: [roofVolume('studio', 0, 0, width, depth, height + 0.1)],
     console: { x: 0, z: 1.9, radius: 2.4 },
     bounds: { minX: -7.4, maxX: 7.4, minZ: -6, maxZ: 6 },
     // The south wall opens onto Studio Row. The front step is the district, so a
