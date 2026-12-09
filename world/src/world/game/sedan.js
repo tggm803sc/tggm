@@ -12,7 +12,7 @@
  * know which vehicle they are driving.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
 import { vehicleConfig, VEHICLE_TYPES } from './vehicle-config.js';
 import { material, box } from './meshes.js';

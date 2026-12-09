@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildStudioCharacter } from '../game/character-2026.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
 

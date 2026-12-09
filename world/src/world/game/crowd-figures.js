@@ -25,7 +25,7 @@
  * variety; height and girth vary per index so a crowd is not a chorus line.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const CROWD_COATS = ['#5a2c39', '#2c3b4a', '#6a4a2c', '#3a2d50', '#283b35', '#4a2424', '#3d3f4a'];
 export const CROWD_TROUSERS = ['#1a1d24', '#22252d', '#2a2118', '#161a20', '#2b2f38'];

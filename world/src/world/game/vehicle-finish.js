@@ -10,7 +10,7 @@
  * already renders, which keeps the mobile profiles affordable.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * Automotive paint. The clear coat is a second dielectric layer over the base
