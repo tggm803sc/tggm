@@ -877,6 +877,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const point = start || sceneInfo.spawn;
     player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
+    footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
