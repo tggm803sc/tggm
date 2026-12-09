@@ -24,6 +24,7 @@ import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { connectedGamepad, gameplayPad } from './controller.js';
+import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
@@ -1180,7 +1181,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null } = {}) {
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     clearScene();
     completed = false;
     holdProgress = 0;
@@ -1230,7 +1231,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // kerb by the vista and stands the player at its door; missions keep the
     // spawn their scripts expect.
     const ownCar = freeRoam && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
-    if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
+    const restored = freeRoam && checkpoint?.sceneId === sceneId && safeWorldCheckpoint(checkpoint) ? checkpoint : null;
+    if (restored) {
+      spawn = restored.player;
+      if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
+    } else if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
     else if (ownCar) spawnVan(ownCar, activeVehicleType);
     else if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
@@ -1238,6 +1243,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save.profile.avatar,
       spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null),
     );
+    if (restored) {
+      player.y = restored.player.y;
+      footState = { x:player.x, y:player.y, z:player.z, vy:0, grounded:true };
+      playerMesh.position.set(player.x,player.y,player.z);
+      orbitYaw = 0;
+      if (restored.mode === 'vehicle') enterVehicle(restored.seatId, { continuing:true });
+    }
     spawnNpcs();
     // A Day 4 mission starts inside its venue; the street is where stepping
     // out returns you, and the run survives because swapScene keeps it.
@@ -1289,6 +1301,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The score follows the place and the mission, not a separate jukebox. A
     // cinematic can change the mood and this restores it when the scene ends.
     audio.setScore?.(scoreForScene(), { intensity: freeRoam ? 0.35 : 0.72 });
+    return { restored: Boolean(restored) };
   }
 
   /**
@@ -3335,6 +3348,57 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * player from one built place to another without inventing a mission. This is
    * the same loader missions use, with no mission attached.
    */
+  /** Capture only stable, supported free-roam states. Transient poses and
+   * active missions keep their existing story checkpoint semantics. */
+  function worldPosition() {
+    if (!sceneInfo || destroyed) return undefined;
+    if (currentMissionId && !completed || !POSITION_SCENES.includes(currentSceneId)) return null;
+    if (seatEntry || seatExit || cinematicPlayer?.active || photoMode || furnitureSeat ||
+        (mode === 'foot' && !footState.grounded)) return undefined;
+    return normalizeWorldPosition({
+      version:1,sceneId:currentSceneId,mode,
+      player:{x:player.x,y:player.y || 0,z:player.z,heading:player.heading},
+      vehicle:vanMesh ? {id:activeVehicleType,x:vanState.x,z:vanState.z,heading:vanState.heading} : null,
+      seatId:mode === 'vehicle' ? playerSeatId : null,
+    });
+  }
+
+  function safeWorldCheckpoint(point) {
+    const bounds = sceneInfo?.bounds;
+    const inside = p => !bounds || (p.x >= bounds.minX && p.x <= bounds.maxX &&
+      p.z >= bounds.minZ && p.z <= bounds.maxZ);
+    if (!inside(point.player)) return false;
+    if (point.mode === 'foot') {
+      const ground = groundAt(footSurfaces,point.player.x,point.player.z,{feetY:point.player.y});
+      if (!ground || Math.abs(ground.top-point.player.y)>0.35 ||
+          blockedByCapsule(solidColliders(),point.player.x,point.player.z,point.player.y)) return false;
+    }
+    if (point.vehicle) {
+      const car = point.vehicle;
+      if (!inside(car) || !isVehicleType(car.id) ||
+          !garageVehicles(save).some(entry=>entry.id===car.id)) return false;
+      const config = vehicleConfig(car.id);
+      const resolved = resolveVehicleFootprint({...car,speed:0},solidColliders({doors:false}),{
+        radius:config.collision.halfWidth ?? config.collision.radius,
+        halfLength:config.collision.halfLength ?? 1.3,
+      });
+      if (Math.hypot(resolved.x-car.x,resolved.z-car.z)>0.05) return false;
+      if (point.mode === 'vehicle' && !config.seats?.some(seat=>seat.id===point.seatId)) return false;
+    }
+    return true;
+  }
+
+  function restoreWorldPosition(value) {
+    const checkpoint = normalizeWorldPosition(value);
+    if (!checkpoint) return {ok:false};
+    loadingScreen.show();
+    const result = loadScene(checkpoint.sceneId,null,{freeRoam:true,intro:false,checkpoint});
+    updateCamera(1/60,true);
+    hud.showToast(result.restored ? 'Resumed your saved location.' : 'Saved location changed; resumed at a safe spawn.',4);
+    engine.renderer.domElement.focus?.();
+    return {ok:true,restored:result.restored,scene:checkpoint.sceneId};
+  }
+
   function enterScene(sceneId, { spawn = null } = {}) {
     if (!sceneId || !String(sceneId).startsWith('scene-')) return { ok: false, reason: 'Unknown scene.' };
     loadingScreen.show();
@@ -7753,6 +7817,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const publicApi = {
     start,
     restart,
+    worldPosition,
+    restoreWorldPosition,
     enterScene,
     setJourney,
     guidance: guidanceReadout,
