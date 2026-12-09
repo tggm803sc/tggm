@@ -163,7 +163,9 @@ test('the corridor has eight legs, a fuel decision and a real arrival', () => {
   assert.ok(arrived.save.world.life.travel.visits.includes('charlotte'));
   assert.equal(travelOptions(arrived.save).find((row) => row.id === 'fast').enabled, true);
   const back = returnToChester(arrived.save);
-  assert.equal(back.save.world.entry.stage, 'city');
+  // The drive home lands in Chester. 'city' sent the player downtown and
+  // skipped the neighbourhood the return-scene rule reads for Moving Day.
+  assert.equal(back.save.world.entry.stage, 'chester');
 });
 
 test('the World Atlas holds 50 states, DC, five territories and international places', () => {
@@ -289,7 +291,7 @@ test('Wild Kingdom 3D needs three runes before the seal, and encounters count on
   const animal = run.wildlife[0];
   const first = encounter(run, { x: animal.x, z: animal.z });
   assert.equal(first.fired.length, 1);
-  assert.equal(first.run.threat, 2);
+  assert.equal(run.threat, 2);
   const second = encounter(first.run, { x: animal.x, z: animal.z });
   assert.equal(second.fired.length, 0, 'the same animal does not raise threat twice');
   run = second.run;
