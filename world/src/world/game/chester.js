@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { box, readableSignMaterial } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
+import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import {
   NEIGHBORHOOD,
@@ -94,6 +95,9 @@ function house(root, colliders, row) {
       root.add(box(0.14, 2.3, 0.14, HOUSE_COLUMN, [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
     }
     root.add(box(row.w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, row.z + row.d / 2 + 1.2]));
+    const porchLamp = box(0.38, 0.14, 0.38, new THREE.MeshStandardMaterial({ color: '#ffe3b1', emissive: '#ffbc69', emissiveIntensity: 0.8, roughness: 0.6 }), [row.x, 2.25, row.z + row.d / 2 + 1.1]);
+    porchLamp.name = 'chester-porch-fixture-'+row.id;
+    root.add(porchLamp);
   }
   if (row.driveway) {
     slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2, color: '#565a5e' });
@@ -162,6 +166,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-neighborhood';
   const colliders = [];
+  const roadMat = travelRoadMaterial(settings);
 
   // Ground and the streets. The ground runs past the east end of Main because
   // the block does not stop where the houses do: SC-9 carries on out of town.
@@ -174,7 +179,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
         horizontal ? length : street.width,
         0.06,
         horizontal ? street.width : length,
-        pbrMaterial('asphalt', { color: 0x2f3236, roughness: 0.95 }),
+        roadMat,
         [(street.from.x + street.to.x) / 2, 0.03, (street.from.z + street.to.z) / 2],
       ),
     );
@@ -216,7 +221,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     TOWN_EXIT.to.x - TOWN_EXIT.from.x + 4,
     0.06,
     TOWN_EXIT.width,
-    pbrMaterial('asphalt', { color: 0x2f3236, roughness: 0.95 }),
+    roadMat,
     [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2, 0.03, TOWN_EXIT.from.z],
   );
   exitRoad.name = 'sc9-exit-road';
@@ -312,8 +317,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
   ];
 
+  root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
   return {
     root,
+    roads: [roadMat],
     colliders,
     npcs,
     geo,

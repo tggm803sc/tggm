@@ -47,7 +47,11 @@ test('mission passed does not play a movie, open a modal, or rebuild the scene',
   assert.equal(session.sceneName,'studio');
   assert.equal(session.cinematicActive,false);
   assert.equal(modal,0);
-  assert.deepEqual(session.debugPosition,before);
+  const after = session.debugPosition;
+  // The HUD's location label changes from mission-specific to the physical
+  // Studio 808 label; world coordinates and vehicle state must stay identical.
+  const pose = ({x,z,heading,mode,vehicle,venue}) => ({x,z,heading,mode,vehicle,venue});
+  assert.deepEqual(pose(after),pose(before));
   assert.ok(children.every(node=>engine.scene.children.includes(node)),'same mounted scene objects');
   if(scene) assert.equal(engine.scene.getObjectByName('scene-studio'),scene);
   assert.deepEqual(exits,[]);
