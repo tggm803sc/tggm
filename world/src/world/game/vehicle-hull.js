@@ -57,7 +57,7 @@ function sideOf(segment) {
  * metre of painted shoulder that reads as a slab roof floating over the cab.
  * `roofInset` narrows the flat crown, which is the tumblehome.
  */
-function ringPoints(station, { windowTop = 0.45, roofInset = 0.8 } = {}) {
+function ringPoints(station, { windowTop = 0.45, roofInset = 0.8, windowInset = 0.99 } = {}) {
   const w = station.halfW;
   const bottom = station.bottom;
   const belt = station.belt;
@@ -69,7 +69,7 @@ function ringPoints(station, { windowTop = 0.45, roofInset = 0.8 } = {}) {
     [w * 0.62, bottom],
     [w, bottom + lower * 0.22],
     [w, belt],
-    [w * 0.99, windowY],
+    [w * windowInset, windowY],
     [w * roofInset, roof - 0.012],
     [0, roof],
   ];
@@ -259,6 +259,8 @@ export function buildLoftBody({
   greenhouse = null,
   pillarRanges = [],
   doorGlassRanges = {},
+  sideGlassRanges = null,
+  preciseArches = false,
   groupName = `${id}-shell`,
 }) {
   const builder = new SurfaceBuilder();
@@ -318,7 +320,7 @@ export function buildLoftBody({
       const midY = (ringA[segment].y + ringB[segment].y) / 2;
 
       // Wheel arches: cut the lower body away around each axle.
-      if ((region === 'lowerSide' || region === 'bottom') && arches.some((arch) => inArch(arch, arch.radius, midZ, midY, arch.clearance ?? 0.02))) {
+      if ((region === 'bottom' || (region === 'lowerSide' && !preciseArches)) && arches.some((arch) => inArch(arch, arch.radius, midZ, midY, arch.clearance ?? 0.02))) {
         continue;
       }
 
@@ -333,14 +335,37 @@ export function buildLoftBody({
       let materialKey = 'paint';
       if (region === 'bottom') materialKey = 'dark';
       if (region === 'top' && !inPillar && glazed(a, b, midZ)) materialKey = 'glass';
-      if (region === 'upperSide' && !inPillar && a.phase === 'roof' && b.phase === 'roof') materialKey = 'glass';
+      if (region === 'upperSide' && !inPillar && (
+        sideGlassRanges ? sideGlassRanges.some((range) => inRange(range, midZ))
+          : a.phase === 'roof' && b.phase === 'roof'
+      )) materialKey = 'glass';
+
+      // Cut the lower flank at the actual circular arch, instead of dropping
+      // a whole side quad from sill to belt. Adjacent stations share the same
+      // cut point, so the curved fender remains connected to the body.
+      const clipSide = (p, q) => {
+        if (!preciseArches || region !== 'lowerSide') return [p, q];
+        const low = p.y <= q.y ? p : q;
+        const high = low === p ? q : p;
+        let cutY = low.y;
+        for (const arch of arches) {
+          const dz = low.z - arch.z;
+          const r = arch.radius + (arch.clearance ?? 0.02);
+          if (Math.abs(dz) < r) cutY = Math.max(cutY, arch.y + Math.sqrt(r * r - dz * dz));
+        }
+        const t = THREE.MathUtils.clamp((cutY - low.y) / Math.max(high.y - low.y, 1e-6), 0, 1);
+        const clipped = low.clone().lerp(high, t);
+        return low === p ? [clipped, high] : [high, clipped];
+      };
+      const [p0, p1] = clipSide(ringA[segment], ringA[next]);
+      const [p3, p2] = clipSide(ringB[segment], ringB[next]);
 
       // Panels: bonnet, boot, tailgate own their surfaces so they can open.
       const panel = panels.find((entry) => inRange(entry.range, midZ) && (
         entry.kind === 'top' ? region === 'top' : region === 'rear'
       ));
       if (panel) {
-        builder.quad(`panel:${panel.id}:${materialKey}`, ringA[segment], ringA[next], ringB[next], ringB[segment]);
+        builder.quad(`panel:${panel.id}:${materialKey}`, p0, p1, p2, p3);
         quadCount += 1;
         continue;
       }
@@ -354,9 +379,9 @@ export function buildLoftBody({
       const doorRange = door ? doorGlassRanges[door.id] : null;
       const doorOwnsGlass = door && (region !== 'upperSide' || !doorRange || inRange(doorRange, midZ));
       if (door && doorOwnsGlass && !inPillar && (region === 'lowerSide' || region === 'upperSide')) {
-        builder.quad(`door:${door.id}:${materialKey}`, ringA[segment], ringA[next], ringB[next], ringB[segment]);
+        builder.quad(`door:${door.id}:${materialKey}`, p0, p1, p2, p3);
       } else {
-        builder.quad(materialKey, ringA[segment], ringA[next], ringB[next], ringB[segment]);
+        builder.quad(materialKey, p0, p1, p2, p3);
       }
       quadCount += 1;
     }
