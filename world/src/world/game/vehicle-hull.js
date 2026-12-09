@@ -78,8 +78,56 @@ function ringPoints(station, { windowTop = 0.45, roofInset = 0.8, windowInset = 
 }
 
 class SurfaceBuilder {
-  constructor() {
+  constructor(smoothPaint = false) {
     this.buckets = new Map();
+    this.smoothPaint = smoothPaint;
+    this.paintNormals = null;
+  }
+
+  // Share lighting normals at coincident painted vertices, including the
+  // stationary door and hood seams. Keep sharp creases (over 42 degrees)
+  // rather than smoothing the roof and underside into a featureless bubble.
+  normalKey(x, y, z) {
+    return [x, y, z].map(value => Math.round(value * 100000)).join(',');
+  }
+
+  preparePaintNormals() {
+    this.paintNormals = new Map();
+    for (const [key, data] of this.buckets) {
+      if (key !== 'paint' && !key.endsWith(':paint')) continue;
+      for (let i = 0; i < data.position.length; i += 3) {
+        const id = this.normalKey(...data.position.slice(i, i + 3));
+        const normal = new THREE.Vector3(...data.normal.slice(i, i + 3));
+        if (normal.lengthSq() < 0.5) continue;
+        let entries = this.paintNormals.get(id);
+        if (!entries) this.paintNormals.set(id, entries = []);
+        // Duplicate vertices along the triangle diagonal must not weight
+        // one face more than another.
+        if (!entries.some(n => n.dot(normal) > 0.99999)) entries.push(normal);
+      }
+    }
+  }
+
+  smoothNormals(data) {
+    if (!this.paintNormals) this.preparePaintNormals();
+    const result = [...data.normal];
+    const threshold = Math.cos(42 * Math.PI / 180);
+    for (let i = 0; i < data.position.length; i += 3) {
+      const original = new THREE.Vector3(...data.normal.slice(i, i + 3));
+      if (original.lengthSq() < 0.5) continue;
+      const entries = this.paintNormals.get(this.normalKey(...data.position.slice(i, i + 3))) || [];
+      const average = new THREE.Vector3();
+      for (const normal of entries) {
+        if (normal.dot(original) >= threshold) average.add(normal);
+      }
+      if (average.lengthSq() > 0.5) {
+        average.normalize();
+        result[i] = average.x;
+        result[i + 1] = average.y;
+        result[i + 2] = average.z;
+      }
+    }
+    return result;
   }
 
   bucket(key) {
@@ -135,7 +183,8 @@ class SurfaceBuilder {
     if (!data || data.position.length === 0) return null;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(data.position, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(data.normal, 3));
+    const normals = this.smoothPaint && (key === 'paint' || key.endsWith(':paint')) ? this.smoothNormals(data) : data.normal;
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     return geometry;
   }
 }
@@ -261,9 +310,10 @@ export function buildLoftBody({
   doorGlassRanges = {},
   sideGlassRanges = null,
   preciseArches = false,
+  smoothPaint = false,
   groupName = `${id}-shell`,
 }) {
-  const builder = new SurfaceBuilder();
+  const builder = new SurfaceBuilder(smoothPaint);
   const doorGroups = new Map();
   for (const spec of doors) {
     const group = new THREE.Group();

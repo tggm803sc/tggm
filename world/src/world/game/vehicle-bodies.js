@@ -15,6 +15,7 @@
  * Stations are authored in base-body space; `meshScale` maps them to the class.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildLoftBody, archFor, refineAtArches, refineAtZ } from './vehicle-hull.js';
 import { buildClassCabin, cabinSpecFor } from './class-cabin.js';
 import { material, box } from './meshes.js';
@@ -481,7 +482,7 @@ export const CLASS_VOLUMES = Object.freeze({
   // `roofFrontZ`/`roofBackZ` are where the flat roof actually starts and ends.
   // The headliner is hung from them, not from the windscreen base to the cabin
   // back, which is what made it poke out over the screen on the tall bodies.
-  coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05, roofFrontZ: 0.45, roofBackZ: -1.05 },
+  coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05, roofFrontZ: 0.40, roofBackZ: -0.50, headlinerWidth: 1.30 },
   muscle: { floorY: 0.309, beltY: 0.865, roofY: 1.401, screenZ: 1.05, cabinBackZ: -1.15, roofFrontZ: 0.45, roofBackZ: -0.95, rearSeatZ: -0.7 },
   suv: { floorY: 0.521, beltY: 1.116, roofY: 2.257, screenZ: 1.78, cabinBackZ: -1.35, roofFrontZ: 1.2, roofBackZ: -0.95, rearSeatZ: 0.3 },
   pickup: { floorY: 0.546, beltY: 1.141, roofY: 2.257, screenZ: 1.95, cabinBackZ: -0.85, roofFrontZ: 1.35, roofBackZ: -0.6 },
@@ -535,6 +536,7 @@ function buildClassBody(config, spec) {
     doorGlassRanges: spec.doorGlassRanges,
     sideGlassRanges: spec.sideGlassRanges,
     preciseArches: spec.preciseArches,
+    smoothPaint: spec.smoothPaint,
   });
   group.add(hull.group);
   // The loft owns a clone of the body paint. Publish that actual material
@@ -595,6 +597,7 @@ export function makeCoupe(config) {
     greenhouse: { windowTop: 0.84, roofInset: 0.79, windowInset: 0.83 },
     sideGlassRanges: [[0.72, -1.02]],
     preciseArches: true,
+    smoothPaint: true,
     seamZs: [1.04, 1.02, 0.98, 0.72, 0.45, -0.55, -0.73, -0.9, -1.02, -1.62, 2.4, -2.4],
     pillarRanges: [[-0.73, -0.55]],
     doors: [
@@ -616,6 +619,7 @@ export function makeCoupe(config) {
   intake.name = 'coupe-centre-grille';
   intake.position.set(0, 0.575, 2.437);
   group.add(intake);
+  addCoupeExteriorDetails(group, doors);
   return assemble({
     group,
     config,
@@ -627,6 +631,43 @@ export function makeCoupe(config) {
     lights,
     lightingSpec: { width: 1.88, length: 4.6, lampY: 0.57, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
   });
+}
+
+/** Sculpted trim is attached to the moving door groups in local coordinates.
+ * The metal shell, mirror housings and handles share the factory paint.
+ * No additional lights or texture downloads are introduced. */
+function addCoupeExteriorDetails(group, doors) {
+  const paint = group.userData.paint;
+  const trim = new THREE.MeshStandardMaterial({ color: '#161b20', roughness: 0.55, metalness: 0.22 });
+  const reflective = new THREE.MeshStandardMaterial({ color: '#a9b9c5', roughness: 0.12, metalness: 0.92 });
+  const add = (parent, name, size, position, mat, radius = 0.015) => {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 2, radius), mat);
+    mesh.name = name;
+    mesh.position.set(...position);
+    parent.add(mesh);
+    return mesh;
+  };
+  for (const side of [-1, 1]) {
+    const id = side < 0 ? 'front-left' : 'front-right';
+    const door = doors[id].group;
+    const hinge = door.position.z;
+    const local = (x, y, z) => [side * x, y, z - hinge];
+    add(door, `coupe-handle-recess-${id}`, [0.022, 0.047, 0.16], local(0.912, 0.74, -0.40), trim, 0.008);
+    add(door, `coupe-handle-${id}`, [0.025, 0.024, 0.115], local(0.928, 0.74, -0.40), paint, 0.009);
+    add(door, `coupe-mirror-mount-${id}`, [0.19, 0.05, 0.09], local(0.91, 0.89, 0.67), trim, 0.018);
+    add(door, `coupe-mirror-${id}`, [0.22, 0.10, 0.15], local(1.025, 0.94, 0.66), paint, 0.035);
+    add(door, `coupe-mirror-glass-${id}`, [0.17, 0.066, 0.012], local(1.025, 0.94, 0.579), reflective, 0.005);
+  }
+  // An understated front splitter and rear diffuser give the lower body a
+  // deliberate material break, without changing the collision or axle fit.
+  add(group, 'coupe-front-splitter', [1.22, 0.05, 0.22], [0, 0.42, 2.32], trim, 0.02);
+  add(group, 'coupe-rear-diffuser', [1.34, 0.09, 0.15], [0, 0.42, -2.32], trim, 0.025);
+  for (const side of [-1, 1]) {
+    const pipe = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.011, 8, 20), reflective);
+    pipe.name = `coupe-exhaust-${side < 0 ? 'left' : 'right'}`;
+    pipe.position.set(side * 0.45, 0.39, -2.41);
+    group.add(pipe);
+  }
 }
 
 /* ----------------------------------------------------------------- muscle --- */
