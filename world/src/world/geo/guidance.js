@@ -464,6 +464,12 @@ function travelUnit(points, travelSign = 1) {
  */
 export function corridorTravelDestination({ x, z, heading, speed } = {}) {
   if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5) return null;
+  // Must be on a corridor carriageway within the corridor span (z 86–916,
+  // north lanes x 0.4–13.6, south lanes x 18.4–31.6) before a direction
+  // can select a destination.
+  const onCorridor = z >= 86 && z <= 916 &&
+    ((x >= 0.4 && x <= 13.6) || (x >= 18.4 && x <= 31.6));
+  if (!onCorridor) return null;
   const forward = Math.cos(heading);
   if (forward < -0.25) return 'chester';
   if (forward > 0.25) return 'charlotte';
