@@ -1,0 +1,26 @@
+name: DIAG World travel tests
+
+on:
+  push:
+    branches:
+      - "diag/**"
+
+permissions:
+  contents: read
+
+jobs:
+  travel:
+    name: Two travel test files only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci
+      - name: Run the two files
+        run: node --test test/batch11.test.js test/travel-return-chester.test.js
