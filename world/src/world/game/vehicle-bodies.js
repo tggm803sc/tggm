@@ -491,9 +491,15 @@ function buildClassBody(config, spec) {
     archFor({ z: -halfBase, wheelRadius: radius }),
   ];
 
+  const archSamples = spec.preciseArches ? arches.flatMap((arch) => {
+    const r = arch.radius + arch.clearance;
+    return Array.from({ length: 17 }, (_, index) =>
+      arch.z + r * Math.cos(Math.PI * index / 16));
+  }) : [];
+  const seamStations = refineAtZ(stations, [...(spec.seamZs || []), ...archSamples]);
   const hull = buildLoftBody({
     id: spec.id,
-    stations: refineAtArches(refineAtZ(stations, spec.seamZs), arches),
+    stations: refineAtArches(seamStations, arches),
     materials: { paint: f.paint, glass: f.screen, dark: f.dark, chrome: f.trim },
     doors: spec.doors,
     panels: spec.panels,
@@ -504,6 +510,8 @@ function buildClassBody(config, spec) {
     greenhouse: spec.greenhouse,
     pillarRanges: spec.pillarRanges,
     doorGlassRanges: spec.doorGlassRanges,
+    sideGlassRanges: spec.sideGlassRanges,
+    preciseArches: spec.preciseArches,
   });
   group.add(hull.group);
   // The loft owns a clone of the body paint. Publish that actual material
@@ -561,7 +569,9 @@ export function makeCoupe(config) {
     roofTint: '#0d1015',
     stations: COUPE,
     lampY: 0.53,
-    greenhouse: { windowTop: 0.84, roofInset: 0.79 },
+    greenhouse: { windowTop: 0.84, roofInset: 0.79, windowInset: 0.83 },
+    sideGlassRanges: [[0.72, -1.02]],
+    preciseArches: true,
     seamZs: [1.04, 1.02, 0.98, 0.72, 0.45, -0.55, -0.73, -0.9, -1.02, -1.62, 2.4, -2.4],
     pillarRanges: [[-0.73, -0.55]],
     doors: [
