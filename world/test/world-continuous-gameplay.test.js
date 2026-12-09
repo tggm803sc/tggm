@@ -91,5 +91,6 @@ test('world mission routing follows authored road and door connections', () => {
   assert.equal(worldMissionRoute('scene-neighborhood','scene-studio').link,'chester-i77');
   assert.equal(worldMissionRoute('scene-corridor','scene-studio').destination,'meridian');
   assert.equal(worldMissionRoute('scene-apartments','scene-studio').link,'apartments-meridian');
-  assert.deepEqual(worldMissionRoute('scene-airport','scene-district'),{kind:'unconnected'});
+  assert.equal(worldMissionRoute('scene-airport','scene-district').link,'airport-meridian');
+  assert.equal(worldMissionRoute('scene-district','scene-airport').link,'meridian-airport');
 });
