@@ -116,6 +116,65 @@ export function solveTwoBone(char, upperName, lowerName, targetWorld, poleDirect
   char.group.updateMatrixWorld(true);
 }
 
+/**
+ * Solve one leg (thigh + shin + foot) so the foot reaches `footTarget` in world
+ * space. `side` is 'L' or 'R'. `poleDirection` controls which way the knee bends
+ * (defaults to +Z forward). Returns the resolved knee and ankle world positions.
+ */
+export function solveLegIK(char, side, footTarget, poleDirection = new THREE.Vector3(0, 0, 1)) {
+  const upper = side === 'L' ? 'ThighL' : 'ThighR';
+  const lower = side === 'L' ? 'ShinL' : 'ShinR';
+  if (!char.bones[upper] || !char.bones[lower]) return null;
+  const hip = char.bones.Hips.getWorldPosition(new THREE.Vector3());
+  solveTwoBone(char, upper, lower, footTarget, poleDirection);
+  char.group.updateMatrixWorld(true);
+  const knee = char.bones[lower].getWorldPosition(new THREE.Vector3());
+  const footBone = char.bones[lower].children.find((c) => c.isBone);
+  const ankle = footBone ? footBone.getWorldPosition(new THREE.Vector3()) : knee.clone();
+  return { side, knee, ankle, hip, foot: footTarget.clone() };
+}
+
+/**
+ * Solve both legs simultaneously. Returns { left, right } each with knee/ankle/hip.
+ */
+export function solveBothLegs(char, footTargetL, footTargetR, poleDirection = new THREE.Vector3(0, 0, 1)) {
+  const left = solveLegIK(char, 'L', footTargetL, poleDirection);
+  const right = solveLegIK(char, 'R', footTargetR, poleDirection);
+  return { left, right };
+}
+
+/**
+ * Compute foot targets for a walking gait cycle. `phase` is 0..1, `speed` is m/s,
+ * `hipPosition` is the character's hip world position, `heading` is the travel
+ * direction in radians. Returns { left, right } foot targets in world space.
+ */
+export function computeWalkFootTargets(phase, speed, hipPosition, heading, { strideLength = 0.75, stepHeight = 0.08 } = {}) {
+  const forward = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
+  const right = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading));
+  const cycle = (phase + 0.5) % 1;
+  const swing = Math.sin(cycle * Math.PI);
+  const leftOffset = forward.clone().multiplyScalar((cycle - 0.5) * strideLength);
+  const rightOffset = forward.clone().multiplyScalar(((cycle + 0.5) % 1 - 0.5) * strideLength);
+  const leftLift = Math.abs(Math.sin(phase * Math.PI)) * stepHeight * speed;
+  const rightLift = Math.abs(Math.sin(((phase + 0.5) % 1) * Math.PI)) * stepHeight * speed;
+  const leftTarget = hipPosition.clone().add(leftOffset).add(new THREE.Vector3(0, leftLift, 0));
+  const rightTarget = hipPosition.clone().add(rightOffset).add(new THREE.Vector3(0, rightLift, 0));
+  return { left: leftTarget, right: rightTarget };
+}
+
+/**
+ * Validate that each foot reached its target within `tolerance` metres.
+ */
+export function validateFootPlant(char, side, footTarget, tolerance = 0.03) {
+  const lower = side === 'L' ? 'ShinL' : 'ShinR';
+  const bone = char.bones[lower];
+  if (!bone) return { ok: false, error: `missing ${lower}` };
+  const footBone = bone.children.find((c) => c.isBone);
+  const actual = footBone ? footBone.getWorldPosition(new THREE.Vector3()) : bone.getWorldPosition(new THREE.Vector3());
+  const error = actual.distanceTo(footTarget);
+  return { ok: error <= tolerance, error, actual, target: footTarget };
+}
+
 export function setBoneEuler(char, name, x = 0, y = 0, z = 0) {
   const bone = boneOf(char, name);
   if (!bone) return;

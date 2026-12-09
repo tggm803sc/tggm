@@ -1209,3 +1209,98 @@ export function currentCharacter() {
 export function anyCharacter() {
   return app.selection.length ? currentCharacter() || [...app.characters.values()][0] : [...app.characters.values()][0];
 }
+
+/* ------------------------------------------------------------------ *
+ * Realistic clothed NPCs
+ * ------------------------------------------------------------------ */
+
+export const NPC_NAMES = [
+  'Aris', 'Benn', 'Cass', 'Dari', 'Elan', 'Finn', 'Gale', 'Halo', 'Idris', 'Joss',
+  'Kira', 'Lumi', 'Mira', 'Nico', 'Oren', 'Pax', 'Quin', 'Remi', 'Sage', 'Tari',
+  'Uma', 'Vale', 'Wren', 'Xiao', 'Yara', 'Zane',
+];
+
+// Realistic clothed outfit combinations: [top, pants, shoes] with matching fabric.
+export const NPC_OUTFIT_PALETTES = [
+  ['#1f7a6f', '#1b2433', '#0d1016'],   // teal / charcoal / black
+  ['#8b1e3f', '#20242e', '#111318'],   // maroon / slate / near-black
+  ['#d97706', '#1f2937', '#0b0d10'],   // amber / dark-gray / black
+  ['#4c1d95', '#111827', '#0a0b0f'],   // violet / navy / black
+  ['#0ea5e9', '#0f172a', '#020617'],   // sky / deep-navy / black
+  ['#f5f5f4', '#374151', '#111827'],   // off-white / gray / near-black
+  ['#15803d', '#1c1917', '#0c0a09'],   // green / brown-black / black
+  ['#be123c', '#27272a', '#09090b'],   // rose / warm-gray / black
+  ['#0891b2', '#1e293b', '#0f172a'],   // cyan / slate / dark-slate
+  ['#7c3aed', '#312e81', '#1e1b4b'],   // purple / indigo / dark-indigo
+];
+
+export const NPC_BODY_TYPES = [
+  { height: 1.60, build: 0.35, shoulders: 0.40, hips: 0.45, legLength: 0.55, headSize: 0.45 },
+  { height: 1.72, build: 0.50, shoulders: 0.55, hips: 0.50, legLength: 0.50, headSize: 0.50 },
+  { height: 1.84, build: 0.65, shoulders: 0.60, hips: 0.45, legLength: 0.60, headSize: 0.55 },
+  { height: 1.58, build: 0.40, shoulders: 0.45, hips: 0.55, legLength: 0.45, headSize: 0.50 },
+  { height: 1.90, build: 0.55, shoulders: 0.70, hips: 0.40, legLength: 0.65, headSize: 0.45 },
+];
+
+function pickNPC(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/**
+ * Generate params for a realistic clothed NPC. Body proportions and clothing
+ * are drawn from curated presets so NPCs look like grounded pedestrians rather
+ * than player avatars. Pass `overrides` to pin any field (e.g. a specific
+ * height or outfit).
+ */
+export function createNPC(overrides = {}) {
+  const body = pickNPC(NPC_BODY_TYPES);
+  const palette = pickNPC(NPC_OUTFIT_PALETTES);
+  const hairColors = ['#171118', '#2b1b12', '#6b4423', '#d8b26a', '#8a2b2b', '#d1d5db', '#3b2f6b', '#4a3f35'];
+  const eyeColors = ['#5b8def', '#2f6f4e', '#6b4226', '#2a2a2a', '#7c3aed', '#0ea5e9', '#9ca3af'];
+  const fabrics = ['matte', 'satin', 'leather'];
+  const face = {
+    headWidth: 0.4 + Math.random() * 0.4,
+    jaw: 0.25 + Math.random() * 0.7,
+    cheek: Math.random(),
+    brow: Math.random(),
+    nose: Math.random(),
+    lips: Math.random(),
+    eyeSize: Math.random(),
+    eyeSpacing: Math.random(),
+    chin: Math.random(),
+  };
+  const params = defaultCharacterParams({
+    name: pickNPC(NPC_NAMES),
+    ...body,
+    skin: ['#f2d0b5', '#e0ac86', '#c68863', '#a06a45', '#8d5a3b', '#6b4229', '#4b2c1d', '#3a2418'][Math.floor(Math.random() * 8)],
+    top: palette[0],
+    pants: palette[1],
+    shoes: palette[2],
+    hair: pickNPC(hairColors),
+    eyes: pickNPC(eyeColors),
+    topStyle: pickNPC(TOP_STYLES).id,
+    accessory: pickNPC(['none', 'earrings', 'glasses', 'cap']).id,
+    fabric: pickNPC(fabrics),
+    accessoryColor: pickNPC(['#e6b34a', '#d1d5db', '#7dd3fc', '#f472b6', '#84cc16']),
+    face,
+    expression: { ...DEFAULT_EXPRESSION, smile: 0.1 + Math.random() * 0.3 },
+  });
+  return { ...params, ...overrides };
+}
+
+/**
+ * Generate params for a small clothed crowd. Each NPC gets a distinct body and
+ * outfit so the group reads as individual pedestrians, not clones.
+ */
+export function createNPCCrowd(count = 6, overrides = {}) {
+  const npcs = [];
+  const usedPalettes = [...NPC_OUTFIT_PALETTES].sort(() => Math.random() - 0.5);
+  const usedBodies = [...NPC_BODY_TYPES].sort(() => Math.random() - 0.5);
+  const usedNames = [...NPC_NAMES].sort(() => Math.random() - 0.5);
+  for (let i = 0; i < count; i += 1) {
+    const body = usedBodies[i % usedBodies.length];
+    const palette = usedPalettes[i % usedPalettes.length];
+    npcs.push(createNPC({ ...body, name: usedNames[i % usedNames.length], top: palette[0], pants: palette[1], shoes: palette[2], ...overrides }));
+  }
+  return npcs;
+}
