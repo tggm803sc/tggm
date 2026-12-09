@@ -57,6 +57,15 @@ const scene = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose()
 const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
 
+async function captureCheckpoint(name) {
+  const sample = await page.evaluate(() => window.__TGG_WORLD__.perf());
+  const viewport = page.viewportSize();
+  const screenshot = path.join(evidenceDir, `${name}.png`);
+  await mkdir(evidenceDir, { recursive: true });
+  await page.screenshot({ path: screenshot, fullPage: false });
+  record(`evidence:${name}`, { sample, viewport, screenshot });
+}
+
 async function skipCinematic(checkpoint) {
   const skip = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
   if (!await skip.isVisible()) return;
@@ -155,8 +164,7 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
           continue;
         }
         const stuck = { x: probe.player.x, z: probe.player.z, target: { x, z }, prompt: await prompt() };
-        fail(`walk:${name}`, `stuck at ${stuck.x},${stuck.z}`);
-        return { ok: false, stuck };
+        throw new Error(`walk:${name}: stalled ${JSON.stringify(stuck)}`);
       }
     }
   } finally {
@@ -165,8 +173,7 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
     await release();
   }
   const now = await pose();
-  fail(`walk:${name}`, `timeout at ${now.player.x},${now.player.z}`);
-  return { ok: false, timeout: now.player };
+  throw new Error(`walk:${name}: timed out at ${now.player.x},${now.player.z}`);
 }
 
 async function interact(expected, label) {
@@ -211,6 +218,7 @@ async function createLife() {
 
 async function movingDay() {
   await interact(/get out of bed/i, 'wake');
+  await captureCheckpoint('family-home');
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');
   await walkTo(-6.0, -0.9, { tolerance: 0.9, label: 'boxes' });
@@ -225,8 +233,8 @@ async function movingDay() {
   record('phone:checked', { prompt: await prompt() });
 
   for (const [x, z, label] of [
-    [-2.8, -3.0, 'bedroom door'],
-    [-2.2, -1.0, 'hall'],
+    [-1.5, -3.0, 'clear bedroom doorway'],
+    [-1.5, -1.0, 'hall'],
     [-1.6, 1.5, 'hall south'],
     [-1.6, 2.8, 'living opening'],
     [-1.6, 4.2, 'living'],
@@ -240,17 +248,16 @@ async function movingDay() {
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
   await interact(/eat something/i, 'breakfast');
 
-  for (const [x, z, label] of [
-    [8.0, 4.0, 'table east'],
-    [8.0, 3.0, 'kitchen far-south'],
-    [5.0, 3.0, 'kitchen far-west'],
-    [5.0, 7.0, 'kitchen north-west'],
-    [4.0, 6.0, 'kitchen exit'],
-    [2.5, 6.0, 'living east'],
+  for (const [x, z, label, tolerance = 0.6] of [
+    // Return along the clear aisle west of the dining chairs, then cross the
+    // kitchen wall through its opening. A path at x=5 clips the chair at 5.3.
+    [4.1, 2.9, 'west of dining chairs', 0.3],
+    [4.1, 5.6, 'kitchen exit', 0.3],
+    [2.4, 5.6, 'living east', 0.4],
     [0.2, 5.9, 'front room'],
     [0.0, 6.4, 'front door'],
   ]) {
-    await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
+    await walkTo(x, z, { tolerance, timeout: 30000, label });
   }
   await interact(/open the front door/i, 'leave');
   const done = await moving();
@@ -421,6 +428,7 @@ async function apartmentAndStudio() {
   record('apartment:studio', { studio: studio?.studio || false });
   if (!studio?.studio) fail('apartment:studio', 'recording corner did not set up');
 
+  await captureCheckpoint('apartment-2b');
   await page.keyboard.press('p');
   await page.waitForTimeout(800);
   await page.locator('.w-phone button').filter({ hasText: /Records/i }).first().click();
@@ -450,6 +458,7 @@ try {
   if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
   await driveToCharlotte();
   if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
+  await captureCheckpoint('charlotte-arrival');
   await visitMainCity();
   await apartmentAndStudio();
 
@@ -468,6 +477,7 @@ try {
     finishedAt: new Date().toISOString(),
     base,
     normalControlsOnly: true,
+    rendererMode: 'Chromium SwiftShader software rendering',
     debugTeleportUsed: false,
     failures,
     steps,
@@ -485,7 +495,7 @@ try {
   console.error('RUN ERROR', error);
   process.exitCode = 1;
   await mkdir(evidenceDir, { recursive: true });
-  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
+  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
   await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
   await browser.close();

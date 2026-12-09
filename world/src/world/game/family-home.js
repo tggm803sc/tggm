@@ -283,7 +283,8 @@ function bathroom(root, colliders) {
 }
 
 function hall(root, colliders) {
-  solid(root, colliders, { x: -2.4, z: 3.1, w: 0.8, d: 0.4, h: 1.9, color: '#3d2c24', tag: 'coat-rack' });
+  // Keep the rack against the wall so the player capsule clears the living-room opening.
+  solid(root, colliders, { x: -2.68, z: 3.1, w: 0.55, d: 0.4, h: 1.9, color: '#3d2c24', tag: 'coat-rack' });
   roofArt(root, -2.85, 1.9, 1.0);
   rug(root, 0, 1.2, 1.6, 4.2, '#4a3b34');
   ceilingLamp(root, 0, 0.6, false);
