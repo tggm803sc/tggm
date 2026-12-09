@@ -1,22 +1,11 @@
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { box, material, readableSignMaterial } from './meshes.js';
 import { roadLinksFor } from '../world-road-links.js';
 
 function board(root, text, x,z,rotation) {
-  const canvas=typeof document!=='undefined'?document.createElement('canvas'):null;
-  if(canvas){canvas.width=768;canvas.height=256;}
-  const ctx=canvas?.getContext?.('2d');
-  let tex=null;
-  if(ctx?.fillRect && ctx?.fillText){
-    ctx.fillStyle='#154e39';ctx.fillRect(0,0,768,256);
-    ctx.strokeStyle='#f0f5e9';ctx.lineWidth=8;ctx.strokeRect?.(12,12,744,232);
-    ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='bold 52px Arial';const lines=text.split('\n');
-    lines.forEach((line,i)=>ctx.fillText(line,384,128+(i-(lines.length-1)/2)*70,716));
-    tex=new THREE.CanvasTexture(canvas);
-  }
-  const panel=new THREE.Mesh(new THREE.PlaneGeometry(6.6,2.2),new THREE.MeshBasicMaterial({color:tex?'#ffffff':'#154e39',map:tex,side:THREE.FrontSide}));
-  panel.position.set(x,5.3,z);panel.rotation.y=rotation;panel.name='road-link-direction-sign';root.add(panel);
+  const panel=new THREE.Mesh(new THREE.PlaneGeometry(6.6,2.2),readableSignMaterial(text,{width:768,height:256}));
+  panel.userData.tggSignText=text;
+  panel.position.set(x,5.3,z);panel.rotation.y=rotation;panel.name='road-link-direction-sign-'+text.split('\n')[0].toLowerCase().replace(/[^a-z0-9]+/g,'-');root.add(panel);
   // The support is off the carriageway; the panel clears every existing vehicle.
   const offset=4.8;
   root.add(box(0.15,6.4,0.15,material('#727a80'),[x+Math.cos(rotation)*offset,3.2,z-Math.sin(rotation)*offset]));
@@ -38,6 +27,10 @@ export function dressRoadLinks(sceneId, info) {
     info.map.roads.push({from:{x:0,z:24},to:{x:-32,z:24},width:10,label:'I-77 South / Chester'});
     board(info.root,'I-77 SOUTH / CHESTER\nCONTINUE STRAIGHT  ↑',-23,24,Math.PI/2);
   }
-  if(sceneId==='scene-district')board(info.root,'CHARLOTTE / 721 EAST\nNORTH EXIT  ↑',0,-136,0);
+  if(sceneId==='scene-district') {
+    board(info.root,'CHARLOTTE / 721 EAST\nNORTH EXIT  ↑',0,-136,0);
+    board(info.root,'AIRPORT / AIR CARGO\nSOUTH EXIT  ↑',0,194,Math.PI);
+  }
+  if(sceneId==='scene-airport')board(info.root,'MERIDIAN / MAIN CITY\nEAST EXIT  ↑',151,80,-Math.PI/2);
   info.map.markers=[...(info.map.markers||[]),...links.map(l=>({x:l.x,z:l.z,label:l.label,kind:'nav',color:'#7cf6c9'}))];
 }
