@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
+import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { moveCapsule } from '../src/world/game/foot-physics.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 
@@ -72,4 +74,14 @@ test('coming back in through the front door stands in the living room', () => {
   // straight back out to the street.
   session.debugTick(1 / 60);
   assert.equal(session.debugScene().sceneId, 'scene-family-home', 'the entry spawn is inside the house');
+});
+
+
+test('the living-room opening clears the walking capsule beside the coat rack', () => {
+  const { colliders } = buildFamilyHome();
+  for (const x of [-1.8, -1.6, -1.4]) {
+    const crossing = moveCapsule({ x, y: 0, z: 2.28 }, 0, 1.92, colliders);
+    assert.ok(crossing.z > 4.19, `the capsule clears the doorway at x=${x}`);
+    assert.equal(crossing.blocked, false);
+  }
 });

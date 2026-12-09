@@ -544,6 +544,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     startedAt: clockNow(),
   });
   const frameSamples = [];
+  const maxFrameSamples = 240;
+  let previousRenderedAt = null;
   let softwareRenderer = null;
   let textureQualityApplied = false;
 
@@ -733,6 +735,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     sampleStart = 0;
     sampleFrames = 0;
     frameSamples.length = 0;
+    previousRenderedAt = null;
     stats.fps = 0;
     stats.frameMs = 0;
     stats.qualityStep = 0;
@@ -918,7 +921,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     renderer.info.reset();
     // The dome is background, not scenery: it travels with the lens so it is
     // always inside the far plane and never clips through a building.
-    onFrame?.({ delta, elapsed, camera, renderer, scene, settings });
+    // RAF timestamps retain hitches that the simulation deliberately clamps.
+    // Sample only frames we render so a capped profile reports its own cadence.
+    const frameMs = previousRenderedAt === null ? null : now - previousRenderedAt;
+    if (frameMs > 0) {
+      frameSamples.push(frameMs);
+      if (frameSamples.length > maxFrameSamples) frameSamples.shift();
+    }
+    previousRenderedAt = now;
+    onFrame?.({ delta, frameMs, elapsed, camera, renderer, scene, settings });
     // Follow the updated camera, including a scene swap in onFrame.
     if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
@@ -941,13 +952,11 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       stats.programs = renderer.info.programs?.length || 0;
       sampleFrames = 0;
       sampleStart = now;
-      // Keep a short ring of windows for p50/p95, and let the ladder decide
-      // whether this profile is actually affordable on this device. The ladder
+      // Let the ladder use the half-second average to decide whether the
+      // profile is affordable. The ladder
       // refuses to act inside its warm-up and needs sustained evidence in either
       // direction, so a single stalled frame cannot rewrite the quality.
       if (!softwareRenderer) softwareRenderer = rendererString();
-      frameSamples.push(stats.frameMs);
-      if (frameSamples.length > 20) frameSamples.shift();
       const decision = ladder.observe({ frameMs: stats.frameMs, now: clockNow() });
       if (decision.changed) {
         applyLadderStep(decision.step);
