@@ -23,6 +23,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
+import { connectedGamepad, gameplayPad } from './controller.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
@@ -470,6 +471,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let interactHeld = false;
   let keyInteractHeld = false;
   let touchInteractLatch = false;
+  let padInteractLatch = false;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -3406,6 +3408,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showTutorial(link.to === 'scene-corridor'
       ? (link.destination === 'chester' ? 'I-77 South · follow the Chester exit signs' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
+      : link.to === 'scene-airport' ? 'Airport · follow the terminal and cargo signs · park to meet Tariq'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
     return { scene: link.to, speed: arrivingSpeed };
@@ -4321,6 +4324,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const route = worldMissionRoute(currentSceneId, target);
     routedScene = currentSceneId;
     if (route.kind === 'local') {
+      if (target === 'scene-airport') {
+        navTarget = { x: 1.5, z: -24, label:'Airport · Tariq / cargo dispatch', radius:4.2 };
+        drawMap();
+        syncPhone();
+        return { pending:'world-travel', missionId:id };
+      }
       pendingWorldMission = null;
       return start(id, { inPlace: true });
     }
@@ -4332,7 +4341,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setJourney(route.destination);
       const link = roadLinksFor(currentSceneId).find(row => row.id === route.link);
       if (link) navTarget = roadLinkPoint(link);
-      hud.showToast('Drive to Meridian · ' + missionById(id).title, 5);
+      hud.showToast((link?.label || 'Drive to Meridian') + ' · ' + missionById(id).title, 5);
     } else if (route.kind === 'exit') {
       const door = sceneInfo?.doorExit;
       const point = sceneInfo?.venue?.exit || (door && (door.axis === 'z'
@@ -4347,8 +4356,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function enterTrackedMission() {
-    if (!pendingWorldMission || currentMissionId || currentSceneId !== 'scene-district' || mode !== 'foot') return false;
+    if (!pendingWorldMission || currentMissionId || mode !== 'foot') return false;
     const id = pendingWorldMission;
+    if (currentSceneId === 'scene-airport' && sceneForMission(id) === currentSceneId) {
+      if (distance(player, {x:1.5,z:-24}) > 4.2) return false;
+      setPrompt('Press E to meet Tariq · ' + missionById(id).title);
+      if (interactPressed) {
+        interactPressed = false;
+        pendingWorldMission = null;
+        routedScene = null;
+        start(id, { inPlace:true });
+      }
+      return true;
+    }
+    if (currentSceneId !== 'scene-district') return false;
     const route = worldMissionRoute(currentSceneId, sceneForMission(id));
     if (route.kind !== 'entrance') return false;
     const venue = venueById(route.venue);
@@ -5024,7 +5045,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   listen(engine.renderer.domElement, 'pointercancel', pointerUp);
   listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
 
-  function inputVector() {
+  function inputVector(delta = 0) {
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
@@ -5038,23 +5059,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Stick up is negative; forward is positive.
       y += -touch.y;
     }
-    const gamepad = navigator.getGamepads?.()[0];
-    if (gamepad) {
-      const ax = gamepad.axes[0] || 0;
-      const ay = gamepad.axes[1] || 0;
-      if (Math.abs(ax) > 0.16) x += ax;
-      if (Math.abs(ay) > 0.16) y += -ay;
+    const pad = gameplayPad(connectedGamepad());
+    x += pad.x;
+    y += pad.y;
+    if (mode === 'vehicle' && (pad.accelerate || pad.brake)) {
+      y += pad.accelerate;
+      if (vanState.speed <= 0.5 && !pad.accelerate) y -= pad.brake;
+    }
+    if (delta > 0) {
+      orbitYaw -= pad.lookX * delta * 1.8;
+      orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + pad.lookY * delta * 1.2));
     }
     const touchInteract = !!hud.touchState.interact;
     if (touchInteract && !touchInteractLatch) interactPressed = true;
+    if (pad.interact && !padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
-    interactHeld = keyInteractHeld || touchInteract || !!navigator.getGamepads?.()[0]?.buttons[0]?.pressed;
+    padInteractLatch = pad.interact;
+    interactHeld = keyInteractHeld || touchInteract || pad.interact;
     const length = Math.hypot(x, y);
     if (length > 1) {
       x /= length;
       y /= length;
     }
-    return { x, y };
+    return { x, y, pad };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -5173,7 +5200,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateFoot(delta) {
     updateDoors(delta);
-    const input = inputVector();
+    const input = inputVector(delta);
     if (updateFurnitureSeat(delta,input)) return;
     // A teleport (spawn, interior door, vehicle exit) moves `player` without the
     // solver seeing it. Re-seat the capsule instead of walking it back.
@@ -5196,7 +5223,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let moveX = Math.sin(heading) * input.y;
     let moveZ = Math.cos(heading) * input.y;
     const length = Math.hypot(moveX, moveZ);
-    const sprint = keys.has('shift') ? 1.65 : 1;
+    const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
     const maxSpeed = 3.5 * sprint;
     if (length > 0.05) {
       moveX /= length;
@@ -5300,8 +5327,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const fromX = vanState.x;
     const fromZ = vanState.z;
-    const input = inputVector();
-    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
+    const input = inputVector(delta);
+    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
@@ -5337,7 +5364,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         throttle: canDrive ? input.y : 0,
         // Screen-left steering is +heading in a camera looking down +z.
         steer: seatExit ? 0 : -input.x,
-        brake: seatExit ? 1 : handbrake ? 1 : 0,
+        brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
         handbrake: false,
       },
       delta,
@@ -7288,6 +7315,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
@@ -7401,7 +7429,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     // Local city links complement the existing inter-city guidance gates.
-    if (['scene-apartments', 'scene-district'].includes(currentSceneId)) {
+    if (['scene-apartments', 'scene-district', 'scene-airport'].includes(currentSceneId)) {
       const link = crossedRoadLink(currentSceneId, vanState, {
         driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
         missionId: currentMissionId,
@@ -7520,7 +7548,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * loads: accept records the handoff and continues into m1-01; defer records
    * the deferral and returns to the menu with the job still on the board.
    */
-  async function openGate9Call(missionId) {
+  async function openGate9Call(missionId, { inPlace = false } = {}) {
     // Stand at the terminal while the phone rings: the mission intro is held
     // back so the call owns the first conversation of the night.
     if (!currentSceneId) loadScene('scene-airport', null, { freeRoam: true, intro: false });
@@ -7553,7 +7581,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     hud.showToast?.('You took the call. Crate 808 is waiting at Gate 9.', 4);
-    start(missionId);
+    start(missionId, { inPlace });
   }
 
   // ------------------------------------------------------------------ api ---
@@ -7592,7 +7620,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return { blocked: true, reason: started.reason };
         }
         if (needsGate9Call(missionId)) {
-          openGate9Call(missionId);
+          openGate9Call(missionId, { inPlace });
           return { pending: 'gate9-call' };
         }
       }
@@ -7635,7 +7663,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       syncPhone();
       drawMap();
       hud.showToast('Mission started · ' + mission.title,4);
-      if (currentSceneId === 'scene-airport') {
+      if (currentSceneId === 'scene-airport' && missionId === GATE9_MISSION_ID) {
         introShown = true;
         void playIntroDialogue();
       }
