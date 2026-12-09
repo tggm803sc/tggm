@@ -75,3 +75,43 @@ test('Vortex GT respray changes actual body paint and preserves door and lamp co
   }
   assert.ok(car.getObjectByName('coupe-centre-grille'));
 });
+
+test('Vortex GT exterior mirrors and handles stay attached to each opening door', () => {
+  const car = buildVehicle('sports-coupe', { paint: '#a01122' });
+  for (const [id, door] of Object.entries(car.userData.doors)) {
+    const mirror = car.getObjectByName('coupe-mirror-' + id);
+    const handle = car.getObjectByName('coupe-handle-' + id);
+    assert.equal(mirror.parent, door.group);
+    assert.equal(handle.parent, door.group);
+    assert.equal(mirror.material, car.userData.paint);
+    assert.equal(handle.material, car.userData.paint);
+    const before = mirror.getWorldPosition(new THREE.Vector3());
+    door.group.rotation.y = door.sign * door.openAngle;
+    car.updateMatrixWorld(true);
+    assert.ok(mirror.getWorldPosition(new THREE.Vector3()).distanceTo(before) > 0.05);
+    door.group.rotation.y = 0;
+  }
+  assert.ok(car.getObjectByName('coupe-front-splitter'));
+  assert.ok(car.getObjectByName('coupe-rear-diffuser'));
+  assert.ok(car.getObjectByName('coupe-exhaust-left'));
+  assert.ok(car.getObjectByName('coupe-exhaust-right'));
+});
+
+test('Vortex GT headliner panel is inside the actual flat roof footprint', () => {
+  const car = buildVehicle('sports-coupe');
+  const liner = car.getObjectByName('coupe-headliner');
+  assert.ok(liner);
+  car.updateMatrixWorld(true);
+  const panel = liner.children.filter(node => node.isMesh).sort((a, b) => {
+    a.geometry.computeBoundingBox();
+    b.geometry.computeBoundingBox();
+    const width = n => n.geometry.boundingBox.max.x - n.geometry.boundingBox.min.x;
+    return width(b) - width(a);
+  })[0];
+  const b = new THREE.Box3().setFromObject(panel);
+  assert.ok(b.min.z >= -0.55 * car.scale.z);
+  assert.ok(b.max.z <= 0.45 * car.scale.z);
+  assert.ok(b.max.x <= 0.91 * 0.79 * car.scale.x);
+  assert.ok(b.min.x >= -0.91 * 0.79 * car.scale.x);
+  assert.ok(b.max.y < (1.29 * 1.08 - 0.012) * car.scale.y);
+});
