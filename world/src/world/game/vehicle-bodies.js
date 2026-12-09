@@ -15,6 +15,7 @@
  * Stations are authored in base-body space; `meshScale` maps them to the class.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildLoftBody, archFor, refineAtArches, refineAtZ } from './vehicle-hull.js';
 import { buildClassCabin, cabinSpecFor } from './class-cabin.js';
 import { material, box } from './meshes.js';
@@ -43,6 +44,94 @@ function mergeTwo(a, b) {
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   return geometry;
+}
+
+/**
+ * Vortex GT wheel: a hollow, rounded tyre with an exposed alloy rim and brake
+ * assembly. Axis X is the existing motion rig axle. The caliper is mounted to
+ * the steering carrier, not the rotating wheel. No extra lights or textures.
+ */
+function buildSportWheel({ name, x, y, z, front, radius, width, rubber, rimMaterial, discMaterial }) {
+  const steer = new THREE.Group();
+  steer.name = name;
+  steer.position.set(x, y, z);
+  const spin = new THREE.Group();
+  spin.name = `${name}-spin`;
+  steer.add(spin);
+  const side = Math.sign(x);
+  const lathe = (points) => {
+    const geometry = new THREE.LatheGeometry(points.map(([r, a]) => new THREE.Vector2(r * radius, a * width)), 32);
+    geometry.rotateZ(Math.PI / 2);
+    return geometry;
+  };
+  // Closed annular cross-section: unlike a solid cylinder, no rubber covers
+  // the alloy face or the brake rotor. Rounded shoulder and flat tread.
+  const tyre = new THREE.Mesh(lathe([
+    [0.73, -0.48], [0.88, -0.49], [0.97, -0.39], [1, -0.24],
+    [1, 0.24], [0.97, 0.39], [0.88, 0.49], [0.73, 0.48],
+    [0.73, -0.48],
+  ]), rubber);
+  tyre.name = `${name}-tyre`;
+  spin.add(tyre);
+
+  // Two staggered rows of shallow tread blocks, merged into one mesh. Keep
+  // the rolling radius practically unchanged and leave the rim opening clear.
+  let treadGeometry = null;
+  for (let row = 0; row < 2; row += 1) {
+    for (let i = 0; i < 24; i += 1) {
+      const angle = (i + row * 0.5) * Math.PI / 12;
+      const block = new THREE.BoxGeometry(width * 0.20, radius * 0.024, radius * 0.20);
+      block.translate((row === 0 ? -1 : 1) * width * 0.125, radius * 0.997, 0);
+      block.rotateX(angle);
+      if (!treadGeometry) {
+        treadGeometry = block;
+      } else {
+        const next = mergeTwo(treadGeometry, block);
+        treadGeometry.dispose();
+        block.dispose();
+        treadGeometry = next;
+      }
+    }
+  }
+  const tread = new THREE.Mesh(treadGeometry, rubber);
+  tread.name = `${name}-tread`;
+  spin.add(tread);
+
+  const faceX = side * width * 0.47;
+  let alloy = lathe([[0.67, -0.05], [0.78, -0.05], [0.78, 0.05], [0.67, 0.05], [0.67, -0.05]]);
+  alloy.translate(faceX, 0, 0);
+  // Merge ten sculpted spokes and the hub into a single alloy draw call.
+  for (let i = 0; i < 10; i += 1) {
+    const spoke = new THREE.BoxGeometry(width * 0.12, radius * 0.56, radius * 0.085);
+    spoke.translate(0, radius * 0.42, 0);
+    spoke.rotateX(i * Math.PI / 5 + (i % 2 ? 0.09 : -0.09));
+    spoke.translate(faceX, 0, 0);
+    const next = mergeTwo(alloy, spoke);
+    alloy.dispose();
+    spoke.dispose();
+    alloy = next;
+  }
+  const hub = new THREE.CylinderGeometry(radius * 0.18, radius * 0.18, width * 0.14, 20);
+  hub.rotateZ(Math.PI / 2);
+  hub.translate(faceX, 0, 0);
+  const rimGeometry = mergeTwo(alloy, hub);
+  alloy.dispose();
+  hub.dispose();
+  const rim = new THREE.Mesh(rimGeometry, rimMaterial);
+  rim.name = `${name}-alloy`;
+  spin.add(rim);
+
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, width * 0.065, 28), discMaterial);
+  disc.rotation.z = Math.PI / 2;
+  disc.position.x = side * width * 0.22;
+  disc.name = `${name}-disc`;
+  spin.add(disc);
+  const caliper = new THREE.Mesh(new THREE.BoxGeometry(width * 0.18, radius * 0.48, radius * 0.24),
+    material('#a91c24', { roughness: 0.38, metalness: 0.35 }));
+  caliper.position.set(side * width * 0.32, radius * 0.40, -radius * 0.32);
+  caliper.name = `${name}-caliper`;
+  steer.add(caliper);
+  return { steer: front ? steer : null, spin, group: steer, mount: steer };
 }
 
 /** One wheel: tyre, tread band, rim face and brake disc on the shared pivot contract. */
@@ -128,7 +217,8 @@ function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
   ]) {
     for (const side of [-1, 1]) {
       const label = `${front ? 'front' : 'rear'}-${side < 0 ? 'left' : 'right'}`;
-      const wheel = buildWheel({
+      const sport = config.bodyId === 'coupe';
+      const wheel = (sport ? buildSportWheel : buildWheel)({
         name: `${config.id}-wheel-${label}`,
         x: side * halfTrack,
         y: radius,
@@ -140,7 +230,10 @@ function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
         rimMaterial: f.trim,
         discMaterial: f.disc,
       });
-      if (front) {
+      if (sport) {
+        group.add(wheel.group);
+        wheelPivots.add(wheel.group);
+      } else if (front) {
         group.add(wheel.steer);
         wheelPivots.add(wheel.steer);
       } else {
@@ -177,7 +270,7 @@ function finishes(config, { roofTint = '#101318' } = {}) {
  * exposed at `userData.lights.indicators` with its own material so Team B's
  * hazard/indicator channel can flash it without touching geometry.
  */
-function buildLamps(group, f, { noseZ, tailZ, width, lampY }) {
+function buildLamps(group, f, { noseZ, tailZ, width, lampY, outwardFaces = false }) {
   const headlightLamps = [];
   const brakeLights = [];
   const reverseLamps = [];
@@ -192,30 +285,34 @@ function buildLamps(group, f, { noseZ, tailZ, width, lampY }) {
     const head = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.13), lensMaterial);
     head.name = `headlight-${side < 0 ? 'left' : 'right'}`;
     head.position.set(side * (halfWidth - 0.34), lampY, noseZ + 0.015);
-    head.rotation.y = Math.PI;
+    head.rotation.y = outwardFaces ? 0 : Math.PI;
     group.add(head);
     headlightLamps.push(head);
 
     const brake = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.12), brakeMaterial);
     brake.name = `brake-${side < 0 ? 'left' : 'right'}`;
     brake.position.set(side * (halfWidth - 0.36), lampY + 0.06, tailZ - 0.015);
+    if (outwardFaces) brake.rotation.y = Math.PI;
     group.add(brake);
     brakeLights.push(brake);
 
     const reverse = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.09), reverseMaterial);
     reverse.position.set(side * (halfWidth - 0.72), lampY, tailZ - 0.015);
+    if (outwardFaces) reverse.rotation.y = Math.PI;
     group.add(reverse);
     reverseLamps.push(reverse);
 
     const indicator = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.08), indicatorMaterial);
     indicator.name = `indicator-${side < 0 ? 'left' : 'right'}`;
     indicator.position.set(side * (halfWidth - 0.12), lampY + 0.02, noseZ - 0.02);
-    indicator.rotation.y = Math.PI;
+    indicator.rotation.y = outwardFaces ? 0 : Math.PI;
+    if (outwardFaces) indicator.position.z = noseZ + 0.015;
     group.add(indicator);
     indicatorLamps.push(indicator);
 
     const tailIndicator = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.07), indicatorMaterial);
     tailIndicator.position.set(side * (halfWidth - 0.12), lampY + 0.02, tailZ - 0.02);
+    if (outwardFaces) { tailIndicator.rotation.y = Math.PI; tailIndicator.position.z = tailZ - 0.015; }
     group.add(tailIndicator);
     indicatorLamps.push(tailIndicator);
   }
@@ -385,7 +482,7 @@ export const CLASS_VOLUMES = Object.freeze({
   // `roofFrontZ`/`roofBackZ` are where the flat roof actually starts and ends.
   // The headliner is hung from them, not from the windscreen base to the cabin
   // back, which is what made it poke out over the screen on the tall bodies.
-  coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05, roofFrontZ: 0.45, roofBackZ: -1.05 },
+  coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05, roofFrontZ: 0.40, roofBackZ: -0.50, headlinerWidth: 1.30 },
   muscle: { floorY: 0.309, beltY: 0.865, roofY: 1.401, screenZ: 1.05, cabinBackZ: -1.15, roofFrontZ: 0.45, roofBackZ: -0.95, rearSeatZ: -0.7 },
   suv: { floorY: 0.521, beltY: 1.116, roofY: 2.257, screenZ: 1.78, cabinBackZ: -1.35, roofFrontZ: 1.2, roofBackZ: -0.95, rearSeatZ: 0.3 },
   pickup: { floorY: 0.546, beltY: 1.141, roofY: 2.257, screenZ: 1.95, cabinBackZ: -0.85, roofFrontZ: 1.35, roofBackZ: -0.6 },
@@ -418,9 +515,15 @@ function buildClassBody(config, spec) {
     archFor({ z: -halfBase, wheelRadius: radius }),
   ];
 
+  const archSamples = spec.preciseArches ? arches.flatMap((arch) => {
+    const r = arch.radius + arch.clearance;
+    return Array.from({ length: 17 }, (_, index) =>
+      arch.z + r * Math.cos(Math.PI * index / 16));
+  }) : [];
+  const seamStations = refineAtZ(stations, [...(spec.seamZs || []), ...archSamples]);
   const hull = buildLoftBody({
     id: spec.id,
-    stations: refineAtArches(refineAtZ(stations, spec.seamZs), arches),
+    stations: refineAtArches(seamStations, arches),
     materials: { paint: f.paint, glass: f.screen, dark: f.dark, chrome: f.trim },
     doors: spec.doors,
     panels: spec.panels,
@@ -431,8 +534,14 @@ function buildClassBody(config, spec) {
     greenhouse: spec.greenhouse,
     pillarRanges: spec.pillarRanges,
     doorGlassRanges: spec.doorGlassRanges,
+    sideGlassRanges: spec.sideGlassRanges,
+    preciseArches: spec.preciseArches,
+    smoothPaint: spec.smoothPaint,
   });
   group.add(hull.group);
+  // The loft owns a clone of the body paint. Publish that actual material
+  // rather than the unused source material so garage resprays affect the shell.
+  if (spec.id === 'coupe') group.userData.paint = hull.materials.paint;
 
   // Rocker: a sill strip under the doors, inset behind the wheel faces. A box
   // as wide as the widest station read as a black rail sticking past the tyres.
@@ -462,15 +571,16 @@ function buildClassBody(config, spec) {
 
   const cabinSpec = cabinSpecFor(config, spec.id, spec.volume);
   const cockpit = buildClassCabin(cabinSpec);
-  cockpit.paint = f.paint;
+  cockpit.paint = group.userData.paint;
   cockpit.chrome = f.trim;
   group.add(cockpit.group);
 
   const lights = buildLamps(group, f, {
-    noseZ: stations[0].z - 0.02,
-    tailZ: stations[stations.length - 1].z + 0.02,
-    width: stations[Math.floor(stations.length / 2)].halfW * 2,
+    noseZ: stations[0].z - (spec.id === 'coupe' ? 0 : 0.02),
+    tailZ: stations[stations.length - 1].z + (spec.id === 'coupe' ? 0 : 0.02),
+    width: (spec.id === 'coupe' ? stations[0] : stations[Math.floor(stations.length / 2)]).halfW * 2,
     lampY: spec.lampY * h,
+    outwardFaces: spec.id === 'coupe',
   });
 
   return { group, cockpit, doors: hull.doors, wheelPivots, wheels, lights, hull };
@@ -483,7 +593,13 @@ export function makeCoupe(config) {
     id: 'coupe',
     roofTint: '#0d1015',
     stations: COUPE,
-    lampY: 0.66,
+    lampY: 0.53,
+    greenhouse: { windowTop: 0.84, roofInset: 0.79, windowInset: 0.83 },
+    sideGlassRanges: [[0.72, -1.02]],
+    preciseArches: true,
+    smoothPaint: true,
+    seamZs: [1.04, 1.02, 0.98, 0.72, 0.45, -0.55, -0.73, -0.9, -1.02, -1.62, 2.4, -2.4],
+    pillarRanges: [[-0.73, -0.55]],
     doors: [
       { id: 'front-left', side: 'left', range: [0.98, -0.9], hingeZ: 0.98, sign: 1, openAngle: 1.06 },
       { id: 'front-right', side: 'right', range: [0.98, -0.9], hingeZ: 0.98, sign: -1, openAngle: 1.06 },
@@ -497,6 +613,13 @@ export function makeCoupe(config) {
     volume: CLASS_VOLUMES.coupe,
   });
 
+  // Compact fascia details sit on the actual nose and tail, not on floating
+  // panels. All are ordinary meshes, usable in the showroom and driving scene.
+  const intake = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.095, 0.026), material('#101319', { roughness: 0.52, metalness: 0.2 }));
+  intake.name = 'coupe-centre-grille';
+  intake.position.set(0, 0.575, 2.437);
+  group.add(intake);
+  addCoupeExteriorDetails(group, doors);
   return assemble({
     group,
     config,
@@ -506,8 +629,45 @@ export function makeCoupe(config) {
     wheelPivots,
     wheels,
     lights,
-    lightingSpec: { width: 1.88, length: 4.6, lampY: 0.7, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
+    lightingSpec: { width: 1.88, length: 4.6, lampY: 0.57, brakeRest: '#c8242c', brakeLit: '#ff5a4f' },
   });
+}
+
+/** Sculpted trim is attached to the moving door groups in local coordinates.
+ * The metal shell, mirror housings and handles share the factory paint.
+ * No additional lights or texture downloads are introduced. */
+function addCoupeExteriorDetails(group, doors) {
+  const paint = group.userData.paint;
+  const trim = new THREE.MeshStandardMaterial({ color: '#161b20', roughness: 0.55, metalness: 0.22 });
+  const reflective = new THREE.MeshStandardMaterial({ color: '#a9b9c5', roughness: 0.12, metalness: 0.92 });
+  const add = (parent, name, size, position, mat, radius = 0.015) => {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 2, radius), mat);
+    mesh.name = name;
+    mesh.position.set(...position);
+    parent.add(mesh);
+    return mesh;
+  };
+  for (const side of [-1, 1]) {
+    const id = side < 0 ? 'front-left' : 'front-right';
+    const door = doors[id].group;
+    const hinge = door.position.z;
+    const local = (x, y, z) => [side * x, y, z - hinge];
+    add(door, `coupe-handle-recess-${id}`, [0.022, 0.047, 0.16], local(0.912, 0.74, -0.40), trim, 0.008);
+    add(door, `coupe-handle-${id}`, [0.025, 0.024, 0.115], local(0.928, 0.74, -0.40), paint, 0.009);
+    add(door, `coupe-mirror-mount-${id}`, [0.19, 0.05, 0.09], local(0.91, 0.89, 0.67), trim, 0.018);
+    add(door, `coupe-mirror-${id}`, [0.22, 0.10, 0.15], local(1.025, 0.94, 0.66), paint, 0.035);
+    add(door, `coupe-mirror-glass-${id}`, [0.17, 0.066, 0.012], local(1.025, 0.94, 0.579), reflective, 0.005);
+  }
+  // An understated front splitter and rear diffuser give the lower body a
+  // deliberate material break, without changing the collision or axle fit.
+  add(group, 'coupe-front-splitter', [1.22, 0.05, 0.22], [0, 0.42, 2.32], trim, 0.02);
+  add(group, 'coupe-rear-diffuser', [1.34, 0.09, 0.15], [0, 0.42, -2.32], trim, 0.025);
+  for (const side of [-1, 1]) {
+    const pipe = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.011, 8, 20), reflective);
+    pipe.name = `coupe-exhaust-${side < 0 ? 'left' : 'right'}`;
+    pipe.position.set(side * 0.45, 0.39, -2.41);
+    group.add(pipe);
+  }
 }
 
 /* ----------------------------------------------------------------- muscle --- */

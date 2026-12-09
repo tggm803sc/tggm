@@ -120,6 +120,7 @@ export function cabinSpecFor(config, bodyId, volume = {}) {
     // showed through the windscreen and stood proud behind the cab.
     roofFrontZ: volume.roofFrontZ ?? screenZ,
     roofBackZ: volume.roofBackZ ?? cabinBackZ,
+    headlinerWidth: volume.headlinerWidth,
     cabinFrontZ: screenZ + 0.1,
     wheelRadius,
     trim: paint.trim,
@@ -380,11 +381,12 @@ export function buildClassCabin(spec) {
   const linerBack = spec.roofBackZ ?? spec.cabinBackZ;
   const linerLength = Math.max(0.4, linerFront - linerBack);
   const linerCentre = (linerFront + linerBack) / 2;
-  shell(head, innerWidth - 0.06, 0.025, linerLength, 0.01, headlinerMat, [0, spec.headlinerY, linerCentre]);
+  const linerWidth = spec.headlinerWidth ?? innerWidth - 0.06;
+  shell(head, linerWidth, 0.025, linerLength, 0.01, headlinerMat, [0, spec.headlinerY, linerCentre]);
   // Side rails instead of a centre crown: a dished centre hangs into the
   // rear headrests, and a raised one pokes through the roof.
   [-1, 1].forEach((side) => {
-    shell(head, 0.1, 0.03, Math.max(0.2, linerLength - 0.2), 0.012, headlinerMat, [side * (innerWidth / 2 - 0.12), spec.headlinerY - 0.012, linerCentre]);
+    shell(head, 0.1, 0.03, Math.max(0.2, linerLength - 0.2), 0.012, headlinerMat, [side * (linerWidth / 2 - 0.09), spec.headlinerY - 0.012, linerCentre]);
   });
   const dome = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.018, 0.07), new THREE.MeshBasicMaterial({ color: '#ffe6bd' }));
   dome.name = `${spec.id}-dome-light`;
@@ -415,10 +417,27 @@ export function buildClassCabin(spec) {
   const pillarRise = spec.headlinerY - spec.beltY;
   [-1, 1].forEach((side) => {
     // A-pillar follows the screen rake into the roof.
-    const aPillar = shell(trimGroup, 0.06, pillarRise + 0.1, 0.07, 0.02, trimMat, [side * (innerWidth / 2 - 0.02), spec.beltY + pillarRise / 2, spec.screenZ - 0.04], [-0.32, 0, 0]);
-    aPillar.name = `${spec.id}-a-pillar-${side < 0 ? 'left' : 'right'}`;
-    shell(trimGroup, 0.05, pillarRise, 0.06, 0.015, trimMat, [side * (innerWidth / 2 - 0.02), spec.beltY + pillarRise / 2, spec.seatZ - 0.02]);
-    shell(trimGroup, 0.05, pillarRise, 0.07, 0.015, trimMat, [side * (innerWidth / 2 - 0.02), spec.beltY + pillarRise / 2, spec.cabinBackZ + 0.12], [0.24, 0, 0]);
+    if (spec.id === 'coupe' && spec.headlinerWidth) {
+      // Match the actual raked glass instead of a tall upright block at the
+      // screen base. Both ends are inset from the shell, in base-body metres.
+      const pillar = (name, bottom, top) => {
+        const a = new THREE.Vector3(side * bottom[0], bottom[1], bottom[2]);
+        const b = new THREE.Vector3(side * top[0], top[1], top[2]);
+        const dir = b.clone().sub(a);
+        const part = new THREE.Mesh(new RoundedBoxGeometry(0.038, dir.length(), 0.042, 2, 0.012), trimMat);
+        part.name = `coupe-${name}-pillar-${side < 0 ? 'left' : 'right'}`;
+        part.position.copy(a).lerp(b, 0.5);
+        part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        trimGroup.add(part);
+      };
+      pillar('a', [0.82, 0.83, 0.99], [0.68, 1.32, 0.46]);
+      pillar('b', [0.85, 0.80, -0.64], [0.68, 1.30, -0.64]);
+    } else {
+      const aPillar = shell(trimGroup, 0.06, pillarRise + 0.1, 0.07, 0.02, trimMat, [side * (innerWidth / 2 - 0.02), spec.beltY + pillarRise / 2, spec.screenZ - 0.04], [-0.32, 0, 0]);
+      aPillar.name = `${spec.id}-a-pillar-${side < 0 ? 'left' : 'right'}`;
+      shell(trimGroup, 0.05, pillarRise, 0.06, 0.015, trimMat, [side * (innerWidth / 2 - 0.02), spec.beltY + pillarRise / 2, spec.seatZ - 0.02]);
+      shell(trimGroup, 0.05, pillarRise, 0.07, 0.015, trimMat, [side * (innerWidth / 2 - 0.02), spec.beltY + pillarRise / 2, spec.cabinBackZ + 0.12], [0.24, 0, 0]);
+    }
     // Sill trim along the floor.
     shell(trimGroup, 0.06, 0.1, panLength - 0.2, 0.02, trimMat, [side * (innerWidth / 2 - 0.03), spec.floorY + 0.08, (spec.cabinFrontZ + spec.cabinBackZ) / 2]);
   });
