@@ -10,9 +10,15 @@ export function validateAnimationSequence(sequence) {
     issues.push("empty or invalid animation sequence");
     return { ok: false, issues };
   }
+  const validKeys = ['t', 'quat', 'hipsPos', 'expr'];
   sequence.forEach((frame, i) => {
     if (!frame || typeof frame !== 'object') {
       issues.push(`frame ${i}: invalid`);
+      return;
+    }
+    const hasValidKey = validKeys.some((k) => k in frame) || ('position' in frame && 'rotation' in frame);
+    if (!hasValidKey) {
+      issues.push(`frame ${i}: no valid animation property`);
     }
   });
   return { ok: issues.length === 0, issues };
@@ -20,13 +26,20 @@ export function validateAnimationSequence(sequence) {
 
 export function detectCompetingTransforms(writers) {
   const conflicts = [];
-  const seen = new Map();
+  if (!writers || !Array.isArray(writers)) return conflicts;
+  const seen = new Set();
+  const reported = new Set();
   writers.forEach((w) => {
-    if (!w || !w.bone) return;
-    if (seen.has(w.bone)) {
-      conflicts.push({ bone: w.bone, owners: [seen.get(w.bone), w.owner || 'unknown'] });
+    if (!w) return;
+    const key = w.target ?? w.bone;
+    if (!key) return;
+    if (seen.has(key)) {
+      if (!reported.has(key)) {
+        conflicts.push(key);
+        reported.add(key);
+      }
     } else {
-      seen.set(w.bone, w.owner || 'unknown');
+      seen.add(key);
     }
   });
   return conflicts;
