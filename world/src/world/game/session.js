@@ -190,6 +190,7 @@ import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress 
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
+import { worldMissionRoute } from '../world-mission-route.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
@@ -508,6 +509,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let currentSceneId = null;
   let outside = null;
   let navTarget = null;
+  let pendingWorldMission = null;
+  let routedScene = null;
   let trafficHits = 0;
   let touchingCar = false;
   let lastTrafficHit = -Infinity;
@@ -3822,6 +3825,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function objectivePoint() {
     if (!run) {
+      if (pendingWorldMission && navTarget) return navTarget;
       if (currentSceneId === 'scene-corridor') return sceneInfo?.arrival ? { ...sceneInfo.arrival, label: 'Charlotte / 721 East' } : null;
       if (mode === 'vehicle' && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) return roadLinksFor(currentSceneId)[0] || null;
       return null;
@@ -4287,6 +4291,87 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ridePassengerFigure?.apply(ridePassenger, delta);
   }
 
+  // Choosing a connected mission is a GPS destination, not a level load.
+  function requestWorldMission(id) {
+    if (run && !completed) {
+      hud.showToast('Finish the active objective first.', 4);
+      return { blocked: true };
+    }
+    const access = startMission(save, id, MISSIONS);
+    if (!access.ok) {
+      hud.showToast(access.reason || 'Mission locked.', 4);
+      return { blocked: true, reason: access.reason };
+    }
+    const route = worldMissionRoute(currentSceneId, sceneForMission(id));
+    if (route.kind === 'unconnected') {
+      // Keep legacy missions playable until their physical links exist.
+      // This is an explicit selection, not an automatic chapter teleport.
+      hud.showToast('Direct mission travel · this road connection is not built yet.', 4);
+      return start(id);
+    }
+    pendingWorldMission = id;
+    routedScene = null;
+    return refreshWorldMissionRoute();
+  }
+
+  function refreshWorldMissionRoute() {
+    if (!pendingWorldMission || routedScene === currentSceneId || currentMissionId) return;
+    const id = pendingWorldMission;
+    const target = sceneForMission(id);
+    const route = worldMissionRoute(currentSceneId, target);
+    routedScene = currentSceneId;
+    if (route.kind === 'local') {
+      pendingWorldMission = null;
+      return start(id, { inPlace: true });
+    }
+    if (route.kind === 'entrance') {
+      const venue = venueById(route.venue);
+      if (venue) navTarget = { ...venue.entrance, label: venue.name + ' · mission entrance', radius: 2.5 };
+      hud.showToast('Travel to ' + (venue?.name || route.venue) + ' · enter on foot', 5);
+    } else if (route.kind === 'road') {
+      setJourney(route.destination);
+      const link = roadLinksFor(currentSceneId).find(row => row.id === route.link);
+      if (link) navTarget = roadLinkPoint(link);
+      hud.showToast('Drive to Meridian · ' + missionById(id).title, 5);
+    } else if (route.kind === 'exit') {
+      const door = sceneInfo?.doorExit;
+      const point = sceneInfo?.venue?.exit || (door && (door.axis === 'z'
+        ? { x: (door.minX + door.maxX) / 2, z: door.z }
+        : { x: door.x, z: (door.minZ + door.maxZ) / 2 }));
+      if (point) navTarget = { ...point, label:'Exit to the street', radius: 1 };
+      hud.showToast('Leave through the door, then travel to your mission.', 5);
+    }
+    drawMap();
+    syncPhone();
+    return { pending: 'world-travel', missionId: id };
+  }
+
+  function enterTrackedMission() {
+    if (!pendingWorldMission || currentMissionId || currentSceneId !== 'scene-district' || mode !== 'foot') return false;
+    const id = pendingWorldMission;
+    const route = worldMissionRoute(currentSceneId, sceneForMission(id));
+    if (route.kind !== 'entrance') return false;
+    const venue = venueById(route.venue);
+    if (!venue || distance(player, venue.entrance) > 4.2) return false;
+    setPrompt('Press E to enter ' + venue.name + ' · ' + missionById(id).title);
+    if (interactPressed) {
+      interactPressed = false;
+      if (sceneForMission(id) === 'scene-studio') {
+        outside = { sceneId:currentSceneId, player:{...player}, vanState:vanMesh ? {...vanState} : null,
+          missionElapsed, cityHour, orbitYaw };
+        swapScene('scene-studio', {player:{x:0,z:-4.5,heading:0}, mode:'foot',orbitYaw:0});
+      } else {
+        enterVenue(venue.id);
+      }
+      if (currentSceneId === sceneForMission(id)) {
+        pendingWorldMission = null;
+        routedScene = null;
+        start(id, { inPlace:true });
+      }
+    }
+    return true;
+  }
+
   function phoneAction(action, payload = {}) {
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
@@ -4294,7 +4379,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!next) { hud.showToast('Keep living your story. Finish Moving Day and set up 2B, or earn the required career progress.', 5); return; }
       hud.togglePhone(false);
       hud.setPaused?.(false);
-      return start(next.id);
+      return requestWorldMission(next.id);
     }
     if (action === 'studioConsole') {
       hud.togglePhone(false);
@@ -4314,8 +4399,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (action === 'startMission') {
       if (!payload.missionId || !missionById(payload.missionId)) return;
       hud.togglePhone(false);
-      start(payload.missionId);
-      return;
+      return requestWorldMission(payload.missionId);
     }
     if (action === 'retrieveVehicle') {
       const id = payload.id || activeVehicleId(save);
@@ -5008,7 +5092,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       leaveVenue();
       return;
     }
-    loadScene(exit.to, null, { freeRoam: true, intro: false, spawn: exit.spawn });
+    if (currentSceneId === 'scene-studio' && outside?.sceneId === exit.to) {
+      const back = outside;
+      outside = null;
+      swapScene(exit.to, {player:exit.spawn, vanState:back.vanState, mode:'foot', orbitYaw:back.orbitYaw});
+    } else loadScene(exit.to, null, { freeRoam: true, intro: false, spawn: exit.spawn });
     updateCamera(1 / 60, true);
     hud.showTutorial(exit.label || 'Out the door.', 7);
     engine.renderer.domElement.focus?.();
@@ -7136,6 +7224,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (destroyed) return;
     resumeCompletedMission();
+    refreshWorldMissionRoute();
     // First real frame: the scene is built and the player is planted, so the
     // overlay can go. Guarded because a scene swap re-enters the loop.
     if (!firstFrameSeen) {
@@ -7326,7 +7415,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
       }
     }
-    if (sceneInfo?.venue) {
+    if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
@@ -7468,7 +7558,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false } = {}) {
     const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
@@ -7513,6 +7603,47 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         syncPhone();
       }
     }
+    if (inPlace && !currentMissionId && sceneForMission(missionId) === currentSceneId) {
+      // The same physical scene, clock, car and player survive mission entry.
+      mission = missionById(missionId);
+      currentMissionId = missionId;
+      run = createMissionRun({ missionId, now: Date.now() }).run;
+      completed = false;
+      missionElapsed = 0;
+      holdProgress = 0;
+      introShown = false;
+      cargoDialogueShown = false;
+      studioDialogueShown = false;
+      districtDialogueShown = false;
+      payDialogueShown = false;
+      beatDialogueShown = new Set();
+      tutorialStage = 0;
+      navTarget = null;
+      if (sceneInfo?.venue) {
+        const host = roomHost(sceneInfo.venue);
+        const previous = npcs.find(npc => npc.data.id === sceneInfo.venue.npc.id && npc.data.id !== host?.id);
+        if (previous) {
+          previous.mesh.parent?.remove(previous.mesh);
+          engine.disposeScene(previous.mesh);
+          npcs = npcs.filter(npc => npc !== previous);
+        }
+        syncVenueHost();
+      }
+      hud.setMission(mission,run);
+      hud.setTimer(0,mission.timeLimitSeconds || PAR_SECONDS);
+      placeRings();
+      syncPhone();
+      drawMap();
+      hud.showToast('Mission started · ' + mission.title,4);
+      if (currentSceneId === 'scene-airport') {
+        introShown = true;
+        void playIntroDialogue();
+      }
+      engine.renderer.domElement.focus?.();
+      return { missionId, inPlace:true };
+    }
+    pendingWorldMission = null;
+    routedScene = null;
     loadingScreen.show();
     if (missionId === 'family-home') {
       // The house is part of ordinary life, not a mission: no mission id, no
