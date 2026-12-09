@@ -7437,7 +7437,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       onGreeting: onCitizenGreeting,
       weather,
     });
-    const rainOutside = weatherFxEnabled && !sceneInfo?.venue && currentSceneId !== 'scene-studio';
+    const rainOutside = weatherFxEnabled && !sceneInfo?.venue && currentSceneId !== 'scene-studio' && currentSceneId !== 'scene-family-home' && currentSceneId !== 'scene-apartments';
     weatherFx.update({
       rain: rainOutside ? weather.rain : 0,
       wind: weather.wind,
