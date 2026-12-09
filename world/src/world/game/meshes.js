@@ -948,25 +948,47 @@ export function disposeGroup(group) {
  * on-ramp gantry must letter them identically.
  */
 export function roadSignTexture(label, { bg = '#1d5a38', fg = '#f2f1e8', width = 512, height = 192 } = {}) {
+  if (typeof label !== 'string' || !label.trim()) return null;
   if (typeof document === 'undefined') return null;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 64 || height < 48) return null;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx?.fillText || !ctx?.fillRect) return null;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = fg;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(12, 12, width - 24, height - 24);
+  ctx.lineWidth = Math.max(2, Math.min(8, height * 0.035));
+  const pad = Math.max(6, Math.round(height * 0.075));
+  ctx.strokeRect?.(pad, pad, width - 2 * pad, height - 2 * pad);
   ctx.fillStyle = fg;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const lines = String(label).split('\n');
-  const size = Math.min(76, Math.floor((height - 44) / Math.max(1, lines.length)));
-  ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
+  const lines = label.split('\n').map(line => line.trim()).filter(Boolean);
+  const lineHeight = (height - pad * 3) / lines.length;
+  const size = Math.max(1, Math.min(100, Math.floor(lineHeight * 0.78)));
+  const maxWidth = width - pad * 4;
+  const fitted = [];
   lines.forEach((line, index) => {
-    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 6));
+    ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
+    const measured = ctx.measureText?.(line)?.width || 0;
+    const fontSize = Math.max(1, Math.floor(size * Math.min(1, maxWidth / Math.max(1, measured))));
+    ctx.font = `700 ${fontSize}px "Arial Narrow", Arial, sans-serif`;
+    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * lineHeight, maxWidth);
+    fitted.push(fontSize);
   });
-  return new THREE.CanvasTexture(canvas);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.userData.tggSign = { text: lines.join('\n'), minFontPx: Math.min(...fitted), width, height };
+  return texture;
+}
+
+/** Night-readable, correctly oriented sign faces; no extra scene lights. */
+export function readableSignMaterial(label, options = {}) {
+  const map = roadSignTexture(label, options);
+  const mat = new THREE.MeshBasicMaterial({ color: map ? 0xffffff : (options.bg || '#1d5a38'), map, toneMapped: false });
+  mat.userData.tggSign = { text: typeof label === 'string' ? label.trim() : '', textureReady: Boolean(map) };
+  return mat;
 }
