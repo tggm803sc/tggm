@@ -130,7 +130,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
@@ -185,7 +185,7 @@ import {
 import { createRidePassengerFigure } from './ride-figure.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
-import { CHAPTERS, missionById, sceneById, MISSIONS } from '../data/story.js';
+import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
@@ -4902,9 +4902,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       secondaryLabel: 'Explore the city',
       onSecondary: resumeWorld,
     });
-    const outro = missionOutroSequence(mission, alreadyPaid ? { ...rewards, replay: true } : rewards);
-    if (outro) playCinematic(outro, { onEnd: showResults });
-    else showResults();
+    // Do not play an outro or take control of the camera. Present the
+    // mission result immediately, with the existing next-mission and explore
+    // actions. No production ident, automatic cutscene or staged travel.
+    showResults();
   }
 
   // ---------------------------------------------------------------- input ---
@@ -7550,7 +7551,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Only now is the world actually loading, so only now should the branded
     // overlay cover the screen. It used to be painted from construction, which
     // is while the menu is up, and it ate the click that starts the game.
-    loadingScreen.show();
     // One prerequisite rule for every entry point, including the phone, and one
     // handoff implementation: `startMission` refuses a locked mission before the
     // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
@@ -7579,6 +7579,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         syncPhone();
       }
     }
+    loadingScreen.show();
     if (missionId === 'family-home') {
       // The house is part of ordinary life, not a mission: no mission id, no
       // objective ring, no timer.
@@ -7612,36 +7613,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loadScene(sceneForMission(missionId), missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();
-    // A chapter card between written missions makes continuation read as a
-    // story beat instead of a level select. It is pointer-transparent and
-    // removes itself; Reduced Motion skips it through playSceneCard.
-    const loadedMission = missionById(missionId);
-    if (
-      loadedMission &&
-      !save?.settings?.reducedMotion &&
-      typeof window !== 'undefined' &&
-      typeof window.dispatchEvent === 'function' &&
-      typeof CustomEvent === 'function'
-    ) {
-      const chapter = CHAPTERS.find((entry) => entry.id === loadedMission.chapterId) || null;
-      // Presentation is the host's job: the session announces the chapter and
-      // the application plays the card. Importing UI here would drag CSS into
-      // the pure Node test imports of this module.
-      window.dispatchEvent(
-        new CustomEvent('tgg:chapter', {
-          detail: {
-            kicker: previousMissionId
-              ? 'STORY CONTINUES'
-              : chapter
-                ? `CHAPTER ${String(chapter.number).padStart(2, '0')}`
-                : 'STORY',
-            label: chapter?.title || loadedMission.title,
-            sub: previousMissionId ? loadedMission.title : chapter?.logline || loadedMission.title,
-            duration: 3200,
-          },
-        }),
-      );
-    }
+    if (mission) hud.showToast(`Mission started · ${mission.title}`, 4);
     return { missionId };
   }
 
