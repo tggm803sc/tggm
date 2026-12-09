@@ -1,9 +1,9 @@
 /**
  * Browser acceptance for the Cinematic Reality Engine.
  *
- * Plays a real new life from the creator, through the production ident, the
- * bedroom awakening, a family scene, the interstate and the Charlotte arrival,
- * then exercises skip, photo mode and the live pause actions. Screenshots are
+ * Verifies a new life and scene travel without forced movies, then explicitly
+ * previews the production ident, awakening and authored sequences, and tests
+ * skip, photo mode and the live pause actions. Screenshots are
  * evidence, not the test: every step asserts a DOM/state result.
  */
 import { chromium } from 'playwright';
@@ -69,73 +69,58 @@ async function createCareer() {
 await createCareer();
 await page.waitForTimeout(900);
 
-// 1. The production ident is the first thing a new life sees.
-const cinema = page.locator('.w-cinema:not([hidden])');
-await cinema.waitFor({ timeout: 15000 });
-check(await cinema.locator('.w-cinema-title').innerText(), 'production ident title');
-await shot('01-production-ident');
+// Normal gameplay must never start a film. Wait longer than the previous
+// scene scheduler delay, then prove real keyboard movement before any preview.
+async function liveScene(name) {
+  await page.waitForFunction(name => window.__TGG_WORLD__?.session.sceneName === name, name);
+  await page.waitForTimeout(1600);
+  const state = await page.evaluate(() => {
+    const w = window.__TGG_WORLD__;
+    return { scene:w.session.sceneName, cinematic:w.session.cinematicActive,
+      complete:w.hud.state.completeOpen, position:w.session.debugPosition,
+      cash:w.save.profile.cash, vehicles:w.save.world?.garage?.vehicles?.length || 0 };
+  });
+  check(!state.cinematic && !state.complete, name + ' has no automatic film or result overlay');
+  check(await page.locator('.w-cinema:not([hidden])').count() === 0, name + ' has no visible movie');
+  return state;
+}
+const initial = await liveScene('family-home');
+await page.keyboard.down('w');
+await page.waitForTimeout(1200);
+await page.keyboard.up('w');
+const moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
+check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement immediately');
+await shot('01-live-opening');
 
-// 2. It chains into the bedroom awakening with Denise's line.
-// The ident is 15.8 s of wall-clock time (with the personal name/origin cards)
-// and chains straight into the awakening; the clock does not depend on fps.
-await page.waitForTimeout(17000);
-const chapter = await page.locator('.w-cinema-chapter').innerText();
-check(/CHESTER|MOVING/i.test(chapter), `awakening chapter (${chapter})`);
-await shot('02-awakening');
-
-// 3. Skip returns control in the same scene, and records the scenes as seen.
-await page.locator('.w-cinema-skip').click();
+// Explicit Studio previews still play, and skip returns control.
+const opening = await page.evaluate(() => window.__TGG_WORLD__.playOpening());
+check(Boolean(opening?.ok), 'optional production ident starts');
+await page.locator('.w-cinema:not([hidden])').waitFor({ timeout:15000 });
+await shot('02-optional-ident');
+await page.evaluate(() => window.__TGG_WORLD__.skipCinematic());
 await page.waitForTimeout(500);
-check(await page.locator('.w-cinema').isHidden(), 'skip closes the cinematic');
-const state = await page.evaluate(() => {
-  const world = window.__TGG_WORLD__;
-  return {
-    scene: world.session.sceneName,
-    seen: world.save.world?.cinematics?.seen || {},
-    position: world.session.debugPosition,
-    cinematic: world.session.cinematicActive,
-  };
-});
-check(state.scene === 'family-home', `skip keeps the player in ${state.scene}`);
-check(state.cinematic === false, 'session reports no active cinematic');
-check(Boolean(state.seen.awakening), 'awakening recorded as seen');
-
-// 4. A story conversation plays on the real family and can be skipped.
+const awakening = await page.evaluate(() => window.__TGG_WORLD__.playCinematic('awakening'));
+check(Boolean(awakening?.ok), 'optional awakening starts');
+await page.locator('.w-cinema:not([hidden])').waitFor({ timeout:15000 });
+await shot('03-optional-awakening');
+await page.locator('.w-cinema-skip').click();
+await liveScene('family-home');
 await page.evaluate(() => window.__TGG_WORLD__.playCinematic('family-goodbye'));
 await page.waitForTimeout(2600);
-check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'family goodbye is on screen');
-await shot('03-family-goodbye');
+check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'optional family goodbye plays');
 await page.keyboard.press('Space');
 await page.waitForTimeout(400);
-check(await page.locator('.w-cinema').isHidden(), 'space skips a cinematic');
+await liveScene('family-home');
 
-// 5. Leaving the house automatically plays the departure beat in the real
-// street, without a menu and without losing the save.
-const departureBefore = await page.evaluate(() => {
-  const w = window.__TGG_WORLD__;
-  return {scene:w.session.sceneName,active:w.session.cinematicActive,seen:!!w.save.world?.cinematics?.seen?.departure};
-});
-check(departureBefore.scene === 'family-home' && !departureBefore.active && !departureBefore.seen, 'departure starts from an unseen family-home beat');
-await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-neighborhood'));
-try {
-  await page.waitForFunction(() => {
-    const s = window.__TGG_WORLD__.session;
-    return s.sceneName === 'neighborhood' && s.cinematicActive && s.cinematicId === 'departure';
-  }, null, { timeout: 15000 });
-} catch (error) {
-  const diagnostic = await page.evaluate(() => {
-    const w = window.__TGG_WORLD__;
-    return {scene:w.session.sceneName,active:w.session.cinematicActive,id:w.session.cinematicId,entry:w.save.world?.entry,seen:w.save.world?.cinematics?.seen};
-  });
-  throw new Error('FAIL departure auto-plays on leaving home: '+JSON.stringify(diagnostic), { cause:error });
+// Scene travel no longer automatically plays departure/interstate/arrival.
+for (const [id,name] of [['scene-neighborhood','neighborhood'],['scene-corridor','corridor'],['scene-apartments','apartments']]) {
+  await page.evaluate(id => window.__TGG_WORLD__.session.enterScene(id), id);
+  const state = await liveScene(name);
+  check(state.cash === initial.cash && state.vehicles === initial.vehicles, name + ' preserves career and garage');
+  await shot('04-live-'+name);
 }
-check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'departure auto-plays on leaving home');
-await shot('04a-departure');
-await page.locator('.w-cinema-skip').click();
-await page.waitForTimeout(500);
-check(await page.evaluate(() => Boolean(window.__TGG_WORLD__.save.world?.cinematics?.seen?.departure)), 'departure recorded as seen');
 await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-family-home'));
-await page.waitForTimeout(1400);
+await liveScene('family-home');
 
 // 6. A mission has its own briefing shot in the room the player is standing in.
 const briefing = await page.evaluate(() => window.__TGG_WORLD__.playCinematic('intro-m1-01-deadline-gate-9'));

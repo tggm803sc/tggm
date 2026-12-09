@@ -1,4 +1,3 @@
-import { createSceneCinematicScheduler } from './game/scene-cinematic-scheduler.js';
 /**
  * TGG World — application bootstrap.
  *
@@ -117,6 +116,7 @@ import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
+import { readWorldPosition, withWorldPosition } from './world-position.js';
 import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
@@ -139,14 +139,13 @@ import { openWorldMap } from './ui/world-map.js';
 import { openInventory } from './ui/inventory.js';
 import { openCareerSelect } from './ui/career-select.js';
 import { openSettings } from './ui/settings-2027.js';
-import { playSceneCard, sceneCardFor } from './ui/scene-transition.js';
 import { attachMenuAudio, menuScore } from './ui/menu-score.js';
 import './ui/cinematic-2027.css';
 import './ui/cinematic-timeline.css';
 import { isTimelinePreviewing, openTimelineEditor, starterTimeline } from './ui/cinematic-timeline.js';
 import { replaceSequenceLiteral, sequenceToTimeline, toSequenceSource } from './ui/cinematic-authoring.js';
 import './ui/photo-2027.css';
-import { CINEMATIC_SEQUENCES, identSequenceFor, missionIntroSequence } from './game/cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, identSequenceFor } from './game/cinematic-sequences.js';
 import { installController } from './game/controller.js';
 import { openPhotoMode } from './ui/photo-mode.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
@@ -244,6 +243,10 @@ function persistSave({ force = false } = {}) {
   const clock = RUNTIME.session?.clock?.();
   if (clock && Number.isFinite(clock.hour) && Number.isFinite(clock.day)) {
     RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
+  }
+  if (!force && RUNTIME.session) {
+    const position = RUNTIME.session.worldPosition?.();
+    if (position !== undefined) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
   const result = writeSave(RUNTIME.save, undefined, { force });
   if (result.ok) {
@@ -822,7 +825,6 @@ function showWorldMap(initialLayer = 'meridian') {
       if (RUNTIME.session) {
         RUNTIME.hud?.setPaused?.(false);
         RUNTIME.session.enterScene(sceneId);
-        if (!RUNTIME.save?.settings?.reducedMotion) playSceneCard(sceneCardFor(sceneId));
       } else {
         startGame(sceneId);
       }
@@ -970,7 +972,7 @@ function showMenu() {
     save,
     project: RUNTIME.project,
     recovery: save ? recoveryState(save) : null,
-    onContinue: (target) => startGame(target || continueTarget(save)),
+    onContinue: (target) => startGame(target || continueTarget(save), {resumePosition:true}),
     onNewLife: () => {
       if (save && !window.confirm('Start a new life? This replaces your slot-1 save once the new profile is created.')) return;
       showCreation();
@@ -1139,27 +1141,6 @@ function handleRecovery(id) {
   showMenu();
 }
 
-/** Has a one-time story cinematic already played on this save? */
-function cinematicSeen(id) {
-  return Boolean(RUNTIME.save?.world?.cinematics?.seen?.[id]);
-}
-
-function markCinematicSeen(ids = []) {
-  if (!RUNTIME.save || !ids.length) return;
-  const seen = { ...(RUNTIME.save.world?.cinematics?.seen || {}) };
-  ids.forEach((id) => { seen[id] = Date.now(); });
-  RUNTIME.save = {
-    ...RUNTIME.save,
-    world: {
-      ...(RUNTIME.save.world || {}),
-      cinematics: { ...(RUNTIME.save.world?.cinematics || {}), seen },
-    },
-    modified: Date.now(),
-  };
-  persistSave();
-  RUNTIME.hud?.setSave?.(RUNTIME.save);
-}
-
 /** Photo mode over the live renderer, from the pause menu, V or a controller. */
 function openPhotoModeInGame() {
   if (!RUNTIME.session) return null;
@@ -1185,83 +1166,13 @@ function openPhotoModeInGame() {
   return RUNTIME.photo;
 }
 
-/**
- * The first entry into a place or a mission may have a scene authored for it.
- * Only the flags decide: a replay is not forced through the opening again, and
- * a skip still records the scene as seen.
- */
-function entryCinematicsFor(sceneId, missionId) {
-  if (missionId) {
-    const mission = missionById(missionId);
-    if (!mission || cinematicSeen(`intro-${mission.id}`)) return null;
-    const sequence = missionIntroSequence(mission);
-    return sequence ? { list: [sequence], ids: [`intro-${mission.id}`] } : null;
-  }
-  if (sceneId === 'scene-family-home' && isNewLife(RUNTIME.save)) {
-    const list = [];
-    const ids = [];
-    if (!cinematicSeen('tgg-ident')) {
-      list.push(identSequenceFor(RUNTIME.save));
-      ids.push('tgg-ident');
-    }
-    if (!cinematicSeen('awakening')) {
-      list.push(CINEMATIC_SEQUENCES.awakening);
-      ids.push('awakening');
-    }
-    return list.length ? { list, ids } : null;
-  }
-  if (sceneId === 'scene-neighborhood' && isNewLife(RUNTIME.save) && !cinematicSeen('departure')) {
-    return { list: [CINEMATIC_SEQUENCES.departure], ids: ['departure'] };
-  }
-  if (sceneId === 'scene-corridor' && !cinematicSeen('interstate')) {
-    return { list: [CINEMATIC_SEQUENCES.interstate], ids: ['interstate'] };
-  }
-  if (sceneId === 'scene-apartments') {
-    const list = [];
-    const ids = [];
-    if (!cinematicSeen('charlotte-arrival')) {
-      list.push(CINEMATIC_SEQUENCES['charlotte-arrival']);
-      ids.push('charlotte-arrival');
-    }
-    if (!cinematicSeen('apartment-intro')) {
-      list.push(CINEMATIC_SEQUENCES['apartment-intro']);
-      ids.push('apartment-intro');
-    }
-    return list.length ? { list, ids } : null;
-  }
-  return null;
-}
-
-function installSceneCinematics(session) {
-  const scheduler = createSceneCinematicScheduler();
-  session.onSceneChange?.(({ sceneId, missionId }) => {
-    scheduler.clear();
-    if (location.hash === '#debug') return;
-    const valid = () => RUNTIME.session === session &&
-      session.sceneName === String(sceneId).replace(/^scene-/, '') &&
-      !(sceneId === 'scene-corridor' && session.debugDriveState?.().mode !== 'vehicle');
-    if (!entryCinematicsFor(sceneId, missionId)) return;
-    scheduler.enqueue({
-      valid,
-      busy: () => session.cinematicActive,
-      start: () => {
-        // Re-read flags after waiting: the beat may have been played meanwhile.
-        const pick = entryCinematicsFor(sceneId, missionId);
-        if (!pick) return;
-        session.playCinematic(pick.list.length === 1 ? pick.list[0] : pick.list, {
-          onEnd: () => markCinematicSeen(pick.ids),
-        });
-        // A refused start must not mark an unseen story beat as completed.
-      },
-    });
-  });
-}
-
 function startGame(missionId, options = {}) {
   if (!RUNTIME.save) {
     showCreation();
     return;
   }
+  const checkpoint = options.resumePosition ? readWorldPosition(RUNTIME.save) : null;
+  if (checkpoint) missionId = checkpoint.sceneId;
   // Defence in depth: the menu and phone already hide locked missions, but a
   // direct startGame call must not bypass the same rule.
   const requestedMission = MISSIONS.find((entry) => entry.id === missionId) || null;
@@ -1309,17 +1220,8 @@ function startGame(missionId, options = {}) {
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
-  // The opening is the one session cinematic (ident + awakening), not a
-  // separate DOM title card. #290's personal beats now live inside that
-  // sequence, so a new life cannot stack two openings.
-  // A scene card over the first frames names where the player just arrived. It
-  // is pointer-transparent and removes itself; Reduced Motion skips it entirely.
-  if (!RUNTIME.save.settings?.reducedMotion && !options.noSceneCard && !requestedMission) {
-    // Missions get their chapter card from the session, which is the only layer
-    // that knows whether this is the first chapter or a continuation.
-    playSceneCard(sceneCardFor(missionId));
-  }
-
+  // Normal play begins in the live world. Film sequences remain explicit
+  // Studio previews and never seize the camera on scene entry.
   const display = applyDisplaySettings();
   const session = createSession({
     container: canvasHost,
@@ -2331,7 +2233,6 @@ function startGame(missionId, options = {}) {
     },
   });
   RUNTIME.session = session;
-  installSceneCinematics(session);
 
   hud.bind({
     phoneAction: (action, payload) => session.phoneAction(action, payload),
@@ -2400,7 +2301,8 @@ function startGame(missionId, options = {}) {
     },
   });
 
-  session.start(missionId, options);
+  if (checkpoint) session.restoreWorldPosition(checkpoint);
+  else session.start(missionId, options);
 
   // An authored timeline plays through the session's own player.
   const previewTimelineInWorld = (timeline, options = {}) => session.previewTimeline(timeline, options);
@@ -3152,12 +3054,6 @@ function showLaunch() {
 
 function boot() {
   loadPrefs();
-  // The session announces every story mission it starts; the host owns the
-  // presentation, so the chapter card lives here and never in the simulation.
-  window.addEventListener('tgg:chapter', (event) => {
-    if (!event.detail || RUNTIME.save?.settings?.reducedMotion) return;
-    playSceneCard(event.detail);
-  });
   const booted = bootstrapWorldProject({ storage: localStorage });
   RUNTIME.project = booted.project;
   if (!booted.ok && !booted.project) {
@@ -3227,12 +3123,17 @@ window.addEventListener('resize', () => {
   }, 180);
 });
 
+// Mobile browsers can suspend the page without firing beforeunload.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && RUNTIME.session && RUNTIME.save) persistSave();
+});
+
 window.addEventListener('beforeunload', () => {
   try {
     if (RUNTIME.save) {
       // Never force here: an unload is exactly where a stale tab used to
       // overwrite newer progress, so the revision guard is the last word.
-      const result = writeSave(RUNTIME.save);
+      const result = persistSave();
       if (!result.ok) console.warn('[TGG World] unload save skipped', result.message);
     }
     if (RUNTIME.project) saveWorldProject(RUNTIME.project);

@@ -23,6 +23,8 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
+import { connectedGamepad, gameplayPad } from './controller.js';
+import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
@@ -132,7 +134,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
@@ -187,9 +189,10 @@ import {
 import { createRidePassengerFigure } from './ride-figure.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
-import { CHAPTERS, missionById, sceneById, MISSIONS } from '../data/story.js';
+import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
+import { worldMissionRoute } from '../world-mission-route.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
@@ -469,6 +472,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let interactHeld = false;
   let keyInteractHeld = false;
   let touchInteractLatch = false;
+  let padInteractLatch = false;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -508,6 +512,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let currentSceneId = null;
   let outside = null;
   let navTarget = null;
+  let pendingWorldMission = null;
+  let routedScene = null;
   let trafficHits = 0;
   let touchingCar = false;
   let lastTrafficHit = -Infinity;
@@ -1175,7 +1181,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null } = {}) {
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     clearScene();
     completed = false;
     holdProgress = 0;
@@ -1225,7 +1231,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // kerb by the vista and stands the player at its door; missions keep the
     // spawn their scripts expect.
     const ownCar = freeRoam && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
-    if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
+    const restored = freeRoam && checkpoint?.sceneId === sceneId && safeWorldCheckpoint(checkpoint) ? checkpoint : null;
+    if (restored) {
+      spawn = restored.player;
+      if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
+    } else if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
     else if (ownCar) spawnVan(ownCar, activeVehicleType);
     else if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
 
@@ -1233,6 +1243,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save.profile.avatar,
       spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null),
     );
+    if (restored) {
+      player.y = restored.player.y;
+      footState = { x:player.x, y:player.y, z:player.z, vy:0, grounded:true };
+      playerMesh.position.set(player.x,player.y,player.z);
+      orbitYaw = 0;
+      if (restored.mode === 'vehicle') enterVehicle(restored.seatId, { continuing:true });
+    }
     spawnNpcs();
     // A Day 4 mission starts inside its venue; the street is where stepping
     // out returns you, and the run survives because swapScene keeps it.
@@ -1284,6 +1301,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The score follows the place and the mission, not a separate jukebox. A
     // cinematic can change the mood and this restores it when the scene ends.
     audio.setScore?.(scoreForScene(), { intensity: freeRoam ? 0.35 : 0.72 });
+    return { restored: Boolean(restored) };
   }
 
   /**
@@ -3330,6 +3348,57 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * player from one built place to another without inventing a mission. This is
    * the same loader missions use, with no mission attached.
    */
+  /** Capture only stable, supported free-roam states. Transient poses and
+   * active missions keep their existing story checkpoint semantics. */
+  function worldPosition() {
+    if (!sceneInfo || destroyed) return undefined;
+    if (currentMissionId && !completed || !POSITION_SCENES.includes(currentSceneId)) return null;
+    if (seatEntry || seatExit || cinematicPlayer?.active || photoMode || furnitureSeat ||
+        (mode === 'foot' && !footState.grounded)) return undefined;
+    return normalizeWorldPosition({
+      version:1,sceneId:currentSceneId,mode,
+      player:{x:player.x,y:player.y || 0,z:player.z,heading:player.heading},
+      vehicle:vanMesh ? {id:activeVehicleType,x:vanState.x,z:vanState.z,heading:vanState.heading} : null,
+      seatId:mode === 'vehicle' ? playerSeatId : null,
+    });
+  }
+
+  function safeWorldCheckpoint(point) {
+    const bounds = sceneInfo?.bounds;
+    const inside = p => !bounds || (p.x >= bounds.minX && p.x <= bounds.maxX &&
+      p.z >= bounds.minZ && p.z <= bounds.maxZ);
+    if (!inside(point.player)) return false;
+    if (point.mode === 'foot') {
+      const ground = groundAt(footSurfaces,point.player.x,point.player.z,{feetY:point.player.y});
+      if (!ground || Math.abs(ground.top-point.player.y)>0.35 ||
+          blockedByCapsule(solidColliders(),point.player.x,point.player.z,point.player.y)) return false;
+    }
+    if (point.vehicle) {
+      const car = point.vehicle;
+      if (!inside(car) || !isVehicleType(car.id) ||
+          !garageVehicles(save).some(entry=>entry.id===car.id)) return false;
+      const config = vehicleConfig(car.id);
+      const resolved = resolveVehicleFootprint({...car,speed:0},solidColliders({doors:false}),{
+        radius:config.collision.halfWidth ?? config.collision.radius,
+        halfLength:config.collision.halfLength ?? 1.3,
+      });
+      if (Math.hypot(resolved.x-car.x,resolved.z-car.z)>0.05) return false;
+      if (point.mode === 'vehicle' && !config.seats?.some(seat=>seat.id===point.seatId)) return false;
+    }
+    return true;
+  }
+
+  function restoreWorldPosition(value) {
+    const checkpoint = normalizeWorldPosition(value);
+    if (!checkpoint) return {ok:false};
+    loadingScreen.show();
+    const result = loadScene(checkpoint.sceneId,null,{freeRoam:true,intro:false,checkpoint});
+    updateCamera(1/60,true);
+    hud.showToast(result.restored ? 'Resumed your saved location.' : 'Saved location changed; resumed at a safe spawn.',4);
+    engine.renderer.domElement.focus?.();
+    return {ok:true,restored:result.restored,scene:checkpoint.sceneId};
+  }
+
   function enterScene(sceneId, { spawn = null } = {}) {
     if (!sceneId || !String(sceneId).startsWith('scene-')) return { ok: false, reason: 'Unknown scene.' };
     loadingScreen.show();
@@ -3403,6 +3472,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showTutorial(link.to === 'scene-corridor'
       ? (link.destination === 'chester' ? 'I-77 South · follow the Chester exit signs' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
+      : link.to === 'scene-airport' ? 'Airport · follow the terminal and cargo signs · park to meet Tariq'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
     return { scene: link.to, speed: arrivingSpeed };
@@ -3822,6 +3892,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function objectivePoint() {
     if (!run) {
+      if (pendingWorldMission && navTarget) return navTarget;
       if (currentSceneId === 'scene-corridor') return sceneInfo?.arrival ? { ...sceneInfo.arrival, label: 'Charlotte / 721 East' } : null;
       if (mode === 'vehicle' && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) return roadLinksFor(currentSceneId)[0] || null;
       return null;
@@ -4287,6 +4358,105 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ridePassengerFigure?.apply(ridePassenger, delta);
   }
 
+  // Choosing a connected mission is a GPS destination, not a level load.
+  function requestWorldMission(id) {
+    if (run && !completed) {
+      hud.showToast('Finish the active objective first.', 4);
+      return { blocked: true };
+    }
+    const access = startMission(save, id, MISSIONS);
+    if (!access.ok) {
+      hud.showToast(access.reason || 'Mission locked.', 4);
+      return { blocked: true, reason: access.reason };
+    }
+    const route = worldMissionRoute(currentSceneId, sceneForMission(id));
+    if (route.kind === 'unconnected') {
+      // Keep legacy missions playable until their physical links exist.
+      // This is an explicit selection, not an automatic chapter teleport.
+      hud.showToast('Direct mission travel · this road connection is not built yet.', 4);
+      return start(id);
+    }
+    pendingWorldMission = id;
+    routedScene = null;
+    return refreshWorldMissionRoute();
+  }
+
+  function refreshWorldMissionRoute() {
+    if (!pendingWorldMission || routedScene === currentSceneId || currentMissionId) return;
+    const id = pendingWorldMission;
+    const target = sceneForMission(id);
+    const route = worldMissionRoute(currentSceneId, target);
+    routedScene = currentSceneId;
+    if (route.kind === 'local') {
+      if (target === 'scene-airport') {
+        navTarget = { x: 1.5, z: -24, label:'Airport · Tariq / cargo dispatch', radius:4.2 };
+        drawMap();
+        syncPhone();
+        return { pending:'world-travel', missionId:id };
+      }
+      pendingWorldMission = null;
+      return start(id, { inPlace: true });
+    }
+    if (route.kind === 'entrance') {
+      const venue = venueById(route.venue);
+      if (venue) navTarget = { ...venue.entrance, label: venue.name + ' · mission entrance', radius: 2.5 };
+      hud.showToast('Travel to ' + (venue?.name || route.venue) + ' · enter on foot', 5);
+    } else if (route.kind === 'road') {
+      setJourney(route.destination);
+      const link = roadLinksFor(currentSceneId).find(row => row.id === route.link);
+      if (link) navTarget = roadLinkPoint(link);
+      hud.showToast((link?.label || 'Drive to Meridian') + ' · ' + missionById(id).title, 5);
+    } else if (route.kind === 'exit') {
+      const door = sceneInfo?.doorExit;
+      const point = sceneInfo?.venue?.exit || (door && (door.axis === 'z'
+        ? { x: (door.minX + door.maxX) / 2, z: door.z }
+        : { x: door.x, z: (door.minZ + door.maxZ) / 2 }));
+      if (point) navTarget = { ...point, label:'Exit to the street', radius: 1 };
+      hud.showToast('Leave through the door, then travel to your mission.', 5);
+    }
+    drawMap();
+    syncPhone();
+    return { pending: 'world-travel', missionId: id };
+  }
+
+  function enterTrackedMission() {
+    if (!pendingWorldMission || currentMissionId || mode !== 'foot') return false;
+    const id = pendingWorldMission;
+    if (currentSceneId === 'scene-airport' && sceneForMission(id) === currentSceneId) {
+      if (distance(player, {x:1.5,z:-24}) > 4.2) return false;
+      setPrompt('Press E to meet Tariq · ' + missionById(id).title);
+      if (interactPressed) {
+        interactPressed = false;
+        pendingWorldMission = null;
+        routedScene = null;
+        start(id, { inPlace:true });
+      }
+      return true;
+    }
+    if (currentSceneId !== 'scene-district') return false;
+    const route = worldMissionRoute(currentSceneId, sceneForMission(id));
+    if (route.kind !== 'entrance') return false;
+    const venue = venueById(route.venue);
+    if (!venue || distance(player, venue.entrance) > 4.2) return false;
+    setPrompt('Press E to enter ' + venue.name + ' · ' + missionById(id).title);
+    if (interactPressed) {
+      interactPressed = false;
+      if (sceneForMission(id) === 'scene-studio') {
+        outside = { sceneId:currentSceneId, player:{...player}, vanState:vanMesh ? {...vanState} : null,
+          missionElapsed, cityHour, orbitYaw };
+        swapScene('scene-studio', {player:{x:0,z:-4.5,heading:0}, mode:'foot',orbitYaw:0});
+      } else {
+        enterVenue(venue.id);
+      }
+      if (currentSceneId === sceneForMission(id)) {
+        pendingWorldMission = null;
+        routedScene = null;
+        start(id, { inPlace:true });
+      }
+    }
+    return true;
+  }
+
   function phoneAction(action, payload = {}) {
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
@@ -4294,7 +4464,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!next) { hud.showToast('Keep living your story. Finish Moving Day and set up 2B, or earn the required career progress.', 5); return; }
       hud.togglePhone(false);
       hud.setPaused?.(false);
-      return start(next.id);
+      return requestWorldMission(next.id);
     }
     if (action === 'studioConsole') {
       hud.togglePhone(false);
@@ -4314,8 +4484,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (action === 'startMission') {
       if (!payload.missionId || !missionById(payload.missionId)) return;
       hud.togglePhone(false);
-      start(payload.missionId);
-      return;
+      return requestWorldMission(payload.missionId);
     }
     if (action === 'retrieveVehicle') {
       const id = payload.id || activeVehicleId(save);
@@ -4787,7 +4956,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     completed = true;
     hud.setPrompt(null);
     audio.success();
-    audio.stopEngine();
     const updated = callbacks.onMissionComplete?.({
       missionId: currentMissionId,
       rewards,
@@ -4798,119 +4966,44 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = updated;
       hud.setSave(save);
     }
-    const variants = {
-      'm1-01-deadline-gate-9': {
-        subtitle: 'The crate is in the room. Maya has one hour and an empty session — and she is looking at you.',
-        rows: ['Studio 808 unlocked', 'Cargo van acquired', 'Maya storyline started'],
-        primaryLabel: 'Enter Studio 808',
-        onPrimary: () => callbacks.onContinueStory?.('m1-02-the-room'),
-      },
-      'm1-02-the-room': {
-        subtitle: 'The session is saved. Maya did not delete it. The city has not heard it yet.',
-        rows: ['Session saved as a master', 'Zara Kade is waiting in Midtown', 'Next: Play It for the City'],
-        primaryLabel: 'Drive into Midtown',
-        onPrimary: () => callbacks.onContinueStory?.('m1-03-play-it-for-the-city'),
-      },
-      'm1-03-play-it-for-the-city': {
-        subtitle: 'The room stayed past one. Zara has your number now, and so does everyone who was in it.',
-        rows: ['The Neon Room unlocked', 'Live set saved as a release', 'Midtown is open for business'],
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the drive',
-        onSecondary: () => start('m1-03-play-it-for-the-city'),
-      },
+    // Keep the authored outcome as a short, non-modal gameplay notification.
+    // The phone and persisted mission ledger still carry the full progression.
+    const lines = {
+      'm1-01-deadline-gate-9': 'Studio 808 unlocked',
+      'm1-02-the-room': 'Session saved as a master',
+      'm1-03-play-it-for-the-city': 'The Neon Room unlocked',
     };
-    const finishedDay4 = isDay4Mission(currentMissionId) ? day4Completion(currentMissionId, run.choiceId, save) : null;
-    if (finishedDay4) {
-      variants[currentMissionId] = {
-        subtitle: finishedDay4.subtitle,
-        rows: finishedDay4.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay mission',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    if (currentMissionId === FREIGHT_MISSION_ID) {
-      const finishedFreight = freightCompletion();
-      variants[currentMissionId] = {
-        subtitle: finishedFreight.subtitle,
-        rows: finishedFreight.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the run',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) {
-      // Chapter 7 keeps its own card: it names the agreement the player made.
-      const finished = mayaCompletion(currentMissionId, save);
-      const intro = currentMissionId === MAYA_INTRO_MISSION_ID;
-      variants[currentMissionId] = {
-        subtitle: finished.subtitle,
-        rows: finished.rows,
-        primaryLabel: intro ? 'Start First Take' : 'Back to the studio floor',
-        onPrimary: intro ? () => callbacks.onContinueStory?.(MAYA_TAKE_MISSION_ID) : () => callbacks.onExit?.(),
-        secondaryLabel: intro ? 'Back to the main menu' : 'Replay the session',
-        onSecondary: intro ? () => callbacks.onExit?.() : () => start(currentMissionId),
-      };
-    }
-    if (isChapterNineMission(currentMissionId)) {
-      const finished = chapterNineCompletion(currentMissionId, save);
-      variants[currentMissionId] = {
-        subtitle: finished.subtitle,
-        rows: finished.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the chapter',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    if (isChapterEightMission(currentMissionId)) {
-      const finished = chapterEightCompletion(currentMissionId, save);
-      variants[currentMissionId] = {
-        subtitle: finished.subtitle,
-        rows: finished.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the chapter',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    const variant = variants[currentMissionId] || {
-      rows: [],
-      primaryLabel: 'Continue',
-      onPrimary: () => callbacks.onExit?.(),
-    };
-    // Keep every authored completion's rewards and dialogue, but use a single
-    // forward route instead of sending the player to the menu between chapters.
+    let outcome = lines[currentMissionId] || '';
+    if (isDay4Mission(currentMissionId)) outcome = day4Completion(currentMissionId, run.choiceId, save)?.rows?.[0] || outcome;
+    if (currentMissionId === FREIGHT_MISSION_ID) outcome = freightCompletion()?.rows?.[0] || outcome;
+    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) outcome = mayaCompletion(currentMissionId, save)?.rows?.[0] || outcome;
+    if (isChapterNineMission(currentMissionId)) outcome = chapterNineCompletion(currentMissionId, save)?.rows?.[0] || outcome;
+    if (isChapterEightMission(currentMissionId)) outcome = chapterEightCompletion(currentMissionId, save)?.rows?.[0] || outcome;
     const next = nextStoryMission(save, MISSIONS);
-    const resumeWorld = () => {
-      const persisted = callbacks.onStoryFreeRoam?.(save);
-      if (persisted) { save = persisted; hud.setSave(save); }
-      return enterFreeRoamScene();
-    };
-    const authoredNext = currentMissionId === 'm1-01-deadline-gate-9' && next?.id === 'm1-02-the-room'
-      || currentMissionId === 'm1-02-the-room' && next?.id === 'm1-03-play-it-for-the-city'
-      || currentMissionId === MAYA_INTRO_MISSION_ID && next?.id === MAYA_TAKE_MISSION_ID;
-    const primaryLabel = next ? (authoredNext ? variant.primaryLabel : `Continue · ${next.title}`) : 'Continue in the city';
-    // The phone is the chapter's other surface: a finished mission writes its
-    // thread before the card is read, so closing the card and opening Messages
-    // shows the same beat.
+    const payout = alreadyPaid ? 'Replay · rewards already recorded' : `+$${Math.round(rewards?.cash || 0)} · +${rewards?.xp || 0} XP · +${rewards?.reputation || 0} rep`;
+    hud.showToast([`Mission passed: ${mission?.title || 'Objective complete'}`, payout, outcome, next ? `Phone → Missions: ${next.title}` : 'Keep exploring'].filter(Boolean).join(' · '), 7);
     syncPhone();
-    const showResults = () => hud.showComplete({
-      title: mission?.title || 'Mission complete',
-      subtitle: variant.subtitle,
-      rewards: alreadyPaid ? { ...rewards, replay: true } : rewards,
-      rows: variant.rows,
-      primaryLabel,
-      onPrimary: () => next ? start(next.id) : resumeWorld(),
-      secondaryLabel: 'Explore the city',
-      onSecondary: resumeWorld,
-    });
-    const outro = missionOutroSequence(mission, alreadyPaid ? { ...rewards, replay: true } : rewards);
-    if (outro) playCinematic(outro, { onEnd: showResults });
-    else showResults();
+  }
+
+  /** Release the completed run on the next frame, after its event handler has
+   * returned. Never rebuild the scene, move the player or car, or play an
+   * outro. The completed save already holds the next story checkpoint. */
+  function resumeCompletedMission() {
+    if (!completed) return;
+    completed = false;
+    run = null;
+    currentMissionId = null;
+    mission = FREE_ROAM_MISSION;
+    missionElapsed = 0;
+    holdProgress = 0;
+    hud.hideComplete?.();
+    hud.setMission(mission, null);
+    hud.setTimer(0, PAR_SECONDS);
+    setPrompt(null);
+    placeRings();
+    audio.setScore?.(scoreForScene(), { intensity: 0.35 });
+    drawMap();
+    syncPhone();
   }
 
   // ---------------------------------------------------------------- input ---
@@ -5016,7 +5109,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   listen(engine.renderer.domElement, 'pointercancel', pointerUp);
   listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
 
-  function inputVector() {
+  function inputVector(delta = 0) {
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
@@ -5030,23 +5123,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Stick up is negative; forward is positive.
       y += -touch.y;
     }
-    const gamepad = navigator.getGamepads?.()[0];
-    if (gamepad) {
-      const ax = gamepad.axes[0] || 0;
-      const ay = gamepad.axes[1] || 0;
-      if (Math.abs(ax) > 0.16) x += ax;
-      if (Math.abs(ay) > 0.16) y += -ay;
+    const pad = gameplayPad(connectedGamepad());
+    x += pad.x;
+    y += pad.y;
+    if (mode === 'vehicle' && (pad.accelerate || pad.brake)) {
+      y += pad.accelerate;
+      if (vanState.speed <= 0.5 && !pad.accelerate) y -= pad.brake;
+    }
+    if (delta > 0) {
+      orbitYaw -= pad.lookX * delta * 1.8;
+      orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + pad.lookY * delta * 1.2));
     }
     const touchInteract = !!hud.touchState.interact;
     if (touchInteract && !touchInteractLatch) interactPressed = true;
+    if (pad.interact && !padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
-    interactHeld = keyInteractHeld || touchInteract || !!navigator.getGamepads?.()[0]?.buttons[0]?.pressed;
+    padInteractLatch = pad.interact;
+    interactHeld = keyInteractHeld || touchInteract || pad.interact;
     const length = Math.hypot(x, y);
     if (length > 1) {
       x /= length;
       y /= length;
     }
-    return { x, y };
+    return { x, y, pad };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -5084,7 +5183,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       leaveVenue();
       return;
     }
-    loadScene(exit.to, null, { freeRoam: true, intro: false, spawn: exit.spawn });
+    if (currentSceneId === 'scene-studio' && outside?.sceneId === exit.to) {
+      const back = outside;
+      outside = null;
+      swapScene(exit.to, {player:exit.spawn, vanState:back.vanState, mode:'foot', orbitYaw:back.orbitYaw});
+    } else loadScene(exit.to, null, { freeRoam: true, intro: false, spawn: exit.spawn });
     updateCamera(1 / 60, true);
     hud.showTutorial(exit.label || 'Out the door.', 7);
     engine.renderer.domElement.focus?.();
@@ -5161,7 +5264,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateFoot(delta) {
     updateDoors(delta);
-    const input = inputVector();
+    const input = inputVector(delta);
     if (updateFurnitureSeat(delta,input)) return;
     // A teleport (spawn, interior door, vehicle exit) moves `player` without the
     // solver seeing it. Re-seat the capsule instead of walking it back.
@@ -5184,7 +5287,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let moveX = Math.sin(heading) * input.y;
     let moveZ = Math.cos(heading) * input.y;
     const length = Math.hypot(moveX, moveZ);
-    const sprint = keys.has('shift') ? 1.65 : 1;
+    const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
     const maxSpeed = 3.5 * sprint;
     if (length > 0.05) {
       moveX /= length;
@@ -5288,8 +5391,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const fromX = vanState.x;
     const fromZ = vanState.z;
-    const input = inputVector();
-    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
+    const input = inputVector(delta);
+    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
@@ -5325,7 +5428,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         throttle: canDrive ? input.y : 0,
         // Screen-left steering is +heading in a camera looking down +z.
         steer: seatExit ? 0 : -input.x,
-        brake: seatExit ? 1 : handbrake ? 1 : 0,
+        brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
         handbrake: false,
       },
       delta,
@@ -7211,6 +7314,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (frameSamples.length > 240) frameSamples.shift();
     }
     if (destroyed) return;
+    resumeCompletedMission();
+    refreshWorldMissionRoute();
     // First real frame: the scene is built and the player is planted, so the
     // overlay can go. Guarded because a scene swap re-enters the loop.
     if (!firstFrameSeen) {
@@ -7274,6 +7379,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
@@ -7387,7 +7493,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     // Local city links complement the existing inter-city guidance gates.
-    if (['scene-apartments', 'scene-district'].includes(currentSceneId)) {
+    if (['scene-apartments', 'scene-district', 'scene-airport'].includes(currentSceneId)) {
       const link = crossedRoadLink(currentSceneId, vanState, {
         driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
         missionId: currentMissionId,
@@ -7401,7 +7507,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
       }
     }
-    if (sceneInfo?.venue) {
+    if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
@@ -7428,6 +7535,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         setPrompt('Press E to open the recording console');
         if (interactPressed) { interactPressed = false; void openStudioConsole(); }
       } else ambientNpcTalk();
+    }
+    else if (!currentMissionId && currentSceneId === 'scene-airport') {
+      if (mode === 'vehicle' && Math.abs(vanState.speed) < 2) {
+        setPrompt('Press E to get out · P for missions');
+        if (interactPressed) exitVehicle();
+      } else if (mode === 'foot' && vanMesh && distance(player, vanState) <= 4.4) {
+        setPrompt('Press E to get in · P for missions');
+        if (interactPressed) enterVehicle();
+      } else if (mode === 'foot') ambientNpcTalk();
+      else setPrompt(null);
     }
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
@@ -7474,14 +7591,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       tutorialStage = 1;
       hud.showTutorial('Hold Shift to sprint. Press P for your phone.', 5);
     }
-    /*
-     * A finished run has no objective, so nothing should be prompting for one.
-     * `finishMission` clears the prompt once, but the event that completes the
-     * run is dispatched from inside an objective handler that had just written
-     * "Hold E to hand the master over" — and if that frame's later handlers do
-     * not run again, the last prompt is what a player is left looking at. This
-     * is the guarantee: while `completed`, the prompt is empty, every frame.
-     */
+    // Suppress stale objective prompts on the completion frame. The next
+    // frame releases the completed run to ordinary free-roam gameplay.
     if (completed && lastPrompt !== null) setPrompt(null);
     interactPressed = false;
   }
@@ -7501,7 +7612,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * loads: accept records the handoff and continues into m1-01; defer records
    * the deferral and returns to the menu with the job still on the board.
    */
-  async function openGate9Call(missionId) {
+  async function openGate9Call(missionId, { inPlace = false } = {}) {
     // Stand at the terminal while the phone rings: the mission intro is held
     // back so the call owns the first conversation of the night.
     if (!currentSceneId) loadScene('scene-airport', null, { freeRoam: true, intro: false });
@@ -7534,12 +7645,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     hud.showToast?.('You took the call. Crate 808 is waiting at Gate 9.', 4);
-    start(missionId);
+    start(missionId, { inPlace });
   }
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId, { venueId = null, focus = null, bypassAvailability = false } = {}) {
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false } = {}) {
     const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
@@ -7556,7 +7667,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Only now is the world actually loading, so only now should the branded
     // overlay cover the screen. It used to be painted from construction, which
     // is while the menu is up, and it ate the click that starts the game.
-    loadingScreen.show();
     // One prerequisite rule for every entry point, including the phone, and one
     // handoff implementation: `startMission` refuses a locked mission before the
     // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
@@ -7574,7 +7684,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return { blocked: true, reason: started.reason };
         }
         if (needsGate9Call(missionId)) {
-          openGate9Call(missionId);
+          openGate9Call(missionId, { inPlace });
           return { pending: 'gate9-call' };
         }
       }
@@ -7585,6 +7695,48 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         syncPhone();
       }
     }
+    if (inPlace && !currentMissionId && sceneForMission(missionId) === currentSceneId) {
+      // The same physical scene, clock, car and player survive mission entry.
+      mission = missionById(missionId);
+      currentMissionId = missionId;
+      run = createMissionRun({ missionId, now: Date.now() }).run;
+      completed = false;
+      missionElapsed = 0;
+      holdProgress = 0;
+      introShown = false;
+      cargoDialogueShown = false;
+      studioDialogueShown = false;
+      districtDialogueShown = false;
+      payDialogueShown = false;
+      beatDialogueShown = new Set();
+      tutorialStage = 0;
+      navTarget = null;
+      if (sceneInfo?.venue) {
+        const host = roomHost(sceneInfo.venue);
+        const previous = npcs.find(npc => npc.data.id === sceneInfo.venue.npc.id && npc.data.id !== host?.id);
+        if (previous) {
+          previous.mesh.parent?.remove(previous.mesh);
+          engine.disposeScene(previous.mesh);
+          npcs = npcs.filter(npc => npc !== previous);
+        }
+        syncVenueHost();
+      }
+      hud.setMission(mission,run);
+      hud.setTimer(0,mission.timeLimitSeconds || PAR_SECONDS);
+      placeRings();
+      syncPhone();
+      drawMap();
+      hud.showToast('Mission started · ' + mission.title,4);
+      if (currentSceneId === 'scene-airport' && missionId === GATE9_MISSION_ID) {
+        introShown = true;
+        void playIntroDialogue();
+      }
+      engine.renderer.domElement.focus?.();
+      return { missionId, inPlace:true };
+    }
+    pendingWorldMission = null;
+    routedScene = null;
+    loadingScreen.show();
     if (missionId === 'family-home') {
       // The house is part of ordinary life, not a mission: no mission id, no
       // objective ring, no timer.
@@ -7618,36 +7770,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loadScene(sceneForMission(missionId), missionId);
     updateCamera(1 / 60, true);
     engine.renderer.domElement.focus?.();
-    // A chapter card between written missions makes continuation read as a
-    // story beat instead of a level select. It is pointer-transparent and
-    // removes itself; Reduced Motion skips it through playSceneCard.
-    const loadedMission = missionById(missionId);
-    if (
-      loadedMission &&
-      !save?.settings?.reducedMotion &&
-      typeof window !== 'undefined' &&
-      typeof window.dispatchEvent === 'function' &&
-      typeof CustomEvent === 'function'
-    ) {
-      const chapter = CHAPTERS.find((entry) => entry.id === loadedMission.chapterId) || null;
-      // Presentation is the host's job: the session announces the chapter and
-      // the application plays the card. Importing UI here would drag CSS into
-      // the pure Node test imports of this module.
-      window.dispatchEvent(
-        new CustomEvent('tgg:chapter', {
-          detail: {
-            kicker: previousMissionId
-              ? 'STORY CONTINUES'
-              : chapter
-                ? `CHAPTER ${String(chapter.number).padStart(2, '0')}`
-                : 'STORY',
-            label: chapter?.title || loadedMission.title,
-            sub: previousMissionId ? loadedMission.title : chapter?.logline || loadedMission.title,
-            duration: 3200,
-          },
-        }),
-      );
-    }
+    if (mission) hud.showToast(`Mission started · ${mission.title}`, 4);
     return { missionId };
   }
 
@@ -7694,6 +7817,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const publicApi = {
     start,
     restart,
+    worldPosition,
+    restoreWorldPosition,
     enterScene,
     setJourney,
     guidance: guidanceReadout,
