@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { box, material, mergeGroupByMaterial } from './meshes.js';
 import { FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
 /** Mount only owned, validated catalog furniture. The scene owns the mesh
@@ -60,16 +60,31 @@ export function refreshApartmentFurniture(scene,save,dispose){
     mesh.rotation.z=Math.cos(angle)*.5;node.add(mesh);
    }
   }else{
-   const top=c.seatY||c.h,thick=c.seatY ? .12 : .055;
-   part(c.w,thick,c.d,c.seatY?fabric:wood,0,top-thick/2,0);
-   supports(top-thick);
-   if(shape==='chair'||shape==='sofa'){
-    part(c.w,c.h-top,.13,fabric,0,(c.h+top)/2,-c.d/2+.065);
-    if(shape==='sofa'){
-     for(const x of [-c.w*.43,c.w*.43])part(.16,.17,c.d*.92,fabric,x,top+.045,0);
+   const top = c.seatY || c.h;
+   if (shape === 'chair' || shape === 'sofa') {
+    // Separate the upholstered base and cushions while keeping their top on
+    // the existing seat anchor. The narrow gaps show the cushion boundaries.
+    const cushionCount = shape === 'sofa' ? 2 : 1;
+    const cushionWidth = (c.w - 0.16) / cushionCount;
+    part(c.w, 0.13, c.d, fabric, 0, top - 0.145, 0);
+    supports(top - 0.21);
+    for (let index = 0; index < cushionCount; index += 1) {
+     const x = (index - (cushionCount - 1) / 2) * cushionWidth;
+     part(cushionWidth - 0.025, 0.08, c.d * 0.74, fabric, x, top - 0.04, c.d * 0.055);
     }
+    part(c.w, c.h - top, 0.13, fabric, 0, (c.h + top) / 2, -c.d / 2 + 0.065);
+    for (const x of [-c.w * 0.45, c.w * 0.45]) {
+     part(c.w * 0.1, 0.14, c.d * 0.88, fabric, x, top + 0.025, 0);
+    }
+   } else {
+    const thickness = c.seatY ? 0.12 : 0.055;
+    part(c.w, thickness, c.d, c.seatY ? fabric : wood, 0, top - thickness / 2, 0);
+    supports(top - thickness);
    }
   }
+  // Each item retains its own transform and bounds for frustum culling.
+  // Static parts sharing material can be submitted as a single mesh.
+  mergeGroupByMaterial(node);
   group.add(node);
  }
  scene.root.add(group);

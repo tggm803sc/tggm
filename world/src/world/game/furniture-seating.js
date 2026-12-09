@@ -8,6 +8,14 @@ export const HOME_FURNITURE_SEATS = Object.freeze([
   Object.freeze({id:'home-sofa-left',label:'sofa',x:-6.85,z:4.72,y:0.52,heading:0,approachX:-7.14,approachZ:5.60,colliderTag:'sofa'}),
   Object.freeze({id:'home-sofa-right',label:'sofa',x:-5.15,z:4.72,y:0.52,heading:0,approachX:-4.86,approachZ:5.60,colliderTag:'sofa'}),
 ]);
+// The sleeping pose is aligned to the authored 2B bedding surface. The
+// standing capsule stays in the aisle and never occupies the mattress.
+export const APARTMENT_BED_REST = Object.freeze({
+  id: '2b-bed-rest', label: 'bed', kind: 'sleep',
+  x: 15.4, z: 4.6, y: 0.79, heading: Math.PI,
+  approachX: 13.91, approachZ: 4.6, colliderTag: 'bed',
+});
+
 export const SEAT_DURATION = 0.65;
 const clamp = n => Math.max(0,Math.min(1,n));
 const mix = (a,b,t) => a+(b-a)*t;

@@ -49,6 +49,9 @@ test('apartment mounts purchase, registers solid and seat, reloads without dupli
  refreshApartmentFurniture(scene,purchase.save);
  const group=scene.playerFurniture.group;
  assert.equal(group.children.length,1);
+ const chair = group.children[0];
+ assert.equal(chair.children.length, 2, 'the upholstered parts and four legs use two render meshes');
+ assert.ok(chair.children.every(mesh => mesh.geometry.index.count > 36));
  assert.ok(scene.colliders.some(b=>b.tag==='bought:chair-1'));
  assert.ok(blockedByCapsule(scene.colliders,item.x,item.z,0));
  const slot=scene.furnitureSeats.find(s=>s.id==='bought:chair-1:0');
