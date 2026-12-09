@@ -14,20 +14,15 @@ import { buildFamilyHome } from './family-home.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
+import { refreshApartmentFurniture } from './apartment-furniture.js';
+import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
+import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { dressRoadLinks } from './road-link-dressing.js';
-import {
-  DESTINATIONS,
-  createGuidance,
-  createJourney,
-  gateForScene,
-  handoffAt,
-  journeyChoices,
-  milestonesForScene,
-} from '../geo/guidance.js';
+import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
@@ -135,7 +130,8 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, missionOutroSequence, bedExitPose } from './cinematic-sequences.js';
+import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -146,7 +142,8 @@ import {
 import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
-import { createDrivingAnimator } from './driving-animation.js';
+import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
@@ -166,7 +163,7 @@ import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
-import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot } from './foot-physics.js';
+import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnimationSpeed } from './foot-physics.js';
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
@@ -342,87 +339,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let currentMissionId = null;
   let playerMesh = null;
   let playerFigure = null;
-  /** A pose a cinematic has staged on the player body (null while walking). */
-  let stagedPose = null;
-  /** The seated push-up that turns a sleeping body into a standing one. */
-  let wakeFromBed = null;
-  /**
-   * The surface the body lies on in the family home: the top of the duvet, not
-   * the frame. The bed solid is 0.5 m, the cover 0.16 m on top of it, and a
-   * 0.03 m sheet over that (family-home.js `bedroom`), so the duvet top is at
-   * 0.73 m. Seating the body at the frame height sank it inside the bedding.
-   */
-  const BED_TOP = 0.73;
-  /**
-   * The body's proportions on the bed, in metres, for the rig the player wears.
-   *
-   * The mesh is a ~1.8 m standing figure with its origin between the boots: an
-   * earlier version lifted it a full standing hip height (0.92 m) above the
-   * mattress, which laid the head past the bed's north edge and left the legs
-   * hanging off the foot. The back rests on the cover, the head on the pillow
-   * and the feet inside the footboard.
-   */
-  const LIE = Object.freeze({
-    // Where the rig's origin goes above the duvet, so the back rests on the
-    // cover. The origin is between the boots, not at the hips, and the body is
-    // 0.36 m thick lying down; this value is checked against the measured
-    // world bounds in `family-home-wake.test.js`.
-    // Measured on the live scene: the back settles just into the duvet rather
-    // than hovering over it or sinking through it.
-    // Kept at the value measured against the world bounds: the back rests just
-    // into the duvet. Lowering the whole body to bring the head down drove the
-    // back 0.21 m through the mattress instead — the head has to bend, below.
-    pivotAboveBed: 0.15,
-    // Boots to hair. The lying body is this long along the bed.
-    length: 1.8,
-    // How far the body's pivot sits past the bed's centre, toward the headboard
-    // (`liePivotZ` subtracts it). Measured: the head bone is 0.885 m from the
-    // pivot and the crown sat at z -6.345 — behind the pillows (-6.3…-5.9), up
-    // against the headboard. Bringing the body 0.245 m down the bed puts the
-    // head at the pillow's centre.
-    overhang: 0.215,
-    // Distance from the body's pivot down to the crown of the head. The rig is
-    // ~1.8 m from boots to hair, and the pivot is not its centre.
-    headAbove: 0.15,
-  });
-  /** z of the pillows in the family home's bed (family-home.js, `bedroom`). */
-  const BED_PILLOW_Z = -6.06;
-  /**
-   * Where the lying body's pivot goes, along the bed.
-   *
-   * The cinematic stages the bed's centre (x −6, z −5.2). The mattress runs from
-   * the headboard at −6.35 to the footboard at −4.25 and the pillows are at
-   * −6.10, so the crown of the head goes just below the pillows and the boots
-   * stop short of the footboard. Staged as a fixed offset from the bed's centre
-   * instead, the legs ran 0.85 m past the foot of the bed, through the cover.
-   */
-  function liePivotZ(bedCentreZ) {
-    // Measured on the live scene, the body's head sat 0.46 m past the pillow
-    // with the origin at the pillow end; the origin moves down the bed by that.
-    return bedCentreZ - LIE.overhang;
-  }
-  /** Seconds the wake pose takes to get the body upright and off the bed. */
-  const WAKE_SECONDS = 0.9;
-  /**
-   * Where a waking body leaves the mattress: over its east side edge, beside
-   * the family home's bed (bed centre x −6, 2.2 m wide, so the edge is −4.9).
-   *
-   * A body that rises where it lies swings from the boot pivot toward the
-   * headboard and ends up inside it — measured on the live scene, the meshes
-   * reached z −6.76 and x −7.36. Getting up happens sideways, away from the
-   * headboard: feet off the side edge, then stand on the rug.
-   */
-  const BED = Object.freeze({ x: -6, side: -4.62, footZ: -4.9, pillowZ: -6.06 });
-  /** The rest pose while lying: flat on the back, head toward the pillow. */
-  const LIE_EULER = new THREE.Euler(-Math.PI / 2, 0, 0, 'YXZ');
-  const LIE_QUATERNION = new THREE.Quaternion().setFromEuler(LIE_EULER);
-  /** The upright rest orientation. The lying pose is a −90° roll from it. */
-  const STAND_QUATERNION = new THREE.Quaternion();
-  const riseQuaternion = new THREE.Quaternion();
-  const riseYawQuaternion = new THREE.Quaternion();
-  const riseAxis = new THREE.Vector3(0, 1, 0);
   let playerFigureToken = 0;
   let playerSeated = false;
+  let furnitureSeat = null;
+  // Only unblocked, simulated free-roam time contributes to life needs.
+  let needsActiveMinutes = 0;
+  let needsSeatedMinutes = 0;
+  let furnitureBuild = null;
+  let furnitureRig = null;
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
   let playerIdentity = resolvePlayerIdentity(playerAvatar);
@@ -461,10 +385,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let arrivalCommitted = false;
   let vanDistance = 0;
   let collisionCooldown = 0;
-  // Scene gates share a cooldown with the road links: a fresh scene builds a
-  // fresh guidance, so without this a spawn that starts past a threshold would
-  // fire the gate again on the first frame.
-  let gateCooldown = 0;
   // TGG RIDE: the live fare, the seconds it has been running and the hard hits
   // it has taken. The world observes all three; the phone only opens the ride.
   let transportRideTick = 0;
@@ -513,6 +433,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicFrame = null;
   let cinematicShotKey = null;
   let cinematicRestore = null;
+  let sleepingRig = null;
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -666,6 +587,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    furnitureBuild?.close();
+    furnitureBuild = null;
     navTarget = null;
     resetCrownShow();
     resetCircuitShow();
@@ -711,6 +634,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Remove the player's current body without touching shared authored assets. */
   function releasePlayerMesh() {
+    clearFurnitureSeat();
     playerFigureToken += 1;
     playerSeated = false;
     drivingAnimator?.reset();
@@ -960,10 +884,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.scene.add(playerMesh);
     addFaceFill(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
-    playerMesh.rotation.set(0, player.heading, 0);
-    // A respawn mid-awakening must not stand the body up: the wake owns its
-    // transform until it finishes, or the rise restarts from upright.
-    if (stagedPose?.waking) advanceWake(0);
+    playerMesh.rotation.y = player.heading;
     if (mode === 'vehicle') seatPlayerInVan();
 
     if (playerIdentity.kind === 'procedural') {
@@ -984,22 +905,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
         // Swap only after the identity is fully built, so there is never a
         // frame with no player in it.
+        // Preserve the staged pose when the detailed identity arrives during a shot.
+        const staged = cinematicRestore && cinematicPlayer?.active ? {
+          position: playerMesh.position.clone(), quaternion: playerMesh.quaternion.clone(), visible: playerMesh.visible,
+        } : null;
+        clearFurnitureSeat();
+        releaseSleepingRig();
         playerMesh.parent?.remove(playerMesh);
         engine.disposeScene(playerMesh);
         playerFigure = figure;
         playerMesh = figure.lod;
-        boneCache = null;
         addFaceFill(playerMesh);
-        // The identity streams in after the scene is playable, which is often
-        // *during* the awakening cinematic: staging the body there and then
-        // resetting it to standing here threw the lying pose away and put the
-        // swapped-in body on its feet at the spawn point.
-        if (stagedPose?.pose) {
-          if (stagedPose.waking) advanceWake(0);
-          else placeStagedBody(performance.now());
-        } else {
-          playerMesh.position.set(player.x, 0, player.z);
-          playerMesh.rotation.y = player.heading;
+        playerMesh.position.set(player.x, 0, player.z);
+        playerMesh.rotation.y = player.heading;
+        if (staged) {
+          playerMesh.position.copy(staged.position);
+          playerMesh.quaternion.copy(staged.quaternion);
+          playerMesh.visible = staged.visible;
         }
         engine.scene.add(playerMesh);
         playerIdentityStatus = 'licensed';
@@ -1823,6 +1745,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
     } else if (sceneId === 'scene-wild-kingdom') {
       sceneInfo = buildWildKingdom({ settings: engine.settings });
     } else if (sceneId === 'scene-studio') {
@@ -1892,8 +1815,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     guidance = createGuidance({
       sceneId,
       map: sceneInfo.map,
-      // The scene's own landmarks first: a published milestone is the sign the
-      // scene actually built, not a second copy of its z in a table somewhere.
       milestones: milestonesForScene(sceneId, sceneInfo),
       arrival: legArrival(sceneInfo),
       gate: gateForScene(sceneId, { destination: journey?.destination?.id || 'charlotte' }),
@@ -3270,21 +3191,66 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function homeObjectives() {
     if (mode !== 'foot') return;
+    if (furnitureSeat) {
+      setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
+      return;
+    }
+    // Build/Buy is local to the tenant's reserved furnishing area. The
+    // player remains outside the footprint during preview and commitment.
+    if (currentSceneId === 'scene-apartments' && !currentMissionId &&
+        ownsBuildZone(save) && Math.hypot(player.x-12.5,player.z-5.2)<0.65 &&
+        player.x < BUILD_ZONE.maxX && player.z < BUILD_ZONE.minZ-0.42) {
+      setPrompt('Press E for Build / Buy · furnish your apartment');
+      if (interactPressed) {
+        interactPressed = false;
+        keys.clear();
+        const scene=sceneInfo;
+        const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
+        furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
+          onApply:draft=>{
+            if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
+            const result=callbacks.onFurnitureRoom?.(draft,obstacles());
+            if(result?.ok && result.save){
+              save=result.save;
+              refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
+              hud.setSave?.(save);
+            }
+            return result;
+          },
+          onClose:()=>{furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
+        });
+      }
+      return;
+    }
+    const seat = !currentMissionId && footState.grounded
+      ? availableFurnitureSeat(sceneInfo?.furnitureSeats, player, solidColliders())
+      : null;
+    if (seat && playerIdentityStatus !== 'loading') {
+      setPrompt(`Press E to sit on the ${seat.label}`);
+      if (interactPressed) {
+        interactPressed = false;
+        startFurnitureSeat(seat);
+      }
+      return;
+    }
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
-    if (currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
+    let near = null;
+    let best = Infinity;
+    let priority = -Infinity;
+    for (const anchor of anchors) {
+      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      const rank = anchor.priority ?? 1;
+      if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
+        best = gap;
+        priority = rank;
+        near = anchor;
+      }
+    }
+    if (!near && currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
       setPrompt('Press E to get in your car · drive east to the Main City');
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
-    }
-    let near = null;
-    let best = Infinity;
-    for (const anchor of anchors) {
-      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
-      if (gap <= anchor.radius && gap < best) {
-        best = gap;
-        near = anchor;
-      }
     }
     if (!near && currentSceneId === 'scene-apartments') {
       const npc = nearestNpc(2.6);
@@ -3403,26 +3369,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
    * waiting in the near lane, so the exit works on foot too.
    */
-  /** Where SC-9 becomes I-77 North: the near northbound lane at the top of the
-   *  on-ramp, which the corridor's own on-ramp pavement and lane line cover. */
-  const NORTHBOUND_ON_RAMP = Object.freeze({ x: 2.6, z: 60 });
-
   function enterCorridorFromNeighborhood({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
-    // Arrive on the northbound on-ramp the corridor actually built, not at the
-    // scene's default point: two and a half metres left of it is the median-side
-    // edge of the carriageway, and the guidance then reads the car as 70 m off
-    // route for the first half kilometre of the drive.
-    const onRamp = { x: NORTHBOUND_ON_RAMP.x, z: 60, heading: 0 };
-    loadScene('scene-corridor', null, {
-      freeRoam: true,
-      intro: false,
-      spawn: onRamp,
-      vehicleSpawn: onRamp,
-    });
+    if (seat) callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: 'chester-i77' });
+    loadScene('scene-corridor', null, { freeRoam: true, intro: false });
     updateCamera(1 / 60, true);
     if (seat) {
-      enterVehicle('driver');
+      enterVehicle('driver', { continuing: true });
       vanState.speed = arrivingSpeed;
       hud.showTutorial('I-77 North · W/S accelerate and reverse · A/D steer · Space brake · E to get out', 7);
     } else {
@@ -3432,45 +3385,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { scene: 'scene-corridor', speed: seat ? arrivingSpeed : 0, seated: seat };
   }
 
-  /**
-   * Authored drivable bounds for a road-link target. A link's spawn is checked
-   * against these before it is used, so a stale link cannot drop the car into
-   * the void; the scene's own default spawn is the fallback.
-   */
-  const ROAD_LINK_BOUNDS = Object.freeze({
-    'scene-neighborhood': Object.freeze({ minX: -66, maxX: 66, minZ: -12, maxZ: 42 }),
-    'scene-corridor': Object.freeze({ minX: -90, maxX: 120, minZ: -10, maxZ: 1020 }),
-    'scene-apartments': Object.freeze({ minX: -32, maxX: 32, minZ: -24, maxZ: 30 }),
-    'scene-district': Object.freeze({ minX: -150, maxX: 150, minZ: -152, maxZ: 206 }),
-  });
-
-  /**
-   * A spawn is only used if it is inside the scene it is spawning into. A link
-   * or gate that points outside its own map is a bug in the link, not a reason
-   * to drop the car into the void.
-   */
-  function safeSpawnFor(sceneId, spawn) {
-    if (!spawn || !Number.isFinite(spawn.x) || !Number.isFinite(spawn.z)) return null;
-    // The target scene is built by loadScene; without a preview we can only
-    // check the authored bounds the link was written against.
-    const bounds = ROAD_LINK_BOUNDS[sceneId];
-    if (!bounds) return { ...spawn };
-    const inside = spawn.x >= bounds.minX && spawn.x <= bounds.maxX && spawn.z >= bounds.minZ && spawn.z <= bounds.maxZ;
-    return inside ? { ...spawn } : null;
-  }
-
   function transferRoadLink(link) {
     const arrivingSpeed = Math.min(18, Math.max(0, Math.abs(vanState.speed)));
     callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: link.id });
-    const spawn = safeSpawnFor(link.to, link.spawn);
+    if (link.destination) journey = createJourney(link.destination);
     loadScene(link.to, null, { freeRoam: true, intro: false,
-      ...(spawn ? { spawn, vehicleSpawn: spawn } : {}) });
-    gateCooldown = 1.5;
-    enterVehicle('driver');
+      spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
+    enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
     hud.showTutorial(link.to === 'scene-corridor'
-      ? 'I-77 North · keep driving to Charlotte · follow the arrival signs'
+      ? (link.destination === 'chester' ? 'I-77 South · follow the Chester exit signs' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
@@ -3484,8 +3409,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function enterNeighborhoodFromCorridor(hop = {}) {
     // The corridor's own return contract: the car comes home on Main Street,
-    // not in the driveway, and the player starts beside it. The fallback is
-    // #300's return spawn, on the carriageway and clear of the gate.
+    // not in the driveway, and the player starts beside it.
     const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
     loadScene('scene-neighborhood', null, {
       freeRoam: true,
@@ -3494,7 +3418,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       vehicleSpawn: { x: home.x, z: home.z, heading: home.heading },
     });
     updateCamera(1 / 60, true);
-    enterVehicle('driver');
+    enterVehicle('driver', { continuing: true });
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
     vanState.heading = home.heading;
     hud.showToast('Chester · Main Street', 3);
@@ -3502,11 +3426,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { scene: 'scene-neighborhood', speed: vanState.speed };
   }
 
-  /**
-   * The end of the leg being driven. An arrival anchor that belongs to one
-   * destination is ignored on the way to the other: driving home through
-   * Charlotte's corridor must not count down to Charlotte's arrival gate.
-   */
   function legArrival(info) {
     const arrival = info?.arrival || null;
     if (!arrival) return null;
@@ -3528,6 +3447,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, destination: journey.destination.id, label: journey.destination.label };
   }
 
+  // Infer the return leg from sustained forward driving on the correct
+  // carriageway, not merely from a stationary turn or reversing in a bay.
+  function followDirectionOfTravel() {
+    if (currentSceneId !== 'scene-corridor' || mode !== 'vehicle' ||
+        playerSeatId !== 'driver' || seatEntry || seatExit || currentMissionId) return;
+    const destination = corridorTravelDestination(vanState);
+    // Meridian is reached through Charlotte, so northbound travel keeps that itinerary.
+    if (destination === 'charlotte' && journey?.destination?.id === 'meridian') return;
+    if (destination && destination !== journey?.destination?.id) {
+      setJourney(destination);
+      hud.showToast(destination === 'chester' ? 'I-77 South · Chester return' : 'I-77 North · Charlotte', 3);
+    }
+  }
+
   /** The live guidance readout, for the HUD and the acceptance harness. */
   function guidanceReadout() {
     const point = mode === 'vehicle' ? vanState : player;
@@ -3541,10 +3474,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
   }
 
-  /**
-   * The phone's map reads the same guidance the HUD does, so the remaining
-   * distance it shows is the distance the banner is counting down.
-   */
   function journeyPhoneView() {
     const point = mode === 'vehicle' ? vanState : player;
     const readout = guidance?.updateAt(point.x, point.z, point.heading);
@@ -3581,14 +3510,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       const spot = findVehicleRecovery(vanState, {
         roads: sceneInfo.map?.roads || [],
+        surfaces: sceneInfo.grounds || [],
+        maxDistance: 120,
         colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
         bounds,
         radius: config.collision.halfWidth ?? config.collision.radius,
         halfLength: config.collision.halfLength ?? 1.3,
       });
       if (!spot) {
-        hud.showToast('Unstuck found no clear road nearby.', 4);
-        return { ok: false, reason: 'no-safe-road' };
+        const pose = { sceneId: currentSceneId, x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed };
+        hud.showToast(`Unstuck found no clear floor within 120 m of ${Number.isFinite(vanState.x) ? vanState.x.toFixed(0) : '?'}, ${Number.isFinite(vanState.z) ? vanState.z.toFixed(0) : '?'}.`, 4);
+        return { ok: false, reason: 'no-safe-road', pose };
       }
       vanState = { ...vanState, x: spot.x, z: spot.z, heading: spot.heading, speed: 0, steer: 0 };
       vanMesh.position.set(spot.x, 0, spot.z);
@@ -4068,11 +4000,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: {
-        ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })),
-        nav: navTarget,
-        journey: journeyPhoneView(),
-      },
+      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget, journey: journeyPhoneView() },
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
@@ -4983,7 +4911,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function key(event, down) {
     const code = event.key;
-    if (down && isTyping(event.target)) return;
+    // Release held controls even when an overlay consumes key events.
+    if (!down) {
+      keys.delete(code.toLowerCase());
+      if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
+    }
+    if (furnitureBuild || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -5022,14 +4955,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (down && (code === 'p' || code === 'P' || code === 'Tab')) {
       if (sequencerOpen || hud.dialogueOpen || hud.state.completeOpen) return;
+      keys.clear();
+      keyInteractHeld = false;
+      interactHeld = false;
+      interactPressed = false;
       hud.togglePhone();
       event.preventDefault();
       return;
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
+      if (down && (!furnitureSeat || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
-      if (down) interactPressed = true;
       return;
     }
     if (down) keys.add(code.toLowerCase());
@@ -5147,9 +5084,79 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.renderer.domElement.focus?.();
   }
 
+  // Furniture sits use the current body's joint handles or authored sit role.
+  // The physics capsule stays at its safe approach position. Nothing writes
+  // a seated position into the save or relaxes the furniture's collision.
+  function startFurnitureSeat(seat) {
+    if (!playerMesh || furnitureSeat || mode !== 'foot') return false;
+    const procedural = playerMesh.userData?.rig;
+    const pelvis = playerFigure ? boneFor(playerFigure.model, AUTHORED_GROUPS.hips) : null;
+    const hips = procedural?.legs || [];
+    const knees = procedural?.knees || [];
+    if (!pelvis && (hips.length !== 2 || knees.length !== 2)) return false;
+    playerMesh.updateMatrixWorld(true);
+    const standingHipY = pelvis
+      ? pelvis.getWorldPosition(new THREE.Vector3()).y - playerMesh.position.y
+      : hips[0].position.y;
+    if (!Number.isFinite(standingHipY) || standingHipY <= 0) return false;
+    furnitureSeat = beginFurnitureSeat(seat, player);
+    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
+      rotations: [...hips,...knees].map(joint => [joint,joint.quaternion.clone()]) };
+    player.speed = 0;
+    if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
+    return true;
+  }
+
+  function clearFurnitureSeat() {
+    if (!furnitureSeat) return;
+    if (furnitureRig?.mesh === playerMesh && playerMesh) {
+      for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
+      const origin = furnitureSeat.origin;
+      playerMesh.position.set(origin.x, origin.y, origin.z);
+      playerMesh.rotation.set(0, origin.heading, 0);
+      if (playerFigure) {
+        playerFigure.setRole('idle', { fade: 0 });
+        playerFigure.mixer.update(0);
+      }
+    }
+    furnitureSeat = null;
+    furnitureRig = null;
+  }
+
+  function updateFurnitureSeat(delta, input) {
+    if (!furnitureSeat) return false;
+    if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
+    if (furnitureSeat.phase !== 'standing-up' &&
+        (interactPressed || Math.hypot(input.x,input.y) > 0.2)) {
+      furnitureSeat = requestFurnitureStand(furnitureSeat);
+      if (playerFigure) playerFigure.setRole('idle', { fade: SEAT_DURATION });
+    }
+    interactPressed = false;
+    const next = advanceFurnitureSeat(furnitureSeat,delta,reducedMotion);
+    if (!next) { clearFurnitureSeat(); return true; }
+    furnitureSeat = next;
+    const {pelvis,hips,knees,standingHipY} = furnitureRig;
+    const pose = furnitureSeatPose(next,standingHipY);
+    playerMesh.position.set(pose.x,next.origin.y,pose.z);
+    playerMesh.rotation.set(0,pose.heading,0);
+    if (playerFigure && pelvis) {
+      playerFigure.mixer.update(delta);
+      playerMesh.updateMatrixWorld(true);
+      playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+    } else {
+      hips.forEach(joint => { joint.rotation.x = pose.hip; });
+      knees.forEach(joint => { joint.rotation.x = pose.knee; });
+      playerMesh.position.y = pose.pelvisY-standingHipY;
+      updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
+    }
+    player.speed = 0;
+    return true;
+  }
+
   function updateFoot(delta) {
     updateDoors(delta);
     const input = inputVector();
+    if (updateFurnitureSeat(delta,input)) return;
     // A teleport (spawn, interior door, vehicle exit) moves `player` without the
     // solver seeing it. Re-seat the capsule instead of walking it back.
     if (Math.hypot(footState.x - player.x, footState.z - player.z) > 0.9) {
@@ -5164,6 +5171,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Bounded yaw keeps a long session numerically honest without a snap.
       footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
     }
+    const gaitStart = { x: player.x, z: player.z };
     const heading = cameraHeading();
     // The avatar always faces the way the camera and the walk direction point.
     player.heading = heading;
@@ -5240,23 +5248,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
     if (doorwayCrossed()) return;
-    // A body the cinematic has posed (lying in bed) is not a walking body: the
-    // walk update would stand it back up and slide it to the pillow side.
-    if (stagedPose) {
-      if (stagedPose.waking) advanceWake(delta);
-      else placeStagedBody(performance.now());
-      return;
-    }
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
+    const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
     if (playerFigure) {
       // Sprint reads as a run; the authored clips carry the foot contact, so
       // there is no procedural bob layered on top.
-      const role = player.speed > 5.2 ? 'jog' : player.speed > 0.25 ? 'walk' : 'idle';
+      const role = gaitSpeed > 5.2 ? 'jog' : gaitSpeed > 0.25 ? 'walk' : 'idle';
       if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
       playerFigure.mixer.update(delta);
     } else {
-      animateAvatar(playerMesh, { speed: player.speed, time: breathing, talking: false });
+      animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, talking: false });
       updateStudioFace(playerMesh, {
         time: elapsed,
         expression: playerAvatar?.faceExpression,
@@ -5487,37 +5489,83 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return npcs.find((npc) => npc.data?.id === id || npc.data?.castId === id || npc.data?.name === id) || null;
   }
 
+  // A walking frame is not a sleeping pose: align the actual authored limbs
+  // with the bed and fit the skinned body's bounds, excluding the crowd proxy.
+  // Run once per staged model, not once per rendered frame on Android.
+  function releaseSleepingRig() {
+    if (!sleepingRig) return;
+    for (const [bone, rotation] of sleepingRig.rotations) bone.quaternion.copy(rotation);
+    sleepingRig.mesh.updateMatrixWorld(true);
+    sleepingRig = null;
+  }
+
+  function fitSleepingRig(stage) {
+    if (!playerMesh || sleepingRig?.mesh === playerMesh) return;
+    releaseSleepingRig();
+    const model = playerFigure?.model || playerMesh;
+    const bones = new Map();
+    model.traverse(node => {
+      if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
+    });
+    const rotations = new Map();
+    const procedural = playerFigure ? null : proceduralBedRig(playerMesh);
+    // The fallback has actual hip/knee pivot groups, even without skin bones.
+    // Save and restore their previous pose just like the authored bones.
+    if (procedural) {
+      for (const joint of [...procedural.hips, ...procedural.knees]) {
+        rotations.set(joint, joint.quaternion.clone());
+        joint.rotation.x = 0;
+      }
+    }
+    const find = names => names.map(name => bones.get(name.toLowerCase())).find(Boolean);
+    const align = (names, childNames, direction) => {
+      const bone = find(names), child = find(childNames);
+      if (!bone || !child || !bone.parent) return;
+      model.updateWorldMatrix(true, true);
+      const origin = bone.getWorldPosition(new THREE.Vector3());
+      const axis = child.getWorldPosition(new THREE.Vector3()).sub(origin);
+      if (axis.lengthSq() < 1e-8) return;
+      const delta = new THREE.Quaternion().setFromUnitVectors(axis.normalize(), direction.normalize());
+      const world = bone.getWorldQuaternion(new THREE.Quaternion());
+      const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      rotations.set(bone, bone.quaternion.clone());
+      bone.quaternion.copy(parent.invert().multiply(delta).multiply(world));
+    };
+    for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
+      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,1));
+      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,1));
+      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
+      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
+    }
+    playerMesh.updateMatrixWorld(true);
+    // Precise world bounds include the currently deformed skinned vertices.
+    // The model is the high-detail child, never the whole LOD hierarchy.
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      playerMesh.position.x += -6 - center.x;
+      playerMesh.position.z += -5.3 - center.z;
+      playerMesh.position.y += 0.79 - bounds.min.y;
+      playerMesh.updateMatrixWorld(true);
+    }
+    sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
+  }
+
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
+      releaseSleepingRig();
       if (!cinematicRestore) cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
-      const wasLying = stagedPose?.pose === 'lie';
       const x = Number(stage.x ?? player.x);
       const z = Number(stage.z ?? player.z);
       const heading = Number(stage.heading ?? player.heading);
       player = { ...player, x, z, heading, speed: 0 };
       footYaw = heading;
       if (footState) footState = { ...footState, x, z };
-      // Waking up is getting out of the bed, not cutting to standing: the body
-      // unfolds from lying as it walks out. Only a stage after the wake, or one
-      // that never came from lying, is a plain standing pose.
-      const waking = wasLying && stage.pose === 'stand';
-      if (waking && !wakeFromBed) {
-        wakeFromBed = { elapsed: 0, from: { x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading } };
-      }
-      if (waking && wakeFromBed) {
-        stagedPose = { pose: 'stand', startedAt: performance.now(), x, z, heading, waking: true };
-        // The authored body plays its waking clip for the duration of the rise.
-        if (playerFigure) playerFigure.setRole('wake', { fade: 0.12 });
-      } else {
-        stagedPose = stage.pose ? { pose: stage.pose, startedAt: performance.now(), x, z, heading } : null;
-        wakeFromBed = null;
-      }
-      if (playerMesh && stage.pose) {
-        // The body is driven by the cinematic from here; the walking update
-        // leaves it alone until the sequence restores it.
-        if (stagedPose?.waking) advanceWake(0);
-        else placeStagedBody(performance.now());
+      if (playerMesh) {
+        playerMesh.position.set(x, Number(stage.y ?? (stage.pose === 'lie' ? 0.9 : 0)), z);
+        // Yaw in world space, then pitch about the actor's local right axis.
+        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0, 'YXZ');
         playerMesh.visible = stage.pose !== 'hide';
       }
       return;
@@ -5531,347 +5579,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (stage.pose === 'hide') actor.mesh.visible = false;
   }
 
-  /**
-   * Where a staged body actually stands: the pose is applied about the body's
-   * middle, not its feet.
-   *
-   * The mesh's origin is between the boots, so rotating it −90° about x swung a
-   * standing figure into the mattress with its hips on the wall and its legs
-   * buried in the headboard. Lying down is the body pivoted about the hips, so
-   * the hips are lifted back to bed height and the whole body turned along the
-   * bed rather than across it.
-   */
-  function placeStagedBody(now) {
-    if (!playerMesh || !stagedPose) return;
-    const { pose, x, z, heading, startedAt } = stagedPose;
-    if (pose !== 'lie') {
-      playerMesh.position.set(x, 0, z);
-      playerMesh.rotation.set(0, heading, 0);
-      return;
-    }
-    // The rig's origin is between the boots, so rotating −90° about x swings the
-    // whole body *backwards* from the feet: measured on the live scene, the
-    // lying body sat from z −7.71 to −5.91 — right through the headboard — and
-    // 0.67 m up. Lying down is the body pivoted about the hips, so the hips are
-    // lifted to duvet height and the origin is pushed forward by half the body,
-    // which puts the back on the bed with the head at the pillow end.
-    playerMesh.position.set(x, BED_TOP + LIE.pivotAboveBed, liePivotZ(z) + LIE.length / 2);
-    // Face up, head toward the pillow (−z in the bedroom), body along the bed.
-    playerMesh.quaternion.copy(LIE_QUATERNION);
-    playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
-    poseLying();
-    // A slow breath while asleep: a millimetre of chest, not a bounce.
-    const sleep = Math.max(0, Math.min(1, (now - startedAt) / 4000));
-    playerMesh.position.y += Math.sin(sleep * Math.PI * 2) * 0.006;
-  }
-
-  /**
-   * Joint poses for the waking body.
-   *
-   * The rig publishes named joints (legs, knees, arms, elbows, wrists, head) and
-   * there is no authored lie/sleep clip on disk, so the animation is authored
-   * here against those joints rather than as a single rigid rotation. Returns
-   * false when the body is the authored mesh, which has no joint handles.
-   */
-  function rig() {
-    return playerMesh?.userData?.rig || null;
-  }
-
-  /**
-   * The authored body's bones, by name.
-   *
-   * The licensed player mesh is a real skinned skeleton (Hips, Spine, UpLeg,
-   * Leg, Foot, arm chains) but ships only walk and run clips: there is no lie,
-   * sit or stand clip on disk. The wake therefore drives those bones directly.
-   * The procedural fallback exposes joint handles instead, and each path is
-   * posed by its own function.
-   */
-  let boneCache = null;
-  function bones() {
-    if (boneCache) return boneCache;
-    const root = playerFigure?.model;
-    if (!root) return null;
-    const found = {};
-    root.traverse((node) => {
-      if (!node.isBone || !node.name) return;
-      const key = node.name.replace(/^mixamorig:?/i, '');
-      if (!(key in found)) found[key] = node;
-    });
-    boneCache = Object.keys(found).length ? found : null;
-    return boneCache;
-  }
-  /** The authored body exists (a skinned skeleton, not the procedural figure). */
-  function usingBones() {
-    return !!bones();
-  }
-
-  /** Flat on the back: legs straight, arms beside the body, head level. */
-  function poseStanding() {
-    if (bones()) {
-      if (playerFigure?.mixer) playerFigure.mixer.timeScale = 1;
-      return true;
-    }
-    const r = rig();
-    if (!r) return false;
-    r.root.rotation.set(0, 0, 0);
-    r.root.position.set(0, 0, 0);
-    r.legs?.forEach((leg) => leg.rotation.set(0, 0, 0));
-    r.knees?.forEach((knee) => knee.rotation.set(0.04, 0, 0));
-    r.arms?.forEach((arm) => arm.rotation.set(0, 0, 0));
-    r.elbows?.forEach((elbow) => elbow.rotation.set(0.12, 0, 0));
-    if (r.headGroup) r.headGroup.rotation.set(0, 0, 0);
-    return true;
-  }
-
-  function poseLying() {
-    // Bone path first: the licensed body has no joint handles.
-    const b = bones();
-    if (b) {
-      // The walk/run mixer advances every frame and would overwrite a posed
-      // skeleton, so it is stopped while the cinematic owns the body.
-      if (playerFigure?.mixer) playerFigure.mixer.timeScale = 0;
-      const reset = (names) => names.forEach((n) => b[n]?.rotation.set(0, 0, 0));
-      reset(['Hips', 'Spine', 'Spine01', 'Spine02', 'Neck', 'Head']);
-      // The head rests ON the pillow, which takes more than a neck tuck: with
-      // the neck alone the head bone sat at y 0.863, a full 0.12 m above the
-      // 0.74 pillow top, so it floated. Bending the upper spine as well lays the
-      // shoulders back and carries the head down onto the pillow, the way a
-      // sleeper's neck and shoulders actually settle into it.
-      if (b.Spine02) b.Spine02.rotation.x = -0.18;
-      if (b.Spine01) b.Spine01.rotation.x = -0.14;
-      if (b.neck) b.neck.rotation.x = -1.0;
-      reset(['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot']);
-      reset(['LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm']);
-      return true;
-    }
-    const r = rig();
-    if (!r) return false;
-    r.root.rotation.set(0, 0, 0);
-    r.root.position.set(0, 0, 0);
-    r.legs?.forEach((leg) => leg.rotation.set(0, 0, 0));
-    r.knees?.forEach((knee) => knee.rotation.set(0, 0, 0));
-    r.arms?.forEach((arm) => arm.rotation.set(0, 0, 0));
-    r.elbows?.forEach((elbow) => elbow.rotation.set(0, 0, 0));
-    if (r.headGroup) r.headGroup.rotation.set(0, 0, 0);
-    return true;
-  }
-
-  /**
-   * The sit-up, as a function of progress 0…1.
-   *
-   * Reading down: the knees draw up, the torso curls forward, the arms come off
-   * the bed for balance, the legs swing over the edge, and the body finishes
-   * standing. Every value is a joint angle, so the movement is in the body
-   * rather than the whole figure pivoting like a plank.
-   */
-  function poseWaking(t) {
-    const smooth = (a, b, x) => {
-      const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
-      return k * k * (3 - 2 * k);
-    };
-    // The licensed body: play the authored waking clip. Composing the sit-up
-    // onto the skeleton's rest pose as quaternion tracks is what the rig
-    // understands; writing bone rotations directly swings the figure bodily.
-    if (playerFigure?.role === 'wake') {
-      // The clip is one second long and runs 0…1 with the wake progress.
-      playerFigure.action?.paused && (playerFigure.action.paused = false);
-      playerFigure.mixer?.setTime?.(t);
-      playerFigure.mixer?.update(0);
-      return true;
-    }
-    // The licensed body without the clip: real bones, posed as deltas.
-    const b = bones();
-    if (b) {
-      if (playerFigure?.mixer) playerFigure.mixer.timeScale = 0;
-      const curl = smooth(0.05, 0.55, t);
-      const swing = smooth(0.35, 0.92, t);
-      const tuck = 1.02 * smooth(0, 0.5, t) * (1 - smooth(0.5, 1, t));
-      // Hips tip forward, spine curls segment by segment, head leads and then
-      // settles as the body comes upright.
-      if (b.Hips) b.Hips.rotation.x = -1.05 * curl;
-      if (b.Spine) b.Spine.rotation.x = 0.42 * curl;
-      if (b.Spine01) b.Spine01.rotation.x = 0.2 * curl;
-      if (b.Spine02) b.Spine02.rotation.x = 0.14 * curl;
-      if (b.Neck) b.Neck.rotation.x = 0.2 * curl * (1 - swing);
-      if (b.Head) b.Head.rotation.x = 0.18 * curl * (1 - swing);
-      // Knees draw up, then the legs swing down to the floor.
-      [['LeftUpLeg', 'LeftLeg'], ['RightUpLeg', 'RightLeg']].forEach(([up, lower]) => {
-        if (b[up]) b[up].rotation.x = 1.15 * swing;
-        if (b[lower]) b[lower].rotation.x = tuck;
-      });
-      if (b.LeftFoot) b.LeftFoot.rotation.x = -0.5 * tuck;
-      if (b.RightFoot) b.RightFoot.rotation.x = -0.5 * tuck;
-      // Arms come off the mattress for balance, then drop.
-      [['LeftArm', -1], ['RightArm', 1]].forEach(([arm, side]) => {
-        if (b[arm]) {
-          b[arm].rotation.x = -0.5 * curl * (1 - swing);
-          b[arm].rotation.z = side * 0.22 * curl * (1 - swing);
-        }
-      });
-      ['LeftForeArm', 'RightForeArm'].forEach((elbow) => {
-        if (b[elbow]) b[elbow].rotation.x = 0.4 * curl * (1 - swing);
-      });
-      return true;
-    }
-    const r = rig();
-    if (!r) return false;
-    // The torso leads (0.05–0.55), the legs follow it off the bed (0.35–0.9).
-    const curl = smooth(0.05, 0.55, t);
-    const swing = smooth(0.35, 0.92, t);
-    // Knees draw up during the curl, then straighten as the feet reach the
-    // floor. A sine over the whole wake peaked and fell too sharply to read as
-    // a joint moving (0.14 rad in a single frame); two eased halves are smooth
-    // at both ends and at the bend.
-    const draw = smooth(0, 0.5, t);
-    const release = smooth(0.5, 1, t);
-    const tuck = 1.02 * draw * (1 - release);
-    r.root.rotation.x = -1.15 * curl;
-    r.root.position.y = -0.18 * curl;
-    r.legs?.forEach((leg) => {
-      leg.rotation.x = 1.25 * swing;
-      leg.rotation.z = 0;
-    });
-    r.knees?.forEach((knee) => {
-      knee.rotation.x = Math.max(0.04, tuck);
-    });
-    // Arms come forward off the mattress to counterbalance, then drop.
-    r.arms?.forEach((arm, index) => {
-      const side = index === 0 ? -1 : 1;
-      arm.rotation.x = -0.55 * curl * (1 - swing);
-      arm.rotation.z = side * (0.12 + 0.3 * curl * (1 - swing));
-    });
-    r.elbows?.forEach((elbow) => {
-      elbow.rotation.x = 0.35 * curl * (1 - swing);
-    });
-    if (r.headGroup) {
-      // The head lifts first, before the chest: that is what reads as waking.
-      r.headGroup.rotation.x = -0.28 * smooth(0, 0.35, t) * (1 - swing * 0.6);
-    }
-    return true;
-  }
-
-  /**
-   * The wake: hips come off the mattress, shoulders follow, feet find the floor.
-   * Runs while the standing pose is staged, then the walk update takes over.
-   */
-  /**
-   * Swing the room doors. A closed leaf lies across the opening, so the door is
-   * walked through by swinging it out of the way as the body arrives and letting
-   * it fall back once the body has passed. The doors have no physics — this is a
-   * proximity hinge — so it cannot fight the navigation colliders.
-   */
-  function swingDoors(delta = 1 / 60) {
-    const leaves = sceneInfo?.doorLeaves;
-    if (!leaves?.length || !playerMesh) return;
-    const dt = Math.max(0, Math.min(0.1, Number(delta) || 0));
-    const x = playerMesh.position.x;
-    const z = playerMesh.position.z;
-    leaves.forEach((leaf) => {
-      const { pivot } = leaf;
-      const dx = x - pivot.position.x;
-      const dz = z - pivot.position.z;
-      const near = Math.hypot(dx, dz) < 1.7;
-      leaf.target = near ? leaf.open : leaf.closed;
-      const gap = leaf.target - pivot.rotation.y;
-      if (Math.abs(gap) < 1e-3) {
-        pivot.rotation.y = leaf.target;
-        return;
-      }
-      // Move at a fixed angular speed so the swing takes the same time however
-      // close the player stands.
-      const step = Math.sign(gap) * Math.min(Math.abs(gap), 3.2 * dt);
-      pivot.rotation.y += step;
-    });
-  }
-
-  function advanceWake(delta = 1 / 60) {
-    if (!playerMesh || !wakeFromBed) return;
-    // The game's own clock: a pause or a slow frame moves the body with the
-    // world, and the wake can be stepped deterministically in a QA run.
-    wakeFromBed.elapsed += Math.max(0, Number(delta) || 0);
-    // Rounding: elapsed/WAKE_SECONDS reaches 0.9999… rather than 1, so the
-    // `t >= 1` hand-off below never fired, the wake ended on a half-risen frame
-    // (hip −1.05, knees bent) and the body was left staged with the clock stuck
-    // at 0.889. Treat a frame that lands within a thousandth of the end as the
-    // end, which it is.
-    const raw = wakeFromBed.elapsed / WAKE_SECONDS;
-    const t = raw >= 1 - 1e-3 ? 1 : Math.min(1, raw);
-    // Getting up is three movements, not one: sit up over the mattress, swing
-    // the feet over the side edge, then stand and walk off. One clock for the
-    // whole rise swung the body backwards from the boots — toward the headboard
-    // — before it was upright, and drove it through the headboard.
-    const smooth = (a, b, x) => {
-      const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
-      return k * k * (3 - 2 * k);
-    };
-    // 1. Sit up: the hips stay over the mattress at bed height while the body
-    //    turns from flat to upright above them.
-    const sitUp = smooth(0, 0.45, t);
-    // 2. Swing out: the hips travel to the side edge and down to the floor.
-    const swingOut = smooth(0.4, 0.9, t);
-    // 3. Walk off: the last of the rise covers the floor to the standing mark.
-    const walkOff = smooth(0.78, 1, t);
-    const hipY = BED_TOP + LIE.pivotAboveBed;
-    // Lateral: from where the body lay, out over the side edge, then across the
-    // rug to the mark. The body never moves toward the pillow end of the bed.
-    const sideX = BED.side;
-    const lieX = Number.isFinite(wakeFromBed.from.x) ? wakeFromBed.from.x : BED.x;
-    const hipX = lieX < BED.x ? Math.min(sideX, lieX + (sideX - lieX) * swingOut) : sideX;
-    const x = hipX + (player.x - sideX) * walkOff;
-    // Along the bed: stays at the pillow end until the body is clear of the
-    // mattress, then turns toward the mark. z only ever increases (toward the
-    // foot of the bed and the room), never toward the headboard.
-    const startZ = liePivotZ(BED.pillowZ);
-    const sideZ = BED.footZ;
-    const z = startZ + (sideZ - startZ) * sitUp * 0.15 + (sideZ - startZ) * 0.85 * swingOut + (player.z - sideZ) * walkOff;
-    const y = hipY * (1 - swingOut) + Math.max(0, player.y || 0) * walkOff;
-    playerMesh.position.set(x, y, z);
-    // Orientation: slerp from the measured lying quaternion to standing, with
-    // the heading turning to face away from the bed over the same clock. Euler
-    // blending from −π/2 to 0 is not the shortest turn and put the body through
-    // the headboard. Lying flat is already a −90° forward roll of the standing
-    // pose (the sleeper faces up), so the slerp runs that roll back; rolling
-    // the other way would sit the body up over its own head.
-    const heading = wakeFromBed.from.heading;
-    const turn = smooth(0.1, 0.95, t);
-    const turnDelta = Math.atan2(Math.sin(player.heading - heading), Math.cos(player.heading - heading));
-    riseYawQuaternion.setFromAxisAngle(riseAxis, heading + turnDelta * turn);
-    riseQuaternion.copy(LIE_QUATERNION).slerp(STAND_QUATERNION, sitUp);
-    riseQuaternion.premultiply(riseYawQuaternion);
-    playerMesh.quaternion.copy(riseQuaternion);
-    poseWaking(t);
-    // The body settles into a walk out of the bedroom, not a lunge.
-    if (playerFigure && t > 0.55 && playerFigure.role !== 'walk') playerFigure.setRole('walk', { fade: 0.3 });
-    if (t >= 1) {
-      // Upright and on its feet: the walk update owns the body again. The joints
-      // are finished at their standing pose first — clearing the staged pose a
-      // frame early left the torso curled and the knees bent for good.
-      // The licensed body holds its last wake frame until something else plays,
-      // and that frame is a half-crouch (hips tipped, knees bent), so it has to
-      // be handed to the authored idle clip rather than left there.
-      if (playerFigure?.role === 'wake') playerFigure.setRole('idle', { fade: 0.2 });
-      poseStanding();
-      // The walker's own heading, so the walk update does not spin the body.
-      footYaw = player.heading;
-      playerMesh.position.set(player.x, 0, player.z);
-      playerMesh.quaternion.copy(STAND_QUATERNION);
-      playerMesh.rotation.set(0, player.heading, 0);
-      stagedPose = null;
-      wakeFromBed = null;
-    }
-  }
-
   function restoreCinematicActor() {
+    releaseSleepingRig();
     if (!cinematicRestore) return;
     player = { ...player, x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading, speed: 0 };
     footYaw = cinematicRestore.heading;
     if (footState) footState = { ...footState, x: cinematicRestore.x, z: cinematicRestore.z };
     if (playerMesh) {
       playerMesh.position.set(cinematicRestore.x, 0, cinematicRestore.z);
-      playerMesh.rotation.set(0, cinematicRestore.heading, 0);
+      playerMesh.rotation.set(0, cinematicRestore.heading, 0, 'YXZ');
       playerMesh.visible = true;
     }
-    stagedPose = null;
     cinematicRestore = null;
     npcs.forEach((npc) => { if (npc.mesh) npc.mesh.visible = true; });
   }
@@ -6003,6 +5721,26 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       audio,
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
+        if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && !entry.motion && playerMesh) {
+          fitSleepingRig(entry.stage);
+        }
+        if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
+          // The procedural body has its own articulated sit/rise path. Keep
+          // authored GLTF behavior unchanged until its real clip is accepted.
+          if (!playerFigure) fitSleepingRig(entry.stage);
+          const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
+          const pose = rig
+            ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
+            : bedExitPose(progress, reduced);
+          if (rig) {
+            rig.hips.forEach(joint => { joint.rotation.x = pose.hip; });
+            rig.knees.forEach(joint => { joint.rotation.x = pose.knee; });
+          }
+          // Presentation only: keep collision state and saved progress outside
+          // the animated bed. Restore the ordinary player state at cinematic end.
+          playerMesh.position.set(pose.x, pose.y, pose.z);
+          playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+        }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.
         const relativeData = entry.relative || entry.camera?.relative || null;
@@ -6029,10 +5767,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           targetFrom[1] + (targetTo[1] - targetFrom[1]) * interpolate,
           targetFrom[2] + (targetTo[2] - targetFrom[2]) * interpolate,
         ];
+        const startFov = entry.camera?.fov || source.fov || entry.fov || 46;
+        const endFov = Number.isFinite(entry.cameraEnd?.fov) ? entry.cameraEnd.fov : startFov;
         cinematicFrame = {
           pos,
           target,
-          fov: entry.camera?.fov || source.fov || entry.fov || 46,
+          fov: startFov + (endFov - startFov) * interpolate,
           shake: reduced ? 0 : entry.shake || 0,
           key: `${cinematicPlayer?.current?.id || 'sequence'}:${cinematicPlayer?.shotIndex || 0}`,
         };
@@ -6087,6 +5827,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function playCinematic(input, { onEnd = null } = {}) {
     if (!input) return { ok: false, reason: 'no-sequence' };
+    clearFurnitureSeat();
     const playerPlayer = ensureCinematicPlayer();
     if (!playerPlayer) return { ok: false, reason: 'no-cinematic-player' };
     if (photoMode) endPhotoMode();
@@ -6416,11 +6157,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       aim.y = Math.min(aim.y, sceneInfo.ceiling - 0.7);
     }
     // At eye level the player's own body fills the lens; everywhere else it is
-    // the thing being looked at. A staged body is never hidden, though: the
-    // cinematic is posing it on purpose, and the bedroom is small enough that
-    // the foot camera drops to its eye tier whenever the body lies down — which
-    // hid the sleeper entirely and left an empty bed on screen.
-    if (playerMesh) playerMesh.visible = stagedPose ? true : !solvedRig.hideBody;
+    // the thing being looked at.
+    if (playerMesh) playerMesh.visible = !solvedRig.hideBody;
     const smooth = immediate ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
@@ -6797,20 +6535,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { entryBlend, finished: false };
   }
 
-  function enterVehicle(seatId = 'driver') {
-    if (mode === 'vehicle') return false;
+  function enterVehicle(seatId = 'driver', { continuing = false } = {}) {
+    if (mode === 'vehicle' || furnitureSeat) return false;
     const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
-    audio.door();
+    if (!continuing) audio.door();
     audio.startEngine();
     syncPlayerToVan();
     playerSeatId = requested.id || 'driver';
     // The chosen door is already swinging while the body starts its slide, so
     // the player never walks through paint. A van registers no doors and this
     // is a no-op.
-    openVehicleDoor(vanMesh, requested.door);
+    if (!continuing) openVehicleDoor(vanMesh, requested.door);
     seatPlayerInVan(playerSeatId);
     setVehicleCamera('chase', { announce: false });
     // A short slide from the open door into the chosen seat. It is parented to
@@ -6819,6 +6557,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const seat = seatFor(playerSeatId) || currentDriverSeat();
     const side = seatSide(seat);
     const fitY = seatedBodyY(seat);
+    if (continuing) {
+      seatEntry = null;
+      seatExit = null;
+      if (playerMesh) playerMesh.position.set(seat.x, fitY, seat.z + (playerSeatId === 'driver' ? config.driverLean : 0));
+      return true;
+    }
     seatEntry = {
       elapsed: 0,
       duration: config.entry.duration,
@@ -7479,7 +7223,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -7534,6 +7278,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     elapsed += delta;
     // One in-game hour every 24 seconds, so schedules visibly change.
     const previousHour = cityHour;
+    if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
+      const minutes = delta * 2.5;
+      needsActiveMinutes += minutes;
+      if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
+    }
     cityHour = (cityHour + delta / 24) % 24;
     const midnight = cityHour < previousHour;
     if (midnight) {
@@ -7550,8 +7299,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
     if (midnight || Math.floor(cityHour) !== Math.floor(previousHour)) {
-      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay });
-      if (clocked) save = clocked;
+      const clocked = callbacks.onWorldClock?.({ hour: cityHour, day: cityDay,
+        activeMinutes: needsActiveMinutes, seatedMinutes: needsSeatedMinutes });
+      if (clocked) {
+        save = clocked;
+        needsActiveMinutes = 0;
+        needsSeatedMinutes = 0;
+      }
     }
     if (midnight) syncPhone();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
@@ -7572,15 +7326,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
     }
 
-    // A cinema's pose (lying in bed, then unfolding out of it) is driven here:
-    // while the sequence owns the body there is no walk step to carry the wake.
-    if (stagedPose?.waking) advanceWake(delta);
-    else if (stagedPose) placeStagedBody(performance.now());
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
-    // Doors react to wherever the body is, however it got there. This belonged
-    // to the walk step, so a staged or teleported body left the leaves shut.
-    swingDoors(delta);
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
@@ -7592,11 +7339,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
-    gateCooldown = Math.max(0, gateCooldown - delta);
-    if (mode === 'vehicle' && gateCooldown <= 0) {
+    if (mode === 'vehicle') {
+      followDirectionOfTravel();
       const hop = handoffAt(currentSceneId, guidance, vanState, journey);
       if (hop) {
-        gateCooldown = 1.5;
         if (hop.to === 'scene-corridor') {
           enterCorridorFromNeighborhood();
           return;
@@ -7634,8 +7380,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
       }
     }
-    // Local city links complement the existing inter-city guidance gates: the
-    // apartment lot and Meridian Avenue are joined by #300's authored links.
+    // Local city links complement the existing inter-city guidance gates.
     if (['scene-apartments', 'scene-district'].includes(currentSceneId)) {
       const link = crossedRoadLink(currentSceneId, vanState, {
         driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
@@ -7653,15 +7398,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
-    } else if (currentSceneId === 'scene-neighborhood' && mode === 'vehicle' && !currentMissionId) {
-      const gap = Math.round(Math.hypot(58 - vanState.x, 12 - vanState.z));
-      const angle = Math.atan2(58 - vanState.x, 12 - vanState.z);
-      const turn = Math.atan2(Math.sin(angle - vanState.heading), Math.cos(angle - vanState.heading));
-      const direction = Math.abs(turn) < 0.4 ? 'straight ahead' : Math.abs(turn) > 2.6 ? 'turn around' : turn > 0 ? 'turn left' : 'turn right';
-      setPrompt('I-77 NORTH / CHARLOTTE · ' + gap + ' M · ' + direction + ' · follow Main Street east' + (Math.abs(vanState.speed) < 1.5 ? ' · E to get out' : ''));
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
-      const route = roadLinksFor(currentSceneId)[0];
+      const links = roadLinksFor(currentSceneId);
+      const route = links.find(link => navTarget?.id === 'road:' + link.id)
+        || (currentSceneId === 'scene-apartments' && Math.sin(vanState.heading) < -0.5
+          ? links.find(link => link.destination === 'chester') : null) || links[0];
       const stopped = Math.abs(vanState.speed) < 1.5;
       setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
@@ -7695,7 +7437,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       onGreeting: onCitizenGreeting,
       weather,
     });
-    const rainOutside = weatherFxEnabled && !sceneInfo?.venue && currentSceneId !== 'scene-studio';
+    const rainOutside = weatherFxEnabled && !sceneInfo?.venue && currentSceneId !== 'scene-studio' && currentSceneId !== 'scene-family-home' && currentSceneId !== 'scene-apartments';
     weatherFx.update({
       rain: rainOutside ? weather.rain : 0,
       wind: weather.wind,
@@ -7941,7 +7683,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  return {
+  // The one public surface the host calls. It is named so the Studio's preview
+  // can hand it to its own player instead of a second overlay.
+  const publicApi = {
     start,
     restart,
     enterScene,
@@ -7964,7 +7708,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     playCinematic,
     playCinematicById,
-    previewTimeline: (...args) => previewTimelineThrough(api, ...args),
+    // The Studio's Preview goes through this session's own player, so a preview
+    // is the shot the player would show — not a second overlay engine.
+    previewTimeline: (timeline, options) => previewTimelineThrough(publicApi, timeline, options),
     cameraPose: () => ({
       pos: cameraPosition.toArray(),
       target: cameraTarget.toArray(),
@@ -7974,6 +7720,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     seekCinematic,
     get cinematicActive() {
       return Boolean(cinematicPlayer?.active);
+    },
+    get cinematicId() {
+      return cinematicPlayer?.active ? cinematicPlayer.current?.id || null : null;
     },
     get cinematicSpeaker() {
       return cinematicSpeakerName;
@@ -8099,25 +7848,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       updateCamera(1 / 60, true);
       const camera = engine.camera.position;
       return { ...observePose, camera: { x: camera.x, y: camera.y, z: camera.z } };
-    },
-    /**
-     * QA hook: put the free camera where the family-home bed can actually be
-     * seen. The orbit camera is collision-clamped against the bedroom walls and
-     * ends up on the ceiling looking at a wall, which is no use for judging
-     * whether a body is lying on the mattress. `view` picks the shot:
-     * 'side' looks along the bed, 'head' looks down the mattress at the pillow,
-     * 'top' looks straight down on it.
-     */
-    debugBedCamera({ view = 'side' } = {}) {
-      // The bed runs along z toward the pillow end (−z), centred on x −6.
-      const BED = { x: -6, pillowZ: -6.1, footZ: -4.6 };
-      const shots = {
-        side: { x: BED.x + 2.1, y: 1.75, z: (BED.pillowZ + BED.footZ) / 2, tx: BED.x, ty: 0.78, tz: BED.pillowZ + 0.35 },
-        head: { x: BED.x, y: 1.35, z: BED.pillowZ - 1.9, tx: BED.x, ty: 0.78, tz: BED.pillowZ },
-        top: { x: BED.x, y: 2.5, z: (BED.pillowZ + BED.footZ) / 2, tx: BED.x, ty: 0.74, tz: BED.pillowZ + 0.1 },
-      };
-      const shot = shots[view] || shots.side;
-      return this.debugObserve(shot);
     },
     /** QA hook: orbit and zoom the acceptance camera without touching input. */
     debugCamera({ yaw = orbitYaw, pitch = orbitPitch, distance = cameraDistance } = {}) {
@@ -8333,6 +8063,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncSave(next) {
       if (!next) return save;
       save = next;
+      if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
       hud.setSave?.(save);
       return save;
     },
@@ -8669,156 +8400,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Toggle the developer collision overlay (also F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
-    /**
-     * QA hook: the player body's real transform, which is what a cinematic
-     * poses. `pose` is null while the player is walking.
-     */
+    /** Read-only QA evidence from the real rendered actor, not a synthetic pose. */
     debugBody() {
       if (!playerMesh) return null;
-      return {
-        pose: stagedPose?.pose || null,
-        x: Number(playerMesh.position.x.toFixed(3)),
-        y: Number(playerMesh.position.y.toFixed(3)),
-        z: Number(playerMesh.position.z.toFixed(3)),
-        rx: Number(playerMesh.rotation.x.toFixed(3)),
-        ry: Number(playerMesh.rotation.y.toFixed(3)),
-        visible: playerMesh.visible,
-      };
-    },
-    /**
-     * QA hook: the body's world-space bounds, which is what a camera sees.
-     * Needed because the mesh's own transform says nothing about whether the
-     * geometry inside it sits where the transform claims.
-     */
-    debugBodyBounds() {
-      if (!playerMesh) return null;
       playerMesh.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(playerMesh);
-      const size = box.getSize(new THREE.Vector3());
+      const bounds = new THREE.Box3().setFromObject(playerFigure?.model || playerMesh, true);
       return {
-        min: box.min.toArray().map((v) => Number(v.toFixed(2))),
-        max: box.max.toArray().map((v) => Number(v.toFixed(2))),
-        size: size.toArray().map((v) => Number(v.toFixed(2))),
-        scale: playerMesh.scale.toArray().map((v) => Number(v.toFixed(2))),
-        role: playerFigure?.role || null,
+        x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
+        rx: playerMesh.rotation.x, visible: playerMesh.visible,
+        cinematic: Boolean(cinematicPlayer?.active),
+        bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       };
-    },
-    /** QA hook: the joints the wake animation drives, in radians. */
-    /** QA hook: the cinematic state that owns the body, if any. */
-    debugStagedPose() {
-      return stagedPose ? { ...stagedPose } : null;
-    },
-    /**
-     * QA hook: whether the body the cinematic is posing is actually on screen —
-     * its world placement, visibility and draw state. A body can be posed
-     * perfectly and still be invisible; these numbers tell the two apart.
-     */
-    debugBodyRender() {
-      if (!playerMesh) return null;
-      playerMesh.updateMatrixWorld(true);
-      const p = new THREE.Vector3();
-      playerMesh.getWorldPosition(p);
-      let inScene = false;
-      const root = engine.scene;
-      for (let n = playerMesh; n; n = n.parent) if (n === root) { inScene = true; break; }
-      let visibleUp = true;
-      for (let n = playerMesh; n; n = n.parent) if (!n.visible) { visibleUp = false; break; }
-      return {
-        position: p.toArray().map((v) => Number(v.toFixed(3))),
-        rotationX: Number(playerMesh.rotation.x.toFixed(3)),
-        visible: playerMesh.visible,
-        visibleInTree: visibleUp,
-        inScene,
-        frustumCulled: playerMesh.frustumCulled,
-        role: playerFigure?.role ?? null,
-      };
-    },
-    /** QA hook: where the head sits in world space, and how high the pillow is. */
-    debugHeadRest() {
-      if (!playerMesh) return null;
-      playerMesh.updateMatrixWorld(true);
-      const b = bones();
-      const head = b?.Head || null;
-      if (!head) return { head: null };
-      const p = new THREE.Vector3();
-      head.getWorldPosition(p);
-      // The pillow tops in the family home: 0.16 m box centred at y 0.66.
-      const PILLOW = { z: -6.1, top: 0.74, halfDepth: 0.2 };
-      return {
-        head: p.toArray().map((v) => Number(v.toFixed(3))),
-        pillowTop: PILLOW.top,
-        pillowZ: PILLOW.z,
-        headOnPillow: Math.abs(p.z - PILLOW.z) <= PILLOW.halfDepth,
-        headY: Number(p.y.toFixed(3)),
-        // The head should rest on the pillow, not float above it.
-        floatsAbove: p.y > PILLOW.top + 0.04,
-      };
-    },
-    debugJoints() {
-      const b = bones();
-      if (b) {
-        const deg = (name) => Number((((b[name]?.rotation.x) || 0)).toFixed(3));
-        return {
-          source: 'bones',
-          boneCount: Object.keys(b).length,
-          hip: deg('Hips'),
-          spine: deg('Spine'),
-          knee: deg('LeftLeg'),
-          leg: deg('LeftUpLeg'),
-          arm: deg('LeftArm'),
-          head: deg('Head'),
-          torso: deg('Hips'),
-        };
-      }
-      const r = playerMesh?.userData?.rig;
-      if (!r) return null;
-      return {
-        knee: Number((r.knees?.[0]?.rotation.x || 0).toFixed(3)),
-        kneeR: Number((r.knees?.[1]?.rotation.x || 0).toFixed(3)),
-        torso: Number((r.root?.rotation.x || 0).toFixed(3)),
-        leg: Number((r.legs?.[0]?.rotation.x || 0).toFixed(3)),
-        arm: Number((r.arms?.[0]?.rotation.x || 0).toFixed(3)),
-        head: Number((r.headGroup?.rotation.x || 0).toFixed(3)),
-      };
-    },
-    /** QA hook: the clips the player's authored body actually carries. */
-    /** QA hook: the current swing angle of each room door leaf, in radians. */
-    debugDoorAngles() {
-      return (sceneInfo?.doorLeaves || []).map((leaf) => ({
-        angle: Number(leaf.pivot.rotation.y.toFixed(3)),
-        closed: Number(leaf.closed.toFixed(3)),
-        open: Number(leaf.open.toFixed(3)),
-      }));
-    },
-    debugClipNames() {
-      return playerFigure?.clipNames?.() || null;
-    },
-    /**
-     * QA hook: put the real player body at a point in the waking animation.
-     * Stages the lie, puts the authored body in its waking clip, and seeks it.
-     */
-    /** QA hook: the live wake clock, for sampling the rise without seeking it. */
-    debugWakeState() {
-      if (!wakeFromBed) return null;
-      return { t: Math.min(1, wakeFromBed.elapsed / WAKE_SECONDS), seconds: wakeFromBed.elapsed };
-    },
-    debugShowWakeAt(fraction = 0) {
-      const t = Math.max(0, Math.min(1, Number(fraction) || 0));
-      if (playerFigure) playerFigure.setRole('wake', { fade: 0 });
-      poseWaking(t);
-      playerMesh?.updateMatrixWorld(true);
-      return this.debugJoints();
-    },
-    /** QA hook: hold the waking body at a fixed point in the animation. */
-    debugPoseWakeAt(fraction = 0) {
-      const t = Math.max(0, Math.min(1, Number(fraction) || 0));
-      poseWaking(t);
-      return this.debugJoints();
-    },
-    /** QA hook: drive one cinematic stage exactly as the timeline does. */
-    debugStagePlayer(stage) {
-      stageCinematicActor({ actor: 'player', ...stage });
-      return this.debugBody();
     },
     debugPose() {
       return {
@@ -10069,6 +9661,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return mode === 'vehicle' ? speedKmh(vanState) : 0;
     },
   };
+  return publicApi;
 }
 
 export { PAR_SECONDS };
