@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
+import { sceneRainAmount } from './weather-exclusion.js';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
@@ -7437,9 +7438,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       onGreeting: onCitizenGreeting,
       weather,
     });
-    const rainOutside = weatherFxEnabled && !sceneInfo?.venue && currentSceneId !== 'scene-studio' && currentSceneId !== 'scene-family-home' && currentSceneId !== 'scene-apartments';
     weatherFx.update({
-      rain: rainOutside ? weather.rain : 0,
+      rain: sceneRainAmount(currentSceneId, sceneInfo, weather.rain, weatherFxEnabled),
+      exclusions: sceneInfo?.weatherExclusions || [],
       wind: weather.wind,
       center: mode === 'vehicle' ? vanState : player,
       delta,
