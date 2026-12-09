@@ -6,6 +6,7 @@ import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-co
 import { applyMissionResult, createCareerSave } from '../src/world/save.js';
 import { recordStoryCompletion, recordStoryStart } from '../src/world/story-journey.js';
 import { missionSteps } from '../src/world/mission-state.js';
+import { worldMissionRoute } from '../src/world/world-mission-route.js';
 
 const dom = installDom();
 after(() => dom.restore());
@@ -59,10 +60,36 @@ test('mission passed does not play a movie, open a modal, or rebuild the scene',
   assert.match(toasts.join(' '),/Mission passed: The Room/);
   assert.match(toasts.join(' '),/Play It for the City/);
   const xp=save.profile.xp;
-  session.phoneAction('continueStory');
+  const selected = session.phoneAction('continueStory');
+  assert.equal(selected.pending,'world-travel');
+  assert.equal(session.missionId,null,'selection is a destination, not a level load');
+  assert.equal(session.sceneName,'studio');
+  assert.deepEqual(pose(session.debugPosition),pose(after));
+  // Exercise the actual studio door threshold, not another mission load.
+  session.debugTeleport(0,5.7,0);
+  session.debugTick(0);
+  assert.equal(session.sceneName,'district');
+  const street = pose(session.debugPosition);
+  const streetNodes = [...engine.scene.children];
+  session.debugTick(0);
   assert.equal(session.missionId,'m1-03-play-it-for-the-city');
+  assert.deepEqual(pose(session.debugPosition),street);
+  assert.ok(streetNodes.every(node=>engine.scene.children.includes(node)),
+    'starting the next mission does not rebuild the street');
   assert.equal(session.cinematicActive,false);
   assert.equal(save.profile.xp,xp);
   assert.deepEqual(paid,[missionId]);
   session.destroy();
+});
+
+test('world mission routing follows authored road and door connections', () => {
+  assert.deepEqual(worldMissionRoute('scene-district','scene-district'),{kind:'local'});
+  assert.deepEqual(worldMissionRoute('scene-district','scene-studio'),{kind:'entrance',venue:'studio-808'});
+  assert.deepEqual(worldMissionRoute('scene-district','scene-venue-neon-room'),{kind:'entrance',venue:'neon-room'});
+  assert.deepEqual(worldMissionRoute('scene-studio','scene-district'),{kind:'exit'});
+  assert.deepEqual(worldMissionRoute('scene-family-home','scene-venue-neon-room'),{kind:'exit'});
+  assert.equal(worldMissionRoute('scene-neighborhood','scene-studio').link,'chester-i77');
+  assert.equal(worldMissionRoute('scene-corridor','scene-studio').destination,'meridian');
+  assert.equal(worldMissionRoute('scene-apartments','scene-studio').link,'apartments-meridian');
+  assert.deepEqual(worldMissionRoute('scene-airport','scene-district'),{kind:'unconnected'});
 });
