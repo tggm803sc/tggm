@@ -10,6 +10,7 @@
  * source of truth for where each room is.
  */
 import * as THREE from 'three';
+import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
@@ -729,6 +730,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
     indoor: true,
+    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59)],
     // `top` is what the foot solver reads. These used to publish only `y`, so
     // buildSurfaceIndex dropped every surface and the walker fell back to a flat
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
