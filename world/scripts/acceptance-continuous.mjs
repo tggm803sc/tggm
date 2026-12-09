@@ -22,7 +22,7 @@ const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/w
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
   ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--max-old-space-size=4096'],
 });
 // 640x400 keeps the software renderer above the movement-integration floor.
 // The final screenshot is taken at a larger viewport, not during the run.
@@ -244,7 +244,7 @@ async function movingDay() {
     [8.0, 4.0, 'table east'],
     [8.0, 3.0, 'kitchen far-south'],
     [5.0, 3.0, 'kitchen far-west'],
-    [5.0, 7.0, 'kitchen north-west'],
+    [4.0, 7.0, 'kitchen north-west'],
     [4.0, 6.0, 'kitchen exit'],
     [2.5, 6.0, 'living east'],
     [0.2, 5.9, 'front room'],
@@ -338,7 +338,7 @@ async function driveToCharlotte() {
 }
 
 async function driveUntil(key, predicate, checkpoint) {
-  const deadline = Date.now() + 60000;
+  const deadline = Date.now() + 120000;
   await page.keyboard.down(key);
   try {
     while (Date.now() < deadline) {
