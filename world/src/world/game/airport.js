@@ -6,7 +6,7 @@
  *   cargo shed west at x ≈ -55, Studio Row east across the river bridge.
  */
 import * as THREE from 'three';
-import { box, makeCrate, makePlane, material, objectiveRing, roadMarking, signBoard } from './meshes.js';
+import { box, makeCrate, makePlane, material, objectiveRing, roadMarking, signBoard, readableSignMaterial } from './meshes.js';
 import { pbr as surfacePbr } from './street-kit.js';
 import { roofVolume } from './weather-exclusion.js';
 
@@ -130,41 +130,74 @@ function departureBoard() {
   return board;
 }
 
-function terminalBuilding({ withPracticals = true } = {}) {
+function terminalBuilding({ withPracticals = true, colliders, doors, seats } = {}) {
   const group = new THREE.Group();
   const glass = new THREE.MeshStandardMaterial({ color: '#a9c2d4', emissive: '#e8c79a', emissiveIntensity: 0.16, metalness: 0.6, roughness: 0.16, transparent: true, opacity: 0.6 });
   const frameMat = material('#20262f', { metalness: 0.5, roughness: 0.45 });
-  const shell = box(82, 16, 30, surfacePbr('concreteWall', [18, 4], {
-    color: '#8a919b',
-    roughness: 0.76,
-    metalness: 0.08,
-    anisotropy: 8,
-    normalScale: 0.7,
-    aoIntensity: 0.7,
-  }), [0, 8, -52]);
-  group.add(shell);
-  // Glazed south face with mullions.
-  group.add(box(80, 7.5, 0.4, glass, [0, 3.9, -36.8]));
-  // Warm departures hall behind the glazing so the facade reads at night.
-  group.add(box(78, 2.4, 0.3, new THREE.MeshBasicMaterial({ color: '#f6d7a6' }), [0, 3.1, -38.2]));
-  group.add(box(78, 0.18, 0.3, new THREE.MeshBasicMaterial({ color: '#f0a35e' }), [0, 6.9, -38.2]));
-  for (let i = -10; i <= 10; i += 1) {
-    group.add(box(0.22, 7.8, 0.5, frameMat, [i * 3.8, 3.9, -36.7]));
+  // A real shell, not one solid box. The apron and hall share the same
+  // coordinates, collision solver and scene; no teleport or loading screen.
+  const wall = surfacePbr('concreteWall', [18,4], {color:'#8a919b',roughness:0.76,normalScale:0.7});
+  const floor = material('#a2a7ab',{roughness:0.68,metalness:0.08});
+  const solid = (name,w,h,d,mat,x,y,z) => {
+    const mesh=box(w,h,d,mat,[x,y,z]);mesh.name=name;group.add(mesh);
+    addCollider(colliders,x,z,w,d,name);
+    return mesh;
+  };
+  group.name='airport-walkable-terminal';
+  solid('terminal-back-wall',82,16,0.6,wall,0,8,-66.7);
+  solid('terminal-west-wall',0.6,16,30,wall,-40.7,8,-52);
+  solid('terminal-east-wall',0.6,16,30,wall,40.7,8,-52);
+  const roof=box(82,0.5,30,wall,[0,15.75,-52]);roof.name='terminal-roof';group.add(roof);
+  const slab=box(81,0.04,29.4,floor,[0,0.02,-52]);slab.name='terminal-floor';group.add(slab);
+  const portals=[-26,-9,9,26];
+  const half=1.35;
+  let cursor=-40.7;
+  for (const [i,x] of portals.entries()) {
+    const left=x-half,right=x+half;
+    const span=left-cursor;
+    solid('terminal-glazing-'+i,span,7.8,0.4,glass,(cursor+left)/2,3.9,-37);
+    // A hinged glazed leaf uses the existing shared auto-door collision.
+    const hinge=new THREE.Group();
+    hinge.name='terminal-entry-door-'+i;
+    hinge.position.set(left,0,-37);
+    hinge.add(box(2*half,3.2,0.12,glass,[half,1.6,0]));
+    hinge.add(box(0.12,3.2,0.18,frameMat,[2*half-0.06,1.6,0]));
+    group.add(hinge);
+    doors.push({id:hinge.name,hingeX:left,hingeZ:-37,width:2*half,thickness:0.12,heading:0,swing:Math.PI/2,hingeSide:1,open:0,group:hinge});
+    group.add(box(2*half+0.2,0.28,0.5,frameMat,[x,3.38,-37]));
+    cursor=right;
   }
-  group.add(box(80, 0.55, 0.7, material('#7f8894', { metalness: 0.6 }), [0, 8, -36.7]));
-  // Transoms and deeper mullions break the glass into bays rather than one flat sheet.
-  [5.5, 2.3].forEach((y) => group.add(box(80, 0.16, 0.55, frameMat, [0, y, -36.55])));
-  for (let i = -5; i <= 5; i += 1) {
-    group.add(box(0.42, 7.8, 0.95, material('#262d37', { metalness: 0.55 }), [i * 7.6, 3.9, -36.45]));
+  solid('terminal-glazing-end',40.7-cursor,7.8,0.4,glass,(cursor+40.7)/2,3.9,-37);
+  group.add(box(82,8.2,0.6,wall,[0,11.9,-37]));
+  group.add(box(82,0.22,0.5,frameMat,[0,7.8,-36.75]));
+  // Grounded furnishings leave clear north/south aisles at all four doors.
+  const benchMat=material('#243d4e',{roughness:0.72});
+  for(const [i,x] of [-32,-16,16,32].entries()) {
+    const tag='terminal-bench-'+i;
+    const z=-53;
+    solid(tag,3.2,0.44,0.72,benchMat,x,0.22,z);
+    group.add(box(3.2,0.65,0.16,benchMat,[x,0.65,z-0.29]));
+    for(const dx of [-0.8,0.8]) seats.push({
+      id:tag+'-'+(dx<0?'left':'right'),label:'terminal bench',x:x+dx,z,y:0.44,heading:0,
+      approachX:x+dx,approachZ:z+0.95,colliderTag:tag
+    });
   }
-  // Entrance bays: recessed portals with sliding doors and warm spill.
-  [-26, -9, 9, 26].forEach((x) => {
-    group.add(box(7.4, 0.45, 1.6, frameMat, [x, 4.5, -36.1]));
-    group.add(box(7.2, 3.5, 0.14, new THREE.MeshStandardMaterial({ color: '#7d97a6', metalness: 0.5, roughness: 0.12, transparent: true, opacity: 0.34 }), [x, 1.78, -36.0]));
-    group.add(box(0.12, 3.5, 0.2, frameMat, [x, 1.78, -35.92]));
-    group.add(box(7.5, 0.22, 0.5, new THREE.MeshBasicMaterial({ color: '#ffe3b0' }), [x, 3.72, -35.9]));
-    group.add(box(6.8, 0.08, 1.2, new THREE.MeshBasicMaterial({ color: '#f8e2bb' }), [x, 0.06, -35.4]));
-  });
+  const counter=material('#435664',{roughness:0.64});
+  solid('terminal-information-desk',8,1.1,1.8,counter,0,0.55,-62);
+  const sign=(id,label,w,h,x,y,z,rotation=0)=>{
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),readableSignMaterial(label,{width:1024,height:256}));
+    mesh.name=id;mesh.userData.tggSignText=label;mesh.position.set(x,y,z);mesh.rotation.y=rotation;group.add(mesh);
+  };
+  sign('airport-interior-information','INFORMATION / CHECK-IN',9,1.8,0,3.4,-65.8);
+  sign('airport-interior-arrivals','ARRIVALS / GATE 9',9,1.8,-23,3.4,-65.8);
+  sign('airport-interior-exit','EXIT / GROUND TRANSPORT',10,1.8,0,4.6,-37.4,Math.PI);
+  for(const x of [-30,-15,0,15,30]) {
+    group.add(box(0.18,0.16,24,new THREE.MeshBasicMaterial({color:'#e7edf4'}),[x,15.42,-52]));
+  }
+  if(withPracticals) {
+    const hallLight=new THREE.PointLight('#fff0d8',300,45,2);
+    hallLight.position.set(0,7,-53);group.add(hallLight);
+  }
   group.add(departureBoard());
   // Roof plant, antenna and parapet.
   [-30, -6, 24].forEach((x, index) => {
@@ -434,6 +467,7 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-airport';
   const colliders = [];
+  const terminalDoors = [], terminalSeats = [];
   const density = settings.propDensity ?? 1;
 
   // Ground and roads. The apron is concrete, the service roads are asphalt.
@@ -451,8 +485,7 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   for (let x = -90; x < 90; x += 16) root.add(roadMarking(8, 0.4, [x, 0, -104]));
 
   // Terminal.
-  root.add(terminalBuilding({ withPracticals: (settings.dynamicLights ?? 4) > 0 }));
-  addCollider(colliders, 0, -52, 82, 30, 'terminal');
+  root.add(terminalBuilding({ withPracticals: (settings.dynamicLights ?? 4) > 0, colliders, doors:terminalDoors, seats:terminalSeats }));
   root.add(controlTower());
   addCollider(colliders, 46, -58, 7, 7, 'tower');
 
@@ -620,17 +653,20 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   return {
     root,
     colliders,
+    doors:terminalDoors,
+    furnitureSeats:terminalSeats,
     npcs,
     crate: cargo.crate,
     rings: { pickup: pickupRing, delivery: deliveryRing, crate: crateRing, hall: hallRing, curb: curbRing },
     spawn: { x: 14, z: -4, heading: Math.PI },
     // The apron, kerb and approach roads are all at grade. Without this the
     // foot solver had no surface anywhere in the airport.
-    grounds: [{ minX: -150, maxX: 165, minZ: -130, maxZ: 130, top: 0, y: 0, tag: 'airport-apron' }],
+    grounds: [{ minX: -150, maxX: 165, minZ: -130, maxZ: 130, top: 0, y: 0, tag: 'airport-apron' },{minX:-40.5,maxX:40.5,minZ:-66.7,maxZ:-37.3,top:0.04,y:0.04,tag:'airport-terminal-floor'}],
     // Match the authored roof footprints; the apron and access road stay wet.
-    // These are still building shells, not newly walkable indoor rooms.
+    // The terminal is now walkable; the cargo buildings remain shells.
     weatherExclusions: [
       roofVolume('airport-terminal',0,-52,82,30,16),
+      roofVolume('airport-terminal-canopy',0,-30,78,12,7.575),
       roofVolume('airport-cargo-shed',-73,58,31,25,9.5),
       roofVolume('airport-freight-hall',50,8,27,23,11.55),
       roofVolume('airport-studio-exterior',120,96,28,22,13),
