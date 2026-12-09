@@ -4781,7 +4781,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     completed = true;
     hud.setPrompt(null);
     audio.success();
-    audio.stopEngine();
     const updated = callbacks.onMissionComplete?.({
       missionId: currentMissionId,
       rewards,
@@ -4792,120 +4791,44 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = updated;
       hud.setSave(save);
     }
-    const variants = {
-      'm1-01-deadline-gate-9': {
-        subtitle: 'The crate is in the room. Maya has one hour and an empty session — and she is looking at you.',
-        rows: ['Studio 808 unlocked', 'Cargo van acquired', 'Maya storyline started'],
-        primaryLabel: 'Enter Studio 808',
-        onPrimary: () => callbacks.onContinueStory?.('m1-02-the-room'),
-      },
-      'm1-02-the-room': {
-        subtitle: 'The session is saved. Maya did not delete it. The city has not heard it yet.',
-        rows: ['Session saved as a master', 'Zara Kade is waiting in Midtown', 'Next: Play It for the City'],
-        primaryLabel: 'Drive into Midtown',
-        onPrimary: () => callbacks.onContinueStory?.('m1-03-play-it-for-the-city'),
-      },
-      'm1-03-play-it-for-the-city': {
-        subtitle: 'The room stayed past one. Zara has your number now, and so does everyone who was in it.',
-        rows: ['The Neon Room unlocked', 'Live set saved as a release', 'Midtown is open for business'],
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the drive',
-        onSecondary: () => start('m1-03-play-it-for-the-city'),
-      },
+    // Keep the authored outcome as a short, non-modal gameplay notification.
+    // The phone and persisted mission ledger still carry the full progression.
+    const lines = {
+      'm1-01-deadline-gate-9': 'Studio 808 unlocked',
+      'm1-02-the-room': 'Session saved as a master',
+      'm1-03-play-it-for-the-city': 'The Neon Room unlocked',
     };
-    const finishedDay4 = isDay4Mission(currentMissionId) ? day4Completion(currentMissionId, run.choiceId, save) : null;
-    if (finishedDay4) {
-      variants[currentMissionId] = {
-        subtitle: finishedDay4.subtitle,
-        rows: finishedDay4.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay mission',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    if (currentMissionId === FREIGHT_MISSION_ID) {
-      const finishedFreight = freightCompletion();
-      variants[currentMissionId] = {
-        subtitle: finishedFreight.subtitle,
-        rows: finishedFreight.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the run',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) {
-      // Chapter 7 keeps its own card: it names the agreement the player made.
-      const finished = mayaCompletion(currentMissionId, save);
-      const intro = currentMissionId === MAYA_INTRO_MISSION_ID;
-      variants[currentMissionId] = {
-        subtitle: finished.subtitle,
-        rows: finished.rows,
-        primaryLabel: intro ? 'Start First Take' : 'Back to the studio floor',
-        onPrimary: intro ? () => callbacks.onContinueStory?.(MAYA_TAKE_MISSION_ID) : () => callbacks.onExit?.(),
-        secondaryLabel: intro ? 'Back to the main menu' : 'Replay the session',
-        onSecondary: intro ? () => callbacks.onExit?.() : () => start(currentMissionId),
-      };
-    }
-    if (isChapterNineMission(currentMissionId)) {
-      const finished = chapterNineCompletion(currentMissionId, save);
-      variants[currentMissionId] = {
-        subtitle: finished.subtitle,
-        rows: finished.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the chapter',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    if (isChapterEightMission(currentMissionId)) {
-      const finished = chapterEightCompletion(currentMissionId, save);
-      variants[currentMissionId] = {
-        subtitle: finished.subtitle,
-        rows: finished.rows,
-        primaryLabel: 'Back to the main menu',
-        onPrimary: () => callbacks.onExit?.(),
-        secondaryLabel: 'Replay the chapter',
-        onSecondary: () => start(currentMissionId),
-      };
-    }
-    const variant = variants[currentMissionId] || {
-      rows: [],
-      primaryLabel: 'Continue',
-      onPrimary: () => callbacks.onExit?.(),
-    };
-    // Keep every authored completion's rewards and dialogue, but use a single
-    // forward route instead of sending the player to the menu between chapters.
+    let outcome = lines[currentMissionId] || '';
+    if (isDay4Mission(currentMissionId)) outcome = day4Completion(currentMissionId, run.choiceId, save)?.rows?.[0] || outcome;
+    if (currentMissionId === FREIGHT_MISSION_ID) outcome = freightCompletion()?.rows?.[0] || outcome;
+    if (currentMissionId === MAYA_INTRO_MISSION_ID || currentMissionId === MAYA_TAKE_MISSION_ID) outcome = mayaCompletion(currentMissionId, save)?.rows?.[0] || outcome;
+    if (isChapterNineMission(currentMissionId)) outcome = chapterNineCompletion(currentMissionId, save)?.rows?.[0] || outcome;
+    if (isChapterEightMission(currentMissionId)) outcome = chapterEightCompletion(currentMissionId, save)?.rows?.[0] || outcome;
     const next = nextStoryMission(save, MISSIONS);
-    const resumeWorld = () => {
-      const persisted = callbacks.onStoryFreeRoam?.(save);
-      if (persisted) { save = persisted; hud.setSave(save); }
-      return enterFreeRoamScene();
-    };
-    const authoredNext = currentMissionId === 'm1-01-deadline-gate-9' && next?.id === 'm1-02-the-room'
-      || currentMissionId === 'm1-02-the-room' && next?.id === 'm1-03-play-it-for-the-city'
-      || currentMissionId === MAYA_INTRO_MISSION_ID && next?.id === MAYA_TAKE_MISSION_ID;
-    const primaryLabel = next ? (authoredNext ? variant.primaryLabel : `Continue · ${next.title}`) : 'Continue in the city';
-    // The phone is the chapter's other surface: a finished mission writes its
-    // thread before the card is read, so closing the card and opening Messages
-    // shows the same beat.
+    const payout = alreadyPaid ? 'Replay · rewards already recorded' : `+$${Math.round(rewards?.cash || 0)} · +${rewards?.xp || 0} XP · +${rewards?.reputation || 0} rep`;
+    hud.showToast([`Mission passed: ${mission?.title || 'Objective complete'}`, payout, outcome, next ? `Phone → Missions: ${next.title}` : 'Keep exploring'].filter(Boolean).join(' · '), 7);
     syncPhone();
-    const showResults = () => hud.showComplete({
-      title: mission?.title || 'Mission complete',
-      subtitle: variant.subtitle,
-      rewards: alreadyPaid ? { ...rewards, replay: true } : rewards,
-      rows: variant.rows,
-      primaryLabel,
-      onPrimary: () => next ? start(next.id) : resumeWorld(),
-      secondaryLabel: 'Explore the city',
-      onSecondary: resumeWorld,
-    });
-    // Do not play an outro or take control of the camera. Present the
-    // mission result immediately, with the existing next-mission and explore
-    // actions. No production ident, automatic cutscene or staged travel.
-    showResults();
+  }
+
+  /** Release the completed run on the next frame, after its event handler has
+   * returned. Never rebuild the scene, move the player or car, or play an
+   * outro. The completed save already holds the next story checkpoint. */
+  function resumeCompletedMission() {
+    if (!completed) return;
+    completed = false;
+    run = null;
+    currentMissionId = null;
+    mission = FREE_ROAM_MISSION;
+    missionElapsed = 0;
+    holdProgress = 0;
+    hud.hideComplete?.();
+    hud.setMission(mission, null);
+    hud.setTimer(0, PAR_SECONDS);
+    setPrompt(null);
+    placeRings();
+    audio.setScore?.(scoreForScene(), { intensity: 0.35 });
+    drawMap();
+    syncPhone();
   }
 
   // ---------------------------------------------------------------- input ---
@@ -7206,6 +7129,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (frameSamples.length > 240) frameSamples.shift();
     }
     if (destroyed) return;
+    resumeCompletedMission();
     // First real frame: the scene is built and the player is planted, so the
     // overlay can go. Guarded because a scene swap re-enters the loop.
     if (!firstFrameSeen) {
@@ -7424,6 +7348,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (interactPressed) { interactPressed = false; void openStudioConsole(); }
       } else ambientNpcTalk();
     }
+    else if (!currentMissionId && currentSceneId === 'scene-airport') {
+      if (mode === 'vehicle' && Math.abs(vanState.speed) < 2) {
+        setPrompt('Press E to get out · P for missions');
+        if (interactPressed) exitVehicle();
+      } else if (mode === 'foot' && vanMesh && distance(player, vanState) <= 4.4) {
+        setPrompt('Press E to get in · P for missions');
+        if (interactPressed) enterVehicle();
+      } else if (mode === 'foot') ambientNpcTalk();
+      else setPrompt(null);
+    }
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
@@ -7469,14 +7403,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       tutorialStage = 1;
       hud.showTutorial('Hold Shift to sprint. Press P for your phone.', 5);
     }
-    /*
-     * A finished run has no objective, so nothing should be prompting for one.
-     * `finishMission` clears the prompt once, but the event that completes the
-     * run is dispatched from inside an objective handler that had just written
-     * "Hold E to hand the master over" — and if that frame's later handlers do
-     * not run again, the last prompt is what a player is left looking at. This
-     * is the guarantee: while `completed`, the prompt is empty, every frame.
-     */
+    // Suppress stale objective prompts on the completion frame. The next
+    // frame releases the completed run to ordinary free-roam gameplay.
     if (completed && lastPrompt !== null) setPrompt(null);
     interactPressed = false;
   }
