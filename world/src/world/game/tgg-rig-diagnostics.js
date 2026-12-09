@@ -1,7 +1,10 @@
 // TGG Rig Diagnostics — automated animation sequence validation
 export function validateAnimationSequence(sequence) {
   const issues = [];
-  if (!Array.isArray(sequence) || sequence.length === 0) issues.push("empty sequence");
+  if (!Array.isArray(sequence) || sequence.length === 0) {
+    issues.push("empty or invalid sequence");
+    return { ok: false, issues };
+  }
   let prev = null;
   sequence.forEach((frame, i) => {
     if (!frame || typeof frame !== "object") { issues.push(`frame ${i}: invalid`); return; }
@@ -19,12 +22,13 @@ export function validateAnimationSequence(sequence) {
 }
 
 export function detectCompetingTransforms(writers) {
+  if (!Array.isArray(writers)) return [];
   const seen = new Set();
   const conflicts = [];
   writers.forEach((w) => {
+    if (!w || !w.target) return;
     if (seen.has(w.target)) conflicts.push(w.target);
     seen.add(w.target);
   });
   return conflicts;
 }
-`
