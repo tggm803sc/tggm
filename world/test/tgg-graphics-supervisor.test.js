@@ -7,6 +7,9 @@ import { buildCorridor } from '../src/world/game/corridor-scene.js';
 import { buildAirport } from '../src/world/game/airport.js';
 import { dressRoadLinks } from '../src/world/game/road-link-dressing.js';
 import { validWeatherVolume,rainIntersectsRoof } from '../src/world/game/weather-exclusion.js';
+import { blockedByCapsule,buildSurfaceIndex,stepFoot } from '../src/world/game/foot-physics.js';
+import { doorPanels } from '../src/world/game/door-collision.js';
+import { availableFurnitureSeat } from '../src/world/game/furniture-seating.js';
 import { HOUSES, STORES } from '../src/world/life/neighborhood.js';
 import { readableSignMaterial, roadSignTexture } from '../src/world/game/meshes.js';
 import { auditSceneSigns } from '../src/world/reality/graphics-supervisor.js';
@@ -60,4 +63,34 @@ test('connected airport has an audited return sign, paved exit and roof exclusio
   assert.ok(airport.weatherExclusions.some(volume=>volume.id==='airport-terminal'));
   assert.equal(rainIntersectsRoof(0,5,-52,0,4,-52,airport.weatherExclusions),true);
   assert.equal(rainIntersectsRoof(151,5,80,151,4,80,airport.weatherExclusions),false);
+});
+
+test('airport terminal doors physically open into the same world and benches are usable',()=>{
+  const airport=buildAirport({settings:{dynamicLights:0,propDensity:0.5}});
+  assert.equal(airport.doors.length,4);
+  assert.equal(airport.furnitureSeats.length,8);
+  assert.ok(airport.root.getObjectByName('terminal-roof'));
+  assert.ok(airport.root.getObjectByName('terminal-floor'));
+  assert.deepEqual(auditSceneSigns(airport.root,{required:[
+    'airport-interior-information','airport-interior-arrivals','airport-interior-exit'
+  ]}).issues,[]);
+  const surfaces=buildSurfaceIndex(airport.grounds);
+  const closed=[...airport.colliders,...doorPanels(airport.doors)];
+  const open=[...airport.colliders,...doorPanels(airport.doors.map(d=>({...d,open:1})))];
+  for(const x of [-26,-9,9,26]){
+    assert.ok(blockedByCapsule(closed,x,-37,0),'closed door blocks the threshold');
+    assert.equal(blockedByCapsule(open,x,-37,0),null,'open door is not a solid slab');
+    let state={x,y:0,z:-34,vy:0,grounded:true};
+    for(let i=0;i<240;i++) state=stepFoot(state,{dirX:0,dirZ:-1,speed:2.6},{colliders:open,surfaces,floorY:0},1/60);
+    assert.ok(state.z < -43,'walk into the terminal with normal physics');
+    for(let i=0;i<240;i++) state=stepFoot(state,{dirX:0,dirZ:1,speed:2.6},{colliders:open,surfaces,floorY:0},1/60);
+    assert.ok(state.z > -35,'walk back to the same apron');
+  }
+  for(const seat of airport.furnitureSeats){
+    assert.equal(availableFurnitureSeat(airport.furnitureSeats,{x:seat.approachX,z:seat.approachZ},airport.colliders)?.id,seat.id);
+  }
+  assert.ok(airport.weatherExclusions.every(validWeatherVolume));
+  assert.equal(rainIntersectsRoof(9,2,-42,9,1,-42,airport.weatherExclusions),true);
+  assert.equal(rainIntersectsRoof(9,2,-29,9,1,-29,airport.weatherExclusions),true);
+  assert.equal(rainIntersectsRoof(9,2,-15,9,1,-15,airport.weatherExclusions),false);
 });
