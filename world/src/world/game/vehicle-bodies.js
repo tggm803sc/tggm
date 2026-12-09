@@ -73,6 +73,29 @@ function buildSportWheel({ name, x, y, z, front, radius, width, rubber, rimMater
   tyre.name = `${name}-tyre`;
   spin.add(tyre);
 
+  // Two staggered rows of shallow tread blocks, merged into one mesh. Keep
+  // the rolling radius practically unchanged and leave the rim opening clear.
+  let treadGeometry = null;
+  for (let row = 0; row < 2; row += 1) {
+    for (let i = 0; i < 24; i += 1) {
+      const angle = (i + row * 0.5) * Math.PI / 12;
+      const block = new THREE.BoxGeometry(width * 0.20, radius * 0.024, radius * 0.20);
+      block.translate((row === 0 ? -1 : 1) * width * 0.125, radius * 0.997, 0);
+      block.rotateX(angle);
+      if (!treadGeometry) {
+        treadGeometry = block;
+      } else {
+        const next = mergeTwo(treadGeometry, block);
+        treadGeometry.dispose();
+        block.dispose();
+        treadGeometry = next;
+      }
+    }
+  }
+  const tread = new THREE.Mesh(treadGeometry, rubber);
+  tread.name = `${name}-tread`;
+  spin.add(tread);
+
   const faceX = side * width * 0.47;
   let alloy = lathe([[0.67, -0.05], [0.78, -0.05], [0.78, 0.05], [0.67, 0.05], [0.67, -0.05]]);
   alloy.translate(faceX, 0, 0);
