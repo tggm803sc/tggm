@@ -68,7 +68,16 @@ jobs:
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           node scripts/smoke-pages.mjs http://127.0.0.1:4173
           node scripts/browser/smoke-production-supervisors.mjs http://127.0.0.1:4173
+          node scripts/accept-apartment-career.mjs http://127.0.0.1:4173/world.html /tmp/tgg-apartment-career
           node tools/tgg-browser/run.mjs --base http://127.0.0.1:4173 --only mission,mobile --evidence /tmp/tgg-world-mobile-smoke
+
+      - name: Upload apartment career evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-apartment-career
+          path: /tmp/tgg-apartment-career/
+          if-no-files-found: ignore
 
       # Cheap guard: the Gate 9 dialogue fix and the browser engine must still be
       # present in source. A regression here is a deadlock in the opening mission.

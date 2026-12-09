@@ -20,7 +20,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
 import { addCinematicPasses } from './cinematic-post.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
-import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, shadowMapSizeFor, postProcessingFor, reflectionsFor, ambientOcclusionFor } from './android-performance.js';
+import { detectAndroidProfile, applyAndroidRenderProfile, textureResolutionFor, shadowMapSizeFor, postProcessingFor, reflectionsFor, ambientOcclusionFor } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -247,7 +247,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       viewportWidth: window.innerWidth,
     });
     if (detection.weakGpu) {
-      settings = applyAndroidContract(settings, true);
+      settings = applyAndroidRenderProfile(settings, true);
       androidContract = detection;
       profileId = settings.id;
     }
@@ -727,7 +727,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   function applyProfile(nextProfile) {
     const nextId = nextProfile === 'auto' ? detectProfile() : nextProfile;
     const next = QUALITY_PROFILES[nextId] || PERFORMANCE_PROFILES[nextId] || QUALITY_PROFILES['pc-high'];
-    Object.assign(settings, next);
+    Object.assign(settings, applyAndroidRenderProfile(next, androidContract?.weakGpu));
     activeProfile = settings.id;
     adaptiveScale = 1;
     pressureScale = 1;

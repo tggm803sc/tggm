@@ -123,6 +123,31 @@ export function applyAndroidContract(profile, isWeak) {
 }
 
 /**
+ * Apply the device budget to the fields used by the live renderer. The engine
+ * uses id and pixelRatio, while the shared budget uses name and pixelRatioCap.
+ * Desktop profiles and strong GPUs retain their selected quality.
+ */
+export function applyAndroidRenderProfile(profile, weakGpu) {
+  if (!weakGpu || !profile.mobile) return profile;
+  const id = profile.id === 'mobile' ? 'mobile-balanced'
+    : profile.id === 'performance' ? 'mobile-low' : profile.id;
+  const budget = ANDROID_CONTRACT[id];
+  if (!budget) return profile;
+  return {
+    ...profile,
+    pixelRatio: Math.min(profile.pixelRatio, budget.pixelRatioCap),
+    shadowMapSize: Math.min(profile.shadowMapSize, budget.shadowMapSize),
+    drawDistance: Math.min(profile.drawDistance, budget.drawDistance),
+    dynamicLights: Math.min(profile.dynamicLights, budget.maxDynamicLights),
+    anisotropy: Math.min(profile.anisotropy, budget.anisotropy),
+    post: false,
+    reflections: false,
+    ao: false,
+    bloom: 0,
+  };
+}
+
+/**
  * Texture resolution tier for a profile. Canvas textures are re-rasterised at
  * this size on mobile so a 512px sign never uploads as 1024+.
  */
