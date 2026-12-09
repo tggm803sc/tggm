@@ -5290,14 +5290,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const length = Math.hypot(moveX, moveZ);
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
     const maxSpeed = 3.5 * sprint;
-    if (length > 0.05) {
+    const moving = length > 0.05;
+    const trafficBoxes = traffic?.obstacleBoxes?.() || [];
+    if (moving) {
       moveX /= length;
       moveZ /= length;
-      player.speed = maxSpeed;
-      // Moving cars are solid to the player on foot, exactly as buildings and
-      // parked cars are. A car that reaches the player shoves them aside
-      // instead of passing through them.
-      const trafficBoxes = traffic?.obstacleBoxes?.() || [];
       const attempted = { x: player.x + moveX * maxSpeed * delta, z: player.z + moveZ * maxSpeed * delta };
       const blockedByCar = trafficBoxes.some(
         (box) =>
@@ -5306,24 +5303,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           attempted.z >= box.minZ - PLAYER_RADIUS &&
           attempted.z <= box.maxZ + PLAYER_RADIUS,
       );
-      const solids = solidColliders();
-      // One fixed-timestep capsule tick: swept against the same colliders the
-      // camera and the van use, with the footway's own top under the feet.
-      const tick = stepFoot(
-        footState,
-        { dirX: moveX, dirZ: moveZ, speed: maxSpeed },
-        {
-          colliders: trafficBoxes.length ? [...solids, ...trafficBoxes] : solids,
-          surfaces: footSurfaces,
-          floorY: 0,
-        },
-        delta,
-      );
-      player.x = tick.x;
-      player.y = tick.y;
-      player.z = tick.z;
-      footState = tick;
-      footLastTick = tick;
       if (blockedByCar && !touchingCar) {
         trafficHits += 1;
         if (elapsed - lastTrafficHit > 2.5) {
@@ -5332,29 +5311,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
       }
       touchingCar = blockedByCar;
-      const bounds = sceneInfo.bounds;
-      if (bounds) {
-        player.x = Math.min(Math.max(player.x, bounds.minX), bounds.maxX);
-        player.z = Math.min(Math.max(player.z, bounds.minZ), bounds.maxZ);
-      }
     } else {
-      player.speed = 0;
-      // Standing still still ticks vertically: gravity drains after a ledge and
-      // the ground snap keeps the feet on a kerb that is stepped onto later.
-      const tick = stepFoot(
-        footState,
-        { dirX: 0, dirZ: 0, speed: 0 },
-        {
-          colliders: solidColliders(),
-          surfaces: footSurfaces,
-          floorY: 0,
-        },
-        delta,
-      );
-      player.y = tick.y;
-      footState = tick;
-      footLastTick = tick;
+      touchingCar = false;
     }
+
+    // Keep the capsule and visible player together even when a door or a car
+    // pushes a stationary player. A boundary clamp also belongs to both states.
+    player.speed = moving ? maxSpeed : 0;
+    const solids = solidColliders();
+    const tick = stepFoot(
+      footState,
+      { dirX: moveX, dirZ: moveZ, speed: player.speed },
+      {
+        colliders: trafficBoxes.length ? [...solids, ...trafficBoxes] : solids,
+        surfaces: footSurfaces,
+        floorY: 0,
+      },
+      delta,
+    );
+    const bounds = sceneInfo.bounds;
+    if (bounds) {
+      tick.x = Math.min(Math.max(tick.x, bounds.minX), bounds.maxX);
+      tick.z = Math.min(Math.max(tick.z, bounds.minZ), bounds.maxZ);
+    }
+    player.x = tick.x;
+    player.y = tick.y;
+    player.z = tick.z;
+    footState = tick;
+    footLastTick = tick;
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
     if (doorwayCrossed()) return;
@@ -7307,11 +7291,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
-  function tick({ delta, elapsed: engineElapsed, synthetic = false }) {
+  function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     // `debugTick` advances the simulation on demand; those deltas are test input,
     // not frame times, so they must not pollute the pacing evidence.
-    if (!synthetic && Number.isFinite(delta)) {
-      frameSamples.push(delta * 1000);
+    if (!synthetic && Number.isFinite(frameMs) && frameMs > 0) {
+      frameSamples.push(frameMs);
       if (frameSamples.length > 240) frameSamples.shift();
     }
     if (destroyed) return;
