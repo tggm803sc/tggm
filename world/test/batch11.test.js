@@ -291,7 +291,7 @@ test('Wild Kingdom 3D needs three runes before the seal, and encounters count on
   const animal = run.wildlife[0];
   const first = encounter(run, { x: animal.x, z: animal.z });
   assert.equal(first.fired.length, 1);
-  assert.equal(run.threat, 2);
+  assert.equal(first.run.threat, 2);
   const second = encounter(first.run, { x: animal.x, z: animal.z });
   assert.equal(second.fired.length, 0, 'the same animal does not raise threat twice');
   run = second.run;
