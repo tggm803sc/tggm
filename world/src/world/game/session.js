@@ -3213,6 +3213,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
+  /** Reuse the same seating interaction in every supported walkable room. */
+  function offerFurnitureSeat() {
+    const seat = !currentMissionId && mode === 'foot' && footState.grounded
+      ? availableFurnitureSeat(sceneInfo?.furnitureSeats, player, solidColliders())
+      : null;
+    if (!seat || playerIdentityStatus === 'loading') return false;
+    setPrompt(`Press E to sit on the ${seat.label}`);
+    if (interactPressed) {
+      interactPressed = false;
+      startFurnitureSeat(seat);
+    }
+    return true;
+  }
+
   function homeObjectives() {
     if (mode !== 'foot') return;
     if (furnitureSeat) {
@@ -3246,17 +3260,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    const seat = !currentMissionId && footState.grounded
-      ? availableFurnitureSeat(sceneInfo?.furnitureSeats, player, solidColliders())
-      : null;
-    if (seat && playerIdentityStatus !== 'loading') {
-      setPrompt(`Press E to sit on the ${seat.label}`);
-      if (interactPressed) {
-        interactPressed = false;
-        startFurnitureSeat(seat);
-      }
-      return;
-    }
+    if (offerFurnitureSeat()) return;
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
     let near = null;
@@ -7543,7 +7547,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       } else if (mode === 'foot' && vanMesh && distance(player, vanState) <= 4.4) {
         setPrompt('Press E to get in · P for missions');
         if (interactPressed) enterVehicle();
-      } else if (mode === 'foot') ambientNpcTalk();
+      } else if (mode === 'foot') { if (!offerFurnitureSeat()) ambientNpcTalk(); }
       else setPrompt(null);
     }
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
