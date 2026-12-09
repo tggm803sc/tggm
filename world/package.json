@@ -33,6 +33,7 @@
     "gate:walkability": "node scripts/gate-walkability.mjs",
     "accept:cinematic-studio": "node scripts/accept-cinematic-studio.mjs",
     "accept:cinematics-2027": "node scripts/accept-cinematics-2027.mjs",
+    "check:native-asset": "node scripts/check-native-asset.mjs",
     "check:tgg-graphics": "node --test test/tgg-graphics-supervisor.test.js test/tgg-weather-graphics.test.js"
   },
   "dependencies": {
