@@ -11,7 +11,8 @@
  * step height, so the roof is reachable by walking rather than by a teleport.
  */
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { box, material, signTexture } from './meshes.js';
+import { roofVolume } from './weather-exclusion.js';
 import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apartments.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildRealisticDoor, doorToFootprint, solidDoorPanels } from './door-system.js';
@@ -286,17 +287,31 @@ export function buildApartments({ settings = {} } = {}) {
   // Stairwell wall against the office.
   wall(root, colliders, 10, -14, 10, -8);
 
-  // Ceilings over indoor rooms.
-  for (const [x, z, w, d] of [[-10, -9, 16, 10], [4, -11, 12, 6], [4, -5.4, 28, 3.2], [16, 2, 20, 12], [4, 12, 12, 8], [14, -12, 8, 4]]) {
-    root.add(box(w - 0.1, 0.12, d - 0.1, material('#e6e0d4'), [x, CEILING + 0.06, z]));
-  }
+  // A continuous ceiling over each enclosed room, derived from its floor
+  // footprint. Keep the open stairway and rooftop above the rain mask.
+  const roofRooms = grounds.filter(g => ['lobby','office','hall','unit-2b','laundry'].includes(g.tag));
+  const weatherExclusions = roofRooms.map(g => {
+    const w = g.maxX-g.minX, d = g.maxZ-g.minZ;
+    const x = (g.minX+g.maxX)/2, z = (g.minZ+g.maxZ)/2;
+    const ceiling = box(w, 0.12, d, material('#e6e0d4'), [x, CEILING+0.06, z]);
+    ceiling.name = 'apartment-ceiling-'+g.tag;
+    root.add(ceiling);
+    return roofVolume(g.tag, x, z, w, d, CEILING+0.12);
+  });
+  // The existing north roof deck also shelters the low stair approach.
+  weatherExclusions.push(roofVolume('stairwell-under-deck', 13.5, -10, 7, 8, DECK-0.08));
 
   // Lobby: mailboxes, a bench, the building directory.
   for (let i = 0; i < 12; i += 1) {
     root.add(box(0.36, 0.26, 0.12, material('#8a8f96', { metalness: 0.4 }), [-16.8 + (i % 6) * 0.62, 1.5 + Math.floor(i / 6) * 0.34, -13.84]));
   }
   root.add(box(2.2, 0.45, 0.55, material('#5a4632'), [-12, 0.25, -5.6]));
-  root.add(box(1.3, 1.0, 0.06, material('#2a2420'), [-17.6, 1.6, -8]));
+  const directory = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.0),
+    new THREE.MeshBasicMaterial({map: typeof document !== 'undefined' ? signTexture('721 EAST', {sub:'LEASING · UNITS · LAUNDRY',width:512,height:384,background:'#24282d',color:'#f4e0a7'}) : null,toneMapped:false}));
+  directory.name = 'apartment-lobby-directory';
+  directory.rotation.y = Math.PI/2;
+  directory.position.set(-17.84,1.6,-8);
+  root.add(directory);
   ceilingLamp(root, -10, -9);
   // Leasing office: desk, chairs, a plant, a lease on the desk.
   solid(root, colliders, { x: 5.2, z: -11, w: 2.4, d: 1.0, h: 0.8, color: '#5a3f2c', tag: 'lease-desk' });
@@ -307,8 +322,11 @@ export function buildApartments({ settings = {} } = {}) {
   // Hall: numbered doors, a lift that does not work, stairs sign.
   for (const [x, number] of [[0, '1A'], [3, '2A'], [15.4, '2B'], [17.2, '2C']]) {
     root.add(box(1.0, 2.05, 0.08, material('#5a3f2c'), [x, 1.02, -7.9]));
-    root.add(box(0.18, 0.1, 0.02, material('#c8a55a'), [x, 1.6, -7.84]));
-    void number;
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15),
+      new THREE.MeshBasicMaterial({ map: typeof document !== 'undefined' ? signTexture(number, {background:'#29251e',color:'#f4e0a7',width:256,height:128}) : null, toneMapped:false }));
+    plaque.name = 'apartment-door-number-'+number;
+    plaque.position.set(x, 1.6, -7.84);
+    root.add(plaque);
   }
   root.add(box(1.6, 2.2, 0.12, material('#8a9098', { metalness: 0.6 }), [-1.2, 1.1, -7.9]));
   ceilingLamp(root, 6, -5.4, '#ffe9c8');
@@ -448,6 +466,7 @@ export function buildApartments({ settings = {} } = {}) {
     vanSpawn: { x: 5.5, z: 24, heading: Math.PI / 2 },
     ceiling: CEILING,
     indoor: true,
+    weatherExclusions,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
     homeAnchors: anchors,
     // Facing toward the coffee table; approach from the open east side.
