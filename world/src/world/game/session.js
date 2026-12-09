@@ -5291,11 +5291,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
     const maxSpeed = 3.5 * sprint;
     const moving = length > 0.05;
+    // Analog sticks can approach furniture and doorways at a walking crawl.
+    // Keyboard forward/back retains full speed, including while turning.
+    const keyboardWalking = keys.has('w') || keys.has('s') || keys.has('arrowup') || keys.has('arrowdown');
+    player.speed = moving ? maxSpeed * (keyboardWalking ? 1 : length) : 0;
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
     if (moving) {
       moveX /= length;
       moveZ /= length;
-      const attempted = { x: player.x + moveX * maxSpeed * delta, z: player.z + moveZ * maxSpeed * delta };
+      const attempted = { x: player.x + moveX * player.speed * delta, z: player.z + moveZ * player.speed * delta };
       const blockedByCar = trafficBoxes.some(
         (box) =>
           attempted.x >= box.minX - PLAYER_RADIUS &&
@@ -5317,7 +5321,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
     // Keep the capsule and visible player together even when a door or a car
     // pushes a stationary player. A boundary clamp also belongs to both states.
-    player.speed = moving ? maxSpeed : 0;
     const solids = solidColliders();
     const tick = stepFoot(
       footState,
@@ -5330,7 +5333,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       delta,
     );
     const bounds = sceneInfo.bounds;
-    if (bounds) {
+    if (bounds && moving) {
       tick.x = Math.min(Math.max(tick.x, bounds.minX), bounds.maxX);
       tick.z = Math.min(Math.max(tick.z, bounds.minZ), bounds.maxZ);
     }
@@ -5654,6 +5657,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const z = Number(stage.z ?? player.z);
       const heading = Number(stage.heading ?? player.heading);
       player = { ...player, x, z, heading, speed: 0 };
+      footState = { x, y: player.y || 0, z, vy: 0, grounded: true };
       footYaw = heading;
       if (footState) footState = { ...footState, x, z };
       if (playerMesh) {
@@ -6685,6 +6689,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     closeVehicleDoor(vanMesh, seatExit.door || currentSeat().door);
     footYaw = vanState.heading;
     player = { ...player, x: target.x, z: target.z, heading: vanState.heading, speed: 0 };
+    footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     mode = 'foot';
     // The E press that started the exit must not immediately re-enter the van
     // when the on-foot interaction pass runs later in this same frame.
@@ -6711,6 +6716,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
       player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
+      footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
       mode = 'foot';
       audio.stopEngine();
       cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
@@ -7936,6 +7942,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       observePose = null;
       if (!playerMesh) return null;
       player = { ...player, x, z, heading, speed: 0 };
+      footState = { x, y: player.y || 0, z, vy: 0, grounded: true };
       footYaw = heading;
       playerMesh.position.set(x, 0, z);
       playerMesh.rotation.y = heading;
