@@ -248,17 +248,16 @@ async function movingDay() {
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
   await interact(/eat something/i, 'breakfast');
 
-  for (const [x, z, label] of [
-    [8.0, 4.0, 'table east'],
-    [8.0, 3.0, 'kitchen far-south'],
-    [5.0, 3.0, 'kitchen far-west'],
-    [5.0, 7.0, 'kitchen north-west'],
-    [4.0, 6.0, 'kitchen exit'],
-    [2.5, 6.0, 'living east'],
+  for (const [x, z, label, tolerance = 0.6] of [
+    // Return along the clear aisle west of the dining chairs, then cross the
+    // kitchen wall through its opening. A path at x=5 clips the chair at 5.3.
+    [4.1, 2.9, 'west of dining chairs', 0.3],
+    [4.1, 5.6, 'kitchen exit', 0.3],
+    [2.4, 5.6, 'living east', 0.4],
     [0.2, 5.9, 'front room'],
     [0.0, 6.4, 'front door'],
   ]) {
-    await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
+    await walkTo(x, z, { tolerance, timeout: 30000, label });
   }
   await interact(/open the front door/i, 'leave');
   const done = await moving();
