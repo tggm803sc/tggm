@@ -5693,7 +5693,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!cinematicRestore) return;
     player = { ...player, x: cinematicRestore.x, z: cinematicRestore.z, heading: cinematicRestore.heading, speed: 0 };
     footYaw = cinematicRestore.heading;
-    if (footState) footState = { ...footState, x: cinematicRestore.x, z: cinematicRestore.z };
+    footState = { x: cinematicRestore.x, y: 0, z: cinematicRestore.z, vy: 0, grounded: true };
     if (playerMesh) {
       playerMesh.position.set(cinematicRestore.x, 0, cinematicRestore.z);
       playerMesh.rotation.set(0, cinematicRestore.heading, 0, 'YXZ');

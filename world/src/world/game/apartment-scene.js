@@ -209,6 +209,33 @@ function unitInterior(root, colliders) {
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'boxes' });
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#9a7748', y: 0.5, tag: 'boxes' });
   detail('apartment-box-tape', 0.1, 0.02, 0.62, material('#d6c39a'), 8.8, 1.02, -2.4);
+
+  // Recording booth corner (unit 2B): acoustic foam on the walls, a microphone
+  // on a stand, a pop filter, a sound panel behind the mic, and a small crate
+  // of vinyl records. These share the entertainment PBR family so they cost one
+  // program each and read as a working corner, not a flat decal.
+  const foam = pbrMaterial('acoustic-foam');
+  const soundPanel = pbrMaterial('sound-panel');
+  const vinyl = pbrMaterial('vinyl-record');
+  const neonGlass = pbrMaterial('neon-glass');
+  const stageCurtain = pbrMaterial('stage-curtain');
+  // Acoustic foam panels on the unit's north wall behind the desk.
+  for (let i = 0; i < 4; i += 1) {
+    root.add(box(1.0, 1.0, 0.04, foam, [13.0 + i * 1.1, 1.6, -1.7]));
+  }
+  // Sound panel directly behind the microphone position.
+  root.add(box(1.1, 1.1, 0.06, soundPanel, [14.9, 1.55, -1.0]));
+  // Microphone on a stand at the desk.
+  root.add(box(0.05, 0.5, 0.05, material('#2a2a2a'), [14.9, 1.35, -0.9]));
+  root.add(box(0.06, 0.03, 0.12, neonGlass, [14.9, 1.6, -0.84]));
+  root.add(box(0.18, 0.12, 0.12, neonGlass, [14.92, 1.62, -0.82]));
+  // Pop filter.
+  root.add(box(0.14, 0.12, 0.02, material('#dfe6e9'), [14.88, 1.6, -0.88]));
+  // Crate of vinyl records beside the desk.
+  root.add(box(0.4, 0.3, 0.3, vinyl, [15.9, 0.18, -0.7]));
+  root.add(box(0.42, 0.02, 0.32, material('#2a2a2a'), [15.9, 0.35, -0.7]));
+  // Stage curtain over the booth corner's open side.
+  root.add(box(2.2, 2.2, 0.04, stageCurtain, [14.6, 1.4, -2.3]));
 }
 
 export function buildApartments({ settings = {} } = {}) {

@@ -7,7 +7,7 @@
  * activated in the collection.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { makeCoupe, makeMuscle, makeSuv, makePickup } from './vehicle-bodies.js';
 import { vehicleConfig } from './vehicle-config.js';
 
