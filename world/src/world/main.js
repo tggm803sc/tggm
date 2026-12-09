@@ -116,6 +116,7 @@ import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
+import { readWorldPosition, withWorldPosition } from './world-position.js';
 import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
@@ -242,6 +243,10 @@ function persistSave({ force = false } = {}) {
   const clock = RUNTIME.session?.clock?.();
   if (clock && Number.isFinite(clock.hour) && Number.isFinite(clock.day)) {
     RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
+  }
+  if (!force && RUNTIME.session) {
+    const position = RUNTIME.session.worldPosition?.();
+    if (position !== undefined) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
   const result = writeSave(RUNTIME.save, undefined, { force });
   if (result.ok) {
@@ -967,7 +972,7 @@ function showMenu() {
     save,
     project: RUNTIME.project,
     recovery: save ? recoveryState(save) : null,
-    onContinue: (target) => startGame(target || continueTarget(save)),
+    onContinue: (target) => startGame(target || continueTarget(save), {resumePosition:true}),
     onNewLife: () => {
       if (save && !window.confirm('Start a new life? This replaces your slot-1 save once the new profile is created.')) return;
       showCreation();
@@ -1166,6 +1171,8 @@ function startGame(missionId, options = {}) {
     showCreation();
     return;
   }
+  const checkpoint = options.resumePosition ? readWorldPosition(RUNTIME.save) : null;
+  if (checkpoint) missionId = checkpoint.sceneId;
   // Defence in depth: the menu and phone already hide locked missions, but a
   // direct startGame call must not bypass the same rule.
   const requestedMission = MISSIONS.find((entry) => entry.id === missionId) || null;
@@ -2294,7 +2301,8 @@ function startGame(missionId, options = {}) {
     },
   });
 
-  session.start(missionId, options);
+  if (checkpoint) session.restoreWorldPosition(checkpoint);
+  else session.start(missionId, options);
 
   // An authored timeline plays through the session's own player.
   const previewTimelineInWorld = (timeline, options = {}) => session.previewTimeline(timeline, options);
@@ -3115,12 +3123,17 @@ window.addEventListener('resize', () => {
   }, 180);
 });
 
+// Mobile browsers can suspend the page without firing beforeunload.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && RUNTIME.session && RUNTIME.save) persistSave();
+});
+
 window.addEventListener('beforeunload', () => {
   try {
     if (RUNTIME.save) {
       // Never force here: an unload is exactly where a stale tab used to
       // overwrite newer progress, so the revision guard is the last word.
-      const result = writeSave(RUNTIME.save);
+      const result = persistSave();
       if (!result.ok) console.warn('[TGG World] unload save skipped', result.message);
     }
     if (RUNTIME.project) saveWorldProject(RUNTIME.project);
