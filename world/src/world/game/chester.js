@@ -10,7 +10,7 @@
  * collider, not a new vehicle system.
  */
 import * as THREE from 'three';
-import { box, roadSignTexture } from './meshes.js';
+import { box, readableSignMaterial } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
@@ -63,15 +63,28 @@ function collider(colliders, { x, z, w, d, tag = 'building' }) {
   colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, tag, maxY: 4 });
 }
 
+// Each plaque is driven by the same authored label as the map and interaction.
+function plaque(root, id, label, { x, y, z, w, h, rotation = 0, bg = '#202d36' }) {
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    readableSignMaterial(label, { bg, width: 512, height: 128 }));
+  panel.name = 'chester-sign-' + id;
+  panel.userData.tggSignText = label;
+  panel.position.set(x, y, z);
+  panel.rotation.y = rotation;
+  root.add(panel);
+  return panel;
+}
+
 function house(root, colliders, row) {
   const wallColor = pbrColor(row.color);
-  const body = box(row.w, 3.0, row.d, HOUSE_WALL, [row.x, 1.5, row.z]);
+  const body = box(row.w, 3.0, row.d, HOUSE_WALL.clone(), [row.x, 1.5, row.z]);
   body.material.color.setHex(wallColor);
   root.add(body);
   // Roof: a shallow slab overhanging the walls.
   root.add(box(row.w + 0.8, 0.45, row.d + 0.8, HOUSE_ROOF, [row.x, 3.18, row.z]));
   // Door on the street side (+z).
   root.add(box(1.0, 2.05, 0.1, HOUSE_DOOR, [row.x, 1.02, row.z + row.d / 2 + 0.02]));
+  plaque(root, row.id, row.label, { x: row.x, y: 2.48, z: row.z + row.d / 2 + 0.085, w: Math.min(3.4, row.w * 0.45), h: 0.46 });
   // Windows.
   for (const offset of [-row.w / 3, row.w / 3]) {
     root.add(box(1.3, 1.1, 0.06, HOUSE_WINDOW, [row.x + offset, 1.7, row.z + row.d / 2 + 0.03]));
@@ -82,7 +95,7 @@ function house(root, colliders, row) {
       root.add(box(0.14, 2.3, 0.14, HOUSE_COLUMN, [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
     }
     root.add(box(row.w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, row.z + row.d / 2 + 1.2]));
-    const porchLamp = box(0.38, 0.14, 0.38, pbrMaterial('warmShade', { emissiveIntensity: 0.8 }), [row.x, 2.25, row.z + row.d / 2 + 1.1]);
+    const porchLamp = box(0.38, 0.14, 0.38, new THREE.MeshStandardMaterial({ color: '#ffe3b1', emissive: '#ffbc69', emissiveIntensity: 0.8, roughness: 0.6 }), [row.x, 2.25, row.z + row.d / 2 + 1.1]);
     porchLamp.name = 'chester-porch-fixture-'+row.id;
     root.add(porchLamp);
   }
@@ -94,7 +107,7 @@ function house(root, colliders, row) {
 
 function store(root, colliders, row) {
   const wallColor = pbrColor(row.color);
-  const body = box(row.w, 3.2, row.d, STORE_WALL, [row.x, 1.6, row.z]);
+  const body = box(row.w, 3.2, row.d, STORE_WALL.clone(), [row.x, 1.6, row.z]);
   body.material.color.setHex(wallColor);
   root.add(body);
   root.add(box(row.w + 0.6, 0.5, row.d + 0.6, STORE_TRIM, [row.x, 3.35, row.z]));
@@ -107,12 +120,19 @@ function store(root, colliders, row) {
   awning.material.color.setHex(awningColor);
   awning.rotation.x = -0.12;
   root.add(awning);
+  plaque(root, row.id, row.label, { x: row.x, y: 2.94, z: row.z - row.d / 2 - 0.09, w: row.w - 1.1, h: 0.47, rotation: Math.PI });
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: row.kind });
 }
 
 function tree(root, x, z, scale = 1) {
   root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, TREE_TRUNK, [x, 1.2 * scale, z]));
-  root.add(box(2.2 * scale, 1.8 * scale, 2.2 * scale, TREE_LEAF, [x, 2.8 * scale, z]));
+  // Three overlapping low-poly crowns, no alpha blending or extra lights.
+  for (const [dx, dy, dz, s] of [[0, 2.9, 0, 1.05], [-0.65, 2.55, 0.1, 0.8], [0.55, 2.65, -0.25, 0.85]]) {
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(scale * s, 1), TREE_LEAF);
+    crown.position.set(x + dx * scale, dy * scale, z + dz * scale);
+    crown.scale.set(1, 0.88, 1);
+    root.add(crown);
+  }
 }
 
 function playArea(root) {
@@ -131,20 +151,11 @@ function playArea(root) {
 // Signs face west, toward eastbound traffic. MeshBasicMaterial stays readable
 // at night; the pole is outside the road and does not obstruct the exit.
 function highwaySign(root, x, lines) {
-  if (typeof document === 'undefined') return;
-  const canvas = document.createElement('canvas');
-  canvas.width = 768; canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx?.fillText || !ctx?.fillRect) return;
-  ctx.fillStyle = '#15563b'; ctx.fillRect(0, 0, 768, 256);
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8;
-  ctx.strokeRect?.(10, 10, 748, 236);
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle'; ctx.font = 'bold 54px Arial';
-  lines.forEach((line, i) => ctx.fillText(line, 384, 86 + i * 83, 720));
+  const label = lines.join('\n');
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 2.2),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) }));
+    readableSignMaterial(label, { width: 768, height: 256 }));
   panel.name = 'chester-highway-exit-sign';
+  panel.userData.tggSignText = label;
   panel.position.set(x, 5.3, 12);
   panel.rotation.y = -Math.PI / 2;
   root.add(panel);
@@ -225,13 +236,12 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.add(box(0.32, 0.32, 15.2, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
   // One readable sign, on the approach, not a blank panel and not a second set:
   // the return leg is already signed by the corridor's own Exit 78 board.
-  const exitTexture = roadSignTexture('SC-9 EAST / I-77 N\nCHARLOTTE ↑', { width: 768, height: 256 });
-  const exitFace = exitTexture
-    ? new THREE.MeshStandardMaterial({ map: exitTexture, roughness: 0.55, metalness: 0.05 })
-    : pbrMaterial('plaster', { color: 0x1d5a38, roughness: 0.55 });
+  const exitLabel = 'SC-9 EAST / I-77 N\nCHARLOTTE ↑';
+  const exitFace = readableSignMaterial(exitLabel, { width: 768, height: 256 });
   const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
   exitSign.rotation.y = -Math.PI / 2;
   exitSign.name = 'sign-sc9-east';
+  exitSign.userData.tggSignText = exitLabel;
   root.add(exitSign);
 
   // Parking lot with painted spaces.
@@ -243,7 +253,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
 
   // Bus stop: pole, sign, bench.
   root.add(box(0.1, 2.6, 0.1, BUS_STOP_POLE, [BUS_STOP.x, 1.3, BUS_STOP.z]));
-  root.add(box(1.2, 0.5, 0.06, pbrMaterial('plaster', { color: 0xc8a55a, roughness: 0.8 }), [BUS_STOP.x, 2.3, BUS_STOP.z]));
+  const busSign = box(1.65, 0.66, 0.06, readableSignMaterial('BUS STOP\n77X CHARLOTTE', { bg: '#243e58' }), [BUS_STOP.x, 2.3, BUS_STOP.z]);
+  busSign.name = 'chester-sign-bus-stop';
+  busSign.userData.tggSignText = 'BUS STOP\n77X CHARLOTTE';
+  root.add(busSign);
   root.add(box(2.0, 0.12, 0.5, HOUSE_PORCH, [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
   root.add(box(0.12, 1.4, 0.12, HOUSE_PORCH, [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
 

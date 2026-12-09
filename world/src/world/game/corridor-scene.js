@@ -12,7 +12,7 @@
  * the planner writes.
  */
 import * as THREE from 'three';
-import { box, material, roadSignTexture } from './meshes.js';
+import { box, material, readableSignMaterial } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
@@ -107,18 +107,15 @@ const TURNAROUND = { from: { x: 7, z: 860 }, to: { x: 25, z: 860 }, width: 36, l
 const MEDIAN_SEGMENTS = [[140, 842], [878, LENGTH]];
 
 function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rotation = 0 } = {}) {
-  const texture = roadSignTexture(label, { bg });
-  const front = texture
-    ? new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.05 })
-    : material(bg, { roughness: 0.55 });
-  const board = box(w, h, 0.14, front, [x, y, z]);
+  const front = readableSignMaterial(label, { bg });
+  const edge = material('#5b6166', { metalness: 0.4, roughness: 0.6 });
+  // BoxGeometry has independently oriented UVs on its two z faces.
+  // Keep the face visible from either approach without a coplanar back panel.
+  const board = box(w, h, 0.14, [edge, edge, edge, edge, front, front], [x, y, z]);
   board.rotation.y = rotation;
+  board.name = 'corridor-sign-' + label.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+  board.userData.tggSignText = label;
   root.add(board);
-  // White edge returns so the panel reads as a sign from behind too.
-  const back = box(w, h, 0.08, material('#5b6166', { metalness: 0.4 }), [x, y, z]);
-  back.rotation.y = rotation;
-  back.position.z += 0.08;
-  root.add(back);
   return board;
 }
 
