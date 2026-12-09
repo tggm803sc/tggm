@@ -242,8 +242,8 @@ async function movingDay() {
 
   for (const [x, z, label] of [
     [8.0, 4.0, 'table east'],
-    [8.0, 5.5, 'kitchen south-east'],
-    [5.5, 5.5, 'kitchen west'],
+    [8.0, 4.5, 'kitchen far-south'],
+    [5.5, 4.5, 'kitchen far-west'],
     [5.5, 7.0, 'kitchen north-west'],
     [4.0, 6.0, 'kitchen exit'],
     [2.5, 6.0, 'living east'],
