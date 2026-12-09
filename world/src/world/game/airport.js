@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { box, makeCrate, makePlane, material, objectiveRing, roadMarking, signBoard } from './meshes.js';
 import { pbr as surfacePbr } from './street-kit.js';
+import { roofVolume } from './weather-exclusion.js';
 
 function addCollider(colliders, x, z, width, depth, tag) {
   colliders.push({
@@ -626,6 +627,15 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
     // The apron, kerb and approach roads are all at grade. Without this the
     // foot solver had no surface anywhere in the airport.
     grounds: [{ minX: -150, maxX: 165, minZ: -130, maxZ: 130, top: 0, y: 0, tag: 'airport-apron' }],
+    // Match the authored roof footprints; the apron and access road stay wet.
+    // These are still building shells, not newly walkable indoor rooms.
+    weatherExclusions: [
+      roofVolume('airport-terminal',0,-52,82,30,16),
+      roofVolume('airport-cargo-shed',-73,58,31,25,9.5),
+      roofVolume('airport-freight-hall',50,8,27,23,11.55),
+      roofVolume('airport-studio-exterior',120,96,28,22,13),
+      roofVolume('airport-hangar',-24,96,30,20,11),
+    ],
     vanSpawn: { x: 4, z: -26.5, heading: Math.PI },
     triggers: {
       pickup: { x: -54, z: 48, radius: 7.5 },
