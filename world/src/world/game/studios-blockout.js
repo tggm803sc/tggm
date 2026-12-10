@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {apartmentLayout,validateRoomRoutes} from '../../../../tgg-studios/layout.mjs';
+import {apartmentLayout,validateRoomRoutes} from './studios-layout.mjs';
 // Explicit opt-in asset factory; does not replace the existing apartment.
 export function createStudiosBlockout(layout=apartmentLayout){
  const errors=Object.values(validateRoomRoutes(layout)).flat();
