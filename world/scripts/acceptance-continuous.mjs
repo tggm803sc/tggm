@@ -282,8 +282,8 @@ async function movingDay() {
     [-1.6, 1.5, 'hall south'],
     [-1.6, 2.8, 'living opening'],
     [-1.6, 4.2, 'living'],
-    [2.5, 5.4, 'kitchen approach'],
-    [4.0, 5.2, 'kitchen doorway'],
+    [2.5, 5.7, 'kitchen approach'],
+    [4.0, 5.7, 'kitchen doorway'],
     [4.4, 3.6, 'family'],
   ]) {
     await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
