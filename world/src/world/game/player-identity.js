@@ -55,7 +55,7 @@ export const PLAYER_IDENTITY = Object.freeze({
     'stylised AI-assisted base mesh — not a scan and not photoreal',
     'no facial blendshapes or lip sync',
     'only walk and run are authored; idle, talk, perform and sit are generated from the rig',
-    'no authored high-resolution LOD mesh; the runtime supplies a lightweight crowd proxy beyond 16 m',
+    'the runtime supplies a lightweight crowd proxy beyond 16 m',
   ]),
 });
 
@@ -64,13 +64,24 @@ export const PLAYER_IDENTITY = Object.freeze({
 const ASSET_URL = new URL('../assets/characters/identity/casual-man-rigged.glb', import.meta.url).href;
 
 export function identityAssetUrl(entry = PLAYER_IDENTITY) {
+  if (entry.file === PLAYER_IDENTITY_MOBILE.file) return MOBILE_ASSET_URL;
   if (entry.file !== PLAYER_IDENTITY.file) {
     return new URL(`../assets/characters/${entry.file}`, import.meta.url).href;
   }
   return ASSET_URL;
 }
 
-let cached = null;
+export const PLAYER_IDENTITY_MOBILE = Object.freeze({
+  ...PLAYER_IDENTITY,
+  file: 'identity/casual-man-mobile.glb',
+  sha256: '9a8fe24549c8d9f0e94db632587485db5003c2054a780010585ea389e2c5fe53',
+  bytes: 2782656,
+  triangles: 39080,
+  textureSize: 512,
+});
+
+const MOBILE_ASSET_URL = new URL('../assets/characters/identity/casual-man-mobile.glb', import.meta.url).href;
+const cached = new Map();
 
 /**
  * Build the behavioural clips the asset does not ship.
@@ -209,11 +220,12 @@ function prepareScene(scene) {
  * Load the identity once. Callers can inject `loadImpl` in tests, which is how
  * the fallback path is exercised without a WebGL context or a network.
  */
-export function loadPlayerIdentity({ loadImpl } = {}) {
-  if (cached) return cached;
+export function loadPlayerIdentity({ loadImpl, mobile = false } = {}) {
+  const entry = mobile ? PLAYER_IDENTITY_MOBILE : PLAYER_IDENTITY;
+  if (cached.has(entry.file)) return cached.get(entry.file);
   const load = loadImpl || ((url) => new GLTFLoader().loadAsync(url));
-  cached = Promise.resolve()
-    .then(() => load(identityAssetUrl(), PLAYER_IDENTITY))
+  const request = Promise.resolve()
+    .then(() => load(identityAssetUrl(entry), entry))
     .then((gltf) => {
       if (!gltf?.scene) throw new Error('identity asset carried no scene');
       const scene = prepareScene(gltf.scene);
@@ -225,7 +237,7 @@ export function loadPlayerIdentity({ loadImpl } = {}) {
       });
       return {
         id: PLAYER_IDENTITY.id,
-        entry: PLAYER_IDENTITY,
+        entry,
         scene,
         clips,
         scale: identityScale(scene),
@@ -235,10 +247,11 @@ export function loadPlayerIdentity({ loadImpl } = {}) {
       };
     })
     .catch((error) => {
-      cached = null;
+      if (cached.get(entry.file) === request) cached.delete(entry.file);
       throw error;
     });
-  return cached;
+  cached.set(entry.file, request);
+  return request;
 }
 
 /** The file is authored at human scale; only a clearly off-scale asset is corrected. */
@@ -330,5 +343,5 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
 
 /** Reset the module cache; used by tests that exercise load failures. */
 export function resetPlayerIdentityCache() {
-  cached = null;
+  cached.clear();
 }

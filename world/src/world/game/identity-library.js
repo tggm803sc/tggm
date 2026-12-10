@@ -249,13 +249,16 @@ export function resetIdentityLibraryCache() {
 }
 
 /** Load the real asset behind an identity, once per file. */
-export async function loadIdentityResource(identity) {
+export async function loadIdentityResource(identity, { mobile = false } = {}) {
   if (!identity || identity.kind === 'procedural') return null;
-  const key = identity.kind === 'authored' ? identity.assetId : identity.id;
+  const key = identity.kind === 'authored' ? identity.assetId : `${identity.id}:${mobile ? 'mobile' : 'full'}`;
   if (!RESOURCE_CACHE.has(key)) {
     const promise = identity.kind === 'authored'
       ? loadAuthoredCharacter(identity.assetId).then(withSeatedClip)
-      : loadPlayerIdentity();
+      : loadPlayerIdentity({ mobile }).catch((error) => {
+        if (!mobile) throw error;
+        return loadPlayerIdentity();
+      });
     RESOURCE_CACHE.set(key, promise);
   }
   return RESOURCE_CACHE.get(key);
@@ -276,7 +279,7 @@ export function createIdentityFigure({ identity, resource, role = 'idle', avatar
   return figure;
 }
 
-export async function loadIdentityFigure(identity, { role = 'idle', avatar = {} } = {}) {
-  const resource = await loadIdentityResource(identity);
+export async function loadIdentityFigure(identity, { role = 'idle', avatar = {}, mobile = false } = {}) {
+  const resource = await loadIdentityResource(identity, { mobile });
   return createIdentityFigure({ identity, resource, role, avatar });
 }
