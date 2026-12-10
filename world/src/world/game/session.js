@@ -823,6 +823,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const rig = playerMesh.userData?.rig;
     rig?.legs?.forEach((leg) => { leg.rotation.x = -Math.PI / 2; });
     rig?.knees?.forEach((knee) => { knee.rotation.x = Math.PI / 2; });
+    if (playerSeatId !== 'driver') {
+      // A passenger has no driving animator: settle into the seated pose so
+      // the arms rest instead of hanging straight down beside the seat.
+      animateAvatar(playerMesh, { speed: 0, time: elapsed, pose: 'sit', poseWeight: 1 });
+    }
     drivingAnimator?.reset();
     drivingAnimator = playerSeatId === 'driver' ? createDrivingAnimator({ mesh: playerMesh }) : null;
     return true;
@@ -850,6 +855,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const rig = playerMesh.userData?.rig;
       rig?.legs?.forEach((leg) => { leg.rotation.x = 0; });
       rig?.knees?.forEach((knee) => { knee.rotation.x = 0; });
+      rig?.arms?.forEach((arm) => { arm.rotation.set(0, 0, arm.rotation.z); });
+      rig?.elbows?.forEach((elbow) => { elbow.rotation.x = 0; });
+      if (rig?.root) rig.root.rotation.x = 0;
     }
     return true;
   }
@@ -5210,8 +5218,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       : hips[0].position.y;
     if (!Number.isFinite(standingHipY) || standingHipY <= 0) return false;
     furnitureSeat = beginFurnitureSeat(seat, player);
+    // Capture the arms too: the seated pose rests forearms on the thighs, and
+    // standing must put the hanging arms back, not leave them folded.
+    const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
     furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
-      rotations: [...hips,...knees].map(joint => [joint,joint.quaternion.clone()]) };
+      rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
     if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
     return true;
@@ -5254,8 +5265,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
     } else {
-      hips.forEach(joint => { joint.rotation.x = pose.hip; });
-      knees.forEach(joint => { joint.rotation.x = pose.knee; });
+      // One pose owns every joint: hips/knees fold to the seat and the arms
+      // settle toward the thighs by the same weight, instead of bent legs
+      // under a still-standing torso with arms hanging through the cushion.
+      animateAvatar(playerMesh, { speed: 0, time: elapsed, delta, pose: 'sit', poseWeight: pose.weight });
       playerMesh.position.y = pose.pelvisY-standingHipY;
       updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
     }
@@ -5355,7 +5368,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
       playerFigure.mixer.update(delta);
     } else {
-      animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, talking: false });
+      animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, delta, talking: false });
       updateStudioFace(playerMesh, {
         time: elapsed,
         expression: playerAvatar?.faceExpression,
@@ -5365,6 +5378,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateVehicle(delta) {
+    // Vehicle mode without its mesh (an entry that raced a scene load) must
+    // never dereference null every frame: recover to foot mode instead.
+    if (!vanMesh) {
+      mode = 'foot';
+      standPlayer();
+      return;
+    }
     // The seated body is parented to the van, but its mixer still needs the
     // same delta as the street body or the pose freezes on the first frame.
     if (playerFigure) {
@@ -6635,6 +6655,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function enterVehicle(seatId = 'driver', { continuing = false } = {}) {
     if (mode === 'vehicle' || furnitureSeat) return false;
+    // Interior scenes carry no vehicle mesh. Refusing here keeps mode on
+    // foot instead of stranding the loop in vehicle mode with nothing to drive.
+    if (!playerMesh || !vanMesh) return false;
     const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
