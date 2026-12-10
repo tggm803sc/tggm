@@ -39,3 +39,5 @@ jobs:
         run: |
           image=$(podman image inspect localhost/tgg-smoke:ci --format '{{index .RepoDigests 0}}')
           node tgg-container/smoke.mjs "$image"
+      - name: Verify managed volume lifecycle
+        run: node tgg-container/storage-smoke.mjs
