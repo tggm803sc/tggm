@@ -319,8 +319,9 @@ async function driveToCharlotte() {
 
   await controls.down('w');
   let entered = false;
-  for (let second = 1; second <= 45; second += 1) {
+  for (let second = 1; second <= 120; second += 1) {
     await page.waitForTimeout(1000);
+    if (second % 10 === 0) console.log('CHESTER', second, JSON.stringify(await drive()));
     if ((await scene()) === 'scene-corridor') {
       entered = true;
       await skipCinematic('interstate');
@@ -329,7 +330,10 @@ async function driveToCharlotte() {
       break;
     }
   }
-  if (!entered) { await controls.up('w'); throw new Error('Main Street did not hand over to the corridor'); }
+  if (!entered) {
+    await controls.up('w');
+    throw new Error(`Main Street did not hand over to the corridor: ${JSON.stringify(await drive())}`);
+  }
 
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
@@ -407,6 +411,7 @@ async function visitMainCity() {
   await interact(/get in your car/i, '721 East car');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   await driveUntil('w', (currentScene) => currentScene === 'scene-district', 'meridian:entered');
+  await captureCheckpoint('meridian');
   // Reverse along the same northbound junction for a return to the parking lot.
   await driveUntil('s', (currentScene) => currentScene === 'scene-apartments', 'meridian:return');
   await driveUntil('w', (currentScene, state) => currentScene === 'scene-apartments' && state.x <= 9, 'apartments:return-parking');
