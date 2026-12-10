@@ -117,9 +117,23 @@ export const ANDROID_CONTRACT = Object.freeze({
  */
 export function applyAndroidContract(profile, isWeak) {
   if (!isWeak) return profile;
-  const contract = ANDROID_CONTRACT[profile.name];
+  const key = profile.name || ({ mobile: 'mobile-balanced', performance: 'mobile-low' }[profile.id] ?? profile.id);
+  const contract = ANDROID_CONTRACT[key];
   if (!contract) return profile;
-  return Object.freeze({ ...profile, ...contract, name: profile.name + '-android' });
+  if (!profile.id) return Object.freeze({ ...profile, ...contract, name: key + '-android' });
+  return {
+    ...profile,
+    pixelRatio: Math.min(profile.pixelRatio, contract.pixelRatioCap),
+    shadowMapSize: Math.min(profile.shadowMapSize, contract.shadowMapSize),
+    shadowExtent: Math.min(profile.shadowExtent, contract.shadowDistance),
+    drawDistance: Math.min(profile.drawDistance, contract.drawDistance),
+    dynamicLights: Math.min(profile.dynamicLights, contract.maxDynamicLights),
+    anisotropy: Math.min(profile.anisotropy, contract.anisotropy),
+    post: contract.postProcessing,
+    reflections: contract.reflections,
+    ao: contract.ao,
+    bloom: 0,
+  };
 }
 
 /**
@@ -133,7 +147,7 @@ export function textureResolutionFor(profile) {
     'mobile-balanced': 512,
     'mobile-low': 256,
   });
-  return map[profile.name] ?? 512;
+  return map[profile.name || profile.id] ?? (profile.id === 'performance' ? 256 : 512);
 }
 
 /** Shadow map size for a profile (contract already applied). */

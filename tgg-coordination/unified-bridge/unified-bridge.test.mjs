@@ -39,3 +39,28 @@ test('release verification requires the matching Pages commit and workflow', asy
   assert.equal((await verify({ commit: 'b'.repeat(40), workflow: 'tgg-world-pages', run: '42' })).status, 'unverified');
   assert.equal((await verify({ commit: currentSha })).status, 'unverified');
 });
+
+test('gateway limits build and release requests to coordinators', async (t) => {
+  const { createUnifiedGateway } = await import('./server-gateway.mjs');
+  const { server, auth } = createUnifiedGateway();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const worker = auth.issueToken({ subject: 'worker-test' });
+  const coordinator = auth.issueToken({ subject: 'ci', role: 'coordinator' });
+  const post = (path, token, body = {}) => fetch(base + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  assert.equal((await post('/builder/verify')).status, 401);
+  assert.equal((await post('/builder/verify', worker)).status, 403);
+  assert.equal((await post('/release/verify', worker)).status, 403);
+  assert.equal((await post('/release/verify', coordinator, { currentSha: 'partial' })).status, 400);
+  const built = await post('/builder/verify', coordinator, { command: 'ignored', cwd: '/unused' });
+  assert.equal(built.status, 200);
+  assert.equal((await built.json()).ok, true);
+});

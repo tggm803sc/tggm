@@ -620,6 +620,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
+    npcs.forEach(({ mesh }) => {
+      mesh.removeFromParent();
+      engine.disposeScene(mesh);
+    });
     npcs = [];
     // The van is attached to the scene root, not to sceneInfo.root. Detach the
     // player first (it may be a child of the van while driving), then remove and
@@ -896,7 +900,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerAvatar = config || {};
     playerIdentity = resolvePlayerIdentity(config);
     playerIdentityStatus = playerIdentity.kind === 'procedural' ? 'procedural' : 'loading';
-    playerMesh = buildStudioCharacter(config, { scale: 1 });
+    playerMesh = buildStudioCharacter(config, { scale: 1, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     playerMesh.traverse((node) => {
       if (node.isMesh) node.castShadow = !!engine.settings.shadows;
     });
@@ -1073,7 +1077,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
-    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98 });
+    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     mesh.userData.castCharacterId = character.id;
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
@@ -1135,7 +1139,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue)) || Boolean(stagedMission(venue));
     const current = npcs.find((npc) => npc.data.id === host.id);
     if (!open && current) {
-      engine.scene.remove(current.mesh);
+      current.mesh.removeFromParent();
+      engine.disposeScene(current.mesh);
       npcs = npcs.filter((npc) => npc !== current);
       hud.showToast(`${venue.name} is closing. The floor empties out.`, 3);
     } else if (open && !current) {
@@ -1184,6 +1189,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     clearScene();
+    frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
     introShown = false;
@@ -1672,11 +1678,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = Math.max(0, Number(delta) || 0) * 3.2;
     interiorDoors.forEach((door) => {
       if (door.auto !== false) {
-        const target = Math.hypot((door.hingeX || 0) - player.x, (door.hingeZ || 0) - player.z) < 2.8 ? 1 : 0;
         const open = Number(door.open) || 0;
+        const distanceToHinge = Math.hypot((door.hingeX || 0) - player.x, (door.hingeZ || 0) - player.z);
+        const target = distanceToHinge < (open > 0 ? 3.2 : 2.8) ? 1 : 0;
         door.open = target > open ? Math.min(target, open + step) : Math.max(target, open - step);
       }
-      if (door.group) {
+      if (door.setOpen) door.setOpen(door.open);
+      else if (door.group) {
         const side = door.hingeSide < 0 ? -1 : 1;
         door.group.rotation.y = (Number(door.open) || 0) * (Number(door.swing) || Math.PI * 0.55) * side;
       }
@@ -2050,6 +2058,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
+    npcs.forEach(({ mesh }) => {
+      mesh.removeFromParent();
+      engine.disposeScene(mesh);
+    });
     npcs = [];
     // The van lives on the scene root, not on sceneInfo.root. Dropping the
     // reference alone left the old body in the scene, so a venue round trip
@@ -5146,7 +5158,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + pad.lookY * delta * 1.2));
     }
     const touchInteract = !!hud.touchState.interact;
-    if (touchInteract && !touchInteractLatch) interactPressed = true;
+    if (hud.consumeTouchAction?.() ?? (touchInteract && !touchInteractLatch)) interactPressed = true;
     if (pad.interact && !padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
     padInteractLatch = pad.interact;
@@ -7395,6 +7407,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      hud.consumeTouchAction?.();
       padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.

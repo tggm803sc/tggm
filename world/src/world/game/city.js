@@ -809,7 +809,7 @@ export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), c
 
   const batches = new Map();
   root.traverse((mesh) => {
-    if (!mesh.isMesh || protectedNodes.has(mesh) || skipMaterials.has(mesh.material)) return;
+    if (!mesh.isMesh || mesh.isInstancedMesh || protectedNodes.has(mesh) || skipMaterials.has(mesh.material)) return;
     // Sign atlases are already batched per atlas and per producer; folding them
     // into the prop batch erases which call site drew each board.
     if (mesh.name?.startsWith('sign-batch')) return;
@@ -2480,6 +2480,7 @@ export function buildDistrict({
     head.children.filter((child) => child.geometry?.type === 'CircleGeometry'),
   );
   mergeStaticProps(root, {
+    chunkSize: settings.mobile ? 80 : 260,
     skip: [venueRing, boothRing, ...signalLenses],
     skipMaterials: new Set(roads),
   });
@@ -2751,7 +2752,7 @@ export function buildDistrict({
   // fabric can never grow through a building the story uses.
   const geo = attachRealPlace(root, 'charlotte', {
     quality: settings?.detail === 'low' ? 'low' : settings?.detail === 'high' ? 'high' : 'balanced',
-    radius: 1250,
+    radius: settings.detail === 'low' ? 720 : 1250,
     transform: { x: 0, z: 0 },
     layers: {
       flatten: [{ x: 0, z: 0, r: 170 }],

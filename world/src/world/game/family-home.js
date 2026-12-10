@@ -14,6 +14,7 @@ import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
+import { buildPassageDoor } from './door-system.js';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 
@@ -429,8 +430,6 @@ function exterior(root, colliders) {
   root.add(box(6.0, 0.18, 2.6, siding, [0, 2.5, 8.6]));
   // Driveway, west of the porch, where the car sits.
   root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.03, 9.6]));
-  // Front door itself, standing open against the wall.
-  root.add(box(0.08, 2.1, 0.9, material('#6b4a30', { roughness: 0.8 }), [0.85, 1.05, 7.4]));
   // Cladding on the outside face of the front wall, so the porch reads as a
   // porch rather than a hole in a floor plan. It sits outside the walkable
   // rooms and carries a collider of its own.
@@ -657,6 +656,10 @@ export function buildFamilyHome({ settings = {} } = {}) {
   utility(root, colliders);
   exterior(root, colliders);
   garden(root);
+  const frontDoor = buildPassageDoor({
+    id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
+  });
+  root.add(frontDoor.group);
 
   const npcs = [
     {
@@ -703,6 +706,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   return {
     root,
     colliders,
+    doors: [frontDoor],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.

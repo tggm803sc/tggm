@@ -720,7 +720,7 @@ function buildHead(params, materials) {
   // the temples, under the jaw and inside the eye sockets. This costs no extra
   // triangles or meshes — the head budget is already at 9,256 of 9,500 — and it
   // gives the sockets enough depth that the eyes sit in the face.
-  const skullGeometry = buildHeadGeometry({ headW, headH, headD, face, rig: faceRig });
+  const skullGeometry = buildHeadGeometry({ headW, headH, headD, face, rig: faceRig, detail: params.skullSegments });
   const skullSkin = skin.clone();
   skullSkin.vertexColors = true;
   const position = skullGeometry.attributes.position;
@@ -1593,6 +1593,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       eyeColor: eyes.color,
       brow,
       facialHair: look.facialHair || 'clean',
+      skullSegments: detail === 'mobile' ? 22 : 34,
       seed: seed || `${avatar.name || 'player'}:${outfitId}`,
     },
     { skin, skinColor, hair, hairHighlight, hairColor: palette.hairColor.color },

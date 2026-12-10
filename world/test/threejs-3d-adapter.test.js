@@ -28,3 +28,16 @@ test('storm lighting softens the existing sun and restores the clear preset', ()
   assert.equal(hemisphere.intensity, 1.55);
   assert.ok(shadowRefreshInterval({ moved: true, mobile: true }) > shadowRefreshInterval({ moved: true, mobile: false }));
 });
+
+test('the Android budget applies to the renderer mobile alias and keeps the PC profile', async () => {
+  const { applyAndroidContract, textureResolutionFor } = await import('../src/world/game/android-performance.js');
+  const { PERFORMANCE_PROFILES } = await import('../src/world/game/engine.js');
+  const mobile = PERFORMANCE_PROFILES.mobile;
+  const settings = applyAndroidContract(mobile, true);
+  assert.equal(settings.post, false);
+  assert.equal(settings.shadowMapSize, 512);
+  assert.equal(settings.pixelRatio, 1);
+  assert.equal(textureResolutionFor(PERFORMANCE_PROFILES.performance), 256);
+  assert.equal(mobile.post, true);
+  assert.equal(applyAndroidContract(PERFORMANCE_PROFILES.pc, true), PERFORMANCE_PROFILES.pc);
+});
