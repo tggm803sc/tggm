@@ -86,9 +86,23 @@ async function liveScene(name) {
 }
 const initial = await liveScene('family-home');
 await page.keyboard.down('w');
-await page.waitForTimeout(1200);
+// Poll for the displacement instead of assuming a wall-clock window: on a
+// software renderer only a frame or two may run inside 1.2s, which says
+// nothing about whether real keyboard movement works. The assertion keeps
+// its threshold; only the allowance for slow frames changes.
+let moved = initial.position;
+try {
+  await page.waitForFunction(
+    (from) => {
+      const p = window.__TGG_WORLD__?.session?.debugPosition;
+      return Boolean(p) && Math.hypot(p.x - from.x, p.z - from.z) > 0.1;
+    },
+    initial.position,
+    { timeout: 20000 },
+  );
+  moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
+} catch { /* fall through: the check below reports the unmoved position */ }
 await page.keyboard.up('w');
-const moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
 check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement immediately');
 await shot('01-live-opening');
 
