@@ -1,0 +1,17 @@
+name: TGG Container Engine Check
+on:
+  pull_request:
+    paths: ['tgg-container/**', '.github/workflows/tgg-container.yml']
+  push:
+    paths: ['tgg-container/**', '.github/workflows/tgg-container.yml']
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tgg-container/*.test.mjs
