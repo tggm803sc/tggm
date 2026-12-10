@@ -230,7 +230,12 @@ async function interact(expected, label) {
     throw new Error(`interact:${label}: expected ${expected} but prompt was "${text}"`);
   }
   await controls.press('e');
-  await page.waitForTimeout(850);
+  if (['wake', 'dress', 'pack', 'gear', 'family', 'breakfast', 'leave', 'load'].includes(label)) {
+    await page.waitForFunction((id) => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes(id),
+      label, { timeout: 45000 });
+  } else {
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
   record(`interact:${label}`, { prompt: text });
   return true;
 }
@@ -299,6 +304,7 @@ async function movingDay() {
     await walkTo(x, z, { tolerance, timeout: 30000, label });
   }
   await interact(/open the front door/i, 'leave');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene === 'scene-neighborhood');
   const done = await moving();
   // `load` is marked by the driveway car interaction, so nine is the correct
   // count when the front door closes; the tenth is asserted after sitting down.
@@ -310,7 +316,7 @@ async function driveToCharlotte() {
   await page.waitForTimeout(2200);
   await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'driveway car' });
   await interact(/get in your car/i, 'load');
-  await page.waitForTimeout(1800);
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const seated = await drive();
   const loadedDone = await moving();
   record('vehicle:seated', { mode: seated.mode, seated: seated.seated, canDrive: seated.canDrive, vehicle: seated.x, movingDay: loadedDone.length });
