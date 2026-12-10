@@ -38,8 +38,8 @@ const FACE_PRESETS = {
 
 const FINISH = {
   matte: { roughness: 0.74, sheen: 0.06, clearcoat: 0.02 },
-  satin: { roughness: 0.56, sheen: 0.2, clearcoat: 0.06 },
-  glow: { roughness: 0.46, sheen: 0.32, clearcoat: 0.1 },
+  satin: { roughness: 0.62, sheen: 0.2, clearcoat: 0.04 },
+  glow: { roughness: 0.52, sheen: 0.32, clearcoat: 0.08 },
 };
 
 /*

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
 import { sceneRainAmount } from './weather-exclusion.js';
-import { applyWetness as applyTexturedRoadWetness } from '../reality/surfaces.js';
+import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
@@ -225,7 +225,7 @@ import {
   producerHouseBriefScript,
   producerOfferScript as chapterNineOfferBranch,
 } from '../chapter-nine.js';
-import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
+import { weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 import { runVenueActivityBranch } from '../venue-activity-branch.js';
@@ -1159,17 +1159,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Wet asphalt is darker, smoother and more reflective. */
   function applyRoadWetness(wetness) {
-    const surface = roadSurface(wetness);
-    roadMaterials.forEach((material) => {
-      if (material.userData?.tggTravelRoad) {
-        applyTexturedRoadWetness([material], wetness);
-        return;
-      }
-      material.roughness = surface.roughness;
-      material.metalness = surface.metalness;
-      material.color.set(surface.color);
-      material.needsUpdate = true;
-    });
+    applyRoadPbr(roadMaterials, wetness);
   }
 
   /**
@@ -1597,6 +1587,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     plan.toMount.forEach((id) => {
       const placement = placementState.placements.find((entry) => entry.id === id);
       if (!placement || streaming.has(id)) return;
+      if (engine.settings.mobile && streaming.size >= 2) return;
       const failed = streamFailures.get(id);
       if (
         !shouldRetryMount({

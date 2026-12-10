@@ -25,8 +25,8 @@ const STEP_RISE = 0.23;
 const STAIR_START_Z = -8.3;
 const STAIR_TREAD = 0.36;
 
-function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null }) {
-  const mesh = box(w, 0.08, d, pbrMaterial('concrete', { color: new THREE.Color(color), roughness: 0.94 }), [x, y, z]);
+function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null, finish = 'concrete', roughness = 0.94 }) {
+  const mesh = box(w, 0.08, d, pbrMaterial(finish, { color: new THREE.Color(color), roughness }), [x, y, z]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
@@ -263,7 +263,7 @@ export function buildApartments({ settings = {} } = {}) {
   floor(root, { x: -10, z: -9, w: 16, d: 10, color: '#4a3d34', name: 'lobby' });
   floor(root, { x: 4, z: -11, w: 12, d: 6, color: '#4f4438', name: 'office' });
   floor(root, { x: 4, z: -6, w: 28, d: 4, color: '#3f322c', name: 'hall' });
-  floor(root, { x: 16, z: 2, w: 20, d: 12, color: '#4b3a34', name: 'unit-2b' });
+  floor(root, { x: 16, z: 2, w: 20, d: 12, color: '#765947', name: 'unit-2b', finish: 'oak-light', roughness: 0.56 });
   floor(root, { x: 4, z: 12, w: 12, d: 8, color: '#41454a', name: 'laundry' });
   floor(root, { x: 14, z: -12, w: 8, d: 4, color: '#3a3f43', name: 'stairs' });
   floor(root, { x: 20, z: -1.5, w: 4, d: 13, color: '#3f322c', name: 'unit-hall' });

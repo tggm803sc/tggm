@@ -4,6 +4,7 @@
  * PC and mobile are separate profiles rather than one setting with a lower
  * number: shadows, pixel ratio, draw distance and prop density differ.
  */
+import { applyWeatherLighting, shadowRefreshInterval } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -686,6 +687,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     weatherState = weather || null;
     if (!activePreset) return weatherState;
     if (!weatherState) { applyPreset(activePreset); return null; }
+    applyWeatherLighting({ sun: moon, hemisphere: hemi, preset: activePreset, weather: weatherState, mobile: settings.mobile });
     const fogFactor = weatherState.fog || 1;
     const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
     scene.fog.far = far;
@@ -814,7 +816,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     const targetKey = `${x}:${z}:${moon.position.x.toFixed(2)}:${moon.position.y.toFixed(2)}:${moon.position.z.toFixed(2)}`;
     const cameraMoved = lastShadowCamera.distanceToSquared(camera.position) > 0.0004;
     shadowClock += delta;
-    if (targetKey !== shadowTargetKey || shadowClock >= (cameraMoved ? 0.06 : 0.4)) {
+    if (targetKey !== shadowTargetKey || shadowClock >= shadowRefreshInterval({ moved: cameraMoved, mobile: settings.mobile })) {
       shadowTargetKey = targetKey;
       shadowClock = 0;
       renderer.shadowMap.needsUpdate = true;

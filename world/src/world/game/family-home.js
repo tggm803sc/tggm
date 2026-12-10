@@ -88,7 +88,7 @@ function floorSlab(room, y = 0, wood = null) {
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
     wood && !['bathroom', 'utility'].includes(room.id)
-      ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.57 })
+      ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.49 })
       : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
   // Bake metre-scaled UVs into geometry; all rooms share a single texture.

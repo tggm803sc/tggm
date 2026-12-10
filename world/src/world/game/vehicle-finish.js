@@ -19,9 +19,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  */
 export function vehiclePaint(color, {
   roughness = 0.26,
-  metalness = 0.62,
+  metalness = 0.46,
   clearcoat = 1,
-  clearcoatRoughness = 0.04,
+  clearcoatRoughness = 0.08,
   envMapIntensity = 1.4,
 } = {}) {
   return new THREE.MeshPhysicalMaterial({
