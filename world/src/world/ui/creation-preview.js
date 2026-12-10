@@ -108,13 +108,22 @@ export function createCreationPreview(host, announce) {
       const identity = resolvePlayerIdentity(avatar);
       announce('Loading 3D avatar…');
       let figure;
+      let fellBack = false;
       try {
         figure = identity.kind === 'procedural'
           ? procedural(avatar)
           : await loadIdentityFigure(identity, { avatar });
       } catch {
-        if (request === revision && !disposed) announce('This 3D model could not load. Choose another starting look or continue.');
-        return;
+        if (request !== revision || disposed) return;
+        // A failed authored model must never leave a blank stage: show the
+        // editable procedural figure of the same look, and say so plainly.
+        try {
+          figure = procedural(avatar);
+          fellBack = true;
+        } catch {
+          announce('This 3D model could not load. Choose another starting look or continue.');
+          return;
+        }
       }
       if (request !== revision || disposed) {
         figure.dispose();
@@ -128,7 +137,8 @@ export function createCreationPreview(host, announce) {
       const measuredHeight = new THREE.Box3().setFromObject(figure.model).getSize(new THREE.Vector3()).y;
       heightMeters = THREE.MathUtils.clamp(measuredHeight || 1.8, 1.35, 2.25);
       releaseFigure = () => figure.dispose();
-      announce('');
+      if (fellBack) announce('This 3D model could not load — showing your editable look instead.');
+      else announce('');
       draw();
     },
     frame(value) {

@@ -246,9 +246,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       hardwareConcurrency: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 0,
       viewportWidth: window.innerWidth,
     });
-    if (detection.weakGpu) {
+    // Weak GPUs get the contract, and so does any touch-first mobile profile:
+    // a current phone can report a strong-sounding GPU string yet still be
+    // thermal- and battery-bound, which is exactly what the caps are for.
+    const touchMobile = requestedProfile === 'mobile'
+      && ((typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
+        || (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches));
+    if (detection.weakGpu || touchMobile) {
       settings = applyAndroidContract(settings, true);
-      androidContract = detection;
+      androidContract = { ...detection, touchMobile };
       profileId = settings.id;
     }
   }
