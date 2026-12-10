@@ -33,3 +33,13 @@ export function validateLayout(layout,radius=0.42){
  }
  return [...new Set(errors)];
 }
+
+export const roomRoutes={
+ living:[[5,6.5],[5,3.5],[4,3.5],[4,1.5]],
+ bedroom:[[5,6.5],[5,1.8],[6.55,1.8]],
+ kitchen:[[5,6.5],[5,5.2],[2,5.2]],
+ bathroom:[[5,6.5],[5,5.25],[8,5.25]]
+};
+export function validateRoomRoutes(layout=apartmentLayout){
+ return Object.fromEntries(Object.entries(roomRoutes).map(([name,route])=>[name,validateLayout({...layout,route})]));
+}
