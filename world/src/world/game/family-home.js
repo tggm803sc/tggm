@@ -138,25 +138,80 @@ function rug(root, x, z, w, d, color) {
 }
 
 function ceilingLamp(root, x, z, withLight) {
-  const shade = box(0.5, 0.12, 0.5, material('#f4e3c4', { roughness: 0.6 }), [x, CEILING - 0.22, z]);
+  // A 9 cd point light 0.35 m under a cream ceiling clipped the slab to pure
+  // white and made every room read as fogged. The shade is now a warm diffuser
+  // and the light is a soft pool that reaches the walls instead of the lid.
+  const shade = box(0.5, 0.12, 0.5, material('#f7ecd4', { roughness: 0.85 }), [x, CEILING - 0.22, z]);
   root.add(shade);
   const cord = box(0.04, 0.3, 0.04, material('#2a2320'), [x, CEILING - 0.1, z]);
   root.add(cord);
   if (withLight) {
-    const light = new THREE.PointLight('#ffd9a8', 9, 9, 2);
-    light.position.set(x, CEILING - 0.4, z);
+    const light = new THREE.PointLight('#ffd9a8', 3.2, 7.5, 2);
+    light.position.set(x, CEILING - 0.55, z);
     root.add(light);
   }
 }
 
+/**
+ * A real window: frame, mullion, glass and a painted exterior behind it.
+ *
+ * The old pane was one dark translucent plane glued to a solid wall, so a room
+ * with a "window" still showed a bare wall from inside. This builds the recess
+ * and the view with geometry only — no canvas, no DOM, no texture download —
+ * so the home still builds in a headless test.
+ */
 function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
+  const group = new THREE.Group();
+  group.name = 'window';
+  const frameMat = material('#332c26', { roughness: 0.75 });
+  const revealMat = material('#cbbfa9', { roughness: 0.95 });
+  const sky = new THREE.MeshBasicMaterial({ color: '#a9c9e2', fog: false });
+  const far = new THREE.MeshBasicMaterial({ color: '#7f9fb0', fog: false });
+  const lawn = new THREE.MeshBasicMaterial({ color: '#5f7a4c', fog: false });
+  const roof = new THREE.MeshBasicMaterial({ color: '#4a4440', fog: false });
+  const pane = (w, h, mat, lx, ly, lz = 0) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.position.set(lx, ly, lz);
+    group.add(mesh);
+    return mesh;
+  };
+  const bar = (w, h, d, mat, lx, ly, lz) => {
+    const mesh = box(w, h, d, mat, [lx, ly, lz]);
+    group.add(mesh);
+    return mesh;
+  };
+  const innerW = width - 0.16;
+  const innerH = height - 0.16;
+  // The view sits just behind the wall plane; nothing of the room reaches it.
+  pane(innerW, innerH, sky, 0, 0, -0.02);
+  // Horizon band: a distant hedge line and a lawn, so the view has depth.
+  pane(innerW, innerH * 0.34, far, 0, -innerH * 0.18, -0.015);
+  pane(innerW, innerH * 0.24, lawn, 0, -innerH * 0.36, -0.012);
+  bar(innerW * 0.34, innerH * 0.2, 0.02, roof, -innerW * 0.22, -innerH * 0.22, -0.008);
+  bar(innerW * 0.46, innerH * 0.18, 0.02, roof, innerW * 0.18, -innerH * 0.24, -0.008);
+  // Reveal: a shallow recess keeps the opening from reading as a decal.
+  bar(width, 0.05, 0.12, revealMat, 0, height / 2 - 0.025, -0.03);
+  bar(width, 0.05, 0.12, revealMat, 0, -height / 2 + 0.025, -0.03);
+  bar(0.05, height, 0.12, revealMat, -width / 2 + 0.025, 0, -0.03);
+  bar(0.05, height, 0.12, revealMat, width / 2 - 0.025, 0, -0.03);
+  // Frame and mullion stand proud of the plaster.
+  bar(width, 0.07, 0.06, frameMat, 0, height / 2 - 0.035, 0.02);
+  bar(width, 0.07, 0.06, frameMat, 0, -height / 2 + 0.035, 0.02);
+  bar(0.07, height, 0.06, frameMat, -width / 2 + 0.035, 0, 0.02);
+  bar(0.07, height, 0.06, frameMat, width / 2 - 0.035, 0, 0.02);
+  bar(0.05, innerH, 0.04, frameMat, 0, 0, 0.02);
+  bar(innerW, 0.04, 0.04, frameMat, 0, innerH * 0.12, 0.02);
   const glass = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height),
-    new THREE.MeshStandardMaterial({ color: '#20303c', metalness: 0.4, roughness: 0.2, transparent: true, opacity: 0.55 }),
+    new THREE.PlaneGeometry(innerW, innerH),
+    new THREE.MeshStandardMaterial({
+      color: '#dfeef6', metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.16, depthWrite: false,
+    }),
   );
-  glass.position.set(x, y, z);
-  glass.rotation.y = rotationY;
-  root.add(glass);
+  glass.position.set(0, 0, 0.035);
+  group.add(glass);
+  group.position.set(x, y, z);
+  group.rotation.y = rotationY;
+  root.add(group);
 }
 
 function bedroom(root, colliders, withLight) {
@@ -644,8 +699,9 @@ export function buildFamilyHome({ settings = {} } = {}) {
   wall(root, colliders, 7.2, 0, 9, 0, wallMat);
 
   // Ceiling, one slab, so the rooms share a lid and the camera cannot see sky
-  // from inside.
-  const ceiling = box(18.6, 0.16, 14.6, material('#e8e2d6'), [0, CEILING + 0.08, 0]);
+  // from inside. Matte and mid-tone: a bright cream lid under a close point
+  // light is what produced the white haze across the top of every room shot.
+  const ceiling = box(18.6, 0.16, 14.6, material('#c4bbaa', { roughness: 0.98 }), [0, CEILING + 0.08, 0]);
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
   bedroom(root, colliders, withPracticals);

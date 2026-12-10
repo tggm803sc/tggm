@@ -43,7 +43,13 @@ export const QUALITY_PROFILES = {
     id: 'mobile-low',
     label: 'Mobile · Performance',
     mobile: true,
-    pixelRatio: 1,
+    // The old 1 × 0.7 pair put a 412 px viewport into a 288 px buffer and then
+    // upscaled it to a DPR-3 panel: that is the soft, aliased look Android
+    // reported. `pixelRatio` is the ceiling on the device ratio and 1 threw
+    // away two thirds of a phone's pixels before renderScale touched them.
+    // 1.25 × 0.7 = 0.875 device pixels per CSS pixel on a DPR-3 phone, and the
+    // adaptive path can still step it down when frames run slow.
+    pixelRatio: 1.25,
     renderScale: 0.7,
     shadows: false,
     shadowMapSize: 512,
@@ -76,8 +82,8 @@ export const QUALITY_PROFILES = {
     id: 'mobile-balanced',
     label: 'Mobile · Balanced',
     mobile: true,
-    pixelRatio: 1.5,
-    renderScale: 0.85,
+    pixelRatio: 1.75,
+    renderScale: 0.9,
     shadows: true,
     shadowMapSize: 1024,
     drawDistance: 125,
@@ -194,7 +200,7 @@ export function effectivePixelRatio({ native = 1, pixelRatio = 1, renderScale = 
  * render resolution and draw distance when the measured frame rate stays low.
  * Pure so the policy can be tested without a renderer or a GPU.
  */
-export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.6, targetFps = 45 } = {}) {
+export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.75, targetFps = 45 } = {}) {
   const target = Number.isFinite(targetFps) && targetFps > 0 ? targetFps : 45;
   if (!Number.isFinite(fps) || fps <= 0) return { scale: 1, pixelRatio, drawDistance, reason: 'no sample' };
   if (fps >= target) return { scale: 1, pixelRatio, drawDistance, reason: 'target met' };
@@ -639,7 +645,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   function applyPreset(preset) {
     activePreset = preset;
-    const lift = settings.mobile ? 1.55 : 1;
+    // The mobile lift used to be 1.55. On a cream interior under a 2.75 hemi
+    // and a 4.2 sun that clipped every wall to white: the washed-out room.
+    // A small lift keeps phones readable without blowing the highlights.
+    const lift = settings.mobile ? 1.15 : 1;
     hemi.color.set(preset.hemiSky);
     hemi.groundColor.set(preset.hemiGround);
     hemi.intensity = preset.hemiIntensity * lift;
@@ -669,6 +678,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   function syncSky(preset, cloudCover = 0) {
     skyDome = resolveSceneSky(scene, skyDome);
     if (!skyDome?.userData?.paint) return;
+    // The dome is background, not scenery. It used to depth-test against a far
+    // plane shorter than its own 150 m radius (Mobile Low: 90 m draw distance
+    // + 80 = 170 m at scale 1, 147.5 m after one adaptive step), so the sphere
+    // was clipped away and the sky collapsed to one flat colour. Drawn first
+    // with no depth test, it can never be cut by the far plane.
+    skyDome.material.depthTest = false;
+    skyDome.renderOrder = -1000;
     skyDome.userData.paint({
       mode: preset.mode || activeTimeOfDay,
       sky: preset.sky,
@@ -829,7 +845,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let sampleFrames = 0;
   let sampleStart = 0;
 
-  const MIN_ADAPTIVE_SCALE = 0.6;
+  // Never step below 0.75: on a DPR-3 phone that is 0.95 device pixels per CSS
+  // pixel, still sharper than the old profile started. The frame-rate ladder
+  // spends shadows, AO and post before it spends sharpness.
+  const MIN_ADAPTIVE_SCALE = 0.75;
   const ADAPTIVE_STEP = 0.2;
 
   /**
