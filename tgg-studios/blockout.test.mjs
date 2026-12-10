@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {exportBlockout} from './blockout.mjs';import {apartmentLayout} from './layout.mjs';
+test('exports six metric meshes with valid indices',()=>{const s=exportBlockout();assert.equal(s.match(/^o /gm).length,6);assert.equal(s.match(/^v /gm).length,48);assert.equal(s.match(/^f /gm).length,36);for(const l of s.split('\n').filter(l=>l.startsWith('f ')))for(const i of l.slice(2).split(' ').map(Number))assert.ok(i>=1&&i<=48)});
+test('invalid blockout cannot export',()=>assert.throws(()=>exportBlockout({...apartmentLayout,route:[[5,6],[5,0]] ,items:[...apartmentLayout.items,{id:'obstacle',x:4.8,z:4,w:.4,d:.4,h:1}]})));
