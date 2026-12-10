@@ -231,7 +231,7 @@ index 1273fe2..537d5d6 100644
    // --- Living corner: sofa, table, media unit and a warm floor lamp. --------
 @@ -173,4 +374,10 @@ function unitInterior(root, colliders) {
    detail('apartment-kitchen-curtain-right', 0.28, 1.05, 0.06, linen, 10.78, 1.65, -3.76);
-   detail('apartment-kitchen-mat', 1.6, 0.018, 0.65, material('#5c4b3e', { roughness: 1 }), 1.6, 0.035, -2.72);
+   detail('apartment-kitchen-mat', 1.6, 0.018, 0.65, material('#5c4b3e', { roughness: 1 }), 9.6, 0.035, -2.72);
 +  // Splashback, extractor and the small things that make a counter used.
 +  detail('apartment-kitchen-splashback', 1.3, 0.56, 0.03, tile, 11.9, 1.24, -3.86);
 +  detail('apartment-kitchen-extractor', 0.8, 0.16, 0.42, steel, 11.9, 1.98, -3.62);
