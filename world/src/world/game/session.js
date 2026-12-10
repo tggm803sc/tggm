@@ -158,6 +158,8 @@ import { crossedDoorExit } from './door-exits.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
+  placementDistance,
+  shouldStream,
   shouldRetryMount,
   streamPlan,
 } from './placement-streaming.js';
@@ -1475,9 +1477,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Mount one placement's asset at its stored transform. */
-  async function mountPlacement(placement, { silent = true } = {}) {
-    placedAssets.get(placement.id)?.dispose?.();
-    placedAssets.delete(placement.id);
+  async function mountPlacement(placement, { silent = true, streamed = false } = {}) {
+    if (destroyed) return { cancelled: true };
     const mounted = await mountStagingAsset({
       root: engine.scene,
       camera: engine.camera,
@@ -1490,12 +1491,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       placement: { x: placement.x, z: placement.z, heading: placement.heading, scale: placement.scale },
       groundAlign: true,
     });
+    const current = placementState.placements.find((entry) => entry.id === placement.id);
+    const stillNearby = !streamed || shouldStream({
+      distance: placementDistance(current, player),
+      mounted: true,
+    });
+    if (destroyed || current?.assetId !== placement.assetId || current?.version !== placement.version || !stillNearby) {
+      mounted.dispose?.();
+      return { cancelled: true };
+    }
     if (!mounted.ok) {
       if (!silent) hud.showToast(`Placed asset failed: ${mounted.errors?.[0]?.message || 'rejected'}`, 4);
       return { ok: false, errors: mounted.errors };
     }
+    releasePlacement(placement.id);
     placedAssets.set(placement.id, mounted);
-    refreshPlacedCollider(placement.id);
+    applyPlacementTransform(current);
     return { ok: true, record: stagingRecord(mounted) };
   }
 
@@ -1596,10 +1607,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         })
       ) return;
       streaming.add(id);
-      mountPlacement(placement, { silent: true })
+      mountPlacement(placement, { streamed: true })
         .then((mounted) => {
           if (mounted?.ok) streamFailures.delete(id);
-          else recordStreamFailure(id, placement, mounted?.errors);
+          else if (!mounted?.cancelled) recordStreamFailure(id, placement, mounted?.errors);
         })
         .catch((error) => {
           recordStreamFailure(id, placement, [{ message: error?.message || 'the mount threw' }]);
@@ -7794,6 +7805,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.stopEngine();
     audio.stopAmbience();
     weatherFx.dispose();
+    for (const id of placedAssets.keys()) releasePlacement(id);
     clearScene();
     engine.stop();
   }
@@ -8176,11 +8188,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     async replacePlaced(id, assetId) {
       const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
       if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
+      const previous = placementState.placements.find((entry) => entry.id === id);
       const replaced = replacePlacementAsset(placementState, id, { assetId, version: asset.version });
       if (!replaced.ok) return replaced;
       placementState = replaced.state;
       const mounted = await mountPlacement(replaced.placement, { silent: false });
-      if (!mounted.ok) return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      if (!mounted.ok) {
+        const current = placementState.placements.find((entry) => entry.id === id);
+        if (!mounted.cancelled && current?.assetId === assetId && current.version === asset.version) {
+          const restored = replacePlacementAsset(placementState, id, previous);
+          if (restored.ok) placementState = restored.state;
+        }
+        return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      }
       savePlacements();
       return { ok: true, placement: replaced.placement, record: mounted.record };
     },
