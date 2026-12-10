@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
 import { sceneRainAmount } from './weather-exclusion.js';
-import { applyWetness as applyTexturedRoadWetness } from '../reality/surfaces.js';
+import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
@@ -158,6 +158,8 @@ import { crossedDoorExit } from './door-exits.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
+  placementDistance,
+  shouldStream,
   shouldRetryMount,
   streamPlan,
 } from './placement-streaming.js';
@@ -225,7 +227,7 @@ import {
   producerHouseBriefScript,
   producerOfferScript as chapterNineOfferBranch,
 } from '../chapter-nine.js';
-import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
+import { weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 import { runVenueActivityBranch } from '../venue-activity-branch.js';
@@ -614,10 +616,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       traffic = null;
     }
     if (sceneInfo?.root) {
+      for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
+    npcs.forEach(({ mesh }) => {
+      mesh.removeFromParent();
+      engine.disposeScene(mesh);
+    });
     npcs = [];
     // The van is attached to the scene root, not to sceneInfo.root. Detach the
     // player first (it may be a child of the van while driving), then remove and
@@ -894,7 +901,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerAvatar = config || {};
     playerIdentity = resolvePlayerIdentity(config);
     playerIdentityStatus = playerIdentity.kind === 'procedural' ? 'procedural' : 'loading';
-    playerMesh = buildStudioCharacter(config, { scale: 1 });
+    playerMesh = buildStudioCharacter(config, { scale: 1, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     playerMesh.traverse((node) => {
       if (node.isMesh) node.castShadow = !!engine.settings.shadows;
     });
@@ -908,7 +915,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       loadingScreen.stage('player');
       return;
     }
-    loadIdentityFigure(playerIdentity, { role: 'idle', avatar: config })
+    loadIdentityFigure(playerIdentity, { role: 'idle', avatar: config, mobile: !!engine.settings.mobile })
       .then((figure) => {
         if (destroyed || token !== playerFigureToken || playerFigure) {
           // A scene swap or a second avatar change superseded this load. Drop
@@ -1071,7 +1078,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
-    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98 });
+    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     mesh.userData.castCharacterId = character.id;
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
@@ -1133,7 +1140,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue)) || Boolean(stagedMission(venue));
     const current = npcs.find((npc) => npc.data.id === host.id);
     if (!open && current) {
-      engine.scene.remove(current.mesh);
+      current.mesh.removeFromParent();
+      engine.disposeScene(current.mesh);
       npcs = npcs.filter((npc) => npc !== current);
       hud.showToast(`${venue.name} is closing. The floor empties out.`, 3);
     } else if (open && !current) {
@@ -1159,17 +1167,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Wet asphalt is darker, smoother and more reflective. */
   function applyRoadWetness(wetness) {
-    const surface = roadSurface(wetness);
-    roadMaterials.forEach((material) => {
-      if (material.userData?.tggTravelRoad) {
-        applyTexturedRoadWetness([material], wetness);
-        return;
-      }
-      material.roughness = surface.roughness;
-      material.metalness = surface.metalness;
-      material.color.set(surface.color);
-      material.needsUpdate = true;
-    });
+    applyRoadPbr(roadMaterials, wetness);
   }
 
   /**
@@ -1192,6 +1190,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     clearScene();
+    frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
     introShown = false;
@@ -1485,9 +1484,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Mount one placement's asset at its stored transform. */
-  async function mountPlacement(placement, { silent = true } = {}) {
-    placedAssets.get(placement.id)?.dispose?.();
-    placedAssets.delete(placement.id);
+  async function mountPlacement(placement, { silent = true, streamed = false } = {}) {
+    if (destroyed) return { cancelled: true };
     const mounted = await mountStagingAsset({
       root: engine.scene,
       camera: engine.camera,
@@ -1500,12 +1498,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       placement: { x: placement.x, z: placement.z, heading: placement.heading, scale: placement.scale },
       groundAlign: true,
     });
+    const current = placementState.placements.find((entry) => entry.id === placement.id);
+    const stillNearby = !streamed || shouldStream({
+      distance: placementDistance(current, player),
+      mounted: true,
+    });
+    if (destroyed || current?.assetId !== placement.assetId || current?.version !== placement.version || !stillNearby) {
+      mounted.dispose?.();
+      return { cancelled: true };
+    }
     if (!mounted.ok) {
       if (!silent) hud.showToast(`Placed asset failed: ${mounted.errors?.[0]?.message || 'rejected'}`, 4);
       return { ok: false, errors: mounted.errors };
     }
+    releasePlacement(placement.id);
     placedAssets.set(placement.id, mounted);
-    refreshPlacedCollider(placement.id);
+    applyPlacementTransform(current);
     return { ok: true, record: stagingRecord(mounted) };
   }
 
@@ -1597,6 +1605,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     plan.toMount.forEach((id) => {
       const placement = placementState.placements.find((entry) => entry.id === id);
       if (!placement || streaming.has(id)) return;
+      if (engine.settings.mobile && streaming.size >= 2) return;
       const failed = streamFailures.get(id);
       if (
         !shouldRetryMount({
@@ -1605,10 +1614,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         })
       ) return;
       streaming.add(id);
-      mountPlacement(placement, { silent: true })
+      mountPlacement(placement, { streamed: true })
         .then((mounted) => {
           if (mounted?.ok) streamFailures.delete(id);
-          else recordStreamFailure(id, placement, mounted?.errors);
+          else if (!mounted?.cancelled) recordStreamFailure(id, placement, mounted?.errors);
         })
         .catch((error) => {
           recordStreamFailure(id, placement, [{ message: error?.message || 'the mount threw' }]);
@@ -1639,7 +1648,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hingeZ: point.z,
         width: Math.max(0.6, size.x, size.z),
         thickness: 0.12,
-        heading: Number(vanState.heading) || 0,
+        heading: -Math.PI / 2 - (Number(vanState.heading) || 0),
         swing: Number(door.openAngle) || Math.PI * 0.55,
         open: state[id]?.open ?? 0,
       });
@@ -1652,12 +1661,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true } = {}) {
     const base = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
     if (!doors) return base;
-    const leaves = [...doorPanels(interiorDoors), ...vehicleDoorBoxes()];
+    const leaves = [...doorPanels(interiorDoors), ...(ownVehicle ? vehicleDoorBoxes() : [])];
     return leaves.length ? [...base, ...leaves] : base;
   }
 
@@ -1670,11 +1679,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = Math.max(0, Number(delta) || 0) * 3.2;
     interiorDoors.forEach((door) => {
       if (door.auto !== false) {
-        const target = Math.hypot((door.hingeX || 0) - player.x, (door.hingeZ || 0) - player.z) < 2.8 ? 1 : 0;
         const open = Number(door.open) || 0;
+        const distanceToHinge = Math.hypot((door.hingeX || 0) - player.x, (door.hingeZ || 0) - player.z);
+        const target = distanceToHinge < (open > 0 ? 3.2 : 2.8) ? 1 : 0;
         door.open = target > open ? Math.min(target, open + step) : Math.max(target, open - step);
       }
-      if (door.group) {
+      if (door.setOpen) door.setOpen(door.open);
+      else if (door.group) {
         const side = door.hingeSide < 0 ? -1 : 1;
         door.group.rotation.y = (Number(door.open) || 0) * (Number(door.swing) || Math.PI * 0.55) * side;
       }
@@ -2004,7 +2015,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const config = currentVehicleConfig();
       const exitX = position.x + config.exit.x * Math.cos(position.heading);
       const exitZ = position.z - config.exit.x * Math.sin(position.heading);
-      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders({ ownVehicle: false }), PLAYER_RADIUS);
       seatEntry = null;
       seatExit = null;
       player = { ...player, x: resolved.x, z: resolved.z, heading: position.heading, speed: 0 };
@@ -2044,10 +2055,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       traffic = null;
     }
     if (sceneInfo?.root) {
+      for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
+    npcs.forEach(({ mesh }) => {
+      mesh.removeFromParent();
+      engine.disposeScene(mesh);
+    });
     npcs = [];
     // The van lives on the scene root, not on sceneInfo.root. Dropping the
     // reference alone left the old body in the scene, so a venue round trip
@@ -5144,7 +5160,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + pad.lookY * delta * 1.2));
     }
     const touchInteract = !!hud.touchState.interact;
-    if (touchInteract && !touchInteractLatch) interactPressed = true;
+    if (hud.consumeTouchAction?.() ?? (touchInteract && !touchInteractLatch)) interactPressed = true;
     if (pad.interact && !padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
     padInteractLatch = pad.interact;
@@ -5430,33 +5446,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
-    const next = stepVehicle(
-      vanState,
-      {
-        throttle: canDrive ? input.y : 0,
-        // Screen-left steering is +heading in a camera looking down +z.
-        steer: seatExit ? 0 : -input.x,
-        brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
-        handbrake: false,
-      },
-      delta,
-      wornSpec,
-    );
-    // Traffic is solid to the cargo van as well as to the player on foot, and
-    // the van collides with its whole body: a centre-only circle let the nose
-    // bury itself a metre inside a wall before the centre registered it.
+    const driveInput = {
+      throttle: canDrive ? input.y : 0,
+      // Screen-left steering is +heading in a camera looking down +z.
+      steer: seatExit ? 0 : -input.x,
+      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+    };
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const resolved = resolveVehicleFootprint(next, [...solidColliders({ doors: false }), ...trafficBoxes], {
+    const solids = [...solidColliders({ doors: false }), ...trafficBoxes];
+    const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
-    });
+    };
+    // Keep each collision sample inside half the car's width even when the
+    // renderer supplies a long frame at highway speed.
+    const travel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
+    let resolved = vanState;
+    let impact = 0;
+    for (let i = 0; i < substeps; i += 1) {
+      const next = stepVehicle(resolved, driveInput, delta / substeps, wornSpec);
+      resolved = resolveVehicleFootprint(next, solids, footprint);
+      impact = Math.max(impact, resolved.impact);
+    }
     // A hard hit at speed is real damage, not just a stop. Rate-limit it so one
     // wall scrape cannot shred the whole body in a single second.
-    if (resolved.impact >= 4 && collisionCooldown <= 0) {
+    if (impact >= 4 && collisionCooldown <= 0) {
       collisionCooldown = 1.4;
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
-      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact: resolved.impact });
+      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
       if (updated) {
         save = updated;
         hud.setSave(save);
@@ -6735,7 +6754,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const exitLocalX = exitSide * Math.abs(config.exit.x);
     const exitX = vanState.x + exitLocalX * Math.cos(vanState.heading);
     const exitZ = vanState.z - exitLocalX * Math.sin(vanState.heading);
-    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders({ ownVehicle: false }), PLAYER_RADIUS);
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
       player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
@@ -7393,6 +7412,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      hud.consumeTouchAction?.();
       padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
@@ -7587,6 +7607,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     discoverLandmarks();
     // Placed assets stream by distance: the record stays, the mount does not.
     streamPlacements(delta);
+    if (sceneInfo?.geoPlaces) {
+      const position = mode === 'vehicle' ? vanState : player;
+      sceneInfo.geoPlaces.forEach((geo) => geo.update(position));
+    }
     updateCamera(delta);
     // The district's detail tiers follow the camera that was just placed. The
     // hysteresis inside detailLod keeps a camera hovering on a threshold from
@@ -7803,6 +7827,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.stopEngine();
     audio.stopAmbience();
     weatherFx.dispose();
+    for (const id of placedAssets.keys()) releasePlacement(id);
     clearScene();
     engine.stop();
   }
@@ -8185,11 +8210,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     async replacePlaced(id, assetId) {
       const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
       if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
+      const previous = placementState.placements.find((entry) => entry.id === id);
       const replaced = replacePlacementAsset(placementState, id, { assetId, version: asset.version });
       if (!replaced.ok) return replaced;
       placementState = replaced.state;
       const mounted = await mountPlacement(replaced.placement, { silent: false });
-      if (!mounted.ok) return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      if (!mounted.ok) {
+        const current = placementState.placements.find((entry) => entry.id === id);
+        if (!mounted.cancelled && current?.assetId === assetId && current.version === asset.version) {
+          const restored = replacePlacementAsset(placementState, id, previous);
+          if (restored.ok) placementState = restored.state;
+        }
+        return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      }
       savePlacements();
       return { ok: true, placement: replaced.placement, record: mounted.record };
     },

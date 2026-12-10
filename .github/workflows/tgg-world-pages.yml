@@ -159,6 +159,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Fetch the live page and its assets
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
@@ -196,8 +200,19 @@ jobs:
           for entry in world.html identity.html graphics.html game-studio/; do
             curl -fsS -m 30 "$base/world/$entry" -o /dev/null || { echo "::error::world/$entry not served"; exit 1; }
           done
-          curl -fsS -m 30 "$base/world/tgg-preview-build.json" -o world-build.json
-          grep -q "${{ github.sha }}" world-build.json || { echo "::error::served world build is not this commit"; exit 1; }
+          node --input-type=module <<'EOF'
+          import { buildIdentityUrl, verifyDeployment } from './tgg-coordination/unified-bridge/release-engine.mjs';
+          const { PAGE_URL, GITHUB_SHA, GITHUB_RUN_ID } = process.env;
+          const identityUrl = buildIdentityUrl(PAGE_URL.replace(/\/$/, '') + '/world/');
+          let receipt;
+          for (let attempt = 0; attempt < 12; attempt += 1) {
+            receipt = await verifyDeployment({ currentSha: GITHUB_SHA, identityUrl });
+            if (receipt.status === 'verified' && receipt.run === GITHUB_RUN_ID) break;
+            if (attempt < 11) await new Promise((resolve) => setTimeout(resolve, 5000));
+          }
+          console.log(JSON.stringify(receipt));
+          if (receipt.status !== 'verified' || receipt.run !== GITHUB_RUN_ID) process.exitCode = 1;
+          EOF
           echo "World portal OK at $base/world/"
 
           size=$(wc -c < game.js)

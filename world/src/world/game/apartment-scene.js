@@ -15,7 +15,7 @@ import { box, material, signTexture } from './meshes.js';
 import { roofVolume } from './weather-exclusion.js';
 import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apartments.js';
 import { attachRealPlace } from '../geo/district.js';
-import { buildRealisticDoor, doorToFootprint, solidDoorPanels } from './door-system.js';
+import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 
 const CEILING = 2.7;
@@ -25,8 +25,18 @@ const STEP_RISE = 0.23;
 const STAIR_START_Z = -8.3;
 const STAIR_TREAD = 0.36;
 
-function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null }) {
-  const mesh = box(w, 0.08, d, pbrMaterial('concrete', { color: new THREE.Color(color), roughness: 0.94 }), [x, y, z]);
+function repeatedBoxes(width, height, depth, finish, positions, name) {
+  const instances = new THREE.InstancedMesh(new THREE.BoxGeometry(width, height, depth), finish, positions.length);
+  const transform = new THREE.Matrix4();
+  positions.forEach(([x, y, z], index) => instances.setMatrixAt(index, transform.makeTranslation(x, y, z)));
+  instances.name = name;
+  instances.receiveShadow = true;
+  instances.computeBoundingSphere();
+  return instances;
+}
+
+function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null, finish = 'concrete', roughness = 0.94 }) {
+  const mesh = box(w, 0.08, d, pbrMaterial(finish, { color: new THREE.Color(color), roughness }), [x, y, z]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
@@ -60,8 +70,9 @@ function solid(root, colliders, { x, z, w, d, h = 1, color = '#41352c', y = 0, t
   colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y, top: y + h, tag, maxY: y + h });
 }
 
-function ceilingLamp(root, x, z, color = '#ffe2b8') {
-  root.add(box(0.5, 0.1, 0.5, material('#f4e3c4'), [x, CEILING - 0.16, z]));
+function ceilingLamp(root, x, z, color = '#ffe2b8', active = true) {
+  root.add(box(0.5, 0.1, 0.5, pbrMaterial('warmShade'), [x, CEILING - 0.16, z]));
+  if (!active) return;
   // Six, not twelve: five rooms share the exposure and a mobile profile only
   // carries two dynamic lights, so a hotter bulb blows the walls out.
   const light = new THREE.PointLight(color, 6, 8, 2);
@@ -191,7 +202,7 @@ function unitInterior(root, colliders) {
   detail('apartment-studio-keyboard', 0.72, 0.04, 0.24, material('#15171c'), 14.2, 0.86, -1.22);
   detail('apartment-studio-mic-boom', 0.04, 1.15, 0.04, steel, 13.55, 1.35, -1.25);
   detail('apartment-studio-mic', 0.12, 0.24, 0.12, material('#2a2e34', { metalness: 0.5 }), 13.55, 1.92, -1.25);
-  solid(root, colliders, { x: 13.45, z: -0.05, w: 0.55, d: 0.55, h: 0.9, color: '#2b2f38', tag: 'studio-chair' });
+  solid(root, colliders, { x: 13.45, z: -0.05, w: 0.55, d: 0.55, h: 0.47, color: '#2b2f38', tag: 'studio-chair' });
   detail('apartment-studio-chair-back', 0.55, 0.62, 0.12, frame, 13.45, 1.18, 0.2);
   for (let i = 0; i < 3; i += 1) {
     detail(`apartment-acoustic-panel-${i}`, 0.68, 0.82, 0.07, material('#3e4a50', { roughness: 1 }), 13.2 + i * 0.78, 1.72, -3.84);
@@ -244,12 +255,14 @@ export function buildApartments({ settings = {} } = {}) {
   const colliders = [];
   const unit = UNITS.find((row) => row.id === '2b') || UNITS[4];
   const grounds = [];
+  const lights = settings.dynamicLights ?? 5;
 
   // Ground outside: courtyard grass, path, parking lot.
   root.add(box(70, 0.1, 60, pbrMaterial('grass', { roughness: 1 }), [0, -0.05, 4]));
   grounds.push({ minX: -34, maxX: 34, minZ: -26, maxZ: 32, top: 0, y: 0, tag: 'ground' });
   floor(root, { x: 0, z: 22, w: 30, d: 10, color: '#3a3d41', name: 'parking' });
-  for (let i = 0; i < 8; i += 1) root.add(box(0.12, 0.02, 4.4, material('#c9c2a6'), [-12 + i * 3.2, 0.05, 22]));
+  root.add(repeatedBoxes(0.12, 0.02, 4.4, material('#c9c2a6'),
+    Array.from({ length: 8 }, (_, i) => [-12 + i * 3.2, 0.05, 22]), 'parking-lines'));
   // Courtyard: grass, path, benches, grills.
   floor(root, { x: -7, z: 10, w: 15, d: 12, color: '#3f5a3d', y: 0.01, name: 'courtyard' });
   floor(root, { x: -7, z: 4, w: 4, d: 16, color: '#8a8378', y: 0.02 });
@@ -263,7 +276,7 @@ export function buildApartments({ settings = {} } = {}) {
   floor(root, { x: -10, z: -9, w: 16, d: 10, color: '#4a3d34', name: 'lobby' });
   floor(root, { x: 4, z: -11, w: 12, d: 6, color: '#4f4438', name: 'office' });
   floor(root, { x: 4, z: -6, w: 28, d: 4, color: '#3f322c', name: 'hall' });
-  floor(root, { x: 16, z: 2, w: 20, d: 12, color: '#4b3a34', name: 'unit-2b' });
+  floor(root, { x: 16, z: 2, w: 20, d: 12, color: '#765947', name: 'unit-2b', finish: 'oak-light', roughness: 0.56 });
   floor(root, { x: 4, z: 12, w: 12, d: 8, color: '#41454a', name: 'laundry' });
   floor(root, { x: 14, z: -12, w: 8, d: 4, color: '#3a3f43', name: 'stairs' });
   floor(root, { x: 20, z: -1.5, w: 4, d: 13, color: '#3f322c', name: 'unit-hall' });
@@ -282,7 +295,6 @@ export function buildApartments({ settings = {} } = {}) {
   wall(root, colliders, -18, -14, 18, -14);
   wall(root, colliders, -18, -14, -18, -4);
   wall(root, colliders, 18, -14, 18, -8);
-  wall(root, colliders, 18, -4, 18, 8);
   wall(root, colliders, 26, 8, 18, 8);
   wall(root, colliders, 26, 8, 26, -4);
   wall(root, colliders, 26, -4, 18, -4);
@@ -339,13 +351,13 @@ export function buildApartments({ settings = {} } = {}) {
   directory.rotation.y = Math.PI/2;
   directory.position.set(-17.84,1.6,-8);
   root.add(directory);
-  ceilingLamp(root, -10, -9);
+  ceilingLamp(root, -10, -9, '#ffe2b8', lights >= 2);
   // Leasing office: desk, chairs, a plant, a lease on the desk.
   solid(root, colliders, { x: 5.2, z: -11, w: 2.4, d: 1.0, h: 0.8, color: '#5a3f2c', tag: 'lease-desk' });
   root.add(box(2.5, 0.07, 1.1, material('#6b4a30'), [5.2, 0.84, -11]));
   root.add(box(0.5, 0.02, 0.34, material('#efe6d2'), [5.2, 0.9, -10.8]));
   root.add(box(0.6, 1.1, 0.6, material('#3d5a3d'), [9.4, 0.55, -13.2]));
-  ceilingLamp(root, 4, -11);
+  ceilingLamp(root, 4, -11, '#ffe2b8', lights >= 3);
   // Hall: numbered doors, a lift that does not work, stairs sign.
   for (const [x, number] of [[0, '1A'], [3, '2A'], [15.4, '2B'], [17.2, '2C']]) {
     root.add(box(1.0, 2.05, 0.08, material('#5a3f2c'), [x, 1.02, -7.9]));
@@ -356,7 +368,7 @@ export function buildApartments({ settings = {} } = {}) {
     root.add(plaque);
   }
   root.add(box(1.6, 2.2, 0.12, material('#8a9098', { metalness: 0.6 }), [-1.2, 1.1, -7.9]));
-  ceilingLamp(root, 6, -5.4, '#ffe9c8');
+  ceilingLamp(root, 6, -5.4, '#ffe9c8', lights >= 4);
   // Laundry: washers, dryers, folding table, a plastic chair.
   for (let i = 0; i < 3; i += 1) {
     solid(root, colliders, { x: 0.2 + i * 1.5, z: 14.4, w: 0.8, d: 0.8, h: 0.95, color: '#dfe3e6', tag: 'washer' });
@@ -364,51 +376,36 @@ export function buildApartments({ settings = {} } = {}) {
   }
   solid(root, colliders, { x: 6.2, z: 9.0, w: 2.4, d: 0.7, h: 0.85, color: '#7a7166', tag: 'folding-table' });
   root.add(box(0.5, 0.45, 0.5, material('#9a5f45'), [8.8, 0.22, 15.2]));
-  ceilingLamp(root, 4, 12, '#e8f0ff');
+  ceilingLamp(root, 4, 12, '#e8f0ff', lights >= 5);
   // Unit 2B interior.
   unitInterior(root, colliders);
-  ceilingLamp(root, 16, 2, '#ffe2b8');
+  ceilingLamp(root, 16, 2, '#ffe2b8', lights >= 1);
 
   // Realistic hinged doors connected to the door-collision solver.
   const apartmentDoors = [
-    // Front entrance: lobby to street, opens outward to the south.
-    buildRealisticDoor({
-      id: 'front-entrance', x: -12, z: -14, y: 0,
-      heading: 0, open: 1, hingeSide: 1,
-    }),
-    // Unit 2B entrance: hallway into the unit, opens inward.
-    buildRealisticDoor({
-      id: 'unit-2b-entrance', x: 6, z: -0.5, y: 0,
-      heading: -Math.PI / 2, open: 1, hingeSide: -1,
-    }),
-    // Bedroom entrance inside unit 2B.
-    buildRealisticDoor({
-      id: 'unit-2b-bedroom', x: 18, z: -1.2, y: 0,
-      heading: Math.PI / 2, open: 1, hingeSide: 1,
-    }),
+    buildPassageDoor({ id: 'front-entrance', x: -14, z: -4, width: 1.2 }),
+    buildPassageDoor({ id: 'unit-2b-entrance', x: 6, z: -1.2, heading: Math.PI / 2, width: 1.2, hingeSide: -1 }),
+    buildPassageDoor({ id: 'unit-2b-bedroom', x: 18, z: -2.4, heading: Math.PI / 2, width: 1.2, hingeSide: -1 }),
   ];
   apartmentDoors.forEach(({ group }) => root.add(group));
-
-  // Door colliders feed the solver when shut; open doors clear the opening.
-  const doorColliders = solidDoorPanels(apartmentDoors);
-  doorColliders.forEach((c) => colliders.push(c));
 
   // The staircase: 16 x 0.23 m rises inside the stairwell, finishing exactly at
   // the 3.68 m roof deck. Twelve 0.30 m rises were inside the nominal step
   // height but each tread's centre advanced faster than the capsule could climb,
   // so a walker reached the landing at 3.0 m and could not mount the roof.
+  const treads = [];
   for (let i = 0; i < 15; i += 1) {
     const top = STEP_RISE * (i + 1);
     const z = STAIR_START_Z - i * STAIR_TREAD;
-    root.add(box(3.2, 0.12, 0.56, material('#8a8378'), [14, top - 0.06, z]));
+    treads.push([14, top - 0.06, z]);
     grounds.push({ minX: 12.4, maxX: 15.6, minZ: z - 0.28, maxZ: z + 0.28, top, y: top, tag: 'stair' });
   }
+  root.add(repeatedBoxes(3.2, 0.12, 0.56, material('#8a8378'), treads, 'roof-stair-treads'));
   // Roof deck over the north wing, with a railing and a view.
   root.add(box(30, 0.16, 8, material('#6b6560'), [2, DECK, -10]));
   grounds.push({ minX: -13, maxX: 17, minZ: -14, maxZ: -6, top: DECK + 0.08, y: DECK + 0.08, tag: 'roof' });
-  for (let x = -13; x <= 17; x += 3) {
-    root.add(box(0.08, 1.0, 0.08, material('#5b6066'), [x, DECK + 0.5, -6.1]));
-  }
+  root.add(repeatedBoxes(0.08, 1, 0.08, material('#5b6066'),
+    Array.from({ length: 11 }, (_, i) => [-13 + i * 3, DECK + 0.5, -6.1]), 'roof-rail-posts'));
   root.add(box(30, 0.08, 0.08, material('#5b6066'), [2, DECK + 1.0, -6.1]));
   for (const [x, z] of [[-8, -11], [-2, -9], [6, -12], [12, -9]]) {
     root.add(box(1.6, 0.42, 0.6, material('#6b4f34'), [x, DECK + 0.3, z]));
@@ -428,8 +425,8 @@ export function buildApartments({ settings = {} } = {}) {
   // buildings, waterways and elevation. Kept clear of the apartment footprint
   // and the courtyard, and flattened under the building pad.
   const geo = attachRealPlace(root, '721-east', {
-    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
-    radius: 800,
+    quality: settings.detail === 'ultra' ? 'high' : settings.detail === 'low' ? 'low' : 'balanced',
+    radius: settings.detail === 'low' ? 460 : 800,
     transform: { x: 0, z: 0 },
     layers: {
       // Protect both signed parking-lot exits from coarse DEM triangles and
@@ -483,6 +480,7 @@ export function buildApartments({ settings = {} } = {}) {
   return {
     root,
     colliders,
+    doors: apartmentDoors,
     npcs,
     geo,
     // Face the front door (south) so W walks out of the lobby rather than into
@@ -497,7 +495,10 @@ export function buildApartments({ settings = {} } = {}) {
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
     homeAnchors: anchors,
     // Facing toward the coffee table; approach from the open east side.
-    furnitureSeats: [{ id: '2b-sofa-right', label: 'sofa', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa' }],
+    furnitureSeats: [
+      { id: '2b-sofa-right', label: 'sofa', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa' },
+      { id: '2b-studio-chair', label: 'studio chair', kind: 'sit', x: 13.45, z: -0.05, y: 0.47, heading: Math.PI, approachX: 14.3, approachZ: 0.1, colliderTag: 'studio-chair' },
+    ],
     grounds,
     unit,
     building: BUILDING,

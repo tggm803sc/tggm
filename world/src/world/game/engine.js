@@ -4,6 +4,7 @@
  * PC and mobile are separate profiles rather than one setting with a lower
  * number: shadows, pixel ratio, draw distance and prop density differ.
  */
+import { applyWeatherLighting, shadowRefreshInterval } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -20,7 +21,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
 import { addCinematicPasses } from './cinematic-post.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
-import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, shadowMapSizeFor, postProcessingFor, reflectionsFor, ambientOcclusionFor } from './android-performance.js';
+import { detectAndroidProfile, applyAndroidContract, textureResolutionFor } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -236,7 +237,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         const gl = canvas.getContext('webgl') || canvas.getContext('webgl2');
         if (!gl) return '';
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return name;
       } catch { return ''; }
     })();
     const detection = detectAndroidProfile({
@@ -253,6 +256,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       && ((typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
         || (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches));
     if (detection.weakGpu || touchMobile) {
+      if (detection.weakGpu && requestedProfile === 'mobile') settings = { ...QUALITY_PROFILES['mobile-low'] };
       settings = applyAndroidContract(settings, true);
       androidContract = { ...detection, touchMobile };
       profileId = settings.id;
@@ -306,10 +310,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   // Canvas texture resolution cap for this profile: signs, decals and UI
   // textures are re-rasterised at the profile's allowance so a 512px sign
   // never uploads as 1024+ on a 256 MB phone.
-  const textureResolution = textureResolutionFor(settings);
-  const postEnabled = postProcessingFor(settings);
-  const reflectionsEnabled = reflectionsFor(settings);
-  const aoEnabled = ambientOcclusionFor(settings);
+
 
   // Post-processing is optional per profile. The composer renders the scene to
   // a half-float target, blooms the neon and tone maps once at the end.
@@ -576,7 +577,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   function applyTextureQuality(root = scene) {
     const cap = renderer.capabilities?.getMaxAnisotropy?.() || 1;
     const want = Math.min(cap, settings.anisotropy || 1);
-    const maxSize = textureResolution || 512;
+    const maxSize = textureResolutionFor(settings);
     const seen = new Set();
     let touched = 0;
     root.traverse((node) => {
@@ -686,6 +687,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     weatherState = weather || null;
     if (!activePreset) return weatherState;
     if (!weatherState) { applyPreset(activePreset); return null; }
+    applyWeatherLighting({ sun: moon, hemisphere: hemi, preset: activePreset, weather: weatherState, mobile: settings.mobile });
     const fogFactor = weatherState.fog || 1;
     const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
     scene.fog.far = far;
@@ -732,8 +734,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   function applyProfile(nextProfile) {
     const nextId = nextProfile === 'auto' ? detectProfile() : nextProfile;
-    const next = QUALITY_PROFILES[nextId] || PERFORMANCE_PROFILES[nextId] || QUALITY_PROFILES['pc-high'];
-    Object.assign(settings, next);
+    const selected = androidContract?.weakGpu && nextId === 'mobile' ? 'mobile-low' : nextId;
+    const next = QUALITY_PROFILES[selected] || PERFORMANCE_PROFILES[selected] || QUALITY_PROFILES['pc-high'];
+    Object.assign(settings, androidContract ? applyAndroidContract(next, true) : next);
+    settings.mobile = Boolean(next.mobile);
     activeProfile = settings.id;
     adaptiveScale = 1;
     pressureScale = 1;
@@ -814,7 +818,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     const targetKey = `${x}:${z}:${moon.position.x.toFixed(2)}:${moon.position.y.toFixed(2)}:${moon.position.z.toFixed(2)}`;
     const cameraMoved = lastShadowCamera.distanceToSquared(camera.position) > 0.0004;
     shadowClock += delta;
-    if (targetKey !== shadowTargetKey || shadowClock >= (cameraMoved ? 0.06 : 0.4)) {
+    if (targetKey !== shadowTargetKey || shadowClock >= shadowRefreshInterval({ moved: cameraMoved, mobile: settings.mobile })) {
       shadowTargetKey = targetKey;
       shadowClock = 0;
       renderer.shadowMap.needsUpdate = true;
@@ -911,7 +915,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   function loop(now) {
     if (!running) return;
     frame = requestAnimationFrame(loop);
-    const tick = Math.min(clock.getDelta(), 0.05);
+    const tick = Math.min(clock.getDelta(), 0.1);
     elapsed += tick;
     // The district finishes building a frame or two after the renderer starts,
     // so the texture pass runs once the scene actually has maps in it.
@@ -940,7 +944,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
-    if (settings.shadows) refreshShadows(delta, camera);
+    if (renderer.shadowMap.enabled) refreshShadows(delta, camera);
     if (composer) composer.render();
     else renderer.render(scene, camera);
     // Rolling half-second sample on wall-clock timestamps. Using the clamped
@@ -1198,13 +1202,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     /** Pre-warmed vector3 pool for per-frame temporary math. */
     vectorPool,
     /** Canvas texture resolution cap for this profile (px). */
-    textureResolution,
+    get textureResolution() { return textureResolutionFor(settings); },
     /** Whether post-processing is enabled for this profile. */
-    postEnabled,
+    get postEnabled() { return !!composer; },
     /** Whether reflections are enabled for this profile. */
-    reflectionsEnabled,
+    get reflectionsEnabled() { return settings.reflections; },
     /** Whether ambient occlusion is enabled for this profile. */
-    aoEnabled,
+    get aoEnabled() { return !!gtaoPass?.enabled; },
     /** Android contract detection result, null when not a weak device. */
     androidContract,
   };

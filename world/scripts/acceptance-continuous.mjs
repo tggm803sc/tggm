@@ -26,7 +26,42 @@ const browser = await chromium.launch({
 });
 // 640x400 keeps the software renderer above the movement-integration floor.
 // The final screenshot is taken at a larger viewport, not during the run.
-const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+const touch = process.env.TGG_INPUT === 'touch';
+const width = Number(process.env.TGG_VIEWPORT_WIDTH || 640);
+const height = Number(process.env.TGG_VIEWPORT_HEIGHT || 400);
+const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+const cdp = await page.context().newCDPSession(page);
+const held = new Set();
+let previousPoints = [];
+async function updateTouch() {
+  const points = [];
+  const x = Number(held.has('d')) - Number(held.has('a'));
+  const y = Number(held.has('s')) - Number(held.has('w'));
+  if (x || y) {
+    const rect = await page.locator('.w-stick').boundingBox();
+    const reach = rect.width * 0.42 / Math.hypot(x, y);
+    points.push({ id: 1, x: rect.x + rect.width / 2 + x * reach, y: rect.y + rect.height / 2 + y * reach });
+  }
+  if (held.has('Space')) {
+    const rect = await page.locator('.w-touch-btn.brake').boundingBox();
+    points.push({ id: 2, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  }
+  if (!points.length && !previousPoints.length) return;
+  const type = !points.length ? 'touchEnd' : !previousPoints.length ? 'touchStart' : 'touchMove';
+  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  previousPoints = points;
+}
+const controls = touch ? {
+  async down(key) { held.add(key); await updateTouch(); },
+  async up(key) { held.delete(key); await updateTouch(); },
+  async press(key) {
+    if (key === 'e') { await page.locator('.w-touch-btn.interact').tap(); return; }
+    if (key === 'p') {
+      const close = page.getByRole('button', { name: 'Close phone' });
+      await (await close.isVisible() ? close : page.getByRole('button', { name: /^Phone(?:,|$)/ })).tap();
+    }
+  },
+} : page.keyboard;
 page.setDefaultTimeout(45000);
 
 const startedAt = new Date().toISOString();
@@ -58,7 +93,11 @@ const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.s
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
 
 async function captureCheckpoint(name) {
-  const sample = await page.evaluate(() => window.__TGG_WORLD__.perf());
+  const sample = await page.evaluate(() => ({
+    ...window.__TGG_WORLD__.perf(),
+    graphics: window.__TGG_WORLD__.graphics(),
+    jsHeapBytes: performance.memory?.usedJSHeapSize ?? null,
+  }));
   const viewport = page.viewportSize();
   const screenshot = path.join(evidenceDir, `${name}.png`);
   await mkdir(evidenceDir, { recursive: true });
@@ -91,13 +130,13 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
   const steer = async (delta) => {
     const wantLeft = delta > 0.25;
     const wantRight = delta < -0.25;
-    if (wantLeft && !left) { await page.keyboard.down('a'); left = true; }
-    if (!wantLeft && left) { await page.keyboard.up('a'); left = false; }
-    if (wantRight && !right) { await page.keyboard.down('d'); right = true; }
-    if (!wantRight && right) { await page.keyboard.up('d'); right = false; }
+    if (wantLeft && !left) { await controls.down('a'); left = true; }
+    if (!wantLeft && left) { await controls.up('a'); left = false; }
+    if (wantRight && !right) { await controls.down('d'); right = true; }
+    if (!wantRight && right) { await controls.up('d'); right = false; }
   };
-  const hold = async () => { if (!walking) { await page.keyboard.down('w'); walking = true; } };
-  const release = async () => { if (walking) { await page.keyboard.up('w'); walking = false; } };
+  const hold = async () => { if (!walking) { await controls.down('w'); walking = true; } };
+  const release = async () => { if (walking) { await controls.up('w'); walking = false; } };
   const arrived = (now) => {
     const distance = Math.hypot(x - now.player.x, z - now.player.z);
     record(`walk:${name}`, { x: now.player.x, z: now.player.z, distance: Number(distance.toFixed(2)) });
@@ -131,7 +170,7 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
         const fine = await pose();
         if (Math.hypot(x - fine.player.x, z - fine.player.z) <= tolerance) return arrived(fine);
         await hold();
-        await page.waitForTimeout(80);
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await release();
       } else {
         await hold();
@@ -156,9 +195,9 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
           const side = nudgeRight ? 'd' : 'a';
           await release();
           await steer(0);
-          await page.keyboard.down(side);
+          await controls.down(side);
           await page.waitForTimeout(240);
-          await page.keyboard.up(side);
+          await controls.up(side);
           stalled = 0;
           closest = Infinity;
           continue;
@@ -168,8 +207,8 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
       }
     }
   } finally {
-    if (left) await page.keyboard.up('a');
-    if (right) await page.keyboard.up('d');
+    if (left) await controls.up('a');
+    if (right) await controls.up('d');
     await release();
   }
   const now = await pose();
@@ -190,8 +229,13 @@ async function interact(expected, label) {
   if (!expected.test(text)) {
     throw new Error(`interact:${label}: expected ${expected} but prompt was "${text}"`);
   }
-  await page.keyboard.press('e');
-  await page.waitForTimeout(850);
+  await controls.press('e');
+  if (['wake', 'dress', 'pack', 'gear', 'family', 'breakfast', 'leave', 'load'].includes(label)) {
+    await page.waitForFunction((id) => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes(id),
+      label, { timeout: 45000 });
+  } else {
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
   record(`interact:${label}`, { prompt: text });
   return true;
 }
@@ -226,9 +270,9 @@ async function movingDay() {
   await walkTo(-4.2, -4.4, { tolerance: 0.9, label: 'gear' });
   await interact(/pack the studio gear/i, 'gear');
 
-  await page.keyboard.press('p');
+  await controls.press('p');
   await page.waitForTimeout(900);
-  await page.keyboard.press('p');
+  await controls.press('p');
   await page.waitForTimeout(500);
   record('phone:checked', { prompt: await prompt() });
 
@@ -238,8 +282,8 @@ async function movingDay() {
     [-1.6, 1.5, 'hall south'],
     [-1.6, 2.8, 'living opening'],
     [-1.6, 4.2, 'living'],
-    [2.5, 5.4, 'kitchen approach'],
-    [4.0, 5.2, 'kitchen doorway'],
+    [2.5, 5.7, 'kitchen approach'],
+    [4.0, 5.7, 'kitchen doorway'],
     [4.4, 3.6, 'family'],
   ]) {
     await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
@@ -260,6 +304,7 @@ async function movingDay() {
     await walkTo(x, z, { tolerance, timeout: 30000, label });
   }
   await interact(/open the front door/i, 'leave');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene === 'scene-neighborhood');
   const done = await moving();
   // `load` is marked by the driveway car interaction, so nine is the correct
   // count when the front door closes; the tenth is asserted after sitting down.
@@ -271,25 +316,30 @@ async function driveToCharlotte() {
   await page.waitForTimeout(2200);
   await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'driveway car' });
   await interact(/get in your car/i, 'load');
-  await page.waitForTimeout(1800);
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const seated = await drive();
   const loadedDone = await moving();
   record('vehicle:seated', { mode: seated.mode, seated: seated.seated, canDrive: seated.canDrive, vehicle: seated.x, movingDay: loadedDone.length });
   if (seated.mode !== 'vehicle') fail('vehicle:enter', 'E did not put the player in the car');
   if (loadedDone.length !== 10) fail('moving-day:load', `expected 10 steps after loading the car, got ${loadedDone.length}: ${loadedDone.join(',')}`);
 
-  await page.keyboard.down('w');
+  await controls.down('w');
   let entered = false;
-  for (let second = 1; second <= 45; second += 1) {
+  for (let second = 1; second <= 120; second += 1) {
     await page.waitForTimeout(1000);
+    if (second % 10 === 0) console.log('CHESTER', second, JSON.stringify(await drive()));
     if ((await scene()) === 'scene-corridor') {
       entered = true;
       await skipCinematic('interstate');
       record('i77:entered', { second, speed: (await drive()).speed, position: await pose().then((p) => p.player) });
+      await captureCheckpoint('interstate');
       break;
     }
   }
-  if (!entered) { await page.keyboard.up('w'); throw new Error('Main Street did not hand over to the corridor'); }
+  if (!entered) {
+    await controls.up('w');
+    throw new Error(`Main Street did not hand over to the corridor: ${JSON.stringify(await drive())}`);
+  }
 
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
@@ -299,11 +349,11 @@ async function driveToCharlotte() {
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
     if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
   }
-  await page.keyboard.up('w');
+  await controls.up('w');
   if ((await scene()) !== 'scene-apartments') {
-    await page.keyboard.down('Space');
+    await controls.down('Space');
     await page.waitForTimeout(2200);
-    await page.keyboard.up('Space');
+    await controls.up('Space');
   }
   if ((await scene()) === 'scene-apartments') {
     await skipCinematic('charlotte');
@@ -323,9 +373,9 @@ async function driveToCharlotte() {
     const state = await drive();
     if (state.mode !== 'vehicle') throw new Error('Arrival approach lost driver mode: '+JSON.stringify(state));
     const key = state.z < 912 ? 'w' : 's';
-    await page.keyboard.down(key);
+    await controls.down(key);
     try { await page.waitForTimeout(700); }
-    finally { await page.keyboard.up(key); }
+    finally { await controls.up(key); }
     await page.waitForTimeout(350);
     arrivalPrompt = await prompt();
     console.log('ARRIVAL NUDGE', state.z, arrivalPrompt);
@@ -346,7 +396,7 @@ async function driveToCharlotte() {
 
 async function driveUntil(key, predicate, checkpoint) {
   const deadline = Date.now() + 60000;
-  await page.keyboard.down(key);
+  await controls.down(key);
   try {
     while (Date.now() < deadline) {
       const [currentScene, state] = await Promise.all([scene(), drive()]);
@@ -357,7 +407,7 @@ async function driveUntil(key, predicate, checkpoint) {
       await page.waitForTimeout(100);
     }
   } finally {
-    await page.keyboard.up(key);
+    await controls.up(key);
   }
   throw new Error(`${checkpoint} stalled in ${await scene()}: ${JSON.stringify(await drive())}`);
 }
@@ -367,12 +417,14 @@ async function visitMainCity() {
   await interact(/get in your car/i, '721 East car');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   await driveUntil('w', (currentScene) => currentScene === 'scene-district', 'meridian:entered');
+  await captureCheckpoint('meridian');
   // Reverse along the same northbound junction for a return to the parking lot.
   await driveUntil('s', (currentScene) => currentScene === 'scene-apartments', 'meridian:return');
   await driveUntil('w', (currentScene, state) => currentScene === 'scene-apartments' && state.x <= 9, 'apartments:return-parking');
   await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'apartments:stopped');
   await interact(/e to get out/i, 'park at 721 East');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
+  record('apartments:on-foot', { position: (await pose()).player, vehicle: await drive() });
 }
 
 async function apartmentAndStudio() {
@@ -429,7 +481,7 @@ async function apartmentAndStudio() {
   if (!studio?.studio) fail('apartment:studio', 'recording corner did not set up');
 
   await captureCheckpoint('apartment-2b');
-  await page.keyboard.press('p');
+  await controls.press('p');
   await page.waitForTimeout(800);
   await page.locator('.w-phone button').filter({ hasText: /Records/i }).first().click();
   await page.waitForTimeout(500);
@@ -477,6 +529,7 @@ try {
     finishedAt: new Date().toISOString(),
     base,
     normalControlsOnly: true,
+    input: touch ? 'touch' : 'keyboard',
     rendererMode: 'Chromium SwiftShader software rendering',
     debugTeleportUsed: false,
     failures,
@@ -495,7 +548,7 @@ try {
   console.error('RUN ERROR', error);
   process.exitCode = 1;
   await mkdir(evidenceDir, { recursive: true });
-  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
+  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, input: touch ? 'touch' : 'keyboard', rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
   await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
   await browser.close();

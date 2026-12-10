@@ -38,8 +38,8 @@ const FACE_PRESETS = {
 
 const FINISH = {
   matte: { roughness: 0.74, sheen: 0.06, clearcoat: 0.02 },
-  satin: { roughness: 0.56, sheen: 0.2, clearcoat: 0.06 },
-  glow: { roughness: 0.46, sheen: 0.32, clearcoat: 0.1 },
+  satin: { roughness: 0.62, sheen: 0.2, clearcoat: 0.04 },
+  glow: { roughness: 0.52, sheen: 0.32, clearcoat: 0.08 },
 };
 
 /*
@@ -720,7 +720,7 @@ function buildHead(params, materials) {
   // the temples, under the jaw and inside the eye sockets. This costs no extra
   // triangles or meshes — the head budget is already at 9,256 of 9,500 — and it
   // gives the sockets enough depth that the eyes sit in the face.
-  const skullGeometry = buildHeadGeometry({ headW, headH, headD, face, rig: faceRig });
+  const skullGeometry = buildHeadGeometry({ headW, headH, headD, face, rig: faceRig, detail: params.skullSegments });
   const skullSkin = skin.clone();
   skullSkin.vertexColors = true;
   const position = skullGeometry.attributes.position;
@@ -1593,6 +1593,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       eyeColor: eyes.color,
       brow,
       facialHair: look.facialHair || 'clean',
+      skullSegments: detail === 'mobile' ? 22 : 34,
       seed: seed || `${avatar.name || 'player'}:${outfitId}`,
     },
     { skin, skinColor, hair, hairHighlight, hairColor: palette.hairColor.color },

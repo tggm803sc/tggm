@@ -1189,29 +1189,21 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   gasBtn.addEventListener('pointercancel', releaseGas);
   gasBtn.addEventListener('pointerleave', releaseGas);
 
-  let interactRelease = null;
+  let touchActionPending = false;
   interactBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (interactRelease) {
-      clearTimeout(interactRelease);
-      interactRelease = null;
-    }
+    interactBtn.setPointerCapture(event.pointerId);
+    touchActionPending = true;
     state.touch.interact = true;
     interactBtn.classList.add('active');
   });
   const releaseInteract = () => {
-    // The session samples touch state once per frame: a tap shorter than a frame
-    // used to be dropped entirely. Hold the flag long enough for one sample.
-    if (interactRelease) clearTimeout(interactRelease);
-    interactRelease = setTimeout(() => {
-      interactRelease = null;
-      state.touch.interact = false;
-      interactBtn.classList.remove('active');
-    }, 80);
+    state.touch.interact = false;
+    interactBtn.classList.remove('active');
   };
   interactBtn.addEventListener('pointerup', releaseInteract);
   interactBtn.addEventListener('pointercancel', releaseInteract);
-  interactBtn.addEventListener('pointerleave', releaseInteract);
+  interactBtn.addEventListener('lostpointercapture', releaseInteract);
   brakeBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     state.touch.brake = true;
@@ -1262,6 +1254,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     get phoneOpen() {
       return state.phoneOpen;
+    },
+    consumeTouchAction() {
+      const pending = touchActionPending;
+      touchActionPending = false;
+      return pending;
     },
     get touchState() {
       return state.touch;
