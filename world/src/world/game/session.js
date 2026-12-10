@@ -616,6 +616,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       traffic = null;
     }
     if (sceneInfo?.root) {
+      for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -2054,6 +2055,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       traffic = null;
     }
     if (sceneInfo?.root) {
+      for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -5444,33 +5446,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
-    const next = stepVehicle(
-      vanState,
-      {
-        throttle: canDrive ? input.y : 0,
-        // Screen-left steering is +heading in a camera looking down +z.
-        steer: seatExit ? 0 : -input.x,
-        brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
-        handbrake: false,
-      },
-      delta,
-      wornSpec,
-    );
-    // Traffic is solid to the cargo van as well as to the player on foot, and
-    // the van collides with its whole body: a centre-only circle let the nose
-    // bury itself a metre inside a wall before the centre registered it.
+    const driveInput = {
+      throttle: canDrive ? input.y : 0,
+      // Screen-left steering is +heading in a camera looking down +z.
+      steer: seatExit ? 0 : -input.x,
+      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+    };
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const resolved = resolveVehicleFootprint(next, [...solidColliders({ doors: false }), ...trafficBoxes], {
+    const solids = [...solidColliders({ doors: false }), ...trafficBoxes];
+    const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
-    });
+    };
+    // Keep each collision sample inside half the car's width even when the
+    // renderer supplies a long frame at highway speed.
+    const travel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
+    let resolved = vanState;
+    let impact = 0;
+    for (let i = 0; i < substeps; i += 1) {
+      const next = stepVehicle(resolved, driveInput, delta / substeps, wornSpec);
+      resolved = resolveVehicleFootprint(next, solids, footprint);
+      impact = Math.max(impact, resolved.impact);
+    }
     // A hard hit at speed is real damage, not just a stop. Rate-limit it so one
     // wall scrape cannot shred the whole body in a single second.
-    if (resolved.impact >= 4 && collisionCooldown <= 0) {
+    if (impact >= 4 && collisionCooldown <= 0) {
       collisionCooldown = 1.4;
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
-      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact: resolved.impact });
+      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
       if (updated) {
         save = updated;
         hud.setSave(save);
@@ -7602,6 +7607,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     discoverLandmarks();
     // Placed assets stream by distance: the record stays, the mount does not.
     streamPlacements(delta);
+    if (sceneInfo?.geoPlaces) {
+      const position = mode === 'vehicle' ? vanState : player;
+      sceneInfo.geoPlaces.forEach((geo) => geo.update(position));
+    }
     updateCamera(delta);
     // The district's detail tiers follow the camera that was just placed. The
     // hysteresis inside detailLod keeps a camera hovering on a threshold from

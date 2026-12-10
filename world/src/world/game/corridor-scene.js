@@ -432,8 +432,9 @@ export function buildCorridor({ settings = {} } = {}) {
   // elevation, waterways and the Rock Hill settlement that the exit serves.
   // The playable lanes stay authored, so the fabric is flattened along them and
   // no real footprint is allowed inside the driving corridor.
+  const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   const geo = attachRealPlace(root, 'i77', {
-    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
+    quality: geoQuality,
     radius: 1400,
     transform: { x: 16, z: 450 },
     layers: {
@@ -450,8 +451,9 @@ export function buildCorridor({ settings = {} } = {}) {
   // Rock Hill and Fort Mill, from their own extracts, at their real places on
   // the corridor: Rock Hill around Exit 82, Fort Mill up by the state line.
   const geoRockHill = attachRealPlace(root, 'rock-hill', {
-    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
-    radius: 750,
+    quality: geoQuality,
+    radius: settings.mobile ? 450 : 750,
+    residency: settings.mobile ? { x: 16, z: 520, loadWithin: 210, releaseBeyond: 300 } : null,
     transform: { x: 16, z: 520 },
     layers: {
       flatten: [
@@ -462,8 +464,9 @@ export function buildCorridor({ settings = {} } = {}) {
     },
   });
   const geoFortMill = attachRealPlace(root, 'fort-mill', {
-    quality: settings.quality === 'high' ? 'high' : settings.quality === 'low' ? 'low' : 'balanced',
-    radius: 620,
+    quality: geoQuality,
+    radius: settings.mobile ? 400 : 620,
+    residency: settings.mobile ? { x: 16, z: CORRIDOR_LANDMARKS.fortMill.z, loadWithin: 185, releaseBeyond: 270 } : null,
     transform: { x: 16, z: CORRIDOR_LANDMARKS.fortMill.z },
     layers: {
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
