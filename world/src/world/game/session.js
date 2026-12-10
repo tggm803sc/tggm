@@ -1648,7 +1648,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hingeZ: point.z,
         width: Math.max(0.6, size.x, size.z),
         thickness: 0.12,
-        heading: Number(vanState.heading) || 0,
+        heading: -Math.PI / 2 - (Number(vanState.heading) || 0),
         swing: Number(door.openAngle) || Math.PI * 0.55,
         open: state[id]?.open ?? 0,
       });
@@ -1661,12 +1661,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true } = {}) {
     const base = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
     if (!doors) return base;
-    const leaves = [...doorPanels(interiorDoors), ...vehicleDoorBoxes()];
+    const leaves = [...doorPanels(interiorDoors), ...(ownVehicle ? vehicleDoorBoxes() : [])];
     return leaves.length ? [...base, ...leaves] : base;
   }
 
@@ -2015,7 +2015,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const config = currentVehicleConfig();
       const exitX = position.x + config.exit.x * Math.cos(position.heading);
       const exitZ = position.z - config.exit.x * Math.sin(position.heading);
-      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders({ ownVehicle: false }), PLAYER_RADIUS);
       seatEntry = null;
       seatExit = null;
       player = { ...player, x: resolved.x, z: resolved.z, heading: position.heading, speed: 0 };
@@ -6754,7 +6754,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const exitLocalX = exitSide * Math.abs(config.exit.x);
     const exitX = vanState.x + exitLocalX * Math.cos(vanState.heading);
     const exitZ = vanState.z - exitLocalX * Math.sin(vanState.heading);
-    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders({ ownVehicle: false }), PLAYER_RADIUS);
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
       player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };

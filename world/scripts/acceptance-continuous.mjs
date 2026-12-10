@@ -424,6 +424,7 @@ async function visitMainCity() {
   await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'apartments:stopped');
   await interact(/e to get out/i, 'park at 721 East');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
+  record('apartments:on-foot', { position: (await pose()).player, vehicle: await drive() });
 }
 
 async function apartmentAndStudio() {
