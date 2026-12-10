@@ -16,7 +16,7 @@ export function exportBlockout(layout=apartmentLayout){
  if(half<=0)throw Error('Layout too narrow for entry');
  box('wall-south-left',0,0,layout.depth,half,2.7,.12);
  box('wall-south-right',half+1.2,0,layout.depth,half,2.7,.12);
- for(const a of layout.items)box(a.id,a.x,0,a.z,a.w,a.h,a.d);
+ for(const a of [...layout.items,...(layout.partitions??[])])box(a.id,a.x,0,a.z,a.w,a.h,a.d);
  return lines.join('\n')+'\n';
 }
 
