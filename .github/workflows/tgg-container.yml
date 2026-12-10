@@ -15,3 +15,27 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tgg-container/*.test.mjs
+  runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare disposable test image
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          podman pull docker.io/library/alpine:3.22
+          printf 'FROM docker.io/library/alpine:3.22\nCMD ["sleep","300"]\n' > /tmp/TggSmokefile
+          podman build -f /tmp/TggSmokefile -t localhost/tgg-smoke:ci /tmp
+          podman push localhost/tgg-smoke:ci oci:/tmp/tgg-smoke-oci:ci
+          podman pull oci:/tmp/tgg-smoke-oci:ci
+          podman image inspect localhost/tgg-smoke:ci
+      - name: Verify runtime capability
+        run: |
+          node --input-type=module -e "import {probeRuntime} from './tgg-container/runtime.mjs'; const r=await probeRuntime(); console.log(r); if(!r.available)process.exit(1)"
+      - name: Verify actual lifecycle
+        run: |
+          image=$(podman image inspect localhost/tgg-smoke:ci --format '{{index .RepoDigests 0}}')
+          node tgg-container/smoke.mjs "$image"
