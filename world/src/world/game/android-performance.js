@@ -78,7 +78,11 @@ export function detectAndroidProfile(hints = {}) {
  */
 export const ANDROID_CONTRACT = Object.freeze({
   'mobile-low': {
-    pixelRatioCap: 0.75,
+    // 0.75 × the profile's 0.7 renderScale put a 412 px phone viewport into a
+    // 216 px buffer and upscaled it to a 1080p panel: the soft, aliased look
+    // Android reported. The cap no longer throws away device pixels; the
+    // adaptive path is what spends resolution when frames run slow.
+    pixelRatioCap: 1.25,
     shadowMapSize: 256,
     drawDistance: 120,
     shadowDistance: 40,
@@ -92,9 +96,11 @@ export const ANDROID_CONTRACT = Object.freeze({
     instancingThreshold: 4,
     skinnedCharacterDetail: 0,
     crowdRadius: 15,
+    renderScaleFloor: 0.9,
   },
   'mobile-balanced': {
     pixelRatioCap: 1.0,
+    renderScaleFloor: 0.95,
     shadowMapSize: 512,
     drawDistance: 200,
     shadowDistance: 60,
@@ -124,6 +130,10 @@ export function applyAndroidContract(profile, isWeak) {
   return {
     ...profile,
     pixelRatio: Math.min(profile.pixelRatio, contract.pixelRatioCap),
+    // A phone must draw at least most of one device pixel per CSS pixel. The
+    // old pair rendered at 0.525; this floor keeps the picture sharp and lets
+    // the frame-rate ladder spend everything else before it spends sharpness.
+    renderScale: contract.renderScaleFloor ? Math.max(profile.renderScale || 1, contract.renderScaleFloor) : profile.renderScale,
     shadowMapSize: Math.min(profile.shadowMapSize, contract.shadowMapSize),
     shadowExtent: Math.min(profile.shadowExtent, contract.shadowDistance),
     drawDistance: Math.min(profile.drawDistance, contract.drawDistance),
