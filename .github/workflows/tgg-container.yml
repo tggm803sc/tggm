@@ -41,3 +41,5 @@ jobs:
           node tgg-container/smoke.mjs "$image"
       - name: Verify managed volume lifecycle
         run: node tgg-container/storage-smoke.mjs
+      - name: Verify private network lifecycle
+        run: node tgg-container/network-smoke.mjs
