@@ -44,3 +44,19 @@ test('plant sits on the floor: connected tinted foliage and a solid pot with a c
   assert.ok(!moveCapsule({x:1.7,y:0,z:5.72},1.15,0,h.colliders).blocked,'living-to-kitchen walkway clear');
   assert.ok(h.batching.after <= 185, `static mobile budget exceeded: ${h.batching.after}`);
 });
+
+test('kitchen bin is tucked against the counter wall and dining picture has visible artwork', () => {
+  const home = buildFamilyHome({ settings: { mobile: true, detail: 'low', dynamicLights: 0 } });
+  const body = home.root.getObjectByName('family-kitchen-trashcan');
+  const lid = home.root.getObjectByName('family-kitchen-trashcan-lid');
+  const art = home.root.getObjectByName('family-dining-wall-picture');
+  assert.ok(body?.isMesh && lid?.isMesh);
+  assert.equal(body.position.y, 0.27, 'bin sits on the kitchen floor');
+  const bin = home.colliders.find(c => c.tag === 'family-kitchen-trashcan');
+  assert.ok(bin && bin.minX > 8.42 && bin.maxX < 9 && bin.minZ > 5.5 && bin.maxZ < 6.175,
+    'bin is tucked beyond the circulation lane, just before the counter');
+  assert.ok(art?.userData.tggMerged && art.userData.mergedBounds, 'art is a real surface in the picture batch');
+  const atlas = home.root.getObjectByName(art.userData.mergedInto);
+  assert.equal(atlas?.material?.name, 'residential-atlas-picture');
+  assert.ok(art.position.z < SOUTH_FAMILY_FRAME.z - SOUTH_FAMILY_FRAME.depth/2, 'art faces into the room');
+});
