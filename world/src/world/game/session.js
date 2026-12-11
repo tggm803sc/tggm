@@ -3728,7 +3728,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         roads: sceneInfo.map?.roads || [],
         surfaces: sceneInfo.grounds || [],
         maxDistance: 120,
-        colliders: [...solidColliders({ doors: false }), ...(traffic?.obstacleBoxes?.() || [])],
+        colliders: [...solidColliders({ doors: false }), ...trafficObstacleBoxes()],
         bounds,
         radius: config.collision.halfWidth ?? config.collision.radius,
         halfLength: config.collision.halfLength ?? 1.3,
@@ -5437,6 +5437,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function trafficObstacleBoxes() {
+    return sceneInfo?.localTraffic?.obstacleBoxes() || traffic?.obstacleBoxes?.() || [];
+  }
+
   function updateFoot(delta) {
     updateDoors(delta);
     const input = inputVector(delta);
@@ -5480,7 +5484,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Keyboard forward/back retains full speed, including while turning.
     const keyboardWalking = keys.has('w') || keys.has('s') || keys.has('arrowup') || keys.has('arrowdown');
     player.speed = moving ? maxSpeed * (keyboardWalking ? 1 : length) : 0;
-    const trafficBoxes = traffic?.obstacleBoxes?.() || [];
+    const trafficBoxes = trafficObstacleBoxes();
     if (moving) {
       moveX /= length;
       moveZ /= length;
@@ -5615,7 +5619,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       steer: seatExit ? 0 : -input.x,
       brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
-    const trafficBoxes = traffic?.obstacleBoxes?.() || [];
+    const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
     // the body sideways the moment it spawns.
@@ -7711,6 +7715,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, vehicle: mode === 'vehicle' ? vanState : null });
+    if (sceneInfo?.localTraffic) {
+      const { halfWidth, halfLength, radius } = currentVehicleConfig().collision;
+      const bodyRadius = halfWidth ?? radius;
+      sceneInfo.localTraffic.update(delta, {
+        // The truck footprint is three discs, so the bumper reaches one
+        // radius beyond the nose/rear probe used by resolveVehicleFootprint.
+        vehicle: vanMesh ? { ...vanState, halfWidth: bodyRadius, halfLength: (halfLength ?? 1.3) + bodyRadius } : null,
+        player: mode === 'foot' ? player : null,
+      });
+    }
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across. No menu, no E press,
     // and the same rule works southbound for the drive home.
@@ -10002,7 +10016,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         trafficHits,
         violations,
         signals: traffic?.signalSnapshot?.() || null,
-        vehicles: traffic?.vehicleSnapshot?.(8) || null,
+        vehicles: sceneInfo?.localTraffic?.snapshot() || traffic?.vehicleSnapshot?.(8) || null,
         trafficLanes: traffic?.laneSnapshot?.() || null,
         pedestrians: traffic?.snapshot?.() || null,
         hour: Number(cityHour.toFixed(2)),
