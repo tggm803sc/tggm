@@ -72,8 +72,8 @@ export function buildComplexEdge({ root, colliders, withLight = false }) {
     root.add(glow);
   }
 
-  // Lot entrance sign on two posts.
-  for (const x of [-16.9, -15.5]) prop('apartment-edge-sign-post', 0.12, 2.2, 0.12, rail, x, 1.1, 21.4);
+  // Lot entrance sign on two posts, between the bike rack and the south kerb.
+  for (const z of [23.25, 24.55]) prop('apartment-edge-sign-post', 0.12, 2.2, 0.12, rail, -16.4, 1.1, z);
   const face = new THREE.Mesh(
     new THREE.PlaneGeometry(2.6, 1.1),
     new THREE.MeshBasicMaterial({
@@ -83,9 +83,10 @@ export function buildComplexEdge({ root, colliders, withLight = false }) {
     }),
   );
   face.name = 'apartment-edge-lot-sign';
-  face.position.set(-16.2, 2.0, 21.4);
+  face.position.set(-16.32, 2.0, 23.9);
+  face.rotation.y = -Math.PI / 2;
   root.add(face);
-  solid('apartment-edge-sign', -16.2, 21.4, 1.7, 0.3, 2.2);
+  solid('apartment-edge-sign', -16.4, 23.9, 0.3, 1.7, 2.2);
 
   // Kerb, grass verge, wheel stops, bay numbers and two lot lights.
   prop('apartment-edge-kerb', LOT.maxX - LOT.minX + 0.6, 0.16, 0.3, stone, 0, 0.08, LOT.maxZ + 0.35);
