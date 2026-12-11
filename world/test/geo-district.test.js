@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Group } from 'three';
-import { attachRealPlace, buildRealPlace } from '../src/world/geo/district.js';
+import { buildRealPlace } from '../src/world/geo/district.js';
 
 const load = async slug => JSON.parse(await readFile(new URL(`../public/geo/${slug}.json`, import.meta.url), 'utf8'));
 
@@ -95,26 +94,4 @@ test('real Chester terrain and imported buildings leave the authored exit open a
     assert.ok(place.colliders.every(b => b.maxX<=clearing.minX || b.minX>=clearing.maxX || b.maxZ<=clearing.minZ || b.minZ>=clearing.maxZ));
     place.dispose();
   }
-});
-
-test('mobile scenery streams near the route and releases stale scene loads', async () => {
-  const root = new Group();
-  const geo = attachRealPlace(root, 'chester', {
-    dataset: chester,
-    quality: 'low',
-    radius: 100,
-    residency: { x: 0, z: 0, loadWithin: 40, releaseBeyond: 60 },
-  });
-  assert.equal(await geo.promise, null);
-  geo.update({ x: 20, z: 0 });
-  const first = await geo.promise;
-  assert.equal(first.root.parent, root);
-  geo.update({ x: 50, z: 0 });
-  assert.equal(geo.place, first);
-  geo.update({ x: 75, z: 0 });
-  assert.equal(root.children.length, 0);
-  geo.update({ x: 20, z: 0 });
-  geo.dispose();
-  assert.equal(await geo.promise, null);
-  assert.equal(root.children.length, 0);
 });

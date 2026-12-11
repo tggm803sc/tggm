@@ -71,7 +71,6 @@ export async function buildRealPlace(slug, {
     terrain = buildTerrain(data, {
       transform, quality: preset, radius,
       flatten: layers.flatten || [],
-      flattenWorld: layers.flattenWorld || [],
       exaggerate: layers.exaggerate ?? 1.6,
       y: 0,
     });
@@ -179,74 +178,52 @@ export async function buildRealPlace(slug, {
  * Add real geography to a live scene root. Resolves once the fabric is in the
  * scene; the returned handle disposes it with the scene.
  */
-export function attachRealPlace(root, slug, { residency = null, ...options } = {}) {
-  let disposed = false;
-  let generation = 0;
-  let loading = false;
+export function attachRealPlace(root, slug, options = {}) {
   const handle = {
     slug,
     ready: false,
     error: null,
     place: null,
     skipped: false,
-    promise: Promise.resolve(null),
-    update(position) {
-      if (!residency || disposed || handle.skipped || !position) return;
-      const distance = Math.hypot(position.x - residency.x, position.z - residency.z);
-      if (distance <= residency.loadWithin && !handle.place && !loading && !handle.error) mount();
-      if (distance > residency.releaseBeyond && (handle.place || loading || handle.error)) release();
-    },
     dispose() {
-      disposed = true;
-      release();
+      if (handle.place) {
+        root.remove(handle.place.root);
+        handle.place.dispose();
+        handle.place = null;
+      }
     },
   };
-
-  function release() {
-    generation += 1;
-    loading = false;
-    handle.error = null;
-    handle.ready = false;
-    if (handle.place) {
-      root.remove(handle.place.root);
-      handle.place.dispose();
-      handle.place = null;
+  // A matched comparison needs the same build with and without the layer:
+  // set `window.__TGG_GEO__ = false` before a scene loads.
+  if (typeof window !== 'undefined' && window.__TGG_GEO__ === false) {
+    handle.skipped = true;
+    handle.promise = Promise.resolve(null);
+    return handle;
+  }
+  // Scenes are also built outside a browser (tests, headless analysis) where a
+  // relative URL cannot be fetched. Those builds simply have no real fabric.
+  if (typeof window === 'undefined' && !options.base) {
+    handle.skipped = true;
+    handle.promise = Promise.resolve(null);
+    return handle;
+  }
+  handle.promise = buildRealPlace(slug, options).then(place => {
+    handle.place = place;
+    handle.ready = true;
+    root.add(place.root);
+    if (typeof window !== 'undefined') {
+      const report = window.__TGG_GEO_REPORT__ || (window.__TGG_GEO_REPORT__ = []);
+      report.push({ slug, ok: true, stats: place.stats, parts: place.parts.map(p => ({ name: p.name, ...p.stats })) });
     }
-  }
-
-  function mount() {
-    const request = ++generation;
-    loading = true;
-    handle.promise = buildRealPlace(slug, options).then((place) => {
-      if (disposed || request !== generation) {
-        place.dispose();
-        return null;
-      }
-      loading = false;
-      handle.place = place;
-      handle.ready = true;
-      root.add(place.root);
-      if (typeof window !== 'undefined') {
-        const report = window.__TGG_GEO_REPORT__ || (window.__TGG_GEO_REPORT__ = []);
-        report.push({ slug, ok: true, stats: place.stats, parts: place.parts.map(p => ({ name: p.name, ...p.stats })) });
-      }
-      return place;
-    }).catch((error) => {
-      if (disposed || request !== generation) return null;
-      loading = false;
-      handle.error = error;
-      if (typeof window !== 'undefined') {
-        const report = window.__TGG_GEO_REPORT__ || (window.__TGG_GEO_REPORT__ = []);
-        report.push({ slug, ok: false, error: String(error && error.message || error) });
-      }
-      console.error(`real geography ${slug} failed:`, error);
-      return null;
-    });
-  }
-
-  const disabled = typeof window !== 'undefined' && window.__TGG_GEO__ === false;
-  const headless = typeof window === 'undefined' && !options.base && !options.dataset;
-  if (disabled || headless) handle.skipped = true;
-  else if (!residency) mount();
+    return place;
+  }).catch(error => {
+    handle.error = error;
+    if (typeof window !== 'undefined') {
+      const report = window.__TGG_GEO_REPORT__ || (window.__TGG_GEO_REPORT__ = []);
+      report.push({ slug, ok: false, error: String(error && error.message || error) });
+    }
+    console.error(`real geography ${slug} failed:`, error);
+    return null;
+  });
   return handle;
 }

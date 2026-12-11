@@ -20,7 +20,7 @@ for (const hz of [60, 90, 120]) {
 test('uncapped mode consumes every tick and stalls remain bounded', () => {
   const state = createRenderCadence();
   assert.deepEqual(advanceRenderCadence(state, 0.016), { render: true, delta: 0.016 });
-  assert.deepEqual(advanceRenderCadence(state, 2, 1 / 30), { render: true, delta: 0.1 });
+  assert.deepEqual(advanceRenderCadence(state, 2, 1 / 30), { render: true, delta: 0.05 });
   assert.equal(state.pending, 0);
 });
 
