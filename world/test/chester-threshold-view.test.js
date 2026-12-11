@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Matrix4 } from 'three';
+import { Box3, Color, Matrix4, MeshStandardMaterial, Texture } from 'three';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { buildFamilyHome } from '../src/world/game/family-home.js';
 import { FAMILY_DRIVEWAY, crossFamilyDriveway } from '../src/world/game/family-driveway-link.js';
+
+import { bindTravelRoadTextures } from '../src/world/game/travel-road-surface.js';
+import { applyWetness } from '../src/world/reality/surfaces.js';
 
 const settings = { mobile: true, detail: 'low', quality: 'low', dynamicLights: 0 };
 const home = buildFamilyHome({ settings });
@@ -72,4 +75,24 @@ test('the regional dome follows weather and uses background depth, within a boun
   const clear = sky.material.uniforms.horizon.value.getHex();
   sky.userData.paint({ mode: 'day', fog: '#394954', cloudCover: 1 });
   assert.notEqual(sky.material.uniforms.horizon.value.getHex(), clear);
+});
+
+test('a slow or absent asphalt image cannot paint a black street, and decode preserves active rain response', () => {
+  const map = new Texture();
+  const normalMap = new Texture();
+  const road = bindTravelRoadTextures(new MeshStandardMaterial({ map, normalMap, color: '#c8c8c8' }));
+  assert.equal(road.map, null);
+  assert.equal(road.normalMap, null);
+  assert.equal(road.color.getHexString(), '34383d');
+  applyWetness([road], 0.5);
+  road.onBeforeRender();
+  assert.equal(road.map, null, 'street keeps its solid rainy fallback while Mobile is loading');
+  map.image = { width: 512 };
+  road.onBeforeRender();
+  assert.equal(road.map, map);
+  assert.equal(road.normalMap, null, 'still-loading normal is also deferred');
+  const expectedWet = new Color('#c8c8c8').multiplyScalar(1 - 0.38 * 0.5);
+  assert.ok(Math.abs(road.color.r - expectedWet.r) < 1e-6);
+  applyWetness([road], 0);
+  assert.equal(road.color.getHexString(), 'c8c8c8', 'resetting weather keeps the normal asphalt recipe');
 });

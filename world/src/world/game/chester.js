@@ -18,7 +18,7 @@ import { buildRegionalSky } from './sky-presentation.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
 import { attachRealPlace } from '../geo/district.js';
-import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
+import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
 import { createTree, createGrassClump } from './vegetation.js';
@@ -663,7 +663,7 @@ function buildStreetGround(root) {
 export function buildChesterThresholdView({ settings = {} } = {}) {
   const root = new THREE.Group();
   root.name = 'chester-threshold-preview';
-  const roadMat = travelRoadMaterial(settings);
+  const roadMat = bindTravelRoadTextures(travelRoadMaterial(settings));
   buildStreetGround(root);
   buildStreetSurfaces(root, roadMat);
   buildFamilyStreetMouth(root);
@@ -707,7 +707,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-neighborhood';
   const colliders = [];
-  const roadMat = travelRoadMaterial(settings);
+  const roadMat = bindTravelRoadTextures(travelRoadMaterial(settings));
 
   buildStreetGround(root);
   buildStreetSurfaces(root, roadMat);
