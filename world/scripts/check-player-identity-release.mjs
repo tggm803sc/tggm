@@ -133,7 +133,7 @@ async function runCase(name, mode) {
   });
   await page.route(url => Boolean(variantOf(url.href)), async route => {
     const variant = variantOf(route.request().url());
-    if (blocked && (mode === 'both-down' || (armed && mode === 'alternate' && variant === 'mobile'))) {
+    if (blocked && (mode === 'both-down' || (mode === 'alternate' && variant === 'mobile'))) {
       entry.requests.push({ variant, outcome: 'test-abort', armed, ms: Date.now() - clock });
       await route.abort('connectionreset');
       return;
@@ -188,7 +188,7 @@ async function runCase(name, mode) {
     entry.loaded = await readState(page);
     assertVisibleLicensed(entry.loaded);
     if (mode === 'alternate') {
-      assert.ok(entry.requests.filter(row => row.variant === 'mobile' && row.outcome === 'test-abort').length >= 2,
+      assert.ok(entry.requests.filter(row => row.armed && row.variant === 'mobile' && row.outcome === 'test-abort').length >= 2,
         'did not exercise both mobile attempts');
       assert.equal(entry.loaded.identity.variant, 'full', 'expected the alternate full-size Grab3D asset');
       assert.ok(entry.requests.some(row => row.variant === full && row.outcome === 200), 'no full Grab3D asset downloaded');
