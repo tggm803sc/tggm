@@ -843,6 +843,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueOverlay.hidden = true;
     if (dialogueOverlay.classList.contains('w-checkout')) {
       dialogueOverlay.classList.remove('w-checkout');
+      root.classList.remove('in-market-checkout');
       dialogueOverlay.setAttribute('aria-label', 'Conversation');
       dialogueOverlay.removeAttribute('aria-modal');
       checkoutWallet.hidden = true;
@@ -887,6 +888,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       if (checkout) {
         checkoutFocus = document.activeElement;
         dialogueOverlay.classList.add('w-checkout');
+        root.classList.add('in-market-checkout');
         dialogueOverlay.setAttribute('aria-label', speaker || 'Market checkout');
         dialogueOverlay.setAttribute('aria-modal', 'true');
         checkoutWallet.textContent = 'Wallet ' + fmtMoney(checkout.cash);
