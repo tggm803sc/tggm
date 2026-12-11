@@ -156,6 +156,7 @@ import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
 import { createFurnitureFootPlant } from './furniture-foot-plant.js';
+import { calibratedWalkRate, createPlayerWalkContact } from './player-walk-contact.js';
 import { availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
@@ -358,6 +359,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigure = null;
   let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
   let playerFootStride = INITIAL_FOOT_STRIDE;
+  let playerWalkContact = null;
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
@@ -913,6 +915,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footCameraSide = 0;
     footBodyHidden = false;
     playerFootStride = INITIAL_FOOT_STRIDE;
+    playerWalkContact = null;
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
@@ -961,6 +964,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         engine.disposeScene(playerMesh);
         playerFigure = figure;
         playerMesh = figure.lod;
+        playerWalkContact = approvedOnly ? createPlayerWalkContact(playerMesh, figure.model) : null;
         addFaceFill(playerMesh);
         playerMesh.position.set(player.x, 0, player.z);
         playerMesh.rotation.y = player.heading;
@@ -5558,8 +5562,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       playerFootStride = gait;
       if (gait.role !== playerFigure.role) playerFigure.setRole(gait.role, { fade: 0.22 });
-      playerFigure.action?.setEffectiveTimeScale(gait.rate);
+      const walk = playerWalkContact && gait.role === 'walk' && footLastTick?.grounded;
+      if (walk) playerMesh.rotation.y = playerWalkContact.face(player.heading, delta);
+      else playerWalkContact?.reset();
+      playerFigure.action?.setEffectiveTimeScale(walk ? calibratedWalkRate(gaitSpeed, gait.direction) : gait.rate);
       playerFigure.mixer.update(delta);
+      if (walk && playerFigure.action) {
+        const action = playerFigure.action;
+        playerWalkContact.apply({
+          phase: action.time / action.getClip().duration,
+          speed: gaitSpeed, direction: gait.direction, grounded: true, floorY: player.y,
+        });
+      }
     } else {
       animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, delta, talking: false });
       updateStudioFace(playerMesh, {
@@ -10005,6 +10019,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         body: playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026',
         bodyRole: playerFigure?.role || null,
         strideRate: mode === 'foot' && playerFigure ? playerFootStride.rate : null,
+        gaitContact: mode === 'foot' && !furnitureSeat && playerFigure?.role === 'walk' ? playerWalkContact?.state() || null : null,
         bodyVisible: !!playerMesh?.visible && (!approvedOnly || !!playerFigure),
         seated: playerSeated,
         seat: playerSeatId,
