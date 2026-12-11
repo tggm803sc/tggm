@@ -123,6 +123,17 @@ test('the Charlotte gate hands off once, at the gate', () => {
   harness.hud.touchState.y = 0;
   assert.ok(session.debugDriveState().x >= -5, 'the west driveway is clear');
   assert.ok(Math.abs(session.debugDriveState().z - 24) < 0.35, 'the car stays in the aisle');
+  // The player parked inside the old parking information radius. Leaving
+  // the vehicle must still let them get back in using the normal action.
+  session.debugSetVan(0, 24, Math.PI / 2);
+  assert.equal(session.debugExitVehicle().exited, true);
+  for (let frame = 0; frame < 95; frame += 1) session.debugTick(1 / 60);
+  assert.match(harness.prompts.at(-1), /get in your car/);
+  harness.hud.touchState.interact = true;
+  session.debugTick(1 / 60);
+  harness.hud.touchState.interact = false;
+  for (let frame = 0; frame < 95; frame += 1) session.debugTick(1 / 60);
+  assert.equal(session.debugDriveState().canDrive, true, 'ACT re-enters the parked car');
   assert.equal(session.guidance().scene, 'scene-apartments', 'a repeated crossing does not reload');
   assert.deepEqual(arrivals, ['arrive-charlotte'], 'and does not record a second trip');
   session.destroy();

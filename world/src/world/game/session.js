@@ -3339,8 +3339,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         near = anchor;
       }
     }
-    if (!near && currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
-      setPrompt('Press E to get in your car · drive east to the Main City');
+    // Manual parking can leave the driver beside the car inside the lot
+    // information anchor. Prefer the physical car over that passive marker;
+    // the leasing desk and other real interactions retain their priority.
+    if ((!near || near.id === 'parking') && currentSceneId === 'scene-apartments' &&
+        vanMesh && Math.abs(player.y || 0) < 0.5 && distance(player, vanState) <= 3.6) {
+      setPrompt('Press E to get in your car · east to Meridian · west to I-77 South');
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
     }
