@@ -32,7 +32,7 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
   { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
-  { id: 'parents-ensuite', label: 'Parents’ ensuite', minX: 4.35, maxX: 8.25, minZ: -10.15, maxZ: -7.15, floor: '#63666a' },
+  { id: 'parents-ensuite', label: 'Parents’ ensuite', minX: 4.35, maxX: 8.25, minZ: -10.15, maxZ: -7.15, floor: '#797770' },
   { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -3.6, maxZ: 0, floor: '#41454a' },
   { id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a' },
 ]);
@@ -506,10 +506,10 @@ function parentsBedroom(root, colliders) {
 
 // A roofed room; reuse already batched surfaces.
 function parentsEnsuite(root, colliders, wallMat, ceilingMat) {
-  const concrete = material('#63666a', { roughness: 0.95 });
+  const concrete = material('#797770', { roughness: 0.95 });
   const enamel = material('#d9ddd9', { roughness: 0.52 });
   const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
-  const timber = material('#705745', { roughness: 0.84 });
+  const timber = material('#6a5541', { roughness: 0.95 });
   wall(root,colliders,4.35,-10.15,8.25,-10.15,wallMat);
   wall(root,colliders,4.35,-10.15,4.35,-7.15,wallMat);
   wall(root,colliders,8.25,-10.15,8.25,-7.15,wallMat);
@@ -609,9 +609,9 @@ function garagePegboardTexture() {
 }
 
 function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
-  const concrete = material('#63666a', { roughness: 0.95 });
+  const concrete = material('#797770', { roughness: 0.95 });
   const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
-  const timber = material('#705745', { roughness: 0.84 });
+  const timber = material('#6a5541', { roughness: 0.95 });
   const marker = material('#c9b089', { roughness: 0.9 });
   wall(root, colliders, 9.15, -2.6, 14.65, -2.6, wallMat);
   wall(root, colliders, 14.65, -2.6, 14.65, 5.6, wallMat);
@@ -1074,7 +1074,12 @@ export function buildFamilyHome({ settings = {} } = {}) {
 
   // Merge the loose static decoration: a house of 405 single-box props costs
   // a draw call each, and most of them only exist to be looked at.
-  const batching = batchStaticScene(root);
+  // Fixed dining-chair panels share a surface and can share a draw. Keep
+  // doors, player furniture and all other names available as their real meshes.
+  const batching = batchStaticScene(root, {
+    mergeNamed: true,
+    keepNames: [/^(?!dining-chair-(?:seat|back)$)/],
+  });
 
   return {
     root,

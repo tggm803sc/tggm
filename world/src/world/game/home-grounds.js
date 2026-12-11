@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 
-export const HOME_SHED = Object.freeze({ minX: 6.4, maxX: 8.0, minZ: -8.9, maxZ: -7.3 });
+export const HOME_SHED = Object.freeze({ minX: -5.6, maxX: -4.0, minZ: -11.6, maxZ: -10.0 });
 
 export function buildHomeGrounds({ root, colliders, withLight = true }) {
   const timber = material('#6a5541', { roughness: 0.95 });
@@ -40,7 +40,7 @@ export function buildHomeGrounds({ root, colliders, withLight = true }) {
     root.add(box(0.52, 0.05, 0.4, stone, [x, 0.07, z]));
   }
 
-  // Timber shed, north-east of the patio.
+  // Timber shed in the west lawn, clear of the ensuite extension.
   const shed = HOME_SHED;
   const cx = (shed.minX + shed.maxX) / 2;
   const cz = (shed.minZ + shed.maxZ) / 2;

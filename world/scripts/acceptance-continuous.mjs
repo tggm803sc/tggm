@@ -358,6 +358,32 @@ async function movingDay() {
   if (done.length !== 9) fail('moving-day:house', `expected 9 house steps, got ${done.length}: ${done.join(',')}`);
 }
 
+async function parkAfterOutboundArrival() {
+  const initial = await drive();
+  if (initial.mode !== 'vehicle') {
+    record('apartments:legacy-arrival-on-foot', { vehicle: initial });
+    return;
+  }
+  await waitForSeatedDriver('721 East eastbound arrival');
+  if (Math.sin(initial.heading) < 0.8 || Math.abs(initial.z - 24) > 3) {
+    throw new Error('721 East did not receive a driving arrival on the eastbound entrance: ' + JSON.stringify(initial));
+  }
+  if (initial.x < -1.5) {
+    // The new handoff preserves a driver at the west entrance. Stay on the
+    // physical lane until the lot; do not accept a debug/spawn jump.
+    await driveUntil('w', (currentScene, state) => currentScene === 'scene-apartments' && state.x >= -1.5, 'apartments:eastbound-drive-to-lot');
+  }
+  await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'apartments:eastbound-stop');
+  const parked = await drive();
+  if ((await scene()) !== 'scene-apartments' || parked.x < -6 || parked.x > 17) {
+    throw new Error('Eastbound arrival did not park in the 721 East lot: ' + JSON.stringify(parked));
+  }
+  await interact(/e to get out/i, 'eastbound arrival parking');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot', null, { timeout: 45000 });
+  const feet = (await pose()).player;
+  record('apartments:eastbound-parked-on-foot', { vehicle: parked, position: feet });
+}
+
 async function driveToCharlotte() {
   await page.waitForTimeout(2200);
   await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'driveway car' });
@@ -404,6 +430,7 @@ async function driveToCharlotte() {
   if ((await scene()) === 'scene-apartments') {
     await skipCinematic('charlotte');
     record('i77:arrival', { automatic: true });
+    await parkAfterOutboundArrival();
     record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
     return;
   }
@@ -435,6 +462,7 @@ async function driveToCharlotte() {
   // Require the real scene transition, not a sleep or a debug teleport.
   await page.waitForFunction(() => window.__TGG_WORLD__.session.sceneName === 'apartments', null, { timeout: 20000 });
   await skipCinematic('charlotte');
+  await parkAfterOutboundArrival();
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
   if (parked.scene !== 'scene-apartments') fail('apartments:parked', `expected apartments, got ${parked.scene}`);
@@ -560,10 +588,26 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
   throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
 }
 
+async function waitForSeatedDriver(label) {
+  const deadline = Date.now() + 60000;
+  let nextLog = Date.now() + 6000;
+  let last;
+  while (Date.now() < deadline) {
+    last = await drive();
+    if (last.canDrive && last.seat === 'driver') return last;
+    if (Date.now() >= nextLog) {
+      console.log('DRIVER WAIT', label, JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
+      nextLog = Date.now() + 6000;
+    }
+    await page.waitForTimeout(200);
+  }
+  throw new Error(label + ' failed to seat the driver: ' + JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
+}
+
 async function richburgAndChesterReturn() {
   // visitMainCity ends on foot beside the same west-facing parked car.
   await interact(/get in your car/i, 'return to Chester car');
-  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  await waitForSeatedDriver('return to Chester car');
   await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const started = await drive();

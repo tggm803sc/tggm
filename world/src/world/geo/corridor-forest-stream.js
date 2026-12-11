@@ -38,6 +38,7 @@ export function createCorridorForestStream(root, {
   mobile = false,
   end = 960,
   sampleTerrain = () => null,
+  exclude = () => false,
 } = {}) {
   let disposed = false;
   let prototypes = null;
@@ -91,7 +92,7 @@ export function createCorridorForestStream(root, {
   function mount(index, near, terrain) {
     const group = new THREE.Group();
     group.name = `i77-forest-cell-${index}-${near ? 'near' : 'far'}`;
-    const spots = forestSpots(index, mobile ? 30 : 45).filter(({ z }) => z <= end);
+    const spots = forestSpots(index, mobile ? 30 : 45).filter(({ x, z }) => z <= end && !exclude(x, z));
     const wood = [], pine = [], oak = [], far = [];
     for (const spot of spots) {
       if (!near) {
