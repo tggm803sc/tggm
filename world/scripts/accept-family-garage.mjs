@@ -1,6 +1,6 @@
 /** Garage-specific browser QA: starts staged at the marked approach, then
  * uses actual controls for the gate, parking, normal exit and reverse trip.
- * TGG_GARAGE_BASELINE=1 instead captures #400's staged parking/ejection bug.
+ * TGG_GARAGE_BASELINE=1 instead captures #400’s staged garage for comparison.
  */
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -77,24 +77,40 @@ try {
   await waitDrive();
   if (!baseline) {
     await write((touch?'touch':'keyboard')+'-street-approach');
-    await controls.down('w');
+    let heldForward=false;
+    let entered=false;
+    const until=Date.now()+90000;
     try {
-      await worldWhen(()=>window.__TGG_WORLD__.session.sceneName==='family-home');
-      const crossed=await drive();
-      assert(crossed.canDrive && crossed.speed>0 && crossed.x>12 && crossed.x<12.5);
-      await worldWhen(()=>window.__TGG_WORLD__.session.debugDriveState().z<4.65);
-    } finally {await controls.up('w');}
+      while (Date.now()<until) {
+        const d=await drive();
+        if (!entered && (await pose()).scene==='scene-family-home') {
+          assert(d.canDrive && d.speed>0 && d.x>12 && d.x<12.5);
+          entered=true;
+        }
+        if (entered && d.z<=4.05) break;
+        // Feather accelerator through the two narrow doors; a wide-open
+        // analog stick coasts too deep before a rendered brake frame.
+        const want=d.speed<3.1;
+        if (want!==heldForward) {
+          await controls[want?'down':'up']('w');
+          heldForward=want;
+        }
+        await page.waitForTimeout(50);
+      }
+    } finally {if (heldForward) await controls.up('w');}
+    assert(entered,'the real driveway crossing never fired');
     await controls.down('Space');
     try {await worldWhen(()=>Math.abs(window.__TGG_WORLD__.session.debugDriveState().speed)<0.08);}
     finally {await controls.up('Space');}
     assert.equal((await pose()).scene,'scene-family-home');
-    assert((await drive()).z>=1 && (await drive()).z<=4.68,'car must stop in the garage');
+    const parked=await drive();
+    assert(parked.z>=1.65 && parked.z<=4.5,'car must stop in the garage: '+JSON.stringify(parked));
     await write((touch?'touch':'keyboard')+'-parked');
   }
   await controls.press('e');
   await worldWhen(()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot');
   const onFoot=await pose();
-  await write(baseline?'before-400-wall-exit':(touch?'touch':'keyboard')+'-clear-exit');
+  await write(baseline?'before-400-staged-garage':(touch?'touch':'keyboard')+'-clear-exit');
   if (!baseline) {
     assert(onFoot.player.x<14.25 && onFoot.player.x>9.6,'player must stay inside after vehicle exit');
     await controls.press('e');
