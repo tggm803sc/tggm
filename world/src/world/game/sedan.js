@@ -22,6 +22,17 @@ import { updateVehicleMotion } from './vehicle-motion.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
+// The shell is built from the body's own metrics, not from numbers typed here.
+// The boot, the cabin and the overhangs are a sedan by construction: a lid that
+// closes across the full width at the beltline, and a roof that stops short of
+// the tail. The pickup keeps the same table shape with a bed instead of a deck.
+const body = config.bodyMetrics || {};
+const BELT_Y = body.beltY ?? 0.96;
+const DECK_Y = body.deckY ?? 0.985;
+const BOOT_FRONT_Z = body.bootFrontZ ?? -1.12;
+const BOOT_BACK_Z = body.bootBackZ ?? -2.34;
+const ROOF_BACK_Z = body.roofBackZ ?? -1.0;
+
 export function makeSedan() {
   const group = new THREE.Group();
   group.name = config.meshName;
@@ -52,7 +63,11 @@ export function makeSedan() {
   // Separate front, rear and sill volumes leave a real cabin cavity. A single
   // solid box would put the dashboard and pedals inside the paint.
   group.add(box(1.86, 0.52, 1.32, paint, [0, 0.55, 1.72]));
-  group.add(box(1.86, 0.52, 1.06, paint, [0, 0.55, -1.86]));
+  // The rear volume is a closed body under a deck, not a tray with sides: it
+  // runs from the boot's front edge to the tail and its top is the beltline.
+  const rearHeight = BELT_Y - 0.28;
+  const rearLength = Math.abs(BOOT_BACK_Z - BOOT_FRONT_Z) + 0.06;
+  group.add(box(1.86, rearHeight, rearLength, paint, [0, 0.28 + rearHeight / 2, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2]));
   [-0.86, 0.86].forEach((x) => {
     group.add(box(0.16, 0.5, 2.12, paint, [x, 0.55, 0.34]));
   });
@@ -82,7 +97,7 @@ export function makeSedan() {
   const windshield = box(1.74, 0.58, 0.03, windshieldGlass, [0, 1.16, 0.99]);
   windshield.rotation.x = -0.55;
   group.add(windshield);
-  const rearWindow = box(1.7, 0.5, 0.03, glass, [0, 1.14, -1.03]);
+  const rearWindow = box(1.7, 0.5, 0.03, glass, [0, 1.14, ROOF_BACK_Z - 0.04]);
   rearWindow.rotation.x = 0.55;
   group.add(rearWindow);
 
@@ -210,7 +225,7 @@ export function makeSedan() {
   group.add(tailBar);
   group.add(lampHalo({ color: '#ff2f2f', width: 1.9, height: 0.4, opacity: 0.26, y: 0.87, z: -2.44, facing: -1 }));
   const brakeLights = [tailBar];
-  group.add(box(1.5, 0.035, 0.12, dark, [0, 0.96, -2.34]));
+  group.add(box(1.5, 0.035, 0.12, dark, [0, BELT_Y, -2.34]));
   [-0.52, 0.52].forEach((x) => {
     const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 14), trim);
     exhaust.rotation.x = Math.PI / 2;
@@ -220,12 +235,25 @@ export function makeSedan() {
   // Rear diffuser.
   group.add(box(1.3, 0.08, 0.1, dark, [0, 0.34, -2.4]));
 
-  // Trunk lid and spoiler lip.
-  const trunk = box(1.8, 0.08, 0.86, paint, [0, 0.84, -1.92]);
-  trunk.rotation.x = 0.02;
-  group.add(trunk);
+  // Boot lid: one full-width panel from the base of the backlight to the tail
+  // lamp bar, closed at the beltline and raked a fraction down to the rear. A
+  // sedan reads as a sedan because this panel is unbroken: the old shape put a
+  // sunken lid between two 20 cm shoulders, and that is the shallow tray the
+  // rear quarter showed from a chase camera.
+  const bootLength = Math.abs(BOOT_FRONT_Z - BOOT_BACK_Z);
+  const bootLid = new THREE.Mesh(new RoundedBoxGeometry(1.82, 0.06, bootLength - 0.04, 3, 0.022), paint);
+  bootLid.name = 'sedan-boot-lid';
+  bootLid.position.set(0, DECK_Y, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2);
+  bootLid.rotation.x = 0.014;
+  group.add(bootLid);
+  // Shut line down both flanks of the lid and the chrome strip across the deck
+  // edge, so the panel is a lid with a gap, not a paint seam.
+  [-0.906, 0.906].forEach((x) => {
+    group.add(box(0.012, 0.02, bootLength - 0.06, dark, [x, DECK_Y + 0.012, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2]));
+  });
+  group.add(box(1.62, 0.014, 0.02, trim, [0, DECK_Y + 0.03, BOOT_FRONT_Z - 0.01]));
   const spoiler = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.025, 0.12, 2, 0.01), roofPaint);
-  spoiler.position.set(0, 0.91, -2.3);
+  spoiler.position.set(0, DECK_Y + 0.045, BOOT_BACK_Z + 0.06);
   group.add(spoiler);
 
   // Two reverse lamps under the light bar. Like the tail bar they are a single

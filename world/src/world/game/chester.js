@@ -31,7 +31,6 @@ import {
 const GROUND = 0;
 
 const HOUSE_WALL = pbrMaterial('plaster', { roughness: 0.92, metalness: 0.0 });
-const HOUSE_ROOF = pbrMaterial('asphalt-faded', { roughness: 0.98, metalness: 0.0 });
 const HOUSE_DOOR = pbrMaterial('oak-dark', { roughness: 0.82, metalness: 0.0 });
 const HOUSE_WINDOW = pbrMaterial('glass-tinted', { metalness: 0.55, roughness: 0.12 });
 const HOUSE_PORCH = pbrMaterial('concrete', { roughness: 0.9, metalness: 0.0 });
@@ -48,6 +47,46 @@ const TREE_LEAF = pbrMaterial('grass', { roughness: 1.0, metalness: 0.0 });
 const PARK_COURT = pbrMaterial('asphalt', { roughness: 0.94, metalness: 0.0 });
 const BUS_STOP_POLE = pbrMaterial('steel-dark', { roughness: 0.6, metalness: 0.7 });
 const BUS_STOP_SIGN = pbrMaterial('steel', { roughness: 0.3, metalness: 0.72 });
+// Exterior dressing shared by every house and the street. One material each, so
+// seven houses and the kerbs stay inside a handful of programs.
+const ROOF_SHINGLE = pbrMaterial('asphalt', { color: 0x393b40, roughness: 0.96, metalness: 0.0 });
+const TRIM_PAINT = pbrMaterial('plaster-rough', { color: 0xe9e3d3, roughness: 0.88, metalness: 0.0 });
+const KERB_STONE = pbrMaterial('curb', { roughness: 0.94, metalness: 0.0 });
+const ROAD_PAINT = pbrMaterial('concrete', { color: 0xd9d6c6, roughness: 0.9, metalness: 0.0 });
+const HEDGE_LEAF = pbrMaterial('grass', { color: 0x39522f, roughness: 1.0, metalness: 0.0 });
+const HYDRANT_RED = pbrMaterial('brick-painted', { color: 0x9d2f28, roughness: 0.7, metalness: 0.1 });
+const BIN_GREEN = pbrMaterial('steel-dark', { color: 0x2f4038, roughness: 0.75, metalness: 0.2 });
+const LAMP_STEEL = pbrMaterial('steel-dark', { color: 0x4d5359, roughness: 0.55, metalness: 0.6 });
+const LAMP_GLOW = new THREE.MeshStandardMaterial({ color: '#ffe7bd', emissive: '#ffcf8a', emissiveIntensity: 1.7, roughness: 0.5, metalness: 0.0 });
+const CHIMNEY_BRICK = pbrMaterial('brick', { color: 0x7a4638, roughness: 0.95, metalness: 0.0 });
+const BRASS_POLISHED = pbrMaterial('brass');
+const MAILBOX_STEEL = pbrMaterial('steel-dark', { color: 0x35414d, metalness: 0.5, roughness: 0.5 });
+// One unit box, scaled per instance: siding bands, trim, balusters and pickets
+// cost one draw call each instead of one mesh each.
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+
+function instancedBoxes(mat, items, name) {
+  if (!items.length) return null;
+  const mesh = new THREE.InstancedMesh(unitBox, mat, items.length);
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const matrix = new THREE.Matrix4();
+  items.forEach((item, index) => {
+    position.set(item.x, item.y, item.z);
+    scale.set(item.w, item.h, item.d);
+    euler.set(item.rx || 0, item.ry || 0, item.rz || 0);
+    quaternion.setFromEuler(euler);
+    matrix.compose(position, quaternion, scale);
+    mesh.setMatrixAt(index, matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.name = name;
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
 
 function pbrColor(color) {
   return typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color;
@@ -78,28 +117,144 @@ function plaque(root, id, label, { x, y, z, w, h, rotation = 0, bg = '#202d36' }
 
 function house(root, colliders, row) {
   const wallColor = pbrColor(row.color);
-  const body = box(row.w, 3.0, row.d, HOUSE_WALL.clone(), [row.x, 1.5, row.z]);
+  const player = row.player === true;
+  const w = row.w;
+  const d = row.d;
+  const h = 2.9;
+  const hd = d / 2;
+  const frontZ = row.z + hd;
+
+  // Walls. The body keeps the exact footprint the collider and the map use.
+  const body = box(w, h, d, HOUSE_WALL.clone(), [row.x, h / 2, row.z]);
   body.material.color.setHex(wallColor);
   root.add(body);
-  // Roof: a shallow slab overhanging the walls.
-  root.add(box(row.w + 0.8, 0.45, row.d + 0.8, HOUSE_ROOF, [row.x, 3.18, row.z]));
-  // Door on the street side (+z).
-  root.add(box(1.0, 2.05, 0.1, HOUSE_DOOR, [row.x, 1.02, row.z + row.d / 2 + 0.02]));
-  plaque(root, row.id, row.label, { x: row.x, y: 2.48, z: row.z + row.d / 2 + 0.085, w: Math.min(3.4, row.w * 0.45), h: 0.46 });
-  // Windows.
-  for (const offset of [-row.w / 3, row.w / 3]) {
-    root.add(box(1.3, 1.1, 0.06, HOUSE_WINDOW, [row.x + offset, 1.7, row.z + row.d / 2 + 0.03]));
-  }
-  if (row.porch) {
-    root.add(box(row.w + 1.2, 0.14, 2.2, HOUSE_PORCH, [row.x, 0.07, row.z + row.d / 2 + 1.15]));
+
+  // Horizontal siding: shallow recessed courses on the street face and both
+  // returns. One instanced mesh per house, nine bands per face.
+  const siding = HOUSE_WALL.clone();
+  siding.color.setHex(wallColor).multiplyScalar(0.88);
+  const bands = [];
+  for (let i = 0; i < 9; i += 1) {
+    const y = 0.3 + i * ((h - 0.42) / 8);
+    bands.push({ x: row.x, y, z: frontZ + 0.025, w: w + 0.05, h: 0.045, d: 0.05 });
     for (const side of [-1, 1]) {
-      root.add(box(0.14, 2.3, 0.14, HOUSE_COLUMN, [row.x + side * (row.w / 2 - 0.3), 1.15, row.z + row.d / 2 + 2.1]));
+      bands.push({ x: row.x + side * (w / 2 + 0.025), y, z: row.z, w: 0.05, h: 0.045, d: d + 0.05 });
     }
-    root.add(box(row.w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, row.z + row.d / 2 + 1.2]));
-    const porchLamp = box(0.38, 0.14, 0.38, new THREE.MeshStandardMaterial({ color: '#ffe3b1', emissive: '#ffbc69', emissiveIntensity: 0.8, roughness: 0.6 }), [row.x, 2.25, row.z + row.d / 2 + 1.1]);
-    porchLamp.name = 'chester-porch-fixture-'+row.id;
+  }
+  root.add(instancedBoxes(siding, bands, `chester-siding-${row.id}`));
+
+  // Pitched gable roof. Two shingle planes meet at a ridge, with a gable wall
+  // triangle at each end and fascia along both eaves. The roof is visual only:
+  // the collider stays a 2D footprint with maxY 4.
+  const overhang = 0.5;
+  const sideOver = 0.45;
+  const run = hd + overhang;
+  const rise = Math.min(2.35, run * 0.55);
+  const pitch = Math.atan2(rise, run);
+  const slope = Math.hypot(run, rise);
+  const ridgeY = h + rise;
+  for (const side of [-1, 1]) {
+    const plane = new THREE.Mesh(new THREE.BoxGeometry(w + sideOver * 2, 0.16, slope + 0.12), ROOF_SHINGLE);
+    plane.position.set(row.x, h + rise / 2, row.z + side * run / 2);
+    plane.rotation.x = side * pitch;
+    plane.name = `chester-roof-${row.id}-${side > 0 ? 'front' : 'back'}`;
+    plane.receiveShadow = true;
+    root.add(plane);
+  }
+  root.add(box(w + sideOver * 2 + 0.1, 0.15, 0.32, ROOF_SHINGLE, [row.x, ridgeY + 0.05, row.z]));
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-hd - 0.01, 0);
+  gableShape.lineTo(hd + 0.01, 0);
+  gableShape.lineTo(0, rise);
+  gableShape.closePath();
+  const gableGeometry = new THREE.ShapeGeometry(gableShape);
+  const gableMaterial = HOUSE_WALL.clone();
+  gableMaterial.color.setHex(wallColor);
+  for (const side of [-1, 1]) {
+    const gable = new THREE.Mesh(gableGeometry, gableMaterial);
+    gable.position.set(row.x + side * (w / 2 + 0.012), h, row.z);
+    gable.rotation.y = side * Math.PI / 2;
+    gable.name = `chester-gable-${row.id}-${side > 0 ? 'east' : 'west'}`;
+    root.add(gable);
+  }
+
+  // Windows on the street face: frame plate, glass, a cross mullion and a sill,
+  // with shutters either side. All trim shares one instanced mesh.
+  const trim = [];
+  const glass = [];
+  const windowX = [-w * 0.28, w * 0.28];
+  for (const offset of windowX) {
+    const wx = row.x + offset;
+    trim.push({ x: wx, y: 1.75, z: frontZ + 0.04, w: 1.46, h: 1.3, d: 0.08 });
+    trim.push({ x: wx, y: 1.75, z: frontZ + 0.09, w: 0.05, h: 1.12, d: 0.05 });
+    trim.push({ x: wx, y: 1.75, z: frontZ + 0.09, w: 1.3, h: 0.05, d: 0.05 });
+    trim.push({ x: wx, y: 1.06, z: frontZ + 0.12, w: 1.64, h: 0.1, d: 0.2 });
+    for (const side of [-1, 1]) {
+      trim.push({ x: wx + side * 0.87, y: 1.75, z: frontZ + 0.07, w: 0.34, h: 1.22, d: 0.05 });
+    }
+    glass.push({ x: wx, y: 1.75, z: frontZ + 0.065, w: 1.24, h: 1.1, d: 0.03 });
+  }
+
+  // Door and its frame and step, centred on the street face.
+  trim.push({ x: row.x, y: 1.12, z: frontZ + 0.05, w: 1.28, h: 2.2, d: 0.07 });
+  root.add(box(1.0, 2.08, 0.09, HOUSE_DOOR, [row.x, 1.04, frontZ + 0.08]));
+  root.add(box(0.06, 0.06, 0.05, BRASS_POLISHED, [row.x + 0.38, 1.02, frontZ + 0.14]));
+  trim.push({ x: row.x, y: 0.08, z: frontZ + 0.28, w: 1.7, h: 0.16, d: 0.55 });
+
+  // Corner boards and fascia at both eaves.
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      trim.push({ x: row.x + sx * (w / 2 + 0.03), y: h / 2, z: row.z + sz * hd, w: 0.13, h, d: 0.13 });
+    }
+    trim.push({ x: row.x, y: h - 0.04, z: row.z + sx * run, w: w + sideOver * 2, h: 0.22, d: 0.13 });
+  }
+  root.add(instancedBoxes(TRIM_PAINT, trim, `chester-trim-${row.id}`));
+  root.add(instancedBoxes(HOUSE_WINDOW, glass, `chester-glazing-${row.id}`));
+
+  plaque(root, row.id, row.label, { x: row.x, y: 2.65, z: frontZ + 0.14, w: Math.min(3.2, w * 0.42), h: 0.44 });
+
+  if (row.porch) {
+    root.add(box(w + 1.2, 0.14, 2.2, HOUSE_PORCH, [row.x, 0.07, frontZ + 1.15]));
+    for (const side of [-1, 1]) {
+      root.add(box(0.16, 2.3, 0.16, HOUSE_COLUMN, [row.x + side * (w / 2 - 0.3), 1.15, frontZ + 2.1]));
+    }
+    root.add(box(w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, frontZ + 1.2]));
+    const porchLamp = box(0.38, 0.14, 0.38, LAMP_GLOW, [row.x, 2.25, frontZ + 1.1]);
+    porchLamp.name = 'chester-porch-fixture-' + row.id;
     root.add(porchLamp);
   }
+
+  // The player's house: a chimney, a side path round to the driveway, a mailbox
+  // on it, two porch planters, a bench and a picket fence on both side lines.
+  if (player) {
+    root.add(box(0.72, rise + 1.5, 0.72, CHIMNEY_BRICK, [row.x + w * 0.3, h + rise * 0.4, row.z - hd * 0.3]));
+    root.add(box(0.86, 0.14, 0.86, HOUSE_PORCH, [row.x + w * 0.3, h + rise * 0.9, row.z - hd * 0.3]));
+    slab(root, { x: row.x + w / 2 + 1.0, z: row.z + 1.2, w: 1.3, d: d + 1.4, color: '#8d8a80', y: 0.035 });
+    root.add(box(0.1, 1.05, 0.1, HOUSE_COLUMN, [row.x + w / 2 + 1.0, 0.52, frontZ + 1.6]));
+    const mailbox = box(0.42, 0.3, 0.34, MAILBOX_STEEL, [row.x + w / 2 + 1.0, 1.12, frontZ + 1.6]);
+    mailbox.name = 'chester-mailbox-home';
+    root.add(mailbox);
+    for (const side of [-1, 1]) {
+      root.add(box(0.52, 0.44, 0.52, pbrMaterial('terracotta', { roughness: 0.9 }), [row.x + side * 1.15, 0.22, frontZ + 2.35]));
+      root.add(box(0.42, 0.3, 0.42, HEDGE_LEAF, [row.x + side * 1.15, 0.56, frontZ + 2.35]));
+    }
+    root.add(box(1.9, 0.1, 0.48, HOUSE_COLUMN, [row.x - 5.4, 0.48, frontZ + 1.3]));
+    root.add(box(1.9, 0.5, 0.12, HOUSE_COLUMN, [row.x - 5.4, 0.72, frontZ + 1.52]));
+    for (const side of [-1, 1]) {
+      root.add(box(0.1, 0.48, 0.42, HOUSE_COLUMN, [row.x - 5.4 + side * 0.82, 0.24, frontZ + 1.3]));
+    }
+    const pickets = [];
+    for (const side of [-1, 1]) {
+      const fenceX = row.x + side * (w / 2 + 2.1);
+      for (let z = row.z - hd; z <= frontZ + 0.2; z += 0.34) {
+        const gate = Math.abs(z - (row.z - 1.5)) < 0.75;
+        if (!gate) pickets.push({ x: fenceX, y: 0.46, z, w: 0.09, h: 0.92, d: 0.05 });
+      }
+      pickets.push({ x: fenceX, y: 0.72, z: row.z, w: 0.06, h: 0.08, d: d + 0.2 });
+    }
+    root.add(instancedBoxes(TRIM_PAINT, pickets, 'chester-pickets-home'));
+  }
+
   if (row.driveway) {
     slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2, color: '#565a5e' });
   }
@@ -147,6 +302,95 @@ function playArea(root) {
   }
   tree(root, PARK.x - 8, PARK.z + 5, 1.2);
   tree(root, PARK.x + 8, PARK.z + 5, 1.1);
+}
+
+// Main Street furniture: kerbs, paint, lamps, hydrants, bins, a shelter and the
+// junction crossing. All visual: no new colliders, so the walk gate and the
+// vehicle solver see exactly the street they saw before.
+function streetDressing(root) {
+  const main = STREETS[0];
+  const halfWidth = main.width / 2;
+  const northEdge = main.from.z - halfWidth;
+  const southEdge = main.from.z + halfWidth;
+  const westEnd = -66;
+  const eastEnd = 78;
+  const midX = (westEnd + eastEnd) / 2;
+  const full = eastEnd - westEnd;
+
+  // Kerbs. The north kerb breaks around the Stackhouse porch, which the
+  // compressed block puts on the road line.
+  root.add(box(full, 0.2, 0.34, KERB_STONE, [midX, 0.1, southEdge + 0.17]));
+  root.add(box(56, 0.2, 0.34, KERB_STONE, [-38, 0.1, northEdge - 0.17]));
+  root.add(box(68, 0.2, 0.34, KERB_STONE, [44, 0.1, northEdge - 0.17]));
+  // Edge lines.
+  root.add(box(full, 0.02, 0.12, ROAD_PAINT, [midX, 0.075, southEdge - 0.42]));
+  root.add(box(56, 0.02, 0.12, ROAD_PAINT, [-38, 0.075, northEdge + 0.42]));
+  root.add(box(68, 0.02, 0.12, ROAD_PAINT, [44, 0.075, northEdge + 0.42]));
+
+  // Zebra crossing over Main at the East 7th junction.
+  const stripes = [];
+  for (let i = -3; i <= 3; i += 1) {
+    stripes.push({ x: i * 0.86, y: 0.075, z: main.from.z, w: 0.52, h: 0.02, d: main.width - 0.7 });
+  }
+  root.add(instancedBoxes(ROAD_PAINT, stripes, 'chester-crosswalk'));
+
+  // Street lamps: five posts on the north kerb, two on the south, each arm over
+  // the road with an emissive head. Two instanced meshes, six heads.
+  const posts = [];
+  const heads = [];
+  const lamps = [[-36, northEdge, 1], [-20, northEdge, 1], [14, northEdge, 1], [36, northEdge, 1], [-18, southEdge, -1], [22, southEdge, -1]];
+  for (const [x, z, dir] of lamps) {
+    posts.push({ x, y: 2.35, z, w: 0.14, h: 4.7, d: 0.14 });
+    posts.push({ x, y: 4.62, z: z + dir * 0.78, w: 0.12, h: 0.12, d: 1.6 });
+    heads.push({ x, y: 4.5, z: z + dir * 1.46, w: 0.48, h: 0.16, d: 0.66 });
+  }
+  root.add(instancedBoxes(LAMP_STEEL, posts, 'chester-street-lamps'));
+  root.add(instancedBoxes(LAMP_GLOW, heads, 'chester-street-lamp-heads'));
+
+  // Hydrants and bins.
+  const hydrants = [];
+  const bins = [];
+  for (const [x, z] of [[11.6, northEdge - 0.75], [-22, southEdge + 0.8]]) {
+    hydrants.push({ x, y: 0.34, z, w: 0.26, h: 0.62, d: 0.26 });
+    hydrants.push({ x, y: 0.68, z, w: 0.34, h: 0.1, d: 0.34 });
+    hydrants.push({ x: x + 0.2, y: 0.48, z, w: 0.14, h: 0.16, d: 0.16 });
+  }
+  for (const [x, z] of [[15.2, southEdge + 0.95], [-44.5, southEdge + 0.95]]) {
+    bins.push({ x, y: 0.46, z, w: 0.62, h: 0.92, d: 0.62 });
+    bins.push({ x, y: 0.95, z, w: 0.7, h: 0.08, d: 0.7 });
+  }
+  root.add(instancedBoxes(HYDRANT_RED, hydrants, 'chester-hydrants'));
+  root.add(instancedBoxes(BIN_GREEN, bins, 'chester-bins'));
+
+  // Bus shelter at the 77X stop: roof, back panel, two posts, a bench.
+  const shelterX = BUS_STOP.x + 2.9;
+  const shelterZ = BUS_STOP.z + 0.5;
+  root.add(box(3.6, 0.12, 1.8, pbrMaterial('steel-dark', { color: 0x3f464c, metalness: 0.5, roughness: 0.6 }), [shelterX, 2.42, shelterZ]));
+  root.add(box(3.4, 2.1, 0.08, STORE_GLASS, [shelterX, 1.2, shelterZ + 1.0]));
+  for (const side of [-1, 1]) {
+    root.add(box(0.1, 2.4, 0.1, BUS_STOP_POLE, [shelterX + side * 1.7, 1.2, shelterZ + 0.95]));
+    root.add(box(0.1, 2.4, 0.1, BUS_STOP_POLE, [shelterX + side * 1.7, 1.2, shelterZ - 0.85]));
+  }
+  root.add(box(2.6, 0.1, 0.5, HOUSE_PORCH, [shelterX, 0.5, shelterZ + 0.75]));
+  for (const side of [-1, 1]) {
+    root.add(box(0.1, 0.5, 0.42, BUS_STOP_POLE, [shelterX + side * 1.1, 0.25, shelterZ + 0.75]));
+  }
+
+  // Kerb inlet and grate at the junction.
+  root.add(box(0.96, 0.04, 0.58, KERB_STONE, [1.4, 0.065, southEdge - 0.6]));
+  root.add(box(0.8, 0.03, 0.44, pbrMaterial('steel-dark', { color: 0x2a2f33, metalness: 0.4, roughness: 0.7 }), [1.4, 0.085, southEdge - 0.6]));
+
+  // Front hedges for the neighbour houses: two low runs either side of a door.
+  const hedges = [];
+  for (const row of HOUSES) {
+    if (row.player) continue;
+    const hedgeZ = row.z + row.d / 2 + 1.5;
+    for (const side of [-1, 1]) {
+      hedges.push({ x: row.x + side * row.w * 0.3, y: 0.32, z: hedgeZ, w: row.w * 0.3, h: 0.64, d: 0.55 });
+      hedges.push({ x: row.x + side * row.w * 0.3, y: 0.7, z: hedgeZ, w: row.w * 0.24, h: 0.24, d: 0.44 });
+    }
+  }
+  root.add(instancedBoxes(HEDGE_LEAF, hedges, 'chester-hedges'));
 }
 
 // Signs face west, toward eastbound traffic. MeshBasicMaterial stays readable
@@ -213,6 +457,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   HOUSES.forEach((row) => house(root, colliders, row));
   STORES.forEach((row) => store(root, colliders, row));
   playArea(root);
+  streetDressing(root);
 
   // --- SC-9: the road out of town -----------------------------------------
   // Main Street's east end becomes SC-9 and meets the I-77 on-ramp. Without this
@@ -258,15 +503,8 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   busSign.name = 'chester-sign-bus-stop';
   busSign.userData.tggSignText = 'BUS STOP\n77X CHARLOTTE';
   root.add(busSign);
-  root.add(box(2.0, 0.12, 0.5, HOUSE_PORCH, [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
-  root.add(box(0.12, 1.4, 0.12, HOUSE_PORCH, [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
-
-  // Streetlights and the odd tree on the verge.
-  for (const x of [-48, -24, 0, 24, 48]) {
-    root.add(box(0.12, 4.4, 0.12, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 2.2, 8.4]));
-    root.add(box(0.5, 0.12, 1.4, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 4.4, 8.9]));
-    root.add(box(0.3, 0.16, 0.5, pbrMaterial('plaster', { color: 0xf0e0b0, roughness: 0.7 }), [x, 4.32, 9.5]));
-  }
+  // The shelter and lamps live in streetDressing(); the pole, sign and odd tree
+  // stay here so the bus stop's own prompt still has a visual landmark.
   for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
 
   // Three moving cars. Their meshes and their loop state are returned so the
