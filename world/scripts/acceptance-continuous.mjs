@@ -212,6 +212,13 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
     await release();
   }
   const now = await pose();
+  const diagnostic = await page.evaluate(() => ({
+    controlsFocused: document.activeElement?.tagName,
+    foot: window.__TGG_WORLD__?.session.debugFoot?.(),
+    paused: window.__TGG_WORLD__?.hud.paused,
+    dialogue: window.__TGG_WORLD__?.hud.dialogueOpen,
+  })).catch(() => null);
+  record('walk:stalled-diagnostic', { waypoint: name, diagnostic });
   throw new Error(`walk:${name}: timed out at ${now.player.x},${now.player.z}`);
 }
 
