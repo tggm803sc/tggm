@@ -19,6 +19,7 @@ import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
 import { batchStaticScene } from './static-batch.js';
+import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -588,6 +589,9 @@ function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
     });
     const swing = Math.PI * 0.72;
     door.swing = swing;
+    // The car needs the leaves out of the way before its bumper arrives: a room
+    // door opens at 2.8 m, a garage door at car length.
+    door.autoRadius = 6.5;
     door.setOpen = amount => {
       door.group.rotation.y = -(heading + amount * swing * hingeSide);
       door.group.userData.open = amount;
@@ -599,9 +603,16 @@ function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
     return door;
   });
   root.add(box(5.65,0.06,4.0,concrete,[11.825,-0.03,7.6]));
-  for (const [x,z,w,d] of [[9.06,8.31,0.12,2.58],[14.59,7.6,0.12,4.0],[11.825,9.54,5.65,0.12]]) {
+  // Side fences, and the south fence split by the vehicle gate the family car
+  // drives through (GARAGE_DRIVE.gate).
+  for (const [x,z,w,d] of [[9.06,8.31,0.12,2.58],[14.59,7.6,0.12,4.0],
+    [10.23,9.54,2.34,0.12],[14.295,9.54,0.59,0.12]]) {
     root.add(box(w,0.78,d,timber,[x,0.39,z]));
     colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'garage-apron-fence'});
+  }
+  // Gate posts, so the opening reads as a gate and not a missing fence.
+  for (const x of [GARAGE_DRIVE.gate.minX, GARAGE_DRIVE.gate.maxX]) {
+    root.add(box(0.16,1.05,0.16,timber,[x,0.52,9.54]));
   }
   // Marks are flat and add no obstacle to the bay or door approach.
   const b = HOME_GARAGE_BAY;
@@ -929,6 +940,8 @@ export function buildFamilyHome({ settings = {} } = {}) {
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
   const garageExteriorDoors = garage(root, colliders, wallMat, ceilingMat, withPracticals);
+  // Tools, shelving, storage and the vehicle gate and drive.
+  const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);
@@ -1054,15 +1067,26 @@ export function buildFamilyHome({ settings = {} } = {}) {
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: 0, y: 0, tag: room.id,
       })),
       { minX:9,maxX:14.65,minZ:5.6,maxZ:9.6,top:0,y:0,tag:'garage-apron' },
+      // Concrete drive from the porch driveway to the garage gate.
+      ...garageFitout.grounds,
       // Porch and drive: you can stand outside the front door before leaving.
       { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, top: 0.12, y: 0.12, tag: 'porch' },
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     ],
     driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    // The family car waits in the drive from the first morning, so Moving Day
+    // starts at its door and the bay can be used on day one.
+    vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    garage: {
+      bay: GARAGE_BAY,
+      gate: GARAGE_DRIVE.gate,
+      entry: GARAGE_DRIVE.entry,
+      lights: garageFitout.lights,
+    },
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'}],
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:12.7,z:8.6,r:1.4,label:'Garage gate'}],
     },
   };
 }
