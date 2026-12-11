@@ -1,0 +1,67 @@
+diff --git a/world/src/world/game/engine.js b/world/src/world/game/engine.js
+index 8ef4afe..089d08c 100644
+--- a/world/src/world/game/engine.js
++++ b/world/src/world/game/engine.js
+@@ -21,7 +21,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
+ import { addCinematicPasses } from './cinematic-post.js';
+ import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
+ import { createPoolManager, createVectorPool } from './object-pool.js';
+-import { detectAndroidProfile, applyAndroidContract, textureResolutionFor } from './android-performance.js';
++import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy } from './android-performance.js';
+ 
+ const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
+ const HDR_SOURCES = {
+@@ -850,6 +850,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
+   // spends shadows, AO and post before it spends sharpness.
+   const MIN_ADAPTIVE_SCALE = 0.75;
+   const ADAPTIVE_STEP = 0.2;
++  // Draw-call levers already spent on this scene, so the budget never spends
++  // the same lever twice and never loops.
++  const spentDrawCallLevers = [];
+ 
+   /**
+    * Apply one adaptive scale to resolution, draw distance, fog and fog-tuned
+@@ -981,6 +984,43 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
+       stats.programs = renderer.info.programs?.length || 0;
+       sampleFrames = 0;
+       sampleStart = now;
++      // Draw-call budget for the phone path. A phone loses frames to driver
++      // state changes before it loses them to triangles, so a scene over its
++      // call cap spends shadows, then post, then prop detail, and only then
++      // resolution. Each lever is spent once; the list resets with the scene.
++      if (settings.mobile) {
++        const callPolicy = drawCallPolicy({
++          sceneId: settings.sceneId || 'default',
++          calls: stats.drawCalls,
++          profile: settings,
++          spent: spentDrawCallLevers,
++          shadowMapSize: stats.shadowMapSize || settings.shadowMapSize || 512,
++          post: Boolean(composer),
++          propDensity: settings.propDensity ?? 1,
++          renderScale: adaptiveScale,
++          renderScaleFloor: MIN_ADAPTIVE_SCALE,
++        });
++        stats.drawCallBudget = callPolicy.budget;
++        if (callPolicy.lever) {
++          spentDrawCallLevers.push(callPolicy.lever);
++          if (callPolicy.lever === 'shadowMapSize' && moon.shadow) {
++            moon.shadow.mapSize.set(callPolicy.shadowMapSize, callPolicy.shadowMapSize);
++            moon.shadow.map?.dispose();
++            moon.shadow.map = null;
++            renderer.shadowMap.needsUpdate = true;
++            stats.shadowMapSize = callPolicy.shadowMapSize;
++          } else if (callPolicy.lever === 'post' && composer) {
++            teardownPost();
++          } else if (callPolicy.lever === 'propDensity') {
++            settings.propDensity = callPolicy.propDensity;
++            stats.propDensity = callPolicy.propDensity;
++          } else if (callPolicy.lever === 'renderScale') {
++            ladderScale = callPolicy.renderScale;
++            applyAdaptiveScale();
++          }
++          stats.qualityLever = `drawCalls:${callPolicy.lever}`;
++        }
++      }
+       // Let the ladder use the half-second average to decide whether the
+       // profile is affordable. The ladder
+       // refuses to act inside its warm-up and needs sustained evidence in either

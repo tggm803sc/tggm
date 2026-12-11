@@ -1,0 +1,45 @@
+diff --git a/world/src/world/game/session.js b/world/src/world/game/session.js
+index 88311fb..c66ab42 100644
+--- a/world/src/world/game/session.js
++++ b/world/src/world/game/session.js
+@@ -9,6 +9,7 @@ import * as THREE from 'three';
+ import { createEngine, QUALITY_PROFILES } from './engine.js';
+ import { createWeatherFx } from './weather-fx.js';
+ import { sceneRainAmount } from './weather-exclusion.js';
++import { weatherOverlayPolicy } from './android-performance.js';
+ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
+ import { buildAirport } from './airport.js';
+ import { buildStudio } from './studio.js';
+@@ -570,6 +571,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+   }, 0);
+   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+   let weatherFxEnabled = save?.settings?.weatherFx !== false;
++  // Hysteresis state for the rain overlay: it goes off above one frame time
++  // and only comes back well below it, so a phone near the line does not
++  // flicker the whole screen pass on and off.
++  let weatherOverlayVisible = true;
+   let roadMaterials = [];
+   let lightingAccumulator = 0;
+   let discovered = new Set();
+@@ -7594,13 +7599,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+       onGreeting: onCitizenGreeting,
+       weather,
+     });
++    const overlay = weatherOverlayPolicy({
++      frameMs: Number.isFinite(frameMs) && frameMs > 0 ? frameMs : 0,
++      mobile: engine.profile?.name?.startsWith('mobile') === true || engine.profile?.id === 'mobile',
++      visible: weatherOverlayVisible,
++    });
++    weatherOverlayVisible = overlay.visible;
+     weatherFx.update({
+-      rain: sceneRainAmount(currentSceneId, sceneInfo, weather.rain, weatherFxEnabled),
++      rain: overlay.visible ? sceneRainAmount(currentSceneId, sceneInfo, weather.rain, weatherFxEnabled) : 0,
+       exclusions: sceneInfo?.weatherExclusions || [],
+       wind: weather.wind,
+       center: mode === 'vehicle' ? vanState : player,
+       delta,
+-      enabled: weatherFxEnabled,
++      enabled: weatherFxEnabled && overlay.visible,
+       profile: engine.profile,
+     });
+     checkTrafficLaws();
