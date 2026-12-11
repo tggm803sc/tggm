@@ -22,7 +22,7 @@ import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
-import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
+import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { connectedGamepad, gameplayPad } from './controller.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
@@ -3339,7 +3339,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * ordinary anchors handle the car, fuel stop and arrival.
    */
   function corridorObjectives() {
-    const arrival = sceneInfo?.arrival;
+    const arrival = legArrival(sceneInfo);
     if (arrival && Math.hypot(vanState.x - arrival.x, vanState.z - arrival.z) <= arrival.radius) {
       setPrompt('Press E to arrive at 721 East Apartments');
       if (interactPressed) {
@@ -3363,7 +3363,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
     const gps = readout?.ok
       ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
-      : 'I-77 North · follow the carriageway';
+      : journey?.destination?.id === 'chester' ? 'I-77 South · follow signs for Chester' : 'I-77 North · follow signs for Charlotte';
     setPrompt(stopped ? `${gps} · E to get out` : gps);
     if (stopped && interactPressed) {
       interactPressed = false;
@@ -3923,8 +3923,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function objectivePoint() {
     if (!run) {
       if (pendingWorldMission && navTarget) return navTarget;
-      if (currentSceneId === 'scene-corridor') return sceneInfo?.arrival ? { ...sceneInfo.arrival, label: 'Charlotte / 721 East' } : null;
-      if (mode === 'vehicle' && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) return roadLinksFor(currentSceneId)[0] || null;
+      if (currentSceneId === 'scene-corridor') {
+        const destination = journey?.destination?.id;
+        return corridorMapGoal(sceneInfo, destination, gateForScene(currentSceneId, { destination }));
+      }
+      if (mode === 'vehicle' && ['scene-neighborhood', 'scene-apartments'].includes(currentSceneId)) return currentRoadExit();
+      if (mode === 'vehicle' && navTarget?.id?.startsWith('road:')) {
+        return roadLinksFor(currentSceneId).find(link => 'road:' + link.id === navTarget.id) || null;
+      }
       return null;
     }
     if (isDay4Mission(currentMissionId)) {
@@ -4142,6 +4148,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.togglePhone(false);
     hud.showToast('Van brought around.', 3);
     drawMap();
+  }
+
+  function currentRoadExit() {
+    return selectRoadExit(roadLinksFor(currentSceneId), {
+      targetId: navTarget?.id, destination: journey?.destination?.id, heading: vanState.heading,
+    });
   }
 
   function sceneNavigation(opportunities = null) {
@@ -7552,12 +7564,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
     else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
-      const links = roadLinksFor(currentSceneId);
-      const route = links.find(link => navTarget?.id === 'road:' + link.id)
-        || (currentSceneId === 'scene-apartments' && Math.sin(vanState.heading) < -0.5
-          ? links.find(link => link.destination === 'chester') : null) || links[0];
+      const route = currentRoadExit();
       const stopped = Math.abs(vanState.speed) < 1.5;
-      setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
+      if (route) setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
     else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives();

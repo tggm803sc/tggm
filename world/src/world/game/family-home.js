@@ -467,11 +467,41 @@ function kitchen(root, colliders, withLight) {
 }
 
 function utility(root, colliders) {
-  solid(root, colliders, { x: 4.2, z: -6.2, w: 0.65, d: 0.65, h: 0.9, color: '#dfe3e6', tag: 'washer' });
-  solid(root, colliders, { x: 5.1, z: -6.2, w: 0.65, d: 0.65, h: 0.9, color: '#d5dade', tag: 'dryer' });
-  [4.2, 5.1].forEach((x) => root.add(box(0.4, 0.28, 0.02, material('#9aa3ab'), [x, 0.55, -5.86])));
-  solid(root, colliders, { x: 8.2, z: -5.0, w: 0.5, d: 2.0, h: 1.8, color: '#4a4f52', tag: 'shelving' });
-  solid(root, colliders, { x: 7.0, z: -2.0, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'box' });
+  const enamel = material('#d9ddd9', { roughness: 0.52 });
+  const metal = material('#565e60', { roughness: 0.46, metalness: 0.36 });
+  const dark = material('#273436', { roughness: 0.28 });
+  const wood = material('#705745', { roughness: 0.84 });
+  const linen = material('#c8b493', { roughness: 0.91 });
+  // Appliance trim fits inside the existing movement footprint.
+  for (const [id, x] of [['washer', 4.2], ['dryer', 5.1]]) {
+    const z = -6.2;
+    colliders.push({ minX: x - 0.325, maxX: x + 0.325, minZ: z - 0.325, maxZ: z + 0.325, tag: id });
+    root.add(box(0.65, 0.90, 0.61, enamel, [x, 0.45, z - 0.02]));
+    root.add(box(0.57, 0.12, 0.025, metal, [x, 0.79, z + 0.293]));
+    root.add(box(0.20, 0.041, 0.012, dark, [x - 0.12, 0.79, z + 0.311]));
+    const drum = new THREE.Mesh(new THREE.CircleGeometry(0.194, 16), dark);
+    drum.name = `laundry-${id}-window`;
+    drum.position.set(x, 0.39, z + 0.311);
+    root.add(drum);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.201, 0.014, 4, 16), metal);
+    rim.position.set(x, 0.39, z + 0.31);
+    root.add(rim);
+  }
+  colliders.push({ minX: 7.95, maxX: 8.45, minZ: -6, maxZ: -4, tag: 'shelving' });
+  for (const z of [-5.965, -4.035]) root.add(box(0.50, 1.8, 0.07, wood, [8.2, 0.90, z]));
+  for (const y of [0.24, 0.76, 1.28, 1.765]) root.add(box(0.5, 0.07, 2, wood, [8.2, y, -5]));
+  for (const z of [-5.59, -5.10, -4.57]) {
+    for (const [n, mat] of [linen, enamel, linen].entries()) {
+      root.add(box(0.32, 0.058, 0.30, mat, [8.16, 1.344 + n * 0.058, z]));
+    }
+  }
+  const packed = solid(root, colliders, { x: 7.0, z: -2.0, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'box' });
+  packed.name = 'laundry-moving-carton';
+  root.add(box(0.075, 0.008, 0.57, linen, [7.0, 0.504, -2]));
+  for (const x of [5.97, 7.23]) root.add(box(0.07, 2.12, 0.34, enamel, [x, 1.06, 0]));
+  root.add(box(1.34, 0.13, 0.34, enamel, [6.6, 2.185, 0]));
+  root.add(box(1.18, 0.014, 0.31, metal, [6.6, 0.009, 0]));
+  ceilingLamp(root, 6.25, -3.6, false);
 }
 
 function exterior(root, colliders) {
@@ -638,15 +668,13 @@ function finishings(root, withPracticals, walls) {
   practical(6.0, 2.2, 3.2, '#ffdca8', 9, 7);
 
   // --- Hall and laundry -----------------------------------------------------
-  add(2.0, 0.05, 0.44, darkTrim, 0.5, 0.95, 1.8);
-  add(0.06, 0.93, 0.06, darkTrim, -0.4, 0.46, 1.8);
-  add(0.06, 0.93, 0.06, darkTrim, 1.4, 0.46, 1.8);
+  // Flush wall board replaces a table the player could walk through.
+  add(0.065, 0.60, 0.96, darkTrim, -2.817, 1.67, -1.30);
+  add(0.018, 0.45, 0.81, trimMat, -2.776, 1.67, -1.30);
+  for (const z of [-1.53, -1.31, -1.08]) add(0.012, 0.25, 0.15, fabric, -2.761, 1.67, z);
   // Keep the bathroom opening clear: mount the mirror on the solid hallway wall.
   add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, 0.35);
   add(0.02, 0.8, 0.6, glass, -2.80, 1.55, 0.35);
-  add(0.7, 0.32, 0.34, material('#5b4b3c'), 7.9, 1.05, -2.0);
-  add(0.32, 0.24, 0.28, material('#c96f4a'), 8.0, 1.35, -2.0);
-  add(0.3, 0.22, 0.26, material('#e0d8c8'), 7.6, 1.35, -2.0);
   practical(0, 2.2, 0.6, '#ffe2b8', 5, 5);
 
   // --- Porch and garden -----------------------------------------------------
