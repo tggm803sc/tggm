@@ -22,7 +22,13 @@ Before adding the studio host to Termux's SSH known hosts, compare the presented
 ssh-keygen -lf "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"
 ```
 
-Use the same tailnet host name when saving the verified key and opening the tunnel. Test public-key SSH with the intended Windows username. Then run:
+Use the same tailnet host name when saving the verified key and opening the tunnel. Run the public-key authentication check and confirm it prints the expected studio account:
+
+```bash
+bash TGG-Phone-Tunnel.sh --check WINDOWS_USER TAILNET_HOST
+```
+
+A host-key error means Termux lacks a verified matching host key. A public-key denial after host verification means Windows did not accept the phone identity for that account. A timeout means the phone has yet to reach Windows OpenSSH over the tailnet. Resolve the reported failure before opening the tunnel:
 
 ```bash
 bash TGG-Phone-Tunnel.sh WINDOWS_USER TAILNET_HOST
