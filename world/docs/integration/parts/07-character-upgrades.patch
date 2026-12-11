@@ -1,0 +1,261 @@
+diff --git a/world/src/world/game/character-2026.js b/world/src/world/game/character-2026.js
+index e5c556d..91cb0a7 100644
+--- a/world/src/world/game/character-2026.js
++++ b/world/src/world/game/character-2026.js
+@@ -1115,7 +1115,62 @@ function buildHead(params, materials) {
+   return group;
+ }
+ 
+-function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, materials, sex }) {
++/**
++ * Sculpt the torso lathe from a smooth vase into a body.
++ *
++ * A lathe gives the right silhouette but a surface with no landmarks, which is
++ * what reads as a mannequin in closeup. This displaces the vertices in place:
++ * pectorals either side of a sternum groove, a crease under the ribs, shoulder
++ * blades and a spine groove on the back, and a shallow cloth ripple where the
++ * garment hangs free. No new mesh, no new material, no new draw call — the same
++ * geometry, reshaped once at build time.
++ *
++ * The jacket and the shirt get the identical function, so the clearance the
++ * fit inspector measures between them is unchanged.
++ */
++function sculptTorsoSurface(geometry, { half, torsoLength, hipW, shoulderW, anatomy = true, folds = true }) {
++  const position = geometry?.attributes?.position;
++  if (!position || torsoLength <= 0) return geometry;
++  const span = Math.max(torsoLength, 1e-6);
++  const unit = Math.max(hipW, 1e-6);
++  for (let i = 0; i < position.count; i += 1) {
++    const x = position.getX(i);
++    const y = position.getY(i);
++    const z = position.getZ(i);
++    const radius = Math.hypot(x, z) || 1e-6;
++    const t = (y + half) / span; // 0 at the hem, 1 at the shoulder line
++    const front = z / radius;
++    const back = -front;
++    let delta = 0;
++    if (anatomy) {
++      const chest = Math.exp(-((t - 0.66) ** 2) / (2 * 0.1 * 0.1));
++      const lobe = Math.exp(-(((Math.abs(x) - shoulderW * 0.19) / (shoulderW * 0.15)) ** 2) / 2);
++      const sternum = Math.exp(-((x / (shoulderW * 0.05)) ** 2) / 2);
++      if (front > 0) delta += unit * 0.05 * chest * lobe * front * front - unit * 0.028 * chest * sternum * front;
++      const ribs = Math.exp(-((t - 0.42) ** 2) / (2 * 0.035 * 0.035));
++      if (front > 0) delta -= unit * 0.011 * ribs * front;
++      const blade = Math.exp(-((t - 0.74) ** 2) / (2 * 0.09 * 0.09))
++        * Math.exp(-(((Math.abs(x) - shoulderW * 0.2) / (shoulderW * 0.13)) ** 2) / 2);
++      if (back > 0) delta -= unit * 0.026 * blade * back;
++      if (back > 0) delta -= unit * 0.018 * Math.exp(-((x / (shoulderW * 0.045)) ** 2) / 2) * Math.exp(-((t - 0.55) ** 2) / 0.18);
++    }
++    if (folds) {
++      // Two bands: one where the fabric is pulled at the hem, one under the
++      // ribs. Higher frequencies read as noise at walking distance.
++      const band = Math.exp(-((t - 0.34) ** 2) / 0.02) + 0.6 * Math.exp(-((t - 0.16) ** 2) / 0.012);
++      delta += unit * 0.005 * band * Math.sin((x + z) * 46 + t * 9);
++    }
++    if (delta === 0) continue;
++    const scale = (radius + delta) / radius;
++    position.setX(i, x * scale);
++    position.setZ(i, z * scale);
++  }
++  position.needsUpdate = true;
++  geometry.computeVertexNormals();
++  return geometry;
++}
++
++function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, materials, sex, lod = 0 }) {
+   const torso = new THREE.Group();
+   torso.name = 'studio-torso';
+   const half = torsoLength / 2;
+@@ -1135,10 +1190,10 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
+     [shoulderW * 0.46, half * 0.94],
+     [shoulderW * 0.3, half],
+   ];
+-  const bodyGeo = new THREE.LatheGeometry(
++  const bodyGeo = sculptTorsoSurface(new THREE.LatheGeometry(
+     profile.map(([r, y]) => new THREE.Vector2(r, y)),
+     44,
+-  );
++  ), { half, torsoLength, hipW, shoulderW });
+   const body = new THREE.Mesh(bodyGeo, clothing.shirt);
+   // Deliberately NOT `garment-*`: this lathe is the torso surface the fit
+   // inspector measures the outer garments against. Naming it a garment would
+@@ -1163,7 +1218,8 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
+   if (clothing.kind === 'suit' || clothing.kind === 'punk') {
+     // Jacket shell over the shirt, open at the front with two lapels.
+     const jacketProfile = profile.map(([r, y]) => new THREE.Vector2(r * 1.035, y));
+-    const jacket = new THREE.Mesh(new THREE.LatheGeometry(jacketProfile, 44), clothing.jacket);
++    const jacketGeo = sculptTorsoSurface(new THREE.LatheGeometry(jacketProfile, 44), { half, torsoLength, hipW, shoulderW });
++    const jacket = new THREE.Mesh(jacketGeo, clothing.jacket);
+     jacket.name = 'garment-jacket';
+     jacket.scale.z = (sex === 'female' ? 0.62 : 0.66) * 1.04;
+     jacket.castShadow = true;
+@@ -1179,7 +1235,7 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
+     const shirtV = new THREE.Mesh(new THREE.ShapeGeometry(shirtShape), clothing.shirt);
+     shirtV.position.set(0, half * 0.58, shoulderW * 0.312);
+     torso.add(shirtV);
+-    if (clothing.kind === 'suit') {
++    if (clothing.kind === 'suit' && !lod) {
+       for (let i = 0; i < 2; i += 1) {
+         const button = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.008, 10), clothing.accent);
+         button.rotation.x = Math.PI / 2;
+@@ -1235,7 +1291,7 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
+   // ribbing. A smooth lathe is what reads as a mannequin in closeup, so the
+   // clothing carries the same construction lines a real hoodie or jacket has.
+   const seamMat = clothing.jacketEdge;
+-  [-1, 1].forEach((side) => {
++  if (!lod) [-1, 1].forEach((side) => {
+     const seam = curveTube([
+       [side * shoulderW * 0.2, half * 0.92, shoulderW * 0.2],
+       [side * shoulderW * 0.34, half * 0.86, shoulderW * 0.26],
+@@ -1249,16 +1305,20 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
+     zip.name = 'garment-zip';
+     zip.position.set(0, half * 0.22, shoulderW * 0.318);
+     torso.add(zip);
+-    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.008), clothing.accent);
+-    pull.name = 'garment-zip-pull';
+-    pull.position.set(0, half * 0.47, shoulderW * 0.325);
+-    torso.add(pull);
++    if (!lod) {
++      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.008), clothing.accent);
++      pull.name = 'garment-zip-pull';
++      pull.position.set(0, half * 0.47, shoulderW * 0.325);
++      torso.add(pull);
++    }
+   }
+   if (clothing.kind === 'hoodie') {
+-    const pocketLip = new THREE.Mesh(new THREE.BoxGeometry(shoulderW * 0.32, 0.012, 0.018), clothing.jacketEdge);
+-    pocketLip.name = 'garment-pocket-lip';
+-    pocketLip.position.set(0, -half * 0.36, shoulderW * 0.315);
+-    torso.add(pocketLip);
++    if (!lod) {
++      const pocketLip = new THREE.Mesh(new THREE.BoxGeometry(shoulderW * 0.32, 0.012, 0.018), clothing.jacketEdge);
++      pocketLip.name = 'garment-pocket-lip';
++      pocketLip.position.set(0, -half * 0.36, shoulderW * 0.315);
++      torso.add(pocketLip);
++    }
+   }
+   const hemRib = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.545, 0.011, 8, 32), clothing.waist);
+   hemRib.name = 'garment-hem-rib';
+@@ -1271,10 +1331,30 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
+   waistband.scale.z = 0.66;
+   waistband.position.y = -half * 0.92;
+   torso.add(waistband);
++  // Belt, buckle and fly. The waistband ring ended the garment with no sign of
++  // how it closes; three small parts carry that read at no rig cost.
++  if (clothing.kind !== 'suit') {
++    const belt = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.505, 0.009, 6, 30), clothing.waist);
++    belt.name = 'garment-belt';
++    belt.rotation.x = Math.PI / 2;
++    belt.scale.z = 0.66;
++    belt.position.y = -half * 0.94;
++    torso.add(belt);
++    if (!lod) {
++      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.018, 0.008), clothing.accent);
++      buckle.name = 'garment-belt-buckle';
++      buckle.position.set(0, -half * 0.94, shoulderW * 0.319);
++      torso.add(buckle);
++      const fly = new THREE.Mesh(new THREE.BoxGeometry(0.006, torsoLength * 0.1, 0.006), clothing.waist);
++      fly.name = 'garment-fly-seam';
++      fly.position.set(0, -half * 1.02, shoulderW * 0.315);
++      torso.add(fly);
++    }
++  }
+   return { torso, body };
+ }
+ 
+-function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat, clothing }) {
++function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat, clothing, lod = 0 }) {
+   const upperLength = armLength * 0.52;
+   const foreLength = armLength * 0.34;
+   const shoulder = new THREE.Group();
+@@ -1328,7 +1408,9 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
+     { length: 0.042, radius: 0.0065, spread: 0.0057, curl: 0.09 },
+     { length: 0.035, radius: 0.0056, spread: 0.0165, curl: 0.15 },
+   ];
+-  for (const [i, digit] of digits.entries()) {
++  // A phone keeps three digits: the fan and the sizes still read, and two
++  // capsules per hand are two draw calls the crowd can spend elsewhere.
++  for (const [i, digit] of (lod ? digits.slice(0, 3) : digits).entries()) {
+     const finger = new THREE.Mesh(
+       new THREE.CapsuleGeometry(H * digit.radius, H * digit.length, 6, 10),
+       skin,
+@@ -1355,7 +1437,7 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
+   return { shoulder, elbow, wrist, palm };
+ }
+ 
+-function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) {
++function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lod = 0 }) {
+   const thighLength = legLength * 0.5;
+   const shinLength = legLength * 0.46;
+   const hip = new THREE.Group();
+@@ -1418,9 +1500,22 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat })
+     shaft.position.set(0, H * 0.055, -H * 0.005);
+     ankle.add(shaft);
+   }
+-  const lace = new THREE.Mesh(new THREE.BoxGeometry(H * 0.028, H * 0.006, H * 0.005), clothing.accent);
+-  lace.position.set(0, H * 0.02, H * 0.09);
+-  ankle.add(lace);
++  if (!lod) {
++    const lace = new THREE.Mesh(new THREE.BoxGeometry(H * 0.028, H * 0.006, H * 0.005), clothing.accent);
++    lace.position.set(0, H * 0.02, H * 0.09);
++    ankle.add(lace);
++  }
++  // Toe cap and heel counter: the two panels a real shoe shows first, and what
++  // stops the upper from reading as one smooth pod.
++  const toeCap = new THREE.Mesh(new THREE.BoxGeometry(H * 0.072, H * 0.03, H * 0.028), shoeMat);
++  toeCap.name = `garment-shoe-toe-${side < 0 ? 'left' : 'right'}`;
++  toeCap.position.set(0, -H * 0.004, H * 0.095);
++  toeCap.rotation.x = -0.22;
++  ankle.add(toeCap);
++  const heel = new THREE.Mesh(new THREE.BoxGeometry(H * 0.068, H * 0.036, H * 0.02), shoeMat);
++  heel.name = `garment-shoe-heel-${side < 0 ? 'left' : 'right'}`;
++  heel.position.set(0, H * 0.006, -H * 0.028);
++  ankle.add(heel);
+   return { hip, knee, ankle };
+ }
+ 
+@@ -1442,6 +1537,10 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero',
+   const sex = String(avatarOutfitId(avatar)).startsWith('female') ? 'female' : 'male';
+   const outfitId = avatarOutfitId(avatar);
+   const kind = outfitId.includes('suit') ? 'suit' : outfitId.includes('punk') ? 'punk' : 'hoodie';
++  // One lower level of model detail for the phone and for crowd NPCs: the
++  // smallest garment furniture, two fingers per hand and a coarser skull.
++  // Nothing that carries the silhouette is dropped, and the rig is identical.
++  const lod = detail === 'mobile' || detail === 'npc' ? 1 : 0;
+ 
+   const skinColor = palette.skin.color;
+   /*
+@@ -1522,6 +1621,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero',
+     clothing,
+     materials: { skin, hair },
+     sex,
++    lod,
+   });
+   const torsoGroup = torsoParts.torso;
+   torsoGroup.position.y = legLength + torsoLength / 2;
+@@ -1530,7 +1630,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero',
+   const legs = [];
+   const knees = [];
+   [-1, 1].forEach((side) => {
+-    const leg = buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat: shoes });
++    const leg = buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat: shoes, lod });
+     // The hip pivot is already at legLength in world; the torso sits above it.
+     leg.hip.position.y = legLength;
+     root.add(leg.hip);
+@@ -1553,6 +1653,7 @@ function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero',
+       skin,
+       handMat: skin,
+       clothing,
++      lod,
+     });
+     // Arms hang from the shoulder line, in the torso group's local space.
+     arm.shoulder.position.y = torsoLength / 2 - H * 0.015;
+@@ -1593,7 +1694,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero',
+       eyeColor: eyes.color,
+       brow,
+       facialHair: look.facialHair || 'clean',
+-      skullSegments: detail === 'mobile' ? 22 : 34,
++      skullSegments: lod ? 22 : 34,
+       seed: seed || `${avatar.name || 'player'}:${outfitId}`,
+     },
+     { skin, skinColor, hair, hairHighlight, hairColor: palette.hair.color },
