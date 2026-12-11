@@ -14,7 +14,7 @@ Use the Ollama provider in existing Kilo and Cline installations. For the extens
 
 ## Android acceptance
 
-The existing phone setup generates or reuses its Ed25519 key in Termux. Keep the private key on the phone. If enrolling a key is necessary, compare the phone public-key fingerprint locally and have the studio administrator review its intended account and scope before running the Windows installer. That installer writes to the Windows shared administrators key file. Prefer the existing operator account with the least access needed. If the stored fingerprint and the phone key differ, review the mismatch on the devices before enrolling anything.
+Keep the phone's private key on the phone. For routine Ollama forwarding, use a dedicated standard Windows account and enroll only the verified phone public key in that account's personal authorized keys file. Do not use the shared administrators key file for this setup. A separately named key can coexist with the original and be selected explicitly with `--identity`.
 
 Before adding the studio host to Termux's SSH known hosts, compare the presented fingerprint with the studio's actual public host key. On Windows, the default Ed25519 host key fingerprint can be read with:
 
@@ -34,10 +34,21 @@ A host-key error means Termux lacks a verified matching host key. A public-key d
 bash TGG-Phone-Tunnel.sh WINDOWS_USER TAILNET_HOST
 ```
 
-Leave that session open. In a second Termux session, run:
+For a separately enrolled key that does not require an interactive passphrase prompt, the equivalent commands are:
+
+```bash
+bash TGG-Phone-Tunnel.sh --identity "$HOME/.ssh/tgg_ollama_phone" --batch --check WINDOWS_USER TAILNET_HOST
+bash TGG-Phone-Tunnel.sh --identity "$HOME/.ssh/tgg_ollama_phone" --batch WINDOWS_USER TAILNET_HOST
+```
+
+`--batch` fails instead of prompting. Omit it when the identity must be unlocked interactively and is not in an SSH agent. Host-key checking is strict in both modes.
+
+Leave that session open. If opening another tunnel reports `Address already in use`, keep the original session and test its listener before restarting anything. In a second Termux session, run:
 
 ```bash
 curl --fail --max-time 10 http://127.0.0.1:11435/api/tags
 ```
 
 Compare that catalog with the studio catalog and send one inference request to an installed local model. This forwards Ollama over encrypted SSH with both endpoints on loopback. The Android client base URL is `http://127.0.0.1:11435`. Open the existing private Studio Cloud health and operator status pages from the phone and send a model probe through the existing queue. Confirm worker evidence before calling the Android integration complete.
+
+To verify argument handling without reaching a real server, run `bash test-phone-tunnel.sh` from this directory.
