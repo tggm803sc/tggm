@@ -354,8 +354,10 @@ const SEDAN_CONFIG = Object.freeze({
       kneePole: Object.freeze({ x: 0, y: 1, z: 0.15 }),
       pose: Object.freeze({
         driver: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
-        passenger: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
-        rear: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
+        // Keep passenger head clearance with normalized rotation blends.
+        // This small upper-body recline leaves the fitted hip and feet alone.
+        passenger: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.13 }),
+        rear: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.13 }),
       }),
       feet: Object.freeze({
         passenger: Object.freeze({ forward: 0.38, lift: 0.37, side: 0.12 }),
