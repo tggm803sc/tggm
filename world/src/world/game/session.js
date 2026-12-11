@@ -7663,6 +7663,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       syncStreetLife();
       refreshWeather({ announce: true });
     }
+    sceneInfo?.laundryDisplay?.update(save, { day: cityDay, hour: cityHour }, delta);
     if (run?.status === 'active') missionElapsed += delta;
     hudAccumulator += delta;
     if (hudAccumulator > 0.2) {

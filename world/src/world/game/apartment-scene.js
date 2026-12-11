@@ -18,6 +18,7 @@ import { attachRealPlace } from '../geo/district.js';
 import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { batchStaticScene } from './static-batch.js';
+import { fitLaundryRoom } from './apartment-laundry-scene.js';
 import { buildComplexEdge } from './apartment-edge.js';
 import { buildApartmentFloors } from './apartment-floors.js';
 import { buildApartmentUnits } from './apartment-units.js';
@@ -725,28 +726,11 @@ export function buildApartments({ settings = {} } = {}) {
     root.add(mesh);
     return mesh;
   };
-  for (let i = 0; i < 4; i += 1) {
-    const x = 0.2 + i * 1.5;
-    const model = i < 2 ? 'washer-' : 'dryer-';
-    solid(root, colliders, { x, z: 14.4, w: 0.80, d: 0.80, h: 0.95, color: '#dfe3e6', tag: i < 2 ? 'washer' : 'dryer' });
-    laundryProp(model + i + '-control', 0.70, 0.14, 0.022, laundryEnamel, x, 0.84, 13.99);
-    laundryProp(model + i + '-display', 0.15, 0.045, 0.015, laundryGraphite, x + 0.20, 0.84, 13.976);
-    for (const [radius, depth, finish, z, suffix] of [
-      [0.255, 0.040, laundryMetal, 13.974, 'rim'],
-      [0.208, 0.026, laundryGraphite, 13.947, 'glass'],
-    ]) {
-      const disk = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, depth, 16), finish);
-      disk.name = 'apartment-laundry-' + model + i + '-' + suffix;
-      disk.position.set(x, 0.46, z);
-      disk.rotation.x = Math.PI / 2;
-      root.add(disk);
-    }
-  }
-  solid(root, colliders, { x: 6.2, z: 9.0, w: 2.4, d: 0.7, h: 0.85, color: '#7a7166', tag: 'folding-table' });
-  laundryProp('folding-surface', 2.46, 0.06, 0.76, laundryOak, 6.2, 0.88, 9.0);
-  for (let i = 0; i < 3; i += 1) {
-    laundryProp('folded-towel-' + i, 0.44, 0.045, 0.30, i === 1 ? laundryEnamel : laundryLinen, 6.7, 0.93 + i * 0.045, 9.0);
-  }
+  const laundryDisplay = fitLaundryRoom({
+    root, prop: laundryProp, solid: (fixture) => solid(root, colliders, fixture),
+    metal: laundryMetal, enamel: laundryEnamel, graphite: laundryGraphite,
+    linen: laundryLinen, oak: laundryOak,
+  });
 
   colliders.push({ minX: 8.47, maxX: 9.29, minZ: 12.0, maxZ: 13.8, tag: 'laundry-bench', maxY: 0.94 });
   laundryProp('bench-seat', 0.81, 0.14, 1.8, laundryOak, 8.88, 0.43, 12.9);
@@ -893,6 +877,7 @@ export function buildApartments({ settings = {} } = {}) {
     root,
     colliders,
     batching,
+    laundryDisplay,
     complexEdge,
     apartmentFloors,
     apartmentUnits,
