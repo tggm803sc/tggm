@@ -96,3 +96,21 @@ test('a slow or absent asphalt image cannot paint a black street, and decode pre
   applyWetness([road], 0);
   assert.equal(road.color.getHexString(), 'c8c8c8', 'resetting weather keeps the normal asphalt recipe');
 });
+
+test('the real south T-junction leaves all Stackhouse room floors and doorways above exterior scenery', () => {
+  const road = bounds(threshold, 'chester-pavement-seventh');
+  const main = bounds(threshold, 'chester-pavement-main');
+  assert.equal(road.min.z, 12);
+  assert.ok(road.min.z > main.min.z && road.min.z < main.max.z, 'the south leg joins Main');
+  assert.ok(bounds(threshold, 'chester-continuous-ground').max.y < -0.01, 'lawn is beneath the continuous house subfloor');
+
+  const sidewalk = threshold.getObjectByName('chester-cut-sidewalks');
+  const tr = new Matrix4();
+  sidewalk.geometry.computeBoundingBox();
+  for (let i = 0; i < sidewalk.count; i++) {
+    sidewalk.getMatrixAt(i, tr);
+    const b = sidewalk.geometry.boundingBox.clone().applyMatrix4(tr.premultiply(sidewalk.matrixWorld));
+    assert.ok(b.max.x <= -9.3 || b.min.x >= 9.3 || b.min.z >= 7.3 || b.max.z <= -7.3,
+      'no raised sidewalk through the bedroom, hall, kitchen or front wall');
+  }
+});
