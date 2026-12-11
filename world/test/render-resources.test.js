@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resizePostChain, disposePostChain } from '../src/world/game/render-resources.js';
+import { resizePostChain, disposePostChain, inspectWebGlRenderer, createWebGlSupportProbe } from '../src/world/game/render-resources.js';
 
 test('post targets follow the renderer through adaptive resolution changes', () => {
   const calls = [];
@@ -28,4 +28,54 @@ test('all owned passes and composer targets are released exactly once per teardo
   assert.equal(disposePostChain(null), false);
   assert.equal(disposePostChain({ passes: [bloom,ao,bloom,{}], dispose: () => calls.push('composer') }), true);
   assert.deepEqual(calls, ['bloom','ao','composer']);
+});
+
+test('device tuning reads the gameplay context, not a probe context', () => {
+  const params = [];
+  const ext = [];
+  const context = {
+    RENDERER: 1,
+    getExtension(name) {
+      ext.push(name);
+      return { UNMASKED_RENDERER_WEBGL: 2 };
+    },
+    getParameter(id) { params.push(id); return 'Adreno (TM) 506'; },
+  };
+  let calls = 0;
+  const renderer = { getContext: () => { calls++; return context; } };
+  assert.equal(inspectWebGlRenderer(renderer), 'Adreno (TM) 506');
+  assert.equal(calls, 1);
+  assert.deepEqual(params, [2]);
+  assert.deepEqual(ext, ['WEBGL_debug_renderer_info']);
+});
+
+test('privacy-masked or unavailable device identity does not block startup', () => {
+  const gl = { RENDERER: 1, getExtension: () => null, getParameter: id => id === 1 ? 'WebKit WebGL' : null };
+  assert.equal(inspectWebGlRenderer({ getContext: () => gl }), 'WebKit WebGL');
+  assert.equal(inspectWebGlRenderer({ getContext() { throw new Error('unavailable'); } }), null);
+});
+
+test('boot checks capability once per document and releases its scratch context', () => {
+  let losses = 0;
+  const apis = [];
+  const gl = {
+    getExtension: key => key === 'WEBGL_lose_context' ? { loseContext: () => losses++ } : null,
+  };
+  let ready = false;
+  const createElement = () => ({
+    getContext(api) { apis.push(api); return ready ? gl : null; },
+  });
+  let doc = { createElement };
+  const check = createWebGlSupportProbe(() => doc);
+  assert.equal(check(), false, 'a failed probe is not cached');
+  ready = true;
+  assert.equal(check(), true);
+  assert.equal(check(), true);
+  assert.deepEqual(apis, ['webgl2', 'webgl', 'webgl2']);
+  assert.equal(losses, 1);
+  doc = { createElement };
+  assert.equal(check(), true);
+  assert.equal(losses, 2, 'a new document gets its own capability check');
+  doc = undefined;
+  assert.equal(check(), false);
 });

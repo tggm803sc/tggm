@@ -13,6 +13,8 @@
  * Usage:
  *   node scripts/acceptance-continuous.mjs [baseUrl]
  *   TGG_BASE=http://127.0.0.1:4173/world.html node scripts/acceptance-continuous.mjs
+ *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
+ * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -27,6 +29,7 @@ const browser = await chromium.launch({
 // 640x400 keeps the software renderer above the movement-integration floor.
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
+const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const width = Number(process.env.TGG_VIEWPORT_WIDTH || 640);
 const height = Number(process.env.TGG_VIEWPORT_HEIGHT || 400);
 const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
@@ -472,6 +475,119 @@ async function visitMainCity() {
   record('apartments:on-foot', { position: (await pose()).player, vehicle: await drive() });
 }
 
+// Route evidence only: steering comes from keyboard/touch events. The QA
+// hooks read position and gear; they never place, rotate or move the car.
+const roadKeys = new Set();
+async function applyRoadKeys(keys) {
+  if (touch) {
+    let changed = false;
+    for (const key of roadKeys) if (!keys.has(key)) { held.delete(key); changed = true; }
+    for (const key of keys) if (!roadKeys.has(key)) { held.add(key); changed = true; }
+    if (changed) await updateTouch();
+  } else {
+    for (const key of roadKeys) if (!keys.has(key)) await controls.up(key);
+    for (const key of keys) if (!roadKeys.has(key)) await controls.down(key);
+  }
+  roadKeys.clear();
+  for (const key of keys) roadKeys.add(key);
+}
+
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+  let segment = 0;
+  let maxCenterlineError = 0;
+  const startScene = await scene();
+  const deadline = Date.now() + 210000;
+  let nextLog = Date.now() + 15000;
+  try {
+    while (Date.now() < deadline) {
+      const [currentScene, state] = await Promise.all([scene(), drive()]);
+      if (expectedHandoff && currentScene === expectedHandoff) {
+        record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
+        return;
+      }
+      if (currentScene !== startScene || !state.canDrive) throw new Error(name + ' lost its driving scene: ' + JSON.stringify({ currentScene, state }));
+      const [x0, z0] = points[segment];
+      const [x1, z1] = points[segment + 1];
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const length = Math.hypot(dx, dz);
+      const along = ((state.x - x0) * dx + (state.z - z0) * dz) / length;
+      const lateral = Math.abs((state.x - x0) * dz - (state.z - z0) * dx) / length;
+      const remaining = length - along;
+      maxCenterlineError = Math.max(maxCenterlineError, lateral);
+      if (lateral > tolerance + 2.5) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
+      if (!expectedHandoff && segment === points.length - 2 && remaining <= 1.4 && lateral <= tolerance) {
+        record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
+        return;
+      }
+      if (segment < points.length - 2 && remaining <= 1.5 && lateral <= tolerance) {
+        segment += 1;
+        continue;
+      }
+      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
+      let targetX = x0 + dx * t;
+      let targetZ = z0 + dz * t;
+      if (segment < points.length - 2 && remaining < lookAhead) {
+        const [x2, z2] = points[segment + 2];
+        const nextLength = Math.hypot(x2 - x1, z2 - z1);
+        const across = Math.min(0.5, (lookAhead - Math.max(0, remaining)) / nextLength);
+        targetX = x1 + (x2 - x1) * across;
+        targetZ = z1 + (z2 - z1) * across;
+      }
+      if (expectedHandoff && segment === points.length - 2 && remaining < 3) {
+        targetX = x1 + 3 * dx / length;
+        targetZ = z1 + 3 * dz / length;
+      }
+      const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
+      const keys = new Set();
+      if (Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
+      const turnSpeed = Math.abs(error) > 0.22 ? 5.5 : cruise;
+      const nearPoint = remaining <= 9 && !expectedHandoff;
+      const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
+      if (state.speed < speedCap - 0.65) keys.add('w');
+      if (state.speed > speedCap + 1.7) keys.add('Space');
+      await applyRoadKeys(keys);
+      await nextPaint();
+      if (Date.now() > nextLog) {
+        console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
+        nextLog = Date.now() + 15000;
+      }
+    }
+  } finally {
+    await applyRoadKeys(new Set());
+  }
+  throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
+}
+
+async function richburgAndChesterReturn() {
+  // visitMainCity ends on foot beside the same west-facing parked car.
+  await interact(/get in your car/i, 'return to Chester car');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  const started = await drive();
+  if (started.z < 825 || Math.cos(started.heading) > -0.8) {
+    throw new Error('The 721 East west exit did not enter the southbound carriageway: ' + JSON.stringify(started));
+  }
+  await followRoad('richburg:south-exit-approach', [[started.x, started.z], [25.4, 545], [29.4, 510], [29.4, 454]], { cruise: 15 });
+  await followRoad('richburg:south-arrived', [[29.4, 454], [43, 417], [57, 366], [57, 326]], { cruise: 7 });
+  await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'richburg:south-stopped');
+  const stopped = await drive();
+  if ((await scene()) !== 'scene-corridor' || stopped.x < 53 || stopped.x > 61 || stopped.z < 320 || stopped.z > 331) {
+    throw new Error('Not stopped in the southbound facilities aisle: ' + JSON.stringify(stopped));
+  }
+  await captureCheckpoint('richburg-southbound');
+  await followRoad('richburg:south-rejoined', [[stopped.x, stopped.z], [57, 307], [53, 286], [42, 265], [29.4, 227]], { cruise: 7 });
+  await followRoad('chester:exit-78-ramp', [[29.4, 227], [25, 190], [25, 130], [2, 58], [0, 22]], { cruise: 8 });
+  await followRoad('chester:return-handoff', [[0, 22], [0, 5]], { expectedHandoff: 'scene-neighborhood', cruise: 5.5 });
+  const returned = await drive();
+  if ((await scene()) !== 'scene-neighborhood' || returned.x > 52 || Math.abs(returned.z - 12) > 4.6) {
+    throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
+  }
+  await captureCheckpoint('chester-return');
+}
+
 async function apartmentAndStudio() {
   for (const [x, z, label] of [
     [-6.0, 24.0, 'parking west'],
@@ -557,7 +673,8 @@ try {
   if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
   await captureCheckpoint('charlotte-arrival');
   await visitMainCity();
-  await apartmentAndStudio();
+  if (richburgReturn) await richburgAndChesterReturn();
+  else await apartmentAndStudio();
 
   const save = JSON.parse(await saveJson());
   const persisted = {
@@ -570,6 +687,7 @@ try {
   };
   const evidence = {
     batch: 17,
+    route: richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,

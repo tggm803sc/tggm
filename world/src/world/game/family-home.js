@@ -605,14 +605,16 @@ function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
   root.add(box(5.65,0.06,4.0,concrete,[11.825,-0.03,7.6]));
   // Side fences, and the south fence split by the vehicle gate the family car
   // drives through (GARAGE_DRIVE.gate).
+  const { minX:gateLeft, maxX:gateRight, z:gateZ } = GARAGE_DRIVE.gate;
   for (const [x,z,w,d] of [[9.06,8.31,0.12,2.58],[14.59,7.6,0.12,4.0],
-    [10.23,9.54,2.34,0.12],[14.295,9.54,0.59,0.12]]) {
+    [(9.06+gateLeft)/2,gateZ,gateLeft-9.06,0.12],
+    [(gateRight+14.59)/2,gateZ,14.59-gateRight,0.12]]) {
     root.add(box(w,0.78,d,timber,[x,0.39,z]));
     colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'garage-apron-fence'});
   }
   // Gate posts, so the opening reads as a gate and not a missing fence.
   for (const x of [GARAGE_DRIVE.gate.minX, GARAGE_DRIVE.gate.maxX]) {
-    root.add(box(0.16,1.05,0.16,timber,[x,0.52,9.54]));
+    root.add(box(0.16,1.05,0.16,timber,[x,0.52,gateZ]));
   }
   // Marks are flat and add no obstacle to the bay or door approach.
   const b = HOME_GARAGE_BAY;
@@ -705,6 +707,18 @@ function exterior(root, colliders) {
   root.add(box(4.0, 3.2, 0.12, siding, [4.0, 1.6, 7.34]));
 }
 
+// Each independently solid bench uses its visible cushion surface. Keep
+// the standing capsule outside the picnic set, and face the table when seated.
+const PICNIC_BENCH = Object.freeze({ x:2.87, minX:2.12, maxX:3.62, centerY:0.55, thickness:0.075, depth:0.40 });
+export const HOME_YARD_SEATS = Object.freeze([
+  Object.freeze({ id:'home-patio-north', label:'picnic bench', x:PICNIC_BENCH.x, z:-10.43,
+    y:PICNIC_BENCH.centerY + PICNIC_BENCH.thickness/2, heading:0,
+    approachX:PICNIC_BENCH.x, approachZ:-11.29, colliderTag:'yard-picnic-bench-north' }),
+  Object.freeze({ id:'home-patio-south', label:'picnic bench', x:PICNIC_BENCH.x, z:-9.27,
+    y:PICNIC_BENCH.centerY + PICNIC_BENCH.thickness/2, heading:Math.PI,
+    approachX:PICNIC_BENCH.x, approachZ:-8.42, colliderTag:'yard-picnic-bench-south' }),
+]);
+
 function garden(root, colliders) {
   const lawn = material('#424d36', { roughness: 1 });
   const timber = material('#6a5541', { roughness: 0.95 });
@@ -717,10 +731,15 @@ function garden(root, colliders) {
     colliders.push({ minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'yard-fence' });
   }
   for (const x of [-9.16,-6,-3,0,3,6,9.16]) root.add(box(0.15, 1.24, 0.15, timber, [x, 0.64, -12.19]));
-  // One collider keeps the player out of the gap between seats and tabletop.
-  colliders.push({ minX:2.12,maxX:3.62,minZ:-10.63,maxZ:-9.07,tag:'yard-picnic-set' });
+  // Independent bench solids let the interaction sweep into its own
+  // cushion only. Gaps are 0.03 m; a walking capsule still cannot get through.
+  colliders.push({ minX:PICNIC_BENCH.minX, maxX:PICNIC_BENCH.maxX, minZ:-10.20, maxZ:-9.50, tag:'yard-picnic-table' });
   root.add(box(1.5, 0.07, 0.70, timber, [2.87, 0.875, -9.85]));
-  for (const z of [-10.43,-9.27]) root.add(box(1.5, 0.075, 0.40, timber, [2.87, 0.55, z]));
+  for (const seat of HOME_YARD_SEATS) {
+    colliders.push({ minX:PICNIC_BENCH.minX, maxX:PICNIC_BENCH.maxX,
+      minZ:seat.z-PICNIC_BENCH.depth/2, maxZ:seat.z+PICNIC_BENCH.depth/2, tag:seat.colliderTag });
+    root.add(box(1.5, PICNIC_BENCH.thickness, PICNIC_BENCH.depth, timber, [seat.x, PICNIC_BENCH.centerY, seat.z]));
+  }
   for (const x of [2.31,3.43]) {
     root.add(box(0.08, 0.73, 0.08, timber, [x, 0.485, -9.85]));
     for (const z of [-10.43,-9.27]) root.add(box(0.08, 0.393, 0.08, timber, [x, 0.3165, z]));
@@ -1049,7 +1068,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
     ],
     homeAnchors: HOME_ANCHORS,
-    furnitureSeats: HOME_FURNITURE_SEATS,
+    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_YARD_SEATS],
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
@@ -1086,7 +1105,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:12.7,z:8.6,r:1.4,label:'Garage gate'}],
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:GARAGE_DRIVE.entry.x,z:8.6,r:1.4,label:'Garage gate'}],
     },
   };
 }
