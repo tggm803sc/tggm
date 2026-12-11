@@ -15,6 +15,7 @@ import { loadGeoPlace, placeAt, terrainDatum, validateGeoDataset, buildingBounds
 import { buildTerrain } from './terrain.js';
 import { buildStreets } from './streets.js';
 import { buildFootprints } from './buildings.js';
+import { buildFootprintStream } from './footprint-stream.js';
 import { buildWater } from './water.js';
 import { buildResidential } from './residential.js';
 import { buildInterstate } from './interstate.js';
@@ -46,6 +47,7 @@ export async function buildRealPlace(slug, {
   base = '',
   dataset = null,
   name = 'geo-fabric',
+  buildingResidency = null,
 } = {}) {
   const data = dataset ? validateGeoDataset(dataset) : await loadGeoPlace(slug, { base });
   // Area kept clear of real footprints because authored geometry stands there.
@@ -95,8 +97,9 @@ export async function buildRealPlace(slug, {
     disposers.push(() => water.dispose());
   }
 
+  let buildingStream = null;
   if (wanted.buildings) {
-    const buildings = buildFootprints(data, {
+    const footprintOptions = {
       transform, quality: preset, radius, heightAt: sample,
       skip: (building, centre) => {
         const p = placeAt(transform, centre.x, centre.z);
@@ -114,7 +117,10 @@ export async function buildRealPlace(slug, {
         const reach = layers.residentialRadius ?? 0;
         return reach > 0 && Math.hypot(p.x - cx, p.z - cz) < reach;
       },
-    });
+    };
+    const buildings = buildingResidency
+      ? (buildingStream = buildFootprintStream(data, { ...footprintOptions, ...buildingResidency }))
+      : buildFootprints(data, footprintOptions);
     root.add(buildings.group);
     parts.push({ name: 'buildings', stats: buildings.stats });
     disposers.push(() => buildings.dispose());
@@ -168,6 +174,8 @@ export async function buildRealPlace(slug, {
       license: data.provenance.license,
     },
     provenance: data.provenance,
+    buildingResidency: buildingStream?.stats || null,
+    update(position) { buildingStream?.update(position); },
     dispose() {
       for (const dispose of disposers) dispose();
       root.clear();
@@ -191,7 +199,9 @@ export function attachRealPlace(root, slug, { residency = null, ...options } = {
     skipped: false,
     promise: Promise.resolve(null),
     update(position) {
-      if (!residency || disposed || handle.skipped || !position) return;
+      if (disposed || handle.skipped || !position) return;
+      handle.place?.update(position);
+      if (!residency) return;
       const distance = Math.hypot(position.x - residency.x, position.z - residency.z);
       if (distance <= residency.loadWithin && !handle.place && !loading && !handle.error) mount();
       if (distance > residency.releaseBeyond && (handle.place || loading || handle.error)) release();
