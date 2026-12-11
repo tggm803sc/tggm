@@ -28,7 +28,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Drive the normal-control story route
+      - name: Play the story route with keyboard and touchscreen input
         env:
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta
         run: |
@@ -38,7 +38,14 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           set -o pipefail
-          node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+          result=0
+          for input in keyboard touch; do
+            evidence="$TGG_EVIDENCE_DIR/$input"
+            mkdir -p "$evidence"
+            TGG_INPUT="$input" TGG_EVIDENCE_DIR="$evidence" \
+              node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$evidence/run.log" || result=1
+          done
+          exit "$result"
       - name: Collect beta evidence even when gameplay fails
         if: always()
         uses: actions/upload-artifact@v4

@@ -9,10 +9,13 @@ import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
 import { sceneRainAmount } from './weather-exclusion.js';
-import { applyWetness as applyTexturedRoadWetness } from '../reality/surfaces.js';
+import { weatherOverlayPolicy } from './android-performance.js';
+import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
+import { crossFamilyDriveway, familyGarageCamera } from './family-driveway-link.js';
+import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
@@ -21,13 +24,16 @@ import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
-import { buildSceneNavigation, localSceneLabel, mapRoadRects } from '../world-navigation.js';
+import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { connectedGamepad, gameplayPad } from './controller.js';
+import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
+import { regionalRoadRoute } from '../geo/regional-road-route.js';
+import { createRegionalPreloader } from '../geo/regional-preload.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
@@ -48,7 +54,7 @@ import { careerLoopView } from '../career-loops.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { previewTimelineThrough } from '../ui/cinematic-timeline.js';
-import { drawnTier, tierName } from './pedestrian-population.js';
+import { crowdProfileForQuality, drawnTier, tierName } from './pedestrian-population.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import {
   STUDIO_BOOKING_OPTIONS,
@@ -158,6 +164,8 @@ import { crossedDoorExit } from './door-exits.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
+  placementDistance,
+  shouldStream,
   shouldRetryMount,
   streamPlan,
 } from './placement-streaming.js';
@@ -225,7 +233,7 @@ import {
   producerHouseBriefScript,
   producerOfferScript as chapterNineOfferBranch,
 } from '../chapter-nine.js';
-import { roadSurface, weatherAt, weatherNotice, weatherSummary } from '../weather.js';
+import { weatherAt, weatherNotice, weatherSummary } from '../weather.js';
 import { displayLabel, engineProfileFor, normalizeDisplayProfile } from '../display.js';
 import { payVenueActivity, planVenueActivity } from '../venue-activity-run.js';
 import { runVenueActivityBranch } from '../venue-activity-branch.js';
@@ -347,6 +355,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
+  let familyTv = null;
   // Only unblocked, simulated free-roam time contributes to life needs.
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
@@ -386,7 +395,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The journey is the chain of scenes a drive passes through. It survives a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
+  let pinnedJourney = null; // explicit regional GPS, not an automatic transfer
   let guidance = null;
+  const regionalPreloader = createRegionalPreloader();
   let arrivalCommitted = false;
   let vanDistance = 0;
   let collisionCooldown = 0;
@@ -406,6 +417,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The player's ground facing on foot. Steering keys and scene changes write
   // it; the movement vector never does, so a held key cannot spiral the yaw.
   let footYaw = 0;
+  let touchFootFacing = false;
   let orbitYaw = 0;
   let orbitPitch = 0.22;
   let cameraDistance = 5.4;
@@ -432,6 +444,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const instrumentState = { speed: 0, fuel: 0, brake: 0, direction: 'N', engine: 'off' };
   const driverInput = { seated: false, entering: false, exiting: false, speed: 0, throttle: 0, brake: 0, steer: 0, delta: 0 };
   let cameraFallbackToastShown = false;
+  let garageMountedCamera = null;
   // Cinematic playback and photo mode own the camera without replacing the
   // session: when they end, the normal follow rig resumes exactly where it was.
   let cinematicPlayer = null;
@@ -568,6 +581,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }, 0);
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
+  // Hysteresis state for the rain overlay: it goes off above one frame time
+  // and only comes back well below it, so a phone near the line does not
+  // flicker the whole screen pass on and off.
+  let weatherOverlayVisible = true;
   let roadMaterials = [];
   let lightingAccumulator = 0;
   let discovered = new Set();
@@ -614,10 +631,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       traffic = null;
     }
     if (sceneInfo?.root) {
+      for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
+    npcs.forEach(({ mesh }) => {
+      mesh.removeFromParent();
+      engine.disposeScene(mesh);
+    });
     npcs = [];
     // The van is attached to the scene root, not to sceneInfo.root. Detach the
     // player first (it may be a child of the van while driving), then remove and
@@ -631,6 +653,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vehicleCamera = 'chase';
     cameraTransition = 0;
     cameraCollision = null;
+    garageMountedCamera = null;
     applyCameraFov(null);
     // clearScene has no frame delta (it runs from loadScene and from teardown),
     // so settle the lens here instead of reaching for a variable that only
@@ -894,7 +917,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerAvatar = config || {};
     playerIdentity = resolvePlayerIdentity(config);
     playerIdentityStatus = playerIdentity.kind === 'procedural' ? 'procedural' : 'loading';
-    playerMesh = buildStudioCharacter(config, { scale: 1 });
+    playerMesh = buildStudioCharacter(config, { scale: 1, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     playerMesh.traverse((node) => {
       if (node.isMesh) node.castShadow = !!engine.settings.shadows;
     });
@@ -908,7 +931,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       loadingScreen.stage('player');
       return;
     }
-    loadIdentityFigure(playerIdentity, { role: 'idle', avatar: config })
+    loadIdentityFigure(playerIdentity, { role: 'idle', avatar: config, mobile: !!engine.settings.mobile })
       .then((figure) => {
         if (destroyed || token !== playerFigureToken || playerFigure) {
           // A scene swap or a second avatar change superseded this load. Drop
@@ -1071,7 +1094,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
-    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98 });
+    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     mesh.userData.castCharacterId = character.id;
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
@@ -1133,7 +1156,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue)) || Boolean(stagedMission(venue));
     const current = npcs.find((npc) => npc.data.id === host.id);
     if (!open && current) {
-      engine.scene.remove(current.mesh);
+      current.mesh.removeFromParent();
+      engine.disposeScene(current.mesh);
       npcs = npcs.filter((npc) => npc !== current);
       hud.showToast(`${venue.name} is closing. The floor empties out.`, 3);
     } else if (open && !current) {
@@ -1159,17 +1183,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Wet asphalt is darker, smoother and more reflective. */
   function applyRoadWetness(wetness) {
-    const surface = roadSurface(wetness);
-    roadMaterials.forEach((material) => {
-      if (material.userData?.tggTravelRoad) {
-        applyTexturedRoadWetness([material], wetness);
-        return;
-      }
-      material.roughness = surface.roughness;
-      material.metalness = surface.metalness;
-      material.color.set(surface.color);
-      material.needsUpdate = true;
-    });
+    applyRoadPbr(roadMaterials, wetness);
   }
 
   /**
@@ -1192,6 +1206,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     clearScene();
+    frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
     introShown = false;
@@ -1485,9 +1500,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Mount one placement's asset at its stored transform. */
-  async function mountPlacement(placement, { silent = true } = {}) {
-    placedAssets.get(placement.id)?.dispose?.();
-    placedAssets.delete(placement.id);
+  async function mountPlacement(placement, { silent = true, streamed = false } = {}) {
+    if (destroyed) return { cancelled: true };
     const mounted = await mountStagingAsset({
       root: engine.scene,
       camera: engine.camera,
@@ -1500,12 +1514,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       placement: { x: placement.x, z: placement.z, heading: placement.heading, scale: placement.scale },
       groundAlign: true,
     });
+    const current = placementState.placements.find((entry) => entry.id === placement.id);
+    const stillNearby = !streamed || shouldStream({
+      distance: placementDistance(current, player),
+      mounted: true,
+    });
+    if (destroyed || current?.assetId !== placement.assetId || current?.version !== placement.version || !stillNearby) {
+      mounted.dispose?.();
+      return { cancelled: true };
+    }
     if (!mounted.ok) {
       if (!silent) hud.showToast(`Placed asset failed: ${mounted.errors?.[0]?.message || 'rejected'}`, 4);
       return { ok: false, errors: mounted.errors };
     }
+    releasePlacement(placement.id);
     placedAssets.set(placement.id, mounted);
-    refreshPlacedCollider(placement.id);
+    applyPlacementTransform(current);
     return { ok: true, record: stagingRecord(mounted) };
   }
 
@@ -1597,6 +1621,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     plan.toMount.forEach((id) => {
       const placement = placementState.placements.find((entry) => entry.id === id);
       if (!placement || streaming.has(id)) return;
+      if (engine.settings.mobile && streaming.size >= 2) return;
       const failed = streamFailures.get(id);
       if (
         !shouldRetryMount({
@@ -1605,10 +1630,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         })
       ) return;
       streaming.add(id);
-      mountPlacement(placement, { silent: true })
+      mountPlacement(placement, { streamed: true })
         .then((mounted) => {
           if (mounted?.ok) streamFailures.delete(id);
-          else recordStreamFailure(id, placement, mounted?.errors);
+          else if (!mounted?.cancelled) recordStreamFailure(id, placement, mounted?.errors);
         })
         .catch((error) => {
           recordStreamFailure(id, placement, [{ message: error?.message || 'the mount threw' }]);
@@ -1639,7 +1664,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hingeZ: point.z,
         width: Math.max(0.6, size.x, size.z),
         thickness: 0.12,
-        heading: Number(vanState.heading) || 0,
+        heading: -Math.PI / 2 - (Number(vanState.heading) || 0),
         swing: Number(door.openAngle) || Math.PI * 0.55,
         open: state[id]?.open ?? 0,
       });
@@ -1652,12 +1677,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true } = {}) {
     const base = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
     if (!doors) return base;
-    const leaves = [...doorPanels(interiorDoors), ...vehicleDoorBoxes()];
+    const leaves = [...doorPanels(interiorDoors), ...(ownVehicle ? vehicleDoorBoxes() : [])];
     return leaves.length ? [...base, ...leaves] : base;
   }
 
@@ -1670,11 +1695,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = Math.max(0, Number(delta) || 0) * 3.2;
     interiorDoors.forEach((door) => {
       if (door.auto !== false) {
-        const target = Math.hypot((door.hingeX || 0) - player.x, (door.hingeZ || 0) - player.z) < 2.8 ? 1 : 0;
         const open = Number(door.open) || 0;
+        // A driver opens the garage door: the trigger follows the car when the
+        // player is at the wheel, not the body left behind at the doorway.
+        const focus = mode === 'vehicle' ? vanState : player;
+        const distanceToHinge = Math.hypot((door.hingeX || 0) - focus.x, (door.hingeZ || 0) - focus.z);
+        // Carriage doors read the car, so their reach is wider than a room
+        // door's. Every other door keeps the close-in rule.
+        const reach = door.autoRadius ?? (open > 0 ? 3.2 : 2.8);
+        const target = distanceToHinge < reach ? 1 : 0;
         door.open = target > open ? Math.min(target, open + step) : Math.max(target, open - step);
       }
-      if (door.group) {
+      if (door.setOpen) door.setOpen(door.open);
+      else if (door.group) {
         const side = door.hingeSide < 0 ? -1 : 1;
         door.group.rotation.y = (Number(door.open) || 0) * (Number(door.swing) || Math.PI * 0.55) * side;
       }
@@ -1766,6 +1799,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    familyTv = null;
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
@@ -1796,9 +1830,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
-      // `typeof` guard: if the profile variable is not in scope here, the cast
-      // must still be built (a ReferenceError silently removed every NPC).
-      const castProfile = typeof displayProfile === 'string' && displayProfile === 'mobile' ? 'mobile' : 'pc';
+      // Auto may pick Mobile Low even if no explicit display choice was made.
+      const castProfile = crowdProfileForQuality(engine.profile);
       districtCast = createDistrictCast({
         root: sceneInfo.root,
         profile: castProfile,
@@ -2004,7 +2037,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const config = currentVehicleConfig();
       const exitX = position.x + config.exit.x * Math.cos(position.heading);
       const exitZ = position.z - config.exit.x * Math.sin(position.heading);
-      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+      const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders({ ownVehicle: false }), PLAYER_RADIUS);
       seatEntry = null;
       seatExit = null;
       player = { ...player, x: resolved.x, z: resolved.z, heading: position.heading, speed: 0 };
@@ -2044,10 +2077,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       traffic = null;
     }
     if (sceneInfo?.root) {
+      for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
+    npcs.forEach(({ mesh }) => {
+      mesh.removeFromParent();
+      engine.disposeScene(mesh);
+    });
     npcs = [];
     // The van lives on the scene root, not on sceneInfo.root. Dropping the
     // reference alone left the old body in the scene, so a venue round trip
@@ -3222,8 +3260,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
-  function homeObjectives() {
+  function homeObjectives(delta) {
     if (mode !== 'foot') return;
+    if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
+      if (canWatchFamilyTv(player)) familyTv.remaining -= delta;
+      else familyTv.remaining = FAMILY_TV.watchSeconds;
+      if (familyTv.remaining <= 0) {
+        familyTv.done = true;
+        callbacks.onHomeAction?.('watch-family-tv', { save, sceneId: currentSceneId, day: cityDay });
+      }
+    }
     if (furnitureSeat) {
       setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
       return;
@@ -3266,6 +3312,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
+      const screen = sceneInfo.root.getObjectByName('family-television-screen');
+      if (screen?.material?.color) {
+        setPrompt(familyTv ? 'Press E to switch off the TV' : 'Press E to switch on the TV');
+        if (interactPressed) {
+          interactPressed = false;
+          familyTv = familyTv ? null : { remaining: FAMILY_TV.watchSeconds, done: false };
+          screen.material.color.set(familyTv ? '#6383ac' : '#20323c');
+          if (familyTv) hud.showToast('Chester Community TV · stay in the living room to watch', 3);
+        }
+        return;
+      }
+    }
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
     let near = null;
@@ -3280,10 +3339,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         near = anchor;
       }
     }
-    if (!near && currentSceneId === 'scene-apartments' && vanMesh && distance(player, vanState) <= 3.6) {
-      setPrompt('Press E to get in your car · drive east to the Main City');
+    // Manual parking can leave the driver beside the car inside the lot
+    // information anchor. Prefer the physical car over that passive marker;
+    // the leasing desk and other real interactions retain their priority.
+    if ((!near || near.id === 'parking') && currentSceneId === 'scene-apartments' &&
+        vanMesh && Math.abs(player.y || 0) < 0.5 && distance(player, vanState) <= 3.6) {
+      setPrompt('Press E to get in your car · east to Meridian · west to I-77 South');
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
+    }
+    if (!near && currentSceneId === 'scene-family-home') {
+      const npc = nearestNpc(1.8);
+      if (npc) {
+        setPrompt(`Press E to talk to ${npc.data.name}`);
+        if (interactPressed) {
+          interactPressed = false;
+          callbacks.onHomeAction?.('family-talk:' + npc.data.id, {
+            save, sceneId: currentSceneId, day: cityDay, hour: cityHour,
+          });
+        }
+        return;
+      }
     }
     if (!near && currentSceneId === 'scene-apartments') {
       const npc = nearestNpc(2.6);
@@ -3297,6 +3373,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (!near) {
+      // The family car sits in the drive: enter it here like any other scene's
+      // vehicle, including when it is parked in the garage bay.
+      if (vanMesh && mode === 'foot' && distance(player, vanState) <= 4.4) {
+        setPrompt('Press E to get in your car');
+        if (interactPressed) {
+          interactPressed = false;
+          enterVehicle('driver');
+        }
+        return;
+      }
       setPrompt('WASD to walk · E to interact · P for the phone');
       return;
     }
@@ -3309,7 +3395,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       leaveHome();
       return;
     }
-    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId });
+    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
   }
 
   /**
@@ -3318,7 +3404,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * ordinary anchors handle the car, fuel stop and arrival.
    */
   function corridorObjectives() {
-    const arrival = sceneInfo?.arrival;
+    const arrival = legArrival(sceneInfo);
     if (arrival && Math.hypot(vanState.x - arrival.x, vanState.z - arrival.z) <= arrival.radius) {
       setPrompt('Press E to arrive at 721 East Apartments');
       if (interactPressed) {
@@ -3342,7 +3428,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
     const gps = readout?.ok
       ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
-      : 'I-77 North · follow the carriageway';
+      : journey?.destination?.id === 'chester' ? 'I-77 South · follow signs for Chester' : 'I-77 North · follow signs for Charlotte';
     setPrompt(stopped ? `${gps} · E to get out` : gps);
     if (stopped && interactPressed) {
       interactPressed = false;
@@ -3424,6 +3510,40 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (labels[sceneId]) hud.showTutorial(labels[sceneId], 7);
     engine.renderer.domElement.focus?.();
     return { ok: true, scene: sceneId };
+  }
+
+  /** The final I-77 connector feeds the west 721 East driveway. Unlike
+   * arriving by bus/on foot it must not take the player out of the car. */
+  function enterCharlotteArrival() {
+    if (currentSceneId !== 'scene-corridor') return { ok: false };
+    if (mode !== 'vehicle' || playerSeatId !== 'driver' || seatEntry || seatExit) {
+      return enterScene('scene-apartments', { spawn: { x: 0, z: 24, heading: Math.PI } });
+    }
+    const speed = Math.min(10, Math.max(0, vanState.speed));
+    const entry = { x: -22, z: 24, heading: Math.PI / 2 };
+    loadScene('scene-apartments', null, {
+      freeRoam: true, intro: false, spawn: entry, vehicleSpawn: entry,
+    });
+    enterVehicle('driver', { continuing: true });
+    vanState.speed = speed;
+    updateCamera(1 / 60, true);
+    engine.renderer.domElement.focus?.();
+    return { ok: true, scene: currentSceneId, driving: true };
+  }
+
+  /** Continue driving at the same coordinates, heading and signed speed. */
+  function crossGarageMouth(hop) {
+    const from = currentSceneId;
+    if (from === 'scene-family-home' && save.world?.entry?.stage === 'family-home') {
+      callbacks.onHomeAction?.('leave', { save, sceneId: from });
+    }
+    loadScene(hop.scene, null, { freeRoam:true, intro:false,
+      spawn:hop.vehicle, vehicleSpawn:hop.vehicle });
+    enterVehicle('driver', { continuing:true });
+    vanState.speed = hop.vehicle.speed;
+    updateCamera(1/60, true);
+    hud.showToast(hop.scene === 'scene-family-home' ? 'Family garage · pull through the gate at low speed' : 'Chester · Main Street', 3);
+    engine.renderer.domElement.focus?.();
   }
 
   /** Step out of the house into the Chester block, with the car in the drive. */
@@ -3539,7 +3659,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerSeatId !== 'driver' || seatEntry || seatExit || currentMissionId) return;
     const destination = corridorTravelDestination(vanState);
     // Meridian is reached through Charlotte, so northbound travel keeps that itinerary.
-    if (destination === 'charlotte' && journey?.destination?.id === 'meridian') return;
+    if (destination === 'charlotte' && ['meridian', 'airport'].includes(journey?.destination?.id)) return;
     if (destination && destination !== journey?.destination?.id) {
       setJourney(destination);
       hud.showToast(destination === 'chester' ? 'I-77 South · Chester return' : 'I-77 North · Charlotte', 3);
@@ -3561,15 +3681,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function journeyPhoneView() {
     const point = mode === 'vehicle' ? vanState : player;
+    const next = activeRegionalExit();
+    const planned = DESTINATIONS[pinnedJourney];
     const readout = guidance?.updateAt(point.x, point.z, point.heading);
     return {
-      destination: journey?.destination?.id || null,
-      label: journey?.destination?.label || null,
-      instruction: readout?.ok ? readout.instruction : null,
-      remaining: readout?.ok ? readout.remainingLabel : null,
+      destination: planned?.id || journey?.destination?.id || null,
+      label: planned?.label || journey?.destination?.label || null,
+      instruction: next ? roadLinkPrompt(next, point) : readout?.ok ? readout.instruction : null,
+      remaining: next ? null : readout?.ok ? readout.remainingLabel : null,
       arrived: Boolean(readout?.ok && readout.arrived),
       route: guidance?.routePoints() || [],
-      options: journeyChoices(journey, currentSceneId),
+      options: journeyChoices(planned ? { destination: planned } : journey, currentSceneId),
     };
   }
 
@@ -3902,8 +4024,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function objectivePoint() {
     if (!run) {
       if (pendingWorldMission && navTarget) return navTarget;
-      if (currentSceneId === 'scene-corridor') return sceneInfo?.arrival ? { ...sceneInfo.arrival, label: 'Charlotte / 721 East' } : null;
-      if (mode === 'vehicle' && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) return roadLinksFor(currentSceneId)[0] || null;
+      if (currentSceneId === 'scene-corridor') {
+        const destination = journey?.destination?.id;
+        return corridorMapGoal(sceneInfo, destination, gateForScene(currentSceneId, { destination }));
+      }
+      if (mode === 'vehicle' && (activeRegionalExit() || ['scene-neighborhood', 'scene-apartments'].includes(currentSceneId))) return currentRoadExit();
+      if (mode === 'vehicle' && navTarget?.id?.startsWith('road:')) {
+        return roadLinksFor(currentSceneId).find(link => 'road:' + link.id === navTarget.id) || null;
+      }
       return null;
     }
     if (isDay4Mission(currentMissionId)) {
@@ -4123,6 +4251,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     drawMap();
   }
 
+  function activeRegionalExit() {
+    const destination = DESTINATIONS[pinnedJourney];
+    if (!destination) return null;
+    const leg = regionalRoadRoute(currentSceneId, destination.finalScene)?.[0];
+    return leg?.id ? leg : null;
+  }
+
+  function currentRoadExit() {
+    const regional = navTarget?.id?.startsWith('road:') ? null : activeRegionalExit();
+    if (regional) return regional;
+    return selectRoadExit(roadLinksFor(currentSceneId), {
+      targetId: navTarget?.id, destination: journey?.destination?.id, heading: vanState.heading,
+    });
+  }
+
   function sceneNavigation(opportunities = null) {
     const van = mode === 'vehicle' || !vanMesh ? null : vanState;
     const objective = objectivePoint();
@@ -4148,8 +4291,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.showToast(`You are already at ${destination.label}.`, 3);
         return true;
       }
-      const result = setJourney(destination.id);
-      const readout = guidanceReadout();
+      pinnedJourney = destination.id;
+      navTarget = null;
+      // If we are already on the interstate, only the nearby regional gate
+      // determines whether this leg is northbound or southbound.
+      const first = regionalRoadRoute(currentSceneId, destination.finalScene)?.[0];
+      const legDestination = currentSceneId === 'scene-corridor' &&
+        first?.to === 'scene-neighborhood' ? 'chester' : destination.id;
+      const result = setJourney(legDestination);
+      const readout = activeRegionalExit() ? null : guidanceReadout();
       hud.togglePhone(false);
       hud.showToast(
         readout
@@ -4163,6 +4313,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (pointId === 'clear') {
       navTarget = null;
+      pinnedJourney = null;
       hud.showToast('Route cleared.', 2);
       drawMap();
       syncPhone();
@@ -5127,6 +5278,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (keys.has('a') || keys.has('arrowleft')) x -= 1;
     if (keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
+    const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
       x += touch.x;
       // Stick up is negative; forward is positive.
@@ -5144,7 +5296,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + pad.lookY * delta * 1.2));
     }
     const touchInteract = !!hud.touchState.interact;
-    if (touchInteract && !touchInteractLatch) interactPressed = true;
+    if (hud.consumeTouchAction?.() ?? (touchInteract && !touchInteractLatch)) interactPressed = true;
     if (pad.interact && !padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
     padInteractLatch = pad.interact;
@@ -5154,7 +5306,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x /= length;
       y /= length;
     }
-    return { x, y, pad };
+    return { x, y, pad, touchWalk: touchWalk && !pad.x && !pad.y };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -5289,18 +5441,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // walk vector is never written back into the yaw, so a lateral key turns
     // at a steady rate instead of snapping 90° per frame, and holding W with
     // the camera orbited walks a straight line instead of a circle.
-    if (input.x) {
+    if (input.x && !input.touchWalk) {
       const turned = footYaw - input.x * FOOT_TURN_RATE * delta;
       // Bounded yaw keeps a long session numerically honest without a snap.
       footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
     }
     const gaitStart = { x: player.x, z: player.z };
     const heading = cameraHeading();
-    // The avatar always faces the way the camera and the walk direction point.
-    player.heading = heading;
-    let moveX = Math.sin(heading) * input.y;
-    let moveZ = Math.cos(heading) * input.y;
+    // On foot, the touchscreen stick moves sideways as well as forward.
+    // Keep the viewing heading independent so moving around a jamb does not
+    // rotate the destination out from under a held stick. Driving is unchanged.
+    const vector = touchWalkVector(input.touchWalk ? input.x : 0, input.y, heading);
+    let moveX = vector.x;
+    let moveZ = vector.z;
     const length = Math.hypot(moveX, moveZ);
+    if (input.touchWalk && length > 0.05) {
+      touchFootFacing = true;
+      player.heading = Math.atan2(moveX, moveZ);
+    } else if (!input.touchWalk && (input.x || input.y)) {
+      touchFootFacing = false;
+      player.heading = heading;
+    } else if (!touchFootFacing) {
+      player.heading = heading;
+    }
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
     const maxSpeed = 3.5 * sprint;
     const moving = length > 0.05;
@@ -5385,6 +5548,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       standPlayer();
       return;
     }
+    // Doors keep working from the driver's seat: the garage gate has to open
+    // for the car, not only for a walker.
+    updateDoors(delta);
     // The seated body is parented to the van, but its mixer still needs the
     // same delta as the street body or the pose freezes on the first frame.
     if (playerFigure) {
@@ -5430,33 +5596,39 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
-    const next = stepVehicle(
-      vanState,
-      {
-        throttle: canDrive ? input.y : 0,
-        // Screen-left steering is +heading in a camera looking down +z.
-        steer: seatExit ? 0 : -input.x,
-        brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
-        handbrake: false,
-      },
-      delta,
-      wornSpec,
-    );
-    // Traffic is solid to the cargo van as well as to the player on foot, and
-    // the van collides with its whole body: a centre-only circle let the nose
-    // bury itself a metre inside a wall before the centre registered it.
+    const driveInput = {
+      throttle: canDrive ? input.y : 0,
+      // Screen-left steering is +heading in a camera looking down +z.
+      steer: seatExit ? 0 : -input.x,
+      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+    };
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const resolved = resolveVehicleFootprint(next, [...solidColliders({ doors: false }), ...trafficBoxes], {
+    // Interior leaves are real walls to a car (a shut carriage door stops it).
+    // Only the vehicle's own doors are excluded: resolving those would shove
+    // the body sideways the moment it spawns.
+    const solids = [...solidColliders({ doors: true, ownVehicle: false }), ...trafficBoxes];
+    const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
-    });
+    };
+    // Keep each collision sample inside half the car's width even when the
+    // renderer supplies a long frame at highway speed.
+    const travel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
+    let resolved = vanState;
+    let impact = 0;
+    for (let i = 0; i < substeps; i += 1) {
+      const next = stepVehicle(resolved, driveInput, delta / substeps, wornSpec);
+      resolved = resolveVehicleFootprint(next, solids, footprint);
+      impact = Math.max(impact, resolved.impact);
+    }
     // A hard hit at speed is real damage, not just a stop. Rate-limit it so one
     // wall scrape cannot shred the whole body in a single second.
-    if (resolved.impact >= 4 && collisionCooldown <= 0) {
+    if (impact >= 4 && collisionCooldown <= 0) {
       collisionCooldown = 1.4;
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
-      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact: resolved.impact });
+      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
       if (updated) {
         save = updated;
         hud.setSave(save);
@@ -6177,8 +6349,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // (chase, driver-side, cinematic) stays the vehicle's own.
       const seatPose = playerSeatId === 'driver' ? null : config.camera.seats?.[playerSeatId];
       const vehicleProfile = seatPose ? { ...config.camera, cockpit: seatPose } : config.camera;
+      const mounted = familyGarageCamera(currentSceneId, vehicleCamera, vanState, garageMountedCamera);
+      const changedGarageView = mounted !== garageMountedCamera;
+      garageMountedCamera = mounted;
+      const snapCamera = immediate || changedGarageView;
       const resolved = resolveVehicleCamera({
-        mode: vehicleCamera,
+        mode: mounted || vehicleCamera,
         van: vanState,
         time: elapsed,
         orbitYaw,
@@ -6195,6 +6371,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         collided: resolved.collided,
         fraction: resolved.fraction,
         fallback: resolved.fallback,
+        garageMount: mounted,
       };
       if (resolved.fallback && !cameraFallbackToastShown) {
         cameraFallbackToastShown = true;
@@ -6213,11 +6390,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       // Driving needs a responsive follow rig: a slow chase camera trails the
       // vehicle through turns and makes the road disappear off the frame.
-      const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
+      const smooth = snapCamera ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
       cameraPosition.lerp(desired, smooth);
       cameraTarget.lerp(targetPoint, Math.min(1, delta * 14));
-      if (immediate) {
+      if (snapCamera) {
         cameraPosition.copy(desired);
         cameraTarget.copy(targetPoint);
       }
@@ -6229,6 +6406,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
 
+    garageMountedCamera = null;
     applyCameraFov(null);
     easeCameraFov(delta, immediate);
     applyCameraNear();
@@ -6241,14 +6419,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
     targetPoint.y += lookLift;
-    const distance = cameraDistance;
+    const localCameraRoom = sceneInfo?.cameraRooms?.find(room =>
+      player.x >= room.minX && player.x <= room.maxX &&
+      player.z >= room.minZ && player.z <= room.maxZ &&
+      (player.y || 0) < room.ceiling - 0.6);
+    // The market is an interior in the outdoor Chester scene. Keep the camera
+    // below its roof before solving occlusion, not after the boom left the shop.
+    if (localCameraRoom) targetPoint.y = Math.min(targetPoint.y, localCameraRoom.ceiling - 0.7);
+    const distance = localCameraRoom ? Math.min(2.7, cameraDistance) : cameraDistance;
     const height = 2.1 + orbitPitch * 4.4;
     const desired = new THREE.Vector3(
       targetPoint.x - Math.sin(heading) * distance,
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
     );
-    desired.y = Math.max(0.8, Math.min(desired.y, 9));
+    desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : 9));
     // Indoors the boom points straight into a wall a metre behind the player, so
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
@@ -6270,9 +6455,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
     // the room renders as a bright empty plane. The rooftop terrace is above
     // the ceiling, so the clamp only applies while the feet are indoors.
-    if (Number.isFinite(sceneInfo?.ceiling) && (player.y || 0) < sceneInfo.ceiling - 0.6) {
-      solved.y = Math.min(solved.y, sceneInfo.ceiling - 0.3);
-      aim.y = Math.min(aim.y, sceneInfo.ceiling - 0.7);
+    const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
+    if (Number.isFinite(ceiling) && (player.y || 0) < ceiling - 0.6) {
+      solved.y = Math.min(solved.y, ceiling - 0.3);
+      aim.y = Math.min(aim.y, ceiling - 0.7);
     }
     // At eye level the player's own body fills the lens; everywhere else it is
     // the thing being looked at.
@@ -6731,11 +6917,46 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // local offset is vehicle configuration, so a wider vehicle exits wider.
     const config = currentVehicleConfig();
     const exitSeat = currentSeat();
-    const exitSide = seatSide(exitSeat);
-    const exitLocalX = exitSide * Math.abs(config.exit.x);
+    let exitSide = seatSide(exitSeat);
+    let exitLocalX = exitSide * Math.abs(config.exit.x);
+    let door = exitSeat.door;
     const exitX = vanState.x + exitLocalX * Math.cos(vanState.heading);
     const exitZ = vanState.z - exitLocalX * Math.sin(vanState.heading);
-    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders(), PLAYER_RADIUS);
+    const solids = solidColliders({ ownVehicle: false });
+    let resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solids, PLAYER_RADIUS);
+    const homeBay = sceneInfo?.garage?.bay;
+    if (currentSceneId === 'scene-family-home' && homeBay && vanState.x >= homeBay.minX &&
+        vanState.x <= homeBay.maxX && vanState.z >= homeBay.minZ - 0.5 && vanState.z <= 5.6) {
+      // The generic road exit can push a capsule through the outside wall.
+      // In the bay, choose a grounded landing with an unobstructed path and
+      // use the opposite door if the driver's side really is too tight.
+      const minStep = (config.collision.halfWidth ?? config.collision.radius) + PLAYER_RADIUS + 0.10;
+      const maxStep = Math.max(minStep, Math.abs(config.exit.x));
+      const bounds = sceneInfo.bounds;
+      let landing = null;
+      for (const side of [exitSide, -exitSide]) {
+        for (const step of [maxStep, (maxStep+minStep)/2, minStep]) {
+          const local = side*step;
+          const point = {x:vanState.x+local*Math.cos(vanState.heading),z:vanState.z-local*Math.sin(vanState.heading)};
+          if (point.x<bounds.minX+PLAYER_RADIUS || point.x>bounds.maxX-PLAYER_RADIUS ||
+              point.z<bounds.minZ+PLAYER_RADIUS || point.z>bounds.maxZ-PLAYER_RADIUS ||
+              !groundAt(footSurfaces,point.x,point.z,{feetY:0})) continue;
+          // Ignore the player's own shell but never pass through walls/fixtures.
+          const clear = [0.25,0.5,0.75,1].every(f => !blockedByCapsule(solids,
+            vanState.x+(point.x-vanState.x)*f,vanState.z+(point.z-vanState.z)*f,0));
+          if (clear) {landing={point,side,local};break;}
+        }
+        if (landing) break;
+      }
+      if (!landing) {
+        hud.showToast('Not enough room to open a door. Reposition the car and try again.', 3);
+        return false;
+      }
+      resolved = landing.point;
+      if (landing.side !== exitSide) door=config.seats?.find(s=>seatSide(s)===landing.side)?.door || null;
+      exitSide = landing.side;
+      exitLocalX = landing.local;
+    }
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
       player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
@@ -6753,16 +6974,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // still cutting away from the seat. A rear passenger uses the rear door and
     // the wider rear exit point instead of the driver's.
     const seat = currentSeat();
-    const side = seatSide(seat);
-    const localExit = side * Math.abs(config.exit.x);
-    openVehicleDoor(vanMesh, seat.door);
+    if (door) openVehicleDoor(vanMesh, door);
     seatExit = {
       elapsed: 0,
       duration: config.exit.duration,
-      side,
-      door: seat.door || null,
+      side: exitSide,
+      door: door || null,
       from: { x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z },
-      to: { x: localExit, y: seat.y, z: seat.z },
+      to: { x: exitLocalX, y: seat.y, z: seat.z },
       world: { x: resolved.x, z: resolved.z },
     };
     audio.door();
@@ -7393,6 +7612,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      hud.consumeTouchAction?.();
       padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
@@ -7443,6 +7663,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       syncStreetLife();
       refreshWeather({ announce: true });
     }
+    sceneInfo?.laundryDisplay?.update(save, { day: cityDay, hour: cityHour }, delta);
     if (run?.status === 'active') missionElapsed += delta;
     hudAccumulator += delta;
     if (hudAccumulator > 0.2) {
@@ -7452,8 +7673,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
     }
 
+    const drivewayDrive = mode === 'vehicle' && playerSeatId === 'driver' && !currentMissionId && !seatEntry && !seatExit
+      && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
+    const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
+    const drivewayHop = preDrive && mode === 'vehicle' && crossFamilyDriveway(currentSceneId, preDrive, vanState);
+    if (drivewayHop) { crossGarageMouth(drivewayHop); return; }
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
@@ -7467,6 +7693,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the same rule works southbound for the drive home.
     if (mode === 'vehicle') {
       followDirectionOfTravel();
+      if (!synthetic && !currentMissionId && playerSeatId === 'driver' && !seatEntry && !seatExit &&
+          typeof window !== 'undefined' && window.__TGG_GEO__ !== false) {
+        regionalPreloader.update(currentSceneId, vanState, {
+          destination: journey?.destination?.id,
+          mobile: crowdProfileForQuality(engine.profile) === 'mobile',
+        });
+      }
       const hop = handoffAt(currentSceneId, guidance, vanState, journey);
       if (hop) {
         if (hop.to === 'scene-corridor') {
@@ -7526,16 +7759,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
-    else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
-      const links = roadLinksFor(currentSceneId);
-      const route = links.find(link => navTarget?.id === 'road:' + link.id)
-        || (currentSceneId === 'scene-apartments' && Math.sin(vanState.heading) < -0.5
-          ? links.find(link => link.destination === 'chester') : null) || links[0];
+    else if (mode === 'vehicle' && !currentMissionId && (activeRegionalExit() || ['scene-neighborhood','scene-apartments'].includes(currentSceneId))) {
+      const route = currentRoadExit();
       const stopped = Math.abs(vanState.speed) < 1.5;
-      setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
+      if (route) setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
-    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives();
+    else if (mode === 'vehicle' && !currentMissionId && currentSceneId === 'scene-family-home') {
+      // The drive, the apron and the bay are drivable, so the car needs the
+      // same stop-and-step-out rule it has on the street.
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
+      if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
+    }
+    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives(delta);
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
       currentMissionId === 'm1-02-the-room' ||
@@ -7574,19 +7811,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       onGreeting: onCitizenGreeting,
       weather,
     });
+    // `engine.profile` is the profile id string; the resolved profile object
+    // is `engine.settings`, and that is where `mobile` lives.
+    engine.setSceneId?.(currentSceneId);
+    const overlay = weatherOverlayPolicy({
+      frameMs: Number.isFinite(frameMs) && frameMs > 0 ? frameMs : 0,
+      mobile: engine.settings?.mobile === true,
+      visible: weatherOverlayVisible,
+    });
+    weatherOverlayVisible = overlay.visible;
     weatherFx.update({
-      rain: sceneRainAmount(currentSceneId, sceneInfo, weather.rain, weatherFxEnabled),
+      rain: overlay.visible ? sceneRainAmount(currentSceneId, sceneInfo, weather.rain, weatherFxEnabled) : 0,
       exclusions: sceneInfo?.weatherExclusions || [],
       wind: weather.wind,
       center: mode === 'vehicle' ? vanState : player,
       delta,
-      enabled: weatherFxEnabled,
+      enabled: weatherFxEnabled && overlay.visible,
       profile: engine.profile,
     });
     checkTrafficLaws();
     discoverLandmarks();
     // Placed assets stream by distance: the record stays, the mount does not.
     streamPlacements(delta);
+    if (sceneInfo?.geoPlaces) {
+      const position = mode === 'vehicle' ? vanState : player;
+      sceneInfo.geoPlaces.forEach((geo) => geo.update(position));
+    }
     updateCamera(delta);
     // The district's detail tiers follow the camera that was just placed. The
     // hysteresis inside detailLod keeps a camera hovering on a threshold from
@@ -7794,6 +8044,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    regionalPreloader.destroy();
     unbind();
     cinematicPlayer?.destroy?.();
     cinematicPlayer = null;
@@ -7803,6 +8054,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.stopEngine();
     audio.stopAmbience();
     weatherFx.dispose();
+    for (const id of placedAssets.keys()) releasePlacement(id);
     clearScene();
     engine.stop();
   }
@@ -7834,6 +8086,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     worldPosition,
     restoreWorldPosition,
     enterScene,
+    enterCharlotteArrival,
     setJourney,
     guidance: guidanceReadout,
     applyWildState,
@@ -7884,6 +8137,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
+      districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       const g = engine.graphics;
       hud.showToast(
         `${g?.label || applied?.settings?.label || 'Auto'} · ${g?.pixelRatio || 1}× · ${g?.shadows ? `${g.shadowMapSize}px shadows` : 'no shadows'} · ${g?.post ? `bloom ${g.bloom}` : 'no post'} · ${g?.drawDistance || 0} m`,
@@ -7903,6 +8157,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
     },
@@ -8185,11 +8440,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     async replacePlaced(id, assetId) {
       const asset = deliveryAssets(worldDelivery).find((entry) => entry.assetId === assetId);
       if (!asset) return { ok: false, error: 'unknown_asset', message: `${assetId} is not delivered.` };
+      const previous = placementState.placements.find((entry) => entry.id === id);
       const replaced = replacePlacementAsset(placementState, id, { assetId, version: asset.version });
       if (!replaced.ok) return replaced;
       placementState = replaced.state;
       const mounted = await mountPlacement(replaced.placement, { silent: false });
-      if (!mounted.ok) return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      if (!mounted.ok) {
+        const current = placementState.placements.find((entry) => entry.id === id);
+        if (!mounted.cancelled && current?.assetId === assetId && current.version === asset.version) {
+          const restored = replacePlacementAsset(placementState, id, previous);
+          if (restored.ok) placementState = restored.state;
+        }
+        return { ok: false, error: 'mount_failed', message: mounted.errors?.[0]?.message || 'The replacement could not be mounted.' };
+      }
       savePlacements();
       return { ok: true, placement: replaced.placement, record: mounted.record };
     },

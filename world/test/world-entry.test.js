@@ -270,7 +270,10 @@ test('the family home is a real interior with rooms, colliders and anchors', () 
     assert.ok(at, `${anchor.id} is inside a room (${anchor.x}, ${anchor.z})`);
     assert.ok(anchor.radius >= 1, `${anchor.id} has a walkable radius`);
   });
-  assert.equal(HOME_ROOMS.length, 6, 'bedroom, bathroom, hall, living, kitchen, laundry');
+  assert.deepEqual(HOME_ROOMS.map(({ id }) => id).sort(),
+    ['bathroom', 'bedroom', 'garage', 'hall', 'kitchen', 'living', 'parents-bedroom', 'utility']);
+  assert.equal(homeRoomAt(6, -5.5)?.id, 'parents-bedroom', 'parents’ room is separate from laundry');
+  assert.equal(homeRoomAt(12, 2)?.id, 'garage', 'the garage has its own room footprint');
   assert.ok(home.grounds.some((ground) => ground.tag === 'porch'), 'the porch is walkable');
   assert.ok(home.grounds.some((ground) => ground.tag === 'driveway'), 'the driveway is walkable');
 });
