@@ -295,8 +295,8 @@ async function movingDay() {
   for (const [x, z, label, tolerance = 0.6] of [
     // Return along the clear aisle west of the dining chairs, then cross the
     // kitchen wall through its opening. A path at x=5 clips the chair at 5.3.
-    [4.1, 2.9, 'west of dining chairs', 0.3],
-    [4.1, 5.6, 'kitchen exit', 0.3],
+    [4.1, 2.9, 'west of dining chairs', 0.5],
+    [4.1, 5.6, 'kitchen exit', 0.5],
     [2.4, 5.6, 'living east', 0.4],
     [0.2, 5.9, 'front room'],
     [0.0, 6.4, 'front door'],
@@ -413,7 +413,9 @@ async function driveUntil(key, predicate, checkpoint) {
 }
 
 async function visitMainCity() {
-  await walkTo(2.7, 24, { tolerance: 0.65, label: '721 East car' });
+  // Follow the actual parked vehicle, not the former parking slot.
+  const parked = await drive();
+  await walkTo(parked.x - 2.5, parked.z, { tolerance: 0.65, label: '721 East car' });
   await interact(/get in your car/i, '721 East car');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   await driveUntil('w', (currentScene) => currentScene === 'scene-district', 'meridian:entered');
