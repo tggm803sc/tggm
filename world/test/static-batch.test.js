@@ -80,6 +80,42 @@ test('a protected material is left alone', () => {
   assert.equal(root.children.filter((node) => node.material === road).length, 2);
 });
 
+test('named props merge when the scene asks, and each name keeps an anchor', () => {
+  const root = new THREE.Group();
+  const shared = new THREE.MeshStandardMaterial({ color: '#808080' });
+  const duvet = box('apartment-bed-duvet', shared, 0);
+  duvet.position.y = 0.6;
+  const throwBlanket = box('apartment-bed-throw', shared, 1);
+  root.add(duvet, throwBlanket);
+
+  const result = batchStaticScene(root, { mergeNamed: true });
+  assert.equal(result.batches, 1);
+  assert.equal(result.named, 2, 'both named props are recorded as merged');
+  assert.equal(result.after, 1, 'the two props are one mesh');
+  assert.equal(result.anchors, 2);
+  assert.equal(duvet.parent, null, 'the source mesh left the graph');
+
+  const anchor = root.getObjectByName('apartment-bed-duvet');
+  assert.ok(anchor, 'the merged prop is still found by name');
+  assert.equal(anchor.userData.mergedInto, 'batch-surface-0');
+  assert.equal(anchor.position.x, 0);
+  assert.equal(anchor.position.y, 0.6, 'the anchor sits where the prop was');
+  const bounds = anchor.userData.mergedBounds;
+  assert.ok(bounds && bounds.maxX - bounds.minX > 0.9, 'the anchor records the prop geometry box');
+});
+
+test('keepNames holds a named prop back as a real mesh', () => {
+  const root = new THREE.Group();
+  const shared = new THREE.MeshStandardMaterial({ color: '#808080' });
+  const ceiling = box('apartment-ceiling-lobby', shared, 0);
+  root.add(ceiling, box('apartment-bed-duvet', shared, 1), box('apartment-bed-throw', shared, 2));
+
+  batchStaticScene(root, { mergeNamed: true, keepNames: [/^apartment-ceiling-/] });
+  assert.equal(ceiling.parent, root, 'a kept name stays a real mesh');
+  assert.equal(ceiling.isMesh, true);
+  assert.equal(root.getObjectByName('apartment-bed-duvet').userData.tggMerged, true);
+});
+
 test('the signature ignores material instance identity but not appearance', () => {
   const a = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 0.5 });
   const b = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 0.5 });
