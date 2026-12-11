@@ -15,7 +15,10 @@ export const HOUSEHOLD_CAST = Object.freeze({
 });
 
 /** A persistent floor transform with a synchronous fallback during lazy load. */
-export function createHouseholdVisual(id, { fallback, disposeFallback, load = loadAuthoredCharacter } = {}) {
+export function createHouseholdVisual(id, {
+  fallback, disposeFallback, load = loadAuthoredCharacter,
+  retryDelay = () => new Promise(resolve => setTimeout(resolve, 750)),
+} = {}) {
   const spec = HOUSEHOLD_CAST[id];
   if (!spec || !fallback) return null;
   const root = new THREE.Group();
@@ -42,7 +45,19 @@ export function createHouseholdVisual(id, { fallback, disposeFallback, load = lo
     model = mixer = action = idleAction = talkAction = null;
   }
   const holder = new THREE.Group();
-  const ready = Promise.resolve().then(() => status === 'disposed' ? null : load(spec.outfit)).then((resource) => {
+  async function loadModel() {
+    if (status === 'disposed') return null;
+    try {
+      // Also recover when a previous household visit or district cast hit the
+      // same failed URL. Successful and pending cache entries are shared.
+      return await load(spec.outfit, { retryFailed: true, parallelClips: true });
+    } catch {
+      await retryDelay();
+      if (status === 'disposed') return null;
+      return load(spec.outfit, { retryFailed: true, parallelClips: true });
+    }
+  }
+  const ready = Promise.resolve().then(loadModel).then((resource) => {
     if (status === 'disposed') return false;
     if (!resource?.scene) throw new Error('Missing household cast scene');
     const idle = resource.roleClip?.('idle');
