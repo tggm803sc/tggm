@@ -20,6 +20,7 @@ import { createCrowd } from './crowd-figures.js';
 import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
+import { applyStarterWardrobe } from './player-wardrobe.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
   id: 'casual-man-cc0',
@@ -199,6 +200,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
 }
 
 function prepareScene(scene) {
+  const prepared = new Set();
   scene.traverse((node) => {
     if (!node.isMesh) return;
     node.castShadow = true;
@@ -206,10 +208,13 @@ function prepareScene(scene) {
     node.frustumCulled = false;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     materials.forEach((material) => {
-      if (!material) return;
+      if (!material || prepared.has(material)) return;
+      prepared.add(material);
       if (material.map) material.map.anisotropy = 4;
-      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.55);
-      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.12);
+      // Tone down scan-atlas creases that pop between mip levels in motion.
+      if (material.normalMap) material.normalScale?.multiplyScalar(0.58);
+      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.78);
+      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.045);
     });
   });
   scene.updateMatrixWorld(true);
@@ -264,8 +269,8 @@ export function identityScale(scene) {
 }
 
 /**
- * Clone the cached identity for one scene. The clone shares geometry and
- * materials, so removing the figure must never dispose them.
+ * Clone the cached identity for one scene. It shares geometry and textures.
+ * Only private wardrobe materials belong to the figure.
  */
 export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {}, proxySeed = 3 } = {}) {
   if (!resource) throw new Error('identity resource is required');
@@ -287,6 +292,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   // inherits the saved avatar palette so the player does not change clothing
   // colours when the camera pulls back. The 42 m level is intentionally empty.
   const palette = resolveCrowdPalette(avatar);
+  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit);
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
@@ -336,6 +342,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
       if (disposed) return;
       disposed = true;
       disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
+      wardrobeMaterials.forEach(material => material.dispose());
     },
   };
   return figure;
