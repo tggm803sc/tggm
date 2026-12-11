@@ -105,9 +105,9 @@ export function buildGarageFitout({ root, colliders, withLight = true }) {
 
   // --- vehicle gate and drive --------------------------------------------
   const strip = GARAGE_DRIVE.strip;
-  root.add(box(strip.maxX - strip.minX, 0.06, strip.maxZ - strip.minZ,
-    material('#5c6065', { roughness: 0.98 }),
-    [(strip.minX + strip.maxX) / 2, 0.03, (strip.minZ + strip.maxZ) / 2]));
+  // The real Main Street surface now paints this old cross-strip. Retain its
+  // exact solver ground below but don't overlay a coplanar gray plate across
+  // the new travel lane (it flickered under the threshold camera).
 
   // The rest of the outside of the house: garden bed, shed, washing line,
   // porch rails and lanterns.
