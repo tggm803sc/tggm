@@ -25,6 +25,7 @@ import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { connectedGamepad, gameplayPad } from './controller.js';
+import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
@@ -411,6 +412,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The player's ground facing on foot. Steering keys and scene changes write
   // it; the movement vector never does, so a held key cannot spiral the yaw.
   let footYaw = 0;
+  let touchFootFacing = false;
   let orbitYaw = 0;
   let orbitPitch = 0.22;
   let cameraDistance = 5.4;
@@ -5193,6 +5195,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (keys.has('a') || keys.has('arrowleft')) x -= 1;
     if (keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
+    const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
       x += touch.x;
       // Stick up is negative; forward is positive.
@@ -5220,7 +5223,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x /= length;
       y /= length;
     }
-    return { x, y, pad };
+    return { x, y, pad, touchWalk: touchWalk && !pad.x && !pad.y };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -5355,18 +5358,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // walk vector is never written back into the yaw, so a lateral key turns
     // at a steady rate instead of snapping 90° per frame, and holding W with
     // the camera orbited walks a straight line instead of a circle.
-    if (input.x) {
+    if (input.x && !input.touchWalk) {
       const turned = footYaw - input.x * FOOT_TURN_RATE * delta;
       // Bounded yaw keeps a long session numerically honest without a snap.
       footYaw = Math.atan2(Math.sin(turned), Math.cos(turned));
     }
     const gaitStart = { x: player.x, z: player.z };
     const heading = cameraHeading();
-    // The avatar always faces the way the camera and the walk direction point.
-    player.heading = heading;
-    let moveX = Math.sin(heading) * input.y;
-    let moveZ = Math.cos(heading) * input.y;
+    // On foot, the touchscreen stick moves sideways as well as forward.
+    // Keep the viewing heading independent so moving around a jamb does not
+    // rotate the destination out from under a held stick. Driving is unchanged.
+    const vector = touchWalkVector(input.touchWalk ? input.x : 0, input.y, heading);
+    let moveX = vector.x;
+    let moveZ = vector.z;
     const length = Math.hypot(moveX, moveZ);
+    if (input.touchWalk && length > 0.05) {
+      touchFootFacing = true;
+      player.heading = Math.atan2(moveX, moveZ);
+    } else if (!input.touchWalk && (input.x || input.y)) {
+      touchFootFacing = false;
+      player.heading = heading;
+    } else if (!touchFootFacing) {
+      player.heading = heading;
+    }
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
     const maxSpeed = 3.5 * sprint;
     const moving = length > 0.05;

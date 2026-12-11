@@ -33,13 +33,14 @@ const page = await browser.newPage({ viewport: { width, height }, hasTouch: touc
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
 let previousPoints = [];
+let walkStick = null;
 async function updateTouch() {
   const points = [];
-  const x = Number(held.has('d')) - Number(held.has('a'));
-  const y = Number(held.has('s')) - Number(held.has('w'));
+  const x = walkStick?.x ?? (Number(held.has('d')) - Number(held.has('a')));
+  const y = walkStick?.y ?? (Number(held.has('s')) - Number(held.has('w')));
   if (x || y) {
     const rect = await page.locator('.w-stick').boundingBox();
-    const reach = rect.width * 0.42 / Math.hypot(x, y);
+    const reach = walkStick ? rect.width * 0.38 : rect.width * 0.42 / Math.hypot(x, y);
     points.push({ id: 1, x: rect.x + rect.width / 2 + x * reach, y: rect.y + rect.height / 2 + y * reach });
   }
   if (held.has('Space')) {
@@ -91,6 +92,40 @@ const apartment = () => page.evaluate(() => window.__TGG_WORLD__.save.world.life
 const scene = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose().scene);
 const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
+const nextPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+async function walkToTouch(x, z, { tolerance, timeout, name }) {
+  const deadline = Date.now() + timeout;
+  // Send a real analog gesture and recompute its world direction each frame.
+  // Near a doorway use a gentle deflection, not racing pulses and blind turns.
+  try {
+    while (Date.now() < deadline) {
+      await skipCinematic(name);
+      const now = await pose();
+      const dx = x - now.player.x, dz = z - now.player.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance <= tolerance) {
+        record(`walk:${name}`, { x: now.player.x, z: now.player.z, distance: Number(distance.toFixed(2)) });
+        return { ok: true, ...now.player, distance };
+      }
+      const heading = now.player.yaw + now.player.orbitYaw;
+      const strength = Math.min(0.95, Math.max(0.37, distance * 0.52));
+      walkStick = {
+        x: (-dx * Math.cos(heading) + dz * Math.sin(heading)) * strength / distance,
+        y: -(dx * Math.sin(heading) + dz * Math.cos(heading)) * strength / distance,
+      };
+      await updateTouch();
+      await nextPaint();
+    }
+  } finally {
+    walkStick = null;
+    await updateTouch();
+  }
+  const now = await pose();
+  const foot = await page.evaluate(() => window.__TGG_WORLD__.session.debugFoot?.());
+  record('walk:stalled-diagnostic', { waypoint: name, foot, pose: now.player, prompt: await prompt() });
+  throw new Error(`touch walk:${name}: timed out at ${now.player.x},${now.player.z}`);
+}
+
 
 async function captureCheckpoint(name) {
   const sample = await page.evaluate(() => ({
@@ -116,6 +151,7 @@ async function skipCinematic(checkpoint) {
 async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {}) {
   const start = Date.now();
   const name = label || `${x},${z}`;
+  if (touch) return walkToTouch(x, z, { tolerance, timeout, name });
   let left = false;
   let right = false;
   let walking = false;
