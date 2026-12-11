@@ -68,6 +68,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           node scripts/smoke-pages.mjs http://127.0.0.1:4173
+          node scripts/check-player-identity-release.mjs http://127.0.0.1:4173 "$TGG_WORLD_EVIDENCE/player-identity"
           node scripts/browser/smoke-production-supervisors.mjs http://127.0.0.1:4173
           node tools/tgg-browser/run.mjs --base http://127.0.0.1:4173 --only mission,mobile --evidence "$TGG_WORLD_EVIDENCE/browser-runs"
           node scripts/measure-world-perf.mjs http://127.0.0.1:4173 "$TGG_WORLD_EVIDENCE/perf/world-perf.json"
