@@ -31,6 +31,7 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
   { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
   { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -3.6, maxZ: 0, floor: '#41454a' },
+  { id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a' },
 ]);
 
 /** The interaction points. Radius is metres, measured on the floor plane. */
@@ -90,7 +91,7 @@ function floorSlab(room, y = 0, wood = null) {
   const depth = room.maxZ - room.minZ;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    wood && !['bathroom', 'utility'].includes(room.id)
+    wood && !['bathroom', 'utility', 'garage'].includes(room.id)
       ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.49 })
       : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
@@ -536,6 +537,67 @@ function utility(root, colliders) {
   ceilingLamp(root, 6.25, -1.8, false);
 }
 
+// Kept clear for a vehicle-scale footprint. The carriage doors are walkable;
+// this house scene does not implement a drivable garage or vehicle handoff.
+export const HOME_GARAGE_BAY = Object.freeze({ minX:10.4, maxX:13.6, minZ:-0.90, maxZ:4.20 });
+
+function garage(root, colliders, wallMat, ceilingMat) {
+  const concrete = material('#63666a', { roughness: 0.95 });
+  const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
+  const timber = material('#705745', { roughness: 0.84 });
+  const marker = material('#c9b089', { roughness: 0.9 });
+  wall(root, colliders, 9.15, -2.6, 14.65, -2.6, wallMat);
+  wall(root, colliders, 14.65, -2.6, 14.65, 5.6, wallMat);
+  wall(root, colliders, 9.15, 5.6, 10.4, 5.6, wallMat);
+  wall(root, colliders, 13.6, 5.6, 14.65, 5.6, wallMat);
+  root.add(box(3.2, CEILING - 2.2, WALL, wallMat, [12, (2.2 + CEILING) / 2, 5.6]));
+  root.add(box(5.55, 0.16, 8.5, ceilingMat, [11.925, CEILING + 0.08, 1.5]));
+  // Two full-height leaves share the regular auto-door and foot collision
+  // path. At the shared solid threshold the leaves have already separated
+  // farther than a 0.84 m capsule. Open outward into the fenced apron.
+  const exteriorDoors = [[10.4, 0, 1, 'left'], [13.6, Math.PI, -1, 'right']].map(([x, heading, hingeSide, side]) => {
+    const door = buildPassageDoor({
+      id: `chester-garage-carriage-${side}`, x, z: 5.6, heading, width: 1.6, height: 2.2, open: 0,
+      hingeSide, color: '#596164',
+    });
+    const swing = Math.PI * 0.72;
+    door.swing = swing;
+    door.setOpen = amount => {
+      door.group.rotation.y = -(heading + amount * swing * hingeSide);
+      door.group.userData.open = amount;
+    };
+    const pull = box(0.115,0.04,0.1,steel,[1.43,1.02,side === 'left' ? -0.06 : 0.06]);
+    pull.name = `garage-carriage-pull-${side}`; // a moving prop, never static-batched
+    door.group.add(pull);
+    root.add(door.group);
+    return door;
+  });
+  root.add(box(5.65,0.06,4.0,concrete,[11.825,-0.03,7.6]));
+  for (const [x,z,w,d] of [[9.06,8.31,0.12,2.58],[14.59,7.6,0.12,4.0],[11.825,9.54,5.65,0.12]]) {
+    root.add(box(w,0.78,d,timber,[x,0.39,z]));
+    colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'garage-apron-fence'});
+  }
+  // Marks are flat and add no obstacle to the bay or door approach.
+  const b = HOME_GARAGE_BAY;
+  for (const x of [b.minX,b.maxX]) root.add(box(0.048,0.008,b.maxZ-b.minZ,marker,[x,0.006,(b.minZ+b.maxZ)/2]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.minZ]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.maxZ]));
+  colliders.push({ minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench' });
+  root.add(box(2.25,0.085,0.74,timber,[11.375,0.89,-2.03]));
+  for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {
+    root.add(box(0.08,0.85,0.08,steel,[x,0.425,z]));
+  }
+  root.add(box(1.94,0.66,0.055,timber,[11.375,1.43,-2.41]));
+  for (const x of [10.74,11.1,11.46,11.83,12.19]) {
+    root.add(box(0.034,0.26,0.028,steel,[x,1.46,-2.367]));
+  }
+  colliders.push({ minX:13.10,maxX:14.31,minZ:-2.40,maxZ:-1.73,tag:'garage-tool-chest' });
+  root.add(box(1.21,0.93,0.67,steel,[13.705,0.465,-2.065]));
+  for (const y of [0.25,0.43,0.61,0.79]) root.add(box(0.66,0.03,0.04,concrete,[13.705,y,-1.714]));
+  ceilingLamp(root, 11.9, 1.45, false);
+  return exteriorDoors;
+}
+
 function exterior(root, colliders) {
   const siding = material('#7c6a58', { roughness: 0.95 });
   // Porch slab and two steps down to the drive.
@@ -758,7 +820,9 @@ export function buildFamilyHome({ settings = {} } = {}) {
   root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, -7.15]));
   root.add(box(1.7, 0.02, WALL, wallMat, [0, 0, -7.15]));
   wall(root, colliders, -9.15, -7.15, -9.15, 7.15, wallMat);
-  wall(root, colliders, 9.15, -7.15, 9.15, 7.15, wallMat);
+  wall(root, colliders, 9.15, -7.15, 9.15, 2.4, wallMat);
+  wall(root, colliders, 9.15, 4.1, 9.15, 7.15, wallMat);
+  root.add(box(WALL, CEILING - 2.1, 1.7, wallMat, [9.15, (2.1 + CEILING) / 2, 3.25]));
   wall(root, colliders, -9.15, 7.15, -0.85, 7.15, wallMat);
   wall(root, colliders, 0.85, 7.15, 9.15, 7.15, wallMat);
 
@@ -783,9 +847,11 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // Ceiling, one slab, so the rooms share a lid and the camera cannot see sky
   // from inside. Matte and mid-tone: a bright cream lid under a close point
   // light is what produced the white haze across the top of every room shot.
-  const ceiling = box(18.6, 0.16, 14.6, material('#c4bbaa', { roughness: 0.98 }), [0, CEILING + 0.08, 0]);
+  const ceilingMat = material('#c4bbaa', { roughness: 0.98 });
+  const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
+  const garageExteriorDoors = garage(root, colliders, wallMat, ceilingMat);
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);
@@ -801,6 +867,10 @@ export function buildFamilyHome({ settings = {} } = {}) {
     id: 'chester-parents-bedroom', x: 3, z: -6.25, heading: Math.PI / 2, width: 1.7, open: 0, hingeSide: -1,
   });
   root.add(parentsDoor.group);
+  const garageDoor = buildPassageDoor({
+    id: 'chester-family-garage', x: 9.15, z: 2.4, heading: Math.PI / 2, width: 1.7, open: 0, hingeSide: -1,
+  });
+  root.add(garageDoor.group);
   const frontDoor = buildPassageDoor({
     id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
   });
@@ -856,14 +926,14 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root,
     colliders,
     batching,
-    doors: [frontDoor, backDoor, parentsDoor],
+    doors: [frontDoor, backDoor, parentsDoor, garageDoor, ...garageExteriorDoors],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
-    bounds: { minX: -9, maxX: 9, minZ: -12.25, maxZ: 13 },
+    bounds: { minX: -9, maxX: 14.65, minZ: -12.25, maxZ: 13 },
     // The front door leads out of the scene. The house is an interior with a
     // strip of porch; there is no Chester around it, so a player who walks out
     // is handed to the neighbourhood with the car in the drive instead of
@@ -894,7 +964,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
     indoor: true,
-    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59)],
+    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16)],
     // `top` is what the foot solver reads. These used to publish only `y`, so
     // buildSurfaceIndex dropped every surface and the walker fell back to a flat
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
@@ -906,6 +976,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       ...HOME_ROOMS.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: 0, y: 0, tag: room.id,
       })),
+      { minX:9,maxX:14.65,minZ:5.6,maxZ:9.6,top:0,y:0,tag:'garage-apron' },
       // Porch and drive: you can stand outside the front door before leaving.
       { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, top: 0.12, y: 0.12, tag: 'porch' },
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
@@ -914,7 +985,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'}],
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'}],
     },
   };
 }

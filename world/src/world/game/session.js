@@ -32,6 +32,7 @@ import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
 import { regionalRoadRoute } from '../geo/regional-road-route.js';
+import { createRegionalPreloader } from '../geo/regional-preload.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
@@ -395,6 +396,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // explicit regional GPS, not an automatic transfer
   let guidance = null;
+  const regionalPreloader = createRegionalPreloader();
   let arrivalCommitted = false;
   let vanDistance = 0;
   let collisionCooldown = 0;
@@ -6348,14 +6350,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
     targetPoint.y += lookLift;
-    const distance = cameraDistance;
+    const localCameraRoom = sceneInfo?.cameraRooms?.find(room =>
+      player.x >= room.minX && player.x <= room.maxX &&
+      player.z >= room.minZ && player.z <= room.maxZ &&
+      (player.y || 0) < room.ceiling - 0.6);
+    // The market is an interior in the outdoor Chester scene. Keep the camera
+    // below its roof before solving occlusion, not after the boom left the shop.
+    if (localCameraRoom) targetPoint.y = Math.min(targetPoint.y, localCameraRoom.ceiling - 0.7);
+    const distance = localCameraRoom ? Math.min(2.7, cameraDistance) : cameraDistance;
     const height = 2.1 + orbitPitch * 4.4;
     const desired = new THREE.Vector3(
       targetPoint.x - Math.sin(heading) * distance,
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
     );
-    desired.y = Math.max(0.8, Math.min(desired.y, 9));
+    desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : 9));
     // Indoors the boom points straight into a wall a metre behind the player, so
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
@@ -6377,9 +6386,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
     // the room renders as a bright empty plane. The rooftop terrace is above
     // the ceiling, so the clamp only applies while the feet are indoors.
-    if (Number.isFinite(sceneInfo?.ceiling) && (player.y || 0) < sceneInfo.ceiling - 0.6) {
-      solved.y = Math.min(solved.y, sceneInfo.ceiling - 0.3);
-      aim.y = Math.min(aim.y, sceneInfo.ceiling - 0.7);
+    const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
+    if (Number.isFinite(ceiling) && (player.y || 0) < ceiling - 0.6) {
+      solved.y = Math.min(solved.y, ceiling - 0.3);
+      aim.y = Math.min(aim.y, ceiling - 0.7);
     }
     // At eye level the player's own body fills the lens; everywhere else it is
     // the thing being looked at.
@@ -7575,6 +7585,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the same rule works southbound for the drive home.
     if (mode === 'vehicle') {
       followDirectionOfTravel();
+      if (!synthetic && !currentMissionId && playerSeatId === 'driver' && !seatEntry && !seatExit &&
+          typeof window !== 'undefined' && window.__TGG_GEO__ !== false) {
+        regionalPreloader.update(currentSceneId, vanState, {
+          destination: journey?.destination?.id,
+          mobile: crowdProfileForQuality(engine.profile) === 'mobile',
+        });
+      }
       const hop = handoffAt(currentSceneId, guidance, vanState, journey);
       if (hop) {
         if (hop.to === 'scene-corridor') {
@@ -7912,6 +7929,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    regionalPreloader.destroy();
     unbind();
     cinematicPlayer?.destroy?.();
     cinematicPlayer = null;

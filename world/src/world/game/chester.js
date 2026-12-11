@@ -11,6 +11,8 @@
  */
 import * as THREE from 'three';
 import { box, readableSignMaterial } from './meshes.js';
+import { buildPassageDoor } from './door-system.js';
+import { roofVolume } from './weather-exclusion.js';
 import { attachRealPlace } from '../geo/district.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
@@ -22,7 +24,6 @@ import {
   STORES,
   PARK,
   BUS_STOP,
-  PARKING,
   NEIGHBOURS,
   NEIGHBORHOOD_ANCHORS,
   TOWN_EXIT,
@@ -282,6 +283,89 @@ function store(root, colliders, row) {
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: row.kind });
 }
 
+// This corner of the old market placeholder overlapped the Doyle property.
+// Keep its published Main Street door, then fit a standalone, enterable
+// building on the original west half instead of rendering the two together.
+const MARKET = Object.freeze({
+  minX: 11, maxX: 20.25, minZ: 17.5, maxZ: 26.5, doorX: 18,
+  checkout: { id: 'market', label: 'Chester Market checkout', prompt: 'Shop at the checkout', x: 18, z: 21.15, radius: 1.15 },
+  clerk: { id: 'chester-market-clerk', castId: 'nia-bellamy', position: { x: 18.2, z: 23.55 }, heading: Math.PI,
+    label: 'Renee Carter', name: 'Renee Carter', role: 'Grocery clerk',
+    lines: { idle: 'Welcome to Chester Market.', near: 'Look around, then bring your basket to the register.' } },
+  parking: { x: 15.3, z: 31.9, w: 10.4, d: 9.6, label: 'Market parking' },
+  access: { from: { x: 0, z: 33.4 }, to: { x: 15.3, z: 33.4 }, width: 4.0, label: 'Market parking access' },
+});
+function buildMarket(root, colliders, row) {
+  const { minX, maxX, minZ, maxZ, doorX } = MARKET;
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  const w = maxX - minX, d = maxZ - minZ;
+  const green = pbrMaterial('brick-painted', { color: 0x516b54, roughness: 0.88 });
+  const warm = pbrMaterial('plaster-rough', { color: 0xe0d4be, roughness: 0.93 });
+  const oak = pbrMaterial('oak-light', { roughness: 0.82 });
+  const darkSteel = pbrMaterial('steel-dark', { color: 0x34434a, roughness: 0.64, metalness: 0.28 });
+  const windowGlass = pbrMaterial('glass', { transparent: true, opacity: 0.36, roughness: 0.12 });
+  function prop(id, width, h, depth, mat, x, y, z) {
+    const mesh = box(width, h, depth, mat, [x, y, z]);
+    mesh.name = 'chester-market-' + id;
+    root.add(mesh);
+    return mesh;
+  }
+  function solidMarket(id, width, h, depth, mat, x, z) {
+    prop(id, width, h, depth, mat, x, h / 2, z);
+    colliders.push({ minX:x-width/2, maxX:x+width/2, minZ:z-depth/2, maxZ:z+depth/2, tag:'chester-market-' + id, maxY:h });
+  }
+  slab(root, { x:cx, z:cz, w, d, y:0.025, color:'#c0ad8e', name:'chester-market-floor' });
+  slab(root, { x:doorX, z:17.12, w:2.2, d:0.88, y:0.065, color:'#958d7a', name:'chester-market-entry-apron' });
+  prop('roof', w + 0.30, 0.18, d + 0.34, STORE_TRIM, cx, 3.20, cz);
+  prop('ceiling', w - 0.24, 0.10, d - 0.24, warm, cx, 3.04, cz);
+  solidMarket('wall-west', 0.23, 3.11, d, green, minX + 0.115, cz);
+  solidMarket('wall-east', 0.23, 3.11, d, green, maxX - 0.115, cz);
+  solidMarket('wall-back', w - 0.46, 3.11, 0.23, green, cx, maxZ - 0.115);
+  const left = doorX - 0.90, right = doorX + 0.90;
+  for (const [id, a, b] of [['left', minX + 0.23, left], ['right', right, maxX - 0.23]]) {
+    const x = (a + b) / 2, width = b - a;
+    prop('front-base-' + id, width, 0.72, 0.23, green, x, 0.36, minZ + 0.115);
+    prop('front-glass-' + id, width - 0.04, 1.48, 0.075, windowGlass, x, 1.46, minZ + 0.11);
+    prop('front-header-' + id, width, 0.90, 0.23, green, x, 2.65, minZ + 0.115);
+    colliders.push({ minX:a, maxX:b, minZ, maxZ:minZ + 0.23, tag:'chester-market-front-glazing', maxY:3.11 });
+  }
+  const mullions = [11.22, 12.85, 14.39, 15.86, left - 0.03, right + 0.03, 20.02]
+    .map(x => ({ x, y: 1.48, z: minZ + 0.09, w: 0.074, h: 1.65, d: 0.12 }));
+  root.add(instancedBoxes(darkSteel, mullions, 'chester-market-window-frames'));
+  prop('door-header', 1.80, 0.85, 0.23, green, doorX, 2.675, minZ + 0.115);
+  prop('awning', w + 0.12, 0.22, 1.65, STORE_AWNING, cx, 2.58, minZ - 0.64).rotation.x = -0.10;
+  plaque(root, row.id, row.label.toUpperCase(), { x:cx, y:2.91, z:minZ - 0.08, w:w - 0.56, h:0.47, rotation:Math.PI, bg:'#234b36' });
+  plaque(root, 'market-hours', 'OPEN 7 AM – 9 PM', { x:17.45, y:1.60, z:minZ - 0.02, w:0.61, h:0.17, rotation:Math.PI, bg:'#234b36' });
+  for (const z of [20.25, 23.70]) prop('ceiling-panel-' + z, 4.5, 0.06, 0.29, LAMP_GLOW, cx, 2.965, z);
+
+  // Side aisles: an unbroken 2 m public route from door to customer side
+  // of the register. Use instancing for products rather than fifty draws.
+  const stock = [[], [], []];
+  for (const [i, x] of [[0, 12.63], [1, 14.85]]) {
+    solidMarket('shelf-body-' + i, 0.60, 1.38, 3.85, darkSteel, x, 22.10);
+    for (const y of [0.45, 0.85, 1.34]) {
+      prop('shelf-' + i + '-' + y, 0.72, 0.065, 3.86, oak, x, y, 22.10);
+      for (let j = 0; j < 9; j += 1) {
+        stock[(i + j + Math.round(y * 10)) % 3].push({ x: x + (j % 2 ? 0.12 : -0.12), y:y + 0.13,
+          z:20.45 + j * 0.41, w:0.21, h:0.20, d:0.25 });
+      }
+    }
+  }
+  for (const [i, color] of ['#aa7b44', '#bd5951', '#698451'].entries()) {
+    root.add(instancedBoxes(pbrMaterial('brick-painted', { color:pbrColor(color), roughness:0.92 }), stock[i], 'chester-market-stock-' + i));
+  }
+  solidMarket('checkout-counter', 2.08, 0.96, 0.70, oak, 18.15, 22.32);
+  prop('checkout-belt', 1.03, 0.04, 0.65, darkSteel, 17.91, 0.98, 22.32);
+  prop('register-stand', 0.15, 0.20, 0.15, darkSteel, 18.84, 1.06, 22.46);
+  prop('register-screen', 0.39, 0.24, 0.055, darkSteel, 18.84, 1.25, 22.46);
+  plaque(root, 'market-checkout', 'CHECKOUT', { x:18.05, y:2.41, z:22.39, w:1.55, h:0.32, rotation:Math.PI, bg:'#234b36' });
+  return {
+    door: buildPassageDoor({ id:'chester-market-entry', x:left, z:minZ + 0.11, width:1.8, hingeSide:-1, color:'#48684e' }),
+    roof: roofVolume('chester-market', cx, cz, w, d, 3.29),
+    footprint: { x:cx, z:cz, w, d, label:row.label },
+  };
+}
+
 function tree(root, x, z, scale = 1) {
   root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, TREE_TRUNK, [x, 1.2 * scale, z]));
   // Three overlapping low-poly crowns, no alpha blending or extra lights.
@@ -500,7 +584,11 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   highwaySign(root, 57, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
 
   HOUSES.forEach((row) => house(root, colliders, row));
-  STORES.forEach((row) => store(root, colliders, row));
+  const marketRow = STORES.find((row) => row.id === 'chester-market');
+  const market = buildMarket(root, colliders, marketRow);
+  root.add(market.door.group);
+  STORES.filter((row) => row !== marketRow).forEach((row) => store(root, colliders, row));
+  const anchors = NEIGHBORHOOD_ANCHORS.map((anchor) => anchor.id === 'market' ? MARKET.checkout : anchor);
   playArea(root);
   streetDressing(root);
 
@@ -535,12 +623,16 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   exitSign.userData.tggSignText = exitLabel;
   root.add(exitSign);
 
-  // Parking lot with painted spaces.
-  const lot = PARKING[0];
-  slab(root, { x: lot.x, z: 24, w: 16, d: 12, color: '#3a3d41' });
-  for (let i = 0; i < 8; i += 1) {
-    root.add(box(0.12, 0.02, 4.6, pbrMaterial('concrete', { color: 0xc9c2a6 }), [lot.x - 7 + i * 2, 0.09, 24]));
+  // The old lot was painted UNDER shops and the Doyle house. Connect real
+  // striped bays on their south side straight to East 7th, clear of NPC/traffic.
+  const lot = MARKET.parking;
+  slab(root, { ...lot, color:'#3a3d41', name:'chester-market-parking' });
+  const { from, to, width } = MARKET.access;
+  slab(root, { x:(from.x + to.x)/2, z:from.z, w:to.x - from.x, d:width, color:'#3a3d41', name:'chester-market-parking-access' });
+  for (let i = 0; i <= 4; i += 1) {
+    root.add(box(0.12, 0.018, 4.2, ROAD_PAINT, [10.48 + i * 2.44, 0.075, 29.48]));
   }
+  plaque(root, 'market-parking', 'MARKET PARKING', { x:1.45, y:1.75, z:31.32, w:2.3, h:0.38, bg:'#234b36' });
 
   // Bus stop: pole, sign, bench.
   root.add(box(0.1, 2.6, 0.1, BUS_STOP_POLE, [BUS_STOP.x, 1.3, BUS_STOP.z]));
@@ -575,6 +667,8 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     role: person.role,
     lines: person.lines,
   }));
+
+  npcs.push(MARKET.clerk);
 
   // Real Chester, from the OSM extract: the town's own street network, building
   // footprints, waterways and elevation surround this authored block. The
@@ -636,7 +730,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     // walker can leave the block instead of meeting a wall at the last house.
     bounds: { minX: -66, maxX: 78, minZ: -12, maxZ: 42 },
     exitRoute: TOWN_EXIT,
-    homeAnchors: NEIGHBORHOOD_ANCHORS,
+    homeAnchors: anchors,
+    doors: [market.door],
+    weatherExclusions: [market.roof],
+    cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
     grounds,
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
@@ -652,14 +749,19 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     map: {
       roads: [
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
+        MARKET.access,
         { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
       ],
       buildings: [
         ...HOUSES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
-        ...STORES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
+        ...STORES.filter((row) => row !== marketRow).map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
+        market.footprint,
         { x: PARK.x, z: PARK.z, w: PARK.w, d: PARK.d, label: PARK.label },
       ],
-      zones: NEIGHBORHOOD_ANCHORS.map((row) => ({ x: row.x, z: row.z, r: row.radius, label: row.label })),
+      zones: [
+        ...anchors.map((row) => ({ x:row.x, z:row.z, r:row.radius, label:row.label })),
+        { x:lot.x, z:lot.z, r:3, label:lot.label },
+      ],
     },
   };
 }
