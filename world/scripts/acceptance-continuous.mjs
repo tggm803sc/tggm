@@ -14,7 +14,9 @@
  *   node scripts/acceptance-continuous.mjs [baseUrl]
  *   TGG_BASE=http://127.0.0.1:4173/world.html node scripts/acceptance-continuous.mjs
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
- * The optional return trip replaces the Unit 2B/studio epilogue in that run.
+ *   TGG_ANDROID_OPENING_ROUNDTRIP=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
+ * The Richburg-only option replaces the Unit 2B/studio epilogue. The Android
+ * round trip requires a driven arrival, lease keys, and a normal Continue reload.
  */
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -29,9 +31,10 @@ const browser = await chromium.launch({
 // 640x400 keeps the software renderer above the movement-integration floor.
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
-const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
-const width = Number(process.env.TGG_VIEWPORT_WIDTH || 640);
-const height = Number(process.env.TGG_VIEWPORT_HEIGHT || 400);
+const openingRoundTrip = process.env.TGG_ANDROID_OPENING_ROUNDTRIP === '1';
+const richburgReturn = openingRoundTrip || process.env.TGG_RETURN_RICHBURG === '1';
+const width = Number(process.env.TGG_VIEWPORT_WIDTH || (openingRoundTrip ? 390 : 640));
+const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (openingRoundTrip ? 844 : 400));
 const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
@@ -95,7 +98,16 @@ const apartment = () => page.evaluate(() => window.__TGG_WORLD__.save.world.life
 const scene = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose().scene);
 const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
-const nextPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+async function nextPaint() {
+  // A frozen renderer must produce a failure, not hang the run forever.
+  let watchdog;
+  try {
+    return await Promise.race([
+      page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))),
+      new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('Chromium produced no frames for 15 seconds')), 15000); }),
+    ]);
+  } finally { clearTimeout(watchdog); }
+}
 async function walkToTouch(x, z, { tolerance, timeout, name }) {
   const deadline = Date.now() + timeout;
   // Send a real analog gesture and recompute its world direction each frame.
@@ -209,7 +221,7 @@ async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {
         const fine = await pose();
         if (Math.hypot(x - fine.player.x, z - fine.player.z) <= tolerance) return arrived(fine);
         await hold();
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await nextPaint();
         await release();
       } else {
         await hold();
@@ -280,7 +292,7 @@ async function interact(expected, label) {
     await page.waitForFunction((id) => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes(id),
       label, { timeout: 45000 });
   } else {
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await nextPaint();
   }
   record(`interact:${label}`, { prompt: text });
   return true;
@@ -361,6 +373,7 @@ async function movingDay() {
 async function parkAfterOutboundArrival() {
   const initial = await drive();
   if (initial.mode !== 'vehicle') {
+    if (openingRoundTrip) throw new Error('The game put the driver on foot before manual 721 East parking');
     record('apartments:legacy-arrival-on-foot', { vehicle: initial });
     return;
   }
@@ -419,9 +432,14 @@ async function driveToCharlotte() {
     await skipCinematic('interstate');
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
+    // Legacy coverage stops early and accepts the arrival action. The
+    // strict round trip must drive through the published handoff instead.
+    if ((await scene()) === 'scene-apartments' || (!openingRoundTrip && state.z >= 888)) break;
   }
   await controls.up('w');
+  if (openingRoundTrip && (await scene()) !== 'scene-apartments') {
+    throw new Error('Did not reach the physical 721 East vehicle handoff under normal throttle: ' + JSON.stringify(await drive()));
+  }
   if ((await scene()) !== 'scene-apartments') {
     await controls.down('Space');
     await page.waitForTimeout(2200);
@@ -489,7 +507,10 @@ async function driveUntil(key, predicate, checkpoint) {
 async function visitMainCity() {
   // Follow the actual parked vehicle, not the former parking slot.
   const parked = await drive();
-  await walkTo(parked.x - 2.5, parked.z, { tolerance: 0.65, label: '721 East car' });
+  const standing = (await pose()).player;
+  if (!openingRoundTrip || Math.hypot(standing.x - parked.x, standing.z - parked.z) > 3.4) {
+    await walkTo(parked.x - 2.5, parked.z, { tolerance: 0.65, label: '721 East car' });
+  }
   await interact(/get in your car/i, '721 East car');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   await driveUntil('w', (currentScene) => currentScene === 'scene-district', 'meridian:entered');
@@ -605,7 +626,11 @@ async function waitForSeatedDriver(label) {
 }
 
 async function richburgAndChesterReturn() {
-  // visitMainCity ends on foot beside the same west-facing parked car.
+  if (openingRoundTrip) {
+    const parked = await drive();
+    await walkTo(parked.x - 2.75, parked.z,
+      { tolerance: 0.45, timeout: 40000, label: 'Chester return car' });
+  }
   await interact(/get in your car/i, 'return to Chester car');
   await waitForSeatedDriver('return to Chester car');
   await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
@@ -632,8 +657,7 @@ async function richburgAndChesterReturn() {
   await captureCheckpoint('chester-return');
 }
 
-async function apartmentAndStudio() {
-  for (const [x, z, label] of [
+const LEASING_APPROACH = [
     [-6.0, 24.0, 'parking west'],
     [-10.0, 22.0, 'parking exit'],
     [-10.0, 16.0, 'courtyard south'],
@@ -647,15 +671,40 @@ async function apartmentAndStudio() {
     [7.6, -12.0, 'desk east'],
     [7.6, -9.2, 'office north'],
     [5.9, -9.2, 'leasing office'],
-  ]) {
+];
+async function walkLeasingApproach(points) {
+  for (const [x, z, label] of points) {
     await walkTo(x, z, { tolerance: 0.65, timeout: 40000, label });
   }
+}
+async function leaseApartment() {
+  await walkLeasingApproach(LEASING_APPROACH);
   await interact(/leasing office/i, 'lease');
   const leased = await apartment();
   record('apartment:lease', { lease: leased?.lease?.number || null, keys: leased?.keys || false, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
   if (leased?.lease?.number !== '2B') fail('apartment:lease', '2B lease was not signed');
   if (!leased?.keys) fail('apartment:keys', 'keys were not collected');
+}
 
+async function reloadLease() {
+  const before = (await pose()).player;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /^continue(?:\s|$)/i }).first().tap();
+  await page.waitForFunction(() => {
+    const w = window.__TGG_WORLD__;
+    return w?.session?.debugPose().scene === 'scene-apartments' &&
+      w?.save?.world?.life?.apartment?.lease?.number === '2B' &&
+      w.save.world.life.apartment.keys === true;
+  }, null, { timeout: 90000 });
+  const resumed = await pose();
+  if (Math.hypot(resumed.player.x - before.x, resumed.player.z - before.z) > 1.4) {
+    throw new Error('Continue kept the lease and keys but did not restore the leasing-office position');
+  }
+  record('apartment:lease-reloaded', { position: resumed.player, lease: '2B', keys: true });
+}
+
+async function apartmentAndStudio() {
+  await leaseApartment();
   for (const [x, z, label] of [
     [5.9, -6.0, 'hall'],
     [15.4, -6.8, '2B door'],
@@ -717,7 +766,15 @@ try {
   if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
   await captureCheckpoint('charlotte-arrival');
   await visitMainCity();
-  if (richburgReturn) await richburgAndChesterReturn();
+  if (openingRoundTrip) {
+    if (!touch) throw new Error('Set TGG_INPUT=touch for the Android opening round trip');
+    await leaseApartment();
+    if (failures.length) throw new Error('Receive the lease and keys before the return trip');
+    await reloadLease();
+    await walkLeasingApproach(LEASING_APPROACH.slice(0, -1).reverse()
+      .map(([x, z, label]) => [x, z, 'return ' + label]));
+    await richburgAndChesterReturn();
+  } else if (richburgReturn) await richburgAndChesterReturn();
   else await apartmentAndStudio();
 
   const save = JSON.parse(await saveJson());
@@ -731,7 +788,8 @@ try {
   };
   const evidence = {
     batch: 17,
-    route: richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: openingRoundTrip ? 'android-opening-to-keys-reload-and-chester-handoff'
+      : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
