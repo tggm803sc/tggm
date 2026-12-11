@@ -10,6 +10,7 @@ import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
+import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
 import '../ui/mission-2027.css';
@@ -68,7 +69,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const objectiveList = h('ul', { class: 'w-objective-list' });
   const objectives = h(
     'div',
-    { class: 'w-objectives' },
+    { class: 'w-objectives', 'data-roam': 'true' },
     h('div', { class: 'w-objective-head' }, missionTitle, missionTimer),
     objectiveList,
   );
@@ -94,7 +95,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Bottom-center: prompt, subtitles, toast.
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
   const promptFill = h('span', { class: 'w-prompt-fill' });
-  const promptHint = h('span', { class: 'w-prompt-hint', text: touch ? 'tap' : 'E' });
+  const promptHint = h('span', { class: 'w-prompt-hint', 'aria-hidden': 'true', text: touch ? 'ACT' : 'E' });
   const prompt = h(
     'button',
     {
@@ -408,6 +409,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueBox,
   );
   overlayHost.appendChild(dialogueOverlay);
+  const dialogueStage = dialogueBox.querySelector('.w-dialogue-stage');
 
   /**
    * Lift the touch pad over the dialogue card by the card's real height.
@@ -419,8 +421,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * browsers without ResizeObserver.
    */
   function measureDialogueClearance() {
-    if (typeof window === 'undefined' || !dialogueBox.getBoundingClientRect) return;
-    const rect = dialogueBox.getBoundingClientRect();
+    if (typeof window === 'undefined' || !dialogueStage?.getBoundingClientRect) return;
+    const rect = dialogueStage.getBoundingClientRect();
     const height = window.innerHeight || 0;
     if (!rect.height || !height) {
       root.style.removeProperty('--w-dialogue-clearance');
@@ -432,8 +434,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     root.style.setProperty('--w-dialogue-clearance', `${Math.max(0, clearance)}px`);
   }
 
-  if (typeof ResizeObserver === 'function') {
-    new ResizeObserver(() => measureDialogueClearance()).observe(dialogueBox);
+  if (typeof ResizeObserver === 'function' && dialogueStage) {
+    new ResizeObserver(() => measureDialogueClearance()).observe(dialogueStage);
   }
   if (typeof window !== 'undefined') window.addEventListener('resize', measureDialogueClearance);
 
@@ -534,6 +536,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function setMission(mission, run) {
+    objectives.dataset.roam = String(hudIsFreeRoam(mission));
     missionTitle.textContent = mission ? mission.title : 'Free roam';
     const list = run?.steps
       ? run.steps.map((step, index) => ({
@@ -579,7 +582,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     prompt.classList.remove('hidden');
-    promptLabel.textContent = text;
+    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
+      const kind = promptKind(text, progress);
+      promptLabel.textContent = text;
+      prompt.dataset.kind = kind;
+      prompt.setAttribute('aria-label', text);
+      prompt.tabIndex = kind === 'guide' ? -1 : 0;
+      promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+    }
     promptFill.style.width = `${Math.round((progress || 0) * 100)}%`;
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
   }
@@ -612,7 +622,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       tutorial.classList.add('hidden');
       return;
     }
-    tutorial.textContent = text;
+    tutorial.textContent = tutorialForControls(text, touch);
     tutorial.classList.remove('hidden');
     clearTimeout(tutorial.dataset.timer);
     tutorial.dataset.timer = String(

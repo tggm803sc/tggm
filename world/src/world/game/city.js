@@ -2910,6 +2910,9 @@ export function buildDistrict({
     quality: settings?.detail === 'low' ? 'low' : settings?.detail === 'high' ? 'high' : 'balanced',
     radius: settings.detail === 'low' ? 720 : 1250,
     transform: { x: 0, z: 0 },
+    // The authored Meridian streets, skyline and colliders never stream out.
+    // Imported decorative Charlotte buildings beyond them are a mobile budget.
+    buildingResidency: settings.mobile ? { maxTiles: 4 } : null,
     layers: {
       flatten: [{ x: 0, z: 0, r: 170 }],
       clearings: [{ minX: -290, maxX: 290, minZ: -270, maxZ: 310 }],
@@ -2933,6 +2936,7 @@ export function buildDistrict({
     // carries its counts and draw calls so QA can read them without a walk.
     reality,
     geo,
+    geoPlaces: [geo],
     streetFurniture: streetFurniture.stats,
     npcs,
     landmarks,

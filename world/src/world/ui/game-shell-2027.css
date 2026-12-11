@@ -532,3 +532,95 @@
   }
   #world-root .w-hud .w-touch-btn:active { transform: none; }
 }
+
+/* Compact field HUD. Input zones stay where players expect them; only the
+   visual rails move. A flat opaque base stays cheap over moving scenery. */
+#world-root .w-hud .w-stats {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 11px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #111917ea;
+  backdrop-filter: none;
+  text-shadow: none;
+}
+#world-root .w-hud .w-stat {
+  min-width: 0;
+  padding: 0;
+  gap: 2px;
+}
+#world-root .w-hud .w-stat::after { content: none; }
+#world-root .w-hud .w-stat > span {
+  font-size: 9px;
+  color: #c5d1c9;
+  letter-spacing: .1em;
+}
+#world-root .w-hud .w-stat .w-stat-value {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-family: var(--tgg-body);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: #f1f8f2;
+}
+#world-root .w-hud .w-objectives {
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+  border-left: 3px solid #8ad9af;
+  background: #111917ea;
+}
+#world-root .w-hud .w-objectives[data-roam="true"] { width: fit-content; }
+#world-root .w-hud .w-objectives[data-roam="true"] .w-objective-head { padding: 0; border: 0; }
+#world-root .w-hud .w-objectives[data-roam="true"] .w-objective-timer,
+#world-root .w-hud .w-objectives[data-roam="true"] .w-objective-list { display: none; }
+#world-root .w-hud .w-objective-title { font-family: var(--tgg-body); text-transform: none; letter-spacing: .02em; }
+#world-root .w-hud .w-round-btn {
+  border-radius: 12px;
+  background: #101a18df;
+  backdrop-filter: none;
+}
+#world-root .w-hud .w-minimap-wrap { border-radius: 12px; border-color: #ffffff30; box-shadow: 0 5px 18px #0005; }
+#world-root .w-hud .w-minimap-label::before { content: none; }
+#world-root .w-hud .w-prompt {
+  max-width: 100%;
+  padding: 7px 9px 7px 12px;
+  border: 1px solid #f3fff238;
+  border-radius: 10px;
+  background: #121d1af2;
+  backdrop-filter: none;
+  font-size: 13px;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#world-root .w-hud .w-prompt::before { content: none; }
+#world-root .w-hud .w-prompt[data-kind="guide"] { pointer-events: none; background: #142820ef; border-color: #8ad9af88; }
+#world-root .w-hud .w-prompt[data-kind="guide"] .w-prompt-hint { display: none; }
+#world-root .w-hud .w-prompt-hint { background: #a3e4bf; color: #101d16; flex: none; }
+#world-root .w-hud .w-prompt-label { min-width: 0; overflow-wrap: anywhere; }
+#world-root .w-hud .w-prompt-bar.show { position: absolute; bottom: 0; left: 8px; right: 8px; width: auto; }
+
+#world-root .w-hud--touch .w-hud-buttons { top: calc(env(safe-area-inset-top) + 61px); }
+#world-root .w-hud--touch .w-round-btn { min-width: 44px; min-height: 44px; }
+@media (max-width: 760px) {
+  #world-root .w-hud .w-objectives { max-width: calc(100vw - 155px); }
+  #world-root .w-hud .w-objectives:not([data-roam="true"]) .w-objective-list { display: grid; }
+  #world-root .w-hud .w-objective:not(.active) { display: none; }
+  #world-root .w-hud .w-objective.active { font-size: 11px; letter-spacing: 0; }
+  #world-root .w-hud .w-minimap-label { letter-spacing: .02em; }
+}
+@media (max-width: 580px) and (orientation: portrait) {
+  #world-root .w-hud--touch .w-center-stack {
+    bottom: calc(env(safe-area-inset-bottom) + 259px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    width: min(420px, calc(100vw - 132px));
+    transform: none;
+    align-items: flex-end;
+  }
+}
