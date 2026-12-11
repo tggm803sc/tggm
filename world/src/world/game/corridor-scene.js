@@ -29,7 +29,7 @@ const LENGTH = 900;
  * scene did not build: Exit 82's sign and its instruction are the same number.
  */
 export const CORRIDOR_LANDMARKS = Object.freeze({
-  exit82: Object.freeze({ x: 7, z: 486, label: 'Exit 82 · Rock Hill' }),
+  exit82: Object.freeze({ x: -4, z: 480, label: 'Exit 82 · Rock Hill' }),
   stateLine: Object.freeze({ x: 7, z: 700, label: 'NC state line' }),
   fortMill: Object.freeze({ x: 7, z: 800, label: 'Fort Mill' }),
   arrival: Object.freeze({ x: 7, z: 916, label: '721 East Apartments' }),
@@ -51,6 +51,24 @@ const OFF_RAMP = Object.freeze({
 
 const NORTH = { minX: 0.4, maxX: 13.6 };
 const SOUTH = { minX: 18.4, maxX: 31.6 };
+// The northbound outside edge is x < 0. The old fuel lot was on the
+// far side of the opposite carriageway and behind the continuous median.
+// These points are shared by the asphalt, minimap and driveability tests.
+const ROCK_HILL_DRIVE = Object.freeze([
+  { x: 2.6, z: 456 }, { x: -8, z: 501 }, { x: -36, z: 585 },
+  { x: -36, z: 619 }, { x: -12, z: 704 }, { x: 2.6, z: 753 },
+].map(Object.freeze));
+const FUEL_PULL_IN = Object.freeze({ x: -36, z: 605 });
+const LANE_WHITE = '#f1ecdd';
+const LANE_YELLOW = '#eab952';
+const paintMaterials = new Map();
+function paintMaterial(color) {
+  if (!paintMaterials.has(color)) {
+    paintMaterials.set(color, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  }
+  return paintMaterials.get(color);
+}
+
 const LANES_N = [2.6, 6.6, 10.6];
 const LANES_S = [21.4, 25.4, 29.4];
 const RETURN_ROAD = { from: { x: 25, z: 130 }, to: { x: 2, z: 58 }, width: 7, label: 'Exit 78 · Chester' };
@@ -122,15 +140,15 @@ function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rot
 }
 
 function laneDash(root, x, z, length = 3.2) {
-  root.add(box(0.14, 0.02, length, material('#e7e2cf', { roughness: 0.7 }), [x, 0.075, z]));
+  root.add(box(0.20, 0.018, length, paintMaterial(LANE_WHITE), [x, 0.089, z]));
 }
 
 /**
  * A flat painted marking. Paint sits just above its pavement, so one material
  * and one 15 mm box is enough for edge lines, centre dashes and gore hatching.
  */
-function paintBox(root, { x, z, w, d, y = 0.082, color = '#ded9c5', rotation = 0, name = null }) {
-  const mark = box(w, 0.015, d, material(color, { roughness: 0.75 }), [x, y, z]);
+function paintBox(root, { x, z, w, d, y = 0.082, color = LANE_WHITE, rotation = 0, name = null }) {
+  const mark = box(w, 0.015, d, paintMaterial(color), [x, y, z]);
   mark.rotation.y = rotation;
   if (name) mark.name = name;
   root.add(mark);
@@ -220,16 +238,33 @@ export function buildCorridor({ settings = {} } = {}) {
   grounds.push({ minX: SOUTH.minX - 1.6, maxX: SOUTH.maxX + 1.6, minZ: 74, maxZ: LENGTH, top: 0.07, y: 0.07, tag: 'i77-south' });
 
   // Edge lines and dashed lane lines.
-  for (const x of [NORTH.minX + 0.2, NORTH.maxX - 0.2, SOUTH.minX + 0.2, SOUTH.maxX - 0.2]) {
-    root.add(box(0.16, 0.02, LENGTH - 84, material('#ded9c5', { roughness: 0.8 }), [x, 0.078, 82 + (LENGTH - 84) / 2]));
+  for (const [x, color] of [
+    [NORTH.minX + 0.2, LANE_WHITE], [NORTH.maxX - 0.2, LANE_YELLOW],
+    [SOUTH.minX + 0.2, LANE_YELLOW], [SOUTH.maxX - 0.2, LANE_WHITE],
+  ]) {
+    paintBox(root, { x, z: 82 + (LENGTH - 84) / 2, w: 0.24, d: LENGTH - 84, y: 0.089, color });
   }
   for (let z = 90; z < LENGTH; z += 14) {
     for (const x of [3.9, 7.9, 22.1, 26.1]) laneDash(root, x, z);
   }
-  guardRail(root, -0.9, 78, LENGTH);
-  // Exit 82 opens the right barrier between 460 m and 610 m.
-  guardRail(root, 32.9, 78, 460);
-  guardRail(root, 32.9, 610, LENGTH);
+  // Leave the two Rock Hill ramp mouths clear, not the opposite shoulder.
+  guardRail(root, -0.9, 78, 443);
+  guardRail(root, -0.9, 510, 691);
+  guardRail(root, -0.9, 760, LENGTH);
+  guardRail(root, 32.9, 78, LENGTH);
+  // Reflect delineators with one instanced, fog-aware draw, not extra lights.
+  const studs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.032, 0.32), paintMaterial('#dfd9c1'), 108);
+  const studMatrix = new THREE.Matrix4();
+  let stud = 0;
+  for (let z = 100; z < 910; z += 30) {
+    for (const x of [NORTH.minX + 0.15, NORTH.maxX - 0.15, SOUTH.minX + 0.15, SOUTH.maxX - 0.15]) {
+      studs.setMatrixAt(stud++, studMatrix.makeTranslation(x, 0.101, z));
+    }
+  }
+  studs.count = stud;
+  studs.name = 'i77-lane-delineators';
+  studs.computeBoundingSphere();
+  root.add(studs);
   for (const [from, to] of MEDIAN_SEGMENTS) {
     guardRail(root, 15.9, from, to, '#b9bdc0');
     // The visible divider must also stop a vehicle. Both authored openings
@@ -263,14 +298,14 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(2.4, 0.05, LENGTH - 86, gravel, [34.2, 0.025, 82 + (LENGTH - 86) / 2]));
   root.add(box(4.2, 0.05, 56, material('#3f4740', { roughness: 1 }), [16, 0.03, 112]));
   for (let i = 0; i < 3; i += 1) paintBox(root, { x: 16, z: 96 + i * 10, w: 2.6, d: 0.16, color: '#cfcabb' });
-  // Exit 82 gore: chevrons in the wedge between the through lane and the ramp.
+  // A short chevron lead-in makes the opening recognizable through rain.
   for (let i = 0; i < 4; i += 1) {
-    paintBox(root, { x: 30.9, z: 466 + i * 9, w: 0.16, d: 5.4, color: '#e2dcc8', rotation: 0.6 });
+    paintBox(root, { x: 0.2 - i * 1.2, z: 448 + i * 6, w: 0.22, d: 4.0, y: 0.089, rotation: -0.35 });
   }
 
   // Street lights every 70 m.
   for (let z = 140; z < LENGTH; z += 70) {
-    lightPole(root, -1.5, z, 1);
+    if (z < 443 || (z > 510 && z < 691) || z > 760) lightPole(root, -1.5, z, 1);
     lightPole(root, 33.6, z + 30, -1);
   }
 
@@ -293,28 +328,57 @@ export function buildCorridor({ settings = {} } = {}) {
     signBoard(root, 'BRIDGE\nROAD', { x: 8, y: 8.0, z: overpassZ, w: 3.4, h: 1.4, bg: '#22492f' });
   }
 
-  // Rock Hill exit: deceleration lane, ramp and the Fuel & Go.
-  signBoard(root, 'EXIT 82\nRock Hill', { x: 11.6, y: 3.6, z: CORRIDOR_LANDMARKS.exit82.z, w: 5.0, h: 1.9 });
-  root.add(box(0.2, 4.6, 0.2, material('#767d83'), [5.2, 2.3, CORRIDOR_LANDMARKS.exit82.z]));
-  const ramp = box(6.0, 0.08, 120, roadMat, [24, 0.03, 530]);
-  ramp.rotation.y = -0.52;
-  root.add(ramp);
-  grounds.push({ minX: 14, maxX: 62, minZ: 470, maxZ: 590, top: 0.05, y: 0.05, tag: 'exit-ramp' });
-  root.add(box(34, 0.09, 46, material('#35393d', { roughness: 0.95 }), [58, 0.02, 604]));
+  // Two paved, marked ramp mouths and a through aisle connect the fuel stop
+  // directly to northbound traffic, without opening the median or crossing southbound.
+  signBoard(root, 'EXIT 82\nRock Hill · Fuel →', { x: -4, y: 4.1, z: 465, w: 6.5, h: 2.3, rotation: Math.PI }).name = 'corridor-sign-exit-82-rock-hill';
+  signBoard(root, 'I-77 NORTH\nCharlotte ↑', { x: -29, y: 3.6, z: 626, w: 5.6, h: 2.0 });
+  const serviceRoads = [];
+  for (let i = 1; i < ROCK_HILL_DRIVE.length; i += 1) {
+    const from = ROCK_HILL_DRIVE[i - 1];
+    const to = ROCK_HILL_DRIVE[i];
+    const x = (from.x + to.x) / 2;
+    const z = (from.z + to.z) / 2;
+    const d = Math.hypot(to.x - from.x, to.z - from.z);
+    const rotation = Math.atan2(to.x - from.x, to.z - from.z);
+    const deck = box(8.2, 0.07, d + 1.6, roadMat, [x, 0.04, z]);
+    deck.rotation.y = rotation;
+    deck.name = 'i77-rock-hill-deck-' + i;
+    root.add(deck);
+    serviceRoads.push({ from, to, width: 8.2, label: 'Rock Hill Fuel & Go' });
+    for (const side of [-1, 1]) {
+      paintBox(root, {
+        x: x + Math.cos(rotation) * side * 3.7,
+        z: z - Math.sin(rotation) * side * 3.7,
+        w: 0.22, d: d - 1.5, y: 0.092, color: side === 1 ? LANE_YELLOW : LANE_WHITE, rotation,
+      });
+    }
+    // Small footprint strips approximate the diagonal deck for ground queries.
+    const slices = Math.ceil(d / 3);
+    for (let j = 0; j <= slices; j += 1) {
+      const f = j / slices;
+      const gx = from.x + (to.x - from.x) * f;
+      const gz = from.z + (to.z - from.z) * f;
+      grounds.push({ minX: gx - 4, maxX: gx + 4, minZ: gz - 2, maxZ: gz + 2,
+        top: 0.075, y: 0.075, tag: 'exit-ramp' });
+    }
+  }
+  root.add(box(34, 0.07, 46, roadMat, [-48, 0.025, 604]));
+  grounds.push({ minX: -65, maxX: -31, minZ: 581, maxZ: 627, top: 0.06, y: 0.06, tag: 'fuel-forecourt' });
+  for (const x of [-52, -48, -44]) paintBox(root, { x, z: 614, w: 0.15, d: 5, y: 0.08 });
   // Canopy, pumps, store.
-  root.add(box(18, 0.6, 12, material('#d8dcdd', { roughness: 0.55 }), [58, 4.4, 602]));
-  root.add(box(0.4, 4.1, 0.4, material('#7b8288', { metalness: 0.4 }), [50, 2.05, 597]));
-  root.add(box(0.4, 4.1, 0.4, material('#7b8288', { metalness: 0.4 }), [66, 2.05, 597]));
-  for (const x of [53, 58, 63]) {
+  root.add(box(18, 0.6, 12, material('#d8dcdd', { roughness: 0.55 }), [-48, 4.4, 602]));
+  root.add(box(0.4, 4.1, 0.4, material('#7b8288', { metalness: 0.4 }), [-40, 2.05, 597]));
+  root.add(box(0.4, 4.1, 0.4, material('#7b8288', { metalness: 0.4 }), [-56, 2.05, 597]));
+  for (const x of [-43, -48, -53]) {
     root.add(box(0.7, 1.8, 0.7, material('#c4c9cb', { roughness: 0.5 }), [x, 0.9, 602]));
     root.add(box(0.42, 0.7, 0.2, material('#1d2328'), [x, 1.35, 602.4]));
   }
-  root.add(box(13, 4.2, 9, material('#d7d0bf', { roughness: 0.85 }), [72, 2.1, 606]));
-  root.add(box(11, 1.1, 0.14, material('#20323a', { metalness: 0.3, roughness: 0.2 }), [72, 2.5, 601.4]));
-  root.add(box(1.4, 2.4, 0.14, material('#404a50'), [68, 1.2, 601.4]));
-  signBoard(root, 'FUEL & GO\nRock Hill', { x: 58, y: 5.0, z: 596, w: 7.2, h: 1.6, bg: '#7c2f24' });
-  colliders.push({ minX: 65, maxX: 79, minZ: 601, maxZ: 611, tag: 'fuel-store', maxY: 4.2 });
-  colliders.push({ minX: 49, maxX: 67, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
+  root.add(box(13, 4.2, 9, material('#d7d0bf', { roughness: 0.85 }), [-62, 2.1, 606]));
+  root.add(box(11, 1.1, 0.14, material('#20323a', { metalness: 0.3, roughness: 0.2 }), [-62, 2.5, 601.4]));
+  root.add(box(1.4, 2.4, 0.14, material('#404a50'), [-58, 1.2, 601.4]));
+  signBoard(root, 'FUEL & GO\nRock Hill', { x: -48, y: 5.0, z: 596, w: 7.2, h: 1.6, bg: '#7c2f24' });
+  colliders.push({ minX: -69, maxX: -55, minZ: 601, maxZ: 611, tag: 'fuel-store', maxY: 4.2 });
+  colliders.push({ minX: -57, maxX: -39, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
 
   // Southbound off-ramp: Exit 78 to SC-9. Paved, marked and railed, so the
   // drive home stays on the road the GPS is counting down.
@@ -426,7 +490,7 @@ export function buildCorridor({ settings = {} } = {}) {
       const z = 34 + Math.floor(i / 2) * 44;
       const jitter = ((i * 37) % 11) - 5;
       const x = side < 0 ? -22 - (i % 4) * 3.5 + jitter * 0.6 : 38 + (i % 4) * 3.5 + jitter * 0.6;
-      if (side > 0 && z > 450 && z < 660) continue; // exit ramp and fuel forecourt
+      if (side < 0 && z > 450 && z < 760) continue; // exit ramp and fuel forecourt
       if (z > 880) continue;                        // Charlotte gate
       spots.push({ x, z, scale: 0.8 + ((i * 13) % 7) * 0.08 });
     }
@@ -504,7 +568,7 @@ export function buildCorridor({ settings = {} } = {}) {
   // driver actually sees, clear of every lane and the pumps.
   {
     const truck = trafficCar('#d8a13a', true);
-    truck.position.set(44.5, 0.06, 620);
+    truck.position.set(-62, 0.06, 620);
     truck.rotation.y = Math.PI / 2;
     truck.name = 'i77-forecourt-truck';
     root.add(truck);
@@ -514,7 +578,7 @@ export function buildCorridor({ settings = {} } = {}) {
       4,
     );
     const matrix = new THREE.Matrix4();
-    for (let i = 0; i < 4; i += 1) cones.setMatrixAt(i, matrix.makeTranslation(47.4 + i * 1.4, 0.35, 616));
+    for (let i = 0; i < 4; i += 1) cones.setMatrixAt(i, matrix.makeTranslation(-57 + i * 1.4, 0.35, 619));
     cones.name = 'i77-forecourt-cones';
     cones.computeBoundingSphere();
     root.add(cones);
@@ -603,11 +667,15 @@ export function buildCorridor({ settings = {} } = {}) {
   // The playable lanes stay authored, so the fabric is flattened along them and
   // no real footprint is allowed inside the driving corridor.
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
+  // Keep the coarse real terrain (including streamed place layers) below
+  // both carriageways, the return apron and the Rock Hill service ramps.
+  const gradedDeck = [{ minX: -69, maxX: 37, minZ: -12, maxZ: 964 }];
   const geo = attachRealPlace(root, 'i77', {
     quality: geoQuality,
     radius: 1400,
     transform: { x: 16, z: 450 },
     layers: {
+      flattenWorld: gradedDeck,
       streets: false,
       flatten: [
         { x: 0, z: -400, r: 140 }, { x: 0, z: -150, r: 140 },
@@ -626,6 +694,7 @@ export function buildCorridor({ settings = {} } = {}) {
     residency: settings.mobile ? { x: 16, z: 520, loadWithin: 210, releaseBeyond: 300 } : null,
     transform: { x: 16, z: 520 },
     layers: {
+      flattenWorld: gradedDeck,
       flatten: [
         { x: 0, z: -80, r: 150 }, { x: 0, z: 170, r: 150 }, { x: 0, z: 420, r: 150 },
       ],
@@ -639,6 +708,7 @@ export function buildCorridor({ settings = {} } = {}) {
     residency: settings.mobile ? { x: 16, z: CORRIDOR_LANDMARKS.fortMill.z, loadWithin: 185, releaseBeyond: 270 } : null,
     transform: { x: 16, z: CORRIDOR_LANDMARKS.fortMill.z },
     layers: {
+      flattenWorld: gradedDeck,
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
       clearings: [{ minX: -60, maxX: 130, minZ: 640, maxZ: 960 }],
       exaggerate: 1.8,
@@ -669,7 +739,7 @@ export function buildCorridor({ settings = {} } = {}) {
     grounds,
     homeAnchors: [
       { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
-      { id: 'fuel-stop', label: 'Fuel & Go', prompt: 'Pull in at the Rock Hill fuel stop', x: 58, z: 604, radius: 9 },
+      { id: 'fuel-stop', label: 'Fuel & Go', prompt: 'Pull in at the Rock Hill fuel stop', ...FUEL_PULL_IN, radius: 7 },
       {
         id: 'arrive-charlotte',
         label: 'Charlotte',
@@ -698,7 +768,7 @@ export function buildCorridor({ settings = {} } = {}) {
     // The anchor belongs to the drive to Charlotte: on the return leg it is the
     // far end of the road, not the destination.
     arrival: { ...CORRIDOR_LANDMARKS.arrival, radius: 18, destination: 'charlotte' },
-    fuelStop: { x: 58, z: 604, radius: 16 },
+    fuelStop: { ...FUEL_PULL_IN, radius: 12 },
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
       for (const car of traffic) {
@@ -743,13 +813,14 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { ...OFF_RAMP.join }, to: { x: 0, z: 12 }, width: 8 },
         RETURN_ROAD,
         TURNAROUND,
+        ...serviceRoads,
       ],
       buildings: [
-        { x: 58, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
-        { x: 72, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
+        { x: -48, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
+        { x: -62, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
       ],
       zones: [
-        { x: 58, z: 604, r: 9, label: 'Fuel & Go' },
+        { ...FUEL_PULL_IN, r: 7, label: 'Fuel & Go' },
         { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],
     },

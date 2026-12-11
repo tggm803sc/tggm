@@ -71,6 +71,7 @@ export async function buildRealPlace(slug, {
     terrain = buildTerrain(data, {
       transform, quality: preset, radius,
       flatten: layers.flatten || [],
+      flattenWorld: layers.flattenWorld || [],
       exaggerate: layers.exaggerate ?? 1.6,
       y: 0,
     });
