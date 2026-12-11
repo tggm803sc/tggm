@@ -14,6 +14,7 @@ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
+import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
@@ -352,6 +353,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
+  let familyTv = null;
   // Only unblocked, simulated free-roam time contributes to life needs.
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
@@ -1786,6 +1788,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    familyTv = null;
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
@@ -3246,8 +3249,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
-  function homeObjectives() {
+  function homeObjectives(delta) {
     if (mode !== 'foot') return;
+    if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
+      if (canWatchFamilyTv(player)) familyTv.remaining -= delta;
+      else familyTv.remaining = FAMILY_TV.watchSeconds;
+      if (familyTv.remaining <= 0) {
+        familyTv.done = true;
+        callbacks.onHomeAction?.('watch-family-tv', { save, sceneId: currentSceneId, day: cityDay });
+      }
+    }
     if (furnitureSeat) {
       setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
       return;
@@ -3289,6 +3300,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         startFurnitureSeat(seat);
       }
       return;
+    }
+    if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
+      const screen = sceneInfo.root.getObjectByName('family-television-screen');
+      if (screen?.material?.color) {
+        setPrompt(familyTv ? 'Press E to switch off the TV' : 'Press E to switch on the TV');
+        if (interactPressed) {
+          interactPressed = false;
+          familyTv = familyTv ? null : { remaining: FAMILY_TV.watchSeconds, done: false };
+          screen.material.color.set(familyTv ? '#6383ac' : '#20323c');
+          if (familyTv) hud.showToast('Chester Community TV · stay in the living room to watch', 3);
+        }
+        return;
+      }
     }
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
@@ -7616,7 +7640,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (route) setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
-    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives();
+    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives(delta);
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
       currentMissionId === 'm1-02-the-room' ||

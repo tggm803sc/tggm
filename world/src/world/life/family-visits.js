@@ -43,7 +43,8 @@ export function readFamilyVisits(save) {
     return Number.isSafeInteger(day) && day >= 0 ? [[id, day]] : [];
   }));
   const mealDay = Number.isSafeInteger(raw.mealDay) && raw.mealDay >= 0 ? raw.mealDay : null;
-  return { conversations, mealDay };
+  const tvDay = Number.isSafeInteger(raw.tvDay) && raw.tvDay >= 0 ? raw.tvDay : null;
+  return { conversations, mealDay, tvDay };
 }
 
 /** Family identity is fixed; only the latest simulation day for each member is saved. */
@@ -76,4 +77,32 @@ export function eatFamilyMeal(save, { day, at = Date.now() } = {}) {
     lastAction: { action: 'family-meal' },
   }, at);
   return { save: next, speaker: 'Mom', line: 'Eat while it is warm. You have time.', already: false };
+}
+
+export const FAMILY_TV = Object.freeze({ x: -4.58, z: 6.10, radius: 0.30, watchSeconds: 12 });
+
+export function canReachFamilyTv(player) {
+  return Number.isFinite(player?.x) && Number.isFinite(player?.z) &&
+    Math.hypot(player.x - FAMILY_TV.x, player.z - FAMILY_TV.z) <= FAMILY_TV.radius;
+}
+
+export function canWatchFamilyTv(player) {
+  return Number.isFinite(player?.x) && Number.isFinite(player?.z) &&
+    player.x >= -7.7 && player.x <= -4.2 && player.z >= 4.35 && player.z <= 6.5;
+}
+
+/** A visit benefit, not a reward that can be farmed by cycling power. */
+export function finishFamilyTv(save, { day, at = Date.now() } = {}) {
+  if (!save) return null;
+  const family = readFamilyVisits(save);
+  const currentDay = dayIndex(day);
+  if (family.tvDay === currentDay) return { save, already: true };
+  const activities = readSlice(save, 'activities', () => ({ history: [], last: null, count: 0 }));
+  const next = writeLife(save, {
+    ...readLife(save),
+    family: { ...family, tvDay: currentDay },
+    activities: { ...activities, stats: needEffects(activities.stats, { mood: 4, stress: -3 }) },
+    lastAction: { action: 'family-television' },
+  }, at);
+  return { save: next, already: false, line: 'A little downtime at home.' };
 }

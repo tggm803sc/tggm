@@ -1,0 +1,1511 @@
+{
+  "format": "tgg.regional-world.inventory.v1",
+  "basis": "Mobile Low scene-builder output; not runtime draw calls, camera inspection, or physical Android evidence.",
+  "scenes": [
+    {
+      "id": "scene-family-home",
+      "sceneMeshes": 174,
+      "collisionSolids": 56,
+      "rooms": [
+        {
+          "id": "bedroom",
+          "label": "Bedroom",
+          "minX": -9,
+          "maxX": -3,
+          "minZ": -7,
+          "maxZ": -0.5
+        },
+        {
+          "id": "bathroom",
+          "label": "Bathroom",
+          "minX": -9,
+          "maxX": -3,
+          "minZ": 0.5,
+          "maxZ": 3.2
+        },
+        {
+          "id": "hall",
+          "label": "Hallway",
+          "minX": -3,
+          "maxX": 3,
+          "minZ": -7,
+          "maxZ": 3.5
+        },
+        {
+          "id": "living",
+          "label": "Living room",
+          "minX": -9,
+          "maxX": 3,
+          "minZ": 3.5,
+          "maxZ": 7
+        },
+        {
+          "id": "kitchen",
+          "label": "Kitchen",
+          "minX": 3,
+          "maxX": 9,
+          "minZ": 0,
+          "maxZ": 7
+        },
+        {
+          "id": "parents-bedroom",
+          "label": "Parents’ bedroom",
+          "minX": 3,
+          "maxX": 9,
+          "minZ": -7,
+          "maxZ": -3.6
+        },
+        {
+          "id": "utility",
+          "label": "Laundry",
+          "minX": 3,
+          "maxX": 9,
+          "minZ": -3.6,
+          "maxZ": 0
+        }
+      ],
+      "doors": [
+        {
+          "id": "chester-front",
+          "width": 1.7
+        },
+        {
+          "id": "chester-backyard",
+          "width": 1.7
+        },
+        {
+          "id": "chester-parents-bedroom",
+          "width": 1.7
+        }
+      ],
+      "walkingExits": [
+        {
+          "to": "scene-neighborhood",
+          "event": "home-leave",
+          "label": "Moving Day · your car is in the driveway · drive toward Charlotte"
+        }
+      ],
+      "interactions": [
+        {
+          "id": "bed",
+          "label": "Get out of bed",
+          "x": -6,
+          "z": -4.4
+        },
+        {
+          "id": "dress",
+          "label": "Get dressed",
+          "x": -7.6,
+          "z": -3.2
+        },
+        {
+          "id": "pack",
+          "label": "Pack your belongings",
+          "x": -6,
+          "z": -0.9
+        },
+        {
+          "id": "gear",
+          "label": "Pack the music equipment",
+          "x": -3.9,
+          "z": -4.6
+        },
+        {
+          "id": "family",
+          "label": "Talk to your family",
+          "x": 5.2,
+          "z": 3.4
+        },
+        {
+          "id": "breakfast",
+          "label": "Eat breakfast",
+          "x": 7.2,
+          "z": 3
+        },
+        {
+          "id": "door",
+          "label": "Leave home",
+          "x": 0,
+          "z": 6.6
+        },
+        {
+          "id": "atlas",
+          "label": "Atlas of Echoes",
+          "x": -6,
+          "z": 5.6
+        }
+      ],
+      "seats": [
+        {
+          "id": "home-sofa-left",
+          "label": "sofa",
+          "x": -6.85,
+          "z": 4.72
+        },
+        {
+          "id": "home-sofa-right",
+          "label": "sofa",
+          "x": -5.15,
+          "z": 4.72
+        }
+      ],
+      "landmarks": [
+        {
+          "label": "Get out of bed",
+          "x": -6,
+          "z": -4.4
+        },
+        {
+          "label": "Get dressed",
+          "x": -7.6,
+          "z": -3.2
+        },
+        {
+          "label": "Pack your belongings",
+          "x": -6,
+          "z": -0.9
+        },
+        {
+          "label": "Pack the music equipment",
+          "x": -3.9,
+          "z": -4.6
+        },
+        {
+          "label": "Talk to your family",
+          "x": 5.2,
+          "z": 3.4
+        },
+        {
+          "label": "Eat breakfast",
+          "x": 7.2,
+          "z": 3
+        },
+        {
+          "label": "Leave home",
+          "x": 0,
+          "z": 6.6
+        },
+        {
+          "label": "Atlas of Echoes",
+          "x": -6,
+          "z": 5.6
+        },
+        {
+          "label": "Backyard patio",
+          "x": 0,
+          "z": -8.9
+        },
+        {
+          "label": "Parents’ bedroom",
+          "x": 4.32,
+          "z": -5.4
+        }
+      ],
+      "roads": [],
+      "buildings": [
+        {
+          "label": "Family home",
+          "x": 0,
+          "z": 0,
+          "w": 18.3,
+          "d": 14.3
+        }
+      ]
+    },
+    {
+      "id": "scene-neighborhood",
+      "sceneMeshes": 525,
+      "collisionSolids": 12,
+      "rooms": [],
+      "doors": [],
+      "walkingExits": [],
+      "interactions": [
+        {
+          "id": "home-door",
+          "label": "Go back inside",
+          "x": 0,
+          "z": 7.4
+        },
+        {
+          "id": "drive",
+          "label": "Get in the car",
+          "x": -5.6,
+          "z": 9.6
+        },
+        {
+          "id": "bus-stop",
+          "label": "Wait for the bus",
+          "x": 7,
+          "z": 17.5
+        },
+        {
+          "id": "diner",
+          "label": "The Chester Counter",
+          "x": -18,
+          "z": 17.4
+        },
+        {
+          "id": "market",
+          "label": "Chester Market",
+          "x": 18,
+          "z": 17.4
+        },
+        {
+          "id": "hardware",
+          "label": "Eastside Hardware",
+          "x": -42,
+          "z": 17.8
+        },
+        {
+          "id": "records",
+          "label": "Second Spin Records",
+          "x": 42,
+          "z": 18.6
+        },
+        {
+          "id": "park",
+          "label": "Chester Park",
+          "x": 54,
+          "z": 22.4
+        },
+        {
+          "id": "fuel",
+          "label": "Main Street Garage",
+          "x": -56,
+          "z": 17.8
+        }
+      ],
+      "seats": [],
+      "landmarks": [
+        {
+          "label": "Go back inside",
+          "x": 0,
+          "z": 7.4
+        },
+        {
+          "label": "Get in the car",
+          "x": -5.6,
+          "z": 9.6
+        },
+        {
+          "label": "Wait for the bus",
+          "x": 7,
+          "z": 17.5
+        },
+        {
+          "label": "The Chester Counter",
+          "x": -18,
+          "z": 17.4
+        },
+        {
+          "label": "Chester Market",
+          "x": 18,
+          "z": 17.4
+        },
+        {
+          "label": "Eastside Hardware",
+          "x": -42,
+          "z": 17.8
+        },
+        {
+          "label": "Second Spin Records",
+          "x": 42,
+          "z": 18.6
+        },
+        {
+          "label": "Chester Park",
+          "x": 54,
+          "z": 22.4
+        },
+        {
+          "label": "Main Street Garage",
+          "x": -56,
+          "z": 17.8
+        }
+      ],
+      "roads": [
+        {
+          "label": "Main Street",
+          "width": 9,
+          "from": {
+            "x": -62,
+            "z": 12
+          },
+          "to": {
+            "x": 62,
+            "z": 12
+          }
+        },
+        {
+          "label": "East 7th Street",
+          "width": 7,
+          "from": {
+            "x": 0,
+            "z": -14
+          },
+          "to": {
+            "x": 0,
+            "z": 34
+          }
+        },
+        {
+          "label": "Pine Avenue",
+          "width": 6,
+          "from": {
+            "x": -36,
+            "z": 12
+          },
+          "to": {
+            "x": -36,
+            "z": 42
+          }
+        },
+        {
+          "label": "School Road",
+          "width": 6,
+          "from": {
+            "x": 36,
+            "z": 12
+          },
+          "to": {
+            "x": 36,
+            "z": 42
+          }
+        },
+        {
+          "label": "SC-9 East",
+          "width": 9,
+          "from": {
+            "x": 62,
+            "z": 12
+          },
+          "to": {
+            "x": 86,
+            "z": 12
+          }
+        }
+      ],
+      "buildings": [
+        {
+          "label": "Stackhouse family home",
+          "x": 0,
+          "z": 0,
+          "w": 18,
+          "d": 14
+        },
+        {
+          "label": "The Rowan house",
+          "x": -28,
+          "z": -2,
+          "w": 13,
+          "d": 11
+        },
+        {
+          "label": "The Pierre house",
+          "x": 27,
+          "z": -2,
+          "w": 14,
+          "d": 11
+        },
+        {
+          "label": "The Okafor house",
+          "x": -28,
+          "z": 24,
+          "w": 12,
+          "d": 10
+        },
+        {
+          "label": "The Doyle house",
+          "x": 27,
+          "z": 24,
+          "w": 12,
+          "d": 10
+        },
+        {
+          "label": "The Marsh house",
+          "x": -52,
+          "z": 2,
+          "w": 11,
+          "d": 9
+        },
+        {
+          "label": "The Bell house",
+          "x": 52,
+          "z": 2,
+          "w": 11,
+          "d": 9
+        },
+        {
+          "label": "The Chester Counter",
+          "x": -18,
+          "z": 22,
+          "w": 12,
+          "d": 9
+        },
+        {
+          "label": "Chester Market",
+          "x": 18,
+          "z": 22,
+          "w": 14,
+          "d": 9
+        },
+        {
+          "label": "Eastside Hardware",
+          "x": -42,
+          "z": 22,
+          "w": 11,
+          "d": 8
+        },
+        {
+          "label": "Second Spin Records",
+          "x": 42,
+          "z": 23,
+          "w": 10,
+          "d": 8
+        },
+        {
+          "label": "Main Street Garage",
+          "x": -56,
+          "z": 22,
+          "w": 12,
+          "d": 8
+        },
+        {
+          "label": "Chester Park",
+          "x": 54,
+          "z": 30,
+          "w": 22,
+          "d": 16
+        }
+      ]
+    },
+    {
+      "id": "scene-corridor",
+      "sceneMeshes": 124,
+      "collisionSolids": 29,
+      "rooms": [],
+      "doors": [],
+      "walkingExits": [],
+      "interactions": [
+        {
+          "id": "drive-car",
+          "label": "Your car",
+          "x": 2.6,
+          "z": 9
+        },
+        {
+          "id": "fuel-stop",
+          "label": "Fuel & Go",
+          "x": -36,
+          "z": 605
+        },
+        {
+          "id": "arrive-charlotte",
+          "label": "Charlotte",
+          "x": 7,
+          "z": 916
+        }
+      ],
+      "seats": [],
+      "landmarks": [
+        {
+          "label": "Richburg Rest Area",
+          "x": -46,
+          "z": 320
+        },
+        {
+          "label": "Fuel & Go",
+          "x": -36,
+          "z": 605
+        },
+        {
+          "label": "721 East Apartments",
+          "x": 7,
+          "z": 916
+        }
+      ],
+      "roads": [
+        {
+          "width": 10,
+          "from": {
+            "x": 0,
+            "z": 0
+          },
+          "to": {
+            "x": 0,
+            "z": 86
+          }
+        },
+        {
+          "width": 13,
+          "from": {
+            "x": 7,
+            "z": 86
+          },
+          "to": {
+            "x": 7,
+            "z": 900
+          }
+        },
+        {
+          "width": 13,
+          "from": {
+            "x": 25,
+            "z": 86
+          },
+          "to": {
+            "x": 25,
+            "z": 900
+          }
+        },
+        {
+          "width": 7.6,
+          "from": {
+            "x": 25,
+            "z": 150
+          },
+          "to": {
+            "x": 2.4,
+            "z": 48
+          }
+        },
+        {
+          "width": 8,
+          "from": {
+            "x": 2.4,
+            "z": 48
+          },
+          "to": {
+            "x": 0,
+            "z": 12
+          }
+        },
+        {
+          "label": "Exit 78 · Chester",
+          "width": 7,
+          "from": {
+            "x": 25,
+            "z": 130
+          },
+          "to": {
+            "x": 2,
+            "z": 58
+          }
+        },
+        {
+          "label": "Chester return turnaround",
+          "width": 36,
+          "from": {
+            "x": 7,
+            "z": 860
+          },
+          "to": {
+            "x": 25,
+            "z": 860
+          }
+        },
+        {
+          "label": "Rock Hill Fuel & Go",
+          "width": 8.2,
+          "from": {
+            "x": 2.6,
+            "z": 456
+          },
+          "to": {
+            "x": -8,
+            "z": 501
+          }
+        },
+        {
+          "label": "Rock Hill Fuel & Go",
+          "width": 8.2,
+          "from": {
+            "x": -8,
+            "z": 501
+          },
+          "to": {
+            "x": -36,
+            "z": 585
+          }
+        },
+        {
+          "label": "Rock Hill Fuel & Go",
+          "width": 8.2,
+          "from": {
+            "x": -36,
+            "z": 585
+          },
+          "to": {
+            "x": -36,
+            "z": 619
+          }
+        },
+        {
+          "label": "Rock Hill Fuel & Go",
+          "width": 8.2,
+          "from": {
+            "x": -36,
+            "z": 619
+          },
+          "to": {
+            "x": -12,
+            "z": 704
+          }
+        },
+        {
+          "label": "Rock Hill Fuel & Go",
+          "width": 8.2,
+          "from": {
+            "x": -12,
+            "z": 704
+          },
+          "to": {
+            "x": 2.6,
+            "z": 753
+          }
+        },
+        {
+          "label": "Richburg Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": 2.6,
+            "z": 227
+          },
+          "to": {
+            "x": -9,
+            "z": 259
+          }
+        },
+        {
+          "label": "Richburg Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": -9,
+            "z": 259
+          },
+          "to": {
+            "x": -36,
+            "z": 302
+          }
+        },
+        {
+          "label": "Richburg Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": -36,
+            "z": 302
+          },
+          "to": {
+            "x": -36,
+            "z": 333
+          }
+        },
+        {
+          "label": "Richburg Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": -36,
+            "z": 333
+          },
+          "to": {
+            "x": -34,
+            "z": 355
+          }
+        },
+        {
+          "label": "Richburg Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": -34,
+            "z": 355
+          },
+          "to": {
+            "x": -27,
+            "z": 377
+          }
+        },
+        {
+          "label": "Richburg Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": -27,
+            "z": 377
+          },
+          "to": {
+            "x": -11,
+            "z": 407
+          }
+        },
+        {
+          "label": "Richburg Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": -11,
+            "z": 407
+          },
+          "to": {
+            "x": 2.6,
+            "z": 440
+          }
+        }
+      ],
+      "buildings": [
+        {
+          "label": "Richburg Rest Shelter",
+          "x": -54.5,
+          "z": 312,
+          "w": 15,
+          "d": 12
+        },
+        {
+          "label": "Rock Hill Fuel & Go",
+          "x": -48,
+          "z": 602,
+          "w": 18,
+          "d": 12
+        },
+        {
+          "label": "Fuel & Go store",
+          "x": -62,
+          "z": 606,
+          "w": 13,
+          "d": 9
+        }
+      ]
+    },
+    {
+      "id": "scene-apartments",
+      "sceneMeshes": 120,
+      "collisionSolids": 67,
+      "rooms": [
+        {
+          "id": "lobby",
+          "label": "Lobby",
+          "minX": -18,
+          "maxX": -2,
+          "minZ": -14,
+          "maxZ": -4
+        },
+        {
+          "id": "office",
+          "label": "Leasing office",
+          "minX": -2,
+          "maxX": 10,
+          "minZ": -14,
+          "maxZ": -8
+        },
+        {
+          "id": "hall",
+          "label": "Second-floor hallway",
+          "minX": -2,
+          "maxX": 18,
+          "minZ": -8,
+          "maxZ": -4
+        },
+        {
+          "id": "unit-2b",
+          "label": "Unit 2B",
+          "minX": 6,
+          "maxX": 26,
+          "minZ": -4,
+          "maxZ": 8
+        },
+        {
+          "id": "laundry",
+          "label": "Laundry room",
+          "minX": -2,
+          "maxX": 10,
+          "minZ": 8,
+          "maxZ": 16
+        },
+        {
+          "id": "courtyard",
+          "label": "Courtyard",
+          "minX": -16,
+          "maxX": 1,
+          "minZ": 4,
+          "maxZ": 16
+        },
+        {
+          "id": "stairs",
+          "label": "Stairwell",
+          "minX": 10,
+          "maxX": 18,
+          "minZ": -14,
+          "maxZ": -8
+        },
+        {
+          "id": "roof",
+          "label": "Rooftop terrace",
+          "minX": -13,
+          "maxX": 17,
+          "minZ": -14,
+          "maxZ": -6
+        },
+        {
+          "id": "parking",
+          "label": "Parking lot",
+          "minX": -15,
+          "maxX": 15,
+          "minZ": 17,
+          "maxZ": 27
+        }
+      ],
+      "doors": [
+        {
+          "id": "front-entrance",
+          "width": 1.2
+        },
+        {
+          "id": "laundry-entrance",
+          "width": 1.6
+        },
+        {
+          "id": "unit-2b-entrance",
+          "width": 1.2
+        },
+        {
+          "id": "unit-2b-bedroom",
+          "width": 1.2
+        }
+      ],
+      "walkingExits": [],
+      "interactions": [
+        {
+          "id": "office",
+          "label": "Leasing office",
+          "x": 5.2,
+          "z": -9.9
+        },
+        {
+          "id": "unit",
+          "label": "Unit 2B",
+          "x": 15.4,
+          "z": -6.8
+        },
+        {
+          "id": "boxes",
+          "label": "Your boxes",
+          "x": 8.8,
+          "z": -2.4
+        },
+        {
+          "id": "bed",
+          "label": "Bedroom",
+          "x": 15.4,
+          "z": 4.6
+        },
+        {
+          "id": "kitchen",
+          "label": "Kitchen",
+          "x": 10.3,
+          "z": -2.3
+        },
+        {
+          "id": "studio",
+          "label": "Recording corner",
+          "x": 14.8,
+          "z": -0.4
+        },
+        {
+          "id": "living",
+          "label": "Living room",
+          "x": 10.5,
+          "z": 4.2
+        },
+        {
+          "id": "bathroom",
+          "label": "Bathroom",
+          "x": 8.25,
+          "z": 0.35
+        },
+        {
+          "id": "laundry",
+          "label": "Laundry room",
+          "x": 4,
+          "z": 10.6
+        },
+        {
+          "id": "courtyard",
+          "label": "Courtyard",
+          "x": -7,
+          "z": 10
+        },
+        {
+          "id": "roof",
+          "label": "Rooftop",
+          "x": 2,
+          "z": -10
+        },
+        {
+          "id": "parking",
+          "label": "Parking lot",
+          "x": 0,
+          "z": 22
+        },
+        {
+          "id": "exit",
+          "label": "Travel",
+          "x": -12,
+          "z": -2.2
+        }
+      ],
+      "seats": [
+        {
+          "id": "laundry-bench-near",
+          "label": "laundry bench",
+          "x": 8.82,
+          "z": 12.43
+        },
+        {
+          "id": "laundry-bench-far",
+          "label": "laundry bench",
+          "x": 8.82,
+          "z": 13.36
+        },
+        {
+          "id": "2b-sofa-right",
+          "label": "sofa",
+          "x": 9.18,
+          "z": 4.9
+        },
+        {
+          "id": "2b-studio-chair",
+          "label": "studio chair",
+          "x": 13.45,
+          "z": -0.05
+        }
+      ],
+      "landmarks": [
+        {
+          "label": "Leasing office",
+          "x": 5.2,
+          "z": -9.9
+        },
+        {
+          "label": "Unit 2B",
+          "x": 15.4,
+          "z": -6.8
+        },
+        {
+          "label": "Your boxes",
+          "x": 8.8,
+          "z": -2.4
+        },
+        {
+          "label": "Bedroom",
+          "x": 15.4,
+          "z": 4.6
+        },
+        {
+          "label": "Kitchen",
+          "x": 10.3,
+          "z": -2.3
+        },
+        {
+          "label": "Recording corner",
+          "x": 14.8,
+          "z": -0.4
+        },
+        {
+          "label": "Living room",
+          "x": 10.5,
+          "z": 4.2
+        },
+        {
+          "label": "Bathroom",
+          "x": 8.25,
+          "z": 0.35
+        },
+        {
+          "label": "Laundry room",
+          "x": 4,
+          "z": 10.6
+        },
+        {
+          "label": "Courtyard",
+          "x": -7,
+          "z": 10
+        },
+        {
+          "label": "Rooftop",
+          "x": 2,
+          "z": -10
+        },
+        {
+          "label": "Parking lot",
+          "x": 0,
+          "z": 22
+        },
+        {
+          "label": "Travel",
+          "x": -12,
+          "z": -2.2
+        }
+      ],
+      "roads": [
+        {
+          "width": 7,
+          "from": {
+            "x": -30,
+            "z": -1
+          },
+          "to": {
+            "x": 30,
+            "z": -1
+          }
+        }
+      ],
+      "buildings": [
+        {
+          "label": "721 East Apartments",
+          "x": 2,
+          "z": -2,
+          "w": 44,
+          "d": 28
+        }
+      ]
+    },
+    {
+      "id": "scene-district",
+      "sceneMeshes": 1627,
+      "collisionSolids": 166,
+      "rooms": [],
+      "doors": [],
+      "walkingExits": [],
+      "interactions": [],
+      "seats": [],
+      "landmarks": [
+        {
+          "label": "Neon Room",
+          "x": 40,
+          "z": -32
+        },
+        {
+          "label": "The Current",
+          "x": -40,
+          "z": -32
+        }
+      ],
+      "roads": [
+        {
+          "label": "Meridian Ave",
+          "x": 0,
+          "z": 27,
+          "w": 24,
+          "d": 358
+        },
+        {
+          "label": "Studio Row",
+          "x": 0,
+          "z": -96,
+          "w": 280,
+          "d": 16
+        },
+        {
+          "label": "8th Street",
+          "x": 0,
+          "z": -18,
+          "w": 280,
+          "d": 16
+        },
+        {
+          "label": "9th Street",
+          "x": 0,
+          "z": 64,
+          "w": 280,
+          "d": 16
+        },
+        {
+          "label": "10th Street",
+          "x": 0,
+          "z": 146,
+          "w": 280,
+          "d": 16
+        },
+        {
+          "label": "West End",
+          "x": -92,
+          "z": 27,
+          "w": 16,
+          "d": 358
+        },
+        {
+          "label": "East End",
+          "x": 92,
+          "z": 27,
+          "w": 16,
+          "d": 358
+        }
+      ],
+      "buildings": [
+        {
+          "label": "Studio 808",
+          "x": -124,
+          "z": -132,
+          "w": 34,
+          "d": 24
+        },
+        {
+          "label": "The Neon Room",
+          "x": 40,
+          "z": -61,
+          "w": 34,
+          "d": 46
+        },
+        {
+          "label": "91.7 The Current",
+          "x": -40,
+          "z": -61,
+          "w": 34,
+          "d": 46
+        },
+        {
+          "label": "West Depot",
+          "x": -124,
+          "z": -61,
+          "w": 36,
+          "d": 46
+        },
+        {
+          "label": "East Lofts",
+          "x": 124,
+          "z": -61,
+          "w": 36,
+          "d": 46
+        },
+        {
+          "label": "The Vault",
+          "x": -40,
+          "z": 23,
+          "w": 34,
+          "d": 46
+        },
+        {
+          "label": "Vega Casting",
+          "x": 40,
+          "z": 23,
+          "w": 34,
+          "d": 46
+        },
+        {
+          "label": "West End Shops",
+          "x": -124,
+          "z": 23,
+          "w": 36,
+          "d": 46
+        },
+        {
+          "label": "East End Tower",
+          "x": 124,
+          "z": 23,
+          "w": 36,
+          "d": 46
+        },
+        {
+          "label": "Crown Heights",
+          "x": -40,
+          "z": 105,
+          "w": 34,
+          "d": 46
+        },
+        {
+          "label": "Harborline",
+          "x": 40,
+          "z": 105,
+          "w": 34,
+          "d": 46
+        },
+        {
+          "label": "Nadine’s Salon",
+          "x": -72,
+          "z": 105,
+          "w": 24,
+          "d": 46
+        },
+        {
+          "label": "West Annex",
+          "x": -124,
+          "z": 105,
+          "w": 36,
+          "d": 46
+        },
+        {
+          "label": "North Lofts",
+          "x": 124,
+          "z": 105,
+          "w": 36,
+          "d": 46
+        },
+        {
+          "label": "Meridian Festival",
+          "x": -48,
+          "z": 180,
+          "w": 60,
+          "d": 36
+        },
+        {
+          "label": "Meridian Community Hall",
+          "x": -96,
+          "z": 105,
+          "w": 20,
+          "d": 46
+        },
+        {
+          "label": "The Block",
+          "x": -112,
+          "z": 180,
+          "w": 40,
+          "d": 36
+        },
+        {
+          "label": "Route 9 Gate",
+          "x": -80,
+          "z": -134,
+          "w": 40,
+          "d": 24
+        },
+        {
+          "label": "Pier 12",
+          "x": 88,
+          "z": 180,
+          "w": 40,
+          "d": 24
+        },
+        {
+          "label": "THE CROWN",
+          "x": 46,
+          "z": 180,
+          "w": 44,
+          "d": 40
+        }
+      ]
+    },
+    {
+      "id": "scene-airport",
+      "sceneMeshes": 347,
+      "collisionSolids": 13,
+      "rooms": [],
+      "doors": [],
+      "walkingExits": [],
+      "interactions": [],
+      "seats": [],
+      "landmarks": [
+        {
+          "label": "Cargo",
+          "x": -54,
+          "z": 48
+        },
+        {
+          "label": "Studio",
+          "x": 104,
+          "z": 90
+        },
+        {
+          "label": "Freight dock",
+          "x": 32,
+          "z": 8
+        }
+      ],
+      "roads": [
+        {
+          "x": 0,
+          "z": 45,
+          "w": 16,
+          "d": 150
+        },
+        {
+          "x": -40,
+          "z": 48,
+          "w": 100,
+          "d": 18
+        },
+        {
+          "x": 75,
+          "z": 80,
+          "w": 180,
+          "d": 18
+        },
+        {
+          "x": 0,
+          "z": -104,
+          "w": 200,
+          "d": 30
+        }
+      ],
+      "buildings": [
+        {
+          "label": "Terminal",
+          "x": 0,
+          "z": -52,
+          "w": 82,
+          "d": 30
+        },
+        {
+          "label": "Cargo",
+          "x": -73,
+          "z": 58,
+          "w": 30,
+          "d": 24
+        },
+        {
+          "label": "Studio 808",
+          "x": 120,
+          "z": 96,
+          "w": 28,
+          "d": 22
+        },
+        {
+          "label": "Hangar",
+          "x": -24,
+          "z": 96,
+          "w": 30,
+          "d": 20
+        },
+        {
+          "label": "Air cargo",
+          "x": 50,
+          "z": 8,
+          "w": 26,
+          "d": 22
+        },
+        {
+          "label": "Tower",
+          "x": 46,
+          "z": -58,
+          "w": 7,
+          "d": 7
+        }
+      ]
+    }
+  ],
+  "geographicSources": [
+    {
+      "id": "chester",
+      "label": "Chester, South Carolina",
+      "source": "OpenStreetMap contributors, via the Overpass API",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors"
+    },
+    {
+      "id": "rock-hill",
+      "label": "Rock Hill, South Carolina",
+      "source": "OpenStreetMap contributors, via the Overpass API",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors"
+    },
+    {
+      "id": "fort-mill",
+      "label": "Fort Mill, South Carolina",
+      "source": "OpenStreetMap contributors, via the Overpass API",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors"
+    },
+    {
+      "id": "charlotte",
+      "label": "Charlotte, North Carolina",
+      "source": "OpenStreetMap contributors, via the Overpass API",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors"
+    },
+    {
+      "id": "721-east",
+      "label": "721 East Apartments, Charlotte",
+      "source": "OpenStreetMap contributors, via the Overpass API",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors"
+    },
+    {
+      "id": "i77",
+      "label": "I-77 · Chester to Charlotte",
+      "source": "OpenStreetMap contributors, via the Overpass API",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors"
+    }
+  ],
+  "physicalRoadLinks": [
+    {
+      "id": "chester-i77",
+      "from": "scene-neighborhood",
+      "to": "scene-corridor",
+      "label": "SC-9 East / I-77 North",
+      "axis": "x",
+      "edge": 55,
+      "direction": 1
+    },
+    {
+      "id": "apartments-meridian",
+      "from": "scene-apartments",
+      "to": "scene-district",
+      "label": "Main City / Meridian",
+      "axis": "x",
+      "edge": 27,
+      "direction": 1
+    },
+    {
+      "id": "apartments-i77-south",
+      "from": "scene-apartments",
+      "to": "scene-corridor",
+      "label": "I-77 South / Chester",
+      "axis": "x",
+      "edge": -27,
+      "direction": -1
+    },
+    {
+      "id": "meridian-apartments",
+      "from": "scene-district",
+      "to": "scene-apartments",
+      "label": "Charlotte / 721 East",
+      "axis": "z",
+      "edge": -142,
+      "direction": -1
+    },
+    {
+      "id": "meridian-airport",
+      "from": "scene-district",
+      "to": "scene-airport",
+      "label": "Airport / Air Cargo",
+      "axis": "z",
+      "edge": 201,
+      "direction": 1
+    },
+    {
+      "id": "airport-meridian",
+      "from": "scene-airport",
+      "to": "scene-district",
+      "label": "Meridian / Main City",
+      "axis": "x",
+      "edge": 159,
+      "direction": 1
+    }
+  ],
+  "guidanceGates": {
+    "scene-neighborhood": {
+      "outbound": {
+        "axis": "x",
+        "sense": "gte",
+        "at": 55,
+        "scene": "scene-corridor",
+        "label": "I-77 on-ramp"
+      },
+      "inbound": null
+    },
+    "scene-corridor": {
+      "outbound": {
+        "axis": "z",
+        "sense": "gte",
+        "at": 908,
+        "scene": "scene-apartments",
+        "label": "721 East Apartments"
+      },
+      "inbound": {
+        "axis": "z",
+        "sense": "lte",
+        "at": 12,
+        "scene": "scene-neighborhood",
+        "label": "Chester"
+      }
+    }
+  },
+  "evidenceAndOpenWork": "world/docs/TGG-WORLD-2027-COMPLETION.md"
+}

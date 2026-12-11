@@ -97,7 +97,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
-import { eatFamilyMeal, FAMILY_MOTHER, talkToFamily } from './life/family-visits.js';
+import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -623,6 +623,11 @@ function handleHomeAction(action, context = {}) {
   }
 
   // --- The family home -------------------------------------------------------
+  if (sceneId === 'scene-family-home' && action === 'watch-family-tv') {
+    const viewing = finishFamilyTv(RUNTIME.save, { day: context.day });
+    if (viewing && !viewing.already) applyLifeAction(viewing);
+    return;
+  }
   if (action === 'atlas') {
     openAtlasInWorld();
     return;

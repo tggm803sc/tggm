@@ -522,7 +522,10 @@ export function buildApartments({ settings = {} } = {}) {
   root.add(repeatedBoxes(0.12, 0.02, 4.4, material('#c9c2a6'),
     Array.from({ length: 8 }, (_, i) => [-12 + i * 3.2, 0.05, 22]), 'parking-lines'));
   // Courtyard: grass, path, benches, grills.
-  floor(root, { x: -7, z: 10, w: 15, d: 12, color: '#3f5a3d', y: 0.01, name: 'courtyard' });
+  // The old lawn overlapped the laundry from x=-2 to 0.5 and was one
+  // centimetre higher than the indoor slab. End it at the exterior walls.
+  floor(root, { x: -8.25, z: 10, w: 12.5, d: 12, color: '#3f5a3d', y: 0.01, name: 'courtyard' });
+  floor(root, { x: -0.75, z: 6, w: 2.5, d: 4, color: '#3f5a3d', y: 0.01, name: 'courtyard-entry-strip' });
   floor(root, { x: -7, z: 4, w: 4, d: 16, color: '#8a8378', y: 0.02 });
   for (const [x, z] of [[-13, 8], [-1, 8], [-13, 14], [-1, 14]]) {
     root.add(box(1.8, 0.45, 0.6, material('#6b4f34'), [x, 0.25, z]));
@@ -577,7 +580,10 @@ export function buildApartments({ settings = {} } = {}) {
   wall(root, colliders, 12.6, -4, 12.6, 1.6);
   wall(root, colliders, 6, 8, 8.6, 8);
   wall(root, colliders, 10.4, 8, 26, 8);
-  // Laundry walls.
+  // Laundry wing: route through the actual courtyard-side doorway, not
+  // through an invisible missing front wall.
+  wall(root, colliders, -2, 8, 2.35, 8, '#d3d7d1');
+  wall(root, colliders, 3.95, 8, 10, 8, '#d3d7d1');
   wall(root, colliders, -2, 8, -2, 16);
   wall(root, colliders, -2, 16, 10, 16);
   wall(root, colliders, 10, 8, 10, 16);
@@ -644,13 +650,60 @@ export function buildApartments({ settings = {} } = {}) {
   }
   root.add(box(1.6, 2.2, 0.12, material('#8a9098', { metalness: 0.6 }), [-1.2, 1.1, -7.9]));
   ceilingLamp(root, 6, -5.4, '#ffe9c8', lights >= 4);
-  // Laundry: washers, dryers, folding table, a plastic chair.
-  for (let i = 0; i < 3; i += 1) {
-    solid(root, colliders, { x: 0.2 + i * 1.5, z: 14.4, w: 0.8, d: 0.8, h: 0.95, color: '#dfe3e6', tag: 'washer' });
-    root.add(box(0.5, 0.3, 0.02, material('#9aa3ab'), [0.2 + i * 1.5, 0.55, 14.0]));
+  // Shared laundry: four front-load machines, a folding station and a
+  // genuinely usable waiting bench. No dynamic lights are added.
+  const laundryMetal = pbrMaterial('steel-brushed', { roughness: 0.62 });
+  const laundryEnamel = material('#c7d0ce', { roughness: 0.58 });
+  const laundryGraphite = material('#29383d', { roughness: 0.66 });
+  const laundryLinen = material('#9eb4ab', { roughness: 0.94 });
+  const laundryOak = material('#806242', { roughness: 0.8 });
+  const laundryProp = (name, w, h, d, mat, x, y, z) => {
+    const mesh = box(w, h, d, mat, [x, y, z]);
+    mesh.name = 'apartment-laundry-' + name;
+    root.add(mesh);
+    return mesh;
+  };
+  for (let i = 0; i < 4; i += 1) {
+    const x = 0.2 + i * 1.5;
+    const model = i < 2 ? 'washer-' : 'dryer-';
+    solid(root, colliders, { x, z: 14.4, w: 0.80, d: 0.80, h: 0.95, color: '#dfe3e6', tag: i < 2 ? 'washer' : 'dryer' });
+    laundryProp(model + i + '-control', 0.70, 0.14, 0.022, laundryEnamel, x, 0.84, 13.99);
+    laundryProp(model + i + '-display', 0.15, 0.045, 0.015, laundryGraphite, x + 0.20, 0.84, 13.976);
+    for (const [radius, depth, finish, z, suffix] of [
+      [0.255, 0.040, laundryMetal, 13.974, 'rim'],
+      [0.208, 0.026, laundryGraphite, 13.947, 'glass'],
+    ]) {
+      const disk = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, depth, 16), finish);
+      disk.name = 'apartment-laundry-' + model + i + '-' + suffix;
+      disk.position.set(x, 0.46, z);
+      disk.rotation.x = Math.PI / 2;
+      root.add(disk);
+    }
   }
   solid(root, colliders, { x: 6.2, z: 9.0, w: 2.4, d: 0.7, h: 0.85, color: '#7a7166', tag: 'folding-table' });
-  root.add(box(0.5, 0.45, 0.5, material('#9a5f45'), [8.8, 0.22, 15.2]));
+  laundryProp('folding-surface', 2.46, 0.06, 0.76, laundryOak, 6.2, 0.88, 9.0);
+  for (let i = 0; i < 3; i += 1) {
+    laundryProp('folded-towel-' + i, 0.44, 0.045, 0.30, i === 1 ? laundryEnamel : laundryLinen, 6.7, 0.93 + i * 0.045, 9.0);
+  }
+
+  colliders.push({ minX: 8.47, maxX: 9.29, minZ: 12.0, maxZ: 13.8, tag: 'laundry-bench', maxY: 0.94 });
+  laundryProp('bench-seat', 0.81, 0.14, 1.8, laundryOak, 8.88, 0.43, 12.9);
+  laundryProp('bench-back', 0.12, 0.50, 1.8, laundryOak, 9.24, 0.70, 12.9);
+  for (const z of [12.17, 13.63]) laundryProp('bench-leg-' + z, 0.60, 0.36, 0.12, laundryGraphite, 8.93, 0.18, z);
+
+  // Put a signed, flush (step-free) threshold on the path from the real
+  // courtyard. Merge floor trim with the existing static geometry.
+  floor(root, { x: 0.12, z: 6.96, w: 6.85, d: 1.55, y: 0.026, color: '#938976', name: 'laundry-courtyard-path' });
+  laundryProp('entry-threshold', 1.52, 0.02, 0.30, laundryMetal, 3.15, 0.054, 8.0);
+  for (const x of [2.35, 3.95]) laundryProp('entry-jamb-' + x, 0.07, 2.12, 0.26, laundryEnamel, x, 1.06, 8);
+  laundryProp('entry-jamb-head', 1.68, 0.10, 0.26, laundryEnamel, 3.15, 2.17, 8);
+  laundryProp('entry-lintel', 1.60, 0.48, 0.24, laundryEnamel, 3.15, 2.46, 8);
+  const laundrySign = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.29),
+    new THREE.MeshBasicMaterial({ map: typeof document !== 'undefined' ? signTexture('RESIDENT LAUNDRY', { width: 512, height: 128, background: '#253b3f', color: '#f7eac8' }) : null, toneMapped: false }));
+  laundrySign.name = 'apartment-laundry-entrance-sign';
+  laundrySign.position.set(3.15, 2.49, 7.87);
+  laundrySign.rotation.y = Math.PI;
+  root.add(laundrySign);
   ceilingLamp(root, 4, 12, '#e8f0ff', lights >= 5);
   // Unit 2B interior.
   unitInterior(root, colliders);
@@ -663,6 +716,7 @@ export function buildApartments({ settings = {} } = {}) {
   // Realistic hinged doors connected to the door-collision solver.
   const apartmentDoors = [
     buildPassageDoor({ id: 'front-entrance', x: -14, z: -4, width: 1.2 }),
+    buildPassageDoor({ id: 'laundry-entrance', x: 2.35, z: 8, width: 1.60, hingeSide: -1, color: '#506860' }),
     buildPassageDoor({ id: 'unit-2b-entrance', x: 6, z: -1.2, heading: Math.PI / 2, width: 1.2, hingeSide: -1 }),
     buildPassageDoor({ id: 'unit-2b-bedroom', x: 18, z: -2.4, heading: Math.PI / 2, width: 1.2, hingeSide: -1 }),
   ];
@@ -789,6 +843,8 @@ export function buildApartments({ settings = {} } = {}) {
     homeAnchors: anchors,
     // Facing toward the coffee table; approach from the open east side.
     furnitureSeats: [
+      { id: 'laundry-bench-near', label: 'laundry bench', kind: 'sit', x: 8.82, z: 12.43, y: 0.50, heading: -Math.PI / 2, approachX: 7.68, approachZ: 12.43, colliderTag: 'laundry-bench' },
+      { id: 'laundry-bench-far', label: 'laundry bench', kind: 'sit', x: 8.82, z: 13.36, y: 0.50, heading: -Math.PI / 2, approachX: 7.68, approachZ: 13.36, colliderTag: 'laundry-bench' },
       { id: '2b-sofa-right', label: 'sofa', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa' },
       { id: '2b-studio-chair', label: 'studio chair', kind: 'sit', x: 13.45, z: -0.05, y: 0.47, heading: Math.PI, approachX: 14.3, approachZ: 0.1, colliderTag: 'studio-chair' },
     ],

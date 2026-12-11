@@ -39,3 +39,13 @@ as malformed. The loader tests now use the checked-in authored block when the
 generated package is absent, through the same loader, HTTP and ledger path.
 When the generated delivery is present, the tests still use its optimized bytes.
 This does not certify the packaged export on a fresh checkout.
+
+## Regional scene inventory
+
+[Regional inventory](TGG-WORLD-REGIONAL-INVENTORY.json) enumerates the six wired
+scene builders, authored rooms, physical road links, mapped roads, doors,
+interaction anchors, seats and geography provenance. Refresh it from the
+repository with `node world/scripts/inventory-regional-world.mjs world/docs/TGG-WORLD-REGIONAL-INVENTORY.json`.
+Source inventory does not establish every room, business, southbound stop
+or stream seam is finished. Browser inspection and normal-input playthrough
+remain separate gates.
