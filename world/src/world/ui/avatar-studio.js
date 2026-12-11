@@ -770,7 +770,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     }
     status.textContent = `Loading ${identity.label}…`;
     try {
-      const figure = await loadIdentityFigure(identity, { role: clip });
+      const figure = await loadIdentityFigure(identity, { role: clip, avatar: preview });
       if (disposed || token !== figureToken) {
         figure.dispose?.();
         return;
@@ -817,14 +817,16 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     });
     setRowEnabled(bodyRow, procedural);
     setRowEnabled(outfitRow, procedural || identity.kind === 'authored');
-    colorwaySelect.disabled = licensed;
+    colorwaySelect.disabled = identity.kind === 'authored';
     faceRigRows.querySelectorAll('input').forEach((input) => {
       input.disabled = licensed;
     });
     faceRigRows.classList.toggle('is-locked', licensed);
     sourceNote.textContent = procedural
       ? 'Studio 2026: continuous face shape, expression presets and the procedural fallback. Jaw, lids, gaze and brows are real pivots.'
-      : `${identity.label} · ${identity.license} · fixed authored face (${identity.faceRig ? 'face rig' : 'no facial bones'}). Choose an outfit below or switch to Studio 2026 for expression controls.`;
+      : identity.kind === 'casual'
+        ? 'Casual Man: fully rigged, fixed face. Colourway changes the jacket and jeans, not their cut.'
+        : `${identity.label} · ${identity.license} · fixed authored face (${identity.faceRig ? 'face rig' : 'no facial bones'}). Choose an outfit below or switch to Studio 2026 for expression controls.`;
   }
 
   function renderSource() {
