@@ -17,6 +17,7 @@ import { attachRealPlace } from '../geo/district.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
 import { createTree, createGrassClump, createBush } from './vegetation.js';
+import { batchStaticScene } from './static-batch.js';
 
 const LENGTH = 900;
 
@@ -647,8 +648,14 @@ export function buildCorridor({ settings = {} } = {}) {
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
   const npcs = [];
 
+  // The verges, plantings, mileposts and service dressing are static. Merge
+  // them, but never the asphalt: the weather system drives that material
+  // through its own handle and the wetness test counts its meshes.
+  const batching = batchStaticScene(root, { protectMaterials: [roadMat] });
+
   return {
     root,
+    batching,
     roads: [roadMat],
     colliders,
     npcs,

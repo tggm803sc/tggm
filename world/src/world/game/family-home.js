@@ -17,6 +17,7 @@ import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { batchStaticScene } from './static-batch.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -759,9 +760,14 @@ export function buildFamilyHome({ settings = {} } = {}) {
     },
   ];
 
+  // Merge the loose static decoration: a house of 405 single-box props costs
+  // a draw call each, and most of them only exist to be looked at.
+  const batching = batchStaticScene(root);
+
   return {
     root,
     colliders,
+    batching,
     doors: [frontDoor],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.

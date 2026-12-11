@@ -17,6 +17,7 @@ import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apar
 import { attachRealPlace } from '../geo/district.js';
 import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { batchStaticScene } from './static-batch.js';
 
 const CEILING = 2.7;
 const DECK = 3.37;
@@ -707,9 +708,14 @@ export function buildApartments({ settings = {} } = {}) {
     { id: 'exit', label: 'Travel', prompt: 'Choose where to travel', x: -12, z: -2.2, radius: 1.8 },
   ];
 
+  // Batch the unnamed static dressing; named set dressing, doors, glazing and
+  // the instanced repeats stay exactly where the scene and its tests find them.
+  const batching = batchStaticScene(root);
+
   return {
     root,
     colliders,
+    batching,
     doors: apartmentDoors,
     npcs,
     geo,
