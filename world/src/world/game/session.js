@@ -364,6 +364,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // Rolling frame times for the QC supervisor. Milliseconds, because that is the
   // unit an acceptance budget is written in.
   const frameSamples = [];
+  // Wall-clock gaps between rendered frames. `delta` above is the scheduled
+  // simulation step, so on a slow device it still reads its 50 ms cadence and
+  // reports 20 fps while the screen draws four frames a second. A frame-rate
+  // claim has to come from these, not from the cadence.
+  const deviceSamples = [];
+  let lastDeviceAt = 0;
   // The personal car, never a freight vehicle by default: the van is a fleet
   // vehicle or a mission loan. Old saves keep whatever they had selected.
   let activeVehicleType = isVehicleType(activeVehicleId(save))
@@ -7129,6 +7135,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       frameSamples.push(delta * 1000);
       if (frameSamples.length > 240) frameSamples.shift();
     }
+    if (!synthetic && typeof performance !== 'undefined') {
+      const at = performance.now();
+      if (lastDeviceAt) {
+        deviceSamples.push(at - lastDeviceAt);
+        if (deviceSamples.length > 240) deviceSamples.shift();
+      }
+      lastDeviceAt = at;
+    }
     if (destroyed) return;
     // First real frame: the scene is built and the player is planted, so the
     // overlay can go. Guarded because a scene swap re-enters the loop.
@@ -8336,6 +8350,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** QA hook: drop the pacing buffer so a measurement window is real frames. */
     debugResetFrames() {
       frameSamples.length = 0;
+      deviceSamples.length = 0;
+      lastDeviceAt = 0;
       return 0;
     },
     /** Emergency recovery; the pause menu's Unstuck Player. */
@@ -8385,11 +8401,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugFrameStats() {
       const sorted = [...frameSamples].sort((a, b) => a - b);
       const at = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0);
+      const device = [...deviceSamples].sort((a, b) => a - b);
+      const atDevice = (p) => (device.length ? device[Math.min(device.length - 1, Math.floor(device.length * p))] : 0);
       return {
         frames: sorted.length,
         p50Ms: Number(at(0.5).toFixed(2)),
         p95Ms: Number(at(0.95).toFixed(2)),
         fps: sorted.length ? Number((1000 / at(0.5)).toFixed(1)) : 0,
+        // What the screen actually did, independent of the render cadence.
+        deviceSamples: device.length,
+        deviceP50Ms: Number(atDevice(0.5).toFixed(2)),
+        deviceP95Ms: Number(atDevice(0.95).toFixed(2)),
+        deviceFps: device.length ? Number((1000 / atDevice(0.5)).toFixed(1)) : 0,
         scene: currentSceneId,
       };
     },
@@ -8554,6 +8577,65 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         meshes,
         colliders: sceneInfo?.colliders?.length ?? 0,
       };
+    },
+    /**
+     * QA hook: the corridor gate and fuel anchor, so a drive test knows where
+     * the journey ends without reading scene internals from outside.
+     */
+    debugArrival() {
+      const point = (anchor) => (anchor
+        ? { x: Number(anchor.x), z: Number(anchor.z), radius: Number(anchor.radius) }
+        : null);
+      return {
+        sceneId: currentSceneId,
+        arrival: point(sceneInfo?.arrival),
+        fuelStop: point(sceneInfo?.fuelStop),
+      };
+    },
+    /**
+     * QA hook: run the shipped rig recovery on the live player rig.
+     *
+     * It builds the same bone map `fitSleepingRig` builds, drops the head
+     * entry, and calls the real recovery. Development and test builds throw,
+     * so a broken asset is loud during authoring. A shipped build reports the
+     * fault once and returns `recovered`, and the opening chapter keeps playing.
+     * `production` says which build answered, so a run against the dev server
+     * cannot pass as a production proof.
+     */
+    debugRigRecovery() {
+      const model = playerFigure?.model || playerMesh;
+      if (!model) return { ok: false, production: rigFaultsAreFatal === false, reason: 'no player model' };
+      const bones = new Map();
+      model.traverse((node) => {
+        if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
+      });
+      const hadHead = bones.delete('head');
+      const refused = [];
+      try {
+        const result = recoverHeadBone(bones, {
+          isProduction: rigFaultsAreFatal === false,
+          report: (error) => refused.push(String(error?.message || error)),
+        });
+        return {
+          ok: true,
+          production: rigFaultsAreFatal === false,
+          recovered: result.recovered,
+          bone: Boolean(result.bone),
+          hadHead,
+          bones: bones.size,
+          refused,
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          production: rigFaultsAreFatal === false,
+          fatal: true,
+          hadHead,
+          bones: bones.size,
+          refused,
+          message: String(error?.message || error),
+        };
+      }
     },
     /**
      * QA hook: the cast standing on this floor, with the pose a camera needs.

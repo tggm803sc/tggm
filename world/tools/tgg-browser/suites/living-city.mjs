@@ -37,7 +37,7 @@ async function resolveServedRoute(baseURL, route) {
 }
 
 /** The game entry, resolved for whichever filename this host actually serves. */
-async function worldUrl(baseURL) {
+export async function worldUrl(baseURL) {
   const root = baseURL.replace(/\/$/, '');
   // On Pages the repo root holds a World *portal* at /world/, while the game is
   // /world/world.html. Probe the game files before falling back to a clean route
@@ -88,7 +88,7 @@ function mountProbe() {
 }
 
 /** Walk the real creation wizard: name → background → career → profile. */
-async function createCareer(session, baseURL, name) {
+export async function createCareer(session, baseURL, name) {
   const page = session.page;
   await session.goto(`${await worldUrl(baseURL)}#debug`);
   // The entry screen calls it "Start a New Life" and appends a subtitle to the
