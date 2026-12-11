@@ -4,7 +4,7 @@
   "scenes": [
     {
       "id": "scene-family-home",
-      "sceneMeshes": 180,
+      "sceneMeshes": 183,
       "collisionSolids": 66,
       "rooms": [
         {
@@ -244,7 +244,7 @@
     },
     {
       "id": "scene-neighborhood",
-      "sceneMeshes": 555,
+      "sceneMeshes": 554,
       "collisionSolids": 19,
       "rooms": [],
       "doors": [
@@ -533,8 +533,8 @@
     },
     {
       "id": "scene-corridor",
-      "sceneMeshes": 143,
-      "collisionSolids": 38,
+      "sceneMeshes": 161,
+      "collisionSolids": 54,
       "rooms": [],
       "doors": [],
       "walkingExits": [],
@@ -569,6 +569,16 @@
           "label": "Richburg Southbound Rest Area",
           "x": 68,
           "z": 326
+        },
+        {
+          "label": "Richburg Northbound Restrooms",
+          "x": -49.25,
+          "z": 342
+        },
+        {
+          "label": "Richburg Southbound Restrooms",
+          "x": 69.25,
+          "z": 342
         },
         {
           "label": "Fuel & Go",
@@ -894,6 +904,20 @@
           "d": 12
         },
         {
+          "label": "Richburg Northbound Restrooms",
+          "x": -57.15,
+          "z": 342,
+          "w": 10.5,
+          "d": 7.2
+        },
+        {
+          "label": "Richburg Southbound Restrooms",
+          "x": 77.15,
+          "z": 342,
+          "w": 10.5,
+          "d": 7.2
+        },
+        {
           "label": "Rock Hill Fuel & Go",
           "x": -48,
           "z": 602,
@@ -911,8 +935,8 @@
     },
     {
       "id": "scene-apartments",
-      "sceneMeshes": 120,
-      "collisionSolids": 67,
+      "sceneMeshes": 125,
+      "collisionSolids": 70,
       "rooms": [
         {
           "id": "lobby",
@@ -1087,6 +1111,18 @@
         }
       ],
       "seats": [
+        {
+          "id": "lobby-bench-west",
+          "label": "lobby bench",
+          "x": -16.31,
+          "z": -5.85
+        },
+        {
+          "id": "lobby-bench-east",
+          "label": "lobby bench",
+          "x": -15.19,
+          "z": -5.85
+        },
         {
           "id": "laundry-bench-near",
           "label": "laundry bench",

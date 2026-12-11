@@ -14,10 +14,12 @@
 import * as THREE from 'three';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
+import { createCorridorForestStream } from '../geo/corridor-forest-stream.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
 import { createTree, createGrassClump, createBush } from './vegetation.js';
 import { batchStaticScene } from './static-batch.js';
+import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corridor-restroom.js';
 
 const LENGTH = 900;
 
@@ -479,6 +481,8 @@ export function buildCorridor({ settings = {} } = {}) {
     for (const x of [74.25, 76.75]) root.add(box(0.13, 0.65, 0.72, shelterTrim, [x, 0.34, z]));
     colliders.push({ minX: 73.9, maxX: 77.1, minZ: z - 0.47, maxZ: z + 0.47, maxY: 0.81, tag: 'richburg-south-picnic' });
   }
+  const restroomTile = richburgFloor(settings.mobile || settings.detail === 'low');
+  const restrooms = RICHBURG_RESTROOMS.map((restroom) => addRichburgRestroom(root, colliders, grounds, restroom, restroomTile));
   root.add(box(34, 0.07, 46, roadMat, [-48, 0.025, 604]));
   grounds.push({ minX: -65, maxX: -31, minZ: 581, maxZ: 627, top: 0.06, y: 0.06, tag: 'fuel-forecourt' });
   for (const x of [-52, -48, -44]) paintBox(root, { x, z: 614, w: 0.15, d: 5, y: 0.08 });
@@ -836,6 +840,32 @@ export function buildCorridor({ settings = {} } = {}) {
     },
   });
 
+  // Real instanced backcountry meshes enter and leave the live scene through
+  // the existing residency hook. These decorative hillsides never alter roads.
+  let forestTerrain = null;
+  let forestPlaces = [null, null, null];
+  const terrainForForest = () => {
+    if (geo.place === forestPlaces[0] && geoRockHill.place === forestPlaces[1] &&
+      geoFortMill.place === forestPlaces[2]) return forestTerrain;
+    const next = [geo.place, geoRockHill.place, geoFortMill.place];
+    forestPlaces = next;
+    forestTerrain = {
+      heightAt(x, z) {
+        let y = -0.06;
+        if (next[0]) y = Math.max(y, next[0].heightAt(x, z));
+        if (next[1] && Math.abs(z - 520) <= (settings.mobile ? 450 : 750)) {
+          y = Math.max(y, next[1].heightAt(x, z));
+        }
+        if (next[2] && Math.abs(z - CORRIDOR_LANDMARKS.fortMill.z) <= (settings.mobile ? 400 : 620)) {
+          y = Math.max(y, next[2].heightAt(x, z));
+        }
+        return y;
+      },
+    };
+    return forestTerrain;
+  };
+  const forest = createCorridorForestStream(root, { mobile: settings.mobile, sampleTerrain: terrainForForest });
+
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
   const npcs = [];
 
@@ -851,7 +881,7 @@ export function buildCorridor({ settings = {} } = {}) {
     colliders,
     npcs,
     geo,
-    geoPlaces: [geo, geoRockHill, geoFortMill],
+    geoPlaces: [geo, geoRockHill, geoFortMill, forest],
     spawn: { x: -1.2, z: 9, heading: 0 },
     freeRoamSpawn: { x: -1.2, z: 9, heading: 0 },
     // The selected vehicle waits in the near lane at the Chester end.
@@ -939,12 +969,14 @@ export function buildCorridor({ settings = {} } = {}) {
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
         { x: 74.5, z: 325, w: 15, d: 12, label: 'Richburg Southbound Visitor Shelter' },
+        ...restrooms.map(({footprint}) => footprint),
         { x: -48, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
         { x: -62, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
       ],
       zones: [
         { ...RICHBURG_REST, r: 13 },
         { ...RICHBURG_SOUTH, r: 13 },
+        ...restrooms.map(({entrance}) => entrance),
         { ...FUEL_PULL_IN, r: 7, label: 'Fuel & Go' },
         { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],

@@ -682,12 +682,13 @@ async function openChesterMarket({ hour } = {}) {
   try {
     const held = readChesterGroceries(RUNTIME.save);
     const choice = await hud.choose({
-      speaker: 'Chester Market cashier',
-      line: 'Groceries come out of your wallet and go into your inventory.',
+      speaker: 'Chester Market',
+      line: 'Buy groceries or eat what you’re carrying.',
+      checkout: { cash: RUNTIME.save.profile.cash },
       options: [
-        ...CHESTER_GROCERIES.map(item => ({ id: 'buy:' + item.id, label: item.name + ' · $' + item.price })),
-        ...held.map(item => ({ id: 'eat:' + item.id, label: 'Eat ' + item.name + ' (' + item.count + ' held)' })),
-        { id: 'leave', label: 'Leave the counter' },
+        ...CHESTER_GROCERIES.map(item => ({ id: 'buy:' + item.id, label: item.name, amount: '$' + item.price, kind: 'buy' })),
+        ...held.map(item => ({ id: 'eat:' + item.id, label: 'Eat ' + item.name, amount: item.count + ' held', kind: 'eat' })),
+        { id: 'leave', label: 'Leave the counter', kind: 'close' },
       ],
     });
     if (!choice || choice === 'leave' || RUNTIME.session !== session || session.sceneName !== 'neighborhood' || !RUNTIME.save) return;
