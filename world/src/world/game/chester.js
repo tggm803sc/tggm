@@ -13,9 +13,11 @@ import * as THREE from 'three';
 import { box, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
 import { roofVolume } from './weather-exclusion.js';
+import { chesterMarketStock } from './chester-market-fixtures.js';
 import { attachRealPlace } from '../geo/district.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { architecturalSurface } from '../reality/architectural-surface.js';
 import { createTree, createGrassClump, createBush } from './vegetation.js';
 import {
   NEIGHBORHOOD,
@@ -295,7 +297,7 @@ const MARKET = Object.freeze({
   parking: { x: 15.3, z: 31.9, w: 10.4, d: 9.6, label: 'Market parking' },
   access: { from: { x: 0, z: 33.4 }, to: { x: 15.3, z: 33.4 }, width: 4.0, label: 'Market parking access' },
 });
-function buildMarket(root, colliders, row) {
+function buildMarket(root, colliders, row, settings) {
   const { minX, maxX, minZ, maxZ, doorX } = MARKET;
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
   const w = maxX - minX, d = maxZ - minZ;
@@ -314,7 +316,11 @@ function buildMarket(root, colliders, row) {
     prop(id, width, h, depth, mat, x, h / 2, z);
     colliders.push({ minX:x-width/2, maxX:x+width/2, minZ:z-depth/2, maxZ:z+depth/2, tag:'chester-market-' + id, maxY:h });
   }
-  slab(root, { x:cx, z:cz, w, d, y:0.025, color:'#c0ad8e', name:'chester-market-floor' });
+  const floor = box(w, 0.08, d, architecturalSurface('market-terrazzo', {
+    width:w, depth:d, low: settings.mobile || settings.detail === 'low',
+  }), [cx,0.025,cz]);
+  floor.name = 'chester-market-floor';
+  root.add(floor);
   slab(root, { x:doorX, z:17.12, w:2.2, d:0.88, y:0.065, color:'#958d7a', name:'chester-market-entry-apron' });
   prop('roof', w + 0.30, 0.18, d + 0.34, STORE_TRIM, cx, 3.20, cz);
   prop('ceiling', w - 0.24, 0.10, d - 0.24, warm, cx, 3.04, cz);
@@ -336,28 +342,54 @@ function buildMarket(root, colliders, row) {
   prop('awning', w + 0.12, 0.22, 1.65, STORE_AWNING, cx, 2.58, minZ - 0.64).rotation.x = -0.10;
   plaque(root, row.id, row.label.toUpperCase(), { x:cx, y:2.91, z:minZ - 0.08, w:w - 0.56, h:0.47, rotation:Math.PI, bg:'#234b36' });
   plaque(root, 'market-hours', 'OPEN 7 AM – 9 PM', { x:17.45, y:1.60, z:minZ - 0.02, w:0.61, h:0.17, rotation:Math.PI, bg:'#234b36' });
-  for (const z of [20.25, 23.70]) prop('ceiling-panel-' + z, 4.5, 0.06, 0.29, LAMP_GLOW, cx, 2.965, z);
+  const merchandiseLight = new THREE.MeshStandardMaterial({
+    color: '#eee4cc', roughness: 0.58, emissive: '#bfa16b', emissiveIntensity: 0.31,
+  });
+  const fixtures = [20.05, 23.7].flatMap(z => [13.7, 17.45].map(x =>
+    ({ x, y: 2.955, z, w: 2.65, h: 0.054, d: 0.30 })));
+  root.add(instancedBoxes(merchandiseLight, fixtures, 'chester-market-ceiling-diffusers'));
+  if (Number(settings.dynamicLights) >= 2 && settings.detail !== 'low') {
+    const lamp = new THREE.PointLight('#ffeac7', 21, 8.0, 2);
+    lamp.position.set(16.2, 2.72, 21.7);
+    lamp.name = 'chester-market-interior-fill';
+    root.add(lamp);
+  }
+  const trim = [];
+  for (const [x, width] of [[(minX + left) / 2, left - minX - 0.46], [(right + maxX) / 2, maxX - right - 0.35]]) {
+    for (const y of [0.76, 2.23]) trim.push({ x, y, z: minZ - 0.02, w: width, h: 0.075, d: 0.09 });
+  }
+  trim.push({ x: cx, y: 3.095, z: minZ - 0.065, w: w + 0.14, h: 0.06, d: 0.15 });
+  root.add(instancedBoxes(darkSteel, trim, 'chester-market-storefront-trim'));
 
-  // Side aisles: an unbroken 2 m public route from door to customer side
-  // of the register. Use instancing for products rather than fifty draws.
-  const stock = [[], [], []];
+  // Keep the tested shell collision but leave shelves open so the stock
+  // reads as boxes, cans and bottles rather than being hidden in a solid mesh.
+  const shelfBoards = [];
+  const rackPosts = [];
+  const labelRails = [];
   for (const [i, x] of [[0, 12.63], [1, 14.85]]) {
-    solidMarket('shelf-body-' + i, 0.60, 1.38, 3.85, darkSteel, x, 22.10);
-    for (const y of [0.45, 0.85, 1.34]) {
-      prop('shelf-' + i + '-' + y, 0.72, 0.065, 3.86, oak, x, y, 22.10);
-      for (let j = 0; j < 9; j += 1) {
-        stock[(i + j + Math.round(y * 10)) % 3].push({ x: x + (j % 2 ? 0.12 : -0.12), y:y + 0.13,
-          z:20.45 + j * 0.41, w:0.21, h:0.20, d:0.25 });
-      }
+    colliders.push({ minX:x-0.30, maxX:x+0.30, minZ:20.175, maxZ:24.025,
+      tag:'chester-market-shelf-body-' + i, maxY:1.38 });
+    for (const z of [20.24, 23.96]) {
+      for (const sx of [x-0.25, x+0.25]) rackPosts.push({ x:sx, y:0.70, z, w:0.055, h:1.40, d:0.055 });
+    }
+    for (const y of [0.11, 0.45, 0.85, 1.27]) {
+      shelfBoards.push({ x, y, z:22.10, w:0.60, h:0.065, d:3.85 });
+      for (const side of [-1, 1]) labelRails.push({ x:x + side * 0.286, y:y + 0.008, z:22.10,
+        w:0.024, h:0.058, d:3.75 });
     }
   }
-  for (const [i, color] of ['#aa7b44', '#bd5951', '#698451'].entries()) {
-    root.add(instancedBoxes(pbrMaterial('brick-painted', { color:pbrColor(color), roughness:0.92 }), stock[i], 'chester-market-stock-' + i));
-  }
+  root.add(instancedBoxes(oak, shelfBoards, 'chester-market-shelf-boards'));
+  root.add(instancedBoxes(darkSteel, rackPosts, 'chester-market-shelf-posts'));
+  root.add(instancedBoxes(merchandiseLight, labelRails, 'chester-market-shelf-price-rails'));
+  root.add(chesterMarketStock());
   solidMarket('checkout-counter', 2.08, 0.96, 0.70, oak, 18.15, 22.32);
   prop('checkout-belt', 1.03, 0.04, 0.65, darkSteel, 17.91, 0.98, 22.32);
   prop('register-stand', 0.15, 0.20, 0.15, darkSteel, 18.84, 1.06, 22.46);
   prop('register-screen', 0.39, 0.24, 0.055, darkSteel, 18.84, 1.25, 22.46);
+  prop('register-glass', 0.33, 0.18, 0.013, merchandiseLight, 18.84, 1.25, 22.428);
+  prop('register-scanner', 0.37, 0.024, 0.26, darkSteel, 18.46, 0.985, 22.15);
+  prop('register-divider', 0.38, 0.033, 0.055, merchandiseLight, 17.71, 1.02, 22.22);
+  prop('checkout-counter-plinth', 2.00, 0.088, 0.69, darkSteel, 18.15, 0.048, 22.32);
   plaque(root, 'market-checkout', 'CHECKOUT', { x:18.05, y:2.41, z:22.39, w:1.55, h:0.32, rotation:Math.PI, bg:'#234b36' });
   return {
     door: buildPassageDoor({ id:'chester-market-entry', x:left, z:minZ + 0.11, width:1.8, hingeSide:-1, color:'#48684e' }),
@@ -585,7 +617,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
 
   HOUSES.forEach((row) => house(root, colliders, row));
   const marketRow = STORES.find((row) => row.id === 'chester-market');
-  const market = buildMarket(root, colliders, marketRow);
+  const market = buildMarket(root, colliders, marketRow, settings);
   root.add(market.door.group);
   STORES.filter((row) => row !== marketRow).forEach((row) => store(root, colliders, row));
   const anchors = NEIGHBORHOOD_ANCHORS.map((anchor) => anchor.id === 'market' ? MARKET.checkout : anchor);

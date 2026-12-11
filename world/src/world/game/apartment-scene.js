@@ -608,31 +608,90 @@ export function buildApartments({ settings = {} } = {}) {
   // The existing north roof deck also shelters the low stair approach.
   weatherExclusions.push(roofVolume('stairwell-under-deck', 13.5, -10, 7, 8, DECK-0.08));
 
-  // Lobby: mailboxes, a bench, the building directory, a rug and a plant.
-  root.add(box(3.2, 0.02, 2.0, material('#4a3b33', { roughness: 1 }), [-12, 0.05, -9]));
-  root.add(box(0.5, 0.55, 0.5, material('#8a5a44', { roughness: 0.9 }), [-17.2, 0.27, -6.2]));
-  for (const [dx, dz, s] of [[0, 0, 1], [0.12, 0.1, 0.7], [-0.1, 0.14, 0.6]]) {
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3 * s, 9, 7), material('#3f5a3a', { roughness: 1 }));
-    leaf.position.set(-17.2 + dx, 0.75 + dz, -6.2);
+  // 721 East public rooms: sage millwork, walnut and charcoal terrazzo.
+  // Use a shared finish palette so the new details join the existing static batches.
+  const publicOak = material('#76573c', { roughness: 0.72 });
+  const publicSage = material('#40645b', { roughness: 0.80 });
+  const publicIron = material('#292e30', { roughness: 0.66 });
+  const publicStone = material('#b8b5a6', { roughness: 0.78 });
+  const publicBrass = material('#a38655', { metalness: 0.52, roughness: 0.51 });
+  const publicFabric = material('#878f77', { roughness: 0.94 });
+  const publicLight = new THREE.MeshBasicMaterial({ color: '#ffe4b4', toneMapped: false });
+  const fixture = (name, w, h, d, mat, x, y, z) => {
+    const mesh = box(w, h, d, mat, [x, y, z]);
+    mesh.name = 'apartment-public-' + name;
+    root.add(mesh);
+    return mesh;
+  };
+  const fixtureCollider = (tag, x, z, w, d, h) => {
+    colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: 0, top: h, maxY: h, tag });
+  };
+  const publicSign = (name, title, subtitle, x, y, z, width, height, yaw = 0) => {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height),
+      new THREE.MeshBasicMaterial({
+        map: typeof document === 'undefined' ? null : signTexture(title, { sub: subtitle, background: '#233b35', color: '#ffe7b5', width: 512, height: 192 }),
+        color: typeof document === 'undefined' ? '#233b35' : '#ffffff',
+        toneMapped: false,
+      }));
+    face.name = name;
+    face.position.set(x, y, z);
+    face.rotation.y = yaw;
+    root.add(face);
+  };
+
+  // Keep the south entrance and east leasing corridor open, including the
+  // original x=-12 spawn/exit line. Floor inlays are walk-through surface trim.
+  fixture('entry-runner', 3.35, 0.018, 4.8, publicIron, -12, 0.049, -7);
+  for (const x of [-13.46, -10.54]) fixture('runner-inlay', 0.035, 0.012, 4.4, publicBrass, x, 0.061, -7);
+  for (const x of [-15.5, -8.8, -5.4]) fixture('lobby-floor-joint', 0.018, 0.012, 9.5, publicStone, x, 0.049, -9);
+  fixture('mail-wall-cladding', 6.85, 2.35, 0.07, publicSage, -13.95, 1.18, -13.84);
+  for (const y of [0.15, 2.3]) fixture('mail-wall-trim', 6.85, 0.075, 0.11, publicOak, -13.95, y, -13.79);
+  fixture('mail-frame', 4.85, 1.14, 0.20, publicOak, -14.78, 1.45, -13.68);
+  fixture('mail-recess', 4.69, 1.01, 0.07, publicIron, -14.78, 1.45, -13.55);
+  for (let i = 0; i < 16; i += 1) {
+    const x = -16.8 + (i % 8) * 0.58, y = 1.22 + Math.floor(i / 8) * 0.47;
+    fixture('mailbox-door-' + (i + 1), 0.54, 0.413, 0.046, publicStone, x, y, -13.48);
+    fixture('mailbox-slot', 0.24, 0.029, 0.026, publicIron, x - 0.08, y + 0.085, -13.44);
+    fixture('mailbox-key', 0.051, 0.041, 0.026, publicBrass, x + 0.16, y - 0.083, -13.44);
+  }
+  // These low protrusions have colliders; their seats resolve on open floor.
+  fixture('lobby-bench-base', 2.42, 0.35, 0.67, publicOak, -15.75, 0.175, -5.8);
+  fixture('lobby-bench-back', 2.51, 0.64, 0.14, publicOak, -15.75, 0.68, -5.46);
+  for (const x of [-16.31, -15.19]) fixture('lobby-bench-seat', 1.10, 0.15, 0.64, publicFabric, x, 0.405, -5.85);
+  fixtureCollider('lobby-bench', -15.75, -5.8, 2.51, 0.83, 1);
+  fixture('lobby-planter', 0.57, 0.58, 0.57, publicSage, -17.11, 0.29, -7.7);
+  for (const [x, y, z, w] of [[-17.11, 1.11, -7.68, 0.31],[-16.94, 0.86, -7.66, 0.25],[-17.22, 0.93, -7.78, 0.22]]) {
+    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(w, 0), publicFabric);
     leaf.name = 'apartment-lobby-plant-leaf';
+    leaf.position.set(x, y, z);
     root.add(leaf);
   }
-  for (let i = 0; i < 12; i += 1) {
-    root.add(box(0.36, 0.26, 0.12, material('#8a8f96', { metalness: 0.4 }), [-16.8 + (i % 6) * 0.62, 1.5 + Math.floor(i / 6) * 0.34, -13.84]));
+  fixtureCollider('lobby-planter', -17.11, -7.7, 0.60, 0.60, 0.72);
+  publicSign('apartment-lobby-directory', '721 East', 'Leasing office →   ·   Resident mail', -13.5, 2.17, -13.76, 3.8, 0.41);
+  publicSign('apartment-public-office-door-sign', 'Leasing', 'Enter at doorway', -2.14, 2.12, -12, 1.50, 0.45, -Math.PI / 2);
+  for (const x of [-15.75, -10.5, -5.35]) {
+    fixture('lobby-light-housing', 1.8, 0.095, 0.35, publicIron, x, 2.63, -8.9);
+    fixture('lobby-light-diffuser', 1.72, 0.023, 0.28, publicLight, x, 2.575, -8.9);
   }
-  root.add(box(2.2, 0.45, 0.55, material('#5a4632'), [-12, 0.25, -5.6]));
-  const directory = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.0),
-    new THREE.MeshBasicMaterial({map: typeof document !== 'undefined' ? signTexture('721 EAST', {sub:'LEASING · UNITS · LAUNDRY',width:512,height:384,background:'#24282d',color:'#f4e0a7'}) : null,toneMapped:false}));
-  directory.name = 'apartment-lobby-directory';
-  directory.rotation.y = Math.PI/2;
-  directory.position.set(-17.84,1.6,-8);
-  root.add(directory);
   ceilingLamp(root, -10, -9, '#ffe2b8', lights >= 2);
-  // Leasing office: desk, chairs, a plant, a lease on the desk.
-  solid(root, colliders, { x: 5.2, z: -11, w: 2.4, d: 1.0, h: 0.8, color: '#5a3f2c', tag: 'lease-desk' });
-  root.add(box(2.5, 0.07, 1.1, material('#6b4a30'), [5.2, 0.84, -11]));
-  root.add(box(0.5, 0.02, 0.34, material('#efe6d2'), [5.2, 0.9, -10.8]));
-  root.add(box(0.6, 1.1, 0.6, material('#3d5a3d'), [9.4, 0.55, -13.2]));
+
+  // Refit the existing leasing desk without moving its quest or collision box.
+  fixture('leasing-feature-wall', 4.2, 2.55, 0.06, publicSage, 5.25, 1.27, -13.84);
+  for (const x of [3.38, 3.51, 3.64, 6.86, 6.99, 7.12]) fixture('leasing-wall-batten', 0.058, 2.38, 0.11, publicOak, x, 1.19, -13.78);
+  publicSign('apartment-public-leasing-logo', '721 East', 'Leasing & resident services', 5.25, 1.95, -13.78, 2.34, 0.66);
+  fixture('leasing-desk-body', 2.4, 0.79, 1.0, publicSage, 5.2, 0.395, -11);
+  fixture('leasing-desk-kick', 2.32, 0.13, 0.05, publicIron, 5.2, 0.075, -10.48);
+  for (let i = 0; i < 14; i += 1) fixture('leasing-desk-slat', 0.071, 0.61, 0.044, publicOak, 4.15 + i * 0.162, 0.43, -10.48);
+  fixture('leasing-desk-counter', 2.48, 0.07, 1.08, publicOak, 5.2, 0.84, -11);
+  fixture('leasing-signing-pad', 0.58, 0.015, 0.37, publicIron, 5.43, 0.88, -10.76);
+  fixture('leasing-lease-paper', 0.40, 0.014, 0.28, publicStone, 5.43, 0.894, -10.76);
+  fixture('leasing-monitor', 0.60, 0.35, 0.056, publicIron, 4.47, 1.13, -11.22);
+  fixture('leasing-monitor-base', 0.25, 0.084, 0.19, publicIron, 4.47, 0.91, -11.22);
+  fixture('leasing-sideboard', 1.18, 0.78, 0.46, publicOak, 8.9, 0.39, -13.48);
+  fixture('leasing-sideboard-front', 1.10, 0.64, 0.025, publicSage, 8.9, 0.42, -13.235);
+  for (let i = 0; i < 4; i += 1) fixture('leasing-binder', 0.075, 0.23 + i * 0.021, 0.22, i % 2 ? publicStone : publicIron, 8.57 + i * 0.13, 0.90 + i * 0.0105, -13.47);
+  fixtureCollider('lease-desk', 5.2, -11, 2.48, 1.08, 0.88);
+  fixtureCollider('leasing-sideboard', 8.9, -13.48, 1.18, 0.49, 0.78);
   ceilingLamp(root, 4, -11, '#ffe2b8', lights >= 3);
   // Hall: numbered doors, a lift that does not work, stairs sign, coat hooks
   // and the building notice board by the stairwell door.
@@ -843,6 +902,8 @@ export function buildApartments({ settings = {} } = {}) {
     homeAnchors: anchors,
     // Facing toward the coffee table; approach from the open east side.
     furnitureSeats: [
+      { id: 'lobby-bench-west', label: 'lobby bench', kind: 'sit', x: -16.31, z: -5.85, y: 0.48, heading: Math.PI, approachX: -16.31, approachZ: -6.9, colliderTag: 'lobby-bench' },
+      { id: 'lobby-bench-east', label: 'lobby bench', kind: 'sit', x: -15.19, z: -5.85, y: 0.48, heading: Math.PI, approachX: -15.19, approachZ: -6.9, colliderTag: 'lobby-bench' },
       { id: 'laundry-bench-near', label: 'laundry bench', kind: 'sit', x: 8.82, z: 12.43, y: 0.50, heading: -Math.PI / 2, approachX: 7.68, approachZ: 12.43, colliderTag: 'laundry-bench' },
       { id: 'laundry-bench-far', label: 'laundry bench', kind: 'sit', x: 8.82, z: 13.36, y: 0.50, heading: -Math.PI / 2, approachX: 7.68, approachZ: 13.36, colliderTag: 'laundry-bench' },
       { id: '2b-sofa-right', label: 'sofa', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa' },

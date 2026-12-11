@@ -17,6 +17,7 @@ import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { architecturalSurface } from '../reality/architectural-surface.js';
 import { batchStaticScene } from './static-batch.js';
 
 const WALL = 0.3;
@@ -86,14 +87,15 @@ function woodFloorTexture() {
   return map;
 }
 
-function floorSlab(room, y = 0, wood = null) {
+function floorSlab(room, y = 0, wood = null, low = false) {
   const width = room.maxX - room.minX;
   const depth = room.maxZ - room.minZ;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
     wood && !['bathroom', 'utility', 'garage'].includes(room.id)
       ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.49 })
-      : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
+      : room.id === 'garage' ? architecturalSurface('garage-slab', {width, depth, low})
+        : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
   // Bake metre-scaled UVs into geometry; all rooms share a single texture.
   if (wood && floor.material.map === wood) {
@@ -541,7 +543,31 @@ function utility(root, colliders) {
 // this house scene does not implement a drivable garage or vehicle handoff.
 export const HOME_GARAGE_BAY = Object.freeze({ minX:10.4, maxX:13.6, minZ:-0.90, maxZ:4.20 });
 
-function garage(root, colliders, wallMat, ceilingMat) {
+// Original texture generated locally, including in the Node scene tests.
+// One small opaque map replaces a mesh per perforation.
+function garagePegboardTexture() {
+  const w = 128, h = 64;
+  const pixels = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    const dx = x % 8 - 4, dy = y % 8 - 4;
+    const hole = dx * dx + dy * dy <= 2;
+    const grain = Math.sin(x * 0.17 + y) * 4 + Math.cos(y * 0.53) * 3;
+    const i = (y * w + x) * 4;
+    pixels[i] = hole ? 47 : 171 + grain;
+    pixels[i + 1] = hole ? 31 : 123 + grain;
+    pixels[i + 2] = hole ? 23 : 79 + grain;
+    pixels[i + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(pixels, w, h);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
   const concrete = material('#63666a', { roughness: 0.95 });
   const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
   const timber = material('#705745', { roughness: 0.84 });
@@ -587,14 +613,65 @@ function garage(root, colliders, wallMat, ceilingMat) {
   for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {
     root.add(box(0.08,0.85,0.08,steel,[x,0.425,z]));
   }
-  root.add(box(1.94,0.66,0.055,timber,[11.375,1.43,-2.41]));
-  for (const x of [10.74,11.1,11.46,11.83,12.19]) {
-    root.add(box(0.034,0.26,0.028,steel,[x,1.46,-2.367]));
+  const pegboard = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.94,0.66),
+    material('#ffffff', { map: garagePegboardTexture(), metalness: 0, roughness: 0.91 }),
+  );
+  pegboard.name = 'garage-perforated-pegboard';
+  pegboard.position.set(11.375,1.43,-2.37);
+  root.add(pegboard);
+  // Tool silhouettes, all opaque and batched by material. The fixtures
+  // stay over existing bench collision, clear of the driving rectangle.
+  const pegTool = (w,h,x,y,angle=0,mat=steel) => {
+    const part = box(w,h,0.038,mat,[x,y,-2.333]);
+    part.rotation.z = angle;
+    root.add(part);
+  };
+  pegTool(0.06,0.31,10.60,1.39,-0.13,timber); // hammer and head
+  pegTool(0.23,0.075,10.58,1.54,-0.13);
+  pegTool(0.035,0.25,10.84,1.39,0.14);
+  pegTool(0.059,0.13,10.86,1.50,0.14,marker);
+  for (const [x,h] of [[11.04,0.24],[11.22,0.29],[11.41,0.34]]) {
+    pegTool(0.033,h,x,1.40,-0.22);
+    pegTool(0.089,0.057,x-0.01,1.39+h/2,-0.22);
+  }
+  pegTool(0.032,0.26,11.66,1.38,-0.22); // pliers: jaws, pivot, spread handles
+  pegTool(0.032,0.26,11.72,1.38,0.22);
+  pegTool(0.11,0.062,11.69,1.43,0,marker);
+  pegTool(0.32,0.099,12.00,1.27,0.49); // handsaw blade and handle
+  pegTool(0.11,0.11,12.15,1.34,0.49,timber);
+
+  root.add(box(1.97,0.055,0.52,timber,[11.375,0.18,-2.04]));
+  for (const x of [10.78,11.36,11.94]) {
+    root.add(box(0.48,0.26,0.46,steel,[x,0.3375,-2.04]));
+    root.add(box(0.51,0.039,0.49,concrete,[x,0.472,-2.04]));
+    root.add(box(0.13,0.05,0.009,marker,[x,0.36,-1.806]));
   }
   colliders.push({ minX:13.10,maxX:14.31,minZ:-2.40,maxZ:-1.73,tag:'garage-tool-chest' });
-  root.add(box(1.21,0.93,0.67,steel,[13.705,0.465,-2.065]));
-  for (const y of [0.25,0.43,0.61,0.79]) root.add(box(0.66,0.03,0.04,concrete,[13.705,y,-1.714]));
-  ceilingLamp(root, 11.9, 1.45, false);
+  const enamel = material('#9a4937',{ roughness:0.45,metalness:0.28 });
+  root.add(box(1.21,0.93,0.66,enamel,[13.705,0.465,-2.07]));
+  for (const y of [0.18,0.36,0.54,0.72]) {
+    root.add(box(1.12,0.017,0.012,steel,[13.705,y,-1.735]));
+    root.add(box(0.59,0.027,0.021,concrete,[13.705,y+0.07,-1.735]));
+  }
+  root.add(box(1.19,0.035,0.64,steel,[13.705,0.948,-2.069]));
+
+  // Two visible LED strips and a bench task strip on every tier. Only
+  // profiles that opt into interior practicals get a localized light.
+  const diffuser = new THREE.MeshBasicMaterial({ color:'#f7ecd4' });
+  const strip = (width,x,y,z) => {
+    root.add(box(width+0.08,0.04,0.135,steel,[x,y,z]));
+    root.add(box(width,0.015,0.094,diffuser,[x,y-0.023,z]));
+  };
+  strip(2.5,11.9,2.711,0.18);
+  strip(2.5,11.9,2.711,3.62);
+  strip(1.95,11.375,1.85,-2.27);
+  if (withPracticals) {
+    const task = new THREE.PointLight('#ffe0b3',1.8,3.1,2);
+    task.name = 'garage-bench-task-light';
+    task.position.set(11.375,1.77,-2.18);
+    root.add(task);
+  }
   return exteriorDoors;
 }
 
@@ -810,7 +887,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // first: individual room floors, then walls with real doorways.
   root.add(floorSlab({ id: 'continuous-home', minX: -9, maxX: 9, minZ: -7, maxZ: 7, floor: '#3f322c' }, -0.01));
   const wood = woodFloorTexture();
-  HOME_ROOMS.forEach((room) => root.add(floorSlab(room, 0, wood)));
+  HOME_ROOMS.forEach((room) => root.add(floorSlab(room, 0, wood, settings.mobile || settings.detail === 'low')));
 
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
@@ -851,7 +928,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
-  const garageExteriorDoors = garage(root, colliders, wallMat, ceilingMat);
+  const garageExteriorDoors = garage(root, colliders, wallMat, ceilingMat, withPracticals);
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);
