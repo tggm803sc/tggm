@@ -32,6 +32,7 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
   { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
+  { id: 'parents-ensuite', label: 'Parents’ ensuite', minX: 4.35, maxX: 8.25, minZ: -10.15, maxZ: -7.15, floor: '#797770' },
   { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -3.6, maxZ: 0, floor: '#41454a' },
   { id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a' },
 ]);
@@ -479,27 +480,66 @@ function parentsBedroom(root, colliders) {
   const duvet = pbrMaterial('fabric', { color: '#394958' });
   const shade = pbrMaterial('warmShade');
   // One broad, low set of visual layers; the whole bed shares a single box.
-  colliders.push({ minX:5.38,maxX:7.62,minZ:-6.79,maxZ:-4.63,tag:'parents-bed' });
-  const platform = box(2.24,0.46,2.12,walnut,[6.5,0.23,-5.73]);
+  colliders.push({ minX:5.76,maxX:8.00,minZ:-6.79,maxZ:-4.63,tag:'parents-bed' });
+  const platform = box(2.24,0.46,2.12,walnut,[6.88,0.23,-5.73]);
   platform.name = 'parents-bedroom-bed';
   root.add(platform);
-  root.add(box(2.21,0.65,0.13,walnut,[6.5,0.74,-6.725]));
-  root.add(box(2.15,0.23,1.97,linen,[6.5,0.575,-5.72]));
-  root.add(box(2.16,0.05,1.51,duvet,[6.5,0.715,-5.51]));
-  for (const x of [5.95,7.05]) root.add(box(0.86,0.13,0.38,linen,[x,0.755,-6.4]));
-  for (const x of [5.04,7.96]) {
-    colliders.push({ minX:x-0.23,maxX:x+0.23,minZ:-6.74,maxZ:-6.28,tag:'parents-nightstand' });
-    root.add(box(0.46,0.52,0.46,walnut,[x,0.26,-6.51]));
-    root.add(box(0.04,0.25,0.04,walnut,[x,0.645,-6.51]));
-    root.add(box(0.23,0.19,0.23,shade,[x,0.865,-6.51]));
+  root.add(box(2.21,0.65,0.13,walnut,[6.88,0.74,-6.725]));
+  root.add(box(2.15,0.23,1.97,linen,[6.88,0.575,-5.72]));
+  root.add(box(2.16,0.05,1.51,duvet,[6.88,0.715,-5.51]));
+  for (const x of [6.33,7.43]) root.add(box(0.86,0.13,0.38,linen,[x,0.755,-6.4]));
+  // Relocate only the left cabinet, out of the new ensuite approach.
+  for (const [x,z] of [[5.04,-4.13],[8.45,-6.51]]) {
+    colliders.push({ minX:x-0.23,maxX:x+0.23,minZ:z-0.23,maxZ:z+0.23,tag:'parents-nightstand' });
+    root.add(box(0.46,0.52,0.46,walnut,[x,0.26,z]));
+    root.add(box(0.04,0.25,0.04,walnut,[x,0.645,z]));
+    root.add(box(0.23,0.19,0.23,shade,[x,0.865,z]));
   }
   colliders.push({ minX:7.93,maxX:8.84,minZ:-4.78,maxZ:-3.90,tag:'parents-dresser' });
   root.add(box(0.9,0.82,0.85,walnut,[8.385,0.41,-4.33]));
   for (const y of [0.17,0.40,0.63]) root.add(box(0.86,0.19,0.03,duvet,[8.385,y,-4.75]));
   rug(root, 5.8, -4.29, 2.2, 0.71, '#553c34');
   roofArt(root, 8.91, 1.7, -5.46, -1);
-  windowPane(root, 6.5, 1.91, -6.85, 0, 1.6, 0.75);
+  windowPane(root, 8.96, 1.91, -5.55, -Math.PI / 2, 1.6, 0.75);
   ceilingLamp(root, 6.15, -5.3, false);
+}
+
+// A roofed room; reuse already batched surfaces.
+function parentsEnsuite(root, colliders, wallMat, ceilingMat) {
+  const concrete = material('#797770', { roughness: 0.95 });
+  const enamel = material('#d9ddd9', { roughness: 0.52 });
+  const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
+  const timber = material('#6a5541', { roughness: 0.95 });
+  wall(root,colliders,4.35,-10.15,8.25,-10.15,wallMat);
+  wall(root,colliders,4.35,-10.15,4.35,-7.15,wallMat);
+  wall(root,colliders,8.25,-10.15,8.25,-7.15,wallMat);
+  root.add(box(3.9,0.05,3.0,concrete,[6.30,-0.025,-8.65]));
+  root.add(box(1.34,0.02,WALL,concrete,[5.07,-0.01,-7.15]));
+  root.add(box(4.2,0.16,3.3,ceilingMat,[6.30,CEILING+0.08,-8.65]));
+  colliders.push({minX:5.72,maxX:6.68,minZ:-9.84,maxZ:-9.31,tag:'ensuite-vanity'});
+  root.add(box(0.96,0.77,0.52,timber,[6.2,0.385,-9.58]));
+  root.add(box(0.97,0.055,0.53,enamel,[6.2,0.7975,-9.58]));
+  root.add(box(0.63,0.028,0.34,steel,[6.2,0.839,-9.55]));
+  root.add(box(0.055,0.21,0.045,steel,[6.2,0.935,-9.77]));
+  root.add(box(0.74,0.71,0.035,steel,[6.2,1.44,-9.99]));
+  root.add(box(0.84,0.018,0.026,enamel,[6.2,1.82,-9.97]));
+
+  colliders.push({minX:7.05,maxX:8.06,minZ:-9.97,maxZ:-8.78,tag:'ensuite-shower'});
+  root.add(box(1.01,0.085,1.19,enamel,[7.555,0.0425,-9.375]));
+  root.add(box(0.06,1.89,1.14,enamel,[8.015,1.03,-9.39]));
+  root.add(box(0.055,0.97,0.055,steel,[7.91,1.66,-9.57]));
+  root.add(box(0.28,0.035,0.22,steel,[7.79,2.15,-9.57]));
+  root.add(box(0.22,0.012,0.22,steel,[7.53,0.091,-9.37]));
+  colliders.push({minX:7.22,maxX:7.88,minZ:-8.28,maxZ:-7.39,tag:'ensuite-toilet'});
+  root.add(box(0.42,0.35,0.48,enamel,[7.55,0.175,-7.96]));
+  root.add(box(0.62,0.09,0.62,enamel,[7.55,0.395,-7.96]));
+  root.add(box(0.58,0.40,0.22,enamel,[7.55,0.59,-7.52]));
+  ceilingLamp(root,5.55,-8.62,false);
+  const door = buildPassageDoor({
+    id:'chester-parents-ensuite',x:5.74,z:-7.15,heading:Math.PI,width:1.34,open:0,hingeSide:1,
+  });
+  root.add(door.group);
+  return door;
 }
 
 function utility(root, colliders) {
@@ -569,9 +609,9 @@ function garagePegboardTexture() {
 }
 
 function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
-  const concrete = material('#63666a', { roughness: 0.95 });
+  const concrete = material('#797770', { roughness: 0.95 });
   const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
-  const timber = material('#705745', { roughness: 0.84 });
+  const timber = material('#6a5541', { roughness: 0.95 });
   const marker = material('#c9b089', { roughness: 0.9 });
   wall(root, colliders, 9.15, -2.6, 14.65, -2.6, wallMat);
   wall(root, colliders, 14.65, -2.6, 14.65, 5.6, wallMat);
@@ -723,7 +763,9 @@ function garden(root, colliders) {
   const lawn = material('#424d36', { roughness: 1 });
   const timber = material('#6a5541', { roughness: 0.95 });
   const stone = material('#797770', { roughness: 0.95 });
-  root.add(box(18.4, 0.04, 5.12, lawn, [0, 0, -9.66]));
+  for (const [minX,maxX,minZ,maxZ] of [[-9.2,4.35,-12.22,-7.10],[8.25,9.2,-12.22,-7.10],[4.35,8.25,-12.22,-10.15]]) {
+    root.add(box(maxX-minX,0.04,maxZ-minZ,lawn,[(minX+maxX)/2,0,(minZ+maxZ)/2]));
+  }
   root.add(box(2.2, 0.06, 0.85, stone, [0, 0.03, -7.56]));
   root.add(box(5.6, 0.12, 2.72, stone, [1.40, 0.06, -9.31]));
   for (const [x, z, w, d] of [[0,-12.22,18.45,0.12],[-9.16,-9.69,0.12,5.10],[9.16,-9.69,0.12,5.10]]) {
@@ -917,13 +959,15 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // first: individual room floors, then walls with real doorways.
   root.add(floorSlab({ id: 'continuous-home', minX: -9, maxX: 9, minZ: -7, maxZ: 7, floor: '#3f322c' }, -0.01));
   const wood = woodFloorTexture();
-  HOME_ROOMS.forEach((room) => root.add(floorSlab(room, 0, wood, settings.mobile || settings.detail === 'low')));
+  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, 0, wood, settings.mobile || settings.detail === 'low')));
 
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
   // Exterior walls, front and rear passages split around their hinges.
   wall(root, colliders, -9.15, -7.15, -0.85, -7.15, wallMat);
-  wall(root, colliders, 0.85, -7.15, 9.15, -7.15, wallMat);
+  wall(root, colliders, 0.85, -7.15, 4.40, -7.15, wallMat);
+  wall(root, colliders, 5.74, -7.15, 9.15, -7.15, wallMat);
+  root.add(box(1.34, CEILING - 2.1, WALL, wallMat, [5.07, (2.1 + CEILING) / 2, -7.15]));
   root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, -7.15]));
   root.add(box(1.7, 0.02, WALL, wallMat, [0, 0, -7.15]));
   wall(root, colliders, -9.15, -7.15, -9.15, 7.15, wallMat);
@@ -967,6 +1011,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   living(root, colliders, withPracticals);
   kitchen(root, colliders, withPracticals);
   parentsBedroom(root, colliders);
+  const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);
   exterior(root, colliders);
   garden(root, colliders);
@@ -1029,13 +1074,18 @@ export function buildFamilyHome({ settings = {} } = {}) {
 
   // Merge the loose static decoration: a house of 405 single-box props costs
   // a draw call each, and most of them only exist to be looked at.
-  const batching = batchStaticScene(root);
+  // Fixed dining-chair panels share a surface and can share a draw. Keep
+  // doors, player furniture and all other names available as their real meshes.
+  const batching = batchStaticScene(root, {
+    mergeNamed: true,
+    keepNames: [/^(?!dining-chair-(?:seat|back)$)/],
+  });
 
   return {
     root,
     colliders,
     batching,
-    doors: [frontDoor, backDoor, parentsDoor, garageDoor, ...garageExteriorDoors],
+    doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.
@@ -1073,13 +1123,15 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
     indoor: true,
-    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16)],
+    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16), roofVolume('parents-ensuite', 6.30, -8.65, 4.2, 3.3, CEILING + 0.16)],
     // `top` is what the foot solver reads. These used to publish only `y`, so
     // buildSurfaceIndex dropped every surface and the walker fell back to a flat
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
     grounds: [
       { minX: -9, maxX: 9, minZ: -7.10, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
-      { minX:-9.2,maxX:9.2,minZ:-12.22,maxZ:-7.10,top:0.02,y:0.02,tag:'backyard-lawn' },
+      ...[[-9.2,4.35,-12.22,-7.10],[8.25,9.2,-12.22,-7.10],[4.35,8.25,-12.22,-10.15]].map(([minX,maxX,minZ,maxZ]) =>
+        ({minX,maxX,minZ,maxZ,top:0.02,y:0.02,tag:'backyard-lawn'})),
+      { minX:4.4,maxX:5.74,minZ:-7.15,maxZ:-7.0,top:0,y:0,tag:'ensuite-threshold' },
       { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },
       { minX:-1.40,maxX:4.20,minZ:-10.67,maxZ:-7.95,top:0.12,y:0.12,tag:'backyard-patio' },
       ...HOME_ROOMS.map((room) => ({
@@ -1105,7 +1157,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:GARAGE_DRIVE.entry.x,z:8.6,r:1.4,label:'Garage gate'}],
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:5.35,z:-8.4,r:1,label:'Parents’ ensuite'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:GARAGE_DRIVE.entry.x,z:8.6,r:1.4,label:'Garage gate'}],
     },
   };
 }
