@@ -1,5 +1,5 @@
 diff --git a/world/src/world/game/session.js b/world/src/world/game/session.js
-index 88311fb..c66ab42 100644
+index 88311fb..e500a25 100644
 --- a/world/src/world/game/session.js
 +++ b/world/src/world/game/session.js
 @@ -9,6 +9,7 @@ import * as THREE from 'three';
@@ -21,13 +21,16 @@ index 88311fb..c66ab42 100644
    let roadMaterials = [];
    let lightingAccumulator = 0;
    let discovered = new Set();
-@@ -7594,13 +7599,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+@@ -7594,13 +7599,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
        onGreeting: onCitizenGreeting,
        weather,
      });
++    // `engine.profile` is the profile id string; the resolved profile object
++    // is `engine.settings`, and that is where `mobile` lives.
++    engine.setSceneId?.(currentSceneId);
 +    const overlay = weatherOverlayPolicy({
 +      frameMs: Number.isFinite(frameMs) && frameMs > 0 ? frameMs : 0,
-+      mobile: engine.profile?.name?.startsWith('mobile') === true || engine.profile?.id === 'mobile',
++      mobile: engine.settings?.mobile === true,
 +      visible: weatherOverlayVisible,
 +    });
 +    weatherOverlayVisible = overlay.visible;
