@@ -708,9 +708,16 @@ export function buildApartments({ settings = {} } = {}) {
     { id: 'exit', label: 'Travel', prompt: 'Choose where to travel', x: -12, z: -2.2, radius: 1.8 },
   ];
 
-  // Batch the unnamed static dressing; named set dressing, doors, glazing and
-  // the instanced repeats stay exactly where the scene and its tests find them.
-  const batching = batchStaticScene(root);
+  // Batch every static prop, named detail included: the apartment's cost was
+  // mostly named furniture, and each prop is still addressable because the pass
+  // leaves a zero-draw anchor at its own name and world box. Doors, glazing,
+  // instanced repeats and the room ceilings (the weather mask names them) stay
+  // real meshes, and a textured prop keeps its own mesh because its material
+  // carries a map.
+  const batching = batchStaticScene(root, {
+    mergeNamed: true,
+    keepNames: [/^apartment-ceiling-/],
+  });
 
   return {
     root,
