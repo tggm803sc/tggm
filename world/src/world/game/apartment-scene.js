@@ -18,6 +18,7 @@ import { attachRealPlace } from '../geo/district.js';
 import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { batchStaticScene } from './static-batch.js';
+import { buildComplexEdge } from './apartment-edge.js';
 
 const CEILING = 2.7;
 const DECK = 3.37;
@@ -869,6 +870,9 @@ export function buildApartments({ settings = {} } = {}) {
     { id: 'exit', label: 'Travel', prompt: 'Choose where to travel', x: -12, z: -2.2, radius: 1.8 },
   ];
 
+  // Front walk, parcel locker, courtyard pergola, lot edge and roof tank.
+  const complexEdge = buildComplexEdge({ root, colliders, withLight: lights >= 3 });
+
   // Batch every static prop, named detail included: the apartment's cost was
   // mostly named furniture, and each prop is still addressable because the pass
   // leaves a zero-draw anchor at its own name and world box. Doors, glazing,
@@ -884,6 +888,7 @@ export function buildApartments({ settings = {} } = {}) {
     root,
     colliders,
     batching,
+    complexEdge,
     doors: apartmentDoors,
     npcs,
     geo,
