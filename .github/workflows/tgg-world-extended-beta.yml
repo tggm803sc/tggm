@@ -21,7 +21,6 @@ jobs:
       TGG_ANDROID_OPENING_ROUNDTRIP: '1'
       TGG_VIEWPORT_WIDTH: '390'
       TGG_VIEWPORT_HEIGHT: '844'
-      TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-grounded-walk
     defaults:
       run:
         working-directory: world
@@ -39,6 +38,8 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
           test "$(git rev-parse 'HEAD^{tree}')" = 'f88b88edd8a354a7ac4b54d570174bd6a1d134de'
+          TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-grounded-walk"
+          echo "TGG_EVIDENCE_DIR=$TGG_EVIDENCE_DIR" >> "$GITHUB_ENV"
           mkdir -p "$TGG_EVIDENCE_DIR"
           printf 'candidate=%s\ncandidate_tree=%s\nharness=%s\n' "$CANDIDATE" "$(git rev-parse 'HEAD^{tree}')" "$HARNESS" | tee "$TGG_EVIDENCE_DIR/github-revision.txt"
       - run: npm ci
