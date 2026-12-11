@@ -44,7 +44,8 @@ test('mobile home keeps room-specific contact maps and the visible new finishes'
   const atlases=[];
   root.traverse(m=>{ if(m.material?.name?.startsWith('residential-atlas-')) atlases.push(m.material.name); });
   assert.deepEqual(atlases.sort(),['residential-atlas-display','residential-atlas-picture','residential-atlas-textile']);
-  for (const room of HOME_ROOMS) {
+  // The optional #408 ensuite is a separate raised slab, not a standard room floor.
+  for (const room of HOME_ROOMS.filter(room => room.id !== 'parents-ensuite')) {
     const floor=root.getObjectByName('floor-'+room.id);
     assert.equal(floor.material.aoMap.channel,1);
     assert.equal(floor.geometry.attributes.uv1.count,floor.geometry.attributes.position.count);
