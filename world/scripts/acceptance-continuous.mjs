@@ -30,6 +30,7 @@ const browser = await chromium.launch({
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
 const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
+const garageReturn = richburgReturn && process.env.TGG_RETURN_GARAGE === '1';
 const width = Number(process.env.TGG_VIEWPORT_WIDTH || 640);
 const height = Number(process.env.TGG_VIEWPORT_HEIGHT || 400);
 const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
@@ -358,6 +359,32 @@ async function movingDay() {
   if (done.length !== 9) fail('moving-day:house', `expected 9 house steps, got ${done.length}: ${done.join(',')}`);
 }
 
+async function parkAfterOutboundArrival() {
+  const initial = await drive();
+  if (initial.mode !== 'vehicle') {
+    record('apartments:legacy-arrival-on-foot', { vehicle: initial });
+    return;
+  }
+  await waitForSeatedDriver('721 East eastbound arrival');
+  if (Math.sin(initial.heading) < 0.8 || Math.abs(initial.z - 24) > 3) {
+    throw new Error('721 East did not receive a driving arrival on the eastbound entrance: ' + JSON.stringify(initial));
+  }
+  if (initial.x < -1.5) {
+    // The new handoff preserves a driver at the west entrance. Stay on the
+    // physical lane until the lot; do not accept a debug/spawn jump.
+    await driveUntil('w', (currentScene, state) => currentScene === 'scene-apartments' && state.x >= -1.5, 'apartments:eastbound-drive-to-lot');
+  }
+  await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'apartments:eastbound-stop');
+  const parked = await drive();
+  if ((await scene()) !== 'scene-apartments' || parked.x < -6 || parked.x > 17) {
+    throw new Error('Eastbound arrival did not park in the 721 East lot: ' + JSON.stringify(parked));
+  }
+  await interact(/e to get out/i, 'eastbound arrival parking');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot', null, { timeout: 45000 });
+  const feet = (await pose()).player;
+  record('apartments:eastbound-parked-on-foot', { vehicle: parked, position: feet });
+}
+
 async function driveToCharlotte() {
   await page.waitForTimeout(2200);
   await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'driveway car' });
@@ -404,6 +431,7 @@ async function driveToCharlotte() {
   if ((await scene()) === 'scene-apartments') {
     await skipCinematic('charlotte');
     record('i77:arrival', { automatic: true });
+    await parkAfterOutboundArrival();
     record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
     return;
   }
@@ -435,6 +463,7 @@ async function driveToCharlotte() {
   // Require the real scene transition, not a sleep or a debug teleport.
   await page.waitForFunction(() => window.__TGG_WORLD__.session.sceneName === 'apartments', null, { timeout: 20000 });
   await skipCinematic('charlotte');
+  await parkAfterOutboundArrival();
   const parked = await pose();
   record('apartments:parked', { scene: parked.scene, position: parked.player, prompt: await prompt() });
   if (parked.scene !== 'scene-apartments') fail('apartments:parked', `expected apartments, got ${parked.scene}`);
@@ -560,10 +589,56 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
   throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
 }
 
+async function waitForSeatedDriver(label) {
+  const deadline = Date.now() + 60000;
+  let nextLog = Date.now() + 6000;
+  let last;
+  while (Date.now() < deadline) {
+    last = await drive();
+    if (last.canDrive && last.seat === 'driver') return last;
+    if (Date.now() >= nextLog) {
+      console.log('DRIVER WAIT', label, JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
+      nextLog = Date.now() + 6000;
+    }
+    await page.waitForTimeout(200);
+  }
+  throw new Error(label + ' failed to seat the driver: ' + JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
+}
+
+async function garageFromChesterStreet() {
+  // The actual corridor handoff preserves a west-facing driver. Turn across
+  // Main outside the gate, then enter on a northbound line through the gate.
+  const state = await drive();
+  await followRoad('chester:main-to-garage-turn', [[state.x, state.z], [31, 12], [23, 16.9], [18.3, 17.6]], { cruise: 5 });
+  await followRoad('chester:garage-aligned', [[18.3, 17.6], [16.35, 17.25], [14.75, 16.35], [13.3, 14.9], [12.3, 13], [12.2, 12.5]], { cruise: 2.8, tolerance: 0.65 });
+  await followRoad('garage:street-handoff', [[12.2, 12.5], [12.2, 8.7]], { expectedHandoff: 'scene-family-home', cruise: 2.8, tolerance: 0.65 });
+  const crossed = await drive();
+  await followRoad('garage:inside-bay', [[crossed.x, crossed.z], [12.2, 3.6]], { cruise: 2.6, tolerance: 0.65 });
+  await driveUntil('Space', (_, vehicle) => Math.abs(vehicle.speed) <= 0.10, 'garage:parked');
+  const parked = await drive();
+  if ((await scene()) !== 'scene-family-home' || parked.x < 11.2 || parked.x > 13.2 || parked.z < 1.65 || parked.z > 5) {
+    throw new Error('Driver did not park inside the garage bay: ' + JSON.stringify(parked));
+  }
+  await interact(/e to get out/i, 'garage:park');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot', null, { timeout: 45000 });
+  const feet = (await pose()).player;
+  if (feet.x <= 9.6 || feet.x >= 14.25 || feet.z < -1.2 || feet.z > 5.1) {
+    throw new Error('Driver stepped outside the garage walls: ' + JSON.stringify(feet));
+  }
+  await captureCheckpoint('chester-garage-fresh-return');
+  await interact(/get in your car/i, 'garage:resume');
+  await waitForSeatedDriver('garage reverse');
+  await driveUntil('s', (currentScene) => currentScene === 'scene-neighborhood', 'garage:reversed-to-main');
+  const back = await drive();
+  if (!back.canDrive || back.speed >= 0 || Math.abs(back.x - 12.2) > 0.85) {
+    throw new Error('Driver and reverse motion did not survive garage exit: ' + JSON.stringify(back));
+  }
+}
+
 async function richburgAndChesterReturn() {
   // visitMainCity ends on foot beside the same west-facing parked car.
   await interact(/get in your car/i, 'return to Chester car');
-  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  await waitForSeatedDriver('return to Chester car');
   await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const started = await drive();
@@ -586,6 +661,7 @@ async function richburgAndChesterReturn() {
     throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
   }
   await captureCheckpoint('chester-return');
+  if (garageReturn) await garageFromChesterStreet();
 }
 
 async function apartmentAndStudio() {
@@ -687,7 +763,8 @@ try {
   };
   const evidence = {
     batch: 17,
-    route: richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: garageReturn ? 'southbound-richburg-chester-and-garage-return'
+      : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,

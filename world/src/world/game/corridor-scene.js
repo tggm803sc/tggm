@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { attachRealPlace } from '../geo/district.js';
 import { createCorridorForestStream } from '../geo/corridor-forest-stream.js';
+import { addOverpasses, createOverpassDetailStream, overpassClearings, I77_OVERPASSES } from '../geo/corridor-overpasses.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
 import { createTree, createGrassClump, createBush } from './vegetation.js';
@@ -340,16 +341,10 @@ export function buildCorridor({ settings = {} } = {}) {
   signBoard(root, 'I-77 NORTH\nCharlotte', { x: 12.2, y: 5.95, z: 189, w: 6.8, h: 2.3 });
   signBoard(root, 'Rock Hill  12\nFort Mill  20', { x: 25.4, y: 5.95, z: 189, w: 6.4, h: 2.1 });
 
-  // Bridges over the carriageway, with abutments clear of the lanes.
-  for (const overpassZ of [360, 640]) {
-    root.add(box(62, 0.75, 10, material('#8b8f90', { roughness: 0.85 }), [8, 6.3, overpassZ]));
-    root.add(box(62, 0.9, 0.55, material('#a6a9a8', { roughness: 0.8 }), [8, 6.95, overpassZ - 4.8]));
-    root.add(box(62, 0.9, 0.55, material('#a6a9a8', { roughness: 0.8 }), [8, 6.95, overpassZ + 4.8]));
-    for (const pierX of [-18, 42]) {
-      root.add(box(2.4, 6.0, 3.2, material('#9b9c96', { roughness: 0.9 }), [pierX, 3.0, overpassZ]));
-      colliders.push({ minX: pierX - 1.2, maxX: pierX + 1.2, minZ: overpassZ - 1.6, maxZ: overpassZ + 1.6, tag: 'overpass-pier', maxY: 6 });
-    }
-    signBoard(root, 'BRIDGE\nROAD', { x: 8, y: 8.0, z: overpassZ, w: 3.4, h: 1.4, bg: '#22492f' });
+  addOverpasses(root, colliders, roadMat);
+  const overpassDetails = createOverpassDetailStream(root, { mobile: settings.mobile });
+  for (const z of I77_OVERPASSES) {
+    signBoard(root, 'BRIDGE\nROAD', { x: 8, y: 8.0, z, w: 3.4, h: 1.4, bg: '#22492f' });
   }
 
   // Two paved, marked ramp mouths and a through aisle connect the fuel stop
@@ -791,7 +786,9 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   // Keep the coarse real terrain (including streamed place layers) below
   // both carriageways, the return apron and the Rock Hill service ramps.
+  const bridgeClearings = overpassClearings();
   const gradedDeck = [
+    ...bridgeClearings,
     { minX: -69, maxX: 37, minZ: -12, maxZ: 964 },
     { minX: 28, maxX: 86, minZ: 217, maxZ: 465 },
   ];
@@ -806,7 +803,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { x: 0, z: -400, r: 140 }, { x: 0, z: -150, r: 140 },
         { x: 0, z: 100, r: 140 }, { x: 0, z: 350, r: 140 },
       ],
-      clearings: [{ minX: -69, maxX: 120, minZ: -140, maxZ: 1040 }],
+      clearings: [...bridgeClearings, { minX: -69, maxX: 120, minZ: -140, maxZ: 1040 }],
       exaggerate: 1.8,
     },
   });
@@ -823,7 +820,7 @@ export function buildCorridor({ settings = {} } = {}) {
       flatten: [
         { x: 0, z: -80, r: 150 }, { x: 0, z: 170, r: 150 }, { x: 0, z: 420, r: 150 },
       ],
-      clearings: [{ minX: -69, maxX: 130, minZ: 260, maxZ: 790 }],
+      clearings: [...bridgeClearings, { minX: -69, maxX: 130, minZ: 260, maxZ: 790 }],
       exaggerate: 1.8,
     },
   });
@@ -835,7 +832,7 @@ export function buildCorridor({ settings = {} } = {}) {
     layers: {
       flattenWorld: gradedDeck,
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
-      clearings: [{ minX: -60, maxX: 130, minZ: 640, maxZ: 960 }],
+      clearings: [...bridgeClearings, { minX: -60, maxX: 130, minZ: 640, maxZ: 960 }],
       exaggerate: 1.8,
     },
   });
@@ -864,7 +861,11 @@ export function buildCorridor({ settings = {} } = {}) {
     };
     return forestTerrain;
   };
-  const forest = createCorridorForestStream(root, { mobile: settings.mobile, sampleTerrain: terrainForForest });
+  const forest = createCorridorForestStream(root, {
+    mobile: settings.mobile,
+    sampleTerrain: terrainForForest,
+    exclude: (x, z) => bridgeClearings.some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
+  });
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
   const npcs = [];
@@ -881,7 +882,7 @@ export function buildCorridor({ settings = {} } = {}) {
     colliders,
     npcs,
     geo,
-    geoPlaces: [geo, geoRockHill, geoFortMill, forest],
+    geoPlaces: [geo, geoRockHill, geoFortMill, forest, overpassDetails],
     spawn: { x: -1.2, z: 9, heading: 0 },
     freeRoamSpawn: { x: -1.2, z: 9, heading: 0 },
     // The selected vehicle waits in the near lane at the Chester end.

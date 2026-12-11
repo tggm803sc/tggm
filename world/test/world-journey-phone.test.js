@@ -81,7 +81,7 @@ test('the phone routes to Chester without moving the car', () => {
 });
 
 test('the Charlotte gate hands off once, at the gate', () => {
-  // The app owns what arrival means (trip record, parking); the session owns
+  // The app owns the trip record; the session owns
   // firing it exactly once. This is the same handler main.js installs.
   const arrivals = [];
   let harness;
@@ -90,7 +90,7 @@ test('the Charlotte gate hands off once, at the gate', () => {
       onHomeAction: (id) => {
         arrivals.push(id);
         if (id === 'arrive-charlotte') {
-          harness.session.enterScene('scene-apartments', { spawn: { x: 0, z: 24, heading: Math.PI } });
+          harness.session.enterCharlotteArrival();
         }
       },
     },
@@ -100,12 +100,29 @@ test('the Charlotte gate hands off once, at the gate', () => {
   assert.equal(session.guidance().scene, 'scene-corridor', 'mid-corridor is not the gate');
   assert.deepEqual(arrivals, []);
 
-  place(session, 7, 909, 0);
+  session.debugSetVan(7, 901, 0);
+  harness.hud.touchState.y = -1;
+  for (let frame = 0; frame < 240 && session.sceneName === 'corridor'; frame += 1) {
+    session.debugTick(1 / 60);
+  }
   assert.equal(session.guidance().scene, 'scene-apartments', 'the Charlotte gate loads 721 East');
   assert.deepEqual(arrivals, ['arrive-charlotte'], 'the trip is recorded once');
+  const driven = session.debugDriveState();
+  assert.equal(driven.mode, 'vehicle');
+  assert.equal(driven.seat, 'driver');
+  assert.equal(driven.canDrive, true);
+  assert.ok(Math.abs(driven.x - (-22)) < 0.25 && Math.abs(driven.z - 24) < 0.25);
+  assert.ok(Math.abs(driven.heading - Math.PI / 2) < 0.01);
+  assert.ok(driven.speed > 0 && driven.speed <= 10, 'the road becomes a low-speed lot without dropping driver state');
 
-  // Held past the threshold, the same gate must not fire again.
-  place(session, 7, 930, 0);
+  // With the same input the player can physically drive through the west
+  // entry and into the lot. This catches decorations blocking the ramp.
+  for (let frame = 0; frame < 170 && session.debugDriveState().x < -5; frame += 1) {
+    session.debugTick(1 / 60);
+  }
+  harness.hud.touchState.y = 0;
+  assert.ok(session.debugDriveState().x >= -5, 'the west driveway is clear');
+  assert.ok(Math.abs(session.debugDriveState().z - 24) < 0.35, 'the car stays in the aisle');
   assert.equal(session.guidance().scene, 'scene-apartments', 'a repeated crossing does not reload');
   assert.deepEqual(arrivals, ['arrive-charlotte'], 'and does not record a second trip');
   session.destroy();

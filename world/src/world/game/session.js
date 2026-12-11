@@ -3508,6 +3508,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, scene: sceneId };
   }
 
+  /** The final I-77 connector feeds the west 721 East driveway. Unlike
+   * arriving by bus/on foot it must not take the player out of the car. */
+  function enterCharlotteArrival() {
+    if (currentSceneId !== 'scene-corridor') return { ok: false };
+    if (mode !== 'vehicle' || playerSeatId !== 'driver' || seatEntry || seatExit) {
+      return enterScene('scene-apartments', { spawn: { x: 0, z: 24, heading: Math.PI } });
+    }
+    const speed = Math.min(10, Math.max(0, vanState.speed));
+    const entry = { x: -22, z: 24, heading: Math.PI / 2 };
+    loadScene('scene-apartments', null, {
+      freeRoam: true, intro: false, spawn: entry, vehicleSpawn: entry,
+    });
+    enterVehicle('driver', { continuing: true });
+    vanState.speed = speed;
+    updateCamera(1 / 60, true);
+    engine.renderer.domElement.focus?.();
+    return { ok: true, scene: currentSceneId, driving: true };
+  }
+
   /** Continue driving at the same coordinates, heading and signed speed. */
   function crossGarageMouth(hop) {
     const from = currentSceneId;
@@ -8062,6 +8081,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     worldPosition,
     restoreWorldPosition,
     enterScene,
+    enterCharlotteArrival,
     setJourney,
     guidance: guidanceReadout,
     applyWildState,
