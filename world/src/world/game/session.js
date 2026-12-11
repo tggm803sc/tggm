@@ -1,3 +1,4 @@
+import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
 /**
  * TGG World playable session.
@@ -325,6 +326,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
   // The browser always builds the real renderer. A headless test may inject an
   // engine so the mission-start path runs without a WebGL context.
+  // Headless unit fixtures inject an engine. Every browser session enforces the approved model.
+  const approvedOnly = typeof window !== 'undefined' && !providedEngine;
   const engine = providedEngine || createEngine({
     container,
     profile: engineProfileFor(display, save?.settings?.profile),
@@ -366,7 +369,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
   let playerIdentity = resolvePlayerIdentity(playerAvatar);
-  let playerIdentityStatus = 'procedural';
+  let playerIdentityStatus = approvedOnly ? 'loading' : 'procedural';
   let playerIdentityError = null;
   let player = { x: 0, y: 0, z: 0, heading: 0, speed: 0 };
   // The walker's vertical state. `player` stays the flat XZ transform every other
@@ -896,12 +899,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /**
    * Plant the player.
    *
-   * The licensed Casual Man identity is the single player body in every scene.
-   * A procedural Studio 2026 figure is planted synchronously first, so the
-   * street, venue or van is playable while the 13 MB identity streams in; it
-   * is replaced by the same licensed rig once loaded. If the asset fails, the
-   * procedural figure simply stays — the accepted fallback, never a blank
-   * street.
+   * The live browser player uses the approved Casual Man rig exclusively.
+   * A non-rendering transform holds position while the licensed model loads.
+   * Headless physics fixtures retain their old synthetic body for measurement.
    */
   function spawnPlayer(config, start = null) {
     const point = start || sceneInfo.spawn;
@@ -918,14 +918,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const token = playerFigureToken;
     playerIdentityError = null;
     playerAvatar = config || {};
-    playerIdentity = resolvePlayerIdentity(config);
+    playerIdentity = approvedOnly ? resolvePlayableIdentity() : resolvePlayerIdentity(config);
     playerIdentityStatus = playerIdentity.kind === 'procedural' ? 'procedural' : 'loading';
-    playerMesh = buildStudioCharacter(config, { scale: 1, detail: engine.settings.mobile ? 'mobile' : 'hero' });
+    playerMesh = approvedOnly ? new THREE.Group() : buildStudioCharacter(config, { scale: 1, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     playerMesh.traverse((node) => {
       if (node.isMesh) node.castShadow = !!engine.settings.shadows;
     });
     engine.scene.add(playerMesh);
-    addFaceFill(playerMesh);
+    if (!approvedOnly) addFaceFill(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
     if (mode === 'vehicle') seatPlayerInVan();
@@ -934,8 +934,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       loadingScreen.stage('player');
       return;
     }
-    loadIdentityFigure(playerIdentity, { role: 'idle', avatar: config, mobile: !!engine.settings.mobile })
-      .then((figure) => {
+    const request = approvedOnly
+      ? loadPlayableFigure({ avatar: config, mobile: !!engine.settings.mobile })
+      : loadIdentityFigure(playerIdentity, { role: 'idle', avatar: config, mobile: !!engine.settings.mobile });
+    request.then((figure) => {
         if (destroyed || token !== playerFigureToken || playerFigure) {
           // A scene swap or a second avatar change superseded this load. Drop
           // the mixer now instead of leaving a detached clone alive.
@@ -980,9 +982,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       })
       .catch((error) => {
         if (destroyed || token !== playerFigureToken) return;
-        playerIdentityStatus = 'fallback';
+        playerIdentityStatus = approvedOnly ? 'unavailable' : 'fallback';
         playerIdentityError = error?.message || 'identity failed to load';
-        console.warn('[TGG World] licensed identity unavailable; using Studio 2026 fallback', error);
+        if (approvedOnly) {
+          const info = 'The 3D player could not load. Try again; your save is unchanged.';
+          loadingScreen.fail(new Error(info), { onRetry: () => {
+            if (destroyed || token !== playerFigureToken) return;
+            const retrySpot = { ...player };
+            releasePlayerMesh();
+            spawnPlayer(config, retrySpot);
+          } });
+          if (firstFrameSeen) hud.showToast(info + ' Reopen the game tab to retry.', 8);
+        } else console.warn('[TGG World] licensed identity unavailable in headless fixture', error);
       });
   }
 
@@ -1071,7 +1082,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (!playerCharacter) {
       return {
-        path: playerIdentityStatus === 'loading' ? 'loading licensed identity' : 'procedural fallback',
+        path: playerIdentityStatus === 'loading' ? 'loading licensed identity' : approvedOnly ? 'licensed identity unavailable' : 'procedural fallback',
         isAuthored: false,
         status: playerIdentityStatus,
         error: playerIdentityError,
@@ -7567,6 +7578,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (frameSamples.length > 240) frameSamples.shift();
     }
     if (destroyed) return;
+    if (approvedOnly && !playerFigure) return;
     resumeCompletedMission();
     refreshWorldMissionRoute();
     // First real frame: the scene is built and the player is planted, so the
@@ -8306,7 +8318,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** Which body the player is wearing; the acceptance tests assert this. */
     get playerBody() {
-      return playerFigure ? playerIdentity.id : 'studio-2026';
+      return playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026';
     },
     /** Honest identity state for acceptance runs and the settings panel. */
     get playerIdentity() {
@@ -8316,6 +8328,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         label: playerIdentity.label,
         license: playerIdentity.license,
         faceRig: !!playerIdentity.faceRig,
+        variant: playerFigure?.variant ?? null,
         error: playerIdentityError,
       };
     },
@@ -8529,13 +8542,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Normal gameplay: sit in the selected car from the driveway. */
     getInVehicle(seatId = 'driver') {
       enterVehicle(seatId);
-      return { ...this.debugDriveState(), body: playerFigure ? playerIdentity.id : 'studio-2026' };
+      return { ...this.debugDriveState(), body: playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026' };
     },
     debugEnterVehicle(seatId = 'driver') {
       enterVehicle(seatId);
       return {
         mode,
-        body: playerFigure ? playerIdentity.id : 'studio-2026',
+        body: playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026',
         seated: playerSeated,
         role: playerFigure?.role || null,
         camera: vehicleCamera,
@@ -8837,9 +8850,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!playerMesh) return null;
       playerMesh.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(playerFigure?.model || playerMesh, true);
+      let skinnedMeshes = 0;
+      let visibleSkinnedMeshes = 0;
+      let visibleTriangles = 0;
+      playerMesh.traverse(node => { if (node.isSkinnedMesh) skinnedMeshes++; });
+      playerMesh.traverseVisible(node => {
+        if (!node.isSkinnedMesh) return;
+        visibleSkinnedMeshes++;
+        visibleTriangles += (node.geometry.index?.count || node.geometry.attributes.position?.count || 0) / 3;
+      });
       return {
+        skinnedMeshes, visibleSkinnedMeshes, visibleTriangles,
         x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
-        rx: playerMesh.rotation.x, visible: playerMesh.visible,
+        rx: playerMesh.rotation.x, visible: playerMesh.visible && (!approvedOnly || !!playerFigure),
         cinematic: Boolean(cinematicPlayer?.active),
         bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       };
@@ -9973,10 +9996,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         vehicle: activeVehicleType,
         vehicleName: currentVehicleConfig().name,
         vehicleSeats: currentVehicleConfig().seats.length,
-        body: playerFigure ? playerIdentity.id : 'studio-2026',
+        body: playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026',
         bodyRole: playerFigure?.role || null,
         strideRate: mode === 'foot' && playerFigure ? playerFootStride.rate : null,
-        bodyVisible: !!playerMesh?.visible,
+        bodyVisible: !!playerMesh?.visible && (!approvedOnly || !!playerFigure),
         seated: playerSeated,
         seat: playerSeatId,
         seatLabel: currentSeat()?.label || null,

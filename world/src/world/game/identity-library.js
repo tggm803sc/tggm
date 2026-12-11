@@ -178,6 +178,33 @@ export function resolvePlayerIdentity(avatar = {}) {
   return Object.freeze({ ...entry, assetId: outfit.id, file: `cast/${outfit.id}.glb`, sha256: outfit.sha256, bytes: outfit.bytes, triangles: outfit.triangles, selectedOutfit: outfit });
 }
 
+/** The approved playable look; old save fields are not mutated by this policy. */
+export function resolvePlayableIdentity() {
+  return identityById('casual-man-cc0');
+}
+
+export function selectPlayableAvatar(avatar = {}) {
+  return { ...avatar, identityId: resolvePlayableIdentity().id, bodySource: 'licensed' };
+}
+
+/** Prefer the phone-size copy, retry it once, then use the same full rig. */
+export async function loadPlayableFigure({ avatar = {}, mobile = false, role = 'idle', load = loadPlayerIdentity } = {}) {
+  const preferred = !!mobile;
+  let error;
+  for (const variant of [preferred, preferred, !preferred]) {
+    let resource;
+    try { resource = await load({ mobile: variant }); }
+    catch (failure) { error = failure; continue; }
+    const figure = createIdentityFigure({ identity: resolvePlayableIdentity(), resource, avatar, role });
+    figure.variant = variant ? 'mobile' : 'full';
+    // The local player must not switch to a low-detail street crowd proxy.
+    figure.lod.autoUpdate = false;
+    for (const level of figure.lod.levels) level.object.visible = level.object === figure.model;
+    return figure;
+  }
+  throw error || new Error('Player figure unavailable');
+}
+
 export function identityAssetFor(identity) {
   if (!identity) return null;
   if (identity.kind !== 'authored') return null;

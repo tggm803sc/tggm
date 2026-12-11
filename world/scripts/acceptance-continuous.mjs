@@ -54,8 +54,19 @@ async function updateTouch() {
     points.push({ id: 2, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
   }
   if (!points.length && !previousPoints.length) return;
-  const type = !points.length ? 'touchEnd' : !previousPoints.length ? 'touchStart' : 'touchMove';
-  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  const sameContacts = points.length === previousPoints.length &&
+    points.every((point, index) => point.id === previousPoints[index].id);
+  // CDP touchMove does not lift omitted contacts. Moving from BRAKE+steer to
+  // throttle+steer otherwise leaves the brake pressed indefinitely. Lift and
+  // start a new touch gesture when the set of live fingertips actually changes.
+  if (previousPoints.length && !sameContacts) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  if (points.length) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: sameContacts ? 'touchMove' : 'touchStart', touchPoints: points,
+    });
+  }
   previousPoints = points;
 }
 const controls = touch ? {
@@ -639,7 +650,12 @@ async function richburgAndChesterReturn() {
   if (started.z < 825 || Math.cos(started.heading) > -0.8) {
     throw new Error('The 721 East west exit did not enter the southbound carriageway: ' + JSON.stringify(started));
   }
-  await followRoad('richburg:south-exit-approach', [[started.x, started.z], [25.4, 545], [29.4, 510], [29.4, 454]], { cruise: 15 });
+  // Enter the right through lane well before the signed gore, then remain in
+  // it all the way to the diverge. This is ordinary steering on the highway,
+  // not a correction to position or heading.
+  await followRoad('richburg:south-exit-approach',
+    [[started.x, started.z], [25.4, 800], [29.4, 610], [29.4, 454]],
+    { cruise: 12, tolerance: 3.1 });
   await followRoad('richburg:south-arrived', [[29.4, 454], [43, 417], [57, 366], [57, 326]], { cruise: 7 });
   await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'richburg:south-stopped');
   const stopped = await drive();
