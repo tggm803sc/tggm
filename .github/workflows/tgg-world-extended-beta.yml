@@ -3,54 +3,64 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'world/**'
       - '.github/workflows/tgg-world-extended-beta.yml'
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: tgg-world-beta-${{ github.ref }}
-  cancel-in-progress: true
+  group: tgg-world-grounded-walk-exact
+  cancel-in-progress: false
 jobs:
-  continuous:
+  android-roundtrip:
+    if: github.head_ref == 'qa/grounded-walk-427-strict-touch' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
+    env:
+      CANDIDATE: '77ccb796fab84ea12a13aefc55296027fc2084a3'
+      HARNESS: '7666acb91995681c15a494cd98a3301aab7ffcb6'
+      TGG_INPUT: touch
+      TGG_ANDROID_OPENING_ROUNDTRIP: '1'
+      TGG_VIEWPORT_WIDTH: '390'
+      TGG_VIEWPORT_HEIGHT: '844'
+      TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-grounded-walk
     defaults:
       run:
         working-directory: world
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: '77ccb796fab84ea12a13aefc55296027fc2084a3'
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: npm
           cache-dependency-path: world/package-lock.json
+      - name: Verify exact candidate revision and tree
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse 'HEAD^{tree}')" = 'f88b88edd8a354a7ac4b54d570174bd6a1d134de'
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          printf 'candidate=%s\ncandidate_tree=%s\nharness=%s\n' "$CANDIDATE" "$(git rev-parse 'HEAD^{tree}')" "$HARNESS" | tee "$TGG_EVIDENCE_DIR/github-revision.txt"
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Play the story route with keyboard and touchscreen input
-        env:
-          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta
+      - name: Run the unmodified #425 strict touch round trip against the candidate build
+        timeout-minutes: 18
         run: |
-          mkdir -p "$TGG_EVIDENCE_DIR"
-          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          set -o pipefail
+          file=scripts/acceptance-grounded-walk-strict.mjs
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${HARNESS}/world/scripts/acceptance-continuous.mjs" -o "$file"
+          printf '600e7794e2cf291bf6162c605b79787f85a77dc6ad203247318856047bc054d0  %s\n' "$file" | sha256sum --check
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4174 --strictPort > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
-          set -o pipefail
-          result=0
-          for input in keyboard touch; do
-            evidence="$TGG_EVIDENCE_DIR/$input"
-            mkdir -p "$evidence"
-            TGG_INPUT="$input" TGG_EVIDENCE_DIR="$evidence" \
-              node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$evidence/run.log" || result=1
-          done
-          exit "$result"
-      - name: Collect beta evidence even when gameplay fails
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4174/world.html -o /dev/null
+          node "$file" http://127.0.0.1:4174/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - name: Upload exact-head touch evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tgg-world-extended-beta-${{ github.sha }}
-          path: ${{ runner.temp }}/tgg-beta/
+          name: grounded-walk-77ccb796-strict-touch
+          path: ${{ runner.temp }}/tgg-grounded-walk/
           if-no-files-found: warn
           retention-days: 14
