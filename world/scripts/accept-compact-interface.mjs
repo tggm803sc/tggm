@@ -52,6 +52,11 @@ try {
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390);
     assert.ok(bounds.height <= 260 && bounds.y + bounds.height <= 844);
     assert.ok((await next.boundingBox()).height >= 44);
+    const boxFrame = await card.locator('..').evaluate((el) => {
+      const css = getComputedStyle(el);
+      return { border: css.borderLeftWidth, shadow: css.boxShadow, padding: css.paddingLeft };
+    });
+    assert.deepEqual(boxFrame, { border: '0px', shadow: 'none', padding: '0px' });
   }
   await page.screenshot({ path: join(output, 'touch-conversation.png') });
   await next.tap();

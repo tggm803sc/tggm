@@ -277,7 +277,10 @@
 
 /* Conversations dock low and only the card shades scenery. Retail keeps its
    existing checkout sheet. Preserve the same controls and story choices. */
-#world-root .w-overlay.w-dialogue:not(.w-checkout) .w-dialogue-box { background: none; }
+#world-root .w-overlay.w-dialogue:not(.w-checkout) .w-dialogue-box {
+  width: 100%; max-width: none; height: 100%; padding: 0;
+  border: 0; border-radius: 0; box-shadow: none; background: none;
+}
 #world-root .w-dialogue:not(.w-checkout) .w-dialogue-bar { display: none; }
 #world-root .w-dialogue:not(.w-checkout) .w-dialogue-stage {
   width: min(560px, calc(100% - 24px));
