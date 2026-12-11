@@ -18,6 +18,7 @@ import { buildPassageDoor } from './door-system.js';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
+import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 
@@ -138,7 +139,8 @@ function solid(root, colliders, { x, z, w, d, h = 1, color = '#3a2f2a', tag = 'p
 }
 
 function rug(root, x, z, w, d, color) {
-  const mesh = box(w, 0.02, d, material(color, { roughness: 1 }), [x, 0.02, z]);
+  const variant = color === '#5b3a3a' ? 'merlot' : (color === '#6c7a84' || color === '#4b4b52') ? 'slate' : 'tobacco';
+  const mesh = dressResidentialMesh(root, box(w, 0.02, d, null, [x, 0.02, z]), 'textile', variant);
   root.add(mesh);
   return mesh;
 }
@@ -284,9 +286,9 @@ function bedroom(root, colliders, withLight) {
   }
   root.add(box(0.48, 0.19, 0.58, wood, [-3.28, 0.655, -5.9]));
   root.add(box(0.22, 0.025, 0.035, brass, [-3.28, 0.66, -5.595]));
-  [-4.48, -3.88].forEach((x) => {
+  [-4.48, -3.88].forEach((x, i) => {
     root.add(box(0.5, 0.32, 0.16, material('#15171c', { roughness: 0.5 }), [x, 1.02, -6.05]));
-    root.add(box(0.42, 0.24, 0.01, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), [x, 1.02, -5.96]));
+    root.add(dressResidentialMesh(root, box(0.42, 0.24, 0.01, null, [x, 1.02, -5.96]), 'display', i === 0 ? 'arrangement' : 'mix'));
   });
   root.add(box(0.72, 0.035, 0.24, material('#20242c'), [-4.06, 0.8275, -5.7]));
   root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.56, 0.835, -5.7]));
@@ -307,7 +309,7 @@ function bedroom(root, colliders, withLight) {
 
 function roofArt(root, x, y, z, face = 1) {
   root.add(box(0.06, 0.9, 0.7, material('#20242c'), [x, y, z]));
-  root.add(box(0.02, 0.7, 0.5, material('#d8b073', { roughness: 0.7 }), [x + face * 0.045, y, z]));
+  root.add(dressResidentialMesh(root, box(0.02, 0.7, 0.5, null, [x + face * 0.045, y, z]), 'picture', x < -3 ? 'bedroom' : 'hall'));
 }
 
 function bathroom(root, colliders) {
@@ -745,7 +747,9 @@ function garden(root, colliders) {
     for (const z of [-10.43,-9.27]) root.add(box(0.08, 0.393, 0.08, timber, [x, 0.3165, z]));
   }
   solid(root, colliders, {x:-7, z:-10.4, w:0.3, d:0.3, h:2.4, y:0.02, color:'#3d2c22', tag:'yard-tree'});
-  root.add(box(2.4, 1.6, 2.4, material('#2c3f2a', { roughness: 1 }), [-7.0, 2.9, -10.4]));
+  const canopy = residentialCanopy({ tree: true, seed: 19 });
+  canopy.position.set(-7.0, 2.9, -10.4);
+  root.add(canopy);
 }
 
 /**
@@ -899,12 +903,7 @@ function finishings(root, withPracticals, walls) {
   add(0.34, 0.22, 0.04, material('#2f3236'), 1.2, 1.65, 7.31);
   add(0.06, 0.32, 0.06, material('#2f3236'), -2.2, 0.16, 9.7);
   add(0.32, 0.22, 0.22, material('#35393e'), -2.2, 0.42, 9.7);
-  [[-2.6, 10.6], [2.6, 10.6], [-3.9, 7.9], [3.8, 8.4]].forEach(([x, z]) => {
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), material('#33492f', { roughness: 1 }));
-    bush.position.set(x, 0.5, z);
-    bush.scale.y = 0.8;
-    root.add(bush);
-  });
+  root.add(residentialShrubBed([[-2.6,10.6], [2.6,10.6], [-3.9,7.9], [3.8,8.4]]));
 }
 
 export function buildFamilyHome({ settings = {} } = {}) {
@@ -984,6 +983,11 @@ export function buildFamilyHome({ settings = {} } = {}) {
     id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
   });
   root.add(frontDoor.group);
+
+  for (const room of HOME_ROOMS) {
+    const floor = root.getObjectByName('floor-' + room.id);
+    if (floor) groundResidentialFloor(floor, room, colliders);
+  }
 
   const npcs = [
     {
