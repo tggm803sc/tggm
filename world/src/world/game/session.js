@@ -1693,8 +1693,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     interiorDoors.forEach((door) => {
       if (door.auto !== false) {
         const open = Number(door.open) || 0;
-        const distanceToHinge = Math.hypot((door.hingeX || 0) - player.x, (door.hingeZ || 0) - player.z);
-        const target = distanceToHinge < (open > 0 ? 3.2 : 2.8) ? 1 : 0;
+        // A driver opens the garage door: the trigger follows the car when the
+        // player is at the wheel, not the body left behind at the doorway.
+        const focus = mode === 'vehicle' ? vanState : player;
+        const distanceToHinge = Math.hypot((door.hingeX || 0) - focus.x, (door.hingeZ || 0) - focus.z);
+        // Carriage doors read the car, so their reach is wider than a room
+        // door's. Every other door keeps the close-in rule.
+        const reach = door.autoRadius ?? (open > 0 ? 3.2 : 2.8);
+        const target = distanceToHinge < reach ? 1 : 0;
         door.open = target > open ? Math.min(target, open + step) : Math.max(target, open - step);
       }
       if (door.setOpen) door.setOpen(door.open);
@@ -3360,6 +3366,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (!near) {
+      // The family car sits in the drive: enter it here like any other scene's
+      // vehicle, including when it is parked in the garage bay.
+      if (vanMesh && mode === 'foot' && distance(player, vanState) <= 4.4) {
+        setPrompt('Press E to get in your car');
+        if (interactPressed) {
+          interactPressed = false;
+          enterVehicle('driver');
+        }
+        return;
+      }
       setPrompt('WASD to walk · E to interact · P for the phone');
       return;
     }
@@ -5491,6 +5507,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       standPlayer();
       return;
     }
+    // Doors keep working from the driver's seat: the garage gate has to open
+    // for the car, not only for a walker.
+    updateDoors(delta);
     // The seated body is parented to the van, but its mixer still needs the
     // same delta as the street body or the pose freezes on the first frame.
     if (playerFigure) {
@@ -5543,7 +5562,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
     const trafficBoxes = traffic?.obstacleBoxes?.() || [];
-    const solids = [...solidColliders({ doors: false }), ...trafficBoxes];
+    // Interior leaves are real walls to a car (a shut carriage door stops it).
+    // Only the vehicle's own doors are excluded: resolving those would shove
+    // the body sideways the moment it spawns.
+    const solids = [...solidColliders({ doors: true, ownVehicle: false }), ...trafficBoxes];
     const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
@@ -7655,6 +7677,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const route = currentRoadExit();
       const stopped = Math.abs(vanState.speed) < 1.5;
       if (route) setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
+      if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
+    }
+    else if (mode === 'vehicle' && !currentMissionId && currentSceneId === 'scene-family-home') {
+      // The drive, the apron and the bay are drivable, so the car needs the
+      // same stop-and-step-out rule it has on the street.
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
     else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives(delta);
