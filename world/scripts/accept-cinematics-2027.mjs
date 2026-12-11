@@ -218,13 +218,15 @@ await page.evaluate(() => {
   window.__fakePad = { connected: true, axes: [0, 0, 0, 0], buttons, vibrationActuator: null };
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [window.__fakePad] });
 });
-await page.waitForTimeout(350);
-// Hold longer than one frame: the software renderer can be near 1 fps, and a
-// 280 ms tap would fall entirely between two controller polls.
+await page.waitForFunction(() => document.body.classList.contains('w-controller'), null, { timeout: 12000 });
+// Keep the real simulated D-pad press down until the running game reports
+// focus. On a software renderer a fixed tap can land between frame polls.
 await page.evaluate(() => { window.__fakePad.buttons[13].pressed = true; });
-await page.waitForTimeout(1300);
-await page.evaluate(() => { window.__fakePad.buttons[13].pressed = false; });
-await page.waitForTimeout(500);
+try {
+  await page.waitForFunction(() => document.activeElement?.classList.contains('w-pad-focus'), null, { timeout: 12000 });
+} finally {
+  await page.evaluate(() => { window.__fakePad.buttons[13].pressed = false; });
+}
 const focus = await page.evaluate(() => ({
   connected: document.body.classList.contains('w-controller'),
   tag: document.activeElement?.tagName,
@@ -234,9 +236,12 @@ const focus = await page.evaluate(() => ({
 check(focus.connected, 'controller connection is detected');
 check(focus.padFocus && focus.text.length > 0, `D-pad focuses ${focus.tag} "${focus.text}"`);
 await page.evaluate(() => { window.__fakePad.buttons[1].pressed = true; });
-await page.waitForTimeout(1300);
-await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; });
-await page.waitForTimeout(700);
+try {
+  await page.waitForFunction(() => window.__TGG_WORLD__.hud.paused === false &&
+    document.querySelector('.w-pause')?.hidden === true, null, { timeout: 12000 });
+} finally {
+  await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; });
+}
 const pauseState = await page.evaluate(() => ({
   paused: window.__TGG_WORLD__.hud.paused,
   complete: window.__TGG_WORLD__.hud.state.completeOpen,
