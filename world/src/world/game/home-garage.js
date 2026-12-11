@@ -10,9 +10,13 @@
  * and a concrete drive links the existing west driveway to that gate, so the
  * family car can be driven around the front of the house, through the open
  * carriage doors and parked in the bay.
+ *
+ * The yard outside travels with the same call: `home-grounds.js` dresses the
+ * garden, porch and shed, so one fit-out covers everything outside the walls.
  */
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
+import { buildHomeGrounds } from './home-grounds.js';
 
 /** The existing bay, kept in one place for the fit-out and the tests. */
 export const GARAGE_BAY = Object.freeze({ minX: 10.4, maxX: 13.6, minZ: -0.9, maxZ: 4.2 });
@@ -32,8 +36,6 @@ export function buildGarageFitout({ root, colliders, withLight = true }) {
   const carton = timber;
 
   // --- tools on the pegboard above the bench ------------------------------
-  // Hammer, screwdriver set, a hand saw and loose bench items, hung where a
-  // person working at the bench would reach them.
   root.add(box(0.035, 0.44, 0.035, timber, [11.05, 1.5, -2.37]));
   root.add(box(0.14, 0.09, 0.05, steel, [11.05, 1.68, -2.37]));
   for (let i = 0; i < 4; i += 1) {
@@ -49,8 +51,6 @@ export function buildGarageFitout({ root, colliders, withLight = true }) {
   root.add(box(0.06, 0.06, 0.02, steel, [12.34, 1.03, -1.93]));
 
   // --- shelving on the east wall ------------------------------------------
-  // Shallow shelves (0.5 m) on the east wall: they leave the driver's door a
-  // clear lane out of a 3.2 m bay.
   for (const z of [0.5, 2.55]) {
     root.add(box(0.06, 2.0, 0.06, steel, [14.34, 1.0, z]));
     root.add(box(0.06, 2.0, 0.06, steel, [14.15, 1.0, z]));
@@ -73,7 +73,6 @@ export function buildGarageFitout({ root, colliders, withLight = true }) {
   });
 
   // --- storage in the west corner -----------------------------------------
-  // Clear of the bay: the parking rectangle stays empty.
   root.add(box(0.62, 0.42, 0.52, tote, [9.55, 0.27, -1.9]));
   root.add(box(0.62, 0.42, 0.52, tote, [9.55, 0.69, -1.9]));
   root.add(box(0.5, 0.34, 0.44, carton, [9.7, 0.23, -2.3]));
@@ -83,16 +82,12 @@ export function buildGarageFitout({ root, colliders, withLight = true }) {
   root.add(box(0.05, 1.5, 0.05, timber, [9.32, 0.75, 1.1]));
   root.add(box(0.2, 0.1, 0.06, steel, [9.32, 0.1, 1.1]));
   root.add(box(0.32, 0.28, 0.28, tote, [9.35, 0.14, 1.55]));
-  // A steel ring reads as the spare wheel's rim and joins the metal batch, so
-  // the garage keeps its character without a mesh of its own.
   const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.1, 8, 20), steel);
   tyre.rotation.y = Math.PI / 2;
   tyre.position.set(9.34, 0.41, 2.0);
   root.add(tyre);
 
   // --- lighting -----------------------------------------------------------
-  // The bay already hangs two ceiling strips built with the room; the fit-out
-  // adds the warm practicals a person works under.
   if (withLight) {
     const bayLight = new THREE.PointLight('#e8f1ff', 2.4, 8, 2);
     bayLight.position.set(12.0, 2.2, 2.0);
@@ -109,15 +104,17 @@ export function buildGarageFitout({ root, colliders, withLight = true }) {
   for (let i = 0; i < 5; i += 1) root.add(box(0.34, 0.006, 0.02, steel, [12.9, 0.026, 0.97 + i * 0.065]));
 
   // --- vehicle gate and drive --------------------------------------------
-  // The apron fence keeps a 2.6 m gate at the south edge; a concrete drive
-  // joins that gate to the existing driveway by the porch.
   const strip = GARAGE_DRIVE.strip;
-  // Same material call as the west driveway, so the two slabs batch together.
   root.add(box(strip.maxX - strip.minX, 0.06, strip.maxZ - strip.minZ,
     material('#5c6065', { roughness: 0.98 }),
     [(strip.minX + strip.maxX) / 2, 0.03, (strip.minZ + strip.maxZ) / 2]));
 
+  // The rest of the outside of the house: garden bed, shed, washing line,
+  // porch rails and lanterns.
+  const yard = buildHomeGrounds({ root, colliders, withLight });
+
   return {
+    yard,
     grounds: [
       { minX: strip.minX, maxX: strip.maxX, minZ: strip.minZ, maxZ: strip.maxZ, top: 0.06, y: 0.06, tag: 'garage-drive' },
     ],
