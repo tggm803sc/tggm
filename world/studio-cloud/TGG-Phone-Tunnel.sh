@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+check=false
+if [[ ${1:-} == --check ]]; then
+  check=true
+  shift
+fi
+
 if [[ $# != 2 || ! $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ || ! $2 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-  printf 'Usage: bash %s WINDOWS_USER TAILNET_HOST\n' "${0##*/}" >&2
+  printf 'Usage: bash %s [--check] WINDOWS_USER TAILNET_HOST\n' "${0##*/}" >&2
   exit 2
 fi
 
@@ -12,9 +18,19 @@ if [[ ! -f $key ]]; then
   exit 1
 fi
 
-# Leave the studio's Ollama listener on loopback and require a pinned SSH host key.
-exec ssh -N -T -i "$key" -o IdentitiesOnly=yes \
-  -o StrictHostKeyChecking=yes -o PreferredAuthentications=publickey \
-  -o ExitOnForwardFailure=yes -o ConnectTimeout=10 \
+destination="$1@$2"
+ssh_options=(
+  -F /dev/null -T -i "$key"
+  -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+  -o PreferredAuthentications=publickey -o ForwardAgent=no
+  -o ConnectTimeout=10
+)
+
+if $check; then
+  exec ssh "${ssh_options[@]}" -- "$destination" whoami
+fi
+
+# Leave the studio's Ollama listener on loopback.
+exec ssh "${ssh_options[@]}" -N -o ExitOnForwardFailure=yes \
   -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-  -L 127.0.0.1:11435:127.0.0.1:11434 -- "$1@$2"
+  -L 127.0.0.1:11435:127.0.0.1:11434 -- "$destination"
