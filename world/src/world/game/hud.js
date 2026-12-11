@@ -10,7 +10,7 @@ import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
-import { promptKind } from '../ui/hud-context.js';
+import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
 import '../ui/mission-2027.css';
@@ -536,7 +536,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function setMission(mission, run) {
-    objectives.dataset.roam = mission ? 'false' : 'true';
+    objectives.dataset.roam = String(hudIsFreeRoam(mission));
     missionTitle.textContent = mission ? mission.title : 'Free roam';
     const list = run?.steps
       ? run.steps.map((step, index) => ({
@@ -622,7 +622,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       tutorial.classList.add('hidden');
       return;
     }
-    tutorial.textContent = text;
+    tutorial.textContent = tutorialForControls(text, touch);
     tutorial.classList.remove('hidden');
     clearTimeout(tutorial.dataset.timer);
     tutorial.dataset.timer = String(
