@@ -20,7 +20,9 @@ import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
+import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
+import { buildChesterThresholdView } from './chester.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -221,6 +223,7 @@ function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
   group.position.set(x, y, z);
   group.rotation.y = rotationY;
   root.add(group);
+  return group;
 }
 
 function bedroom(root, colliders, withLight) {
@@ -403,7 +406,14 @@ function living(root, colliders, withLight) {
   solid(root, colliders, { x: -3.6, z: 6.3, w: 0.5, d: 0.5, h: 1.6, color: '#2f3a32', tag: 'lamp-stand' });
   root.add(box(0.34, 0.4, 0.34, material('#f2d6a6', { roughness: 0.5 }), [-3.6, 1.8, 6.3]));
   rug(root, -6, 5.4, 4.2, 2.4, '#553c34');
-  windowPane(root, 0.4, 1.6, 6.85, Math.PI, 1.8, 1.2);
+  const w = SOUTH_LIVING_WINDOW;
+  windowPane(root, w.x, w.y, w.z, Math.PI, w.width, w.height).name = 'family-south-living-window';
+  const plant = buildLivingPlant();
+  const { x, z, potRadius: r, potHeight } = LIVING_PLANT;
+  const colliderRadius = r + 0.012;
+  colliders.push({ minX:x-colliderRadius, maxX:x+colliderRadius, minZ:z-colliderRadius,
+    maxZ:z+colliderRadius, minY:0, maxY:potHeight, tag:'living-potted-plant' });
+  root.add(plant);
   ceilingLamp(root, -6, 5.4, withLight);
 }
 
@@ -741,7 +751,7 @@ function exterior(root, colliders) {
   });
   root.add(box(6.0, 0.18, 2.6, siding, [0, 2.5, 8.6]));
   // Driveway, west of the porch, where the car sits.
-  root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.03, 9.6]));
+  root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.027, 9.6]));
   // Cladding on the outside face of the front wall, so the porch reads as a
   // porch rather than a hole in a floor plan. It sits outside the walkable
   // rooms and carries a collider of its own.
@@ -852,8 +862,9 @@ function finishings(root, withPracticals, walls) {
   };
   curtain(-7.15, -6.76);
   curtain(-4.85, -6.76);
-  curtain(-0.75, 6.76);
-  curtain(1.55, 6.76);
+  for (const side of [-1, 1]) {
+    curtain(SOUTH_LIVING_WINDOW.x + side * SOUTH_LIVING_WINDOW.curtainOffset, 6.76);
+  }
   curtain(4.05, 6.76);
   curtain(5.95, 6.76);
 
@@ -891,26 +902,25 @@ function finishings(root, withPracticals, walls) {
   practical(-5.6, 2.1, 1.5, '#fff0d8', 5, 4);
 
   // --- Living room: frames, cushions, plant, clock, console -----------------
-  add(1.0, 0.7, 0.04, darkTrim, -8.7, 1.75, 5.7, Math.PI / 2);
-  add(0.86, 0.56, 0.02, material('#8fa3ad', { roughness: 0.9 }), -8.67, 1.75, 5.7, Math.PI / 2);
-  add(0.5, 0.38, 0.04, darkTrim, 2.9, 1.8, 5.2, Math.PI / 2);
-  add(0.4, 0.28, 0.02, material('#c9b089', { roughness: 0.9 }), 2.87, 1.8, 5.2, Math.PI / 2);
+  // Mount frames to the solid west/south room shell, not the x=3 kitchen opening.
+  add(1.0, 0.7, 0.04, darkTrim, -8.98, 1.75, 5.7, Math.PI / 2);
+  add(0.86, 0.56, 0.02, material('#8fa3ad', { roughness: 0.9 }), -8.951, 1.75, 5.7, Math.PI / 2);
+  const frame = SOUTH_FAMILY_FRAME;
+  add(frame.width, frame.height, frame.depth, darkTrim, frame.x, frame.y, frame.z).name = 'family-dining-wall-frame';
+  add(frame.width - 0.08, frame.height - 0.08, 0.014,
+    material('#c9b089', { roughness: 0.9 }), frame.x, frame.y, frame.z - frame.depth/2 - 0.005);
   // Cushion bottoms rest on the new seat instead of floating in the air.
   roundedProp(root, 'sofa-accent-pillow', [0.36, 0.32, 0.15], 0.06,
     pbrMaterial('fabric', { color: '#aeb7b9' }), [-6.85, 0.68, 4.49]);
   roundedProp(root, 'sofa-accent-pillow', [0.36, 0.32, 0.15], 0.06,
     pbrMaterial('fabric', { color: '#c1a06c' }), [-5.15, 0.68, 4.49]);
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.38, 12), material('#9a5f45', { roughness: 0.8 }));
-  pot.position.set(2.4, 0.35, 4.8);
-  root.add(pot);
-  for (let i = 0; i < 5; i += 1) {
-    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), material('#3f6b42', { roughness: 1 }));
-    leaf.position.set(2.4 + Math.cos(i * 1.3) * 0.24, 0.75 + (i % 3) * 0.16, 4.8 + Math.sin(i * 1.3) * 0.24);
-    root.add(leaf);
-  }
-  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 24), material('#efe9db') ).translateX(-1.8).translateY(2.15).translateZ(6.86));
-  add(0.04, 0.16, 0.02, material('#2b2b2b'), -1.8, 2.2, 6.84);
-  add(0.04, 0.12, 0.02, material('#2b2b2b'), -1.8, 2.09, 6.84);
+  // This clock hangs flat on the same wall, separate from the moved window.
+  const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.038, 24), material('#efe9db'));
+  clock.rotation.x = Math.PI/2;
+  clock.position.set(1.31, 2.16, 6.976);
+  root.add(clock);
+  add(0.028, 0.135, 0.02, material('#2b2b2b'), 1.31, 2.21, 6.951);
+  add(0.105, 0.023, 0.02, material('#2b2b2b'), 1.35, 2.16, 6.951);
   add(0.5, 0.06, 0.32, material('#1a1d21'), -6, 1.63, 6.3);
   practical(2.4, 1.95, 6.3, '#ffd7a0', 9, 7);
 
@@ -975,6 +985,8 @@ export function buildFamilyHome({ settings = {} } = {}) {
   root.add(box(WALL, CEILING - 2.1, 1.7, wallMat, [9.15, (2.1 + CEILING) / 2, 3.25]));
   wall(root, colliders, -9.15, 7.15, -0.85, 7.15, wallMat);
   wall(root, colliders, 0.85, 7.15, 9.15, 7.15, wallMat);
+  // Close the wall above the front leaf; the casing is not the roof.
+  root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, 7.15]));
 
   // Interior partitions. Every gap below is a doorway you can walk through.
   wall(root, colliders, -3, -7, -3, -3.9, wallMat);   // bedroom | utility side
@@ -1085,8 +1097,14 @@ export function buildFamilyHome({ settings = {} } = {}) {
     keepNames: [/^(?!dining-chair-(?:seat|back)$)/],
   });
 
+  // The exterior preview has a separate budget and materials; never fold it
+  // into the authored room batches or into the parked-car/furniture owners.
+  const streetView = buildChesterThresholdView({ settings });
+  root.add(streetView.root);
+
   return {
     root,
+    roads: streetView.roads,
     colliders,
     batching,
     doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors],
@@ -1097,10 +1115,8 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
     bounds: { minX: -9, maxX: 14.65, minZ: -12.25, maxZ: 13 },
-    // The front door leads out of the scene. The house is an interior with a
-    // strip of porch; there is no Chester around it, so a player who walks out
-    // is handed to the neighbourhood with the car in the drive instead of
-    // standing on a porch slab under empty sky.
+    // The facade view is static. The front door hands off to the actual,
+    // playable neighborhood, leaving the Moving Day checkpoint unchanged.
     doorExit: defineDoorExit({
       from: 'scene-family-home',
       to: 'scene-neighborhood',

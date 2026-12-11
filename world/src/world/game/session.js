@@ -1,3 +1,4 @@
+import { createHouseholdVisual } from './household-cast.js';
 /**
  * TGG World playable session.
  *
@@ -637,10 +638,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
-    npcs.forEach(({ mesh }) => {
-      mesh.removeFromParent();
-      engine.disposeScene(mesh);
-    });
+    npcs.forEach(disposeNpc);
     npcs = [];
     // The van is attached to the scene root, not to sceneInfo.root. Detach the
     // player first (it may be a child of the van while driving), then remove and
@@ -1091,20 +1089,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function makeNpc(data) {
-    // A family member borrows an authored body but keeps its own name; without
-    // `castId` the fallback stays exactly as it was.
+    // Keep dialogue identity separate from the visual model source.
     const character = characterById(data.id) || characterById(data.castId) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
     const config = castAvatarConfig(character);
     const formal = config.outfit === 'suit';
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
-    const mesh = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
+    const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
+    const visual = currentSceneId === 'scene-family-home'
+      ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
+    const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
     engine.scene.add(mesh);
-    return { data, mesh, character, baseY: 0 };
+    return { data, mesh, character, baseY: 0, visual };
+  }
+
+  function disposeNpc({ mesh, visual }) {
+    if (visual) visual.dispose();
+    else {
+      mesh.removeFromParent();
+      engine.disposeScene(mesh);
+    }
   }
 
   /** The active mission, when it is booked into this room. */
@@ -1161,8 +1169,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue)) || Boolean(stagedMission(venue));
     const current = npcs.find((npc) => npc.data.id === host.id);
     if (!open && current) {
-      current.mesh.removeFromParent();
-      engine.disposeScene(current.mesh);
+      disposeNpc(current);
       npcs = npcs.filter((npc) => npc !== current);
       hud.showToast(`${venue.name} is closing. The floor empties out.`, 3);
     } else if (open && !current) {
@@ -2087,10 +2094,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
-    npcs.forEach(({ mesh }) => {
-      mesh.removeFromParent();
-      engine.disposeScene(mesh);
-    });
+    npcs.forEach(disposeNpc);
     npcs = [];
     // The van lives on the scene root, not on sceneInfo.root. Dropping the
     // reference alone left the old body in the scene, so a venue round trip
@@ -7596,8 +7600,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       const time = engineElapsed + index * 1.7;
       const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
-      animateAvatar(npc.mesh, { speed: 0, time, talking });
-      updateStudioFace(npc.mesh, { time, talking });
+      if (!npc.visual?.update(delta, talking)) {
+        const figure = npc.visual?.fallback || npc.mesh;
+        animateAvatar(figure, { speed: 0, time, talking });
+        updateStudioFace(figure, { time, talking });
+      }
     });
     if (cinematicPlayer?.active) {
       advanceCinematicTravel();
@@ -9048,14 +9055,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * person the game actually put in the room.
      */
     debugNpcs() {
-      return (npcs || []).map(({ data, mesh }) => ({
+      return (npcs || []).map(({ data, mesh, visual }) => ({
         id: data.id,
         name: data.name,
         x: Number(mesh.position.x.toFixed(2)),
         z: Number(mesh.position.z.toFixed(2)),
         heading: Number(mesh.rotation.y.toFixed(3)),
         height: Number((mesh.userData?.rig?.height || 1.8).toFixed(2)),
-        body: mesh.userData?.studio2026?.outfitId || null,
+        body: visual?.status === 'authored' ? visual.outfit : (visual?.fallback || mesh).userData?.studio2026?.outfitId || null,
+        ...(visual ? { bodyStatus: visual.status } : {}),
       }));
     },
     /**
@@ -9069,7 +9077,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const mesh = id ? entry?.mesh : playerMesh;
       if (!mesh) return null;
       mesh.updateWorldMatrix(true, true);
-      const head = mesh.userData?.rig?.headGroup || null;
+      const head = (entry?.visual?.status !== 'authored' ? entry?.visual?.fallback : null)?.userData?.rig?.headGroup
+        || mesh.userData?.rig?.headGroup || null;
       const point = new THREE.Vector3();
       const dir = new THREE.Vector3(0, 0, 1);
       if (head) {
