@@ -1,20 +1,28 @@
 import { Group } from 'three';
-import { buildStudioCharacter } from './character-2026.js';
-import { animateAvatar } from './meshes.js';
+import { createPlayerIdentityFigure, loadPlayerIdentity } from './player-identity.js';
 
 const KEY = /^[a-f0-9]{32}$/;
 const PATH = '/__tgg/coop/';
 const POLL = 240;
 
 /** Render-only guests. No colliders, no save/profile writes, no inventory. */
-export function createCoopGuests({ mount, dispose }) {
+const GUEST_RANGE_METRES = 26;
+
+// Both device profiles share the same approved mobile skinned asset. Only the
+// rig model is mounted, never the separate procedural LOD proxy.
+async function loadGuestFigure() {
+  const resource = await loadPlayerIdentity({ mobile: true });
+  return createPlayerIdentityFigure({ resource });
+}
+
+export function createCoopGuests({ mount, loadFigure = loadGuestFigure }) {
   const guests = new Map();
   const root = new Group();
   root.name = 'tgg-coop-guests';
   let activeScene = null;
   function remove(id, guest) {
-    guest.figure.removeFromParent();
-    dispose(guest.figure);
+    guest.anchor.removeFromParent();
+    guest.figure?.dispose();
     guests.delete(id);
   }
   function clear() {
@@ -22,35 +30,69 @@ export function createCoopGuests({ mount, dispose }) {
     root.removeFromParent();
     activeScene = null;
   }
+
+  function prepare(id, guest, elapsed) {
+    if (guest.loading || guest.figure || elapsed < guest.retryAt) return;
+    guest.loading = true;
+    Promise.resolve().then(loadFigure).then(figure => {
+      if (guests.get(id) !== guest) { figure.dispose(); return; }
+      let skinnedMeshes = 0;
+      figure.model.traverse(node => {
+        if (node.isSkinnedMesh) skinnedMeshes += 1;
+        if (node.isMesh) node.castShadow = false;
+      });
+      if (figure.identity !== 'casual-man-cc0' || !skinnedMeshes) {
+        figure.dispose();
+        throw new Error('Guest rig is unavailable.');
+      }
+      guest.modelKind = figure.identity;
+      guest.skinnedMeshes = skinnedMeshes;
+      guest.anchor.add(figure.model);
+      guest.figure = figure;
+    }).catch(() => {
+      // No blocky human or alternate asset while the approved asset is absent.
+      // Back off after a load error to avoid repeated requests every frame.
+      guest.retryAt = elapsed + 5;
+    }).finally(() => { guest.loading = false; });
+  }
+
   return {
     clear,
-    snapshot: () => [...guests.values()].map(({figure}) => ({ x: figure.position.x, z: figure.position.z })),
+    snapshot: () => [...guests.values()].filter(guest => guest.figure).map(guest => ({
+      x: guest.anchor.position.x, z: guest.anchor.position.z,
+      identity: guest.modelKind, skinnedMeshes: guest.skinnedMeshes,
+    })),
     update(view, list, delta, elapsed) {
-      if (!view?.scene || !list.length) { if (guests.size) clear(); return; }
+      if (!view?.onFoot || !view.scene || !list.length) { if (activeScene) clear(); return; }
       if (activeScene !== view.scene) { clear(); activeScene = view.scene; mount(root); }
       const present = new Set();
       for (const peer of list) {
-        if (peer.scene !== view.scene || !peer.onFoot) continue;
+        if (peer.scene !== view.scene || !peer.onFoot ||
+            Math.hypot(view.x - peer.x, view.z - peer.z) > GUEST_RANGE_METRES) continue;
         present.add(peer.id);
         let guest = guests.get(peer.id);
         if (!guest) {
-          const figure = buildStudioCharacter({ outfit: 'workwear' }, { detail: 'mobile' });
-          figure.name = 'private-coop-guest';
-          figure.position.set(peer.x, peer.y, peer.z);
-          figure.rotation.y = peer.heading;
-          root.add(figure);
-          guest = { figure };
+          const anchor = new Group();
+          anchor.name = 'private-coop-guest';
+          anchor.position.set(peer.x, peer.y, peer.z);
+          anchor.rotation.y = peer.heading;
+          root.add(anchor);
+          guest = { anchor, figure: null, loading: false, retryAt: 0 };
           guests.set(peer.id, guest);
         }
-        const { figure } = guest;
+        prepare(peer.id, guest, elapsed);
+        const { anchor, figure } = guest;
         // Short interpolation makes the 4 Hz presence stream readable.
         const blend = 1 - Math.exp(-Math.max(0, delta) * 12);
-        figure.position.x += (peer.x - figure.position.x) * blend;
-        figure.position.y += (peer.y - figure.position.y) * blend;
-        figure.position.z += (peer.z - figure.position.z) * blend;
-        const turn = peer.heading - figure.rotation.y;
-        figure.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
-        animateAvatar(figure, { speed: peer.speed, time: elapsed, delta });
+        anchor.position.x += (peer.x - anchor.position.x) * blend;
+        anchor.position.y += (peer.y - anchor.position.y) * blend;
+        anchor.position.z += (peer.z - anchor.position.z) * blend;
+        const turn = peer.heading - anchor.rotation.y;
+        anchor.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
+        if (figure) {
+          figure.setRole(peer.speed > 0.22 ? 'walk' : 'idle');
+          figure.mixer.update(delta);
+        }
       }
       for (const [id, guest] of guests) if (!present.has(id)) remove(id, guest);
     },
