@@ -19,6 +19,8 @@ import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { batchStaticScene } from './static-batch.js';
 import { buildComplexEdge } from './apartment-edge.js';
+import { buildApartmentFloors } from './apartment-floors.js';
+import { buildApartmentUnits } from './apartment-units.js';
 
 const CEILING = 2.7;
 const DECK = 3.37;
@@ -872,6 +874,9 @@ export function buildApartments({ settings = {} } = {}) {
 
   // Front walk, parcel locker, courtyard pergola, lot edge and roof tank.
   const complexEdge = buildComplexEdge({ root, colliders, withLight: lights >= 3 });
+  // The second floor above the laundry, its stair, units 2A/2C and floors 3-4.
+  const apartmentFloors = buildApartmentFloors({ root, colliders });
+  const apartmentUnits = buildApartmentUnits({ root, colliders });
 
   // Batch every static prop, named detail included: the apartment's cost was
   // mostly named furniture, and each prop is still addressable because the pass
@@ -889,6 +894,8 @@ export function buildApartments({ settings = {} } = {}) {
     colliders,
     batching,
     complexEdge,
+    apartmentFloors,
+    apartmentUnits,
     doors: apartmentDoors,
     npcs,
     geo,
@@ -914,7 +921,7 @@ export function buildApartments({ settings = {} } = {}) {
       { id: '2b-sofa-right', label: 'sofa', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa' },
       { id: '2b-studio-chair', label: 'studio chair', kind: 'sit', x: 13.45, z: -0.05, y: 0.47, heading: Math.PI, approachX: 14.3, approachZ: 0.1, colliderTag: 'studio-chair' },
     ],
-    grounds,
+    grounds: [...grounds, ...apartmentFloors.grounds],
     unit,
     building: BUILDING,
     apartmentRooms: [
