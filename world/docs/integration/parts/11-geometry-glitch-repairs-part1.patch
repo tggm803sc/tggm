@@ -1,5 +1,5 @@
 diff --git a/world/src/world/game/road-link-dressing.js b/world/src/world/game/road-link-dressing.js
-index 3cbf4c3..05d9ce8 100644
+index 3cbf4c3..05d9ce0 100644
 --- a/world/src/world/game/road-link-dressing.js
 +++ b/world/src/world/game/road-link-dressing.js
 @@ -7,8 +7,11 @@ function board(root, text, x,z,rotation) {
