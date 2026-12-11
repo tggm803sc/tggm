@@ -2,6 +2,7 @@ import {mkdir,open,readFile,rename,unlink} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {claimJob,finishJob} from './autopilot-queue.js';
+import {nextAssignment} from './assignment-manifest.mjs';
 
 function assertLease(job,worker,attempt,now){
   if(!job||job.status!=='leased'||job.worker!==worker||job.attempt!==attempt||job.leaseUntil<=now){
@@ -26,11 +27,22 @@ export function createQueueStore(path){
   }
   return {
     seed(jobs){return transaction(s=>{const ids=new Set(s.jobs.map(j=>j.id));for(const j of jobs){if(!j.id||ids.has(j.id))continue;s.jobs.push({...j,status:'queued',attempt:0,logs:[]});ids.add(j.id);}return s.jobs.length;});},
-    claim(worker,now=Date.now(),ttl=900000){return transaction(s=>{const r=claimJob(s.jobs,worker,now,ttl);s.jobs=r.jobs;return r.job;});},
+    claim(worker,now=Date.now(),ttl=900000,eligible){return transaction(s=>{const r=claimJob(s.jobs,worker,now,ttl,eligible);s.jobs=r.jobs;return r.job;});},
     lease(id,worker,attempt,ttl=900000,now=Date.now()){return transaction(s=>{const job=s.jobs.find(j=>j.id===id);assertLease(job,worker,attempt,now);job.leaseUntil=now+ttl;return job;});},
     log(id,worker,attempt,line,now=Date.now()){return transaction(s=>{const job=s.jobs.find(j=>j.id===id);assertLease(job,worker,attempt,now);job.logs=Array.isArray(job.logs)?job.logs:[];job.logs.push({at:now,line:String(line).slice(0,2000)});job.logs=job.logs.slice(-200);return job.logs.length;});},
     requeue(id,worker,attempt,error,now=Date.now()){return transaction(s=>{const job=s.jobs.find(j=>j.id===id);assertLease(job,worker,attempt,now);job.status='queued';job.worker=null;job.leaseUntil=null;job.lastError=String(error||'Worker did not finish').slice(0,500);return job;});},
     finish(id,worker,attempt,evidence,now=Date.now()){return transaction(s=>{s.jobs=finishJob(s.jobs,id,worker,attempt,evidence,now);return s.jobs.find(j=>j.id===id);});},
+    takeAssignmentForReview(id,operator,now=Date.now()){
+      return transaction(s=>{
+        const manifest=nextAssignment(s.jobs,now);
+        if(!manifest||manifest.id!==id)return null;
+        const job=s.jobs.find(j=>j.id===id);
+        job.status='review';
+        job.reviewedBy=operator;
+        job.reviewStartedAt=now;
+        return {...manifest,status:'operator-review-started'};
+      });
+    },
     snapshot(){return transaction(s=>structuredClone(s));}
   };
 }

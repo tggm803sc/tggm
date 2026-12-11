@@ -121,3 +121,20 @@ Only `model-probe` is implemented. It does not inspect or modify repositories, r
 - No integration of TGG Graphics Studio, Maps & Earth, Human Reality, Vehicle Design Studio, Asset Vault, Model Cloud or Deploy into this queue.
 - No reboot/24-hour acceptance, disk-space monitor, log rotation or full Windows startup recovery.
 - No production game content was added in this batch.
+
+### Review-only Builder assignments
+
+The existing Tailscale operator can enqueue an `assignment-draft` at
+`POST /jobs/enqueue`. Its `payload` names an allowed TGG repository,
+a non-protected working branch, the full base commit, exact sibling-rooted
+file paths, and human-readable acceptance criteria. The gateway validates the
+scope and does not check out or execute it. Operators still verify the branch
+and paths in GitHub.
+
+`GET /assignments/next` shows the highest-priority ready, unclaimed draft.
+`POST /assignments/review` with its ID records that it was taken for review,
+so the next draft can be selected. Repeated or stale requests get a 409. This
+is not acceptance, a GitHub write, or a release approval. Studio model
+workers cannot claim these jobs. The manifest lists the completion evidence to
+collect: commit, changed paths, checks, acceptance and review link. Existing
+Builder/GitHub review and release controls still apply.

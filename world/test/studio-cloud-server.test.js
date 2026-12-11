@@ -112,3 +112,40 @@ test('a failed worker job can be requeued and reclaimed',async()=>{
     }
   }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('operator-only assignment preview respects priority, scope and lease isolation',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'tgg-studio-assignment-'));
+  try{
+    const {app,operator,worker}=await start(dir);
+    const payload={
+      repo:'tggm803sc/tggm',branch:'builder/apartment-door',baseCommit:'a'.repeat(40),
+      paths:['world/test/apartment.test.js','world/src/world/game/apartment-scene.js'],
+      acceptance:['Walk through the 721 East doors using touch controls.'],
+    };
+    const enqueue=(id,overrides={})=>call(operator,'/jobs/enqueue',{method:'POST',body:{id,type:'assignment-draft',payload,...overrides}});
+    try{
+      assert.equal((await call(operator,'/assignments/next',{login:null})).status,401);
+      assert.equal((await call(worker,'/assignments/next')).status,404);
+      assert.equal((await enqueue('bad-main',{payload:{...payload,branch:'main'}})).status,400);
+      assert.equal((await enqueue('bad-repo',{payload:{...payload,repo:'outside/targets'}})).status,400);
+      assert.equal((await enqueue('bad-path',{payload:{...payload,paths:['world/src/../.github/build.yml']}})).status,400);
+      assert.equal((await enqueue('bad-extra',{payload:{...payload,command:'rm x'}})).status,400);
+      assert.equal((await enqueue('normal')).status,200);
+      assert.equal((await enqueue('winner',{priority:20})).status,200);
+      assert.equal((await enqueue('blocked',{priority:100,requires:['unaccepted']})).status,200);
+      const preview=(await call(operator,'/assignments/next')).json.assignment;
+      assert.equal(preview.id,'winner');
+      assert.deepEqual(preview.paths,[...payload.paths].sort());
+      assert.deepEqual(preview.actions,{execute:false,write:false,merge:false,release:false});
+      assert.equal((await call(worker,'/jobs/claim',{method:'POST',body:{worker:'studio-demo'}})).json.job,null);
+      assert.equal((await call(operator,'/assignments/review',{method:'POST',body:{id:'normal'}})).status,409);
+      assert.equal((await call(operator,'/assignments/review',{method:'POST',body:{id:'winner'}})).json.assignment.status,'operator-review-started');
+      assert.equal((await call(operator,'/assignments/review',{method:'POST',body:{id:'winner'}})).status,409);
+      assert.equal((await call(operator,'/assignments/next')).json.assignment.id,'normal');
+      assert.equal((await call(operator,'/jobs/winner')).json.job.reviewedBy,OPERATOR);
+    }finally{
+      await new Promise(resolve=>app.operatorServer.close(resolve));
+      await new Promise(resolve=>app.workerServer.close(resolve));
+    }
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
