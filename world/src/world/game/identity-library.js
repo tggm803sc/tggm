@@ -31,7 +31,7 @@ import { AUTHORED_CHARACTERS } from './character-catalog.js';
 const CAST_CLIP_LIBRARY = Object.freeze({
   file: 'cast/cast-clips.glb',
   sha256: '9d657f265a63ba779591c1db879cdb264170c306a8c42ec6b434cf5236198980',
-  bytes: 685344,
+  bytes: 515880,
 });
 
 /**
