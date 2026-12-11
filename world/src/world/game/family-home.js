@@ -523,12 +523,27 @@ function exterior(root, colliders) {
   root.add(box(4.0, 3.2, 0.12, siding, [4.0, 1.6, 7.34]));
 }
 
-function garden(root) {
-  // Back yard: lawn, fence and a tree, seen through the bedroom window.
-  root.add(box(19.0, 0.04, 5.0, material('#2f3d2a', { roughness: 1 }), [0, 0.01, -9.6]));
-  root.add(box(19.0, 1.1, 0.12, material('#4a3a2c'), [0, 0.55, -12.1]));
-  const trunk = box(0.3, 2.4, 0.3, material('#3d2c22'), [-7.0, 1.2, -10.4]);
-  root.add(trunk);
+function garden(root, colliders) {
+  const lawn = material('#424d36', { roughness: 1 });
+  const timber = material('#6a5541', { roughness: 0.95 });
+  const stone = material('#797770', { roughness: 0.95 });
+  root.add(box(18.4, 0.04, 5.12, lawn, [0, 0, -9.66]));
+  root.add(box(2.2, 0.06, 0.85, stone, [0, 0.03, -7.56]));
+  root.add(box(5.6, 0.12, 2.72, stone, [1.40, 0.06, -9.31]));
+  for (const [x, z, w, d] of [[0,-12.22,18.45,0.12],[-9.16,-9.69,0.12,5.10],[9.16,-9.69,0.12,5.10]]) {
+    root.add(box(w, 1.1, d, timber, [x, 0.57, z]));
+    colliders.push({ minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'yard-fence' });
+  }
+  for (const x of [-9.16,-6,-3,0,3,6,9.16]) root.add(box(0.15, 1.24, 0.15, timber, [x, 0.64, -12.19]));
+  // One collider keeps the player out of the gap between seats and tabletop.
+  colliders.push({ minX:2.12,maxX:3.62,minZ:-10.63,maxZ:-9.07,tag:'yard-picnic-set' });
+  root.add(box(1.5, 0.07, 0.70, timber, [2.87, 0.875, -9.85]));
+  for (const z of [-10.43,-9.27]) root.add(box(1.5, 0.075, 0.40, timber, [2.87, 0.55, z]));
+  for (const x of [2.31,3.43]) {
+    root.add(box(0.08, 0.73, 0.08, timber, [x, 0.485, -9.85]));
+    for (const z of [-10.43,-9.27]) root.add(box(0.08, 0.393, 0.08, timber, [x, 0.3165, z]));
+  }
+  solid(root, colliders, {x:-7, z:-10.4, w:0.3, d:0.3, h:2.4, y:0.02, color:'#3d2c22', tag:'yard-tree'});
   root.add(box(2.4, 1.6, 2.4, material('#2c3f2a', { roughness: 1 }), [-7.0, 2.9, -10.4]));
 }
 
@@ -705,8 +720,11 @@ export function buildFamilyHome({ settings = {} } = {}) {
 
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
-  // Exterior walls, front wall split by the doorway.
-  wall(root, colliders, -9.15, -7.15, 9.15, -7.15, wallMat);
+  // Exterior walls, front and rear passages split around their hinges.
+  wall(root, colliders, -9.15, -7.15, -0.85, -7.15, wallMat);
+  wall(root, colliders, 0.85, -7.15, 9.15, -7.15, wallMat);
+  root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, -7.15]));
+  root.add(box(1.7, 0.02, WALL, wallMat, [0, 0, -7.15]));
   wall(root, colliders, -9.15, -7.15, -9.15, 7.15, wallMat);
   wall(root, colliders, 9.15, -7.15, 9.15, 7.15, wallMat);
   wall(root, colliders, -9.15, 7.15, -0.85, 7.15, wallMat);
@@ -740,7 +758,9 @@ export function buildFamilyHome({ settings = {} } = {}) {
   kitchen(root, colliders, withPracticals);
   utility(root, colliders);
   exterior(root, colliders);
-  garden(root);
+  garden(root, colliders);
+  const backDoor = buildPassageDoor({ id: 'chester-backyard', x: -0.85, z: -7.15, width: 1.7, open: 0, hingeSide: -1 });
+  root.add(backDoor.group);
   const frontDoor = buildPassageDoor({
     id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
   });
@@ -796,14 +816,14 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root,
     colliders,
     batching,
-    doors: [frontDoor],
+    doors: [frontDoor, backDoor],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
-    bounds: { minX: -9, maxX: 9, minZ: -7, maxZ: 13 },
+    bounds: { minX: -9, maxX: 9, minZ: -12.25, maxZ: 13 },
     // The front door leads out of the scene. The house is an interior with a
     // strip of porch; there is no Chester around it, so a player who walks out
     // is handed to the neighbourhood with the car in the drive instead of
@@ -839,7 +859,10 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // buildSurfaceIndex dropped every surface and the walker fell back to a flat
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
     grounds: [
-      { minX: -9, maxX: 9, minZ: -7, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
+      { minX: -9, maxX: 9, minZ: -7.10, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
+      { minX:-9.2,maxX:9.2,minZ:-12.22,maxZ:-7.10,top:0.02,y:0.02,tag:'backyard-lawn' },
+      { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },
+      { minX:-1.40,maxX:4.20,minZ:-10.67,maxZ:-7.95,top:0.12,y:0.12,tag:'backyard-patio' },
       ...HOME_ROOMS.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: 0, y: 0, tag: room.id,
       })),
@@ -851,7 +874,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })),
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'}],
     },
   };
 }

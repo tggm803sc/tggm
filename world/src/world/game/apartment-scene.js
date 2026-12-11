@@ -296,6 +296,8 @@ function unitInterior(root, colliders) {
   const leaf = pbrMaterial('grass', { roughness: 0.95 });
   const terracotta = pbrMaterial('terracotta', { roughness: 0.9 });
   const warmShade = pbrMaterial('warmShade', { roughness: 0.6 });
+  const ink = material('#182128', { roughness: 0.72 });
+  const satin = material('#f1e6d4', { roughness: 0.92 });
   const detail = (name, w, h, d, mat, x, y, z, ry = 0) => {
     const mesh = box(w, h, d, mat, [x, y, z]);
     mesh.name = name;
@@ -317,12 +319,33 @@ function unitInterior(root, colliders) {
   };
 
   // --- Bedroom: the bed is the anchor, so its collider and centre stay put. --
-  solid(root, colliders, { x: 15.4, z: 4.6, w: 2.0, d: 2.0, h: 0.5, color: '#2b2f38', tag: 'bed' });
+  // Retain the usable bed footprint; render a grounded frame rather than
+  // using the collision proxy as the furniture.
+  colliders.push({ minX: 14.4, maxX: 16.4, minZ: 3.6, maxZ: 5.6, y: 0, top: 0.50, tag: 'bed', maxY: 0.50 });
+  for (const [dx, dz] of [[-.87,-.85], [-.87,.85], [.87,-.85], [.87,.85]]) {
+    detail('apartment-bed-leg-' + dx + '-' + dz, 0.11, 0.18, 0.11, frame, 15.4 + dx, 0.09, 4.6 + dz);
+  }
   detail('apartment-bed-base', 2.12, 0.22, 2.12, frame, 15.4, 0.28, 4.6);
-  detail('apartment-bed-duvet', 1.82, 0.20, 1.62, duvet, 15.4, 0.66, 4.36);
-  detail('apartment-bed-throw', 1.83, 0.06, 0.48, fabric, 15.4, 0.78, 3.82);
-  detail('apartment-bed-pillow-left', 0.72, 0.16, 0.40, linen, 14.98, 0.75, 5.02);
-  detail('apartment-bed-pillow-right', 0.72, 0.16, 0.40, linen, 15.82, 0.75, 5.02);
+  detail('apartment-bed-mattress', 1.96, 0.22, 2.02, satin, 15.4, 0.50, 4.6);
+  detail('apartment-bed-sheet', 1.98, 0.025, 2.03, linen, 15.4, 0.616, 4.6);
+  const coverGeometry = new THREE.BoxGeometry(1.86, 0.145, 1.64, 12, 1, 8);
+  const coverPosition = coverGeometry.attributes.position;
+  for (let i = 0; i < coverPosition.count; i++) {
+    if (coverPosition.getY(i) < 0) continue;
+    const x = coverPosition.getX(i), z = coverPosition.getZ(i);
+    const envelope = Math.cos(Math.PI * x / 1.86) * Math.cos(Math.PI * z / 1.64);
+    coverPosition.setY(i, coverPosition.getY(i) + envelope * (0.038 + 0.012 * Math.cos(15 * x + 4 * z)));
+  }
+  coverGeometry.computeVertexNormals();
+  const cover = new THREE.Mesh(coverGeometry, duvet);
+  cover.name = 'apartment-bed-duvet';
+  cover.castShadow = true;
+  cover.receiveShadow = true;
+  cover.position.set(15.4, 0.677, 4.36);
+  root.add(cover);
+  detail('apartment-bed-throw', 1.82, 0.045, 0.36, fabric, 15.4, 0.773, 3.78);
+  detail('apartment-bed-pillow-left', 0.72, 0.16, 0.42, linen, 14.98, 0.69, 5.30);
+  detail('apartment-bed-pillow-right', 0.72, 0.16, 0.42, linen, 15.82, 0.69, 5.30);
   detail('apartment-bed-headboard', 2.14, 0.92, 0.16, frame, 15.4, 0.92, 5.62);
   detail('apartment-bed-rug', 4.2, 0.018, 2.8, material('#5b3a3a', { roughness: 1 }), 14.8, 0.035, 3.4);
   detail('apartment-dresser', 1.5, 0.9, 0.5, oak, 7.1, 0.45, 7.6);
@@ -350,9 +373,12 @@ function unitInterior(root, colliders) {
   solid(root, colliders, { x: 8.6, z: 3.5, w: 1.25, d: 0.62, h: 0.38, color: '#5a3f2c', tag: 'coffee-table' });
   detail('apartment-coffee-table-top', 1.35, 0.06, 0.7, oak, 8.6, 0.41, 3.5);
   detail('apartment-living-rug', 4.0, 0.018, 3.0, material('#6a4a42', { roughness: 1 }), 8.6, 0.04, 4.2);
-  detail('apartment-media-console', 0.48, 0.55, 1.55, frame, 6.38, 0.32, 4.6);
-  detail('apartment-television', 0.06, 0.78, 1.32, material('#0d1014', { roughness: 0.35 }), 6.18, 1.15, 4.6);
-  detail('apartment-television-screen', 0.012, 0.68, 1.2, new THREE.MeshBasicMaterial({ color: '#20323c' }), 6.14, 1.15, 4.6);
+  detail('apartment-media-console', 0.49, 0.55, 1.55, frame, 6.40, 0.275, 4.6);
+  colliders.push({ minX: 6.155, maxX: 6.645, minZ: 3.825, maxZ: 5.375, tag: 'media-console', maxY: 0.55 });
+  // The screen faces the living room. Both feet rest on the console.
+  for (const z of [4.16, 5.04]) detail('apartment-television-foot-' + z, 0.24, 0.10, 0.09, ink, 6.40, 0.60, z);
+  detail('apartment-television', 0.06, 0.74, 1.32, ink, 6.40, 1.02, 4.6);
+  detail('apartment-television-screen', 0.012, 0.66, 1.20, new THREE.MeshBasicMaterial({ color: '#20323c' }), 6.437, 1.02, 4.6);
   detail('apartment-floor-lamp-base', 0.34, 0.05, 0.34, steel, 11.0, 0.06, 6.75);
   detail('apartment-floor-lamp-stem', 0.06, 1.45, 0.06, steel, 11.0, 0.78, 6.75);
   detail('apartment-floor-lamp-shade', 0.46, 0.34, 0.46, warmShade, 11.0, 1.56, 6.75);
@@ -365,8 +391,10 @@ function unitInterior(root, colliders) {
   detail('apartment-kitchen-worktop', 0.68, 0.08, 1.88, stone, 11.9, 0.94, -2.3);
   detail('apartment-kitchen-sink', 0.4, 0.05, 0.52, steel, 11.9, 0.99, -2.55);
   detail('apartment-kitchen-tap', 0.05, 0.28, 0.05, steel, 12.16, 1.13, -2.55);
-  detail('apartment-kitchen-cabinet-left', 0.34, 0.72, 0.9, frame, 12.27, 1.9, -2.75);
-  detail('apartment-kitchen-cabinet-right', 0.34, 0.72, 0.9, frame, 12.27, 1.9, -1.65);
+  detail('apartment-kitchen-cabinet-left', 0.36, 0.72, 0.9, frame, 12.31, 1.9, -2.75);
+  detail('apartment-kitchen-cabinet-right', 0.36, 0.72, 0.9, frame, 12.31, 1.9, -1.65);
+  detail('apartment-kitchen-backsplash-wall', 0.025, 0.55, 1.90, tile, 12.46, 1.25, -2.27);
+  for (const z of [-2.75, -1.65]) detail('apartment-kitchen-cabinet-pull-' + z, 0.055, 0.036, 0.25, steel, 12.10, 1.70, z);
   solid(root, colliders, { x: 6.8, z: -2.4, w: 0.7, d: 0.7, h: 1.85, color: '#c9cfd4', tag: 'fridge' });
   detail('apartment-fridge-handle', 0.05, 0.72, 0.05, steel, 7.18, 1.18, -2.07);
   solid(root, colliders, { x: 11.95, z: -0.1, w: 0.55, d: 0.6, h: 1.9, color: '#8a6a48', tag: 'pantry' });
@@ -377,25 +405,41 @@ function unitInterior(root, colliders) {
   // Splashback, extractor and the small things that make a counter used.
   detail('apartment-kitchen-splashback', 1.3, 0.56, 0.03, tile, 11.9, 1.24, -3.86);
   detail('apartment-kitchen-extractor', 0.8, 0.16, 0.42, steel, 11.9, 1.98, -3.62);
-  detail('apartment-kitchen-kettle', 0.18, 0.26, 0.18, steel, 11.62, 1.06, -2.7);
-  detail('apartment-kitchen-board', 0.4, 0.03, 0.3, oak, 12.16, 1.02, -2.05);
+  detail('apartment-kitchen-kettle', 0.18, 0.26, 0.18, steel, 11.74, 1.11, -2.15);
+  detail('apartment-kitchen-board', 0.24, 0.03, 0.30, oak, 12.07, 0.995, -2.07);
   detail('apartment-kitchen-dish-rack', 0.42, 0.1, 0.26, steel, 11.86, 1.03, -1.78);
 
-  // --- Bathroom: compact wet room in 2B's south-west kitchen corner. -------
-  // Unit 2B ends at x=18; the earlier detailed bath in the east bay was outside it.
-  solid(root, colliders, { x: 7.2, z: 0.5, w: 0.6, d: 0.7, h: 0.78, color: '#e7ebed', tag: 'toilet' });
-  detail('apartment-toilet-tank', 0.6, 0.55, 0.22, porcelain, 7.2, 0.92, 0.84);
+  // --- Bathroom: frame the wet room and leave a 1.68 m entry. ---------------
+  // The fixtures were open to the kitchen. Solid walls give the bathroom its
+  // own footprint without obstructing either interaction approach.
+  wall(root, colliders, 6, 0.07, 7.40, 0.07, '#d8d1c5');
+  wall(root, colliders, 9.08, 0.07, 10.52, 0.07, '#d8d1c5');
+  wall(root, colliders, 10.52, 0.07, 10.52, 1.60, '#d8d1c5');
+  detail('apartment-bath-floor-tile', 4.27, 0.012, 1.40, tile, 8.28, 0.047, 0.80);
+  detail('apartment-bath-threshold', 1.62, 0.033, 0.19, oak, 8.24, 0.054, 0.07);
+  for (const x of [7.40, 9.08]) detail('apartment-bath-jamb-' + x, 0.065, 2.12, 0.26, satin, x, 1.06, 0.07);
+  detail('apartment-bath-jamb-head', 1.75, 0.075, 0.26, satin, 8.24, 2.16, 0.07);
+  detail('apartment-bath-jamb-lintel', 1.68, 0.50, 0.24, satin, 8.24, 2.45, 0.07);
+  solid(root, colliders, { x: 7.2, z: 0.56, w: 0.6, d: 0.7, h: 0.78, color: '#e7ebed', tag: 'toilet' });
+  detail('apartment-toilet-tank', 0.6, 0.55, 0.22, porcelain, 7.2, 0.92, 0.90);
   solid(root, colliders, { x: 8.7, z: 1.2, w: 0.9, d: 0.45, h: 0.84, color: '#e7ebed', tag: 'bath-sink' });
   detail('apartment-bath-vanity', 1.0, 0.08, 0.52, stone, 8.7, 0.9, 1.2);
-  detail('apartment-bath-mirror', 0.94, 0.9, 0.04, glass, 8.7, 1.55, 1.4);
-  solid(root, colliders, { x: 9.7, z: 0.45, w: 0.9, d: 1.0, h: 0.12, color: '#dfe3e6', tag: 'shower-tray' });
-  detail('apartment-bath-shower-tray', 0.98, 0.06, 1.08, porcelain, 9.7, 0.14, 0.45);
-  detail('apartment-bath-screen', 0.05, 1.75, 1.0, glass, 9.22, 0.9, 0.45);
+  detail('apartment-bath-mirror', 0.94, 0.9, 0.04, pbrMaterial('glass-mirror', { transparent: false }), 8.7, 1.55, 1.465);
+  detail('apartment-bath-tap', 0.11, 0.16, 0.06, steel, 8.7, 1.02, 1.40);
+  detail('apartment-bath-vanity-basin', 0.50, 0.024, 0.28, porcelain, 8.7, 0.95, 1.15);
+  solid(root, colliders, { x: 9.7, z: 0.585, w: 0.9, d: 0.72, h: 0.12, color: '#dfe3e6', tag: 'shower-tray' });
+  detail('apartment-bath-shower-tray', 0.98, 0.06, 0.78, porcelain, 9.7, 0.14, 0.585);
+  detail('apartment-bath-screen', 0.05, 1.75, 0.72, glass, 9.22, 0.9, 0.585);
   // The screen is glass visually, but it is still a wall to the foot capsule:
   // without this the player walks through the pane and into the shower.
-  colliders.push({ minX: 9.19, maxX: 9.25, minZ: -0.05, maxZ: 0.95, tag: 'bath-screen', maxY: 1.78 });
+  colliders.push({ minX: 9.19, maxX: 9.25, minZ: 0.225, maxZ: 0.945, tag: 'bath-screen', maxY: 1.78 });
   detail('apartment-bath-mat', 0.8, 0.02, 0.95, material('#7b8a90', { roughness: 1 }), 8.25, 0.04, 0.35);
-  detail('apartment-bath-towel', 0.52, 0.7, 0.04, material('#8aa0a8', { roughness: 1 }), 9.9, 1.25, 1.38);
+  detail('apartment-bath-towel', 0.52, 0.58, 0.06, material('#8aa0a8', { roughness: 1 }), 9.9, 1.25, 1.38);
+  detail('apartment-bath-towel-rail', 0.64, 0.035, 0.05, steel, 9.9, 1.52, 1.43);
+  detail('apartment-bath-shower-riser', 0.032, 0.68, 0.032, steel, 10.35, 1.46, 0.49);
+  detail('apartment-bath-shower-head', 0.23, 0.044, 0.18, steel, 10.24, 1.82, 0.49);
+  detail('apartment-bath-shower-post', 0.038, 1.75, 0.045, steel, 9.22, 0.9, 0.95);
+  detail('apartment-bath-shower-post-front', 0.038, 1.75, 0.045, steel, 9.22, 0.9, 0.225);
   detail('apartment-bath-tile-band', 3.3, 0.6, 0.03, tile, 8.5, 0.4, 1.42);
 
   // --- Recording corner: desk, chair, monitors, interface and treatment. -----
@@ -405,19 +449,22 @@ function unitInterior(root, colliders) {
     detail('apartment-studio-monitor', 0.55, 0.34, 0.14, material('#15171c', { roughness: 0.45 }), 14.8 + dx, 1.06, -1.6);
     detail('apartment-studio-monitor-screen', 0.46, 0.26, 0.012, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), 14.8 + dx, 1.06, -1.52);
   }
-  detail('apartment-studio-interface', 0.5, 0.08, 0.3, material('#20242c'), 15.9, 1.02, -1.3);
-  detail('apartment-studio-headphones', 0.18, 0.18, 0.06, steel, 15.9, 1.2, -1.5);
+  detail('apartment-studio-interface', 0.34, 0.08, 0.26, material('#20242c'), 15.66, 0.86, -1.30);
+  detail('apartment-studio-headphone-stand', 0.035, 0.16, 0.06, ink, 15.50, 0.90, -1.63);
+  detail('apartment-studio-headphones', 0.18, 0.14, 0.06, steel, 15.50, 1.02, -1.63);
   detail('apartment-studio-keyboard', 0.72, 0.04, 0.24, material('#15171c'), 14.2, 0.86, -1.22);
   detail('apartment-studio-mic-boom', 0.04, 1.15, 0.04, steel, 13.55, 1.35, -1.25);
   detail('apartment-studio-mic', 0.12, 0.24, 0.12, material('#2a2e34', { metalness: 0.5 }), 13.55, 1.92, -1.25);
   solid(root, colliders, { x: 13.45, z: -0.05, w: 0.55, d: 0.55, h: 0.47, color: '#2b2f38', tag: 'studio-chair' });
-  detail('apartment-studio-chair-back', 0.55, 0.62, 0.12, frame, 13.45, 1.18, 0.2);
+  detail('apartment-studio-chair-back', 0.55, 0.57, 0.12, frame, 13.45, 0.74, 0.16);
   for (let i = 0; i < 3; i += 1) {
     detail(`apartment-acoustic-panel-${i}`, 0.68, 0.82, 0.07, material('#3e4a50', { roughness: 1 }), 13.2 + i * 0.78, 1.72, -3.84);
   }
   detail('apartment-studio-panel-side', 0.07, 1.1, 1.6, material('#3e4a50', { roughness: 1 }), 12.72, 1.45, -2.9);
   detail('apartment-studio-rug', 2.7, 0.018, 2.1, material('#3d4248', { roughness: 1 }), 14.6, 0.04, -0.65);
-  detail('apartment-studio-lamp', 0.36, 0.25, 0.36, warmShade, 15.9, 1.48, -1.65);
+  detail('apartment-studio-lamp-base', 0.19, 0.045, 0.19, ink, 15.79, 0.842, -1.62);
+  detail('apartment-studio-lamp-stem', 0.035, 0.29, 0.035, steel, 15.79, 1.005, -1.62);
+  detail('apartment-studio-lamp', 0.24, 0.18, 0.23, warmShade, 15.79, 1.22, -1.62);
   // The studio window belongs in the unit's south wall at z = 8. It used to
   // float 0.6 m in front of the bath partition, so it was a framed pane in the
   // middle of a room with nothing behind it.
@@ -611,6 +658,7 @@ export function buildApartments({ settings = {} } = {}) {
   // A second, softer bulb over the bedroom so the far corner is not one pool
   // of light; only on a profile with the light budget for it.
   ceilingLamp(root, 15.4, 4.4, '#ffe8c6', lights >= 3);
+  ceilingLamp(root, 8.27, 0.59, '#fff2dc', false); // fixture only; no extra dynamic light
 
   // Realistic hinged doors connected to the door-collision solver.
   const apartmentDoors = [
