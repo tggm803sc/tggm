@@ -15,7 +15,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
-import { resizePostChain, disposePostChain } from './render-resources.js';
+import { resizePostChain, disposePostChain, inspectWebGlRenderer, createWebGlSupportProbe } from './render-resources.js';
 import { resolveSceneSky } from './sky-presentation.js';
 import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './render-cadence.js';
 import { addCinematicPasses } from './cinematic-post.js';
@@ -232,24 +232,20 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   };
   let profileId = settings.id;
 
-  // Android performance contract: weak mobile GPUs get a strictly cheaper
-  // profile so 30 FPS is a real target, not a claim. Detected from renderer
-  // string, memory, cores and viewport.
+  // Antialias is a context attribute. The device contract leaves it intact:
+  // the weak legacy "mobile" alias and the low profile both start without AA.
+  const renderer = new THREE.WebGLRenderer({
+    antialias: settings.antialias,
+    powerPreference: 'high-performance',
+    alpha: false,
+  });
+  // Inspect the gameplay renderer itself. A probe canvas used to allocate a
+  // second context, then deliberately lose it before any frame could be shown.
+  const softwareRenderer = inspectWebGlRenderer(renderer);
   let androidContract = null;
   if (typeof window !== 'undefined') {
-    const rendererString = (() => {
-      try {
-        const canvas = document.createElement('canvas');
-        const gl = canvas.getContext('webgl') || canvas.getContext('webgl2');
-        if (!gl) return '';
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return name;
-      } catch { return ''; }
-    })();
     const detection = detectAndroidProfile({
-      renderer: rendererString,
+      renderer: softwareRenderer,
       deviceMemory: typeof navigator !== 'undefined' ? navigator.deviceMemory : 0,
       maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
       hardwareConcurrency: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 0,
@@ -271,11 +267,6 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   let activeTimeOfDay = TIME_OF_DAY[timeOfDay] ? timeOfDay : 'night';
 
-  const renderer = new THREE.WebGLRenderer({
-    antialias: settings.antialias,
-    powerPreference: 'high-performance',
-    alpha: false,
-  });
   /**
    * Device pixels per CSS pixel. `pixelRatio` caps supersampling on a dense
    * panel; `renderScale` is the only lever that can render *below* native, which
@@ -559,19 +550,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   const frameSamples = [];
   const maxFrameSamples = 240;
   let previousRenderedAt = null;
-  let softwareRenderer = null;
   let textureQualityApplied = false;
 
-  /** The GPU string, once. Used to tell a software rasteriser from a real GPU. */
-  function rendererString() {
-    try {
-      const gl = renderer.getContext();
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-    } catch {
-      return null;
-    }
-  }
+
 
   /**
    * Textures are authored before the renderer exists, so they carry the WebGL
@@ -1051,7 +1032,6 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       // profile is affordable. The ladder
       // refuses to act inside its warm-up and needs sustained evidence in either
       // direction, so a single stalled frame cannot rewrite the quality.
-      if (!softwareRenderer) softwareRenderer = rendererString();
       const decision = ladder.observe({ frameMs: stats.frameMs, now: clockNow() });
       if (decision.changed) {
         applyLadderStep(decision.step);
@@ -1122,7 +1102,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       webgl: renderer.capabilities?.isWebGL2 ? 'WebGL 2' : 'WebGL 1',
       webgpu: typeof navigator !== 'undefined' && navigator.gpu ? 'API present (WebGL 2 renderer in use)' : 'unavailable',
       // The device string decides whether a measurement means anything at all.
-      renderer: softwareRenderer || rendererString(),
+      renderer: softwareRenderer,
       qualityStep: ladder.step,
       qualityLever: ladder.lever,
       stats: { ...stats },
@@ -1308,11 +1288,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   };
 }
 
+const checkWebGlSupport = createWebGlSupportProbe();
+
 export function webglSupported() {
-  try {
-    const canvas = document.createElement('canvas');
-    return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
+  return checkWebGlSupport();
 }

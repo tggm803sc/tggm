@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { box, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
+import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
 import { attachRealPlace } from '../geo/district.js';
@@ -611,6 +612,13 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.add(instancedBoxes(ROAD_PAINT, centreMarks, 'chester-centre-lines'));
   // The player-facing porch walkway joins the existing driveway bay.
   slab(root, { x: -3, z: 8.1, w: 5.2, d: 1.35, y: 0.048, color: '#9b9786', name: 'chester-home-to-drive' });
+  const garageMouth = FAMILY_DRIVEWAY;
+  slab(root, {x:garageMouth.x,z:10.7,w:garageMouth.width,d:3.9,y:0.025,color:'#555e60',name:'chester-garage-driveway-mouth'});
+  plaque(root, 'stackhouse-garage', 'FAMILY GARAGE', {
+    x: garageMouth.x + 1.9, y:1.12, z:9.0, w:1.68, h:0.38, bg:'#29483c',
+  });
+  root.add(box(0.12,1.0,0.12, HOUSE_COLUMN, [garageMouth.x+1.9,0.5,9.02]));
+
 
   highwaySign(root, 35, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
   highwaySign(root, 57, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);

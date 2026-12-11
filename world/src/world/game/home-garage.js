@@ -19,9 +19,9 @@ export const GARAGE_BAY = Object.freeze({ minX: 10.4, maxX: 13.6, minZ: -0.9, ma
 
 /** The gate in the apron fence and the drive that reaches it. */
 export const GARAGE_DRIVE = Object.freeze({
-  gate: { minX: 11.4, maxX: 14.0, z: 9.54 },
+  gate: { minX: 10.8, maxX: 13.6, z: 9.54 },
   strip: { minX: -8.3, maxX: 14.6, minZ: 9.4, maxZ: 13.0 },
-  entry: { x: 12.7, z: 8.4, heading: 0 },
+  entry: { x: 12.2, z: 8.4, heading: 0 },
 });
 
 export function buildGarageFitout({ root, colliders, withLight = true }) {

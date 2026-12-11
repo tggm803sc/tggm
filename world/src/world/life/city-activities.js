@@ -170,7 +170,18 @@ export const ACTIVITIES = Object.freeze([
     open: [8, 18],
     days: [1, 2, 3, 4, 5],
     effects: { energy: -26, cash: 92, social: 8, xp: 25 },
-    detail: 'Eight hours of answering a phone that does not ring.',
+    detail: 'Answer calls and check in guests on a four-hour shift.',
+  }),
+  activity({
+    id: 'market-stock-shift',
+    label: 'Stock the shelves',
+    kind: 'work',
+    venue: 'Chester Market',
+    minutes: 180,
+    open: [8, 18],
+    days: [1, 2, 3, 4, 5, 6],
+    effects: { energy: -20, hunger: -8, cash: 66, social: 3, xp: 16 },
+    detail: 'Unpack a delivery and restock the grocery aisles before close.',
   }),
   activity({
     id: 'rooftop-quiet',
@@ -204,14 +215,35 @@ export function writeActivities(save, patch, action = null) {
   return writeSlice(save, 'activities', { ...readActivities(save), ...patch }, action);
 }
 
-/** Opening hours can wrap midnight: 18–2 is open at 23 and at 1. */
+const weekday = day => ((day - 1) % 7 + 7) % 7 + 1;
+
+/** Service days recur weekly. After midnight, an overnight activity still
+ * belongs to the evening it opened, not to the next evening's schedule. */
 export function isOpen(activity, { hour = 12, day = 1 } = {}) {
-  if (!activity) return false;
-  if (!activity.days.includes(day)) return false;
+  if (!activity || !Number.isSafeInteger(day) || day < 1 ||
+      !Number.isFinite(hour) || hour < 0 || hour >= 24) return false;
   const [start, end] = activity.open;
+  const serviceDay = start > end && hour < end ? day - 1 : day;
+  if (!activity.days.includes(weekday(serviceDay))) return false;
   if (start === end) return true;
   if (start < end) return hour >= start && hour < end;
   return hour >= start || hour < end;
+}
+
+function shiftBlock(activities, activity, day, hour) {
+  if (activity.kind !== 'work') return '';
+  // The explicit date survives the truncated receipt list. Existing saves
+  // also honor a same-day shift already present in their history.
+  const history = Array.isArray(activities.history) ? activities.history : [];
+  if ((Number.isSafeInteger(activities.lastWorkDay) && activities.lastWorkDay >= day) ||
+      history.some(entry => entry?.day === day && ACTIVITIES.some(row => row.id === entry.id && row.kind === 'work'))) {
+    return 'You already worked a shift today.';
+  }
+  const [start, end] = activity.open;
+  const untilClose = end - hour + (start > end && hour >= start ? 24 : 0);
+  if (activity.minutes > untilClose * 60 + 1e-6) return 'It is too late to finish this shift before closing.';
+  if (activities.stats.energy < -(activity.effects.energy || 0)) return 'Rest first. You do not have enough energy for this shift.';
+  return '';
 }
 
 function requirementCheck(save, activity) {
@@ -226,14 +258,16 @@ function requirementCheck(save, activity) {
 }
 
 export function availableActivities(save, { hour = 12, day = 1 } = {}) {
+  const activities = readActivities(save);
   return ACTIVITIES.map((row) => {
     const requirement = requirementCheck(save, row);
     const open = isOpen(row, { hour, day });
+    const blocked = open ? shiftBlock(activities, row, day, hour) : '';
     return {
       ...row,
       open,
-      enabled: open && requirement.ok,
-      reason: !requirement.ok ? requirement.reason : !open ? 'Closed at this hour.' : '',
+      enabled: open && requirement.ok && !blocked,
+      reason: !requirement.ok ? requirement.reason : !open ? 'Closed at this hour.' : blocked,
     };
   });
 }
@@ -249,6 +283,8 @@ export function doActivity(save, id, { hour = 12, day = 1, at = Date.now() } = {
   const cost = Number(row.cost) || 0;
   if (cost > cash) return { ok: false, reason: `That costs $${cost}. You have $${cash}.`, save };
   const activities = readActivities(save);
+  const blocked = shiftBlock(activities, row, day, hour);
+  if (blocked) return { ok: false, reason: blocked, save };
   const stats = needEffects(activities.stats, row.effects);
   const reputation = Number(row.effects.reputation) || 0;
   const xp = Number(row.effects.xp) || 0;
@@ -266,6 +302,7 @@ export function doActivity(save, id, { hour = 12, day = 1, at = Date.now() } = {
       history: [...activities.history, entry].slice(-40),
       last: entry,
       count: activities.count + 1,
+      ...(row.kind === 'work' ? { lastWorkDay: day } : {}),
     },
     `activity:${id}`,
     at,
