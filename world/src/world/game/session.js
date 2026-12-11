@@ -14,6 +14,7 @@ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
+import { crossFamilyDriveway, familyGarageCamera } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
@@ -443,6 +444,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const instrumentState = { speed: 0, fuel: 0, brake: 0, direction: 'N', engine: 'off' };
   const driverInput = { seated: false, entering: false, exiting: false, speed: 0, throttle: 0, brake: 0, steer: 0, delta: 0 };
   let cameraFallbackToastShown = false;
+  let garageMountedCamera = null;
   // Cinematic playback and photo mode own the camera without replacing the
   // session: when they end, the normal follow rig resumes exactly where it was.
   let cinematicPlayer = null;
@@ -651,6 +653,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vehicleCamera = 'chase';
     cameraTransition = 0;
     cameraCollision = null;
+    garageMountedCamera = null;
     applyCameraFov(null);
     // clearScene has no frame delta (it runs from loadScene and from teardown),
     // so settle the lens here instead of reaching for a variable that only
@@ -3505,6 +3508,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, scene: sceneId };
   }
 
+  /** Continue driving at the same coordinates, heading and signed speed. */
+  function crossGarageMouth(hop) {
+    const from = currentSceneId;
+    if (from === 'scene-family-home' && save.world?.entry?.stage === 'family-home') {
+      callbacks.onHomeAction?.('leave', { save, sceneId: from });
+    }
+    loadScene(hop.scene, null, { freeRoam:true, intro:false,
+      spawn:hop.vehicle, vehicleSpawn:hop.vehicle });
+    enterVehicle('driver', { continuing:true });
+    vanState.speed = hop.vehicle.speed;
+    updateCamera(1/60, true);
+    hud.showToast(hop.scene === 'scene-family-home' ? 'Family garage · pull through the gate at low speed' : 'Chester · Main Street', 3);
+    engine.renderer.domElement.focus?.();
+  }
+
   /** Step out of the house into the Chester block, with the car in the drive. */
   function leaveHome() {
     // Read the exit before loading: `loadScene` replaces `sceneInfo`. The spawn
@@ -6308,8 +6326,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // (chase, driver-side, cinematic) stays the vehicle's own.
       const seatPose = playerSeatId === 'driver' ? null : config.camera.seats?.[playerSeatId];
       const vehicleProfile = seatPose ? { ...config.camera, cockpit: seatPose } : config.camera;
+      const mounted = familyGarageCamera(currentSceneId, vehicleCamera, vanState, garageMountedCamera);
+      const changedGarageView = mounted !== garageMountedCamera;
+      garageMountedCamera = mounted;
+      const snapCamera = immediate || changedGarageView;
       const resolved = resolveVehicleCamera({
-        mode: vehicleCamera,
+        mode: mounted || vehicleCamera,
         van: vanState,
         time: elapsed,
         orbitYaw,
@@ -6326,6 +6348,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         collided: resolved.collided,
         fraction: resolved.fraction,
         fallback: resolved.fallback,
+        garageMount: mounted,
       };
       if (resolved.fallback && !cameraFallbackToastShown) {
         cameraFallbackToastShown = true;
@@ -6344,11 +6367,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       // Driving needs a responsive follow rig: a slow chase camera trails the
       // vehicle through turns and makes the road disappear off the frame.
-      const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
+      const smooth = snapCamera ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
       cameraPosition.lerp(desired, smooth);
       cameraTarget.lerp(targetPoint, Math.min(1, delta * 14));
-      if (immediate) {
+      if (snapCamera) {
         cameraPosition.copy(desired);
         cameraTarget.copy(targetPoint);
       }
@@ -6360,6 +6383,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
 
+    garageMountedCamera = null;
     applyCameraFov(null);
     easeCameraFov(delta, immediate);
     applyCameraNear();
@@ -6870,11 +6894,46 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // local offset is vehicle configuration, so a wider vehicle exits wider.
     const config = currentVehicleConfig();
     const exitSeat = currentSeat();
-    const exitSide = seatSide(exitSeat);
-    const exitLocalX = exitSide * Math.abs(config.exit.x);
+    let exitSide = seatSide(exitSeat);
+    let exitLocalX = exitSide * Math.abs(config.exit.x);
+    let door = exitSeat.door;
     const exitX = vanState.x + exitLocalX * Math.cos(vanState.heading);
     const exitZ = vanState.z - exitLocalX * Math.sin(vanState.heading);
-    const resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solidColliders({ ownVehicle: false }), PLAYER_RADIUS);
+    const solids = solidColliders({ ownVehicle: false });
+    let resolved = resolveObstacles({ x: exitX, z: exitZ, speed: 0 }, solids, PLAYER_RADIUS);
+    const homeBay = sceneInfo?.garage?.bay;
+    if (currentSceneId === 'scene-family-home' && homeBay && vanState.x >= homeBay.minX &&
+        vanState.x <= homeBay.maxX && vanState.z >= homeBay.minZ - 0.5 && vanState.z <= 5.6) {
+      // The generic road exit can push a capsule through the outside wall.
+      // In the bay, choose a grounded landing with an unobstructed path and
+      // use the opposite door if the driver's side really is too tight.
+      const minStep = (config.collision.halfWidth ?? config.collision.radius) + PLAYER_RADIUS + 0.10;
+      const maxStep = Math.max(minStep, Math.abs(config.exit.x));
+      const bounds = sceneInfo.bounds;
+      let landing = null;
+      for (const side of [exitSide, -exitSide]) {
+        for (const step of [maxStep, (maxStep+minStep)/2, minStep]) {
+          const local = side*step;
+          const point = {x:vanState.x+local*Math.cos(vanState.heading),z:vanState.z-local*Math.sin(vanState.heading)};
+          if (point.x<bounds.minX+PLAYER_RADIUS || point.x>bounds.maxX-PLAYER_RADIUS ||
+              point.z<bounds.minZ+PLAYER_RADIUS || point.z>bounds.maxZ-PLAYER_RADIUS ||
+              !groundAt(footSurfaces,point.x,point.z,{feetY:0})) continue;
+          // Ignore the player's own shell but never pass through walls/fixtures.
+          const clear = [0.25,0.5,0.75,1].every(f => !blockedByCapsule(solids,
+            vanState.x+(point.x-vanState.x)*f,vanState.z+(point.z-vanState.z)*f,0));
+          if (clear) {landing={point,side,local};break;}
+        }
+        if (landing) break;
+      }
+      if (!landing) {
+        hud.showToast('Not enough room to open a door. Reposition the car and try again.', 3);
+        return false;
+      }
+      resolved = landing.point;
+      if (landing.side !== exitSide) door=config.seats?.find(s=>seatSide(s)===landing.side)?.door || null;
+      exitSide = landing.side;
+      exitLocalX = landing.local;
+    }
     if (!playerMesh || !playerSeated) {
       footYaw = vanState.heading;
       player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
@@ -6892,16 +6951,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // still cutting away from the seat. A rear passenger uses the rear door and
     // the wider rear exit point instead of the driver's.
     const seat = currentSeat();
-    const side = seatSide(seat);
-    const localExit = side * Math.abs(config.exit.x);
-    openVehicleDoor(vanMesh, seat.door);
+    if (door) openVehicleDoor(vanMesh, door);
     seatExit = {
       elapsed: 0,
       duration: config.exit.duration,
-      side,
-      door: seat.door || null,
+      side: exitSide,
+      door: door || null,
       from: { x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z },
-      to: { x: localExit, y: seat.y, z: seat.z },
+      to: { x: exitLocalX, y: seat.y, z: seat.z },
       world: { x: resolved.x, z: resolved.z },
     };
     audio.door();
@@ -7592,8 +7649,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
     }
 
+    const drivewayDrive = mode === 'vehicle' && playerSeatId === 'driver' && !currentMissionId && !seatEntry && !seatExit
+      && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
+    const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
+    const drivewayHop = preDrive && mode === 'vehicle' && crossFamilyDriveway(currentSceneId, preDrive, vanState);
+    if (drivewayHop) { crossGarageMouth(drivewayHop); return; }
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);

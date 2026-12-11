@@ -641,6 +641,8 @@ function handleHomeAction(action, context = {}) {
   if (objective) markMovingDay(objective);
   if (action === 'leave') {
     const entry = readEntry(RUNTIME.save);
+    // Visiting again must not rewind a completed Charlotte arrival.
+    if (entry.stage !== 'family-home') return;
     RUNTIME.save = {
       ...RUNTIME.save,
       world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'chester' } },
