@@ -49,6 +49,9 @@ export const DESTINATIONS = Object.freeze({
     finalScene: 'scene-district',
     via: 'charlotte',
   }),
+  airport: Object.freeze({
+    id: 'airport', label: 'Meridian Airport', finalScene: 'scene-airport', via: 'meridian',
+  }),
 });
 
 /** "420 m" / "1.4 km" — never "0.4 km" for something a driver can see. */

@@ -52,7 +52,7 @@ const BUS_STOP_SIGN = pbrMaterial('steel', { roughness: 0.3, metalness: 0.72 });
 const ROOF_SHINGLE = pbrMaterial('asphalt', { color: 0x393b40, roughness: 0.96, metalness: 0.0 });
 const TRIM_PAINT = pbrMaterial('plaster-rough', { color: 0xe9e3d3, roughness: 0.88, metalness: 0.0 });
 const KERB_STONE = pbrMaterial('curb', { roughness: 0.94, metalness: 0.0 });
-const ROAD_PAINT = pbrMaterial('concrete', { color: 0xd9d6c6, roughness: 0.9, metalness: 0.0 });
+const ROAD_PAINT = new THREE.MeshBasicMaterial({ color: '#ded5bb', toneMapped: false });
 const HEDGE_LEAF = pbrMaterial('grass', { color: 0x39522f, roughness: 1.0, metalness: 0.0 });
 const HYDRANT_RED = pbrMaterial('brick-painted', { color: 0x9d2f28, roughness: 0.7, metalness: 0.1 });
 const BIN_GREEN = pbrMaterial('steel-dark', { color: 0x2f4038, roughness: 0.75, metalness: 0.2 });
@@ -256,7 +256,9 @@ function house(root, colliders, row) {
   }
 
   if (row.driveway) {
-    slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2, color: '#565a5e' });
+    // Separate this pavement top from Main Street's asphalt at y=0.06.
+    slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2,
+      y: player ? 0.035 : 0.025, color: '#565a5e', name: player ? 'chester-family-driveway' : null });
   }
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: 'house' });
 }
@@ -304,6 +306,43 @@ function playArea(root) {
   tree(root, PARK.x + 8, PARK.z + 5, 1.1);
 }
 
+// The asphalt is the source of truth: a crossing street cuts only the
+// side it reaches, leaving the opposite sidewalk intact at a T-junction.
+function streetAxis(street) {
+  const horizontal = Math.abs(street.from.z - street.to.z) < 0.01;
+  const along = horizontal ? 'x' : 'z';
+  const across = horizontal ? 'z' : 'x';
+  return { horizontal, along, across,
+    min: Math.min(street.from[along], street.to[along]),
+    max: Math.max(street.from[along], street.to[along]),
+    axis: street.from[across] };
+}
+
+function streetSpans(street, acrossLo, acrossHi, clearance = 0.35, extra = []) {
+  const axis = streetAxis(street);
+  const gaps = [...extra];
+  for (const crossing of STREETS) {
+    const other = streetAxis(crossing);
+    if (street.id === crossing.id || other.horizontal === axis.horizontal ||
+      other.max <= acrossLo || other.min >= acrossHi) continue;
+    gaps.push([crossing.from[axis.along] - crossing.width / 2 - clearance,
+      crossing.from[axis.along] + crossing.width / 2 + clearance]);
+  }
+  const spans = [];
+  let lo = axis.min;
+  for (const [start, end] of gaps.sort((a, b) => a[0] - b[0])) {
+    if (end <= lo || start >= axis.max) continue;
+    if (start > lo) spans.push([lo, start]);
+    lo = Math.max(lo, end);
+    if (lo >= axis.max) return spans;
+  }
+  if (lo < axis.max) spans.push([lo, axis.max]);
+  return spans;
+}
+
+const FAMILY_APRON_GAP = [-10, 10];
+const HOME_DRIVE_MARK = Object.freeze({ x: -5.6, z: 9.6, heading: Math.PI / 2 });
+
 // Main Street furniture: kerbs, paint, lamps, hydrants, bins, a shelter and the
 // junction crossing. All visual: no new colliders, so the walk gate and the
 // vehicle solver see exactly the street they saw before.
@@ -312,25 +351,24 @@ function streetDressing(root) {
   const halfWidth = main.width / 2;
   const northEdge = main.from.z - halfWidth;
   const southEdge = main.from.z + halfWidth;
-  const westEnd = -66;
-  const eastEnd = 78;
-  const midX = (westEnd + eastEnd) / 2;
-  const full = eastEnd - westEnd;
+  const kerbs = [];
+  const edges = [];
+  for (const [side, edge] of [[-1, northEdge], [1, southEdge]]) {
+    const extra = side < 0 ? [FAMILY_APRON_GAP] : [];
+    const spans = streetSpans(main, Math.min(edge, edge + side * 0.36),
+      Math.max(edge, edge + side * 0.36), 0.35, extra);
+    for (const [from, to] of spans) {
+      kerbs.push({ x: (from + to) / 2, y: 0.1, z: edge + side * 0.17, w: to - from, h: 0.2, d: 0.34 });
+      edges.push({ x: (from + to) / 2, y: 0.075, z: edge - side * 0.42, w: to - from, h: 0.02, d: 0.12 });
+    }
+  }
+  root.add(instancedBoxes(KERB_STONE, kerbs, 'chester-main-kerbs'));
+  root.add(instancedBoxes(ROAD_PAINT, edges, 'chester-main-edge-lines'));
 
-  // Kerbs. The north kerb breaks around the Stackhouse porch, which the
-  // compressed block puts on the road line.
-  root.add(box(full, 0.2, 0.34, KERB_STONE, [midX, 0.1, southEdge + 0.17]));
-  root.add(box(56, 0.2, 0.34, KERB_STONE, [-38, 0.1, northEdge - 0.17]));
-  root.add(box(68, 0.2, 0.34, KERB_STONE, [44, 0.1, northEdge - 0.17]));
-  // Edge lines.
-  root.add(box(full, 0.02, 0.12, ROAD_PAINT, [midX, 0.075, southEdge - 0.42]));
-  root.add(box(56, 0.02, 0.12, ROAD_PAINT, [-38, 0.075, northEdge + 0.42]));
-  root.add(box(68, 0.02, 0.12, ROAD_PAINT, [44, 0.075, northEdge + 0.42]));
-
-  // Zebra crossing over Main at the East 7th junction.
+  // Cross Main beside the through-junction, not down the middle of East 7th.
   const stripes = [];
   for (let i = -3; i <= 3; i += 1) {
-    stripes.push({ x: i * 0.86, y: 0.075, z: main.from.z, w: 0.52, h: 0.02, d: main.width - 0.7 });
+    stripes.push({ x: 7 + i * 0.73, y: 0.091, z: main.from.z, w: 0.42, h: 0.02, d: main.width - 0.85 });
   }
   root.add(instancedBoxes(ROAD_PAINT, stripes, 'chester-crosswalk'));
 
@@ -416,8 +454,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   // Ground and the streets. The ground runs past the east end of Main because
   // the block does not stop where the houses do: SC-9 carries on out of town.
   root.add(box(200, 0.1, 120, pbrMaterial('grass', { color: 0x3c4a34, roughness: 1, metalness: 0.0 }), [10, -0.05, 14]));
+  const sidewalkPieces = [];
+  const centreMarks = [];
   for (const street of STREETS) {
-    const horizontal = Math.abs(street.from.z - street.to.z) < 0.01;
+    const { horizontal, axis } = streetAxis(street);
     const length = Math.hypot(street.to.x - street.from.x, street.to.z - street.from.z);
     root.add(
       box(
@@ -425,31 +465,36 @@ export function buildNeighbourhood({ settings = {} } = {}) {
         0.06,
         horizontal ? street.width : length,
         roadMat,
-        [(street.from.x + street.to.x) / 2, 0.03, (street.from.z + street.to.z) / 2],
+        [(street.from.x + street.to.x) / 2, horizontal ? 0.03 : 0.028, (street.from.z + street.to.z) / 2],
       ),
     );
-    // Centre line.
+    // Keep centre paint out of the perpendicular road and the zebra.
+    const markingSpans = streetSpans(street, axis - 0.08, axis + 0.08, 1,
+      street.id === 'main' ? [[4.3, 9.7]] : []);
     const lineCount = Math.max(2, Math.floor(length / 8));
     for (let i = 0; i < lineCount; i += 1) {
       const t = (i + 0.5) / lineCount;
       const x = street.from.x + (street.to.x - street.from.x) * t;
       const z = street.from.z + (street.to.z - street.from.z) * t;
-      root.add(box(horizontal ? 2.4 : 0.14, 0.02, horizontal ? 0.14 : 2.4, pbrMaterial('concrete', { color: 0xc9c2a6 }), [x, 0.07, z]));
+      const along = horizontal ? x : z;
+      if (!markingSpans.some(([a, b]) => along - 1.25 >= a && along + 1.25 <= b)) continue;
+      centreMarks.push({ x, y: 0.075, z, w: horizontal ? 2.4 : 0.14, h: 0.02, d: horizontal ? 0.14 : 2.4 });
     }
-    // Sidewalk slabs along both edges.
     for (const side of [-1, 1]) {
-      const offset = street.width / 2 + 1.2;
-      root.add(
-        box(
-          horizontal ? length : 2.4,
-          0.12,
-          horizontal ? 2.4 : length,
-          pbrMaterial('concrete', { color: 0x8d8c84, roughness: 0.95 }),
-          [horizontal ? (street.from.x + street.to.x) / 2 : street.from.x + side * offset, 0.06, horizontal ? street.from.z + side * offset : (street.from.z + street.to.z) / 2],
-        ),
-      );
+      const across = axis + side * (street.width / 2 + 1.2);
+      const spans = streetSpans(street, across - 1.2, across + 1.2, 0.35,
+        street.id === 'main' && side < 0 ? [FAMILY_APRON_GAP] : []);
+      for (const [from, to] of spans) {
+        const along = (from + to) / 2;
+        sidewalkPieces.push({ x: horizontal ? along : across, y: 0.06, z: horizontal ? across : along,
+          w: horizontal ? to - from : 2.4, h: 0.12, d: horizontal ? 2.4 : to - from });
+      }
     }
   }
+  root.add(instancedBoxes(STREET_SLAB, sidewalkPieces, 'chester-cut-sidewalks'));
+  root.add(instancedBoxes(ROAD_PAINT, centreMarks, 'chester-centre-lines'));
+  // The player-facing porch walkway joins the existing driveway bay.
+  slab(root, { x: -3, z: 8.1, w: 5.2, d: 1.35, y: 0.048, color: '#9b9786', name: 'chester-home-to-drive' });
 
   highwaySign(root, 35, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
   highwaySign(root, 57, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
@@ -464,7 +509,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   // the block simply stopped at an invisible wall, which is why the player could
   // drive to the last house and find nothing beyond it.
   const exitRoad = box(
-    TOWN_EXIT.to.x - TOWN_EXIT.from.x + 4,
+    TOWN_EXIT.to.x - TOWN_EXIT.from.x,
     0.06,
     TOWN_EXIT.width,
     roadMat,
@@ -473,7 +518,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   exitRoad.name = 'sc9-exit-road';
   root.add(exitRoad);
   for (let x = TOWN_EXIT.from.x + 4; x < TOWN_EXIT.to.x; x += 8) {
-    root.add(box(2.4, 0.02, 0.14, pbrMaterial('concrete', { color: 0xc9c2a6 }), [x, 0.07, TOWN_EXIT.from.z]));
+    root.add(box(2.4, 0.02, 0.14, ROAD_PAINT, [x, 0.077, TOWN_EXIT.from.z]));
   }
   // Highway gantry: the sign a driver actually sees before the on-ramp.
   for (const postZ of [TOWN_EXIT.from.z - 7.2, TOWN_EXIT.from.z + 7.2]) {
@@ -542,8 +587,8 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     // from the street, while the authored block stays clear of real footprints.
     transform: { x: 0, z: -70 },
     layers: {
-      // Include a coarse DEM cell of padding so triangles cannot rise through
-      // the playable road or the on-ramp even on the lowest quality tier.
+      // Grade intersecting geo triangles below the painted playable roads.
+      flattenWorld: [{ minX: -66, maxX: 88, minZ: -14, maxZ: 43 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
       clearings: [{ minX: -90, maxX: 110, minZ: -35, maxZ: 65 }],
     },
@@ -552,7 +597,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const grounds = [
     { minX: -70, maxX: 70, minZ: -16, maxZ: 44, top: 0, y: 0, tag: 'ground' },
     { minX: 62, maxX: 88, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
-    { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
+    { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.075, y: 0.075, tag: 'driveway' },
     { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
   ];
 
@@ -593,8 +638,8 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     exitRoute: TOWN_EXIT,
     homeAnchors: NEIGHBORHOOD_ANCHORS,
     grounds,
-    vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
-    driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    vanSpawn: { ...HOME_DRIVE_MARK },
+    driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
     traffic,
     update(delta) {
@@ -606,7 +651,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     },
     map: {
       roads: [
-        ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width })),
+        ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
         { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
       ],
       buildings: [

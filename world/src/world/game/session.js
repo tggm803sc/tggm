@@ -29,6 +29,7 @@ import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
+import { regionalRoadRoute } from '../geo/regional-road-route.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
@@ -389,6 +390,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The journey is the chain of scenes a drive passes through. It survives a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
+  let pinnedJourney = null; // explicit regional GPS, not an automatic transfer
   let guidance = null;
   let arrivalCommitted = false;
   let vanDistance = 0;
@@ -3306,6 +3308,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
     }
+    if (!near && currentSceneId === 'scene-family-home') {
+      const npc = nearestNpc(1.8);
+      if (npc) {
+        setPrompt(`Press E to talk to ${npc.data.name}`);
+        if (interactPressed) {
+          interactPressed = false;
+          callbacks.onHomeAction?.('family-talk:' + npc.data.id, {
+            save, sceneId: currentSceneId, day: cityDay, hour: cityHour,
+          });
+        }
+        return;
+      }
+    }
     if (!near && currentSceneId === 'scene-apartments') {
       const npc = nearestNpc(2.6);
       if (npc) {
@@ -3330,7 +3345,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       leaveHome();
       return;
     }
-    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId });
+    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
   }
 
   /**
@@ -3560,7 +3575,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerSeatId !== 'driver' || seatEntry || seatExit || currentMissionId) return;
     const destination = corridorTravelDestination(vanState);
     // Meridian is reached through Charlotte, so northbound travel keeps that itinerary.
-    if (destination === 'charlotte' && journey?.destination?.id === 'meridian') return;
+    if (destination === 'charlotte' && ['meridian', 'airport'].includes(journey?.destination?.id)) return;
     if (destination && destination !== journey?.destination?.id) {
       setJourney(destination);
       hud.showToast(destination === 'chester' ? 'I-77 South · Chester return' : 'I-77 North · Charlotte', 3);
@@ -3582,15 +3597,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function journeyPhoneView() {
     const point = mode === 'vehicle' ? vanState : player;
+    const next = activeRegionalExit();
+    const planned = DESTINATIONS[pinnedJourney];
     const readout = guidance?.updateAt(point.x, point.z, point.heading);
     return {
-      destination: journey?.destination?.id || null,
-      label: journey?.destination?.label || null,
-      instruction: readout?.ok ? readout.instruction : null,
-      remaining: readout?.ok ? readout.remainingLabel : null,
+      destination: planned?.id || journey?.destination?.id || null,
+      label: planned?.label || journey?.destination?.label || null,
+      instruction: next ? roadLinkPrompt(next, point) : readout?.ok ? readout.instruction : null,
+      remaining: next ? null : readout?.ok ? readout.remainingLabel : null,
       arrived: Boolean(readout?.ok && readout.arrived),
       route: guidance?.routePoints() || [],
-      options: journeyChoices(journey, currentSceneId),
+      options: journeyChoices(planned ? { destination: planned } : journey, currentSceneId),
     };
   }
 
@@ -3927,7 +3944,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const destination = journey?.destination?.id;
         return corridorMapGoal(sceneInfo, destination, gateForScene(currentSceneId, { destination }));
       }
-      if (mode === 'vehicle' && ['scene-neighborhood', 'scene-apartments'].includes(currentSceneId)) return currentRoadExit();
+      if (mode === 'vehicle' && (activeRegionalExit() || ['scene-neighborhood', 'scene-apartments'].includes(currentSceneId))) return currentRoadExit();
       if (mode === 'vehicle' && navTarget?.id?.startsWith('road:')) {
         return roadLinksFor(currentSceneId).find(link => 'road:' + link.id === navTarget.id) || null;
       }
@@ -4150,7 +4167,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     drawMap();
   }
 
+  function activeRegionalExit() {
+    const destination = DESTINATIONS[pinnedJourney];
+    if (!destination) return null;
+    const leg = regionalRoadRoute(currentSceneId, destination.finalScene)?.[0];
+    return leg?.id ? leg : null;
+  }
+
   function currentRoadExit() {
+    const regional = navTarget?.id?.startsWith('road:') ? null : activeRegionalExit();
+    if (regional) return regional;
     return selectRoadExit(roadLinksFor(currentSceneId), {
       targetId: navTarget?.id, destination: journey?.destination?.id, heading: vanState.heading,
     });
@@ -4181,8 +4207,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.showToast(`You are already at ${destination.label}.`, 3);
         return true;
       }
-      const result = setJourney(destination.id);
-      const readout = guidanceReadout();
+      pinnedJourney = destination.id;
+      navTarget = null;
+      // If we are already on the interstate, only the nearby regional gate
+      // determines whether this leg is northbound or southbound.
+      const first = regionalRoadRoute(currentSceneId, destination.finalScene)?.[0];
+      const legDestination = currentSceneId === 'scene-corridor' &&
+        first?.to === 'scene-neighborhood' ? 'chester' : destination.id;
+      const result = setJourney(legDestination);
+      const readout = activeRegionalExit() ? null : guidanceReadout();
       hud.togglePhone(false);
       hud.showToast(
         readout
@@ -4196,6 +4229,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (pointId === 'clear') {
       navTarget = null;
+      pinnedJourney = null;
       hud.showToast('Route cleared.', 2);
       drawMap();
       syncPhone();
@@ -7563,7 +7597,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
     } else if (currentSceneId === 'scene-corridor' && mode === 'vehicle') corridorObjectives();
-    else if (mode === 'vehicle' && !currentMissionId && ['scene-neighborhood','scene-apartments'].includes(currentSceneId)) {
+    else if (mode === 'vehicle' && !currentMissionId && (activeRegionalExit() || ['scene-neighborhood','scene-apartments'].includes(currentSceneId))) {
       const route = currentRoadExit();
       const stopped = Math.abs(vanState.speed) < 1.5;
       if (route) setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
