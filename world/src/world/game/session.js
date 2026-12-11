@@ -14,7 +14,7 @@ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome } from './family-home.js';
-import { crossFamilyDriveway } from './family-driveway-link.js';
+import { crossFamilyDriveway, familyGarageCamera } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
@@ -444,6 +444,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const instrumentState = { speed: 0, fuel: 0, brake: 0, direction: 'N', engine: 'off' };
   const driverInput = { seated: false, entering: false, exiting: false, speed: 0, throttle: 0, brake: 0, steer: 0, delta: 0 };
   let cameraFallbackToastShown = false;
+  let garageMountedCamera = null;
   // Cinematic playback and photo mode own the camera without replacing the
   // session: when they end, the normal follow rig resumes exactly where it was.
   let cinematicPlayer = null;
@@ -652,6 +653,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vehicleCamera = 'chase';
     cameraTransition = 0;
     cameraCollision = null;
+    garageMountedCamera = null;
     applyCameraFov(null);
     // clearScene has no frame delta (it runs from loadScene and from teardown),
     // so settle the lens here instead of reaching for a variable that only
@@ -6324,8 +6326,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // (chase, driver-side, cinematic) stays the vehicle's own.
       const seatPose = playerSeatId === 'driver' ? null : config.camera.seats?.[playerSeatId];
       const vehicleProfile = seatPose ? { ...config.camera, cockpit: seatPose } : config.camera;
+      const mounted = familyGarageCamera(currentSceneId, vehicleCamera, vanState, garageMountedCamera);
+      const changedGarageView = mounted !== garageMountedCamera;
+      garageMountedCamera = mounted;
+      const snapCamera = immediate || changedGarageView;
       const resolved = resolveVehicleCamera({
-        mode: vehicleCamera,
+        mode: mounted || vehicleCamera,
         van: vanState,
         time: elapsed,
         orbitYaw,
@@ -6342,6 +6348,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         collided: resolved.collided,
         fraction: resolved.fraction,
         fallback: resolved.fallback,
+        garageMount: mounted,
       };
       if (resolved.fallback && !cameraFallbackToastShown) {
         cameraFallbackToastShown = true;
@@ -6360,11 +6367,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       // Driving needs a responsive follow rig: a slow chase camera trails the
       // vehicle through turns and makes the road disappear off the frame.
-      const smooth = immediate ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
+      const smooth = snapCamera ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
       cameraPosition.lerp(desired, smooth);
       cameraTarget.lerp(targetPoint, Math.min(1, delta * 14));
-      if (immediate) {
+      if (snapCamera) {
         cameraPosition.copy(desired);
         cameraTarget.copy(targetPoint);
       }
@@ -6376,6 +6383,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
 
+    garageMountedCamera = null;
     applyCameraFov(null);
     easeCameraFov(delta, immediate);
     applyCameraNear();

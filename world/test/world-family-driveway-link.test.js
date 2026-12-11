@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FAMILY_DRIVEWAY, crossFamilyDriveway } from '../src/world/game/family-driveway-link.js';
+import { FAMILY_DRIVEWAY, crossFamilyDriveway, familyGarageCamera } from '../src/world/game/family-driveway-link.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
@@ -18,6 +18,16 @@ test('driveway crossing uses the physical mouth and preserves heading and signed
   assert.equal(trace(street,{...leave,x:x-.7},{...arrive,x:x+.7}),null);
   assert.equal(trace(street,leave,{...arrive,speed:0}),null);
   assert.equal(trace('scene-corridor',leave,arrive),null);
+});
+
+test('garage auto camera is mounted in both travel directions and preserves explicit camera picks',()=>{
+  const p={x,z:4,speed:2};
+  assert.equal(familyGarageCamera(home,'chase',p),'hood');
+  assert.equal(familyGarageCamera(home,'chase',{...p,speed:-2}),'rear');
+  assert.equal(familyGarageCamera(home,'chase',{...p,speed:0},'rear'),'rear');
+  assert.equal(familyGarageCamera(home,'chase',{...p,z:9,speed:-2},'rear'),null);
+  assert.equal(familyGarageCamera(home,'cockpit',p),null);
+  assert.equal(familyGarageCamera(street,'chase',p),null);
 });
 
 test('real session accepts a street-to-bay park, normal exit, reload, and reverse out',()=>{

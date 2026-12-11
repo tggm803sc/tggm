@@ -25,3 +25,12 @@ export function crossFamilyDriveway(scene, from, to) {
   if (Math.abs(at-x)>centreClearance || Math.abs(to.x-x)>centreClearance) return null;
   return { scene:outward ? street : home, vehicle:{x:to.x,z:to.z,heading:to.heading,speed:to.speed} };
 }
+
+/** A chase boom sweeps through the garage roof; use the vehicle-mounted lens
+ * near the bay without taking away the player's explicit camera picks. */
+export function familyGarageCamera(scene, selected, vehicle, prior = null) {
+  if (scene !== FAMILY_DRIVEWAY.home || !vehicle || vehicle.x < 9.45 ||
+      vehicle.x > 14.55 || vehicle.z < -1.2 || vehicle.z > (prior ? 8.75 : 8.2) ||
+      ['hood','rear','cockpit'].includes(selected)) return null;
+  return vehicle.speed < -0.22 || (prior === 'rear' && vehicle.speed < 0.22) ? 'rear' : 'hood';
+}
