@@ -123,7 +123,11 @@ export const ANDROID_CONTRACT = Object.freeze({
  */
 export function applyAndroidContract(profile, isWeak) {
   if (!isWeak) return profile;
-  const key = profile.name || ({ mobile: 'mobile-balanced', performance: 'mobile-low' }[profile.id] ?? profile.id);
+  // The contract is keyed by quality-profile id. A profile that also carried a
+  // display `name` used to win the lookup, miss every key and come back
+  // uncapped, so a weak phone kept the desktop cost after a profile switch.
+  const byId = ({ mobile: 'mobile-balanced', performance: 'mobile-low' }[profile.id] ?? profile.id);
+  const key = ANDROID_CONTRACT[byId] ? byId : profile.name;
   const contract = ANDROID_CONTRACT[key];
   if (!contract) return profile;
   if (!profile.id) return Object.freeze({ ...profile, ...contract, name: key + '-android' });
