@@ -29,7 +29,8 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'hall', label: 'Hallway', minX: -3, maxX: 3, minZ: -7, maxZ: 3.5, floor: '#3f322c' },
   { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
-  { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -7, maxZ: 0, floor: '#41454a' },
+  { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
+  { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -3.6, maxZ: 0, floor: '#41454a' },
 ]);
 
 /** The interaction points. Radius is metres, measured on the floor plane. */
@@ -386,7 +387,9 @@ function living(root, colliders, withLight) {
   root.add(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [-5.75, 0.48, 5.6]));
   solid(root, colliders, { x: -6, z: 6.6, w: 1.6, d: 0.35, h: 1.0, color: '#22262c', tag: 'tv-unit' });
   root.add(box(1.3, 0.75, 0.06, material('#0d1014', { roughness: 0.4 }), [-6, 1.2, 6.4]));
-  root.add(box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]));
+  const tvScreen = box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]);
+  tvScreen.name = 'family-television-screen'; // remains mutable during static batching
+  root.add(tvScreen);
   solid(root, colliders, { x: -8.5, z: 4.3, w: 0.5, d: 1.4, h: 1.9, color: '#3b2c24', tag: 'bookshelf' });
   // Clear of the hall-to-kitchen doorway. At (2.4, 6.3) its capsule band reached
   // into the only walking line between the table and the wall.
@@ -466,6 +469,35 @@ function kitchen(root, colliders, withLight) {
   ceilingLamp(root, 6.0, 3.2, withLight);
 }
 
+function parentsBedroom(root, colliders) {
+  const walnut = pbrMaterial('walnut', { color: '#49352a' });
+  const linen = pbrMaterial('linen', { color: '#e5dfd1' });
+  const duvet = pbrMaterial('fabric', { color: '#394958' });
+  const shade = pbrMaterial('warmShade');
+  // One broad, low set of visual layers; the whole bed shares a single box.
+  colliders.push({ minX:5.38,maxX:7.62,minZ:-6.79,maxZ:-4.63,tag:'parents-bed' });
+  const platform = box(2.24,0.46,2.12,walnut,[6.5,0.23,-5.73]);
+  platform.name = 'parents-bedroom-bed';
+  root.add(platform);
+  root.add(box(2.21,0.65,0.13,walnut,[6.5,0.74,-6.725]));
+  root.add(box(2.15,0.23,1.97,linen,[6.5,0.575,-5.72]));
+  root.add(box(2.16,0.05,1.51,duvet,[6.5,0.715,-5.51]));
+  for (const x of [5.95,7.05]) root.add(box(0.86,0.13,0.38,linen,[x,0.755,-6.4]));
+  for (const x of [5.04,7.96]) {
+    colliders.push({ minX:x-0.23,maxX:x+0.23,minZ:-6.74,maxZ:-6.28,tag:'parents-nightstand' });
+    root.add(box(0.46,0.52,0.46,walnut,[x,0.26,-6.51]));
+    root.add(box(0.04,0.25,0.04,walnut,[x,0.645,-6.51]));
+    root.add(box(0.23,0.19,0.23,shade,[x,0.865,-6.51]));
+  }
+  colliders.push({ minX:7.93,maxX:8.84,minZ:-4.78,maxZ:-3.90,tag:'parents-dresser' });
+  root.add(box(0.9,0.82,0.85,walnut,[8.385,0.41,-4.33]));
+  for (const y of [0.17,0.40,0.63]) root.add(box(0.86,0.19,0.03,duvet,[8.385,y,-4.75]));
+  rug(root, 5.8, -4.29, 2.2, 0.71, '#553c34');
+  roofArt(root, 8.91, 1.7, -5.46, -1);
+  windowPane(root, 6.5, 1.91, -6.85, 0, 1.6, 0.75);
+  ceilingLamp(root, 6.15, -5.3, false);
+}
+
 function utility(root, colliders) {
   const enamel = material('#d9ddd9', { roughness: 0.52 });
   const metal = material('#565e60', { roughness: 0.46, metalness: 0.36 });
@@ -474,7 +506,7 @@ function utility(root, colliders) {
   const linen = material('#c8b493', { roughness: 0.91 });
   // Appliance trim fits inside the existing movement footprint.
   for (const [id, x] of [['washer', 4.2], ['dryer', 5.1]]) {
-    const z = -6.2;
+    const z = -2.96;
     colliders.push({ minX: x - 0.325, maxX: x + 0.325, minZ: z - 0.325, maxZ: z + 0.325, tag: id });
     root.add(box(0.65, 0.90, 0.61, enamel, [x, 0.45, z - 0.02]));
     root.add(box(0.57, 0.12, 0.025, metal, [x, 0.79, z + 0.293]));
@@ -487,21 +519,21 @@ function utility(root, colliders) {
     rim.position.set(x, 0.39, z + 0.31);
     root.add(rim);
   }
-  colliders.push({ minX: 7.95, maxX: 8.45, minZ: -6, maxZ: -4, tag: 'shelving' });
-  for (const z of [-5.965, -4.035]) root.add(box(0.50, 1.8, 0.07, wood, [8.2, 0.90, z]));
-  for (const y of [0.24, 0.76, 1.28, 1.765]) root.add(box(0.5, 0.07, 2, wood, [8.2, y, -5]));
-  for (const z of [-5.59, -5.10, -4.57]) {
+  colliders.push({ minX: 7.95, maxX: 8.45, minZ: -2.82, maxZ: -0.82, tag: 'shelving' });
+  for (const z of [-2.785, -0.855]) root.add(box(0.50, 1.8, 0.07, wood, [8.2, 0.90, z]));
+  for (const y of [0.24, 0.76, 1.28, 1.765]) root.add(box(0.5, 0.07, 2, wood, [8.2, y, -1.82]));
+  for (const z of [-2.41, -1.92, -1.39]) {
     for (const [n, mat] of [linen, enamel, linen].entries()) {
       root.add(box(0.32, 0.058, 0.30, mat, [8.16, 1.344 + n * 0.058, z]));
     }
   }
-  const packed = solid(root, colliders, { x: 7.0, z: -2.0, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'box' });
+  const packed = solid(root, colliders, { x: 4.0, z: -0.8, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'box' });
   packed.name = 'laundry-moving-carton';
-  root.add(box(0.075, 0.008, 0.57, linen, [7.0, 0.504, -2]));
+  root.add(box(0.075, 0.008, 0.57, linen, [4.0, 0.504, -0.8]));
   for (const x of [5.97, 7.23]) root.add(box(0.07, 2.12, 0.34, enamel, [x, 1.06, 0]));
   root.add(box(1.34, 0.13, 0.34, enamel, [6.6, 2.185, 0]));
   root.add(box(1.18, 0.014, 0.31, metal, [6.6, 0.009, 0]));
-  ceilingLamp(root, 6.25, -3.6, false);
+  ceilingLamp(root, 6.25, -1.8, false);
 }
 
 function exterior(root, colliders) {
@@ -737,7 +769,10 @@ export function buildFamilyHome({ settings = {} } = {}) {
   wall(root, colliders, -9, 0, -3, 0, wallMat);       // bedroom | bathroom
   wall(root, colliders, -9, 3.5, -2.6, 3.5, wallMat); // bathroom+hall | living, wide opening
   wall(root, colliders, -0.6, 3.5, 3, 3.5, wallMat);
-  wall(root, colliders, 3, -7, 3, 1.0, wallMat);      // utility | hall
+  wall(root, colliders, 3, -7, 3, -6.25, wallMat);
+  wall(root, colliders, 3, -4.55, 3, 1.0, wallMat);  // parent bedroom opening, then laundry | hall
+  wall(root, colliders, 3, -3.6, 9, -3.6, wallMat);
+  root.add(box(WALL, CEILING - 2.1, 1.7, wallMat, [3, (2.1 + CEILING) / 2, -5.4]));
   wall(root, colliders, 3, 2.2, 3, 4.6, wallMat);     // hall | kitchen doorway
   // 6.5, not 6.2: the south jamb and the table left a 0.59 m line that a normal
   // walking arc caught. The doorway is now 1.9 m wide at the kitchen side.
@@ -756,11 +791,16 @@ export function buildFamilyHome({ settings = {} } = {}) {
   hall(root, colliders);
   living(root, colliders, withPracticals);
   kitchen(root, colliders, withPracticals);
+  parentsBedroom(root, colliders);
   utility(root, colliders);
   exterior(root, colliders);
   garden(root, colliders);
   const backDoor = buildPassageDoor({ id: 'chester-backyard', x: -0.85, z: -7.15, width: 1.7, open: 0, hingeSide: -1 });
   root.add(backDoor.group);
+  const parentsDoor = buildPassageDoor({
+    id: 'chester-parents-bedroom', x: 3, z: -6.25, heading: Math.PI / 2, width: 1.7, open: 0, hingeSide: -1,
+  });
+  root.add(parentsDoor.group);
   const frontDoor = buildPassageDoor({
     id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
   });
@@ -816,7 +856,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root,
     colliders,
     batching,
-    doors: [frontDoor, backDoor],
+    doors: [frontDoor, backDoor, parentsDoor],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.
@@ -874,7 +914,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'}],
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'}],
     },
   };
 }
