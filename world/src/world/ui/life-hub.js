@@ -151,6 +151,7 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
   let tab = initialTab;
   let notice = null;
   let error = false;
+  let rentSelection = null;
   let selectedUnit = '2b';
   let selectedLocation = 'SC';
   let trip = null;
@@ -206,6 +207,7 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
           text: label,
           onclick: () => {
             tab = id;
+            rentSelection = null;
             notice = null;
             render();
           },
@@ -228,24 +230,60 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
           { class: 'w-life-card' },
           h('h3', { text: `Unit ${unit.number} · ${BUILDING.name}` }),
           h('p', { text: `${unit.termMonths}-month lease · ${money(unit.monthly)} a month · floor ${unit.floor}` }),
-          h('p', { class: 'w-life-price', text: `Rent due day ${summary.rent.nextDueDay} · ${summary.rent.due ? 'DUE NOW' : `${summary.rent.daysUntilDue} days`}` }),
-          h(
-            'div',
-            { class: 'w-life-row' },
+          h('p', { class: 'w-life-price', text: summary.rent.due
+            ? `${money(summary.rent.balanceDue)} due across ${summary.rent.periodsDue} ${summary.rent.periodsDue === 1 ? 'installment' : 'installments'} · oldest day ${summary.rent.nextDueDay}`
+            : `No rent due · next installment on day ${summary.rent.nextDueDay}` }),
+          h('p', { text: `Available cash: ${money(cash)}` }),
+          summary.rent.due ? h('div', { class: 'w-life-row' },
             h('button', {
-              class: 'w-life-btn primary',
-              type: 'button',
-              text: summary.rent.due ? `Pay ${money(summary.rent.monthly)}` : 'Rent paid',
-              disabled: !summary.rent.due,
-              onclick: () => apply(payRent(state, { day: state?.world?.day || 1 })),
+              class: 'w-life-btn primary', type: 'button',
+              text: `Review ${money(summary.rent.monthly)} payment`,
+              disabled: cash < summary.rent.monthly,
+              onclick: () => {
+                rentSelection = { all: false, day: summary.rent.currentDay, dueDay: summary.rent.nextDueDay, amount: summary.rent.monthly };
+                render();
+              },
             }),
-            h('button', {
-              class: 'w-life-btn',
-              type: 'button',
-              text: 'Walk into 721 East',
-              onclick: () => onEnterScene?.('scene-apartments'),
+            summary.rent.periodsDue > 1 && h('button', {
+              class: 'w-life-btn', type: 'button',
+              text: `Review full balance · ${money(summary.rent.balanceDue)}`,
+              disabled: cash < summary.rent.balanceDue,
+              onclick: () => {
+                rentSelection = { all: true, day: summary.rent.currentDay, dueDay: summary.rent.nextDueDay, amount: summary.rent.balanceDue };
+                render();
+              },
             }),
-          ),
+          ) : null,
+          summary.rent.due && cash < summary.rent.monthly
+            ? h('p', { role: 'status', text: `You need ${money(summary.rent.monthly - cash)} more for the oldest installment.` }) : null,
+          rentSelection ? h('div', { class: 'w-life-card', role: 'group', 'aria-label': 'Confirm rent payment' },
+            h('p', { role: 'status', text: `Pay ${money(rentSelection.amount)} to 721 East for ${rentSelection.all ? 'all due installments' : `the installment due day ${rentSelection.dueDay}`}? Cash left: ${money(cash - rentSelection.amount)}.` }),
+            h('div', { class: 'w-life-row' },
+              h('button', {
+                class: 'w-life-btn primary', type: 'button', text: 'Confirm payment',
+                onclick: () => {
+                  const confirmed = rentSelection;
+                  rentSelection = null;
+                  if (!confirmed) return;
+                  apply(payRent(state, { day: confirmed.day, all: confirmed.all, expectedDueDay: confirmed.dueDay }));
+                },
+              }),
+              h('button', {
+                class: 'w-life-btn', type: 'button', text: 'Cancel',
+                onclick: () => { rentSelection = null; render(); },
+              }),
+            ),
+          ) : null,
+          summary.rent.receipts.length ? h('details', {},
+            h('summary', { text: 'Recent rent receipts' }),
+            h('ul', {}, summary.rent.receipts.slice(0, 6).map(receipt => h('li', {
+              text: `${money(receipt.amount)} · paid day ${receipt.paidDay} · due ${receipt.periods > 1 ? `days ${receipt.firstDueDay} to ${receipt.lastDueDay}` : `day ${receipt.firstDueDay}`}`,
+            }))),
+          ) : null,
+          h('div', { class: 'w-life-row' }, h('button', {
+            class: 'w-life-btn', type: 'button', text: 'Walk into 721 East',
+            onclick: () => onEnterScene?.('scene-apartments'),
+          })),
           h('p', { text: 'Bedroom, kitchen, bathroom, hallway, stairs, courtyard, parking, laundry and roof.' }),
         ),
       );
@@ -950,7 +988,8 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
           { class: 'w-life-card' },
           h('h3', { text: row.label }),
           h('p', { text: `${row.venue} · ${row.detail}` }),
-          h('p', { text: `${row.minutes} min · ${row.cost ? money(row.cost) : 'free'} · ${row.open ? 'open' : 'closed'}` }),
+          h('p', { text: `${row.minutes} min · ${row.kind === 'work' ? '+' + money(row.effects.cash) + ' pay' : row.cost ? money(row.cost) : 'free'} · ${row.open ? 'open' : 'closed'}` }),
+          row.reason ? h('p', { text: row.reason }) : null,
           h(
             'div',
             { class: 'w-life-row' },
@@ -958,7 +997,7 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
             h('button', {
               class: 'w-life-btn primary',
               type: 'button',
-              text: 'Do it',
+              text: row.kind === 'work' ? 'Work shift' : 'Do it',
               disabled: !row.enabled,
               title: row.reason || '',
               onclick: () => apply(doActivity(state, row.id, { hour, day })),

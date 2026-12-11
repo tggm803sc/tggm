@@ -6,11 +6,12 @@ import { HOME_FURNITURE_SEATS, availableFurnitureSeat, beginFurnitureSeat, reque
 
 test('family-home sofa anchors match actual cushions and provide clear standing approaches', () => {
   const scene=buildFamilyHome({settings:{dynamicLights:0}});
-  assert.equal(scene.furnitureSeats,HOME_FURNITURE_SEATS);
+  const sofaSeats = scene.furnitureSeats.filter(seat => seat.colliderTag === 'sofa');
+  assert.deepEqual(sofaSeats, HOME_FURNITURE_SEATS);
   scene.root.updateMatrixWorld(true);
   const cushions=[];
   scene.root.traverse(node=>{if(node.name==='sofa-seat') cushions.push(node);});
-  for(const seat of scene.furnitureSeats){
+  for(const seat of sofaSeats){
     assert.ok(cushions.some(node=>Math.abs(node.position.x-seat.x)<1e-6 && Math.abs(node.position.z-seat.z)<1e-6));
     const player={x:seat.approachX,z:seat.approachZ,y:0};
     assert.equal(blockedByCapsule(scene.colliders,player.x,player.z,0),null,seat.id);

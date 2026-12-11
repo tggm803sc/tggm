@@ -485,7 +485,13 @@ export const CLASS_VOLUMES = Object.freeze({
   coupe: { floorY: 0.324, beltY: 0.864, roofY: 1.382, screenZ: 1.02, cabinBackZ: -1.05, roofFrontZ: 0.40, roofBackZ: -0.50, headlinerWidth: 1.30 },
   muscle: { floorY: 0.309, beltY: 0.865, roofY: 1.401, screenZ: 1.05, cabinBackZ: -1.15, roofFrontZ: 0.45, roofBackZ: -0.95, rearSeatZ: -0.7 },
   suv: { floorY: 0.521, beltY: 1.116, roofY: 2.257, screenZ: 1.78, cabinBackZ: -1.35, roofFrontZ: 1.2, roofBackZ: -0.95, rearSeatZ: 0.3 },
-  pickup: { floorY: 0.546, beltY: 1.141, roofY: 2.257, screenZ: 1.95, cabinBackZ: -0.85, roofFrontZ: 1.35, roofBackZ: -0.6 },
+  pickup: {
+    floorY: 0.546, beltY: 1.141, roofY: 2.257, screenZ: 1.95, cabinBackZ: -0.85, roofFrontZ: 1.35, roofBackZ: -0.6,
+    // The load bed, in the body's own space: a floor, walls whose top is the
+    // rail, and a front edge held clear of the cab so cargo never rides against
+    // the backlight. A truck is defined by these numbers, not by a missing lid.
+    bed: { frontZ: -1.18, backZ: -2.42, floorY: 0.74, wallTopY: 1.27, halfWidth: 1.05 },
+  },
 });
 
 /** Shared body pipeline: hull, wheels, cabin, lamps, assembly. */
@@ -770,9 +776,10 @@ export function makePickup(config) {
       { id: 'front-left', side: 'left', range: [1.3, -0.35], hingeZ: 1.3, sign: 1, openAngle: 1.0 },
       { id: 'front-right', side: 'right', range: [1.3, -0.35], hingeZ: 1.3, sign: -1, openAngle: 1.0 },
     ],
+    // The tailgate is built as its own panel below, in the bed's own frame: as
+    // a lofted top quad it hung inside the bed instead of closing the tail.
     panels: [
       { id: 'hood', range: [1.96, 2.44], kind: 'top', openAngle: 0.6, name: 'pickup-hood' },
-      { id: 'tailgate', range: [-2.44, -2.1], kind: 'top', openAngle: 0.6, name: 'pickup-tailgate' },
     ],
     openTopPhases: ['bed'],
     // Regular cab: the door glass ends at a B-pillar, a short quarter light
@@ -786,6 +793,38 @@ export function makePickup(config) {
     heightScale: 1.24,
     volume: CLASS_VOLUMES.pickup,
   });
+
+  // ------------------------------------------------------------- load bed
+  // The bed is built here rather than left as a hole in the shell: a floor plate,
+  // two inner walls with a painted cap rail, a bulkhead behind the cab, and a
+  // visible gap band in front of it. The tailgate is the lofted panel above.
+  const bed = CLASS_VOLUMES.pickup.bed;
+  const bedPaint = group.userData.paint;
+  const bedLength = Math.abs(bed.backZ - bed.frontZ);
+  const bedCentreZ = (bed.frontZ + bed.backZ) / 2;
+  const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(bed.halfWidth * 2 - 0.06, 0.05, bedLength), new THREE.MeshStandardMaterial({ color: '#262a2f', roughness: 0.88, metalness: 0.22 }));
+  bedFloor.name = 'pickup-bed-floor';
+  bedFloor.position.set(0, bed.floorY, bedCentreZ);
+  bedFloor.receiveShadow = true;
+  group.add(bedFloor);
+  for (const side of [-1, 1]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.08, bed.wallTopY - bed.floorY, bedLength), bedPaint);
+    wall.name = `pickup-bed-wall-${side < 0 ? 'left' : 'right'}`;
+    wall.position.set(side * (bed.halfWidth - 0.04), bed.floorY + (bed.wallTopY - bed.floorY) / 2, bedCentreZ);
+    group.add(wall);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, bedLength + 0.02), bedPaint);
+    rail.name = `pickup-bed-rail-${side < 0 ? 'left' : 'right'}`;
+    rail.position.set(side * (bed.halfWidth - 0.04), bed.wallTopY + 0.02, bedCentreZ);
+    group.add(rail);
+  }
+  const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(bed.halfWidth * 2, bed.wallTopY - bed.floorY + 0.06, 0.07), bedPaint);
+  bulkhead.name = 'pickup-bed-bulkhead';
+  bulkhead.position.set(0, bed.floorY + (bed.wallTopY - bed.floorY) / 2, bed.frontZ + 0.035);
+  group.add(bulkhead);
+  const tailgate = new THREE.Mesh(new THREE.BoxGeometry(bed.halfWidth * 2, bed.wallTopY - bed.floorY + 0.06, 0.07), bedPaint);
+  tailgate.name = 'pickup-tailgate';
+  tailgate.position.set(0, bed.floorY + (bed.wallTopY - bed.floorY) / 2, bed.backZ - 0.02);
+  group.add(tailgate);
 
   return assemble({
     group,

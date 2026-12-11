@@ -18,7 +18,6 @@ on:
     paths:
       - "world/**"
   workflow_dispatch:
-
 permissions:
   contents: read
 
@@ -37,7 +36,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -61,23 +59,30 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Serve and smoke-test the production bundle
+        env:
+          TGG_WORLD_EVIDENCE: ${{ runner.temp }}/tgg-world-smoke
         run: |
+          mkdir -p "$TGG_WORLD_EVIDENCE"
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           node scripts/smoke-pages.mjs http://127.0.0.1:4173
           node scripts/browser/smoke-production-supervisors.mjs http://127.0.0.1:4173
-          node scripts/accept-apartment-career.mjs http://127.0.0.1:4173/world.html /tmp/tgg-apartment-career
-          node tools/tgg-browser/run.mjs --base http://127.0.0.1:4173 --only mission,mobile --evidence /tmp/tgg-world-mobile-smoke
+          node scripts/accept-apartment-career.mjs http://127.0.0.1:4173/world.html "$TGG_WORLD_EVIDENCE/apartment-career"
+          node tools/tgg-browser/run.mjs --base http://127.0.0.1:4173 --only mission,mobile --evidence "$TGG_WORLD_EVIDENCE/browser-runs"
+          node scripts/measure-world-perf.mjs http://127.0.0.1:4173 "$TGG_WORLD_EVIDENCE/perf/world-perf.json"
 
-      - name: Upload apartment career evidence
+      # Keep the screenshots, reports and performance sample even when gameplay
+      # fails: a failure without evidence cannot be fixed.
+      - name: Upload browser and performance evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tgg-apartment-career
-          path: /tmp/tgg-apartment-career/
-          if-no-files-found: ignore
+          name: tgg-world-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-world-smoke/
+          if-no-files-found: warn
+          retention-days: 14
 
       # Cheap guard: the Gate 9 dialogue fix and the browser engine must still be
       # present in source. A regression here is a deadlock in the opening mission.
@@ -89,6 +94,7 @@ jobs:
           test -f tools/tgg-browser/src/engine.mjs
           test -f tools/tgg-browser/suites/living-city.mjs
           node --check tools/tgg-browser/bootstrap.mjs
+          node --check scripts/measure-world-perf.mjs
           echo "Gate 9 cancellation guard and browser engine present."
 
       # Keep the exact verified production bundle available for the intended

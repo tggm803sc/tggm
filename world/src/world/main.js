@@ -97,6 +97,9 @@ import { openMysticAdventure } from './ui/mystic.js';
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
+import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
+import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
+import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -426,10 +429,10 @@ function handleHomeAction(action, context = {}) {
       }
       applyLifeAction(done);
       RUNTIME.session?.syncSave?.(RUNTIME.save);
-      // Park in the 721 East lot and walk in. Arriving in the lobby skipped the
-      // parking step the story asks for and hid the car the player just drove.
-      RUNTIME.session?.enterScene('scene-apartments', { spawn: { x: 0, z: 24, heading: Math.PI } });
-      RUNTIME.hud?.showTutorial?.('721 East Apartments · parked · walk north through the courtyard to the lobby', 7);
+      const arrived = RUNTIME.session?.enterCharlotteArrival();
+      RUNTIME.hud?.showTutorial?.(arrived?.driving
+        ? '721 East Apartments · drive into the lot, brake, then step out'
+        : '721 East Apartments · walk north through the courtyard to the lobby', 7);
       return;
     }
     return;
@@ -460,7 +463,11 @@ function handleHomeAction(action, context = {}) {
       showLifeHub('travel');
       return;
     }
-    if (['diner', 'market', 'hardware', 'records', 'park'].includes(action)) {
+    if (action === 'market') {
+      void openChesterMarket(context);
+      return;
+    }
+    if (['diner', 'hardware', 'records', 'park'].includes(action)) {
       showLifeHub('city');
       return;
     }
@@ -546,7 +553,11 @@ function handleHomeAction(action, context = {}) {
       if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
       return;
     }
-    if (['laundry', 'courtyard', 'roof', 'parking'].includes(action)) {
+    if (action === 'laundry') {
+      void openApartmentLaundry(context);
+      return;
+    }
+    if (['courtyard', 'roof', 'parking'].includes(action)) {
       showLifeHub('city');
       return;
     }
@@ -622,6 +633,11 @@ function handleHomeAction(action, context = {}) {
   }
 
   // --- The family home -------------------------------------------------------
+  if (sceneId === 'scene-family-home' && action === 'watch-family-tv') {
+    const viewing = finishFamilyTv(RUNTIME.save, { day: context.day });
+    if (viewing && !viewing.already) applyLifeAction(viewing);
+    return;
+  }
   if (action === 'atlas') {
     openAtlasInWorld();
     return;
@@ -630,6 +646,8 @@ function handleHomeAction(action, context = {}) {
   if (objective) markMovingDay(objective);
   if (action === 'leave') {
     const entry = readEntry(RUNTIME.save);
+    // Visiting again must not rewind a completed Charlotte arrival.
+    if (entry.stage !== 'family-home') return;
     RUNTIME.save = {
       ...RUNTIME.save,
       world: { ...RUNTIME.save.world, entry: { ...entry, stage: 'chester' } },
@@ -639,14 +657,103 @@ function handleHomeAction(action, context = {}) {
     RUNTIME.hud?.setSave?.(RUNTIME.save);
     return;
   }
-  if (action === 'family') {
-    RUNTIME.hud?.showSubtitle?.('Mom', 'Charlotte is two hours. Call when you get there.', 4.4);
-  }
-  if (action === 'breakfast') {
-    RUNTIME.hud?.showSubtitle?.('Mom', 'Eat. You will not stop for food, I know you.', 3.8);
+  if (sceneId === 'scene-family-home' &&
+      (action === 'family' || action === 'breakfast' || action.startsWith('family-talk:'))) {
+    const { day, hour } = context;
+    const visit = action === 'breakfast'
+      ? eatFamilyMeal(RUNTIME.save, { day })
+      : talkToFamily(RUNTIME.save, action === 'family' ? FAMILY_MOTHER : action.slice('family-talk:'.length), {
+          day, hour, opening: readEntry(RUNTIME.save).stage === 'family-home',
+        });
+    if (!visit) return;
+    if (!visit.already) applyLifeAction({ save: visit.save });
+    RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
+    return;
   }
   if (action === 'gear') {
     RUNTIME.hud?.showToast?.('Interface, monitors and headphones boxed. One car load.', 3.4);
+  }
+}
+
+const laundryPanels = new WeakSet();
+async function openApartmentLaundry(context) {
+  const session = RUNTIME.session;
+  const hud = RUNTIME.hud;
+  if (!session || !hud?.choose || !RUNTIME.save || laundryPanels.has(session)) return;
+  const clock = () => session.clock?.() ?? context;
+  laundryPanels.add(session);
+  try {
+    const choice = await hud.choose(laundryMenu(RUNTIME.save, clock()));
+    if (!choice || choice === 'leave' || RUNTIME.session !== session || session.sceneName !== 'apartments' || !RUNTIME.save) return;
+    const previous = RUNTIME.save;
+    const result = useLaundry(previous, choice, clock());
+    if (!result.ok) {
+      hud.showToast?.(result.reason, 4);
+      return;
+    }
+    RUNTIME.save = result.save;
+    if (!persistSave()?.ok) {
+      RUNTIME.save = previous;
+      hud.showToast?.('Laundry transaction cancelled: the game could not save it.', 4);
+      return;
+    }
+    hud.setSave?.(RUNTIME.save);
+    syncInterfaceSave(session, RUNTIME.save);
+    hud.showToast?.(result.line, 4);
+  } finally {
+    laundryPanels.delete(session);
+  }
+}
+
+const marketCheckouts = new WeakSet();
+async function openChesterMarket({ hour } = {}) {
+  const session = RUNTIME.session;
+  const hud = RUNTIME.hud;
+  if (!session || !hud?.choose || !RUNTIME.save || marketCheckouts.has(session)) return;
+  const clockHour = () => session.clock?.()?.hour ?? hour;
+  if (!isChesterMarketOpen(clockHour())) {
+    hud.showToast?.('Chester Market is open from 7 AM to 9 PM.', 4);
+    return;
+  }
+  marketCheckouts.add(session);
+  try {
+    const held = readChesterGroceries(RUNTIME.save);
+    const choice = await hud.choose({
+      speaker: 'Chester Market',
+      line: 'Buy groceries or eat what you’re carrying.',
+      checkout: { cash: RUNTIME.save.profile.cash },
+      options: [
+        ...CHESTER_GROCERIES.map(item => ({ id: 'buy:' + item.id, label: item.name, amount: '$' + item.price, kind: 'buy' })),
+        ...held.map(item => ({ id: 'eat:' + item.id, label: 'Eat ' + item.name, amount: item.count + ' held', kind: 'eat' })),
+        { id: 'leave', label: 'Leave the counter', kind: 'close' },
+      ],
+    });
+    if (!choice || choice === 'leave' || RUNTIME.session !== session || session.sceneName !== 'neighborhood' || !RUNTIME.save) return;
+    if (!isChesterMarketOpen(clockHour())) {
+      hud.showToast?.('The cashier closed the register at 9 PM.', 4);
+      return;
+    }
+    const previous = RUNTIME.save;
+    const [action, item] = choice.split(':');
+    const result = action === 'buy' ? buyChesterGrocery(previous, item, { hour: clockHour() })
+      : action === 'eat' ? eatChesterGrocery(previous, item) : null;
+    if (!result) return;
+    if (!result.ok) {
+      hud.showToast?.(result.reason, 4);
+      return;
+    }
+    RUNTIME.save = result.save;
+    const stored = persistSave();
+    if (!stored?.ok) {
+      RUNTIME.save = previous;
+      hud.showToast?.('Transaction cancelled: the game could not save it.', 4);
+      return;
+    }
+    hud.setSave?.(RUNTIME.save);
+    syncInterfaceSave(session, RUNTIME.save);
+    hud.showToast?.(result.line, 4);
+  } finally {
+    marketCheckouts.delete(session);
   }
 }
 

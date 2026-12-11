@@ -14,8 +14,12 @@ import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
+import { buildPassageDoor } from './door-system.js';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { architecturalSurface } from '../reality/architectural-surface.js';
+import { batchStaticScene } from './static-batch.js';
+import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -27,7 +31,9 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'hall', label: 'Hallway', minX: -3, maxX: 3, minZ: -7, maxZ: 3.5, floor: '#3f322c' },
   { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
-  { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -7, maxZ: 0, floor: '#41454a' },
+  { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
+  { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -3.6, maxZ: 0, floor: '#41454a' },
+  { id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a' },
 ]);
 
 /** The interaction points. Radius is metres, measured on the floor plane. */
@@ -82,14 +88,15 @@ function woodFloorTexture() {
   return map;
 }
 
-function floorSlab(room, y = 0, wood = null) {
+function floorSlab(room, y = 0, wood = null, low = false) {
   const width = room.maxX - room.minX;
   const depth = room.maxZ - room.minZ;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    wood && !['bathroom', 'utility'].includes(room.id)
-      ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.57 })
-      : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
+    wood && !['bathroom', 'utility', 'garage'].includes(room.id)
+      ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.49 })
+      : room.id === 'garage' ? architecturalSurface('garage-slab', {width, depth, low})
+        : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
   // Bake metre-scaled UVs into geometry; all rooms share a single texture.
   if (wood && floor.material.map === wood) {
@@ -137,25 +144,80 @@ function rug(root, x, z, w, d, color) {
 }
 
 function ceilingLamp(root, x, z, withLight) {
-  const shade = box(0.5, 0.12, 0.5, material('#f4e3c4', { roughness: 0.6 }), [x, CEILING - 0.22, z]);
+  // A 9 cd point light 0.35 m under a cream ceiling clipped the slab to pure
+  // white and made every room read as fogged. The shade is now a warm diffuser
+  // and the light is a soft pool that reaches the walls instead of the lid.
+  const shade = box(0.5, 0.12, 0.5, material('#f7ecd4', { roughness: 0.85 }), [x, CEILING - 0.22, z]);
   root.add(shade);
   const cord = box(0.04, 0.3, 0.04, material('#2a2320'), [x, CEILING - 0.1, z]);
   root.add(cord);
   if (withLight) {
-    const light = new THREE.PointLight('#ffd9a8', 9, 9, 2);
-    light.position.set(x, CEILING - 0.4, z);
+    const light = new THREE.PointLight('#ffd9a8', 3.2, 7.5, 2);
+    light.position.set(x, CEILING - 0.55, z);
     root.add(light);
   }
 }
 
+/**
+ * A real window: frame, mullion, glass and a painted exterior behind it.
+ *
+ * The old pane was one dark translucent plane glued to a solid wall, so a room
+ * with a "window" still showed a bare wall from inside. This builds the recess
+ * and the view with geometry only — no canvas, no DOM, no texture download —
+ * so the home still builds in a headless test.
+ */
 function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
+  const group = new THREE.Group();
+  group.name = 'window';
+  const frameMat = material('#332c26', { roughness: 0.75 });
+  const revealMat = material('#cbbfa9', { roughness: 0.95 });
+  const sky = new THREE.MeshBasicMaterial({ color: '#a9c9e2', fog: false });
+  const far = new THREE.MeshBasicMaterial({ color: '#7f9fb0', fog: false });
+  const lawn = new THREE.MeshBasicMaterial({ color: '#5f7a4c', fog: false });
+  const roof = new THREE.MeshBasicMaterial({ color: '#4a4440', fog: false });
+  const pane = (w, h, mat, lx, ly, lz = 0) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.position.set(lx, ly, lz);
+    group.add(mesh);
+    return mesh;
+  };
+  const bar = (w, h, d, mat, lx, ly, lz) => {
+    const mesh = box(w, h, d, mat, [lx, ly, lz]);
+    group.add(mesh);
+    return mesh;
+  };
+  const innerW = width - 0.16;
+  const innerH = height - 0.16;
+  // The view sits just behind the wall plane; nothing of the room reaches it.
+  pane(innerW, innerH, sky, 0, 0, -0.02);
+  // Horizon band: a distant hedge line and a lawn, so the view has depth.
+  pane(innerW, innerH * 0.34, far, 0, -innerH * 0.18, -0.015);
+  pane(innerW, innerH * 0.24, lawn, 0, -innerH * 0.36, -0.012);
+  bar(innerW * 0.34, innerH * 0.2, 0.02, roof, -innerW * 0.22, -innerH * 0.22, -0.008);
+  bar(innerW * 0.46, innerH * 0.18, 0.02, roof, innerW * 0.18, -innerH * 0.24, -0.008);
+  // Reveal: a shallow recess keeps the opening from reading as a decal.
+  bar(width, 0.05, 0.12, revealMat, 0, height / 2 - 0.025, -0.03);
+  bar(width, 0.05, 0.12, revealMat, 0, -height / 2 + 0.025, -0.03);
+  bar(0.05, height, 0.12, revealMat, -width / 2 + 0.025, 0, -0.03);
+  bar(0.05, height, 0.12, revealMat, width / 2 - 0.025, 0, -0.03);
+  // Frame and mullion stand proud of the plaster.
+  bar(width, 0.07, 0.06, frameMat, 0, height / 2 - 0.035, 0.02);
+  bar(width, 0.07, 0.06, frameMat, 0, -height / 2 + 0.035, 0.02);
+  bar(0.07, height, 0.06, frameMat, -width / 2 + 0.035, 0, 0.02);
+  bar(0.07, height, 0.06, frameMat, width / 2 - 0.035, 0, 0.02);
+  bar(0.05, innerH, 0.04, frameMat, 0, 0, 0.02);
+  bar(innerW, 0.04, 0.04, frameMat, 0, innerH * 0.12, 0.02);
   const glass = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height),
-    new THREE.MeshStandardMaterial({ color: '#20303c', metalness: 0.4, roughness: 0.2, transparent: true, opacity: 0.55 }),
+    new THREE.PlaneGeometry(innerW, innerH),
+    new THREE.MeshStandardMaterial({
+      color: '#dfeef6', metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.16, depthWrite: false,
+    }),
   );
-  glass.position.set(x, y, z);
-  glass.rotation.y = rotationY;
-  root.add(glass);
+  glass.position.set(0, 0, 0.035);
+  group.add(glass);
+  group.position.set(x, y, z);
+  group.rotation.y = rotationY;
+  root.add(group);
 }
 
 function bedroom(root, colliders, withLight) {
@@ -329,7 +391,9 @@ function living(root, colliders, withLight) {
   root.add(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [-5.75, 0.48, 5.6]));
   solid(root, colliders, { x: -6, z: 6.6, w: 1.6, d: 0.35, h: 1.0, color: '#22262c', tag: 'tv-unit' });
   root.add(box(1.3, 0.75, 0.06, material('#0d1014', { roughness: 0.4 }), [-6, 1.2, 6.4]));
-  root.add(box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]));
+  const tvScreen = box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]);
+  tvScreen.name = 'family-television-screen'; // remains mutable during static batching
+  root.add(tvScreen);
   solid(root, colliders, { x: -8.5, z: 4.3, w: 0.5, d: 1.4, h: 1.9, color: '#3b2c24', tag: 'bookshelf' });
   // Clear of the hall-to-kitchen doorway. At (2.4, 6.3) its capsule band reached
   // into the only walking line between the table and the wall.
@@ -409,12 +473,219 @@ function kitchen(root, colliders, withLight) {
   ceilingLamp(root, 6.0, 3.2, withLight);
 }
 
+function parentsBedroom(root, colliders) {
+  const walnut = pbrMaterial('walnut', { color: '#49352a' });
+  const linen = pbrMaterial('linen', { color: '#e5dfd1' });
+  const duvet = pbrMaterial('fabric', { color: '#394958' });
+  const shade = pbrMaterial('warmShade');
+  // One broad, low set of visual layers; the whole bed shares a single box.
+  colliders.push({ minX:5.38,maxX:7.62,minZ:-6.79,maxZ:-4.63,tag:'parents-bed' });
+  const platform = box(2.24,0.46,2.12,walnut,[6.5,0.23,-5.73]);
+  platform.name = 'parents-bedroom-bed';
+  root.add(platform);
+  root.add(box(2.21,0.65,0.13,walnut,[6.5,0.74,-6.725]));
+  root.add(box(2.15,0.23,1.97,linen,[6.5,0.575,-5.72]));
+  root.add(box(2.16,0.05,1.51,duvet,[6.5,0.715,-5.51]));
+  for (const x of [5.95,7.05]) root.add(box(0.86,0.13,0.38,linen,[x,0.755,-6.4]));
+  for (const x of [5.04,7.96]) {
+    colliders.push({ minX:x-0.23,maxX:x+0.23,minZ:-6.74,maxZ:-6.28,tag:'parents-nightstand' });
+    root.add(box(0.46,0.52,0.46,walnut,[x,0.26,-6.51]));
+    root.add(box(0.04,0.25,0.04,walnut,[x,0.645,-6.51]));
+    root.add(box(0.23,0.19,0.23,shade,[x,0.865,-6.51]));
+  }
+  colliders.push({ minX:7.93,maxX:8.84,minZ:-4.78,maxZ:-3.90,tag:'parents-dresser' });
+  root.add(box(0.9,0.82,0.85,walnut,[8.385,0.41,-4.33]));
+  for (const y of [0.17,0.40,0.63]) root.add(box(0.86,0.19,0.03,duvet,[8.385,y,-4.75]));
+  rug(root, 5.8, -4.29, 2.2, 0.71, '#553c34');
+  roofArt(root, 8.91, 1.7, -5.46, -1);
+  windowPane(root, 6.5, 1.91, -6.85, 0, 1.6, 0.75);
+  ceilingLamp(root, 6.15, -5.3, false);
+}
+
 function utility(root, colliders) {
-  solid(root, colliders, { x: 4.2, z: -6.2, w: 0.65, d: 0.65, h: 0.9, color: '#dfe3e6', tag: 'washer' });
-  solid(root, colliders, { x: 5.1, z: -6.2, w: 0.65, d: 0.65, h: 0.9, color: '#d5dade', tag: 'dryer' });
-  [4.2, 5.1].forEach((x) => root.add(box(0.4, 0.28, 0.02, material('#9aa3ab'), [x, 0.55, -5.86])));
-  solid(root, colliders, { x: 8.2, z: -5.0, w: 0.5, d: 2.0, h: 1.8, color: '#4a4f52', tag: 'shelving' });
-  solid(root, colliders, { x: 7.0, z: -2.0, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'box' });
+  const enamel = material('#d9ddd9', { roughness: 0.52 });
+  const metal = material('#565e60', { roughness: 0.46, metalness: 0.36 });
+  const dark = material('#273436', { roughness: 0.28 });
+  const wood = material('#705745', { roughness: 0.84 });
+  const linen = material('#c8b493', { roughness: 0.91 });
+  // Appliance trim fits inside the existing movement footprint.
+  for (const [id, x] of [['washer', 4.2], ['dryer', 5.1]]) {
+    const z = -2.96;
+    colliders.push({ minX: x - 0.325, maxX: x + 0.325, minZ: z - 0.325, maxZ: z + 0.325, tag: id });
+    root.add(box(0.65, 0.90, 0.61, enamel, [x, 0.45, z - 0.02]));
+    root.add(box(0.57, 0.12, 0.025, metal, [x, 0.79, z + 0.293]));
+    root.add(box(0.20, 0.041, 0.012, dark, [x - 0.12, 0.79, z + 0.311]));
+    const drum = new THREE.Mesh(new THREE.CircleGeometry(0.194, 16), dark);
+    drum.name = `laundry-${id}-window`;
+    drum.position.set(x, 0.39, z + 0.311);
+    root.add(drum);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.201, 0.014, 4, 16), metal);
+    rim.position.set(x, 0.39, z + 0.31);
+    root.add(rim);
+  }
+  colliders.push({ minX: 7.95, maxX: 8.45, minZ: -2.82, maxZ: -0.82, tag: 'shelving' });
+  for (const z of [-2.785, -0.855]) root.add(box(0.50, 1.8, 0.07, wood, [8.2, 0.90, z]));
+  for (const y of [0.24, 0.76, 1.28, 1.765]) root.add(box(0.5, 0.07, 2, wood, [8.2, y, -1.82]));
+  for (const z of [-2.41, -1.92, -1.39]) {
+    for (const [n, mat] of [linen, enamel, linen].entries()) {
+      root.add(box(0.32, 0.058, 0.30, mat, [8.16, 1.344 + n * 0.058, z]));
+    }
+  }
+  const packed = solid(root, colliders, { x: 4.0, z: -0.8, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'box' });
+  packed.name = 'laundry-moving-carton';
+  root.add(box(0.075, 0.008, 0.57, linen, [4.0, 0.504, -0.8]));
+  for (const x of [5.97, 7.23]) root.add(box(0.07, 2.12, 0.34, enamel, [x, 1.06, 0]));
+  root.add(box(1.34, 0.13, 0.34, enamel, [6.6, 2.185, 0]));
+  root.add(box(1.18, 0.014, 0.31, metal, [6.6, 0.009, 0]));
+  ceilingLamp(root, 6.25, -1.8, false);
+}
+
+// Kept clear for a vehicle-scale footprint. The carriage doors are walkable;
+// this house scene does not implement a drivable garage or vehicle handoff.
+export const HOME_GARAGE_BAY = Object.freeze({ minX:10.4, maxX:13.6, minZ:-0.90, maxZ:4.20 });
+
+// Original texture generated locally, including in the Node scene tests.
+// One small opaque map replaces a mesh per perforation.
+function garagePegboardTexture() {
+  const w = 128, h = 64;
+  const pixels = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    const dx = x % 8 - 4, dy = y % 8 - 4;
+    const hole = dx * dx + dy * dy <= 2;
+    const grain = Math.sin(x * 0.17 + y) * 4 + Math.cos(y * 0.53) * 3;
+    const i = (y * w + x) * 4;
+    pixels[i] = hole ? 47 : 171 + grain;
+    pixels[i + 1] = hole ? 31 : 123 + grain;
+    pixels[i + 2] = hole ? 23 : 79 + grain;
+    pixels[i + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(pixels, w, h);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
+  const concrete = material('#63666a', { roughness: 0.95 });
+  const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
+  const timber = material('#705745', { roughness: 0.84 });
+  const marker = material('#c9b089', { roughness: 0.9 });
+  wall(root, colliders, 9.15, -2.6, 14.65, -2.6, wallMat);
+  wall(root, colliders, 14.65, -2.6, 14.65, 5.6, wallMat);
+  wall(root, colliders, 9.15, 5.6, 10.4, 5.6, wallMat);
+  wall(root, colliders, 13.6, 5.6, 14.65, 5.6, wallMat);
+  root.add(box(3.2, CEILING - 2.2, WALL, wallMat, [12, (2.2 + CEILING) / 2, 5.6]));
+  root.add(box(5.55, 0.16, 8.5, ceilingMat, [11.925, CEILING + 0.08, 1.5]));
+  // Two full-height leaves share the regular auto-door and foot collision
+  // path. At the shared solid threshold the leaves have already separated
+  // farther than a 0.84 m capsule. Open outward into the fenced apron.
+  const exteriorDoors = [[10.4, 0, 1, 'left'], [13.6, Math.PI, -1, 'right']].map(([x, heading, hingeSide, side]) => {
+    const door = buildPassageDoor({
+      id: `chester-garage-carriage-${side}`, x, z: 5.6, heading, width: 1.6, height: 2.2, open: 0,
+      hingeSide, color: '#596164',
+    });
+    const swing = Math.PI * 0.72;
+    door.swing = swing;
+    // The car needs the leaves out of the way before its bumper arrives: a room
+    // door opens at 2.8 m, a garage door at car length.
+    door.autoRadius = 6.5;
+    door.setOpen = amount => {
+      door.group.rotation.y = -(heading + amount * swing * hingeSide);
+      door.group.userData.open = amount;
+    };
+    const pull = box(0.115,0.04,0.1,steel,[1.43,1.02,side === 'left' ? -0.06 : 0.06]);
+    pull.name = `garage-carriage-pull-${side}`; // a moving prop, never static-batched
+    door.group.add(pull);
+    root.add(door.group);
+    return door;
+  });
+  root.add(box(5.65,0.06,4.0,concrete,[11.825,-0.03,7.6]));
+  // Side fences, and the south fence split by the vehicle gate the family car
+  // drives through (GARAGE_DRIVE.gate).
+  const { minX:gateLeft, maxX:gateRight, z:gateZ } = GARAGE_DRIVE.gate;
+  for (const [x,z,w,d] of [[9.06,8.31,0.12,2.58],[14.59,7.6,0.12,4.0],
+    [(9.06+gateLeft)/2,gateZ,gateLeft-9.06,0.12],
+    [(gateRight+14.59)/2,gateZ,14.59-gateRight,0.12]]) {
+    root.add(box(w,0.78,d,timber,[x,0.39,z]));
+    colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'garage-apron-fence'});
+  }
+  // Gate posts, so the opening reads as a gate and not a missing fence.
+  for (const x of [GARAGE_DRIVE.gate.minX, GARAGE_DRIVE.gate.maxX]) {
+    root.add(box(0.16,1.05,0.16,timber,[x,0.52,gateZ]));
+  }
+  // Marks are flat and add no obstacle to the bay or door approach.
+  const b = HOME_GARAGE_BAY;
+  for (const x of [b.minX,b.maxX]) root.add(box(0.048,0.008,b.maxZ-b.minZ,marker,[x,0.006,(b.minZ+b.maxZ)/2]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.minZ]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.maxZ]));
+  colliders.push({ minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench' });
+  root.add(box(2.25,0.085,0.74,timber,[11.375,0.89,-2.03]));
+  for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {
+    root.add(box(0.08,0.85,0.08,steel,[x,0.425,z]));
+  }
+  const pegboard = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.94,0.66),
+    material('#ffffff', { map: garagePegboardTexture(), metalness: 0, roughness: 0.91 }),
+  );
+  pegboard.name = 'garage-perforated-pegboard';
+  pegboard.position.set(11.375,1.43,-2.37);
+  root.add(pegboard);
+  // Tool silhouettes, all opaque and batched by material. The fixtures
+  // stay over existing bench collision, clear of the driving rectangle.
+  const pegTool = (w,h,x,y,angle=0,mat=steel) => {
+    const part = box(w,h,0.038,mat,[x,y,-2.333]);
+    part.rotation.z = angle;
+    root.add(part);
+  };
+  pegTool(0.06,0.31,10.60,1.39,-0.13,timber); // hammer and head
+  pegTool(0.23,0.075,10.58,1.54,-0.13);
+  pegTool(0.035,0.25,10.84,1.39,0.14);
+  pegTool(0.059,0.13,10.86,1.50,0.14,marker);
+  for (const [x,h] of [[11.04,0.24],[11.22,0.29],[11.41,0.34]]) {
+    pegTool(0.033,h,x,1.40,-0.22);
+    pegTool(0.089,0.057,x-0.01,1.39+h/2,-0.22);
+  }
+  pegTool(0.032,0.26,11.66,1.38,-0.22); // pliers: jaws, pivot, spread handles
+  pegTool(0.032,0.26,11.72,1.38,0.22);
+  pegTool(0.11,0.062,11.69,1.43,0,marker);
+  pegTool(0.32,0.099,12.00,1.27,0.49); // handsaw blade and handle
+  pegTool(0.11,0.11,12.15,1.34,0.49,timber);
+
+  root.add(box(1.97,0.055,0.52,timber,[11.375,0.18,-2.04]));
+  for (const x of [10.78,11.36,11.94]) {
+    root.add(box(0.48,0.26,0.46,steel,[x,0.3375,-2.04]));
+    root.add(box(0.51,0.039,0.49,concrete,[x,0.472,-2.04]));
+    root.add(box(0.13,0.05,0.009,marker,[x,0.36,-1.806]));
+  }
+  colliders.push({ minX:13.10,maxX:14.31,minZ:-2.40,maxZ:-1.73,tag:'garage-tool-chest' });
+  const enamel = material('#9a4937',{ roughness:0.45,metalness:0.28 });
+  root.add(box(1.21,0.93,0.66,enamel,[13.705,0.465,-2.07]));
+  for (const y of [0.18,0.36,0.54,0.72]) {
+    root.add(box(1.12,0.017,0.012,steel,[13.705,y,-1.735]));
+    root.add(box(0.59,0.027,0.021,concrete,[13.705,y+0.07,-1.735]));
+  }
+  root.add(box(1.19,0.035,0.64,steel,[13.705,0.948,-2.069]));
+
+  // Two visible LED strips and a bench task strip on every tier. Only
+  // profiles that opt into interior practicals get a localized light.
+  const diffuser = new THREE.MeshBasicMaterial({ color:'#f7ecd4' });
+  const strip = (width,x,y,z) => {
+    root.add(box(width+0.08,0.04,0.135,steel,[x,y,z]));
+    root.add(box(width,0.015,0.094,diffuser,[x,y-0.023,z]));
+  };
+  strip(2.5,11.9,2.711,0.18);
+  strip(2.5,11.9,2.711,3.62);
+  strip(1.95,11.375,1.85,-2.27);
+  if (withPracticals) {
+    const task = new THREE.PointLight('#ffe0b3',1.8,3.1,2);
+    task.name = 'garage-bench-task-light';
+    task.position.set(11.375,1.77,-2.18);
+    root.add(task);
+  }
+  return exteriorDoors;
 }
 
 function exterior(root, colliders) {
@@ -429,8 +700,6 @@ function exterior(root, colliders) {
   root.add(box(6.0, 0.18, 2.6, siding, [0, 2.5, 8.6]));
   // Driveway, west of the porch, where the car sits.
   root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.03, 9.6]));
-  // Front door itself, standing open against the wall.
-  root.add(box(0.08, 2.1, 0.9, material('#6b4a30', { roughness: 0.8 }), [0.85, 1.05, 7.4]));
   // Cladding on the outside face of the front wall, so the porch reads as a
   // porch rather than a hole in a floor plan. It sits outside the walkable
   // rooms and carries a collider of its own.
@@ -438,12 +707,44 @@ function exterior(root, colliders) {
   root.add(box(4.0, 3.2, 0.12, siding, [4.0, 1.6, 7.34]));
 }
 
-function garden(root) {
-  // Back yard: lawn, fence and a tree, seen through the bedroom window.
-  root.add(box(19.0, 0.04, 5.0, material('#2f3d2a', { roughness: 1 }), [0, 0.01, -9.6]));
-  root.add(box(19.0, 1.1, 0.12, material('#4a3a2c'), [0, 0.55, -12.1]));
-  const trunk = box(0.3, 2.4, 0.3, material('#3d2c22'), [-7.0, 1.2, -10.4]);
-  root.add(trunk);
+// Each independently solid bench uses its visible cushion surface. Keep
+// the standing capsule outside the picnic set, and face the table when seated.
+const PICNIC_BENCH = Object.freeze({ x:2.87, minX:2.12, maxX:3.62, centerY:0.55, thickness:0.075, depth:0.40 });
+export const HOME_YARD_SEATS = Object.freeze([
+  Object.freeze({ id:'home-patio-north', label:'picnic bench', x:PICNIC_BENCH.x, z:-10.43,
+    y:PICNIC_BENCH.centerY + PICNIC_BENCH.thickness/2, heading:0,
+    approachX:PICNIC_BENCH.x, approachZ:-11.29, colliderTag:'yard-picnic-bench-north' }),
+  Object.freeze({ id:'home-patio-south', label:'picnic bench', x:PICNIC_BENCH.x, z:-9.27,
+    y:PICNIC_BENCH.centerY + PICNIC_BENCH.thickness/2, heading:Math.PI,
+    approachX:PICNIC_BENCH.x, approachZ:-8.42, colliderTag:'yard-picnic-bench-south' }),
+]);
+
+function garden(root, colliders) {
+  const lawn = material('#424d36', { roughness: 1 });
+  const timber = material('#6a5541', { roughness: 0.95 });
+  const stone = material('#797770', { roughness: 0.95 });
+  root.add(box(18.4, 0.04, 5.12, lawn, [0, 0, -9.66]));
+  root.add(box(2.2, 0.06, 0.85, stone, [0, 0.03, -7.56]));
+  root.add(box(5.6, 0.12, 2.72, stone, [1.40, 0.06, -9.31]));
+  for (const [x, z, w, d] of [[0,-12.22,18.45,0.12],[-9.16,-9.69,0.12,5.10],[9.16,-9.69,0.12,5.10]]) {
+    root.add(box(w, 1.1, d, timber, [x, 0.57, z]));
+    colliders.push({ minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'yard-fence' });
+  }
+  for (const x of [-9.16,-6,-3,0,3,6,9.16]) root.add(box(0.15, 1.24, 0.15, timber, [x, 0.64, -12.19]));
+  // Independent bench solids let the interaction sweep into its own
+  // cushion only. Gaps are 0.03 m; a walking capsule still cannot get through.
+  colliders.push({ minX:PICNIC_BENCH.minX, maxX:PICNIC_BENCH.maxX, minZ:-10.20, maxZ:-9.50, tag:'yard-picnic-table' });
+  root.add(box(1.5, 0.07, 0.70, timber, [2.87, 0.875, -9.85]));
+  for (const seat of HOME_YARD_SEATS) {
+    colliders.push({ minX:PICNIC_BENCH.minX, maxX:PICNIC_BENCH.maxX,
+      minZ:seat.z-PICNIC_BENCH.depth/2, maxZ:seat.z+PICNIC_BENCH.depth/2, tag:seat.colliderTag });
+    root.add(box(1.5, PICNIC_BENCH.thickness, PICNIC_BENCH.depth, timber, [seat.x, PICNIC_BENCH.centerY, seat.z]));
+  }
+  for (const x of [2.31,3.43]) {
+    root.add(box(0.08, 0.73, 0.08, timber, [x, 0.485, -9.85]));
+    for (const z of [-10.43,-9.27]) root.add(box(0.08, 0.393, 0.08, timber, [x, 0.3165, z]));
+  }
+  solid(root, colliders, {x:-7, z:-10.4, w:0.3, d:0.3, h:2.4, y:0.02, color:'#3d2c22', tag:'yard-tree'});
   root.add(box(2.4, 1.6, 2.4, material('#2c3f2a', { roughness: 1 }), [-7.0, 2.9, -10.4]));
 }
 
@@ -583,15 +884,13 @@ function finishings(root, withPracticals, walls) {
   practical(6.0, 2.2, 3.2, '#ffdca8', 9, 7);
 
   // --- Hall and laundry -----------------------------------------------------
-  add(2.0, 0.05, 0.44, darkTrim, 0.5, 0.95, 1.8);
-  add(0.06, 0.93, 0.06, darkTrim, -0.4, 0.46, 1.8);
-  add(0.06, 0.93, 0.06, darkTrim, 1.4, 0.46, 1.8);
+  // Flush wall board replaces a table the player could walk through.
+  add(0.065, 0.60, 0.96, darkTrim, -2.817, 1.67, -1.30);
+  add(0.018, 0.45, 0.81, trimMat, -2.776, 1.67, -1.30);
+  for (const z of [-1.53, -1.31, -1.08]) add(0.012, 0.25, 0.15, fabric, -2.761, 1.67, z);
   // Keep the bathroom opening clear: mount the mirror on the solid hallway wall.
   add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, 0.35);
   add(0.02, 0.8, 0.6, glass, -2.80, 1.55, 0.35);
-  add(0.7, 0.32, 0.34, material('#5b4b3c'), 7.9, 1.05, -2.0);
-  add(0.32, 0.24, 0.28, material('#c96f4a'), 8.0, 1.35, -2.0);
-  add(0.3, 0.22, 0.26, material('#e0d8c8'), 7.6, 1.35, -2.0);
   practical(0, 2.2, 0.6, '#ffe2b8', 5, 5);
 
   // --- Porch and garden -----------------------------------------------------
@@ -618,14 +917,19 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // first: individual room floors, then walls with real doorways.
   root.add(floorSlab({ id: 'continuous-home', minX: -9, maxX: 9, minZ: -7, maxZ: 7, floor: '#3f322c' }, -0.01));
   const wood = woodFloorTexture();
-  HOME_ROOMS.forEach((room) => root.add(floorSlab(room, 0, wood)));
+  HOME_ROOMS.forEach((room) => root.add(floorSlab(room, 0, wood, settings.mobile || settings.detail === 'low')));
 
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
-  // Exterior walls, front wall split by the doorway.
-  wall(root, colliders, -9.15, -7.15, 9.15, -7.15, wallMat);
+  // Exterior walls, front and rear passages split around their hinges.
+  wall(root, colliders, -9.15, -7.15, -0.85, -7.15, wallMat);
+  wall(root, colliders, 0.85, -7.15, 9.15, -7.15, wallMat);
+  root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, -7.15]));
+  root.add(box(1.7, 0.02, WALL, wallMat, [0, 0, -7.15]));
   wall(root, colliders, -9.15, -7.15, -9.15, 7.15, wallMat);
-  wall(root, colliders, 9.15, -7.15, 9.15, 7.15, wallMat);
+  wall(root, colliders, 9.15, -7.15, 9.15, 2.4, wallMat);
+  wall(root, colliders, 9.15, 4.1, 9.15, 7.15, wallMat);
+  root.add(box(WALL, CEILING - 2.1, 1.7, wallMat, [9.15, (2.1 + CEILING) / 2, 3.25]));
   wall(root, colliders, -9.15, 7.15, -0.85, 7.15, wallMat);
   wall(root, colliders, 0.85, 7.15, 9.15, 7.15, wallMat);
 
@@ -636,7 +940,10 @@ export function buildFamilyHome({ settings = {} } = {}) {
   wall(root, colliders, -9, 0, -3, 0, wallMat);       // bedroom | bathroom
   wall(root, colliders, -9, 3.5, -2.6, 3.5, wallMat); // bathroom+hall | living, wide opening
   wall(root, colliders, -0.6, 3.5, 3, 3.5, wallMat);
-  wall(root, colliders, 3, -7, 3, 1.0, wallMat);      // utility | hall
+  wall(root, colliders, 3, -7, 3, -6.25, wallMat);
+  wall(root, colliders, 3, -4.55, 3, 1.0, wallMat);  // parent bedroom opening, then laundry | hall
+  wall(root, colliders, 3, -3.6, 9, -3.6, wallMat);
+  root.add(box(WALL, CEILING - 2.1, 1.7, wallMat, [3, (2.1 + CEILING) / 2, -5.4]));
   wall(root, colliders, 3, 2.2, 3, 4.6, wallMat);     // hall | kitchen doorway
   // 6.5, not 6.2: the south jamb and the table left a 0.59 m line that a normal
   // walking arc caught. The doorway is now 1.9 m wide at the kitchen side.
@@ -645,18 +952,38 @@ export function buildFamilyHome({ settings = {} } = {}) {
   wall(root, colliders, 7.2, 0, 9, 0, wallMat);
 
   // Ceiling, one slab, so the rooms share a lid and the camera cannot see sky
-  // from inside.
-  const ceiling = box(18.6, 0.16, 14.6, material('#e8e2d6'), [0, CEILING + 0.08, 0]);
+  // from inside. Matte and mid-tone: a bright cream lid under a close point
+  // light is what produced the white haze across the top of every room shot.
+  const ceilingMat = material('#c4bbaa', { roughness: 0.98 });
+  const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
+  const garageExteriorDoors = garage(root, colliders, wallMat, ceilingMat, withPracticals);
+  // Tools, shelving, storage and the vehicle gate and drive.
+  const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
   bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders);
   living(root, colliders, withPracticals);
   kitchen(root, colliders, withPracticals);
+  parentsBedroom(root, colliders);
   utility(root, colliders);
   exterior(root, colliders);
-  garden(root);
+  garden(root, colliders);
+  const backDoor = buildPassageDoor({ id: 'chester-backyard', x: -0.85, z: -7.15, width: 1.7, open: 0, hingeSide: -1 });
+  root.add(backDoor.group);
+  const parentsDoor = buildPassageDoor({
+    id: 'chester-parents-bedroom', x: 3, z: -6.25, heading: Math.PI / 2, width: 1.7, open: 0, hingeSide: -1,
+  });
+  root.add(parentsDoor.group);
+  const garageDoor = buildPassageDoor({
+    id: 'chester-family-garage', x: 9.15, z: 2.4, heading: Math.PI / 2, width: 1.7, open: 0, hingeSide: -1,
+  });
+  root.add(garageDoor.group);
+  const frontDoor = buildPassageDoor({
+    id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
+  });
+  root.add(frontDoor.group);
 
   const npcs = [
     {
@@ -700,16 +1027,22 @@ export function buildFamilyHome({ settings = {} } = {}) {
     },
   ];
 
+  // Merge the loose static decoration: a house of 405 single-box props costs
+  // a draw call each, and most of them only exist to be looked at.
+  const batching = batchStaticScene(root);
+
   return {
     root,
     colliders,
+    batching,
+    doors: [frontDoor, backDoor, parentsDoor, garageDoor, ...garageExteriorDoors],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
-    bounds: { minX: -9, maxX: 9, minZ: -7, maxZ: 13 },
+    bounds: { minX: -9, maxX: 14.65, minZ: -12.25, maxZ: 13 },
     // The front door leads out of the scene. The house is an interior with a
     // strip of porch; there is no Chester around it, so a player who walks out
     // is handed to the neighbourhood with the car in the drive instead of
@@ -735,29 +1068,44 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
     ],
     homeAnchors: HOME_ANCHORS,
-    furnitureSeats: HOME_FURNITURE_SEATS,
+    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_YARD_SEATS],
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
     indoor: true,
-    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59)],
+    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16)],
     // `top` is what the foot solver reads. These used to publish only `y`, so
     // buildSurfaceIndex dropped every surface and the walker fell back to a flat
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
     grounds: [
-      { minX: -9, maxX: 9, minZ: -7, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
+      { minX: -9, maxX: 9, minZ: -7.10, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
+      { minX:-9.2,maxX:9.2,minZ:-12.22,maxZ:-7.10,top:0.02,y:0.02,tag:'backyard-lawn' },
+      { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },
+      { minX:-1.40,maxX:4.20,minZ:-10.67,maxZ:-7.95,top:0.12,y:0.12,tag:'backyard-patio' },
       ...HOME_ROOMS.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: 0, y: 0, tag: room.id,
       })),
+      { minX:9,maxX:14.65,minZ:5.6,maxZ:9.6,top:0,y:0,tag:'garage-apron' },
+      // Concrete drive from the porch driveway to the garage gate.
+      ...garageFitout.grounds,
       // Porch and drive: you can stand outside the front door before leaving.
       { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, top: 0.12, y: 0.12, tag: 'porch' },
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     ],
     driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    // The family car waits in the drive from the first morning, so Moving Day
+    // starts at its door and the bay can be used on day one.
+    vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    garage: {
+      bay: GARAGE_BAY,
+      gate: GARAGE_DRIVE.gate,
+      entry: GARAGE_DRIVE.entry,
+      lights: garageFitout.lights,
+    },
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })),
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:GARAGE_DRIVE.entry.x,z:8.6,r:1.4,label:'Garage gate'}],
     },
   };
 }

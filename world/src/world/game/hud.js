@@ -11,6 +11,7 @@ import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
 import '../ui/dialogue-2027.css';
+import '../ui/market-checkout.css';
 import '../ui/mission-2027.css';
 import { enterFullscreen, isFullscreen, toggleFullscreen } from '../fullscreen.js';
 
@@ -381,6 +382,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const dialogueSpeaker = h('strong', { class: 'w-dialogue-speaker', text: '' });
   const dialogueLine = h('p', { class: 'w-dialogue-line', text: '' });
   const dialogueChoices = h('div', { class: 'w-dialogue-choices' });
+  const checkoutWallet = h('span', { class: 'w-checkout-wallet', hidden: true });
   const dialogueNext = h('button', { class: 'w-btn primary', type: 'button', text: 'Continue ▸', onclick: () => advanceDialogue() });
   const dialoguePortrait = h('span', { class: 'w-dialogue-portrait', text: 'T' });
   const dialogueBeat = h('span', { class: 'w-dialogue-beat', text: '01 / 01' });
@@ -394,7 +396,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       'div',
       { class: 'w-dialogue-stage' },
       h('div', { class: 'w-dialogue-ident' }, dialoguePortrait, h('div', { class: 'w-dialogue-name' }, dialogueSpeaker, h('div', { class: 'w-dialogue-meta' }, dialogueRole, dialogueExpression))),
-      h('div', { class: 'w-dialogue-copy' }, dialogueLine),
+      h('div', { class: 'w-dialogue-copy' }, dialogueLine, checkoutWallet),
       dialogueChoices,
       h('div', { class: 'w-dialogue-foot' }, dialogueBeat, dialogueNext),
     ),
@@ -453,6 +455,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   let dialogueResolve = null;
   let dialogueChoice = null;
   let dialogueBranch = null;
+  let checkoutFocus = null;
 
   let drivingView = false;
 
@@ -838,6 +841,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     state.dialogueOpen = false;
     root.classList.remove('in-conversation');
     dialogueOverlay.hidden = true;
+    if (dialogueOverlay.classList.contains('w-checkout')) {
+      dialogueOverlay.classList.remove('w-checkout');
+      root.classList.remove('in-market-checkout');
+      dialogueOverlay.setAttribute('aria-label', 'Conversation');
+      dialogueOverlay.removeAttribute('aria-modal');
+      checkoutWallet.hidden = true;
+      if (checkoutFocus?.isConnected) checkoutFocus.focus({ preventScroll: true });
+      checkoutFocus = null;
+    }
     root.style.removeProperty('--w-dialogue-clearance');
     dialogueQueue = [];
     const resolve = dialogueResolve;
@@ -864,7 +876,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * is one action, not a pick followed by a confirmation click. Story branches
    * keep `playDialogue`: their consequence deserves the beat.
    */
-  function choose({ speaker = '', line = '', detail = '', options = [] } = {}) {
+  function choose({ speaker = '', line = '', detail = '', options = [], checkout = null } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = [];
       dialogueIndex = 0;
@@ -873,9 +885,24 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       dialogueSpeaker.textContent = speaker;
       dialogueLine.textContent = detail ? `${line} ${detail}` : line;
       setDialogueFooter(null);
+      if (checkout) {
+        checkoutFocus = document.activeElement;
+        dialogueOverlay.classList.add('w-checkout');
+        root.classList.add('in-market-checkout');
+        dialogueOverlay.setAttribute('aria-label', speaker || 'Market checkout');
+        dialogueOverlay.setAttribute('aria-modal', 'true');
+        checkoutWallet.textContent = 'Wallet ' + fmtMoney(checkout.cash);
+        checkoutWallet.hidden = false;
+      }
       options.forEach((option) => {
-        dialogueChoices.appendChild(choiceButton(option, { confirm: false }));
+        const button = choiceButton(option, { confirm: false });
+        if (checkout) {
+          button.dataset.kind = option.kind || 'buy';
+          if (option.amount) button.append(h('span', { class: 'w-checkout-amount', text: option.amount }));
+        }
+        dialogueChoices.appendChild(button);
       });
+      if (checkout) dialogueChoices.querySelector('button')?.focus({ preventScroll: true });
     });
   }
 
@@ -1189,29 +1216,21 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   gasBtn.addEventListener('pointercancel', releaseGas);
   gasBtn.addEventListener('pointerleave', releaseGas);
 
-  let interactRelease = null;
+  let touchActionPending = false;
   interactBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (interactRelease) {
-      clearTimeout(interactRelease);
-      interactRelease = null;
-    }
+    interactBtn.setPointerCapture(event.pointerId);
+    touchActionPending = true;
     state.touch.interact = true;
     interactBtn.classList.add('active');
   });
   const releaseInteract = () => {
-    // The session samples touch state once per frame: a tap shorter than a frame
-    // used to be dropped entirely. Hold the flag long enough for one sample.
-    if (interactRelease) clearTimeout(interactRelease);
-    interactRelease = setTimeout(() => {
-      interactRelease = null;
-      state.touch.interact = false;
-      interactBtn.classList.remove('active');
-    }, 80);
+    state.touch.interact = false;
+    interactBtn.classList.remove('active');
   };
   interactBtn.addEventListener('pointerup', releaseInteract);
   interactBtn.addEventListener('pointercancel', releaseInteract);
-  interactBtn.addEventListener('pointerleave', releaseInteract);
+  interactBtn.addEventListener('lostpointercapture', releaseInteract);
   brakeBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     state.touch.brake = true;
@@ -1227,6 +1246,22 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
     if (!state.dialogueOpen) return;
+    if (dialogueOverlay.classList.contains('w-checkout')) {
+      event.stopImmediatePropagation(); // keep shop controls from entering the world input queue
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cancelDialogue();
+      } else if (event.key === 'Tab') {
+        const buttons = [...dialogueChoices.querySelectorAll('button')];
+        if (buttons.length && ((!event.shiftKey && document.activeElement === buttons.at(-1)) ||
+            (event.shiftKey && document.activeElement === buttons[0]) || !buttons.includes(document.activeElement))) {
+          event.preventDefault();
+          buttons[event.shiftKey ? buttons.length - 1 : 0].focus();
+        }
+      }
+      // Enter/Space activate the focused checkout action natively.
+      return;
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (!dialogueNext.hidden) advanceDialogue();
@@ -1262,6 +1297,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     get phoneOpen() {
       return state.phoneOpen;
+    },
+    consumeTouchAction() {
+      const pending = touchActionPending;
+      touchActionPending = false;
+      return pending;
     },
     get touchState() {
       return state.touch;

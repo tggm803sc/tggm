@@ -15,6 +15,7 @@ import * as THREE from 'three';
 
 import {
   PLAYER_IDENTITY,
+  PLAYER_IDENTITY_MOBILE,
   buildGeneratedClips,
   createPlayerIdentityFigure,
   identityAssetUrl,
@@ -30,6 +31,22 @@ import {
 
 const assetPath = fileURLToPath(identityAssetUrl());
 const readAsset = () => readFileSync(assetPath);
+
+test('the mobile body derives from the original rig and preserves its animation clips', () => {
+  const mobile = readFileSync(fileURLToPath(identityAssetUrl(PLAYER_IDENTITY_MOBILE)));
+  const documentOf = (file) => JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
+  const original = documentOf(readAsset());
+  const variant = documentOf(mobile);
+  const joints = (gltf) => gltf.skins.map((skin) => skin.joints.map((id) => gltf.nodes[id].name));
+  const triangles = variant.meshes.flatMap((mesh) => mesh.primitives)
+    .reduce((count, primitive) => count + variant.accessors[primitive.indices].count / 3, 0);
+  assert.deepEqual(joints(variant), joints(original));
+  assert.deepEqual(variant.animations.map(({ name }) => name), original.animations.map(({ name }) => name));
+  assert.ok(variant.images.every(({ mimeType }) => mimeType === 'image/webp'));
+  assert.equal(triangles, PLAYER_IDENTITY_MOBILE.triangles);
+  assert.equal(mobile.length, PLAYER_IDENTITY_MOBILE.bytes);
+  assert.equal(createHash('sha256').update(mobile).digest('hex'), PLAYER_IDENTITY_MOBILE.sha256);
+});
 
 function fakeRig() {
   const armature = new THREE.Group();
