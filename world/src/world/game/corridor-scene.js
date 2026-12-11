@@ -67,6 +67,13 @@ const RICHBURG_DRIVE = Object.freeze([
   { x: -11, z: 407 }, { x: 2.6, z: 440 },
 ].map(Object.freeze));
 const RICHBURG_REST = Object.freeze({ x: -46, z: 320, label: 'Richburg Rest Area' });
+// Paired facilities use separate shoulders. The simulated van has no vertical
+// road following: forcing an overpass would only put a drawing over the car.
+const RICHBURG_SOUTH_DRIVE = Object.freeze([
+  { x: 29.4, z: 454 }, { x: 43, z: 417 }, { x: 57, z: 366 },
+  { x: 57, z: 307 }, { x: 53, z: 286 }, { x: 42, z: 265 }, { x: 29.4, z: 227 },
+].map(Object.freeze));
+const RICHBURG_SOUTH = Object.freeze({ x: 68, z: 326, label: 'Richburg Southbound Rest Area' });
 const LANE_WHITE = '#f1ecdd';
 const LANE_YELLOW = '#eab952';
 const paintMaterials = new Map();
@@ -260,7 +267,10 @@ export function buildCorridor({ settings = {} } = {}) {
   guardRail(root, -0.9, 266, 408);
   guardRail(root, -0.9, 510, 691);
   guardRail(root, -0.9, 760, LENGTH);
-  guardRail(root, 32.9, 78, LENGTH);
+  // Two openings on the southbound outer shoulder, no crossing of the median.
+  guardRail(root, 32.9, 78, 217);
+  guardRail(root, 32.9, 270, 425);
+  guardRail(root, 32.9, 464, LENGTH);
   // Reflect delineators with one instanced, fog-aware draw, not extra lights.
   const studs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.032, 0.32), paintMaterial('#dfd9c1'), 108);
   const studMatrix = new THREE.Matrix4();
@@ -315,7 +325,10 @@ export function buildCorridor({ settings = {} } = {}) {
   // Street lights every 70 m.
   for (let z = 140; z < LENGTH; z += 70) {
     if (z < 217 || (z > 266 && z < 408) || (z > 510 && z < 691) || z > 760) lightPole(root, -1.5, z, 1);
-    lightPole(root, 33.6, z + 30, -1);
+    const southLampZ = z + 30;
+    if (southLampZ < 217 || (southLampZ > 270 && southLampZ < 425) || southLampZ > 464) {
+      lightPole(root, 33.6, southLampZ, -1);
+    }
   }
 
   // Overhead gantry and I-77 shield at the start of the interstate.
@@ -375,6 +388,7 @@ export function buildCorridor({ settings = {} } = {}) {
   };
   addServiceRoute(ROCK_HILL_DRIVE, 'i77-rock-hill-deck-', 'Rock Hill Fuel & Go', 'exit-ramp');
   addServiceRoute(RICHBURG_DRIVE, 'i77-richburg-deck-', RICHBURG_REST.label, 'richburg-ramp');
+  addServiceRoute(RICHBURG_SOUTH_DRIVE, 'i77-richburg-south-deck-', RICHBURG_SOUTH.label, 'richburg-south-ramp');
   signBoard(root, 'RICHBURG\nREST AREA →', { x: -4, y: 4.65, z: 216, w: 7.1, h: 2.3, rotation: Math.PI, bg: '#274a7a' });
   signBoard(root, 'I-77 NORTH\nCHARLOTTE ↑', { x: -41, y: 3.6, z: 340, w: 5.8, h: 2.0, bg: '#274a7a' });
   const restLot = box(33, 0.07, 56, roadMat, [-48, 0.025, 319]);
@@ -419,6 +433,52 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(walk);
   grounds.push({ minX: -48, maxX: -38.6, minZ: 310.6, maxZ: 313.4, top: 0.105, y: 0.105, tag: 'richburg-shelter-walk' });
 
+  // This counterpart is in the same scene and has its own southbound exit,
+  // visitor walk and return slip lane. The through lane stays clear of bays.
+  signBoard(root, 'RICHBURG SOUTH\nREST AREA →', { x: 37, y: 4.65, z: 472, w: 7, h: 2.25, bg: '#274a7a' })
+    .name = 'richburg-south-entry-sign';
+  signBoard(root, 'I-77 SOUTH\nCHESTER ↑', { x: 62.5, y: 3.6, z: 300, w: 6, h: 2.05, rotation: Math.PI, bg: '#274a7a' })
+    .name = 'richburg-south-rejoin-sign';
+  const southLot = box(36, 0.07, 58, roadMat, [68, 0.025, 327]);
+  southLot.name = 'richburg-south-parking';
+  root.add(southLot);
+  grounds.push({ minX: 50, maxX: 86, minZ: 298, maxZ: 356, top: 0.06, y: 0.06, tag: 'richburg-south-parking' });
+  for (let i = 0; i < 6; i += 1) paintBox(root, { x: 65, z: 337.2 + i * 2.8, w: 7, d: 0.14, y: 0.083 });
+  // Wheel stops are low dressing; the east end also gets a raised pedestrian way.
+  const wheelStop = material('#b7ad99', { roughness: 0.96 });
+  for (let i = 0; i < 5; i += 1) root.add(box(0.22, 0.095, 1.55, wheelStop, [68.4, 0.10, 338.6 + i * 2.8]));
+  const southWalk = box(8.8, 0.08, 2.8, shelterSlab, [63.4, 0.065, 325]);
+  southWalk.name = 'richburg-south-parking-to-shelter';
+  root.add(southWalk);
+  grounds.push({ minX: 59, maxX: 67.8, minZ: 323.6, maxZ: 326.4, top: 0.105, y: 0.105, tag: 'richburg-south-walk' });
+  const southFloor = box(15, 0.08, 12, shelterSlab, [74.5, 0.08, 325]);
+  southFloor.name = 'richburg-south-shelter-floor';
+  root.add(southFloor);
+  grounds.push({ minX: 67, maxX: 82, minZ: 319, maxZ: 331, top: 0.12, y: 0.12, tag: 'richburg-south-shelter' });
+  const southWall = (x, z, w, d) => {
+    root.add(box(w, 2.85, d, shelterWall, [x, 1.54, z]));
+    colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2,
+      minY: 0.12, maxY: 2.965, tag: 'richburg-south-wall' });
+  };
+  southWall(81.7, 325, 0.32, 11.5);
+  southWall(74.4, 319.3, 14.4, 0.32);
+  southWall(74.4, 330.7, 14.4, 0.32);
+  southWall(67.3, 321.3, 0.32, 3.8);
+  southWall(67.3, 328.7, 0.32, 3.8);
+  root.add(box(16.5, 0.38, 13.5, shelterTrim, [74.5, 3.13, 325]));
+  const kioskColor = material('#325865', { roughness: 0.7 });
+  for (const z of [322.45, 327.55]) {
+    root.add(box(0.8, 1.9, 1.18, kioskColor, [80.6, 1.07, z]));
+    root.add(box(0.025, 0.9, 0.98, paintMaterial('#9abbba'), [80.19, 1.36, z]));
+    colliders.push({ minX: 80.17, maxX: 81.02, minZ: z - 0.62, maxZ: z + 0.62, maxY: 2.03, tag: 'richburg-south-vending-prop' });
+  }
+  const info = signBoard(root, 'PIEDMONT\nChester · SC-9', { x: 78.5, y: 1.6, z: 329.4, w: 4.6, h: 1.8, bg: '#345446' });
+  info.name = 'richburg-south-piedmont-info';
+  for (const z of [310, 314.5]) {
+    root.add(box(3.2, 0.16, 0.8, wood, [75.5, 0.73, z]));
+    for (const x of [74.25, 76.75]) root.add(box(0.13, 0.65, 0.72, shelterTrim, [x, 0.34, z]));
+    colliders.push({ minX: 73.9, maxX: 77.1, minZ: z - 0.47, maxZ: z + 0.47, maxY: 0.81, tag: 'richburg-south-picnic' });
+  }
   root.add(box(34, 0.07, 46, roadMat, [-48, 0.025, 604]));
   grounds.push({ minX: -65, maxX: -31, minZ: 581, maxZ: 627, top: 0.06, y: 0.06, tag: 'fuel-forecourt' });
   for (const x of [-52, -48, -44]) paintBox(root, { x, z: 614, w: 0.15, d: 5, y: 0.08 });
@@ -548,6 +608,7 @@ export function buildCorridor({ settings = {} } = {}) {
       const jitter = ((i * 37) % 11) - 5;
       const x = side < 0 ? -22 - (i % 4) * 3.5 + jitter * 0.6 : 38 + (i % 4) * 3.5 + jitter * 0.6;
       if (side < 0 && ((z > 230 && z < 445) || (z > 450 && z < 760))) continue; // service-ramp corridors
+      if (side > 0 && z > 220 && z < 465) continue; // southbound ramps and visitor plaza
       if (z > 880) continue;                        // Charlotte gate
       spots.push({ x, z, scale: 0.8 + ((i * 13) % 7) * 0.08 });
     }
@@ -726,7 +787,10 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   // Keep the coarse real terrain (including streamed place layers) below
   // both carriageways, the return apron and the Rock Hill service ramps.
-  const gradedDeck = [{ minX: -69, maxX: 37, minZ: -12, maxZ: 964 }];
+  const gradedDeck = [
+    { minX: -69, maxX: 37, minZ: -12, maxZ: 964 },
+    { minX: 28, maxX: 86, minZ: 217, maxZ: 465 },
+  ];
   const geo = attachRealPlace(root, 'i77', {
     quality: geoQuality,
     radius: 1400,
@@ -874,11 +938,13 @@ export function buildCorridor({ settings = {} } = {}) {
       ],
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
+        { x: 74.5, z: 325, w: 15, d: 12, label: 'Richburg Southbound Visitor Shelter' },
         { x: -48, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
         { x: -62, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
       ],
       zones: [
         { ...RICHBURG_REST, r: 13 },
+        { ...RICHBURG_SOUTH, r: 13 },
         { ...FUEL_PULL_IN, r: 7, label: 'Fuel & Go' },
         { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],

@@ -97,6 +97,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
+import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
   defaultWildRun,
@@ -461,7 +462,11 @@ function handleHomeAction(action, context = {}) {
       showLifeHub('travel');
       return;
     }
-    if (['diner', 'market', 'hardware', 'records', 'park'].includes(action)) {
+    if (action === 'market') {
+      void openChesterMarket(context);
+      return;
+    }
+    if (['diner', 'hardware', 'records', 'park'].includes(action)) {
       showLifeHub('city');
       return;
     }
@@ -660,6 +665,57 @@ function handleHomeAction(action, context = {}) {
   }
   if (action === 'gear') {
     RUNTIME.hud?.showToast?.('Interface, monitors and headphones boxed. One car load.', 3.4);
+  }
+}
+
+const marketCheckouts = new WeakSet();
+async function openChesterMarket({ hour } = {}) {
+  const session = RUNTIME.session;
+  const hud = RUNTIME.hud;
+  if (!session || !hud?.choose || !RUNTIME.save || marketCheckouts.has(session)) return;
+  const clockHour = () => session.clock?.()?.hour ?? hour;
+  if (!isChesterMarketOpen(clockHour())) {
+    hud.showToast?.('Chester Market is open from 7 AM to 9 PM.', 4);
+    return;
+  }
+  marketCheckouts.add(session);
+  try {
+    const held = readChesterGroceries(RUNTIME.save);
+    const choice = await hud.choose({
+      speaker: 'Chester Market cashier',
+      line: 'Groceries come out of your wallet and go into your inventory.',
+      options: [
+        ...CHESTER_GROCERIES.map(item => ({ id: 'buy:' + item.id, label: item.name + ' · $' + item.price })),
+        ...held.map(item => ({ id: 'eat:' + item.id, label: 'Eat ' + item.name + ' (' + item.count + ' held)' })),
+        { id: 'leave', label: 'Leave the counter' },
+      ],
+    });
+    if (!choice || choice === 'leave' || RUNTIME.session !== session || session.sceneName !== 'neighborhood' || !RUNTIME.save) return;
+    if (!isChesterMarketOpen(clockHour())) {
+      hud.showToast?.('The cashier closed the register at 9 PM.', 4);
+      return;
+    }
+    const previous = RUNTIME.save;
+    const [action, item] = choice.split(':');
+    const result = action === 'buy' ? buyChesterGrocery(previous, item, { hour: clockHour() })
+      : action === 'eat' ? eatChesterGrocery(previous, item) : null;
+    if (!result) return;
+    if (!result.ok) {
+      hud.showToast?.(result.reason, 4);
+      return;
+    }
+    RUNTIME.save = result.save;
+    const stored = persistSave();
+    if (!stored?.ok) {
+      RUNTIME.save = previous;
+      hud.showToast?.('Transaction cancelled: the game could not save it.', 4);
+      return;
+    }
+    hud.setSave?.(RUNTIME.save);
+    syncInterfaceSave(session, RUNTIME.save);
+    hud.showToast?.(result.line, 4);
+  } finally {
+    marketCheckouts.delete(session);
   }
 }
 

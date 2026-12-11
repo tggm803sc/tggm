@@ -1,0 +1,40 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+// Staged placement isolates checkout; purchase and save/reload use real game controls.
+const base = process.argv[2] || 'http://127.0.0.1:4195/world.html';
+const evidence = process.env.TGG_EVIDENCE_DIR || 'artifacts/chester-market-review';
+await mkdir(evidence, {recursive:true});
+const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+const page=await browser.newPage({viewport:{width:800,height:500},hasTouch:true,isMobile:true});
+try {
+  await page.goto(base,{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:/^start a new life/i}).first().click();
+  await page.getByLabel('Character name').first().fill('Market QA');
+  await page.getByRole('button',{name:/^continue$/i}).first().click();
+  await page.locator('.w-card-choice').first().click();
+  await page.getByRole('button',{name:/^continue$/i}).first().click();
+  await page.getByRole('button',{name:/^continue$/i}).first().click();
+  await page.locator('.w-card-choice').filter({hasText:'Music Producer'}).click();
+  await page.getByRole('button',{name:/^continue$/i}).first().click();
+  await page.getByRole('button',{name:/^start career$/i}).first().click();
+  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({noWaitAfter:true});
+  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__),null,{timeout:90000});
+  // QA placement isolates the actual shop. Buying and all checks use game UI/state.
+  const cash=await page.evaluate(()=>{const w=window.__TGG_WORLD__;w.session.enterScene('scene-neighborhood',{spawn:{x:18,z:21.15,heading:0}});w.session.debugSetHour(12);return w.save.profile.cash;});
+  await page.waitForFunction(()=>/shop at the checkout/i.test(document.querySelector('.w-prompt-label')?.textContent),null,{timeout:45000});
+  await page.locator('.w-touch-btn.interact').tap();
+  const item=page.getByRole('button',{name:/Market sandwich.*8/i});
+  await item.waitFor({state:'visible',timeout:45000});
+  await page.screenshot({path:join(evidence,'chester-cashier.png')});
+  await item.tap();
+  await page.waitForFunction(c=>window.__TGG_WORLD__.save.profile.cash===c-8,cash,{timeout:45000});
+  const stored=await page.evaluate(()=>window.__TGG_WORLD__.save.world.life.chesterGroceries);
+  assert.equal(stored['market-sandwich'],1);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:/^continue(?:\s|$)/i}).first().click();
+  await page.waitForFunction(c=>window.__TGG_WORLD__?.save?.profile?.cash===c-8 &&
+    window.__TGG_WORLD__?.save?.world?.life?.chesterGroceries?.['market-sandwich']===1,cash,{timeout:45000});
+  console.log(JSON.stringify({evidence:'QA placement, actual touchscreen checkout and normal Continue after reload',charged:8,held:stored['market-sandwich'],persisted:true}));
+} finally { await browser.close(); }

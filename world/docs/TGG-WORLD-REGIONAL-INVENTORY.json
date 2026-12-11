@@ -4,8 +4,8 @@
   "scenes": [
     {
       "id": "scene-family-home",
-      "sceneMeshes": 174,
-      "collisionSolids": 56,
+      "sceneMeshes": 180,
+      "collisionSolids": 66,
       "rooms": [
         {
           "id": "bedroom",
@@ -62,6 +62,14 @@
           "maxX": 9,
           "minZ": -3.6,
           "maxZ": 0
+        },
+        {
+          "id": "garage",
+          "label": "Family garage",
+          "minX": 9,
+          "maxX": 14.65,
+          "minZ": -2.6,
+          "maxZ": 5.6
         }
       ],
       "doors": [
@@ -76,6 +84,18 @@
         {
           "id": "chester-parents-bedroom",
           "width": 1.7
+        },
+        {
+          "id": "chester-family-garage",
+          "width": 1.7
+        },
+        {
+          "id": "chester-garage-carriage-left",
+          "width": 1.6
+        },
+        {
+          "id": "chester-garage-carriage-right",
+          "width": 1.6
         }
       ],
       "walkingExits": [
@@ -199,6 +219,16 @@
           "label": "Parents’ bedroom",
           "x": 4.32,
           "z": -5.4
+        },
+        {
+          "label": "Family garage",
+          "x": 11.9,
+          "z": 2
+        },
+        {
+          "label": "Garage apron",
+          "x": 11.9,
+          "z": 7.5
         }
       ],
       "roads": [],
@@ -214,10 +244,15 @@
     },
     {
       "id": "scene-neighborhood",
-      "sceneMeshes": 525,
-      "collisionSolids": 12,
+      "sceneMeshes": 555,
+      "collisionSolids": 19,
       "rooms": [],
-      "doors": [],
+      "doors": [
+        {
+          "id": "chester-market-entry",
+          "width": 1.8
+        }
+      ],
       "walkingExits": [],
       "interactions": [
         {
@@ -246,9 +281,9 @@
         },
         {
           "id": "market",
-          "label": "Chester Market",
+          "label": "Chester Market checkout",
           "x": 18,
-          "z": 17.4
+          "z": 21.15
         },
         {
           "id": "hardware",
@@ -298,9 +333,9 @@
           "z": 17.4
         },
         {
-          "label": "Chester Market",
+          "label": "Chester Market checkout",
           "x": 18,
-          "z": 17.4
+          "z": 21.15
         },
         {
           "label": "Eastside Hardware",
@@ -321,6 +356,11 @@
           "label": "Main Street Garage",
           "x": -56,
           "z": 17.8
+        },
+        {
+          "label": "Market parking",
+          "x": 15.3,
+          "z": 31.9
         }
       ],
       "roads": [
@@ -370,6 +410,18 @@
           "to": {
             "x": 36,
             "z": 42
+          }
+        },
+        {
+          "label": "Market parking access",
+          "width": 4,
+          "from": {
+            "x": 0,
+            "z": 33.4
+          },
+          "to": {
+            "x": 15.3,
+            "z": 33.4
           }
         },
         {
@@ -443,13 +495,6 @@
           "d": 9
         },
         {
-          "label": "Chester Market",
-          "x": 18,
-          "z": 22,
-          "w": 14,
-          "d": 9
-        },
-        {
           "label": "Eastside Hardware",
           "x": -42,
           "z": 22,
@@ -471,6 +516,13 @@
           "d": 8
         },
         {
+          "label": "Chester Market",
+          "x": 15.625,
+          "z": 22,
+          "w": 9.25,
+          "d": 9
+        },
+        {
           "label": "Chester Park",
           "x": 54,
           "z": 30,
@@ -481,8 +533,8 @@
     },
     {
       "id": "scene-corridor",
-      "sceneMeshes": 124,
-      "collisionSolids": 29,
+      "sceneMeshes": 143,
+      "collisionSolids": 38,
       "rooms": [],
       "doors": [],
       "walkingExits": [],
@@ -512,6 +564,11 @@
           "label": "Richburg Rest Area",
           "x": -46,
           "z": 320
+        },
+        {
+          "label": "Richburg Southbound Rest Area",
+          "x": 68,
+          "z": 326
         },
         {
           "label": "Fuel & Go",
@@ -747,6 +804,78 @@
             "x": 2.6,
             "z": 440
           }
+        },
+        {
+          "label": "Richburg Southbound Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": 29.4,
+            "z": 454
+          },
+          "to": {
+            "x": 43,
+            "z": 417
+          }
+        },
+        {
+          "label": "Richburg Southbound Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": 43,
+            "z": 417
+          },
+          "to": {
+            "x": 57,
+            "z": 366
+          }
+        },
+        {
+          "label": "Richburg Southbound Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": 57,
+            "z": 366
+          },
+          "to": {
+            "x": 57,
+            "z": 307
+          }
+        },
+        {
+          "label": "Richburg Southbound Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": 57,
+            "z": 307
+          },
+          "to": {
+            "x": 53,
+            "z": 286
+          }
+        },
+        {
+          "label": "Richburg Southbound Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": 53,
+            "z": 286
+          },
+          "to": {
+            "x": 42,
+            "z": 265
+          }
+        },
+        {
+          "label": "Richburg Southbound Rest Area",
+          "width": 8.2,
+          "from": {
+            "x": 42,
+            "z": 265
+          },
+          "to": {
+            "x": 29.4,
+            "z": 227
+          }
         }
       ],
       "buildings": [
@@ -754,6 +883,13 @@
           "label": "Richburg Rest Shelter",
           "x": -54.5,
           "z": 312,
+          "w": 15,
+          "d": 12
+        },
+        {
+          "label": "Richburg Southbound Visitor Shelter",
+          "x": 74.5,
+          "z": 325,
           "w": 15,
           "d": 12
         },
