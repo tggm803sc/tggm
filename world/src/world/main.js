@@ -97,6 +97,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
+import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
@@ -428,10 +429,10 @@ function handleHomeAction(action, context = {}) {
       }
       applyLifeAction(done);
       RUNTIME.session?.syncSave?.(RUNTIME.save);
-      // Park in the 721 East lot and walk in. Arriving in the lobby skipped the
-      // parking step the story asks for and hid the car the player just drove.
-      RUNTIME.session?.enterScene('scene-apartments', { spawn: { x: 0, z: 24, heading: Math.PI } });
-      RUNTIME.hud?.showTutorial?.('721 East Apartments · parked · walk north through the courtyard to the lobby', 7);
+      const arrived = RUNTIME.session?.enterCharlotteArrival();
+      RUNTIME.hud?.showTutorial?.(arrived?.driving
+        ? '721 East Apartments · drive into the lot, brake, then step out'
+        : '721 East Apartments · walk north through the courtyard to the lobby', 7);
       return;
     }
     return;
@@ -552,7 +553,11 @@ function handleHomeAction(action, context = {}) {
       if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
       return;
     }
-    if (['laundry', 'courtyard', 'roof', 'parking'].includes(action)) {
+    if (action === 'laundry') {
+      void openApartmentLaundry(context);
+      return;
+    }
+    if (['courtyard', 'roof', 'parking'].includes(action)) {
       showLifeHub('city');
       return;
     }
@@ -667,6 +672,36 @@ function handleHomeAction(action, context = {}) {
   }
   if (action === 'gear') {
     RUNTIME.hud?.showToast?.('Interface, monitors and headphones boxed. One car load.', 3.4);
+  }
+}
+
+const laundryPanels = new WeakSet();
+async function openApartmentLaundry(context) {
+  const session = RUNTIME.session;
+  const hud = RUNTIME.hud;
+  if (!session || !hud?.choose || !RUNTIME.save || laundryPanels.has(session)) return;
+  const clock = () => session.clock?.() ?? context;
+  laundryPanels.add(session);
+  try {
+    const choice = await hud.choose(laundryMenu(RUNTIME.save, clock()));
+    if (!choice || choice === 'leave' || RUNTIME.session !== session || session.sceneName !== 'apartments' || !RUNTIME.save) return;
+    const previous = RUNTIME.save;
+    const result = useLaundry(previous, choice, clock());
+    if (!result.ok) {
+      hud.showToast?.(result.reason, 4);
+      return;
+    }
+    RUNTIME.save = result.save;
+    if (!persistSave()?.ok) {
+      RUNTIME.save = previous;
+      hud.showToast?.('Laundry transaction cancelled: the game could not save it.', 4);
+      return;
+    }
+    hud.setSave?.(RUNTIME.save);
+    syncInterfaceSave(session, RUNTIME.save);
+    hud.showToast?.(result.line, 4);
+  } finally {
+    laundryPanels.delete(session);
   }
 }
 
