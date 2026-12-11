@@ -271,7 +271,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
 
   const canvasHost = h('div', { class: 'w-studio-stage' });
   const status = h('p', { class: 'w-studio-status', text: 'Sculpting figure…' });
-  const errorLine = h('p', { class: 'w-error hidden', text: '' });
+  const errorLine = h('p', { class: 'w-error hidden', role: 'status', text: '' });
 
   const nameInput = h('input', {
     class: 'w-input',
@@ -790,12 +790,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
       status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
     } catch (error) {
       if (disposed || token !== figureToken) return;
-      preview.identityId = 'studio-2026';
-      preview.bodySource = 'procedural';
-      renderSource();
-      errorLine.textContent = `${identity.label} unavailable (${error.message}); showing the Studio 2026 fallback.`;
+      // A preview/network failure is not a player's decision to replace
+      // their saved identity. Keep the selected controls and save data intact.
+      addProceduralFigure();
+      status.textContent = 'Studio 2026 preview fallback';
+      errorLine.textContent = `${identity.label} could not load for this preview. Your selected identity and outfit are unchanged.`;
       errorLine.classList.remove('hidden');
-      await rebuildFigure();
+      console.warn('[studio] identity preview unavailable', error);
     }
   }
 
@@ -818,6 +819,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     setRowEnabled(bodyRow, procedural);
     setRowEnabled(outfitRow, procedural || identity.kind === 'authored');
     colorwaySelect.disabled = identity.kind === 'authored';
+    colorwaySelect.value = preview.outfit;
     faceRigRows.querySelectorAll('input').forEach((input) => {
       input.disabled = licensed;
     });

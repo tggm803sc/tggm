@@ -53,7 +53,7 @@ test('household rig replaces the fallback, retains world position, and clones pa
 });
 
 test('asset rejection keeps the fallback and an in-flight load cannot attach after teardown', async () => {
-  const missing = createHouseholdVisual('ray-stackhouse', { fallback: fallback(), load: async () => { throw new Error('offline'); } });
+  const missing = createHouseholdVisual('ray-stackhouse', { fallback: fallback(), retryDelay: async () => {}, load: async () => { throw new Error('offline'); } });
   assert.equal(await missing.ready, false);
   assert.equal(missing.status, 'fallback');
   assert.equal(missing.root.children[0], missing.fallback);
@@ -68,4 +68,39 @@ test('asset rejection keeps the fallback and an in-flight load cannot attach aft
   assert.equal(await gone.ready, false);
   assert.equal(gone.root.children.length, 0);
   assert.equal(gone.status, 'disposed');
+});
+
+test('a transient fetch failure recovers to the authored NPC with exactly one retry', async () => {
+  let attempts = 0;
+  const visual = createHouseholdVisual('denise-stackhouse', {
+    fallback: fallback(), retryDelay: async () => {},
+    load: async (_name, options) => {
+      assert.equal(options.retryFailed, true);
+      assert.equal(options.parallelClips, true);
+      if (++attempts === 1) throw new Error('temporary disconnect');
+      return source();
+    },
+  });
+  assert.equal(await visual.ready, true);
+  assert.equal(attempts, 2);
+  assert.equal(visual.status, 'authored');
+  visual.dispose();
+});
+
+test('leaving the house during retry delay does not start another fetch', async () => {
+  let attempts = 0;
+  let release;
+  let inDelay;
+  const delayed = new Promise(resolve => { inDelay = resolve; });
+  const wait = new Promise(resolve => { release = resolve; });
+  const visual = createHouseholdVisual('denise-stackhouse', {
+    fallback: fallback(),
+    retryDelay: () => { inDelay(); return wait; },
+    load: async () => { attempts++; throw new Error('offline'); },
+  });
+  await delayed;
+  visual.dispose();
+  release();
+  assert.equal(await visual.ready, false);
+  assert.equal(attempts, 1);
 });
