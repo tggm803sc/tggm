@@ -242,7 +242,7 @@ index e5c556d..91cb0a7 100644
      // The hip pivot is already at legLength in world; the torso sits above it.
      leg.hip.position.y = legLength;
      root.add(leg.hip);
-@@ -1553,6 +1653,7 @@ function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero',
+@@ -1553,6 +1653,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero',
        skin,
        handMat: skin,
        clothing,
@@ -258,4 +258,4 @@ index e5c556d..91cb0a7 100644
 +      skullSegments: lod ? 22 : 34,
        seed: seed || `${avatar.name || 'player'}:${outfitId}`,
      },
-     { skin, skinColor, hair, hairHighlight, hairColor: palette.hair.color },
+     { skin, skinColor, hair, hairHighlight, hairColor: palette.hairColor.color },
