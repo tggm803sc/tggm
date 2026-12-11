@@ -124,12 +124,44 @@ function laneDash(root, x, z, length = 3.2) {
   root.add(box(0.14, 0.02, length, material('#e7e2cf', { roughness: 0.7 }), [x, 0.075, z]));
 }
 
+/**
+ * A flat painted marking. Paint sits just above its pavement, so one material
+ * and one 15 mm box is enough for edge lines, centre dashes and gore hatching.
+ */
+function paintBox(root, { x, z, w, d, y = 0.082, color = '#ded9c5', rotation = 0, name = null }) {
+  const mark = box(w, 0.015, d, material(color, { roughness: 0.75 }), [x, y, z]);
+  mark.rotation.y = rotation;
+  if (name) mark.name = name;
+  root.add(mark);
+  return mark;
+}
+
+/**
+ * W-beam guardrail: one beam plus instanced posts. The posts used to be one mesh
+ * each (about 150 boxes over the corridor); instancing them keeps the barrier
+ * at three draw calls for the whole road.
+ */
 function guardRail(root, x, fromZ, toZ, color = '#9aa1a6') {
   const length = toZ - fromZ;
-  root.add(box(0.12, 0.28, length, material(color, { metalness: 0.55, roughness: 0.4 }), [x, 0.62, (fromZ + toZ) / 2]));
-  for (let z = fromZ; z <= toZ; z += 18) {
-    root.add(box(0.1, 0.72, 0.1, material('#6e7479', { metalness: 0.4 }), [x, 0.36, z]));
+  if (!(length > 0.5)) return null;
+  const beam = box(0.12, 0.28, length, material(color, { metalness: 0.55, roughness: 0.4 }), [x, 0.62, (fromZ + toZ) / 2]);
+  beam.name = 'i77-guardrail-beam';
+  root.add(beam);
+  const count = Math.max(1, Math.floor(length / 12) + 1);
+  const posts = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.1, 0.72, 0.1),
+    material('#6e7479', { metalness: 0.4 }),
+    count,
+  );
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < count; i += 1) {
+    const z = count === 1 ? fromZ : fromZ + (length * i) / (count - 1);
+    posts.setMatrixAt(i, matrix.makeTranslation(x, 0.36, z));
   }
+  posts.name = 'i77-guardrail-posts';
+  posts.computeBoundingSphere();
+  root.add(posts);
+  return beam;
 }
 
 function lightPole(root, x, z, side = 1) {
@@ -202,6 +234,37 @@ export function buildCorridor({ settings = {} } = {}) {
     // The visible divider must also stop a vehicle. Both authored openings
     // remain clear; the collision interval is identical to the rail mesh.
     colliders.push({ minX: 15.84, maxX: 15.96, minZ: from, maxZ: to, tag: 'median-guardrail', maxY: 0.76 });
+  }
+
+  // --- The road out of town -------------------------------------------------
+  // The first 78 m of SC-9 and the on-ramp were bare asphalt with grass to the
+  // edge: no edge line, no shoulder, no barrier. A driver saw a farm track, not
+  // the road that becomes I-77. Everything here is paint or gravel above the
+  // existing pavement; no ground box moves and no collider is added.
+  const gravel = material('#6d675c', { roughness: 1 });
+  root.add(box(2.2, 0.05, 86, gravel, [-6.1, 0.03, 43]));
+  root.add(box(2.2, 0.05, 86, gravel, [6.1, 0.03, 43]));
+  paintBox(root, { x: -4.7, z: 43, w: 0.16, d: 84 });
+  paintBox(root, { x: 4.7, z: 43, w: 0.16, d: 84 });
+  for (let z = 6; z < 84; z += 10) paintBox(root, { x: 0, z, w: 0.16, d: 4 });
+  guardRail(root, -8.4, 6, 80);
+  // The east rail stops at z 62: past that the drive-home ramp swings out to
+  // x 8 and the rail would cut across the pavement the player drives home on.
+  guardRail(root, 8.4, 6, 62);
+  // The on-ramp carries the same markings up to the merge point.
+  paintBox(root, { x: -2.3, z: 99, w: 0.16, d: 36 });
+  paintBox(root, { x: 13.5, z: 99, w: 0.16, d: 36 });
+  for (let z = 86; z < 116; z += 10) paintBox(root, { x: 5.6, z, w: 0.16, d: 4 });
+
+  // Gravel shoulders outside both carriageways, and a painted median nose in
+  // front of the raised median so the divided road starts where the paint says.
+  root.add(box(2.4, 0.05, LENGTH - 86, gravel, [-2.2, 0.025, 82 + (LENGTH - 86) / 2]));
+  root.add(box(2.4, 0.05, LENGTH - 86, gravel, [34.2, 0.025, 82 + (LENGTH - 86) / 2]));
+  root.add(box(4.2, 0.05, 56, material('#3f4740', { roughness: 1 }), [16, 0.03, 112]));
+  for (let i = 0; i < 3; i += 1) paintBox(root, { x: 16, z: 96 + i * 10, w: 2.6, d: 0.16, color: '#cfcabb' });
+  // Exit 82 gore: chevrons in the wedge between the through lane and the ramp.
+  for (let i = 0; i < 4; i += 1) {
+    paintBox(root, { x: 30.9, z: 466 + i * 9, w: 0.16, d: 5.4, color: '#e2dcc8', rotation: 0.6 });
   }
 
   // Street lights every 70 m.
@@ -349,6 +412,112 @@ export function buildCorridor({ settings = {} } = {}) {
   signBoard(root, '721 EAST\nAPARTMENTS', { x: 8, y: 4.4, z: CORRIDOR_LANDMARKS.arrival.z, w: 5.6, h: 2.1, bg: '#1a2a3a' });
   root.add(box(0.22, 4.0, 0.22, material('#767d83'), [4.2, 2.0, CORRIDOR_LANDMARKS.arrival.z]));
   root.add(box(0.22, 4.0, 0.22, material('#767d83'), [11.8, 2.0, CORRIDOR_LANDMARKS.arrival.z]));
+
+  // --- Near tree line, mileposts, water towers and roadside signs -----------
+  // The far tree rows sat 85 m out, so the verge beside the car looked bare.
+  // This row runs 22–34 m off the carriageway as two instanced meshes (trunks
+  // and crowns), and keeps clear of the exit ramp, the fuel forecourt and the
+  // Charlotte gate.
+  {
+    const spots = [];
+    for (let i = 0; i < 44; i += 1) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = 34 + Math.floor(i / 2) * 44;
+      const jitter = ((i * 37) % 11) - 5;
+      const x = side < 0 ? -22 - (i % 4) * 3.5 + jitter * 0.6 : 38 + (i % 4) * 3.5 + jitter * 0.6;
+      if (side > 0 && z > 450 && z < 660) continue; // exit ramp and fuel forecourt
+      if (z > 880) continue;                        // Charlotte gate
+      spots.push({ x, z, scale: 0.8 + ((i * 13) % 7) * 0.08 });
+    }
+    if (spots.length) {
+      const trunks = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.16, 0.24, 3.2, 6),
+        material('#4a3a2c', { roughness: 1 }),
+        spots.length,
+      );
+      const crowns = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(2.1, 5.4, 7),
+        material('#2f4a30', { roughness: 1 }),
+        spots.length,
+      );
+      const matrix = new THREE.Matrix4();
+      spots.forEach((spot, index) => {
+        trunks.setMatrixAt(index, matrix.makeScale(spot.scale, spot.scale, spot.scale).setPosition(spot.x, 1.6 * spot.scale, spot.z));
+        crowns.setMatrixAt(index, matrix.makeScale(spot.scale, spot.scale, spot.scale).setPosition(spot.x, 5.6 * spot.scale, spot.z));
+      });
+      trunks.name = 'i77-verge-trunks';
+      crowns.name = 'i77-verge-crowns';
+      trunks.computeBoundingSphere();
+      crowns.computeBoundingSphere();
+      root.add(trunks, crowns);
+    }
+  }
+
+  // Mileposts on the right shoulder, one every 150 m: a post and a plate, each
+  // instanced once.
+  {
+    const mileZ = [];
+    for (let z = 210; z < 880; z += 150) mileZ.push(z);
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 1.1, 0.12), material('#2f4a30', { roughness: 0.85 }), mileZ.length);
+    const plates = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.5, 0.04), material('#e7e2cf', { roughness: 0.8 }), mileZ.length);
+    const matrix = new THREE.Matrix4();
+    mileZ.forEach((z, index) => {
+      posts.setMatrixAt(index, matrix.makeTranslation(35.8, 0.6, z));
+      plates.setMatrixAt(index, matrix.makeTranslation(35.8, 1.32, z));
+    });
+    posts.name = 'i77-mileposts';
+    plates.name = 'i77-milepost-plates';
+    posts.computeBoundingSphere();
+    plates.computeBoundingSphere();
+    root.add(posts, plates);
+  }
+
+  // Two water towers give the corridor distance cues at either end.
+  const waterTower = (x, z) => {
+    const steel = material('#8d979c', { metalness: 0.35, roughness: 0.55 });
+    const tower = new THREE.Group();
+    tower.name = 'i77-water-tower';
+    for (const [dx, dz] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) {
+      tower.add(box(0.5, 12, 0.5, steel, [dx, 6, dz]));
+    }
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 4.4, 14), material('#c3c9c8', { roughness: 0.6 }));
+    tank.position.y = 14.2;
+    tower.add(tank);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(3.3, 1.6, 14), steel);
+    cap.position.y = 17.2;
+    tower.add(cap);
+    tower.position.set(x, 0, z);
+    root.add(tower);
+  };
+  waterTower(-64, 330);
+  waterTower(76, 720);
+
+  // Roadside distance signs, so the driver passing the trees still knows how
+  // far Charlotte is. Both stand outside the southbound edge line.
+  signBoard(root, 'Charlotte  18\nRock Hill  12', { x: 37.4, y: 3.3, z: 280, w: 5.0, h: 1.9 });
+  root.add(box(0.18, 3.0, 0.18, material('#767d83', { metalness: 0.4 }), [37.4, 1.5, 280]));
+  signBoard(root, 'Fort Mill  6\nCharlotte  18', { x: 37.4, y: 3.3, z: 700, w: 5.0, h: 1.9 });
+  root.add(box(0.18, 3.0, 0.18, material('#767d83', { metalness: 0.4 }), [37.4, 1.5, 700]));
+
+  // A maintenance truck and cones on the fuel forecourt: a stopped vehicle the
+  // driver actually sees, clear of every lane and the pumps.
+  {
+    const truck = trafficCar('#d8a13a', true);
+    truck.position.set(44.5, 0.06, 620);
+    truck.rotation.y = Math.PI / 2;
+    truck.name = 'i77-forecourt-truck';
+    root.add(truck);
+    const cones = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(0.22, 0.7, 8),
+      material('#e06a2b', { roughness: 0.8 }),
+      4,
+    );
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < 4; i += 1) cones.setMatrixAt(i, matrix.makeTranslation(47.4 + i * 1.4, 0.35, 616));
+    cones.name = 'i77-forecourt-cones';
+    cones.computeBoundingSphere();
+    root.add(cones);
+  }
 
   // Roadside vegetation: trees and grass clumps line the verges so the
   // interstate reads as a real highway cutting through countryside, not a

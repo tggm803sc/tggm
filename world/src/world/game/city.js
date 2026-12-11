@@ -1831,6 +1831,34 @@ function wayfindingTotem(x, z, signs) {
 }
 
 /**
+ * Street-name blade on a signal pole.
+ *
+ * The signals say who goes first, but nothing at a junction named the street.
+ * A driver reaching the gateway had "Meridian" and "8th" only from mid-block
+ * advertising. One enamel blade per approach fixes that: an atlas board on a
+ * galvanised bracket, hung at 3.6 m so it clears a car roof and reads from the
+ * kerb. It adds no collider and no texture load.
+ */
+function streetNameBlade(signs, x, z, { name, sub = 'MIDTOWN · MERIDIAN', rotation = 0 } = {}) {
+  const group = new THREE.Group();
+  const frame = sharedMaterial('#262c34', { metalness: 0.55, roughness: 0.42 });
+  // Bracket back to the pole, then the blade body, then the printed face.
+  group.add(box(0.5, 0.06, 0.06, frame, [0.25, 0, -0.09]));
+  group.add(box(1.62, 0.38, 0.05, frame, [1.05, 0, 0]));
+  const plate = signs.board(name, sub, {
+    width: 1.4,
+    height: 0.34,
+    color: '#ece7d6',
+    background: '#1d232a',
+  });
+  plate.position.set(1.05, 0, 0.031);
+  group.add(plate);
+  group.position.set(x, 3.62, z);
+  group.rotation.y = rotation;
+  return group;
+}
+
+/**
  * Batch the additive lamp cones. They share one material signature but are
  * transparent, so the normal static batcher leaves them alone; left unmerged
  * every streetlight cone is its own draw call.
@@ -2330,6 +2358,19 @@ export function buildDistrict({
     });
     root.add(cross);
     signalHeads.push(cross);
+    // Name both streets on the poles themselves. The blade hangs perpendicular
+    // to its approach: the northbound driver reads the cross street, the
+    // southbound driver reads the avenue. No new post stands on the footway, so
+    // no walking route or collider changes.
+    const [crossName, avenueName] = intersection.name.split('/').map((part) => part.trim());
+    root.add(streetNameBlade(signs, intersection.x + 12, intersection.z - 9, {
+      name: crossName,
+      rotation: Math.PI,
+    }));
+    root.add(streetNameBlade(signs, intersection.x - 12, intersection.z + 9, {
+      name: avenueName || 'Meridian',
+      rotation: 0,
+    }));
   });
   const propDetail = settings.detail || 'high';
   PARKED_CARS.forEach((car) => root.add(kitParkedCar({ ...car, detail: propDetail, name: 'midtown-parked-car' })));
@@ -2434,6 +2475,20 @@ export function buildDistrict({
   });
   poolEntries.push({ x: 0, z: -82, size: 20, color: poolTint || '#ff8fb4' });
   poolEntries.push({ x: 0, z: -92, size: 14, color: poolTint || '#ffd7a2' });
+  // The district can only spend one or two practical lights on the whole avenue,
+  // so most lamp heads were a bright lens over a black pavement. Every
+  // luminaire now casts an additive pool where its arm actually reaches: the
+  // lamp is drawn at local x = 2.02 and rotated by `face`, so the pool sits
+  // under the luminaire rather than under the pole.
+  plan.lighting.streetlights.forEach((lamp) => {
+    const face = lamp.face || 0;
+    poolEntries.push({
+      x: lamp.x + 2.02 * Math.cos(face),
+      z: lamp.z - 2.02 * Math.sin(face),
+      size: 7,
+      color: poolTint || '#ffd7a3',
+    });
+  });
   const pools = lightPools(poolEntries);
   if (pools) {
     pools.name = 'light-pools';

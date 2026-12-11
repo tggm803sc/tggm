@@ -75,16 +75,206 @@ function ceilingLamp(root, x, z, color = '#ffe2b8', active = true) {
   if (!active) return;
   // Six, not twelve: five rooms share the exposure and a mobile profile only
   // carries two dynamic lights, so a hotter bulb blows the walls out.
-  const light = new THREE.PointLight(color, 6, 8, 2);
-  light.position.set(x, CEILING - 0.35, z);
+  const light = new THREE.PointLight(color, 4.2, 8, 2);
+  light.position.set(x, CEILING - 0.5, z);
   root.add(light);
 }
 
-function windowPane(root, x, y, z, width = 1.5, height = 1.2, name = null) {
-  const mesh = box(width, height, 0.05, pbrMaterial('glass', { transparent: true, opacity: 0.42 }), [x, y, z]);
+/**
+ * A window, not a pane.
+ *
+ * One grey rectangle on a solid wall read as a blank slab from inside the
+ * unit: no head, no sill, nothing behind the glass. This builds the opening
+ * the room was missing — a painted outside, the glass, jambs, head, sill and
+ * one mullion — and keeps the glass mesh's original name so the scene tests
+ * that look for `apartment-kitchen-window` still find it.
+ */
+function windowPane(root, x, y, z, width = 1.5, height = 1.2, name = null, face = 1) {
+  const frame = pbrMaterial('plaster-rough', { color: new THREE.Color('#efe7d8'), roughness: 0.88 });
+  const daylight = new THREE.MeshBasicMaterial({ color: '#b9cfdc', toneMapped: false });
+  const suffix = name || 'apartment-window';
+  // `face` is the side the room is on (+1 = the viewer is at greater z). Every
+  // frame part must sit on that side, or a wall on z = 8 shows its window from
+  // the back and the opening reads as a dark slab.
+  const out = (d) => z + face * d;
+  const part = (w, h, d, mat, px, py, pz, tag) => {
+    const mesh = box(w, h, d, mat, [px, py, pz]);
+    mesh.name = `${suffix}-${tag}`;
+    root.add(mesh);
+    return mesh;
+  };
+  part(width + 0.24, 0.12, 0.18, frame, x, y + height / 2 + 0.05, out(0.06), 'head');
+  part(width + 0.3, 0.09, 0.22, frame, x, y - height / 2 - 0.04, out(0.07), 'sill');
+  part(0.1, height, 0.18, frame, x - width / 2 - 0.05, y, out(0.05), 'jamb-left');
+  part(0.1, height, 0.18, frame, x + width / 2 + 0.05, y, out(0.05), 'jamb-right');
+  part(0.06, height - 0.1, 0.14, frame, x, y, out(0.04), 'mullion');
+  const mesh = box(width, height, 0.05, daylight, [x, y, out(0.01)]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
+}
+
+/**
+ * A brick face with window openings, a sill band and a coping.
+ *
+ * `axis: 'z'` runs the face along x at a fixed z; `axis: 'x'` runs it along z
+ * at a fixed x. Windows are placed by `u` on the run. Colliders are tagged
+ * `wall`, so a face that lands on an existing interior wall is not a defect.
+ */
+function brickFace(root, colliders, { axis, at, from, to, height = 4.3, windows = [], glazing = null, name = 'apartment-exterior-wall' }) {
+  const brick = pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 });
+  const cap = pbrMaterial('concrete', { color: new THREE.Color('#c6bfb2'), roughness: 0.9 });
+  const thickness = 0.28;
+  const length = to - from;
+  const centre = (from + to) / 2;
+  const face = axis === 'z'
+    ? box(length, height, thickness, brick, [centre, height / 2, at])
+    : box(thickness, height, length, brick, [at, height / 2, centre]);
+  face.name = name;
+  root.add(face);
+  colliders.push(axis === 'z'
+    ? { minX: from, maxX: to, minZ: at - thickness / 2, maxZ: at + thickness / 2, tag: 'wall', maxY: height }
+    : { minX: at - thickness / 2, maxX: at + thickness / 2, minZ: from, maxZ: to, tag: 'wall', maxY: height });
+  const cope = axis === 'z'
+    ? box(length + 0.1, 0.14, thickness + 0.16, cap, [centre, height + 0.07, at])
+    : box(thickness + 0.16, 0.14, length + 0.1, cap, [at, height + 0.07, centre]);
+  cope.name = `${name}-coping`;
+  root.add(cope);
+  for (const win of windows) {
+    glazing?.push({
+      x: axis === 'z' ? win.u : at + 0.16,
+      y: win.y ?? 1.7,
+      z: axis === 'z' ? at + 0.16 : win.u,
+      ry: axis === 'z' ? 0 : Math.PI / 2,
+      w: win.w ?? 1.2,
+      h: win.h ?? 1.1,
+    });
+  }
+}
+
+/**
+ * All the facade windows in three instanced draws, not three meshes each.
+ *
+ * The phone profile only carries a small draw-call budget; sixteen openings as
+ * loose boxes would cost forty-eight calls on their own.
+ */
+function buildGlazing(root, windows) {
+  if (!windows.length) return;
+  const glass = pbrMaterial('glass-tinted', { color: new THREE.Color('#243139'), metalness: 0.42, roughness: 0.24 });
+  const surround = pbrMaterial('plaster-rough', { color: new THREE.Color('#e7dfd0'), roughness: 0.9 });
+  const matrix = new THREE.Matrix4();
+  const quaternion = new THREE.Quaternion();
+  const place = (geometry, finish, sizeOf, name) => {
+    const mesh = new THREE.InstancedMesh(geometry, finish, windows.length);
+    mesh.name = name;
+    windows.forEach((win, index) => {
+      const [sw, sh, sd] = sizeOf(win);
+      quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), win.ry);
+      matrix.compose(new THREE.Vector3(win.x, win.y, win.z), quaternion, new THREE.Vector3(sw, sh, sd));
+      mesh.setMatrixAt(index, matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    root.add(mesh);
+    return mesh;
+  };
+  place(new THREE.BoxGeometry(1, 1, 0.06), glass, (w) => [w.w + 0.14, w.h + 0.14, 1], 'apartment-exterior-glazing');
+  place(new THREE.BoxGeometry(1, 1, 0.1), surround, (w) => [w.w + 0.26, 0.09, 1], 'apartment-exterior-lintels');
+  place(new THREE.BoxGeometry(1, 1, 0.16), surround, (w) => [w.w + 0.3, 0.08, 1], 'apartment-exterior-sills');
+}
+
+/**
+ * The outside of the building: brick, windows, the front entrance, courtyard
+ * edge and parking-lot service strip.
+ *
+ * The interior walls are 2.7 m plaster boxes with a flat roof; nothing about
+ * them said "1962 brick walk-up" from the parking lot or the street, and the
+ * bare south wall filled the camera at the apartment spawn. These faces wrap
+ * the existing footprint without moving a single room or collider inside it.
+ */
+function exteriorEnvironment(root, colliders) {
+  const glazing = [];
+  const brick = pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 });
+  const cap = pbrMaterial('concrete', { color: new THREE.Color('#c6bfb2'), roughness: 0.9 });
+  const trim = pbrMaterial('plaster-rough', { color: new THREE.Color('#e7dfd0'), roughness: 0.9 });
+  const metal = pbrMaterial('steel-dark', { color: new THREE.Color('#4b5359'), metalness: 0.65, roughness: 0.42 });
+  const lamp = new THREE.MeshStandardMaterial({ color: '#ffe6bb', emissive: '#ffc477', emissiveIntensity: 1.25, roughness: 0.6 });
+  const hedge = pbrMaterial('grass', { color: new THREE.Color('#3f5a3a'), roughness: 1 });
+  const add = (name, w, h, d, mat, x, y, z) => {
+    const mesh = box(w, h, d, mat, [x, y, z]);
+    mesh.name = name;
+    root.add(mesh);
+    return mesh;
+  };
+
+  // Street elevation: unit 2B above the laundry and its two window storeys.
+  brickFace(root, colliders, {
+    axis: 'z', at: 8.44, from: 10.2, to: 26.2, height: 4.6, glazing,
+    name: 'apartment-exterior-south',
+    windows: [
+      { u: 12.6, y: 1.7 }, { u: 16.2, y: 1.7 }, { u: 20.0, y: 1.7 }, { u: 23.8, y: 1.7 },
+      { u: 14.4, y: 3.35, w: 1.1, h: 1.0 }, { u: 18.2, y: 3.35, w: 1.1, h: 1.0 }, { u: 22.2, y: 3.35, w: 1.1, h: 1.0 },
+    ],
+  });
+  // West face of the lobby, and the north side of the block.
+  brickFace(root, colliders, { axis: 'x', at: -18.44, from: -14.1, to: -4.1, height: 3.2, glazing, name: 'apartment-exterior-west', windows: [{ u: -11.6 }, { u: -6.8 }] });
+  brickFace(root, colliders, { axis: 'z', at: -14.44, from: -18.4, to: 18.2, height: 3.2, glazing, name: 'apartment-exterior-north', windows: [{ u: -12 }, { u: -4 }, { u: 4 }, { u: 12 }] });
+  brickFace(root, colliders, { axis: 'x', at: 26.44, from: -4.1, to: 8.1, height: 4.6, glazing, name: 'apartment-exterior-east', windows: [{ u: -0.6, y: 1.7 }, { u: 4.4, y: 1.7 }, { u: 1.9, y: 3.35, w: 1.1, h: 1.0 }] });
+  // Laundry wing, which steps south of the main block.
+  brickFace(root, colliders, { axis: 'z', at: 16.44, from: -2.2, to: 10.2, height: 3.0, glazing, name: 'apartment-exterior-laundry-south', windows: [{ u: 1.4, y: 1.9, w: 1.0, h: 0.7 }, { u: 6.4, y: 1.9, w: 1.0, h: 0.7 }] });
+  brickFace(root, colliders, { axis: 'x', at: 10.44, from: 8.2, to: 16.2, height: 3.0, glazing, name: 'apartment-exterior-laundry-east', windows: [{ u: 12.2, y: 1.9, w: 0.9, h: 0.6 }] });
+  // Lobby front, split around the front-door opening at x -14..-10.
+  brickFace(root, colliders, { axis: 'z', at: -4.44, from: -18.4, to: -14.1, height: 3.4, glazing, name: 'apartment-exterior-front-west', windows: [{ u: -16.2, y: 1.8 }] });
+  brickFace(root, colliders, { axis: 'z', at: -4.44, from: -9.9, to: -1.9, height: 3.4, glazing, name: 'apartment-exterior-front-east', windows: [{ u: -6.2, y: 1.8 }, { u: -3.4, y: 1.8 }] });
+  buildGlazing(root, glazing);
+
+  // Entrance: brick piers, a canopy over the step, the address, and a light.
+  for (const x of [-14.6, -9.4]) {
+    add('apartment-exterior-pier', 0.62, 2.9, 0.62, brick, x, 1.45, -3.6);
+    colliders.push({ minX: x - 0.31, maxX: x + 0.31, minZ: -3.91, maxZ: -3.29, tag: 'wall', maxY: 2.9 });
+  }
+  add('apartment-exterior-canopy', 6.2, 0.22, 2.4, cap, -12, 2.86, -2.6);
+  add('apartment-exterior-canopy-fascia', 6.2, 0.34, 0.12, trim, -12, 3.02, -1.44);
+  add('apartment-exterior-step', 4.6, 0.16, 1.4, cap, -12, 0.08, -3.3);
+  add('apartment-exterior-lamp-entrance', 0.34, 0.2, 0.2, lamp, -12, 2.62, -2.1);
+  add('apartment-exterior-lamp-south', 0.3, 0.18, 0.18, lamp, 16.2, 2.9, 8.62);
+  add('apartment-exterior-lamp-west', 0.18, 0.18, 0.3, lamp, -18.62, 2.6, -8.6);
+  const address = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.5),
+    new THREE.MeshBasicMaterial({ map: typeof document !== 'undefined' ? signTexture('721 EAST', { width: 512, height: 170, background: '#2a2320', color: '#f4e0a7' }) : null, toneMapped: false }));
+  address.name = 'apartment-exterior-address';
+  address.position.set(-12, 3.42, -1.5);
+  root.add(address);
+
+  // Rain goods and service detail: downpipes, AC units, laundry vents.
+  for (const [x, z] of [[10.62, 8.6], [25.9, 8.6], [-17.9, -4.2]]) {
+    add('apartment-exterior-downpipe', 0.14, 4.4, 0.14, metal, x, 2.2, z);
+  }
+  for (const [x, z] of [[13.8, 8.62], [19.4, 8.62]]) {
+    add('apartment-exterior-ac', 0.9, 0.6, 0.5, metal, x, 3.6, z);
+  }
+  for (const z of [10.2, 14.2]) {
+    add('apartment-exterior-laundry-vent', 0.14, 0.5, 0.8, metal, 10.6, 2.4, z);
+  }
+
+  // Courtyard edge: a low brick wall and hedge, west of the walk to the lot.
+  add('apartment-exterior-courtyard-wall', 0.3, 1.05, 12, brick, -16.4, 0.52, 10);
+  colliders.push({ minX: -16.55, maxX: -16.25, minZ: 4, maxZ: 16, tag: 'wall', maxY: 1.05 });
+  for (const z of [6, 9.5, 13, 15]) {
+    add('apartment-exterior-hedge', 2.6, 0.9, 1.1, hedge, -14.6, 0.45, z);
+  }
+
+  // Parking-lot service strip: two dumpsters, a bike rack, a light.
+  for (const [x, z, name] of [[20.4, 19.6, 'a'], [23.4, 19.6, 'b']]) {
+    add(`apartment-exterior-dumpster-${name}`, 2.2, 1.35, 1.5, metal, x, 0.68, z);
+    add(`apartment-exterior-dumpster-lid-${name}`, 2.3, 0.12, 1.6, pbrMaterial('asphalt-faded'), x, 1.41, z);
+    colliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 0.75, maxZ: z + 0.75, tag: 'prop', maxY: 1.5 });
+  }
+  for (const x of [-17.2, -16.4]) {
+    add('apartment-exterior-bike-rack', 0.09, 0.9, 4.2, metal, x, 0.45, 19.6);
+  }
+  colliders.push({ minX: -17.35, maxX: -16.25, minZ: 17.5, maxZ: 21.7, tag: 'prop', maxY: 0.95 });
+  add('apartment-exterior-lamp-lot', 3.6, 0.14, 0.18, metal, 8, 4.2, 18.4);
+  add('apartment-exterior-lamp-lot-head', 0.5, 0.16, 0.4, lamp, 6.4, 4.1, 18.4);
 }
 
 function unitInterior(root, colliders) {
@@ -139,6 +329,17 @@ function unitInterior(root, colliders) {
   for (const dx of [-0.42, 0, 0.42]) detail(`apartment-dresser-drawer-${dx}`, 0.36, 0.2, 0.03, frame, 7.1 + dx, 0.62, 7.34);
   plant('apartment-bedroom-plant', 17.1, 7.2, 0.9);
   detail('apartment-bedroom-art', 1.0, 0.72, 0.04, material('#c8a55a', { roughness: 0.7 }), 17.86, 1.55, 4.4, -Math.PI / 2);
+  // Bedside tables and a lamp with a shade that glows without a new light.
+  for (const [x, id] of [[14.0, 'left'], [16.8, 'right']]) {
+    detail(`apartment-bedside-${id}`, 0.5, 0.52, 0.44, oak, x, 0.26, 5.0);
+    detail(`apartment-bedside-top-${id}`, 0.56, 0.05, 0.5, stone, x, 0.54, 5.0);
+  }
+  detail('apartment-bedside-lamp-base', 0.16, 0.26, 0.16, steel, 14.0, 0.69, 5.0);
+  const bedsideShade = detail('apartment-bedside-lamp-shade', 0.3, 0.26, 0.3, warmShade, 14.0, 0.95, 5.0);
+  bedsideShade.material = new THREE.MeshStandardMaterial({ color: '#ffe6c2', emissive: '#ffb86b', emissiveIntensity: 0.7, roughness: 0.8 });
+  detail('apartment-bedroom-mirror', 0.9, 1.1, 0.04, glass, 17.88, 1.55, 6.1, -Math.PI / 2);
+  detail('apartment-bedroom-curtain-left', 0.24, 1.2, 0.06, linen, 12.2, 1.55, 6.9);
+  detail('apartment-bedroom-curtain-right', 0.24, 1.2, 0.06, material('#e3ddd2', { roughness: 1 }), 13.4, 1.55, 6.9);
 
   // --- Living corner: sofa, table, media unit and a warm floor lamp. --------
   solid(root, colliders, { x: 8.6, z: 4.9, w: 2.5, d: 0.9, h: 0.48, color: '#43515b', tag: 'sofa' });
@@ -172,6 +373,12 @@ function unitInterior(root, colliders) {
   detail('apartment-kitchen-curtain-left', 0.28, 1.05, 0.06, linen, 9.42, 1.65, -3.76);
   detail('apartment-kitchen-curtain-right', 0.28, 1.05, 0.06, linen, 10.78, 1.65, -3.76);
   detail('apartment-kitchen-mat', 1.6, 0.018, 0.65, material('#5c4b3e', { roughness: 1 }), 9.6, 0.035, -2.72);
+  // Splashback, extractor and the small things that make a counter used.
+  detail('apartment-kitchen-splashback', 1.3, 0.56, 0.03, tile, 11.9, 1.24, -3.86);
+  detail('apartment-kitchen-extractor', 0.8, 0.16, 0.42, steel, 11.9, 1.98, -3.62);
+  detail('apartment-kitchen-kettle', 0.18, 0.26, 0.18, steel, 11.62, 1.06, -2.7);
+  detail('apartment-kitchen-board', 0.4, 0.03, 0.3, oak, 12.16, 1.02, -2.05);
+  detail('apartment-kitchen-dish-rack', 0.42, 0.1, 0.26, steel, 11.86, 1.03, -1.78);
 
   // --- Bathroom: compact wet room in 2B's south-west kitchen corner. -------
   // Unit 2B ends at x=18; the earlier detailed bath in the east bay was outside it.
@@ -210,9 +417,12 @@ function unitInterior(root, colliders) {
   detail('apartment-studio-panel-side', 0.07, 1.1, 1.6, material('#3e4a50', { roughness: 1 }), 12.72, 1.45, -2.9);
   detail('apartment-studio-rug', 2.7, 0.018, 2.1, material('#3d4248', { roughness: 1 }), 14.6, 0.04, -0.65);
   detail('apartment-studio-lamp', 0.36, 0.25, 0.36, warmShade, 15.9, 1.48, -1.65);
-  windowPane(root, 14.8, 1.7, 2.2, 2.4, 1.3, 'apartment-studio-window');
-  detail('apartment-studio-curtain-left', 0.3, 1.75, 0.06, linen, 13.72, 1.5, 2.1);
-  detail('apartment-studio-curtain-right', 0.3, 1.75, 0.06, linen, 15.88, 1.5, 2.1);
+  // The studio window belongs in the unit's south wall at z = 8. It used to
+  // float 0.6 m in front of the bath partition, so it was a framed pane in the
+  // middle of a room with nothing behind it.
+  windowPane(root, 14.8, 1.7, 7.88, 2.4, 1.3, 'apartment-studio-window', -1);
+  detail('apartment-studio-curtain-left', 0.3, 1.75, 0.06, linen, 13.72, 1.5, 7.78);
+  detail('apartment-studio-curtain-right', 0.3, 1.75, 0.06, linen, 15.88, 1.5, 7.78);
 
   // The boxes to unpack sit against the kitchen's west wall, not in the 1.2 m
   // unit doorway. The old x=6.4 / z=-1.2 stack narrowed that opening to 0.89 m
@@ -326,6 +536,10 @@ export function buildApartments({ settings = {} } = {}) {
   // Stairwell wall against the office.
   wall(root, colliders, 10, -14, 10, -8);
 
+  // The brick skin, windows and entrance the block never had, on the outside
+  // of exactly these rooms.
+  exteriorEnvironment(root, colliders);
+
   // A continuous ceiling over each enclosed room, derived from its floor
   // footprint. Keep the open stairway and rooftop above the rain mask.
   const roofRooms = grounds.filter(g => ['lobby','office','hall','unit-2b','laundry'].includes(g.tag));
@@ -340,7 +554,15 @@ export function buildApartments({ settings = {} } = {}) {
   // The existing north roof deck also shelters the low stair approach.
   weatherExclusions.push(roofVolume('stairwell-under-deck', 13.5, -10, 7, 8, DECK-0.08));
 
-  // Lobby: mailboxes, a bench, the building directory.
+  // Lobby: mailboxes, a bench, the building directory, a rug and a plant.
+  root.add(box(3.2, 0.02, 2.0, material('#4a3b33', { roughness: 1 }), [-12, 0.05, -9]));
+  root.add(box(0.5, 0.55, 0.5, material('#8a5a44', { roughness: 0.9 }), [-17.2, 0.27, -6.2]));
+  for (const [dx, dz, s] of [[0, 0, 1], [0.12, 0.1, 0.7], [-0.1, 0.14, 0.6]]) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3 * s, 9, 7), material('#3f5a3a', { roughness: 1 }));
+    leaf.position.set(-17.2 + dx, 0.75 + dz, -6.2);
+    leaf.name = 'apartment-lobby-plant-leaf';
+    root.add(leaf);
+  }
   for (let i = 0; i < 12; i += 1) {
     root.add(box(0.36, 0.26, 0.12, material('#8a8f96', { metalness: 0.4 }), [-16.8 + (i % 6) * 0.62, 1.5 + Math.floor(i / 6) * 0.34, -13.84]));
   }
@@ -358,7 +580,12 @@ export function buildApartments({ settings = {} } = {}) {
   root.add(box(0.5, 0.02, 0.34, material('#efe6d2'), [5.2, 0.9, -10.8]));
   root.add(box(0.6, 1.1, 0.6, material('#3d5a3d'), [9.4, 0.55, -13.2]));
   ceilingLamp(root, 4, -11, '#ffe2b8', lights >= 3);
-  // Hall: numbered doors, a lift that does not work, stairs sign.
+  // Hall: numbered doors, a lift that does not work, stairs sign, coat hooks
+  // and the building notice board by the stairwell door.
+  root.add(box(1.1, 0.8, 0.05, material('#5a4632'), [17.0, 1.65, -7.86]));
+  root.add(box(0.98, 0.68, 0.02, material('#e8dfc9'), [17.0, 1.65, -7.83]));
+  root.add(box(0.06, 0.5, 0.12, material('#8a8f96', { metalness: 0.4 }), [5.2, 1.5, -7.9]));
+  root.add(box(0.5, 0.05, 0.12, material('#8a8f96', { metalness: 0.4 }), [5.2, 1.76, -7.9]));
   for (const [x, number] of [[0, '1A'], [3, '2A'], [15.4, '2B'], [17.2, '2C']]) {
     root.add(box(1.0, 2.05, 0.08, material('#5a3f2c'), [x, 1.02, -7.9]));
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15),
@@ -380,6 +607,9 @@ export function buildApartments({ settings = {} } = {}) {
   // Unit 2B interior.
   unitInterior(root, colliders);
   ceilingLamp(root, 16, 2, '#ffe2b8', lights >= 1);
+  // A second, softer bulb over the bedroom so the far corner is not one pool
+  // of light; only on a profile with the light budget for it.
+  ceilingLamp(root, 15.4, 4.4, '#ffe8c6', lights >= 3);
 
   // Realistic hinged doors connected to the door-collision solver.
   const apartmentDoors = [
@@ -488,7 +718,9 @@ export function buildApartments({ settings = {} } = {}) {
     spawn: { x: -12, z: -8, heading: 0 },
     freeRoamSpawn: { x: -12, z: -8, heading: 0 },
     // Arriving from I-77 parks the selected car here; the player then walks in.
-    vanSpawn: { x: 5.5, z: 24, heading: Math.PI / 2 },
+    // A bay on the east side of the lot, clear of the walking line from the
+    // courtyard to the front door.
+    vanSpawn: { x: 10.5, z: 24, heading: Math.PI / 2 },
     ceiling: CEILING,
     indoor: true,
     weatherExclusions,

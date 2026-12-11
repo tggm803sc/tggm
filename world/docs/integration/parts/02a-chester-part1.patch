@@ -108,7 +108,7 @@ index 268d9fb..20e95ea 100644
 +    plane.name = `chester-roof-${row.id}-${side > 0 ? 'front' : 'back'}`;
 +    plane.receiveShadow = true;
 +    root.add(plane);
-+   }
+   }
 +  root.add(box(w + sideOver * 2 + 0.1, 0.15, 0.32, ROOF_SHINGLE, [row.x, ridgeY + 0.05, row.z]));
 +  const gableShape = new THREE.Shape();
 +  gableShape.moveTo(-hd - 0.01, 0);
