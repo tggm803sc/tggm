@@ -3,23 +3,29 @@
  *
  * An authored interior is hundreds of loose one-metre boxes that each cost a
  * draw call: a house is 405 of them, the I-77 corridor nearly a thousand. Most
- * of those boxes are decoration with no name, no children and no runtime
- * owner, and many share the same appearance. They can be merged into one
- * geometry per appearance, turning hundreds of calls into a few dozen without
- * moving a single vertex.
+ * of those boxes are decoration with no children and no runtime owner, and many
+ * share the same appearance. They can be merged into one geometry per
+ * appearance, turning hundreds of calls into a few dozen without moving a
+ * single vertex.
  *
  * What is never merged:
  *
  * - instanced, skinned and batched meshes, whose geometry is bound to per-
  *   instance or per-bone data;
  * - transparent surfaces, where merging changes the draw order;
- * - anything with a name, because names are how tests, doors and the session
- *   find the props they animate (`door-leaf-*`, `apartment-*`, `rune-*`);
  * - anything with children (a group's own transform matters);
  * - meshes marked `userData.dynamic` or `userData.keep`;
  * - meshes inside a door group, whose parts must rotate with the leaf;
  * - materials the caller protects, such as the corridor's weather-reactive
  *   asphalt, which the session drives through its material handle.
+ *
+ * Named props are kept separate by default, because names are how tests, doors
+ * and the session find the props they animate (`door-leaf-*`, `rune-*`). A
+ * scene may pass `mergeNamed: true` when its named detail is pure set dressing:
+ * every merged name is then kept as an empty anchor at the prop's own world
+ * position, so `getObjectByName(name)` still resolves and the batch records the
+ * prop's world bounds under `userData.mergedBounds`. Pass `keepNames` to hold
+ * back the names another system looks up by hand.
  *
  * The input root is modified in place. Merged sources are detached from their
  * parent; their geometry is left alive so a shared buffer can never be freed
@@ -70,6 +76,11 @@ function insideDoor(mesh) {
   return false;
 }
 
+function keepMatcher(keepNames) {
+  if (!keepNames.length) return () => false;
+  return (name) => keepNames.some((rule) => (rule instanceof RegExp ? rule.test(name) : rule === name));
+}
+
 /**
  * Merge the mergeable static meshes under `root`, one mesh per appearance.
  *
@@ -77,13 +88,21 @@ function insideDoor(mesh) {
  * @param {object} [options]
  * @param {number} [options.minGroup] merge a bucket only when it holds this many
  * @param {Array<THREE.Material>} [options.protectMaterials] never merge meshes that draw with these
- * @returns {{before:number, after:number, merged:number, batches:number, geometryBytes:number}}
+ * @param {boolean} [options.mergeNamed] fold named props in, keeping a named anchor
+ * @param {Array<string|RegExp>} [options.keepNames] names that must stay real meshes
+ * @returns {{before:number, after:number, merged:number, named:number, batches:number, geometryBytes:number, anchors:number}}
  */
-export function batchStaticScene(root, { minGroup = 2, protectMaterials = [] } = {}) {
+export function batchStaticScene(root, {
+  minGroup = 2,
+  protectMaterials = [],
+  mergeNamed = false,
+  keepNames = [],
+} = {}) {
   if (!root || typeof root.traverse !== 'function') {
-    return { before: 0, after: 0, merged: 0, batches: 0, geometryBytes: 0 };
+    return { before: 0, after: 0, merged: 0, named: 0, batches: 0, geometryBytes: 0, anchors: 0 };
   }
   const protectedMaterials = new Set(protectMaterials.filter(Boolean));
+  const keep = keepMatcher(keepNames);
   root.updateMatrixWorld(true);
 
   const buckets = new Map();
@@ -94,13 +113,17 @@ export function batchStaticScene(root, { minGroup = 2, protectMaterials = [] } =
     if (!mesh.isMesh) return;
     before += 1;
     if (mesh.isInstancedMesh || mesh.isSkinnedMesh || mesh.isBatchedMesh) return;
-    if (!mesh.visible || mesh.name || mesh.children.length > 0) return;
+    if (!mesh.visible || mesh.children.length > 0) return;
     // A mesh parent is a transform owner: pulling its child out would move the
     // child, so the whole chain stays.
     if (mesh.parent?.isMesh) return;
     if (mesh.userData?.dynamic || mesh.userData?.keep) return;
     if (Array.isArray(mesh.material) || mesh.material?.transparent) return;
     if (protectedMaterials.has(mesh.material)) return;
+    if (mesh.name) {
+      if (!mergeNamed) return;
+      if (keep(mesh.name)) return;
+    }
     if (insideDoor(mesh)) return;
     const geometry = mesh.geometry;
     if (!geometry?.getAttribute?.('position')) return;
@@ -108,21 +131,34 @@ export function batchStaticScene(root, { minGroup = 2, protectMaterials = [] } =
     const key = materialSignature(mesh.material);
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { material: mesh.material, geometries: [], castShadow: false, receiveShadow: false };
+      bucket = { material: mesh.material, geometries: [], props: [], castShadow: false, receiveShadow: false };
       buckets.set(key, bucket);
     }
     const prepared = prepare(geometry);
     prepared.applyMatrix4(mesh.matrixWorld);
+    prepared.computeBoundingBox?.();
     bucket.geometries.push(prepared);
     bucket.castShadow = bucket.castShadow || mesh.castShadow;
     bucket.receiveShadow = bucket.receiveShadow || mesh.receiveShadow;
+    if (mesh.name) {
+      bucket.props.push({
+        name: mesh.name,
+        position: mesh.getWorldPosition(new THREE.Vector3()),
+        quaternion: mesh.getWorldQuaternion(new THREE.Quaternion()),
+        scale: mesh.getWorldScale(new THREE.Vector3()),
+        bounds: prepared.boundingBox ? prepared.boundingBox.clone() : null,
+      });
+    }
     sources.set(mesh, bucket);
   });
 
   const batchRoot = new THREE.Group();
   batchRoot.name = 'static-batches';
+  const anchors = new THREE.Group();
+  anchors.name = 'static-batch-anchors';
   let batches = 0;
   let merged = 0;
+  let named = 0;
   let geometryBytes = 0;
 
   for (const bucket of buckets.values()) {
@@ -144,6 +180,30 @@ export function batchStaticScene(root, { minGroup = 2, protectMaterials = [] } =
     mesh.castShadow = bucket.castShadow;
     mesh.receiveShadow = bucket.receiveShadow;
     mesh.userData.tggBatch = true;
+    if (bucket.props.length) {
+      mesh.userData.mergedNames = bucket.props.map((prop) => prop.name);
+      named += bucket.props.length;
+      // A merged prop keeps its name, its transform and the world box its own
+      // geometry occupied, so a lookup still finds the prop and a test can still
+      // prove the geometry is there.
+      for (const prop of bucket.props) {
+        const anchor = new THREE.Object3D();
+        anchor.name = prop.name;
+        anchor.position.copy(root.worldToLocal(prop.position.clone()));
+        anchor.quaternion.copy(prop.quaternion);
+        anchor.scale.copy(prop.scale);
+        anchor.userData.tggMerged = true;
+        anchor.userData.mergedInto = mesh.name;
+        anchor.userData.mergedBounds = prop.bounds
+          ? {
+            minX: prop.bounds.min.x, maxX: prop.bounds.max.x,
+            minY: prop.bounds.min.y, maxY: prop.bounds.max.y,
+            minZ: prop.bounds.min.z, maxZ: prop.bounds.max.z,
+          }
+          : null;
+        anchors.add(anchor);
+      }
+    }
     batchRoot.add(mesh);
     batches += 1;
     merged += bucket.geometries.length;
@@ -156,11 +216,20 @@ export function batchStaticScene(root, { minGroup = 2, protectMaterials = [] } =
       mesh.parent?.remove(mesh);
     }
     root.add(batchRoot);
+    if (anchors.children.length) root.add(anchors);
   }
 
   let after = 0;
   root.traverse((node) => {
     if (node.isMesh) after += 1;
   });
-  return { before, after, merged, batches, geometryBytes };
+  return {
+    before,
+    after,
+    merged,
+    named,
+    batches,
+    geometryBytes,
+    anchors: anchors.children.length,
+  };
 }
