@@ -619,7 +619,8 @@ function buildStreetSurfaces(root, roadMat) {
 }
 
 function buildStreetGround(root) {
-  const ground = box(360, 0.1, 360, pbrMaterial('grass', { color: 0x3c4a34, roughness: 1, metalness: 0.0 }), [9, -0.05, 14]);
+  // Keep lawn under Stackhouse room planes and its continuous doorway subfloor.
+  const ground = box(360, 0.1, 360, pbrMaterial('grass', { color: 0x3c4a34, roughness: 1, metalness: 0.0 }), [9, -0.075, 14]);
   ground.name = 'chester-continuous-ground';
   root.add(ground);
   // Staggered mixed pine and oak belt behind the lots. No alpha foliage or

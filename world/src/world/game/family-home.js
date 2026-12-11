@@ -428,6 +428,17 @@ function kitchen(root, colliders, withLight) {
     roundedProp(root, 'kitchen-cabinet', [0.59, 0.82, 0.61], 0.015, cabinetMat, [x, 0.49, 6.52]);
     root.add(box(0.20, 0.025, 0.035, steel, [x, 0.77, 6.19]));
   }
+  // A lidded bin beside the counter, against the wall and outside the walk
+  // between the dining table, front door and garage.
+  const binX = 8.72, binZ = 5.88, binW = 0.42, binD = 0.43;
+  roundedProp(root, 'family-kitchen-trashcan', [binW, 0.54, binD], 0.05,
+    material('#414c47', { roughness: 0.66 }), [binX, 0.27, binZ]);
+  roundedProp(root, 'family-kitchen-trashcan-lid', [0.44, 0.065, 0.45], 0.022,
+    material('#252e2a', { roughness: 0.6 }), [binX, 0.5725, binZ]);
+  colliders.push({
+    minX: binX - 0.22, maxX: binX + 0.22, minZ: binZ - 0.225, maxZ: binZ + 0.225,
+    tag: 'family-kitchen-trashcan',
+  });
   // Four countertop sections leave a real aperture above the sink.
   for (const [w,d,x,z] of [[0.2,0.72,5.95,6.5],[2.2,0.72,7.85,6.5],[0.6,0.14,6.35,6.21],[0.6,0.14,6.35,6.79]]) {
     roundedProp(root, 'kitchen-countertop', [w,0.08,d], 0.01, stone, [x,0.94,z]);
@@ -907,8 +918,10 @@ function finishings(root, withPracticals, walls) {
   add(0.86, 0.56, 0.02, material('#8fa3ad', { roughness: 0.9 }), -8.951, 1.75, 5.7, Math.PI / 2);
   const frame = SOUTH_FAMILY_FRAME;
   add(frame.width, frame.height, frame.depth, darkTrim, frame.x, frame.y, frame.z).name = 'family-dining-wall-frame';
-  add(frame.width - 0.08, frame.height - 0.08, 0.014,
-    material('#c9b089', { roughness: 0.9 }), frame.x, frame.y, frame.z - frame.depth/2 - 0.005);
+  const picture = add(frame.width - 0.08, frame.height - 0.08, 0.014,
+    darkTrim, frame.x, frame.y, frame.z - frame.depth / 2 - 0.005);
+  picture.name = 'family-dining-wall-picture';
+  dressResidentialMesh(root, picture, 'picture', 'bedroom');
   // Cushion bottoms rest on the new seat instead of floating in the air.
   roundedProp(root, 'sofa-accent-pillow', [0.36, 0.32, 0.15], 0.06,
     pbrMaterial('fabric', { color: '#aeb7b9' }), [-6.85, 0.68, 4.49]);
@@ -1090,11 +1103,11 @@ export function buildFamilyHome({ settings = {} } = {}) {
 
   // Merge the loose static decoration: a house of 405 single-box props costs
   // a draw call each, and most of them only exist to be looked at.
-  // Fixed dining-chair panels share a surface and can share a draw. Keep
+  // Fixed dining-chair panels and the picture atlas can share draws. Keep
   // doors, player furniture and all other names available as their real meshes.
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!dining-chair-(?:seat|back)$)/],
+    keepNames: [/^(?!(?:dining-chair-(?:seat|back)|family-dining-wall-picture)$)/],
   });
 
   // The exterior preview has a separate budget and materials; never fold it
