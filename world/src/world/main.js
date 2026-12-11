@@ -1,3 +1,5 @@
+import './game/coop-panel.css';
+import { mountCoopPanel } from './game/coop-session.js';
 /**
  * TGG World — application bootstrap.
  *
@@ -285,7 +287,10 @@ function clearRoot() {
   root.innerHTML = '';
 }
 
+let disposeCoopPanel;
 function teardownGame() {
+  disposeCoopPanel?.();
+  disposeCoopPanel = null;
   if (RUNTIME.session) {
     try {
       RUNTIME.session.destroy();
@@ -2340,6 +2345,9 @@ function startGame(missionId, options = {}) {
     },
   });
   RUNTIME.session = session;
+  if (typeof __TGG_COOP__ !== 'undefined' && __TGG_COOP__) {
+    disposeCoopPanel = mountCoopPanel(document.querySelector('.w-game') || root, session);
+  }
 
   hud.bind({
     phoneAction: (action, payload) => session.phoneAction(action, payload),

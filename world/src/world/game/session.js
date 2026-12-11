@@ -1,3 +1,4 @@
+import { createCoopGuests } from './coop-session.js';
 import { createHouseholdVisual } from './household-cast.js';
 /**
  * TGG World playable session.
@@ -1811,6 +1812,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
@@ -7559,6 +7561,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
+  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood']);
+  let coopPeers = [];
+  const guests = createCoopGuests({
+    mount: layer => engine.scene.add(layer),
+    dispose: figure => engine.disposeScene(figure),
+  });
+  function coopPose() {
+    const inScope = COOP_SCENES.has(currentSceneId) && mode === 'foot' && player;
+    const heading = Number(player?.heading) || 0;
+    return { scene: inScope ? currentSceneId : 'scene-coop-unavailable',
+      x: inScope ? player.x : 0, y: inScope ? player.y ?? 0 : 0, z: inScope ? player.z : 0,
+      heading: Math.atan2(Math.sin(heading), Math.cos(heading)),
+      speed: inScope ? player.speed ?? 0 : 0, onFoot: Boolean(inScope) };
+  }
+
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     // `debugTick` advances the simulation on demand; those deltas are test input,
     // not frame times, so they must not pollute the pacing evidence.
@@ -7567,6 +7584,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (frameSamples.length > 240) frameSamples.shift();
     }
     if (destroyed) return;
+    if (coopPeers.length) guests.update(coopPose(), coopPeers, delta, engineElapsed);
     resumeCompletedMission();
     refreshWorldMissionRoute();
     // First real frame: the scene is built and the player is planted, so the
@@ -8067,6 +8085,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    guests.clear();
     regionalPreloader.destroy();
     unbind();
     cinematicPlayer?.destroy?.();
@@ -8231,6 +8250,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: place the player for a framed acceptance run. */
     /** QA hook: put the driven car at a pose so a gate can be exercised. */
+    coopPose,
+    debugCoopGuests: () => guests.snapshot(),
+    coopGuests(peers) {
+      coopPeers = Array.isArray(peers) ? peers.slice(0, 3) : [];
+      if (!coopPeers.length) guests.clear();
+    },
     debugDrive({ x, z, speed = 0, heading = vanState.heading } = {}) {
       if (mode !== 'vehicle') return null;
       vanState = { ...vanState, x, z, speed, heading };
