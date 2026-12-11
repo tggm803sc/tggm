@@ -21,7 +21,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
 import { addCinematicPasses } from './cinematic-post.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
-import { detectAndroidProfile, applyAndroidContract, textureResolutionFor } from './android-performance.js';
+import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const HDR_SOURCES = {
@@ -769,6 +769,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     slowSamples = 0;
     fastSamples = 0;
     budgetBaseline = null;
+    // A profile change returns every draw-call lever and the full draw
+    // distance, so a device that recovers is not stuck on the last phone look.
+    spentDrawCallLevers.length = 0;
+    farScale = 1;
     renderer.setPixelRatio(pixelRatioFor());
     renderer.shadowMap.enabled = settings.shadows;
     renderer.shadowMap.needsUpdate = true;
@@ -850,6 +854,28 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   // spends shadows, AO and post before it spends sharpness.
   const MIN_ADAPTIVE_SCALE = 0.75;
   const ADAPTIVE_STEP = 0.2;
+  // Draw-call levers already spent on this scene, so the budget never spends
+  // the same lever twice and never loops.
+  const spentDrawCallLevers = [];
+  // The scene whose call budget is in force. The session sets this when it
+  // attaches a scene, and the spent list clears with it: a new scene starts
+  // from the profile's own quality, not from the last street's leftovers.
+  let activeSceneId = 'default';
+  // Draw distance multiplier spent by the call budget. 1 means the profile's
+  // own distance; the draw-distance lever pulls it in without touching the
+  // resolution the player is looking through.
+  let farScale = 1;
+  function setSceneId(next) {
+    const id = String(next || 'default');
+    if (id === activeSceneId) return activeSceneId;
+    activeSceneId = id;
+    spentDrawCallLevers.length = 0;
+    if (farScale !== 1) {
+      farScale = 1;
+      applyAdaptiveScale();
+    }
+    return activeSceneId;
+  }
 
   /**
    * Apply one adaptive scale to resolution, draw distance, fog and fog-tuned
@@ -861,7 +887,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     if (scale === adaptiveScale) return;
     adaptiveScale = scale;
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
-    const far = settings.drawDistance * adaptiveScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
+    const far = settings.drawDistance * adaptiveScale * farScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
     scene.fog.far = far;
     scene.fog.near = far * 0.42;
     camera.far = settings.drawDistance * adaptiveScale + 80;
@@ -981,6 +1007,46 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       stats.programs = renderer.info.programs?.length || 0;
       sampleFrames = 0;
       sampleStart = now;
+      // Draw-call budget for the phone path. A phone loses frames to driver
+      // state changes before it loses them to triangles, so a scene over its
+      // call cap spends shadows, then post, then draw distance, and only then
+      // resolution. Each lever is spent once; the list resets with the scene.
+      // Prop density is not a lever: scene builders read it while they build,
+      // so lowering it here would only change the next scene.
+      if (settings.mobile) {
+        const callPolicy = drawCallPolicy({
+          sceneId: activeSceneId,
+          calls: stats.drawCalls,
+          profile: settings,
+          spent: spentDrawCallLevers,
+          shadowMapSize: stats.shadowMapSize || settings.shadowMapSize || 512,
+          post: Boolean(composer),
+          distanceScale: farScale,
+          renderScale: adaptiveScale,
+          renderScaleFloor: MIN_ADAPTIVE_SCALE,
+        });
+        stats.drawCallBudget = callPolicy.budget;
+        if (callPolicy.lever) {
+          spentDrawCallLevers.push(callPolicy.lever);
+          if (callPolicy.lever === 'shadowMapSize' && moon.shadow) {
+            moon.shadow.mapSize.set(callPolicy.shadowMapSize, callPolicy.shadowMapSize);
+            moon.shadow.map?.dispose();
+            moon.shadow.map = null;
+            renderer.shadowMap.needsUpdate = true;
+            stats.shadowMapSize = callPolicy.shadowMapSize;
+          } else if (callPolicy.lever === 'post' && composer) {
+            teardownPost();
+          } else if (callPolicy.lever === 'drawDistance') {
+            farScale = callPolicy.distanceScale;
+            applyAdaptiveScale();
+            stats.drawScale = farScale;
+          } else if (callPolicy.lever === 'renderScale') {
+            ladderScale = callPolicy.renderScale;
+            applyAdaptiveScale();
+          }
+          stats.qualityLever = `drawCalls:${callPolicy.lever}`;
+        }
+      }
       // Let the ladder use the half-second average to decide whether the
       // profile is affordable. The ladder
       // refuses to act inside its warm-up and needs sustained evidence in either
@@ -1119,6 +1185,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     },
     get adaptiveScale() {
       return adaptiveScale;
+    },
+    /** Scene id whose draw-call budget is in force; set by the session. */
+    setSceneId,
+    get sceneId() {
+      return activeSceneId;
+    },
+    /** Draw-call levers spent in this scene, in order. */
+    get drawCallLevers() {
+      return spentDrawCallLevers.slice();
     },
     /** Measured budget: draw calls, triangles, textures, mixers and actors. */
     get budget() {

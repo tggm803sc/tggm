@@ -179,3 +179,173 @@ export function reflectionsFor(profile) {
 export function ambientOcclusionFor(profile) {
   return Boolean(profile.ao);
 }
+
+/**
+ * Draw-call budgets per scene.
+ *
+ * A phone loses frames to draw calls before it loses them to triangles: each
+ * call is a state change on the driver. These caps are the number of calls a
+ * scene may submit on a phone before the ladder starts spending quality, and
+ * the larger figure the desktop path is allowed. The sample that started this
+ * work measured 81 calls in a Chester street and 289 in the district at the
+ * end of a long walk, so the apartment and city rows are the ones doing work.
+ */
+export const DRAW_CALL_BUDGETS = Object.freeze({
+  'scene-apartments': { mobile: 140, desktop: 340 },
+  'scene-family-home': { mobile: 140, desktop: 340 },
+  'scene-neighborhood': { mobile: 190, desktop: 440 },
+  'scene-district': { mobile: 230, desktop: 540 },
+  'scene-corridor': { mobile: 170, desktop: 420 },
+  'scene-airport': { mobile: 190, desktop: 440 },
+  'scene-wild-kingdom': { mobile: 170, desktop: 420 },
+  default: { mobile: 190, desktop: 440 },
+});
+
+/** The call ceiling for one scene on one profile. */
+export function drawCallBudgetFor(sceneId, profile = {}) {
+  const row = DRAW_CALL_BUDGETS[sceneId] || DRAW_CALL_BUDGETS.default;
+  const mobile = profile?.mobile === true || profile?.id === 'mobile' || profile?.name === 'mobile-balanced' || profile?.name === 'mobile-low';
+  return mobile ? row.mobile : row.desktop;
+}
+
+/**
+ * The order the renderer spends quality when a scene is over its call budget.
+ * Resolution comes last: the sharpness floor is the one thing a phone keeps.
+ *
+ * Every lever here changes the frame that is being drawn now. `propDensity`
+ * is deliberately absent: scene builders read it while they build, so
+ * lowering it later would only affect the next scene, not this one.
+ */
+export const DRAW_CALL_LEVERS = Object.freeze(['shadowMapSize', 'post', 'drawDistance', 'renderScale']);
+
+/**
+ * Choose the next lever for a scene that is over its draw-call budget.
+ *
+ * Pure: `spent` is the list of levers already spent, and the result names the
+ * next one with the value to apply. Once every lever is spent the scene stops
+ * stepping instead of degrading to nothing. `renderScale` never goes below the
+ * contract floor (0.75), so a phone keeps at least a nearly one-to-one buffer,
+ * and `distanceScale` never below 0.6, so the street ahead stays visible.
+ */
+export function drawCallPolicy({
+  sceneId = 'default',
+  calls = 0,
+  profile = {},
+  spent = [],
+  shadowMapSize = 512,
+  post = false,
+  distanceScale = 1,
+  renderScale = 1,
+  renderScaleFloor = 0.75,
+} = {}) {
+  const budget = drawCallBudgetFor(sceneId, profile);
+  const count = Number(calls) || 0;
+  const over = count > budget;
+  const done = new Set(Array.isArray(spent) ? spent : []);
+  const lever = over ? DRAW_CALL_LEVERS.find((name) => !done.has(name)) || null : null;
+  const next = {
+    over,
+    budget,
+    calls: count,
+    lever,
+    shadowMapSize,
+    post,
+    distanceScale,
+    renderScale,
+    exhausted: over && lever === null,
+  };
+  if (lever === 'shadowMapSize') next.shadowMapSize = Math.max(256, Math.floor(shadowMapSize / 2));
+  if (lever === 'post') next.post = false;
+  if (lever === 'drawDistance') next.distanceScale = Math.max(0.6, Math.round(distanceScale * 0.8 * 100) / 100);
+  if (lever === 'renderScale') next.renderScale = Math.max(renderScaleFloor, Math.round(renderScale * 0.9 * 100) / 100);
+  return next;
+}
+
+/**
+ * Weather-overlay hysteresis.
+ *
+ * The rain overlay is a second full-screen pass. Turning it on and off at one
+ * threshold makes it flicker on a phone that sits near the line, so the overlay
+ * goes off above `offAboveMs` and only comes back below `onBelowMs`.
+ */
+export const WEATHER_OVERLAY_POLICY = Object.freeze({
+  mobile: { offAboveMs: 28, onBelowMs: 18 },
+  desktop: { offAboveMs: 45, onBelowMs: 30 },
+});
+
+export function weatherOverlayPolicy({ frameMs = 0, mobile = false, visible = true } = {}) {
+  const limits = mobile ? WEATHER_OVERLAY_POLICY.mobile : WEATHER_OVERLAY_POLICY.desktop;
+  const ms = Number(frameMs) || 0;
+  if (ms <= 0) return { visible: Boolean(visible), reason: 'no sample', limits };
+  if (visible && ms >= limits.offAboveMs) {
+    return { visible: false, reason: `frame ${Math.round(ms)} ms over ${limits.offAboveMs} ms`, limits };
+  }
+  if (!visible && ms <= limits.onBelowMs) {
+    return { visible: true, reason: `frame ${Math.round(ms)} ms back under ${limits.onBelowMs} ms`, limits };
+  }
+  return { visible: Boolean(visible), reason: 'hold', limits };
+}
+
+/**
+ * Memory ceilings. A phone browser kills the tab when the texture set grows
+ * past its budget, so the profile names how much it may upload and which lever
+ * to spend first: textures, then geometry detail.
+ */
+export const MEMORY_BUDGETS = Object.freeze({
+  'mobile-low': { textureMb: 24, geometryMb: 12, maxTextures: 24, maxGeometries: 320 },
+  'mobile-balanced': { textureMb: 40, geometryMb: 20, maxTextures: 40, maxGeometries: 480 },
+  'pc-high': { textureMb: 160, geometryMb: 80, maxTextures: 160, maxGeometries: 1400 },
+  'pc-ultra': { textureMb: 256, geometryMb: 128, maxTextures: 240, maxGeometries: 2000 },
+  default: { textureMb: 24, geometryMb: 12, maxTextures: 24, maxGeometries: 320 },
+});
+
+function memoryKey(profile = {}) {
+  const name = profile?.name || profile?.id;
+  if (MEMORY_BUDGETS[name]) return name;
+  if (profile?.mobile) return 'mobile-balanced';
+  return 'default';
+}
+
+export function memoryBudgetFor(profile = {}) {
+  return MEMORY_BUDGETS[memoryKey(profile)];
+}
+
+/** Bytes a square RGBA texture of this size needs, with mip chains. */
+export function estimateTextureBytes(size = 512, channels = 4) {
+  const side = Math.max(1, Math.floor(Number(size) || 512));
+  return Math.round(side * side * channels * (4 / 3));
+}
+
+/**
+ * Report which memory lever a scene has spent, if any.
+ *
+ * `textureBytes` and `geometryBytes` are preferred when the caller measured
+ * them; otherwise texture count is priced at the profile's own texture tier.
+ */
+export function memoryPolicy({
+  profile = {},
+  textures = 0,
+  geometries = 0,
+  textureBytes = 0,
+  geometryBytes = 0,
+} = {}) {
+  const budget = memoryBudgetFor(profile);
+  const tier = textureResolutionFor(profile);
+  const texBytes = Number(textureBytes) > 0
+    ? Number(textureBytes)
+    : (Number(textures) || 0) * estimateTextureBytes(tier);
+  const geoBytes = Number(geometryBytes) > 0 ? Number(geometryBytes) : 0;
+  const textureMb = Math.round((texBytes / 1048576) * 10) / 10;
+  const geometryMb = Math.round((geoBytes / 1048576) * 10) / 10;
+  const textureOver = textureMb > budget.textureMb || (Number(textures) || 0) > budget.maxTextures;
+  const geometryOver = geometryMb > budget.geometryMb || (Number(geometries) || 0) > budget.maxGeometries;
+  return {
+    budget,
+    textureMb,
+    geometryMb,
+    over: textureOver || geometryOver,
+    // Textures are spent first: halving the tier costs half the memory and is
+    // cheaper than dropping a whole character or building to keep the count.
+    lever: textureOver ? 'textureTier' : geometryOver ? 'geometryDetail' : null,
+  };
+}
