@@ -161,6 +161,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
 import {
   MOUNT_RETRY_AFTER,
@@ -272,8 +273,6 @@ const PAR_SECONDS = 480;
 const FOOT_TURN_RATE = 2.4;
 // A shorter boom than this behind a player pressed against a wall puts the lens
 // inside their head; the camera rises over the wall in that case instead.
-/** Sticky shoulder rig: the decision itself lives in `resolveFootCamera`. */
-let footShoulder = false;
 const SCENE_FOR_MISSION = {
   'm1-02-the-room': 'scene-studio',
   'm1-03-play-it-for-the-city': 'scene-district',
@@ -353,6 +352,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let currentMissionId = null;
   let playerMesh = null;
   let playerFigure = null;
+  let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
+  let playerFootStride = INITIAL_FOOT_STRIDE;
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
@@ -907,6 +908,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
+    footShoulder = false;
+    footCameraSide = 0;
+    footBodyHidden = false;
+    playerFootStride = INITIAL_FOOT_STRIDE;
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
@@ -5529,10 +5534,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.y = player.heading;
     const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
     if (playerFigure) {
-      // Sprint reads as a run; the authored clips carry the foot contact, so
-      // there is no procedural bob layered on top.
-      const role = gaitSpeed > 5.2 ? 'jog' : gaitSpeed > 0.25 ? 'walk' : 'idle';
-      if (role !== playerFigure.role) playerFigure.setRole(role, { fade: 0.22 });
+      // Change the signed rate, not the mesh or its phase, when walking
+      // backward. Short collision stalls should not keep restarting a clip.
+      const gait = footStride(playerFootStride, {
+        speed:gaitSpeed, along:gaitSpeed > 0 ? longitudinalTravel(gaitStart, player, player.heading) : 0, dt:delta,
+      });
+      playerFootStride = gait;
+      if (gait.role !== playerFigure.role) playerFigure.setRole(gait.role, { fade: 0.22 });
+      playerFigure.action?.setEffectiveTimeScale(gait.rate);
       playerFigure.mixer.update(delta);
     } else {
       animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, delta, talking: false });
@@ -6411,10 +6420,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
 
     garageMountedCamera = null;
-    applyCameraFov(null);
-    easeCameraFov(delta, immediate);
     applyCameraNear();
-    if (playerMesh) playerMesh.visible = true;
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
     const targetPoint = new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
@@ -6450,9 +6456,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       heading,
       colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
       shoulder: footShoulder,
+      side: footCameraSide,
     });
+    const sideJump = footCameraSide !== 0 && solvedRig.side !== 0 && footCameraSide !== solvedRig.side;
     footShoulder = solvedRig.shoulder;
+    footCameraSide = solvedRig.side;
     cameraCollision = solvedRig.collision;
+    applyCameraFov(solvedRig.fov ?? null);
+    easeCameraFov(delta, immediate);
     const solved = new THREE.Vector3(solvedRig.position.x, solvedRig.position.y, solvedRig.position.z);
     const aim = new THREE.Vector3(solvedRig.aim.x, solvedRig.aim.y, solvedRig.aim.z);
     // An interior has a lid. The boom's default lift (2.1 + pitch) is taller
@@ -6464,16 +6475,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    // At eye level the player's own body fills the lens; everywhere else it is
-    // the thing being looked at.
-    if (playerMesh) playerMesh.visible = !solvedRig.hideBody;
-    const smooth = immediate ? 1 : Math.min(1, delta * 7);
+    const snap = immediate || sideJump;
+    const smooth = snap ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
-    if (immediate) {
+    if (snap) {
       cameraPosition.copy(solved);
       cameraTarget.copy(aim);
     }
+    // The rare true eye fallback hides only after the lens arrives at the
+    // body, and reveals again after it has moved clear, rather than blinking
+    // at the instant the desired camera tier changes.
+    const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
+    if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
+    if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
+    if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
   }
@@ -9959,6 +9975,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         vehicleSeats: currentVehicleConfig().seats.length,
         body: playerFigure ? playerIdentity.id : 'studio-2026',
         bodyRole: playerFigure?.role || null,
+        strideRate: mode === 'foot' && playerFigure ? playerFootStride.rate : null,
         bodyVisible: !!playerMesh?.visible,
         seated: playerSeated,
         seat: playerSeatId,
