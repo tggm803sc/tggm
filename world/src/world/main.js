@@ -2191,6 +2191,7 @@ function startGame(missionId, options = {}) {
           // `profile.avatar` changes, and the revision guard still applies.
           openAvatarStudio({
             avatar: save.profile?.avatar,
+            playableOnly: true,
             wardrobe: save.profile?.wardrobe,
             // Saved looks live on the same save as the avatar and are written
             // through the same revision guard: a look can never cost cash,
