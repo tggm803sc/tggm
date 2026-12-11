@@ -23,13 +23,15 @@ test('the active player gets private colour uniforms without cloning the atlas o
   assert.equal(two.map,source.map);
   assert.equal(one.customProgramCacheKey(),two.customProgramCacheKey());
   assert.notEqual(one.customProgramCacheKey(),source.customProgramCacheKey());
-  const template=()=>({uniforms:{},fragmentShader:'#include <common>\n#include <map_fragment>'});
+  const template=()=>({uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <map_fragment>'});
   const aShader=template(),bShader=template();
   one.onBeforeCompile(aShader);
   two.onBeforeCompile(bShader);
   assert.match(aShader.fragmentShader,/uniform vec3 tggJacket/);
   assert.match(aShader.fragmentShader,/texture2D\( map, vMapUv \)/);
   assert.match(aShader.fragmentShader,/garmentDenim/);
+  assert.match(aShader.fragmentShader,/float backJacket/);
+  assert.match(aShader.vertexShader,/tggRest = position/);
   assert.notEqual(aShader.uniforms.tggJacket.value.getHex(),bShader.uniforms.tggJacket.value.getHex());
 });
 test('untextured fallback and static assets are not retinted',()=>{

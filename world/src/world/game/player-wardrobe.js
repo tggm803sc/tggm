@@ -36,12 +36,18 @@ const shaderMap = ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffu
     * smoothstep(${j2}, original.g / safeChannels.b) * smoothstep(${j3}, original.r) * (1.0 - smoothstep(${j4}, original.r));
   float garmentDenim = smoothstep(${d0}, original.b / safeChannels.g) * smoothstep(${d1}, gOverR)
     * (1.0 - smoothstep(${d2}, original.b));
-  // Preserve the authored weave, seams, wrinkles and moving light. Only the
-  // diffuse colour is tinted; roughness and normal maps still do their jobs.
+  // The centre back of this specific scan is the jacket. Use its bind-pose
+  // position to catch warm atlas specks there that a hue mask would miss.
+  // Fade out short of the collar, hem, open front, and hands.
+  float backJacket = smoothstep(0.94, 1.02, tggRest.y) * (1.0 - smoothstep(1.43, 1.51, tggRest.y))
+    * (1.0 - smoothstep(0.20, 0.26, abs(tggRest.x)))
+    * (1.0 - smoothstep(-0.08, -0.035, tggRest.z));
+  // Preserve weave and moving highlights; attenuate large baked scan spots.
   float shade = dot(original, vec3(0.2126, 0.7152, 0.0722));
-  vec3 jacketTint = tggJacket * clamp(0.43 + shade * 7.8, 0.43, 1.72);
+  float jacketShade = mix(shade, min(shade, 0.132), backJacket);
+  vec3 jacketTint = tggJacket * clamp(0.43 + jacketShade * 7.8, 0.43, 1.72);
   vec3 denimTint = tggDenim * clamp(0.53 + shade * 10.5, 0.53, 1.65);
-  sampledDiffuseColor.rgb = mix(original, jacketTint, garmentJacket * 0.88);
+  sampledDiffuseColor.rgb = mix(original, jacketTint, max(garmentJacket * 0.88, backJacket * 0.96));
   sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, denimTint, garmentDenim * 0.8);
   diffuseColor *= sampledDiffuseColor;
 `);
@@ -58,13 +64,16 @@ export function applyStarterWardrobe(model, outfit) {
     if (privateMaterials.has(source)) return privateMaterials.get(source);
     const material = source.clone();
     const sourceKey = source.customProgramCacheKey();
-    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v1';
+    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v2';
     material.onBeforeCompile = (shader, renderer) => {
       source.onBeforeCompile.call(material, shader, renderer);
       shader.uniforms.tggJacket={value:jacket};
       shader.uniforms.tggDenim={value:denim};
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntggRest = position;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 tggJacket;\nuniform vec3 tggDenim;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;\nuniform vec3 tggJacket;\nuniform vec3 tggDenim;')
         .replace('#include <map_fragment>', shaderMap);
     };
     privateMaterials.set(source, material);
