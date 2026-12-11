@@ -55,6 +55,8 @@ test('kitchen bin is tucked against the counter wall and dining picture has visi
   const bin = home.colliders.find(c => c.tag === 'family-kitchen-trashcan');
   assert.ok(bin && bin.minX > 8.42 && bin.maxX < 9 && bin.minZ > 5.5 && bin.maxZ < 6.175,
     'bin is tucked beyond the circulation lane, just before the counter');
-  assert.equal(art?.material?.name, 'residential-atlas-picture');
+  assert.ok(art?.userData.tggMerged && art.userData.mergedBounds, 'art is a real surface in the picture batch');
+  const atlas = home.root.getObjectByName(art.userData.mergedInto);
+  assert.equal(atlas?.material?.name, 'residential-atlas-picture');
   assert.ok(art.position.z < SOUTH_FAMILY_FRAME.z - SOUTH_FAMILY_FRAME.depth/2, 'art faces into the room');
 });

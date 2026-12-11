@@ -1103,11 +1103,11 @@ export function buildFamilyHome({ settings = {} } = {}) {
 
   // Merge the loose static decoration: a house of 405 single-box props costs
   // a draw call each, and most of them only exist to be looked at.
-  // Fixed dining-chair panels share a surface and can share a draw. Keep
+  // Fixed dining-chair panels and the picture atlas can share draws. Keep
   // doors, player furniture and all other names available as their real meshes.
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!dining-chair-(?:seat|back)$)/],
+    keepNames: [/^(?!(?:dining-chair-(?:seat|back)|family-dining-wall-picture)$)/],
   });
 
   // The exterior preview has a separate budget and materials; never fold it
