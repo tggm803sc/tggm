@@ -1,0 +1,51 @@
+name: TGG phone preview preflight
+on:
+  pull_request:
+    paths:
+      - world/scripts/check-opening-career.mjs
+      - world/scripts/opening-phone-preflight.mjs
+      - .github/workflows/tgg-world-phone-preflight.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  phone-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build and stamp the checked-out game once
+        run: |
+          npm run build
+          export TGG_TEST_REVISION="$(git rev-parse HEAD)"
+          node -e 'require("fs").writeFileSync("dist/tgg-preview-build.json",JSON.stringify({commit:process.env.TGG_TEST_REVISION}))'
+      - name: Install Chromium for emulated touch
+        run: npx playwright install --with-deps chromium
+      - name: Play the focused Phone check
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/phone-preview-preflight
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          export TGG_PREFLIGHT_REVISION="$(git rev-parse HEAD)"
+          node scripts/check-opening-career.mjs --phone-only http://127.0.0.1:4173/world.html
+      - name: Upload sanitized receipt and test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-phone-preview-preflight
+          path: ${{ runner.temp }}/phone-preview-preflight/
+          if-no-files-found: warn
+          retention-days: 14

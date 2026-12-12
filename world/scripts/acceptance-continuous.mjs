@@ -12,10 +12,14 @@
  *
  * Usage:
  *   node scripts/acceptance-continuous.mjs [baseUrl]
+ *   TGG_GARAGE_SAVE=test/fixtures/garage-before-load.json node scripts/acceptance-continuous.mjs [baseUrl]
+ * The garage fixture is loaded once in an isolated context. All reloads use Continue.
  *   TGG_BASE=http://127.0.0.1:4173/world.html node scripts/acceptance-continuous.mjs
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
+import { verifyGarage } from './garage-continue.mjs';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -32,7 +36,9 @@ const browser = await chromium.launch({
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
 const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
-const garageStartOnly = process.env.TGG_GARAGE_START_ONLY === '1';
+// TGG_GARAGE_SAVE points to a private copy of tgg-world:saves:v1 at the load prompt.
+const garageSave = process.env.TGG_GARAGE_SAVE;
+const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
@@ -47,7 +53,11 @@ if (streetRevealCheck && (!garageStartOnly || !['play','skip','reduced'].include
 }
 const width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
 const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
-const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+const storageState = garageSave ? { cookies: [], origins: [{
+  origin: new URL(base).origin,
+  localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
+}] } : undefined;
+const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch });
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
@@ -354,6 +364,68 @@ async function createLife() {
 
 }
 
+async function resumeGarage() {
+  await page.getByRole('button',{name:/^continue\b/i}).first().click();
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.worldPosition()?.vehicle, null, {timeout:90000});
+}
+
+let starter;
+async function checkpoint(stage) {
+  const snapshot = () => page.evaluate(() => {
+    const {session,save} = window.__TGG_WORLD__;
+    const {entry,garage} = save.world;
+    const id = garage.activeVehicleId;
+    const cars = garage.vehicles.filter(v=>v.id===id);
+    const live = session.debugVehicle();
+    return {...session.worldPosition(), identity:{slot:save.slot,id,plate:cars[0]?.plate},
+      owned:cars.length, live:live.inScene ? live.id : null, speed:session.debugDriveState().speed,
+      done:entry.movingDay.done, pending:entry.starterGaragePending===true};
+  });
+  await captureCheckpoint(stage+'-before');
+  const before = await snapshot();
+  starter ??= before.identity;
+  record('garage:'+stage+':before', {before});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await resumeGarage();
+  const after = await snapshot();
+  record('garage:'+stage+':after', {after});
+  await captureCheckpoint(stage+'-after');
+  verifyGarage(stage,before,after,starter);
+}
+
+async function garageDeparture() {
+  if (garageSave) await checkpoint('before-load');
+  await interact(/load the boxes and music gear/i, 'load');
+  if ((await drive()).mode!=='foot' || (await moving()).includes('leave')) {
+    throw new Error('Loading must keep the player on foot and not award the drive-out step.');
+  }
+  if (garageSave) await checkpoint('loaded');
+  else if (garageStartOnly) {
+    const before = await drive();
+    const playerBefore = (await pose()).player;
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:/^continue\b/i}).first().click();
+    await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home');
+    const after = await drive();
+    const playerAfter = (await pose()).player;
+    if (Math.hypot(before.x-after.x,before.z-after.z)>0.12 || Math.abs(before.heading-after.heading)>0.1 ||
+        Math.hypot(playerBefore.x-playerAfter.x,playerBefore.z-playerAfter.z)>0.35 ||
+        !(await moving()).includes('load') || (await moving()).includes('leave')) {
+      throw new Error('Continue lost garage position or load progress: '+JSON.stringify({before,after,playerBefore,playerAfter}));
+    }
+    record('garage:continue-resumed-car-and-load',{vehicle:after,position:playerAfter});
+  }
+  await interact(/get in your car/i, 'garage driver door');
+  await waitForSeatedDriver('garage driver door');
+  await pullOutOfFamilyGarage();
+  const driven = await moving();
+  if (driven.length!==10 || !driven.includes('leave')) {
+    throw new Error('The actual garage crossing should complete all ten Moving Day steps: '+driven.join(','));
+  }
+  await captureCheckpoint('garage-main-street');
+  if (garageSave) await checkpoint('street');
+}
+
 async function movingDay() {
   await interact(/get out of bed/i, 'wake');
   await captureCheckpoint('family-home');
@@ -392,33 +464,7 @@ async function movingDay() {
       [10.05,3.25,'inside garage',0.27], [10.52,2.91,'garage car loading side',0.42],
     ]) await walkTo(x,z,{tolerance,timeout:45000,label});
     await captureCheckpoint('garage-starter-car');
-    await interact(/load the boxes and music gear/i, 'load');
-    if ((await drive()).mode!=='foot' || (await moving()).includes('leave')) {
-      throw new Error('Loading must keep the player on foot and not award the drive-out step.');
-    }
-    if (garageStartOnly) {
-      const before = await drive();
-      const playerBefore = (await pose()).player;
-      await page.reload({waitUntil:'domcontentloaded'});
-      await page.getByRole('button',{name:/^continue\b/i}).first().click();
-      await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home');
-      const after = await drive();
-      const playerAfter = (await pose()).player;
-      if (Math.hypot(before.x-after.x,before.z-after.z)>0.12 || Math.abs(before.heading-after.heading)>0.1 ||
-          Math.hypot(playerBefore.x-playerAfter.x,playerBefore.z-playerAfter.z)>0.35 ||
-          !(await moving()).includes('load') || (await moving()).includes('leave')) {
-        throw new Error('Continue lost garage position or load progress: '+JSON.stringify({before,after,playerBefore,playerAfter}));
-      }
-      record('garage:continue-resumed-car-and-load',{vehicle:after,position:playerAfter});
-    }
-    await interact(/get in your car/i, 'garage driver door');
-    await waitForSeatedDriver('garage driver door');
-    await pullOutOfFamilyGarage();
-    const driven = await moving();
-    if (driven.length!==10 || !driven.includes('leave')) {
-      throw new Error('The actual garage crossing should complete all ten Moving Day steps: '+driven.join(','));
-    }
-    await captureCheckpoint('garage-main-street');
+    await garageDeparture();
     return;
   }
 
@@ -1257,8 +1303,14 @@ async function apartmentAndStudio() {
 }
 
 try {
-  await createLife();
-  await movingDay();
+  if (garageSave) {
+    await page.goto(base,{waitUntil:'domcontentloaded'});
+    await resumeGarage();
+    await garageDeparture();
+  } else {
+    await createLife();
+    await movingDay();
+  }
   if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
   if (!garageStartOnly) {
     await driveToCharlotte();
@@ -1284,7 +1336,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: homewardChapter ? 'fresh-garage-paid-producer-and-back-inside-family-home' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: garageSave ? 'continue-garage-three-checkpoints' : homewardChapter ? 'fresh-garage-paid-producer-and-back-inside-family-home' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
