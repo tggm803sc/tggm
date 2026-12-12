@@ -79,3 +79,14 @@ test('boot checks capability once per document and releases its scratch context'
   doc = undefined;
   assert.equal(check(), false);
 });
+
+test('a replacement context can resize after the previous post chain is disposed', () => {
+  const changes = [];
+  const old = { passes: [], dispose() { changes.push('disposed'); } };
+  const fresh = { setPixelRatio(r) { changes.push(r); }, setSize(w,h) { changes.push([w,h]); } };
+  disposePostChain(old);
+  for (const ratio of [NaN, 0.625, 1]) {
+    resizePostChain(fresh, { getPixelRatio: () => ratio }, 390, 844);
+  }
+  assert.deepEqual(changes, ['disposed', 1, [390,844], 0.625, [390,844], 1, [390,844]]);
+});
