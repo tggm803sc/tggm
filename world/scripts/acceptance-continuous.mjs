@@ -987,9 +987,11 @@ async function firstPaidProducerGig() {
   await openPhoneHome();
   await phone.locator('.w-home-now').filter({has:page.getByText('NAVIGATING',{exact:true})}).getByText('The Vault',{exact:true}).waitFor();
   await chapterButton(phone.getByRole('button',{name:'Close phone',exact:true}));
-  await followRoad('career:8th-street-drive',[
-    [city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18],[-30,-18],[-39,-14],
-  ],{cruise:8,tolerance:3.2});
+  const vaultApproach=[[city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18]];
+  // The continued trip leaves the same parking spot. Finish parallel to the
+  // curb, rather than arriving nose-in at the building as earlier QA could.
+  vaultApproach.push(...(homewardChapter ? [[-27,-13.7],[-42,-13.7]] : [[-30,-18],[-39,-14]]));
+  await followRoad('career:8th-street-drive',vaultApproach,{cruise:8,tolerance:3.2});
   await driveUntil('Space',(_,state)=>Math.abs(state.speed)<=0.45,'career:vault-parking');
   const vaultParked=await drive();
   await interact(/e to get out/i,'career park near Vault');
