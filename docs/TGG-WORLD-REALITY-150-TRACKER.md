@@ -1,6 +1,6 @@
 # TGG World Reality 150 — master tracker
 
-Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea production slate](TGG-WORLD-CINEMATIC-100.md). A shipped subfeature does not close a broader idea. This snapshot starts from verified live game revision `4496013`; update only with current evidence.
+Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea production slate](TGG-WORLD-CINEMATIC-100.md). A shipped subfeature does not close a broader idea. This snapshot starts from verified live game revision `02743cf`; update only with current evidence.
 
 **States:** Proposed, In development, Browser verified, Device verified, Live. A test count, source file, fake worker or screenshot made with staged movement is not sufficient for unrelated gates. Keep physical Android results separate. If the status covers less than the item, mark it In development and name what remains. Verify the public build stamp and smoke before moving a row to Live.
 
@@ -136,7 +136,7 @@ Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea 
 | 124 | Tune low-speed steering, braking and acceleration for precise garage parking and ordinary highway merges. | Vehicles / roads | Proposed | No complete evidence logged. |
 | 125 | Connect each planned interstate lane and shoulder to a usable road. | Vehicles / roads | In development | Existing #432/434 Chester fixes live; full regional checklist open. |
 | 126 | Fix overlapping decks, misleading junction paint and misplaced service-road stripes. | Vehicles / roads | In development | #432 overlap and edge correction live; other intersections and service ramps open. |
-| 127 | Make traffic keep bumper gaps, merge, yield, obey signals and stay in its lane across scene boundaries. | Vehicles / roads | In development | #439 exact runtime passed 62-step combined emulated touch; deploy and full traffic checklist pending. |
+| 127 | Make traffic keep bumper gaps, merge, yield, obey signals and stay in its lane across scene boundaries. | Vehicles / roads | In development | [#439](https://github.com/tggm803sc/tggm/pull/439) is live at `02743cf`; 62 driving steps passed, but signal and regional traffic coverage remain open. |
 | 128 | Sound the engine under load, tires by surface, doors by actual position, and street ambience by distance. | Vehicles / roads | Proposed | No complete evidence logged. |
 | 129 | Start fresh Moving Day cars inside the family garage, allow a physical departure and return, and preserve older saved parking positions. | Vehicles / roads | Live | [#433](https://github.com/tggm803sc/tggm/pull/433) and [#430](https://github.com/tggm803sc/tggm/pull/430) verified production; start, departure and return shown in separate routes. |
 | 130 | Make two-way regional travel continuous through Chester, Richburg, Rock Hill, Fort Mill, Charlotte and Meridian without menu teleports. | Vehicles / roads | Proposed | No complete evidence logged. |
