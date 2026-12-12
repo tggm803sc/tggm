@@ -38,7 +38,7 @@ jobs:
           TGG_OPENING_CHAPTER: '1'
           TGG_INPUT: touch
           # Require the paid-career path only on the official combined candidate.
-          TGG_FIRST_CAREER: ${{ ((github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'dot/moving-day-opening-production' || github.head_ref == 'dot/moving-day-opening-quality')) || (github.event_name == 'workflow_dispatch' && github.repository == 'tggm803sc/tggm' && (github.ref_name == 'dot/moving-day-opening-production' || github.ref_name == 'dot/moving-day-opening-quality'))) && '1' || '0' }}
+          TGG_FIRST_CAREER: ${{ ((github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'dot/moving-day-opening-production' || github.head_ref == 'dot/moving-day-opening-quality' || github.head_ref == 'dot/721-east-arrival-production')) || (github.event_name == 'workflow_dispatch' && github.repository == 'tggm803sc/tggm' && (github.ref_name == 'dot/moving-day-opening-production' || github.ref_name == 'dot/moving-day-opening-quality' || github.ref_name == 'dot/721-east-arrival-production'))) && '1' || '0' }}
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-opening-chapter
         run: |
           mkdir -p "$TGG_EVIDENCE_DIR"

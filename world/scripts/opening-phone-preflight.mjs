@@ -66,10 +66,10 @@ export async function runOpeningPhonePreflight({base,out,page,startCareer,stageA
     return {
       scene:scenes.includes(scene)?scene:null,
       phoneVisible:visible,
-      activePhoneTab:tabs.includes(active)?active:visible?'Home':null,
+      activePhoneTab:tabs.includes(active)?active:!visible?null:dialog.querySelector('.w-phone-shell.is-home')?'Home':'Other',
       selectedPhoneTab:tabs.includes(selected)?selected:null,
       careerCard:Boolean(card&&card.getClientRects().length),
-      vaultMarker:visible&&[...dialog.querySelectorAll('.w-home-now')].some(node=>/NAVIGATING/.test(node.textContent)&&/The Vault/.test(node.textContent)),
+      meridianRoute:visible&&[...dialog.querySelectorAll('.w-destination-row.is-active')].some(node=>/Meridian/i.test(node.textContent)&&/Live route/.test(node.textContent)),
     };
   },{scenes:SCENES,tabs:TABS})).catch(()=>null);
   async function stage(step, expected, timeoutMs, action){
@@ -124,13 +124,17 @@ export async function runOpeningPhonePreflight({base,out,page,startCareer,stageA
     await page.screenshot({path:join(out,'phone-jobs.png'),timeout:4000});
     report.stages.at(-1).screenshot='phone-jobs.png';
   }))return;
-  if(!await stage('pin-vault','The Vault appears as the pinned destination with no payout or gig receipt.',18000,async()=>{
+  if(!await stage('pin-career-route','Routing to The Vault activates the Meridian leg in Map with no payout.',18000,async()=>{
     const before=await save();
     await card.getByRole('button',{name:'Route to The Vault',exact:true}).tap();
     await phone.waitFor({state:'hidden'});
     await openPhone();
     await phone.getByRole('button',{name:'Phone home',exact:true}).tap();
-    await phone.locator('.w-home-now').filter({hasText:'NAVIGATING'}).getByText('The Vault',{exact:true}).waitFor();
+    await phone.getByRole('button',{name:/^Map(?:,|$)/}).tap();
+    // At 2B this button pins the regional leg. The venue marker appears only
+    // after the real Meridian drive, which is deliberately outside this smoke.
+    const meridian=phone.locator('.w-destination-row.is-active').filter({hasText:/Meridian/i});
+    await meridian.getByText('Live route',{exact:true}).waitFor();
     assert.deepEqual(await save(),before);
     assert.equal(before.firstGigPaid,false);
     assert.equal(pageErrors.length,0);

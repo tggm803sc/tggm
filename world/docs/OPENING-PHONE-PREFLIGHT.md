@@ -1,6 +1,6 @@
 # TGG World phone preview preflight
 
-Run this focused check when editing the first-gig Phone interface. It reuses the opening-career fixture, the production World entry point, and emulated touch at 390 × 844. It starts a new Music Producer, stages the known 2B checkpoint, opens Records, taps the actual Jobs tab, verifies the first-gig card, and checks that The Vault is pinned without granting a payout. The default opening-career script still checks the real connector, venue, payout, and Continue. Neither staged check certifies the fresh-save journey.
+Run this focused check when editing the first-gig Phone interface. It reuses the opening-career fixture, the production World entry point, and emulated touch at 390 × 844. It starts a new Music Producer, stages the known 2B checkpoint, opens Records, taps the actual Jobs tab, verifies the first-gig card, and checks that routing to The Vault activates the Meridian leg in Map without granting a payout. The default opening-career script still checks the real connector, venue, payout, and Continue. Neither staged check certifies the fresh-save journey.
 
 ```sh
 cd world
