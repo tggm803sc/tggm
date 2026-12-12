@@ -700,7 +700,7 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4, waypointReach = 1.5, handoffOvershoot = 3 } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
@@ -724,11 +724,11 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const remaining = length - along;
       maxCenterlineError = Math.max(maxCenterlineError, lateral);
       if (lateral > tolerance + 2.5) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
-      if (!expectedHandoff && segment === points.length - 2 && remaining <= 1.4 && lateral <= tolerance) {
+      if (!expectedHandoff && segment === points.length - 2 && remaining <= Math.min(1.4, waypointReach) && lateral <= tolerance) {
         record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
         return;
       }
-      if (segment < points.length - 2 && remaining <= 1.5 && lateral <= tolerance) {
+      if (segment < points.length - 2 && remaining <= waypointReach && lateral <= tolerance) {
         segment += 1;
         continue;
       }
@@ -744,8 +744,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         targetZ = z1 + (z2 - z1) * across;
       }
       if (expectedHandoff && segment === points.length - 2 && remaining < 3) {
-        targetX = x1 + 3 * dx / length;
-        targetZ = z1 + 3 * dz / length;
+        targetX = x1 + handoffOvershoot * dx / length;
+        targetZ = z1 + handoffOvershoot * dz / length;
       }
       const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
       const keys = new Set();
@@ -1087,10 +1087,21 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   await southboundToChester();
 
   const street=await waitForSeatedDriver('Chester return');
+  // Keep the arc inside Main Street's real z=7.5..16.5 road. Short
+  // waypoints cannot use the normal 1.5 m early segment advance: it skipped
+  // the final alignment before the narrow physical gate.
+  await followRoad('homeward:family-driveway-alignment',[
+    [street.x,street.z],[31,14.2],[24,16],[16.55,16],
+    [14.55,15.51],[13,14.25],[12.2,12.35],
+  ],{cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,waypointReach:0.38});
+  const aligned=await waitForSeatedDriver('family driveway alignment');
+  if (aligned.z<=11.85 || Math.abs(aligned.x-12.2)>0.55 ||
+      Math.abs(norm(aligned.heading-Math.PI))>0.41) {
+    throw new Error('Not aligned to cross the family driveway mouth: '+JSON.stringify(aligned));
+  }
   await followRoad('homeward:family-driveway-handoff',[
-    [street.x,street.z],[31,14.8],[24,16.15],[20.2,16.15],
-    [16.55,15.51],[13.73,13.62],[12.2,11.85],[12.2,10.5],
-  ],{expectedHandoff:'scene-family-home',cruise:2.6,tolerance:0.85,minimumLookAhead:1.4});
+    [aligned.x,aligned.z],[12.2,11.12],
+  ],{expectedHandoff:'scene-family-home',cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,handoffOvershoot:0.5});
   const apron=await waitForSeatedDriver('family driveway');
   await followRoad('homeward:family-garage-approach',[
     [apron.x,apron.z],[12.2,8.4],[12.2,2.0],
