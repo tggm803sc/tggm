@@ -24,7 +24,7 @@ const state=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugState);
 const snap=name=>page.screenshot({path:join(out,name+'.png')});
 async function phoneHome(){
   await page.keyboard.press('p');
-  await phone.getByRole('button',{name:'Phone home'}).click();
+  await phone.getByRole('button',{name:'Phone home',exact:true}).click();
 }
 try{
   await page.goto(base,{waitUntil:'domcontentloaded'});
@@ -59,6 +59,7 @@ try{
   await card.getByText(/Music Producer.*The Vault.*Rome/).waitFor();
   await snap('first-gig-in-2b-phone');
   await card.getByRole('button',{name:'Route to The Vault'}).click();
+  await phone.getByRole('button',{name:'Close phone'}).click();
   await page.waitForFunction(()=>/Meridian|Main City/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
   await page.keyboard.down('w');
   try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.sceneId==='scene-district',null,{timeout:35000});}
