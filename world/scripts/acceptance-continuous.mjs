@@ -365,7 +365,7 @@ async function movingDay() {
       const before = await drive();
       const playerBefore = (await pose()).player;
       await page.reload({waitUntil:'domcontentloaded'});
-      await page.getByRole('button',{name:/^continue your story/i}).first().click();
+      await page.getByRole('button',{name:/^continue\b/i}).first().click();
       await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home');
       const after = await drive();
       const playerAfter = (await pose()).player;

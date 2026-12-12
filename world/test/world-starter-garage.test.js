@@ -91,4 +91,3 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     assert.equal(session.debugVehicle().id,'compact-sedan');
   } finally { session.destroy(); dom.restore(); }
 });
-
