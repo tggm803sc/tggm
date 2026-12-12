@@ -51,3 +51,30 @@ test('real HTTP posts work and the room endpoint is same-origin and bounded', as
   const result = await (await post('pulse',{...b,pose:pose()})).json();
   assert.equal(result.peers.length,1);
 });
+
+test('room-only nickname and approved outfit are published only to same-scene peers', () => {
+  let t = 1000;
+  const use = createCoopRooms({ now: () => t });
+  const profile = { alias:'  Night  Shift ', outfit:'studio', account:'not copied', inventory:['not copied'], avatarUrl:'not copied' };
+  const a = use('create', { profile }).body;
+  const b = use('join', { room:a.room }).body;
+  assert.equal(a.profile,undefined);
+  assert.equal(use('join',{room:a.room,profile:{alias:'<img src=x>',outfit:'street'}}).status,400);
+  assert.equal(use('join',{room:a.room,profile:{alias:'Valid',outfit:'http://anything.invalid'}}).status,400);
+  assert.equal(use('join',{room:a.room,profile:{alias:'x'.repeat(25)}}).status,400);
+  assert.equal(use('join',{room:a.room,profile:{alias:'Bad\nLine'}}).status,400);
+  assert.equal(use('join',{room:a.room,profile:{alias:{anything:'nested'}}}).status,400);
+  assert.equal(use('pulse',{...a,pose:pose({profile:{alias:'cannot override'}}),profile:{alias:'cannot override'}}).status,200);
+  const first = use('pulse',{...b,pose:pose()}).body;
+  assert.deepEqual(first.peers[0].profile,{alias:'Night Shift',outfit:'studio'});
+  assert.equal(first.count,2);
+  t += 250;
+  const serverView = use('pulse',{...a,pose:pose()}).body;
+  assert.deepEqual(serverView.peers[0].profile,{alias:'Guest',outfit:'street'});
+  t += 250;
+  assert.deepEqual(use('pulse',{...b,pose:pose({scene:'scene-family-home'})}).body.peers,[]);
+  assert.equal(use('leave',a).status,200);
+  t += 250;
+  assert.deepEqual(use('pulse',{...b,pose:pose()}).body.peers,[]);
+  assert.equal(use('pulse',{...a,pose:pose()}).status,404);
+});

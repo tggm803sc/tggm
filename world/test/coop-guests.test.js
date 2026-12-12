@@ -59,3 +59,16 @@ test('failed or stale actor loads never introduce a procedural substitute', asyn
   assert.deepEqual(late.calls, ['disposed']);
   assert.equal(scene.children.length, 0);
 });
+
+test('only the constrained room outfit reaches the approved identity loader', async () => {
+  const seen = [];
+  const guests = createCoopGuests({ mount: () => {},loadFigure: profile => {seen.push(profile);return figure();} });
+  guests.update(view,[
+    {...peer,profile:{alias:'Night Shift',outfit:'studio',body:'external model'}},
+    {...peer,id:'invalid',profile:{alias:'<input>',outfit:'fake'}},
+  ],0.05,1);
+  await settle();
+  assert.deepEqual(seen,[{alias:'Night Shift',outfit:'studio'},{alias:'Guest',outfit:'street'}]);
+  assert.deepEqual(guests.snapshot().map(({alias,outfit})=>({alias,outfit})),seen);
+  guests.clear();
+});

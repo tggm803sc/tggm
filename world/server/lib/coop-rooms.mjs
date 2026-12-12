@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { sanitizeCoopProfile } from '../../src/world/game/coop-profile.mjs';
 
 // Optional session-only presence. No access to saves, missions, inventory or
 // the management API. Codes are private invitations, not public discovery.
@@ -35,8 +36,10 @@ export function createCoopRooms({ now = Date.now } = {}) {
       if (!code(key) || (operation === 'join' && !rooms.has(key))) return failure(404, 'Room not found or expired.');
       const members = rooms.get(key) ?? new Map();
       if (members.size >= MAX_PLAYERS) return failure(409, 'This room is full.');
+      const profile = sanitizeCoopProfile(body?.profile);
+      if (!profile) return failure(400, 'Choose a room name with letters, numbers, spaces, hyphens, or underscores, and a listed outfit.');
       const member = token();
-      members.set(member, { id: token(), seen: t, state: null, lastPulse: -Infinity });
+      members.set(member, { id: token(), seen: t, state: null, lastPulse: -Infinity, profile });
       rooms.set(key, members);
       return { status: 200, body: { room: key, member } };
     }
@@ -55,7 +58,7 @@ export function createCoopRooms({ now = Date.now } = {}) {
     player.lastPulse = player.seen = t;
     player.state = pose;
     const peers = [...members.values()].filter(p => p !== player && p.state?.scene === pose.scene && p.state.onFoot)
-      .map(p => ({ id: p.id, ...p.state }));
+      .map(p => ({ id: p.id, ...p.state, profile: p.profile }));
     return { status: 200, body: { peers, count: members.size } };
   };
 }
