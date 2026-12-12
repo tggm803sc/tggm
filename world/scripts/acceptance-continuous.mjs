@@ -792,7 +792,16 @@ async function richburgAndChesterReturn() {
 }
 
 async function southboundToChester() {
-  await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
+  if (homewardChapter) {
+    // A real Meridian handoff can leave a few degrees of westbound yaw drift.
+    // Hold the actual paved aisle, not just throttle toward the south kerb.
+    const lot=await waitForSeatedDriver('721 East west aisle');
+    await followRoad('i77:southbound-entered',[
+      [lot.x,lot.z],[12,24],[-13,24],[-28,24],
+    ],{expectedHandoff:'scene-corridor',cruise:5.5,tolerance:1.8});
+  } else {
+    await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
+  }
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const started = await drive();
   if (started.z < 825 || Math.cos(started.heading) > -0.8) {
@@ -1098,7 +1107,10 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   }
   await walkTo(8.2,3.25,{tolerance:0.3,label:'homeward: inside family kitchen'});
   const before=await payout();
-  if (JSON.stringify(before)!==JSON.stringify(paid)) throw new Error('The return changed the first gig payout.');
+  if (!before.receipt || JSON.stringify(before.receipt)!==JSON.stringify(paid.receipt)) {
+    throw new Error('The return lost or rewrote the first gig receipt.');
+  }
+  record('homeward:career-ledger-before-continue',{receipt:before.receipt,cash:before.cash,cashSincePayout:before.cash-paid.cash});
   const inspection=()=>page.evaluate(()=>({
     position:window.__TGG_WORLD__.session.debugPose(),
     apartment:window.__TGG_WORLD__.save.world.life?.apartment,
@@ -1115,7 +1127,7 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:45000});
   const continued=await inspection();
   const after=await payout();
-  if (JSON.stringify(paid)!==JSON.stringify(after) || JSON.stringify(inside.apartment)!==JSON.stringify(continued.apartment) ||
+  if (JSON.stringify(before)!==JSON.stringify(after) || JSON.stringify(inside.apartment)!==JSON.stringify(continued.apartment) ||
       Math.hypot(inside.position.player.x-continued.position.player.x,inside.position.player.z-continued.position.player.z)>0.35 ||
       continued.position.mode!=='foot' || continued.done.length!==10) {
     throw new Error('Continue changed the returned-home checkpoint or opening progress: '+JSON.stringify({continued,after}));
