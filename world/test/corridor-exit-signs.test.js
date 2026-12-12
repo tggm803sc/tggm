@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3 } from 'three';
+import { Box3, Matrix4 } from 'three';
 import { buildCorridor, CORRIDOR_LANDMARKS } from '../src/world/game/corridor-scene.js';
 
 test('a driver sees one advance sign followed by one shoulder-mounted Exit 78 marker',()=>{
@@ -17,6 +17,17 @@ test('a driver sees one advance sign followed by one shoulder-mounted Exit 78 ma
   assert.equal(exit.position.z,CORRIDOR_LANDMARKS.exit84.z);
   assert.ok(notice.position.z-exit.position.z>=50,'advance sign encountered first when driving south');
   assert.match(CORRIDOR_LANDMARKS.exit84.label,/^Exit 78/);
+  // Check the last 24m of readable approach ahead of the board. A canopy
+  // in this band masked the right-hand half of the first browser capture.
+  const crowns=root.getObjectByName('i77-verge-crowns');
+  assert.ok(crowns);
+  const placement=new Matrix4();
+  for(let i=0;i<crowns.count;i++){
+    crowns.getMatrixAt(i,placement);
+    const [x,,z]=placement.elements.slice(12,15);
+    assert.ok(!(x>32&&x<45&&z>notice.position.z&&z<notice.position.z+24),
+      'verge crown must not obscure the advance notice');
+  }
   const drivableShoulder=grounds.find(surface=>surface.tag==='i77-south').maxX;
   for (const sign of signs) {
     const panelBox=new Box3().setFromObject(sign);

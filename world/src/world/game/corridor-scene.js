@@ -568,7 +568,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const exitSignX = SOUTH.maxX + 5.2;
   const supportMaterial = material('#767d83', { metalness: 0.4, roughness: 0.65 });
   for (const {id, z, label, height} of [
-    { id: 'advance', z: exitZ + 58, label: 'EXIT 78 AHEAD\nChester · SC-9', height: 2.1 },
+    { id: 'advance', z: exitZ + 75, label: 'EXIT 78 AHEAD\nChester · SC-9', height: 2.1 },
     { id: 'exit', z: exitZ, label: 'EXIT 78\nChester · SC-9', height: 1.9 },
   ]) {
     const y = 4.05;
