@@ -10,6 +10,28 @@ await mkdir(root,{recursive:true});
 const browser=await chromium.launch({...(process.env.TGG_CHROME?{executablePath:process.env.TGG_CHROME}:{}),
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const result={physicalAndroid:false,viewport:{width:390,height:844},input:'fresh normal touch workflow',cases:[]};
+// SwiftShader screenshot synchronization is separate from presented gameplay.
+// Record early blank captures, and require a real room frame before comparing.
+async function captureRoom(page,path){
+  const start=Date.now();let blankCaptures=0;
+  while(Date.now()-start<18000){
+    const screenshot=await page.screenshot({timeout:15000});
+    const sceneVariance=await page.evaluate(async(encoded)=>{
+      const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+      const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      const sampler=new OffscreenCanvas(60,60), ctx=sampler.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(image,18,190,354,280,0,0,60,60);image.close();
+      const pix=ctx.getImageData(0,0,60,60).data;
+      let sum=0,square=0;
+      for(let i=0;i<pix.length;i+=4){const l=(pix[i]*.2126+pix[i+1]*.7152+pix[i+2]*.0722);sum+=l;square+=l*l;}
+      return square/3600-(sum/3600)**2;
+    },screenshot.toString('base64'));
+    if(sceneVariance>400){await writeFile(path,screenshot);return {blankCaptures,sceneVariance};}
+    blankCaptures++;
+    await page.waitForTimeout(850);
+  }
+  throw Error('No rendered opening room screenshot after '+blankCaptures+' blank captures');
+}
 try{
   for(const [variant,href] of [['before',beforeUrl],['after',afterUrl]]){
     const p=await browser.newPage({viewport:result.viewport,isMobile:true,hasTouch:true,serviceWorkers:'block'});
@@ -70,8 +92,8 @@ try{
       assert.equal(network[0].status,200);
       assert.equal(snapshot.hdr[0].bytes,variant==='after'?529539:1745132);
       const screenshot=join(root,variant+'.png');
-      await p.screenshot({path:screenshot,timeout:30000});
-      result.cases.push({variant,studioStarted,...snapshot,screenshot});
+      const capture=await captureRoom(p,screenshot);
+      result.cases.push({variant,studioStarted,...snapshot,screenshot,capture});
       console.log(JSON.stringify({variant,studioStarted,...snapshot}));
     } finally{ await p.close(); }
   }
