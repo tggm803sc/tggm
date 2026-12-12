@@ -30,7 +30,7 @@ function serviceBase(envName, fallback){
   return String(process.env[envName] || fallback).replace(/\/$/,'');
 }
 
-function agentId(){
+function defaultAgentId(){
   return String(process.env.TGG_KILON_AGENT_ID || 'kilo-code');
 }
 
@@ -159,7 +159,7 @@ function safeError(error, code='internal_error'){
  */
 export class TggAgent{
   constructor({agentId=null, sourceUrl=null, projectsUrl=null, higgsfieldUrl=null, patchApprovalSecret=null, projectsInternalToken=null}={}){
-    this.agentId = validAgentId(agentId || agentId());
+    this.agentId = validAgentId(agentId || defaultAgentId());
     this.sourceUrl = sourceUrl || serviceBase('TGG_SOURCE_URL', DEFAULT_SOURCE_URL);
     this.projectsUrl = projectsUrl || serviceBase('TGG_PROJECTS_URL', DEFAULT_PROJECTS_URL);
     this.higgsfieldUrl = higgsfieldUrl || serviceBase('TGG_HIGGSFIELD_URL', DEFAULT_HIGGSFIELD_URL);
