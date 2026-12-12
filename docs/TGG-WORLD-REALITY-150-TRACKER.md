@@ -1,6 +1,6 @@
 # TGG World Reality 150 — master tracker
 
-Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea production slate](TGG-WORLD-CINEMATIC-100.md). A shipped subfeature does not close a broader idea. This snapshot starts from verified live game revision `02743cf`; update only with current evidence.
+Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea production slate](TGG-WORLD-CINEMATIC-100.md). A shipped subfeature does not close a broader idea. Evidence snapshot: [verified live revision `c2eaec5`](https://github.com/tggm803sc/tggm/actions/runs/48926911952). Rows count as complete only when the whole stated outcome is verified, not when a partial improvement ships.
 
 **States:** Proposed, In development, Browser verified, Device verified, Live. A test count, source file, fake worker or screenshot made with staged movement is not sufficient for unrelated gates. Keep physical Android results separate. If the status covers less than the item, mark it In development and name what remains. Verify the public build stamp and smoke before moving a row to Live.
 
@@ -110,14 +110,14 @@ Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea 
 | 98 | Use a playtest diary. | Production / QA | Proposed | No complete evidence logged. |
 | 99 | Protect releases and recovery. | Production / QA | Proposed | No complete evidence logged. |
 | 100 | Finish one film-quality chapter. | Production / QA | Proposed | No complete evidence logged. |
-| 101 | Apply physically based materials to roads, buildings, vehicles, clothes and furniture. | Rendering / architecture | In development | First garage material tranche assigned; full world not certified. |
-| 102 | Improve sunlight, contact shadows and ambient light. | Rendering / architecture | In development | Garage lighting proof underway. |
+| 101 | Apply physically based materials to roads, buildings, vehicles, clothes and furniture. | Rendering / architecture | In development | [#441](https://github.com/tggm803sc/tggm/pull/441) shipped garage surface materials at `cf18daf`; vehicles, clothes, furniture and district-wide coverage remain open. |
+| 102 | Improve sunlight, contact shadows and ambient light. | Rendering / architecture | In development | [#441](https://github.com/tggm803sc/tggm/pull/441) shipped garage practical lighting and baked bounce. Exterior sunlight, shadows and ambient-light coverage remain open. |
 | 103 | Give cars, glass, wet asphalt and polished floors believable reflections. | Rendering / architecture | Proposed | No complete evidence logged. |
 | 104 | Replace architectural boxes with recognizable structures. | Rendering / architecture | Proposed | No complete evidence logged. |
 | 105 | Use layered grass, trees and roadside planting. | Rendering / architecture | Proposed | No complete evidence logged. |
 | 106 | Add convincing horizon depth, sky, clouds and fog that respond to weather. | Rendering / architecture | Proposed | No complete evidence logged. |
 | 107 | Give the highway asphalt, curb cuts, crack variants and patched sections at believable scale; keep the markings sharp without visible tiling or flicker. | Rendering / architecture | Proposed | No complete evidence logged. |
-| 108 | Stage homes with practical lighting and appropriate wall, floor, metal and wood surfaces. | Rendering / architecture | In development | Garage appearance is first build package; other interiors pending. |
+| 108 | Stage homes with practical lighting and appropriate wall, floor, metal and wood surfaces. | Rendering / architecture | In development | [#441](https://github.com/tggm803sc/tggm/pull/441) shipped garage finishes and lighting. Complete family rooms and apartment staging remain open. |
 | 109 | Budget texture sizes and filtering by importance and device. | Rendering / architecture | Proposed | No complete evidence logged. |
 | 110 | Use one visual reference and capture setup across districts. | Rendering / architecture | Proposed | No complete evidence logged. |
 | 111 | Replace placeholder bodies with approved, fully 3D characters; verify in Creator, house, car and street, including older saves and unavailable assets. | Character / animation | Proposed | No complete evidence logged. |
@@ -130,9 +130,9 @@ Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea 
 | 118 | Stage NPCs looking toward the speaker, reacting at appropriate pauses, and returning to their scheduled activity when the conversation ends. | Character / animation | Proposed | No complete evidence logged. |
 | 119 | Make clothes hang and crease like fabric without a heavy simulation. | Character / animation | Proposed | No complete evidence logged. |
 | 120 | Keep the same fully 3D identity on Android at lower geometry and texture cost. | Character / animation | Proposed | No complete evidence logged. |
-| 121 | Improve playable vehicle bodies and cabins together; confirm each car’s exterior matches the one selected and the interior clears the wheels and driver. | Vehicles / roads | Proposed | No complete evidence logged. |
+| 121 | Improve playable vehicle bodies and cabins together; confirm each car’s exterior matches the one selected and the interior clears the wheels and driver. | Vehicles / roads | In development | [#442](https://github.com/tggm803sc/tggm/pull/442) shipped the starter sedan rear at `c2eaec5`. Cabin fit and other selected bodies remain open. |
 | 122 | Make a readable dashboard, steering wheel and mirrors in the driving view. | Vehicles / roads | Proposed | No complete evidence logged. |
-| 123 | Animate door hinges, trunk, wheel steering, suspension and lights from the actual vehicle state, with no detached parts during entry or collision. | Vehicles / roads | Proposed | No complete evidence logged. |
+| 123 | Animate door hinges, trunk, wheel steering, suspension and lights from the actual vehicle state, with no detached parts during entry or collision. | Vehicles / roads | In development | [#442](https://github.com/tggm803sc/tggm/pull/442) verified distinct working brake and reverse lamps on the starter sedan. The full animation and suspension matrix remains open. |
 | 124 | Tune low-speed steering, braking and acceleration for precise garage parking and ordinary highway merges. | Vehicles / roads | Proposed | No complete evidence logged. |
 | 125 | Connect each planned interstate lane and shoulder to a usable road. | Vehicles / roads | In development | Existing #432/434 Chester fixes live; full regional checklist open. |
 | 126 | Fix overlapping decks, misleading junction paint and misplaced service-road stripes. | Vehicles / roads | In development | #432 overlap and edge correction live; other intersections and service ramps open. |
@@ -140,23 +140,23 @@ Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea 
 | 128 | Sound the engine under load, tires by surface, doors by actual position, and street ambience by distance. | Vehicles / roads | Proposed | No complete evidence logged. |
 | 129 | Start fresh Moving Day cars inside the family garage, allow a physical departure and return, and preserve older saved parking positions. | Vehicles / roads | Live | [#433](https://github.com/tggm803sc/tggm/pull/433) and [#430](https://github.com/tggm803sc/tggm/pull/430) verified production; start, departure and return shown in separate routes. |
 | 130 | Make two-way regional travel continuous through Chester, Richburg, Rock Hill, Fort Mill, Charlotte and Meridian without menu teleports. | Vehicles / roads | Proposed | No complete evidence logged. |
-| 131 | Extend the existing TGG Director with a game-side scene beat that has a trigger, authored camera target, validation, skip and return-to-control path. | Director / story / audio | In development | Extend the existing director. Initial scope is an optional Moving Day reveal, not a new engine. |
-| 132 | Compose readable moving shots and smooth handoffs without changing where the player stands or drives. | Director / story / audio | In development | Initial garage framing slice in progress; no current hardware result. |
-| 133 | Make important sequences interactive first. | Director / story / audio | Proposed | No complete evidence logged. |
+| 131 | Extend the existing TGG Director with a game-side scene beat that has a trigger, authored camera target, validation, skip and return-to-control path. | Director / story / audio | In development | [#440](https://github.com/tggm803sc/tggm/pull/440) shipped a game-side first-departure beat, with normal driving, camera skip, and reduced-motion bypass. Approved chapter and Director authoring integration remain open. |
+| 132 | Compose readable moving shots and smooth handoffs without changing where the player stands or drives. | Director / story / audio | In development | [#440](https://github.com/tggm803sc/tggm/pull/440) shipped the wider moving frame and smooth chase-camera handoff for first departure. Other story shots and hardware verification remain open. |
+| 133 | Make important sequences interactive first. | Director / story / audio | In development | [#440](https://github.com/tggm803sc/tggm/pull/440) preserves live steering in the first reveal. Other major sequences still need interactive acceptance. |
 | 134 | Frame approved story openings only after resolving the bus/airport/Moving Day order explicitly. | Director / story / audio | Proposed | No complete evidence logged. |
 | 135 | Use original scene-specific sound and music. | Director / story / audio | Proposed | No complete evidence logged. |
 | 136 | Direct cast with pauses, eye lines, posture and small actions. | Director / story / audio | Proposed | No complete evidence logged. |
 | 137 | Give every major mission a storyboard with player objective, blocking, asset needs, camera boundaries, sound, accessibility and a test. | Director / story / audio | Proposed | No complete evidence logged. |
 | 138 | Connect walking, driving and interiors without detached fades or hidden movement. | Director / story / audio | Proposed | No complete evidence logged. |
 | 139 | Write decisions with a visible response and saved downstream consequence. | Director / story / audio | Proposed | No complete evidence logged. |
-| 140 | Finish one Moving Day chapter from bedroom to independent living and return, with normal controls and honest evidence for where the run ends. | Director / story / audio | In development | 62-step combined drive ends at Chester. The complete opening-to-apartment-and-back-inside chapter is not certified. |
+| 140 | Finish one Moving Day chapter from bedroom to independent living and return, with normal controls and honest evidence for where the run ends. | Director / story / audio | In development | [Combined build](https://github.com/tggm803sc/tggm/actions/runs/48924900544) passed separate 81-step keyboard/emulated-touch routes. A single run certifying first furnishing, saved career progress, and return is not logged. |
 | 141 | Finish every accessible family room: enter, navigate, use furniture or appliances and exit. | World / Android / QA | Proposed | No complete evidence logged. |
-| 142 | Finish the garage, driveway, backyard and neighborhood as one readable property. | World / Android / QA | Proposed | No complete evidence logged. |
+| 142 | Finish the garage, driveway, backyard and neighborhood as one readable property. | World / Android / QA | In development | [#433](https://github.com/tggm803sc/tggm/pull/433) and [#441](https://github.com/tggm803sc/tggm/pull/441) shipped physical departure and garage finishes. The full property and neighborhood are not certified. |
 | 143 | Finish 721 East parking, leasing, shared areas and furnished accessible units. | World / Android / QA | Proposed | No complete evidence logged. |
 | 144 | Build usable businesses with actual entries, hours, staff and paid gameplay. | World / Android / QA | Proposed | No complete evidence logged. |
 | 145 | Make NPC schedules matter through repeatable visits and state that stays correct offscreen. | World / Android / QA | Proposed | No complete evidence logged. |
 | 146 | Finish all seven careers with distinct in-game tasks, advancement, outcomes and saved rewards. | World / Android / QA | Proposed | No complete evidence logged. |
 | 147 | Stream visible geometry ahead of the player and release distant assets safely. | World / Android / QA | Proposed | No complete evidence logged. |
 | 148 | Finish production menus, responsive touch controls, loading, clear settings and save recovery. | World / Android / QA | Proposed | No complete evidence logged. |
-| 149 | Exercise core gameplay automatically with normal controls and matched visual captures. | World / Android / QA | In development | Exact-head road/gameplay checks exist; game-wide acceptance is incomplete. |
+| 149 | Exercise core gameplay automatically with normal controls and matched visual captures. | World / Android / QA | In development | [Extended Beta](https://github.com/tggm803sc/tggm/actions/runs/48924900544) passed keyboard and emulated touch. [Matched renders](https://github.com/tggm803sc/tggm/actions/runs/48924900596) verified the sedan rear separately; body/career/action coverage and actual Android timing remain open. |
 | 150 | Release one connected, playable TGG World with verified save compatibility, gameplay, campaign, visual acceptance and live revision. | World / Android / QA | Proposed | No complete evidence logged. |
