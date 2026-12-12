@@ -1063,10 +1063,14 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   // West End north of 8th is physically blocked by the Studio Row frontage
   // (exact obstruction evidence: Actions artifact 16618762364). Do not
   // imply that road works or make the QA car pass through the building.
-  await followRoad('homeward:meridian-to-721-east',[
+  await followRoad('homeward:9th-to-meridian-avenue',[
     [seated.x,seated.z],[-49,-17],[-87,-18],[-92,-12],[-92,58],[-86,64],
-    [-6,64],[0,58],[0,-143],
-  ],{expectedHandoff:'scene-apartments',cruise:9,tolerance:3.4});
+    [-6,64],[0,58],[0,50],
+  ],{cruise:9,tolerance:3.4});
+  const avenue=await waitForSeatedDriver('northbound Meridian Ave');
+  await followRoad('homeward:meridian-to-721-east',[
+    [avenue.x,avenue.z],[0,31],[0,-143],
+  ],{expectedHandoff:'scene-apartments',cruise:12,tolerance:3.4});
   await waitForSeatedDriver('721 East westbound through lane');
   await captureCheckpoint('homeward-721-east-crossing');
   await southboundToChester();
