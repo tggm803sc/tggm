@@ -40,7 +40,7 @@ import {
 } from '../avatar-config.js';
 import { AVATAR_OUTFITS, avatarOutfitById } from '../game/character-catalog.js';
 import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.js';
-import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
+import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, loadPlayableFigure, resolvePlayableIdentity, resolvePlayerIdentity, selectPlayableAvatar } from '../game/identity-library.js';
 import { LOOK_PRESET_NAMES, applyPreset, normaliseAppearance } from '../avatar/appearance.js';
 import {
   activeSlot,
@@ -164,7 +164,7 @@ function createSlider(label, min, max, step, value, onInput, ariaLabel) {
   return h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: label }), input, valueDisplay);
 }
 
-export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe = null, onClose = () => {} } = {}) {
+export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false, onSave, onWardrobe = null, onClose = () => {} } = {}) {
   const preview = { ...defaultAvatarConfig(), ...(avatar || {}) };
   // Three saved looks ride on the same save as the avatar. They are appearance
   // only: no cash, no reputation, no career state goes into a look slot.
@@ -267,11 +267,11 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
   preview.identityId = resolvePlayerIdentity(preview).id;
   preview.faceRig = resolveFaceRig(preview);
   preview.faceExpression = resolveFaceExpression(preview);
-  const identityEntry = () => resolvePlayerIdentity(preview);
+  const identityEntry = () => playableOnly ? resolvePlayableIdentity() : resolvePlayerIdentity(preview);
 
   const canvasHost = h('div', { class: 'w-studio-stage' });
   const status = h('p', { class: 'w-studio-status', text: 'Sculpting figure…' });
-  const errorLine = h('p', { class: 'w-error hidden', text: '' });
+  const errorLine = h('p', { class: 'w-error hidden', role: 'status', text: '' });
 
   const nameInput = h('input', {
     class: 'w-input',
@@ -770,7 +770,9 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     }
     status.textContent = `Loading ${identity.label}…`;
     try {
-      const figure = await loadIdentityFigure(identity, { role: clip, avatar: preview });
+      const figure = playableOnly
+        ? await loadPlayableFigure({ avatar: preview, mobile: !!window.matchMedia?.('(pointer: coarse)').matches, role: clip })
+        : await loadIdentityFigure(identity, { role: clip, avatar: preview });
       if (disposed || token !== figureToken) {
         figure.dispose?.();
         return;
@@ -790,12 +792,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
       status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
     } catch (error) {
       if (disposed || token !== figureToken) return;
-      preview.identityId = 'studio-2026';
-      preview.bodySource = 'procedural';
-      renderSource();
-      errorLine.textContent = `${identity.label} unavailable (${error.message}); showing the Studio 2026 fallback.`;
+      // A preview/network failure is not a player's decision to replace
+      // their saved identity. Keep the selected controls and save data intact.
+      if (!playableOnly) addProceduralFigure();
+      status.textContent = playableOnly ? 'Approved 3D model unavailable' : 'Studio 2026 preview fallback';
+      errorLine.textContent = `${identity.label} could not load for this preview. Your selected identity and outfit are unchanged.`;
       errorLine.classList.remove('hidden');
-      await rebuildFigure();
+      console.warn('[studio] identity preview unavailable', error);
     }
   }
 
@@ -818,6 +821,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     setRowEnabled(bodyRow, procedural);
     setRowEnabled(outfitRow, procedural || identity.kind === 'authored');
     colorwaySelect.disabled = identity.kind === 'authored';
+    colorwaySelect.value = preview.outfit;
     faceRigRows.querySelectorAll('input').forEach((input) => {
       input.disabled = licensed;
     });
@@ -833,7 +837,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
     const active = identityEntry();
     optionButtons(
       sourceRow,
-      PLAYER_IDENTITY_OPTIONS.map((entry) => ({
+      PLAYER_IDENTITY_OPTIONS.filter(entry => !playableOnly || entry.id === active.id).map((entry) => ({
         id: entry.id,
         label: entry.kind === 'procedural' ? `${entry.label} · face rig` : `${entry.label} · ${entry.license}`,
       })),
@@ -1668,7 +1672,8 @@ export function openAvatarStudio({ avatar, wardrobe = null, onSave, onWardrobe =
   }
 
   function save() {
-    const identity = resolvePlayerIdentity(preview);
+    if (playableOnly) Object.assign(preview, selectPlayableAvatar(preview));
+    const identity = identityEntry();
     preview.identityId = identity.id;
     preview.bodySource = identity.kind === 'procedural' ? 'procedural' : 'licensed';
     if (identity.kind === 'authored') preview.castOutfit = identity.assetId;
