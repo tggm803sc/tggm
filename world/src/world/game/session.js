@@ -157,7 +157,7 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
-import { availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
+import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
@@ -3303,7 +3303,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (furnitureSeat) {
-      setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
+      const sleeping = furnitureSeat.seat.kind === 'sleep';
+      setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…'
+        : sleeping ? 'Press E to get out of bed · move to get up' : 'Press E to stand up · move to stand');
       return;
     }
     // Build/Buy is local to the tenant's reserved furnishing area. The
@@ -3333,11 +3335,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    const bed = currentSceneId === 'scene-apartments' ? apartmentBedRest(save) : null;
+    const seats = sceneInfo?.furnitureSeats || [];
     const seat = !currentMissionId && footState.grounded
-      ? availableFurnitureSeat(sceneInfo?.furnitureSeats, player, solidColliders())
+      ? availableFurnitureSeat(bed ? [...seats, bed] : seats, player, solidColliders())
       : null;
     if (seat && playerIdentityStatus !== 'loading') {
-      setPrompt(`Press E to sit on the ${seat.label}`);
+      setPrompt(seat.kind === 'sleep' ? 'Press E to sleep in your bed' : `Press E to sit on the ${seat.label}`);
       if (interactPressed) {
         interactPressed = false;
         startFurnitureSeat(seat);
@@ -5531,17 +5535,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
-    if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
+    if (seat.kind === 'sleep') {
+      if (playerFigure) {
+        playerFigure.setRole('idle', { fade: 0 });
+        playerFigure.mixer.update(0);
+      }
+      // Fit the approved body once at the supported bed end pose. Then the
+      // same reversible furniture blend moves it from the safe floor origin.
+      playerMesh.rotation.set(-Math.PI / 2, seat.heading, 0, 'YXZ');
+      fitSleepingRig(seat);
+      playerMesh.position.set(player.x, player.y || 0, player.z);
+      playerMesh.rotation.set(0, player.heading, 0, 'XYZ');
+    } else if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
     return true;
   }
 
   function clearFurnitureSeat() {
     if (!furnitureSeat) return;
+    if (furnitureSeat.seat.kind === 'sleep') releaseSleepingRig();
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
       for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
       const origin = furnitureSeat.origin;
       playerMesh.position.set(origin.x, origin.y, origin.z);
-      playerMesh.rotation.set(0, origin.heading, 0);
+      playerMesh.rotation.set(0, origin.heading, 0, 'XYZ');
       if (playerFigure) {
         playerFigure.setRole('idle', { fade: 0 });
         playerFigure.mixer.update(0);
@@ -5565,6 +5581,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
     const pose = furnitureSeatPose(next,standingHipY);
+    if (next.seat.kind === 'sleep' && sleepingRig?.mesh === playerMesh) {
+      const { origin } = next;
+      playerMesh.position.set(origin.x, origin.y, origin.z).lerp(sleepingRig.start, pose.weight);
+      playerMesh.rotation.set(-Math.PI / 2 * pose.weight, pose.heading, 0, 'YXZ');
+      player.speed = 0;
+      return true;
+    }
     playerMesh.position.set(pose.x,next.origin.y,pose.z);
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
@@ -5951,7 +5974,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sleepingRig = null;
   }
 
-  function fitSleepingRig(stage) {
+  function fitSleepingRig(bed = null) {
     if (!playerMesh || sleepingRig?.mesh === playerMesh) return;
     releaseSleepingRig();
     const model = playerFigure?.model || playerMesh;
@@ -5983,11 +6006,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       rotations.set(bone, bone.quaternion.clone());
       bone.quaternion.copy(parent.invert().multiply(delta).multiply(world));
     };
+    const footDirection = bed ? -1 : 1;
     for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
-      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,1));
-      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,1));
-      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
-      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
+      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,footDirection));
+      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,footDirection));
+      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,footDirection));
+      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,footDirection));
     }
     playerMesh.updateMatrixWorld(true);
     // Precise world bounds include the currently deformed skinned vertices.
@@ -5995,9 +6019,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const bounds = new THREE.Box3().setFromObject(model, true);
     if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
       const center = bounds.getCenter(new THREE.Vector3());
-      playerMesh.position.x += -6 - center.x;
-      playerMesh.position.z += -5.3 - center.z;
-      playerMesh.position.y += 0.79 - bounds.min.y;
+      playerMesh.position.x += (bed?.x ?? -6) - center.x;
+      playerMesh.position.z += (bed?.z ?? -5.3) - center.z;
+      playerMesh.position.y += (bed?.y ?? 0.79) - bounds.min.y;
       playerMesh.updateMatrixWorld(true);
     }
     sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
@@ -6175,12 +6199,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
         if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && !entry.motion && playerMesh) {
-          fitSleepingRig(entry.stage);
+          fitSleepingRig();
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           // The procedural body has its own articulated sit/rise path. Keep
           // authored GLTF behavior unchanged until its real clip is accepted.
-          if (!playerFigure) fitSleepingRig(entry.stage);
+          if (!playerFigure) fitSleepingRig();
           const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
           const pose = rig
             ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
