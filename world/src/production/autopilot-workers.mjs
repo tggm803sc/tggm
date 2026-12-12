@@ -12,7 +12,13 @@ function cleanCapabilities(value){
 
 // Worker presence is durable, but online/offline is derived from the last heartbeat.
 export function createWorkerStore(path,{onlineMs=ONLINE_MS}={}){
-  async function transaction(fn){
+  let tail=Promise.resolve();
+  function transaction(fn){
+    const next=tail.then(()=>lockedTransaction(fn));
+    tail=next.catch(()=>{});
+    return next;
+  }
+  async function lockedTransaction(fn){
     await mkdir(dirname(path),{recursive:true});
     const lock=path+'.lock',handle=await open(lock,'wx');
     let temp;
