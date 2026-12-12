@@ -59,12 +59,14 @@ export function garageConcrete({ minX, maxX, minZ, maxZ }, bay = null) {
       const distZ=Math.min(Math.abs(z-bay.minZ),Math.abs(z-bay.maxZ));
       const rail = z>=bay.minZ&&z<=bay.maxZ ? distX : Infinity;
       const cap = x>=bay.minX&&x<=bay.maxX ? distZ : Infinity;
-      // Feather by one texel to avoid aliasing or a separate decal allocation.
+      // Keep a pigmented core at least one floor texel wide. Only soften
+      // its edge: a full-width feather washes out the lane on mobile mipmaps.
       const distance=Math.min(rail,cap);
-      mark=Math.max(0,1-distance/.075) * (noise<-.38 ? .39 : .78);
-      mark*=1-.23*bell(x-11.40,z-bay.maxZ,.32,.17)-.25*bell(x-13.03,z-bay.maxZ,.25,.19);
+      const core=Math.max(0,Math.min(1,(.058-distance)/.022));
+      mark=core*(noise<-.43 ? .79 : .98);
+      mark*=1-.18*bell(x-11.40,z-bay.maxZ,.32,.17)-.20*bell(x-13.03,z-bay.maxZ,.25,.19);
     }
-    const paint = [177 + noise*14, 151 + noise*11, 108 + noise*9];
+    const paint = [224 + noise*12, 193 + noise*10, 138 + noise*8];
     return [tone+3,tone+1,tone-2+practical*2].map((c,i)=>c+(paint[i]-c)*mark);
   },0.81);
 }

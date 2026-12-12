@@ -48,7 +48,7 @@ test('garage paint is baked into the original albedo and leaves the clear bay ta
   const v=z=>(room.maxZ-z)/(room.maxZ-room.minZ);
   assert.equal(painted.map.image.data.byteLength,unpainted.map.image.data.byteLength);
   assert.ok(at(painted.map,u(HOME_GARAGE_BAY.minX),v(2.7)) >
-    at(unpainted.map,u(HOME_GARAGE_BAY.minX),v(2.7))+11,'edge paint reads without a second material');
+    at(unpainted.map,u(HOME_GARAGE_BAY.minX),v(2.7))+45,'paint has an opaque core for mobile mips without a second material');
   assert.equal(at(painted.map,u(12.5),v(2.8)),at(unpainted.map,u(12.5),v(2.8)),'centre stays poured slab');
   const home=buildFamilyHome({settings:{mobile:true,detail:'low',dynamicLights:0}});
   const panels=home.root.getObjectByName('garage-overhead-sectional-panels');
