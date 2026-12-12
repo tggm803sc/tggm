@@ -13,7 +13,7 @@ Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea 
 | 1 | The car belongs at home. | Vehicles / engineering | Live | [#433](https://github.com/tggm803sc/tggm/pull/433): fresh career position and old-save protection, production `4496013`. |
 | 2 | Clear the opening. | Vehicles / engineering | Live | [#433](https://github.com/tggm803sc/tggm/pull/433): hydrant moved to curb; both sightlines checked. |
 | 3 | Fit the whole vehicle. | Vehicles / engineering | Proposed | No complete evidence logged. |
-| 4 | A real garage door. | Vehicles / engineering | Proposed | No complete evidence logged. |
+| 4 | A real garage door. | Vehicles / engineering | Live | [#473](https://github.com/tggm803sc/tggm/pull/473), [verified public build `3ef0752`](https://github.com/tggm803sc/tggm/actions/runs/49013961064): rendered overhead motion and collision share the slat height; a stopped or unseated car holds the opening. [Extended Beta](https://github.com/tggm803sc/tggm/actions/runs/49012935582) verified fresh keyboard and emulated-touch departure plus both separately staged driveway returns to the kitchen. Physical Android was not tested. |
 | 5 | A meaningful load. | Vehicles / engineering | In development | [#433](https://github.com/tggm803sc/tggm/pull/433) saves one load action; visible trunk load remains. |
 | 6 | Storage where it belongs. | Vehicles / engineering | Proposed | No complete evidence logged. |
 | 7 | Read the exit. | Vehicles / engineering | Proposed | No complete evidence logged. |
