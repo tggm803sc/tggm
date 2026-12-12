@@ -15,6 +15,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
+import { buildOverheadPanels, GARAGE_OVERHEAD } from './garage-overhead.mjs';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
@@ -644,31 +645,18 @@ function garage(root, colliders, withPracticals) {
   wall(root, colliders, 14.65, -2.6, 14.65, 5.6, wallMat);
   wall(root, colliders, 9.15, 5.6, 10.4, 5.6, wallMat);
   wall(root, colliders, 13.6, 5.6, 14.65, 5.6, wallMat);
-  root.add(box(3.2, CEILING - 2.2, WALL, wallMat, [12, (2.2 + CEILING) / 2, 5.6]));
+  const opening = GARAGE_OVERHEAD;
+  root.add(box(opening.maxX - opening.minX, CEILING - opening.height, WALL, wallMat,
+    [(opening.minX + opening.maxX) / 2, (opening.height + CEILING) / 2, opening.sillZ]));
   root.add(box(5.55, 0.16, 8.5, ceilingMat, [11.925, CEILING + 0.08, 1.5]));
-  // Two full-height leaves share the regular auto-door and foot collision
-  // path. At the shared solid threshold the leaves have already separated
-  // farther than a 0.84 m capsule. Open outward into the fenced apron.
-  const exteriorDoors = [[10.4, 0, 1, 'left'], [13.6, Math.PI, -1, 'right']].map(([x, heading, hingeSide, side]) => {
-    const door = buildPassageDoor({
-      id: `chester-garage-carriage-${side}`, x, z: 5.6, heading, width: 1.6, height: 2.2, open: 0,
-      hingeSide, color: '#596164',
-    });
-    const swing = Math.PI * 0.72;
-    door.swing = swing;
-    // The car needs the leaves out of the way before its bumper arrives: a room
-    // door opens at 2.8 m, a garage door at car length.
-    door.autoRadius = 6.5;
-    door.setOpen = amount => {
-      door.group.rotation.y = -(heading + amount * swing * hingeSide);
-      door.group.userData.open = amount;
-    };
-    const pull = box(0.115,0.04,0.1,steel,[1.43,1.02,side === 'left' ? -0.06 : 0.06]);
-    pull.name = `garage-carriage-pull-${side}`; // a moving prop, never static-batched
-    door.group.add(pull);
-    root.add(door.group);
-    return door;
-  });
+  const overhead = buildOverheadPanels();
+  root.add(overhead.mesh);
+  const exteriorDoors = [{
+    id: 'chester-garage-overhead', kind: 'overhead', group: overhead.mesh,
+    hingeX: (opening.minX + opening.maxX) / 2, hingeZ: opening.sillZ,
+    width: opening.maxX - opening.minX, open: 0, autoRadius: 6.5,
+    lift: null, setLift: overhead.setLift,
+  }];
   root.add(box(5.65,0.06,4.0,concrete,[11.825,-0.03,7.6]));
   // Side fences, and the south fence split by the vehicle gate the family car
   // drives through (GARAGE_DRIVE.gate).
