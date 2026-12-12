@@ -45,7 +45,9 @@ function buildWheel({ x, y, z, radius, width, chrome, rubber, name, front }) {
   disc.position.x = width * 0.42;
   spin.add(disc);
 
-  return { steer: front ? steer : null, spin, group: front ? steer : spin };
+  // Keep both axle mounts attached. Only the front mount may steer;
+  // returning the rear spin alone would discard its translated axle mount.
+  return { steer: front ? steer : null, spin, group: steer };
 }
 
 export function makeMotorcycle() {
@@ -284,6 +286,13 @@ export function makeMotorcycle() {
     wheelRadius: 0.31,
     wheelbase: 1.6,
     track: 0.24,
+    // The bike leans as one object. `lean.object` is the vehicle group itself,
+    // so the frame, both wheels and the seated rider tilt together about the
+    // tyre contact line, and the shell stops rolling on the car channel.
+    lean: { object: group },
+    maxLean: config.lean?.max ?? 0.56,
+    leanRate: config.lean?.rate ?? 3.4,
+    leanStopSpeed: config.lean?.stopSpeed ?? 1.2,
   };
 
   attachVehicleLighting(group, {

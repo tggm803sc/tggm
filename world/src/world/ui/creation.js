@@ -1,10 +1,12 @@
 /**
  * Career creation: identity and appearance, background, career, confirmation.
  */
+import './creation-2027.css';
 import { h } from '../../ui/dom.js';
 import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
 import { createCreationPreview } from './creation-preview.js';
 import { openAvatarStudio } from './avatar-studio.js';
+import { selectPlayableAvatar } from '../game/identity-library.js';
 
 const STEPS = [
   { id: 'look', label: 'Appearance' },
@@ -110,14 +112,6 @@ function wireChoiceKeys(grid) {
   });
 }
 
-const STARTING_LOOKS = [
-  { id: 'casual', label: 'Bomber jacket · textured model', config: { identityId: 'casual-man-cc0', bodySource: 'licensed' } },
-  { id: 'woman', label: 'Woman · customizable', config: { castOutfit: 'female-punk', bodyType: 'curvy', hair: 'curls', face: 'heart' } },
-  { id: 'man', label: 'Man · customizable', config: { castOutfit: 'male-hoodie', bodyType: 'athletic', hair: 'fade', face: 'angular' } },
-  { id: 'silver', label: 'Silver-haired woman', config: { castOutfit: 'female-suit', bodyType: 'lean', hair: 'lob', hairColor: 'silver', face: 'long' } },
-  { id: 'silver-man', label: 'Silver-haired man', config: { castOutfit: 'male-suit', bodyType: 'broad', hair: 'side-part', hairColor: 'silver', face: 'square', facialHair: 'short-beard' } },
-];
-
 function group(title, options, activeId, onPick) {
   return h('label', { class: 'w-field' },
     h('span', { class: 'w-label', text: title }),
@@ -143,7 +137,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
     /** Card to re-focus after the re-render that follows a selection. */
     focusChoice: null,
   };
-  const screen = h('div', { class: 'w-screen w-creation' });
+  const screen = h('div', { class: 'w-screen w-creation w-create-2027' });
   root.appendChild(screen);
   // A live region outside the re-rendered screen. Every selection rebuilds the
   // screen's innerHTML, so an aria-live node inside it would be replaced rather
@@ -178,9 +172,6 @@ export function mountCreation(root, { onCancel, onCreate }) {
     ),
   );
   let previewFrame = 0;
-  let startingLook = 'casual';
-  let activeControls = 'shape';
-
   function updatePreview() {
     cancelAnimationFrame(previewFrame);
     previewFrame = requestAnimationFrame(() => preview.update({ ...state.avatar }));
@@ -189,25 +180,6 @@ export function mountCreation(root, { onCancel, onCreate }) {
   function disposePreview() {
     cancelAnimationFrame(previewFrame);
     preview.dispose();
-  }
-
-  function editLook(key, value) {
-    state.avatar[key] = value;
-    updatePreview();
-  }
-
-  function applyStartingLook(id) {
-    const preset = STARTING_LOOKS.find((look) => look.id === id);
-    if (!preset) return;
-    startingLook = id;
-    state.avatar = defaultAvatarConfig({
-      name: state.avatar.name,
-      identityId: 'studio-2026',
-      bodySource: 'procedural',
-      ...preset.config,
-    });
-    render();
-    updatePreview();
   }
 
   function render() {
@@ -219,26 +191,46 @@ export function mountCreation(root, { onCancel, onCreate }) {
     const hintId = `w-choice-hint-${step.id}`;
     const focusAfter = state.focusChoice;
     state.focusChoice = null;
+    // The five steps are a rail on the studio wall, not a row of pills in a
+    // website header: the player reads progress at a glance without a browser
+    // chrome wrapping the screen.
+    const stepsEl = h(
+      'nav',
+      { class: 'w-steps', 'aria-label': 'Character creation steps' },
+      STEPS.map((entry, index) =>
+        h(
+          'span',
+          { class: `w-step ${index === state.step ? 'active' : ''} ${index < state.step ? 'done' : ''}`, 'aria-current': index === state.step ? 'step' : undefined },
+          h('i', { text: index < state.step ? '✓' : String(index + 1).padStart(2, '0') }),
+          h('span', { text: entry.label }),
+        ),
+      ),
+    );
+
     const header = h(
       'header',
       { class: 'w-create-head' },
-      h('button', { class: 'w-btn ghost', type: 'button', text: 'Back to menu', onclick: () => { disposePreview(); onCancel(); } }),
+      h('button', { class: 'w-btn ghost w-create-back', type: 'button', text: 'Back to menu', onclick: () => { disposePreview(); onCancel(); } }),
       h(
         'div',
-        { class: 'w-steps' },
-        STEPS.map((entry, index) =>
-          h(
-            'span',
-            { class: `w-step ${index === state.step ? 'active' : ''} ${index < state.step ? 'done' : ''}`, 'aria-current': index === state.step ? 'step' : undefined },
-            h('i', { text: index < state.step ? '✓' : String(index + 1) }),
-            h('span', { text: entry.label }),
-          ),
+        { class: 'w-create-brand' },
+        h('span', { class: 'w-create-monogram', text: 'TGG' }),
+        h(
+          'div',
+          { class: 'w-create-brand-copy' },
+          h('strong', { text: 'CHARACTER STUDIO' }),
+          h('span', { text: 'TGG WORLD 2027 · MERIDIAN' }),
         ),
       ),
-      h('span', { class: 'w-create-step-label', text: 'TGG WORLD' }),
+      h(
+        'div',
+        { class: 'w-create-meta' },
+        h('span', { class: 'w-create-meta-label', text: 'STEP' }),
+        h('span', { class: 'w-create-step-label', text: `${String(state.step + 1).padStart(2, '0')} / ${String(STEPS.length).padStart(2, '0')}` }),
+      ),
     );
 
-    const body = h('div', { class: 'w-create-body' });
+    const body = h('main', { class: 'w-create-body' });
     const form = h('div', { class: 'w-create-form' });
 
     if (step.id === 'look') {
@@ -256,52 +248,13 @@ export function mountCreation(root, { onCancel, onCreate }) {
       form.append(
         h('h2', { class: 'w-create-title', text: 'Create your avatar' }),
         h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-        group('Starting look', startingLook ? STARTING_LOOKS : [{ id: 'edited', label: 'Edited in Avatar Studio' }, ...STARTING_LOOKS], startingLook || 'edited', applyStartingLook),
+        h('p', { class: 'w-label', text: 'Player model: textured 3D bomber jacket' }),
+        group('Outfit colourway', APPEARANCE.outfits, state.avatar.outfit, (id) => {
+          state.avatar.outfit = id;
+          state.avatar.accent = APPEARANCE.outfits.find(item => item.id === id)?.accent || state.avatar.accent;
+          updatePreview();
+        }),
       );
-      if (state.avatar.bodySource === 'procedural') {
-        const slider = (label, key) => h('label', { class: 'w-field' },
-          h('span', { class: 'w-label', text: label }),
-          h('input', { class: 'w-range', type: 'range', min: '0.88', max: '1.12', step: '0.01',
-            value: state.avatar[key], oninput: (event) => editLook(key, Number(event.target.value)) }),
-        );
-        const controls = [
-          ['shape', 'Body', [
-            group('Build preset', APPEARANCE.bodyTypes, state.avatar.bodyType, (id) => editLook('bodyType', id)),
-            group('Skin tone', APPEARANCE.skinTones, state.avatar.skin, (id) => editLook('skin', id)),
-            slider('Height', 'heightScale'), slider('Build', 'buildScale'),
-          ]],
-          ['hair', 'Hair', [
-            group('Hair style', APPEARANCE.hairStyles, state.avatar.hair, (id) => editLook('hair', id)),
-            group('Hair color', APPEARANCE.hairColors, state.avatar.hairColor, (id) => editLook('hairColor', id)),
-          ]],
-          ['wardrobe', 'Wardrobe', [
-            group('Outfit', APPEARANCE.outfits, state.avatar.outfit, (id) => {
-              state.avatar.accent = APPEARANCE.outfits.find((outfit) => outfit.id === id)?.accent || state.avatar.accent;
-              editLook('outfit', id);
-            }),
-            group('Accessory', APPEARANCE.accessories, state.avatar.accessory, (id) => editLook('accessory', id)),
-          ]],
-        ];
-        const selectCategory = (id) => {
-          activeControls = id;
-          form.querySelectorAll('[data-look-panel]').forEach((panel) => { panel.hidden = panel.dataset.lookPanel !== id; });
-          form.querySelectorAll('[data-look-control]').forEach((button) => {
-            button.setAttribute('aria-pressed', String(button.dataset.lookControl === id));
-          });
-        };
-        form.append(
-          h('div', { class: 'w-look-nav', role: 'group', 'aria-label': 'Appearance controls' },
-            controls.map(([id, label]) => h('button', {
-              type: 'button', class: 'w-look-tab', text: label,
-              'aria-pressed': String(activeControls === id), dataset: { lookControl: id },
-              onclick: () => selectCategory(id),
-            })),
-          ),
-          ...controls.map(([id, , fields]) => h('div', {
-            class: 'w-look-fields', hidden: activeControls !== id, dataset: { lookPanel: id },
-          }, fields)),
-        );
-      }
       form.append(
         h(
           'div',
@@ -313,39 +266,15 @@ export function mountCreation(root, { onCancel, onCreate }) {
             onclick: () =>
               openAvatarStudio({
                 avatar: state.avatar,
+                playableOnly: true,
                 // The studio edits the authored outfit, body and name; the
                 // creation flow keeps the palette choices it already owns.
                 onSave: (next) => {
-                  state.avatar = { ...state.avatar, ...next };
-                  startingLook = state.avatar.identityId === 'casual-man-cc0' ? 'casual' : null;
+                  state.avatar = selectPlayableAvatar({ ...state.avatar, ...next });
                   render();
                   updatePreview();
                 },
               }),
-          }),
-          h('button', {
-            class: 'w-btn',
-            type: 'button',
-            text: 'Randomise look',
-            onclick: () => {
-              const pick = (list) => list[Math.floor(Math.random() * list.length)].id;
-              const editable = STARTING_LOOKS.filter((look) => look.id !== 'casual');
-              const preset = editable[Math.floor(Math.random() * editable.length)];
-              startingLook = preset.id;
-              state.avatar = defaultAvatarConfig({
-                name: state.avatar.name,
-                identityId: 'studio-2026',
-                bodySource: 'procedural',
-                ...preset.config,
-                skin: pick(APPEARANCE.skinTones),
-                hair: pick(APPEARANCE.hairStyles),
-                outfit: pick(APPEARANCE.outfits),
-                accessory: pick(APPEARANCE.accessories),
-              });
-              state.avatar.accent = APPEARANCE.outfits.find((outfit) => outfit.id === state.avatar.outfit)?.accent || state.avatar.accent;
-              render();
-              updatePreview();
-            },
           }),
         ),
       );
@@ -525,8 +454,21 @@ export function mountCreation(root, { onCancel, onCreate }) {
       }
     }
 
-    if (state.error) body.appendChild(h('div', { class: 'w-error', role: 'alert', text: state.error }));
-    body.append(previewCard, form);
+    if (state.error) form.prepend(h('div', { class: 'w-error', role: 'alert', text: state.error }));
+    // The live 3D figure is the screen; the controls are a slim rail beside it.
+    const stage = h('section', { class: 'w-create-stage', 'aria-label': 'Character studio stage' }, previewCard);
+    const rail = h(
+      'aside',
+      { class: 'w-create-rail', 'aria-label': 'Character options' },
+      h(
+        'div',
+        { class: 'w-create-rail-head' },
+        h('span', { class: 'w-create-rail-kicker', text: `${step.label} · ${String(state.step + 1).padStart(2, '0')}` }),
+        stepsEl,
+      ),
+      form,
+    );
+    body.append(stage, rail);
 
     const nextLabel = state.step === STEPS.length - 1 ? 'Start career' : 'Continue';
     const footer = h(

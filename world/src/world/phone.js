@@ -14,6 +14,7 @@ import { levelForXp } from './avatar-config.js';
 import { readCareer, rankFor } from './careers.js';
 import { missionAvailable } from './progression.js';
 import { refuelQuote, repairQuote } from './garage.js';
+import { resaleValue } from './dealership.js';
 import { INDUSTRY_HOSTS, relationshipRecord } from './relationships.js';
 
 export const PHONE_SECTIONS = [
@@ -373,7 +374,7 @@ export function clearAlerts(save) {
 
 /** Venue shifts are the repeatable paid work behind the Jobs tab. */
 export function venueJobs(save, hour) {
-  return VENUES.map((venue) => {
+  return VENUES.filter((venue) => venue?.shift).map((venue) => {
     const state = readVenueState(save, venue.id);
     const open = isVenueOpen(venue, hour);
     const workedToday = state.lastShiftDay === save?.world?.day;
@@ -478,6 +479,9 @@ export function garageVehicles(save) {
     paint: vehicle.paint || '#e6e2d6',
     repairCost: repairQuote(vehicle),
     refuelCost: refuelQuote(vehicle),
+    // The last vehicle in the garage has no resale quote: selling it would
+    // leave the player with nothing to drive.
+    salePrice: vehicles.length > 1 ? resaleValue(vehicle.id) : null,
   }));
 }
 

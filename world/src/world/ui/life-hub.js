@@ -65,6 +65,7 @@ import { citySummary, doActivity } from '../life/city-activities.js';
 import { entertainmentShelf, enterModule } from '../entertainment/index.js';
 import { neighbourhoodSummary } from '../life/neighborhood.js';
 import { readEntry } from '../entry.js';
+import { openUtilityAccount, payUtilityBill, utilityStatus } from '../life/apartment-utilities.js';
 
 const h = (tag, props = {}, ...children) => {
   const el = document.createElement(tag);
@@ -151,6 +152,8 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
   let tab = initialTab;
   let notice = null;
   let error = false;
+  let rentSelection = null;
+  let utilityQuote = null;
   let selectedUnit = '2b';
   let selectedLocation = 'SC';
   let trip = null;
@@ -206,6 +209,7 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
           text: label,
           onclick: () => {
             tab = id;
+            rentSelection = null;
             notice = null;
             render();
           },
@@ -215,6 +219,38 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
   }
 
   // ------------------------------------------------------------ apartment ---
+  function utilitiesCard() {
+    const status = utilityStatus(state);
+    const cash = Number(state?.profile?.cash) || 0;
+    const quote = utilityQuote;
+    return h('section', { class: 'w-life-card', 'aria-label': 'Apartment utilities' },
+      h('h3', { text: 'Electricity & water' }),
+      h('p', { text: `${money(status.rates.electricity)} electricity + ${money(status.rates.water)} water every 30 game days. Separate from rent and coin laundry.` }),
+      !status.eligible ? h('p', { text: 'Collect your apartment keys to set up utilities.' }) :
+        !status.active ? h('button', {
+          class: 'w-life-btn', type: 'button', text: 'Set up utilities · $0 today',
+          onclick: () => apply(openUtilityAccount(state)),
+        }) : h('div', {},
+          h('p', { class: 'w-life-price', text: status.periods
+            ? `${money(status.balance)} due · ${status.periods} ${status.periods === 1 ? 'bill' : 'bills'} · oldest day ${status.nextDueDay}`
+            : `No balance due · next bill day ${status.nextDueDay}` }),
+          status.periods > 0 && (quote
+            ? h('div', { role: 'group', 'aria-label': 'Confirm utility payment' },
+                h('p', { role: 'status', text: `Pay ${money(quote.amount)} from cash? Cash left: ${money(cash - quote.amount)}.` }),
+                h('button', { class: 'w-life-btn primary', type: 'button', text: 'Confirm utility payment',
+                  onclick: () => { utilityQuote = null; apply(payUtilityBill(state, quote)); } }),
+                h('button', { class: 'w-life-btn ghost', type: 'button', text: 'Cancel',
+                  onclick: () => { utilityQuote = null; render(); } }))
+            : h('button', { class: 'w-life-btn', type: 'button', text: 'Review utility payment', disabled: cash < status.balance,
+                onclick: () => { utilityQuote = { amount: status.balance, dueDay: status.nextDueDay }; render(); } })),
+          status.periods > 0 && cash < status.balance ? h('p', { text: `You need ${money(status.balance - cash)} more to pay the utility balance.` }) : null,
+          status.receipts.length ? h('details', {},
+            h('summary', { text: 'Utility receipts' }),
+            h('ul', {}, status.receipts.slice(0, 6).map(({ amount, paidDay, firstDueDay, lastDueDay }) => h('li', {
+              text: `${money(amount)} · paid day ${paidDay} · due ${firstDueDay === lastDueDay ? `day ${firstDueDay}` : `days ${firstDueDay} to ${lastDueDay}`}`,
+            })))) : null));
+  }
+
   function homeView() {
     const summary = apartmentSummary(state, { day: state?.world?.day || 1 });
     const cash = Number(state?.profile?.cash) || 0;
@@ -228,27 +264,64 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
           { class: 'w-life-card' },
           h('h3', { text: `Unit ${unit.number} · ${BUILDING.name}` }),
           h('p', { text: `${unit.termMonths}-month lease · ${money(unit.monthly)} a month · floor ${unit.floor}` }),
-          h('p', { class: 'w-life-price', text: `Rent due day ${summary.rent.nextDueDay} · ${summary.rent.due ? 'DUE NOW' : `${summary.rent.daysUntilDue} days`}` }),
-          h(
-            'div',
-            { class: 'w-life-row' },
+          h('p', { class: 'w-life-price', text: summary.rent.due
+            ? `${money(summary.rent.balanceDue)} due across ${summary.rent.periodsDue} ${summary.rent.periodsDue === 1 ? 'installment' : 'installments'} · oldest day ${summary.rent.nextDueDay}`
+            : `No rent due · next installment on day ${summary.rent.nextDueDay}` }),
+          h('p', { text: `Available cash: ${money(cash)}` }),
+          summary.rent.due ? h('div', { class: 'w-life-row' },
             h('button', {
-              class: 'w-life-btn primary',
-              type: 'button',
-              text: summary.rent.due ? `Pay ${money(summary.rent.monthly)}` : 'Rent paid',
-              disabled: !summary.rent.due,
-              onclick: () => apply(payRent(state, { day: state?.world?.day || 1 })),
+              class: 'w-life-btn primary', type: 'button',
+              text: `Review ${money(summary.rent.monthly)} payment`,
+              disabled: cash < summary.rent.monthly,
+              onclick: () => {
+                rentSelection = { all: false, day: summary.rent.currentDay, dueDay: summary.rent.nextDueDay, amount: summary.rent.monthly };
+                render();
+              },
             }),
-            h('button', {
-              class: 'w-life-btn',
-              type: 'button',
-              text: 'Walk into 721 East',
-              onclick: () => onEnterScene?.('scene-apartments'),
+            summary.rent.periodsDue > 1 && h('button', {
+              class: 'w-life-btn', type: 'button',
+              text: `Review full balance · ${money(summary.rent.balanceDue)}`,
+              disabled: cash < summary.rent.balanceDue,
+              onclick: () => {
+                rentSelection = { all: true, day: summary.rent.currentDay, dueDay: summary.rent.nextDueDay, amount: summary.rent.balanceDue };
+                render();
+              },
             }),
-          ),
+          ) : null,
+          summary.rent.due && cash < summary.rent.monthly
+            ? h('p', { role: 'status', text: `You need ${money(summary.rent.monthly - cash)} more for the oldest installment.` }) : null,
+          rentSelection ? h('div', { class: 'w-life-card', role: 'group', 'aria-label': 'Confirm rent payment' },
+            h('p', { role: 'status', text: `Pay ${money(rentSelection.amount)} to 721 East for ${rentSelection.all ? 'all due installments' : `the installment due day ${rentSelection.dueDay}`}? Cash left: ${money(cash - rentSelection.amount)}.` }),
+            h('div', { class: 'w-life-row' },
+              h('button', {
+                class: 'w-life-btn primary', type: 'button', text: 'Confirm payment',
+                onclick: () => {
+                  const confirmed = rentSelection;
+                  rentSelection = null;
+                  if (!confirmed) return;
+                  apply(payRent(state, { day: confirmed.day, all: confirmed.all, expectedDueDay: confirmed.dueDay }));
+                },
+              }),
+              h('button', {
+                class: 'w-life-btn', type: 'button', text: 'Cancel',
+                onclick: () => { rentSelection = null; render(); },
+              }),
+            ),
+          ) : null,
+          summary.rent.receipts.length ? h('details', {},
+            h('summary', { text: 'Recent rent receipts' }),
+            h('ul', {}, summary.rent.receipts.slice(0, 6).map(receipt => h('li', {
+              text: `${money(receipt.amount)} · paid day ${receipt.paidDay} · due ${receipt.periods > 1 ? `days ${receipt.firstDueDay} to ${receipt.lastDueDay}` : `day ${receipt.firstDueDay}`}`,
+            }))),
+          ) : null,
+          h('div', { class: 'w-life-row' }, h('button', {
+            class: 'w-life-btn', type: 'button', text: 'Walk into 721 East',
+            onclick: () => onEnterScene?.('scene-apartments'),
+          })),
           h('p', { text: 'Bedroom, kitchen, bathroom, hallway, stairs, courtyard, parking, laundry and roof.' }),
         ),
       );
+      cards.push(utilitiesCard());
       // Move-in checklist.
       cards.push(
         h(
@@ -381,6 +454,28 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
                     text: `Sign ${term.label} · ${money(quote.unit.rent + term.surcharge + quote.unit.deposit)}`,
                     disabled: cash < quote.unit.rent + term.surcharge + quote.unit.deposit,
                     onclick: () => apply(signLease(state, { unitId: selectedUnit, termMonths: term.months, day: state?.world?.day || 1 })),
+                  }),
+                ),
+                // The building's own move-in programme, offered where the player
+                // leases instead of only at the leasing office inside the scene.
+                // It waives the deposit and the first month on a first Charlotte
+                // lease; nothing is paid to the player and no balance is invented.
+                h(
+                  'div',
+                  { class: 'w-life-firstkey' },
+                  h('span', { class: 'w-life-firstkey-tag', text: 'First Key' }),
+                  h('p', {
+                    text: 'First Charlotte lease: the building waives the deposit and the first month. Sign 2B for $0 at signing, rent due thirty days later.',
+                  }),
+                  h('button', {
+                    class: 'w-life-btn primary',
+                    type: 'button',
+                    text: 'Sign 2B under First Key · $0 at signing',
+                    onclick: () => apply(signLease(state, { unitId: '2b', termMonths: 12, day: state?.world?.day || 1, firstKey: true })),
+                  }),
+                  h('p', {
+                    class: 'w-life-firstkey-note',
+                    text: 'No cash yet? Shifts at The Vault, street missions and the Jobs app on your phone all pay before the first rent day.',
                   }),
                 ),
               )
@@ -905,7 +1000,17 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
         { class: 'w-life-card', style: { gridColumn: '1 / -1' } },
         h('h3', { text: `City · day ${day}, ${String(hour).padStart(2, '0')}:00` }),
         h('p', { text: `${city.openNow}/${city.total} activities open now` }),
-        h('p', { text: `Energy ${city.stats.energy} · Mood ${city.stats.mood} · Inspiration ${city.stats.inspiration} · Social ${city.stats.social}` }),
+        h('p', { text: 'Current mood: ' + city.moodlet }),
+        h('div', { class: 'w-life-grid', 'aria-label': 'Character needs' },
+          ...Object.entries(city.stats).map(([key, value]) =>
+            h('div', { style: { minWidth: '0' } },
+              h('label', { for: 'life-need-' + key, text: (key === 'hunger' ? 'Fullness' : key[0].toUpperCase() + key.slice(1)) + ' · ' + Math.round(value) + '/100' }),
+              h('meter', { id: 'life-need-' + key, min: 0, max: 100, value: value, optimum: key === 'stress' ? 0 : 100,
+                low: 30, high: 70, style: { width: '100%', display: 'block', height: '16px' } }),
+            ),
+          ),
+        ),
+        h('p', { text: 'Sit and relax to restore energy and comfort. Meals restore fullness. Needs change during active free roam, not while the game is paused.' }),
         h('p', { class: 'w-life-price', text: `Cash ${money(state?.profile?.cash)} · Reputation ${Math.round(state?.profile?.reputation || 0)}` }),
         h('div', { class: 'w-life-row' },
           h('button', { class: 'w-life-btn', type: 'button', text: 'Step into the city', onclick: () => onEnterScene?.('scene-district') }),
@@ -918,7 +1023,8 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
           { class: 'w-life-card' },
           h('h3', { text: row.label }),
           h('p', { text: `${row.venue} · ${row.detail}` }),
-          h('p', { text: `${row.minutes} min · ${row.cost ? money(row.cost) : 'free'} · ${row.open ? 'open' : 'closed'}` }),
+          h('p', { text: `${row.minutes} min · ${row.kind === 'work' ? '+' + money(row.effects.cash) + ' pay' : row.cost ? money(row.cost) : 'free'} · ${row.open ? 'open' : 'closed'}` }),
+          row.reason ? h('p', { text: row.reason }) : null,
           h(
             'div',
             { class: 'w-life-row' },
@@ -926,7 +1032,7 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
             h('button', {
               class: 'w-life-btn primary',
               type: 'button',
-              text: 'Do it',
+              text: row.kind === 'work' ? 'Work shift' : 'Do it',
               disabled: !row.enabled,
               title: row.reason || '',
               onclick: () => apply(doActivity(state, row.id, { hour, day })),

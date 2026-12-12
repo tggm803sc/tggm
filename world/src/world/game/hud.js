@@ -8,9 +8,33 @@ import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
 import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
+import '../ui/pause-2027.css';
+import '../ui/hud-2027.css';
+import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
+import '../ui/dialogue-2027.css';
+import '../ui/market-checkout.css';
+import '../ui/mission-2027.css';
 import { enterFullscreen, isFullscreen, toggleFullscreen } from '../fullscreen.js';
 
 const fmtMoney = (value) => `$${Math.max(0, Math.round(value)).toLocaleString('en-US')}`;
+
+/**
+ * A speaker's resting expression, used when a line does not author one. It is
+ * presentation, not a simulation stat: the portrait ring and the label change
+ * together, and a written line can always override it with `line.expression`.
+ */
+const EXPRESSION_BY_SPEAKER = Object.freeze({
+  Mom: 'WARM',
+  Dad: 'STEADY',
+  Imani: 'DIRECT',
+  Maya: 'GUARDED',
+  Tariq: 'MEASURED',
+  Zoe: 'BRIGHT',
+  Ivy: 'ASSESSING',
+  Crown: 'COOL',
+  Player: 'OPEN',
+  'Wild Kingdom': 'WONDER',
+});
 
 function fmtClock(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -24,7 +48,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     pauseOpen: false,
     phoneOpen: false,
     phone: null,
-    phoneSection: 'messages',
+    phoneSection: 'home',
     phoneDetail: null,
     phoneDraft: '',
     phoneNote: null,
@@ -37,7 +61,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     sceneInfo: null,
   };
 
-  const hud = h('div', { class: 'w-hud' });
+  const hud = h('div', { class: touch ? 'w-hud w-hud--touch' : 'w-hud' });
 
   // Left: mission objectives.
   const missionTitle = h('strong', { class: 'w-objective-title', text: 'Ready' });
@@ -45,7 +69,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const objectiveList = h('ul', { class: 'w-objective-list' });
   const objectives = h(
     'div',
-    { class: 'w-objectives' },
+    { class: 'w-objectives', 'data-roam': 'true' },
     h('div', { class: 'w-objective-head' }, missionTitle, missionTimer),
     objectiveList,
   );
@@ -71,7 +95,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Bottom-center: prompt, subtitles, toast.
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
   const promptFill = h('span', { class: 'w-prompt-fill' });
-  const promptHint = h('span', { class: 'w-prompt-hint', text: touch ? 'tap' : 'E' });
+  const promptHint = h('span', { class: 'w-prompt-hint', 'aria-hidden': 'true', text: touch ? 'ACT' : 'E' });
   const prompt = h(
     'button',
     {
@@ -110,6 +134,16 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     onclick: () => setDrivingView(!drivingView),
   });
   const hudButtons = h('div', { class: 'w-hud-buttons' }, drivingViewBtn, phoneBtn, pauseBtn);
+  const horizonSpeed = h('strong', { class: 'w-portrait-horizon-speed' });
+  const horizonGear = h('strong', { class: 'w-portrait-horizon-gear' });
+  const horizonFuel = h('strong', {});
+  const portraitHorizon = h('div', { class: 'w-portrait-horizon', role: 'group', 'aria-label': 'Horizon driving instruments' },
+    h('span', {}, horizonSpeed, h('small', { text: 'MPH' })),
+    h('span', {}, horizonGear, h('small', { text: 'GEAR' })),
+    h('span', {}, horizonFuel, h('small', { text: 'FUEL' })),
+  );
+  portraitHorizon.hidden = true;
+  let portraitInstrumentKey = '';
 
   // Touch controls.
   const stickKnob = h('span', { class: 'w-stick-knob' });
@@ -143,7 +177,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
   );
 
-  hud.append(objectives, stats, minimap, center, hudButtons);
+  hud.append(objectives, stats, minimap, center, hudButtons, portraitHorizon);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -153,36 +187,182 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Pause overlay.
   const fullscreenButton = createFullscreenButton();
+  const pauseName = h('strong', { class: 'tgg-pause-player-name', text: 'Newcomer' });
+  const pauseRole = h('span', { class: 'tgg-pause-player-role', text: 'Freelance · LV 1' });
+  const pauseMonogram = h('span', { class: 'tgg-pause-monogram', text: 'T' });
+  const pauseCash = h('b', { text: '$0' });
+  const pauseRep = h('b', { text: '0' });
+  const pauseLevel = h('b', { text: 'LV 1' });
+  const pauseMission = h('strong', { text: 'Free roam' });
+  const pauseObjective = h('span', { text: 'Nothing pinned. The city is yours.' });
+  const pauseResume = h('button', {
+    class: 'tgg-pause-item is-primary',
+    type: 'button',
+    onclick: () => setPaused(false),
+  }, h('span', { class: 'tgg-pause-index', text: '01' }), h('span', { class: 'tgg-pause-copy' }, h('strong', { text: 'Resume' }), h('span', { class: 'tgg-pause-sub', text: 'Back to the street' })), h('span', { class: 'tgg-pause-badge', text: 'ESC' }));
+
+  // Phone tabs are real in-game surfaces: Map, Profile, Jobs and Garage already
+  // exist, so the pause menu opens them instead of duplicating their data or
+  // leaving a row that does nothing. `openPhoneTab` is defined below; it closes
+  // the pause menu, guards an open dialogue and sets the tab.
+  const pauseItem = (index, label, sub, onclick, { badge = '', disabled = false, danger = false } = {}) => h(
+    'button',
+    {
+      class: `tgg-pause-item${disabled ? ' is-soon' : ''}${danger ? ' is-danger' : ''}`,
+      type: 'button',
+      disabled,
+      'aria-disabled': disabled ? 'true' : 'false',
+      onclick: disabled ? null : onclick,
+    },
+    h('span', { class: 'tgg-pause-index', text: index }),
+    h('span', { class: 'tgg-pause-copy' }, h('strong', { text: label }), h('span', { class: 'tgg-pause-sub', text: sub })),
+    badge ? h('span', { class: 'tgg-pause-badge', text: badge }) : null,
+  );
+  const pauseAction = (label, onclick, { wide = false } = {}) => h('button', {
+    class: `tgg-pause-action${wide ? ' is-wide' : ''}`,
+    type: 'button',
+    text: label,
+    onclick,
+  });
+
   const pauseOverlay = h(
     'div',
-    { class: 'w-overlay w-pause', role: 'dialog', 'aria-label': 'Paused', hidden: true },
+    {
+      class: 'w-overlay w-pause',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'Paused',
+      hidden: true,
+    },
     h(
       'div',
-      { class: 'w-modal' },
-      h('span', { class: 'w-kicker', text: 'TGG WORLD' }),
-      h('h2', { text: 'Paused' }),
+      { class: 'tgg-pause-panel' },
+      h(
+        'header',
+        { class: 'tgg-pause-top' },
+        h('span', { class: 'tgg-pause-brand' }, 'TGG WORLD ', h('em', { text: '2027' })),
+        h('span', { class: 'tgg-pause-live', text: 'LIVE SESSION' }),
+        h('span', { class: 'tgg-pause-top-spacer' }),
+        h('span', { class: 'tgg-pause-esc', text: 'ESC · RESUME' }),
+      ),
       h(
         'div',
-        { class: 'w-pause-actions' },
-        h('button', { class: 'w-btn primary', type: 'button', text: 'Resume', onclick: () => setPaused(false) }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Continue Story', onclick: () => call('continueStory') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Unstuck Player', onclick: () => call('unstuck') }),
-        h('button', { class: 'w-btn', type: 'button', text: "Leave Parents' House", onclick: () => call('leaveParentsHouse') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Skip Moving Day', onclick: () => call('skipMovingDay') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Enter Free Roam', onclick: () => call('freeRoam') }),
-        fullscreenButton,
-        h('button', { class: 'w-btn', type: 'button', text: 'Phone', onclick: () => { setPaused(false); togglePhone(true); } }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Life & World', onclick: () => call('life') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Atlas of Echoes', onclick: () => call('atlas') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => call('save') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Production dashboard', onclick: () => call('dashboard') }),
-        h('button', { class: 'w-btn', type: 'button', text: 'Settings', onclick: () => togglePhone(true, 'settings') }),
-        h('button', { class: 'w-btn danger', type: 'button', text: 'Main menu', onclick: () => call('menu') }),
+        { class: 'tgg-pause-grid' },
+        h(
+          'section',
+          { class: 'tgg-pause-left' },
+          h('span', { class: 'tgg-pause-eyebrow', text: 'GAME PAUSED' }),
+          h('h2', { class: 'tgg-pause-title' }, 'PAUSED', h('span', { text: '.' })),
+          h('p', {
+            class: 'tgg-pause-lede',
+            text: 'The city waits. Your career, your cars and this exact moment are held where you left them.',
+          }),
+          h(
+            'nav',
+            { class: 'tgg-pause-nav', 'aria-label': 'Pause menu' },
+            h('span', { class: 'tgg-pause-group', text: 'PLAY' }),
+            pauseResume,
+            pauseItem('02', 'Continue story', 'Pick up the next written scene', () => call('continueStory')),
+            pauseItem('03', 'World map', 'The district, the corridor and the Atlas', () => call('map')),
+            h('span', { class: 'tgg-pause-group', text: 'LIFE' }),
+            pauseItem('04', 'Character', 'Profile and appearance', () => openPhoneTab('profile')),
+            pauseItem('05', 'Career', 'Seven tracks and the rank ladder', () => call('career')),
+            pauseItem('06', 'Inventory', 'Garage, gear and masters', () => call('inventory')),
+            pauseItem('07', 'Vehicles', 'Your garage and active ride', () => call('garage')),
+            pauseItem('08', 'Properties', 'Homes, rooms and holdings', () => call('properties')),
+            h('span', { class: 'tgg-pause-group', text: 'SYSTEM' }),
+            pauseItem('09', 'Settings', 'Display, audio and accessibility', () => call('settings')),
+            pauseItem('10', 'Photo mode', 'Freeze the frame, choose a look, save a shot', () => call('photo'), { badge: 'PHOTO' }),
+            pauseItem('11', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
+            pauseItem('12', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
+            h('span', { class: 'tgg-pause-group', text: 'SAVE & EXIT' }),
+            pauseItem('13', 'Main menu', 'Save first; this career stays loaded', () => call('menu'), { badge: 'EXIT', danger: true }),
+          ),
+        ),
+        h(
+          'aside',
+          { class: 'tgg-pause-card' },
+          h('span', { class: 'tgg-pause-card-label', text: 'LIVE SESSION' }),
+          h('div', { class: 'tgg-pause-player' }, pauseMonogram, h('div', {}, pauseName, pauseRole)),
+          h(
+            'div',
+            { class: 'tgg-pause-stats' },
+            h('div', { class: 'tgg-pause-stat' }, h('em', { text: 'CASH' }), pauseCash),
+            h('div', { class: 'tgg-pause-stat' }, h('em', { text: 'REP' }), pauseRep),
+            h('div', { class: 'tgg-pause-stat' }, h('em', { text: 'LEVEL' }), pauseLevel),
+          ),
+          h('div', { class: 'tgg-pause-objective' }, pauseMission, pauseObjective),
+          h('span', { class: 'tgg-pause-card-label', text: 'WORLD' }),
+          h(
+            'div',
+            { class: 'tgg-pause-actions' },
+            pauseAction('Phone', () => openPhoneTab('home')),
+            pauseAction('Life & World', () => call('life')),
+            pauseAction('Atlas of Echoes', () => call('atlas')),
+            pauseAction('Studio 808', () => call('studio')),
+            pauseAction('Production', () => call('dashboard')),
+            pauseAction('Photo mode', () => call('photo')),
+            fullscreenButton,
+          ),
+          h('span', { class: 'tgg-pause-card-label', text: 'RECOVERY' }),
+          h(
+            'div',
+            { class: 'tgg-pause-actions' },
+            pauseAction("Unstuck player", () => call('unstuck')),
+            pauseAction("Leave Parents' House", () => call('leaveParentsHouse')),
+            pauseAction('Skip Moving Day', () => call('skipMovingDay')),
+            pauseAction('Enter free roam', () => call('freeRoam')),
+          ),
+        ),
       ),
-      h('p', { class: 'w-fineprint', text: 'Progress saves when you complete a mission or press Save career.' }),
+      h(
+        'footer',
+        { class: 'tgg-pause-foot' },
+        h('span', { text: 'Progress saves when you complete a mission or press Save career.' }),
+        h('span', { text: 'TGG WORLD 2027 · Meridian' }),
+      ),
     ),
   );
   overlayHost.appendChild(pauseOverlay);
+
+  let pauseReturnFocus = null;
+
+  /**
+   * Refresh the contextual column from the running session. The HUD already owns
+   * the save, the mission title and the objective list, so the pause menu reads
+   * them instead of keeping a second copy that could disagree.
+   */
+  function refreshPause() {
+    const save = state.save;
+    const name = save?.profile?.name || 'Newcomer';
+    const level = save?.progress?.level || 1;
+    pauseName.textContent = name;
+    pauseMonogram.textContent = (String(name).trim()[0] || 'T').toUpperCase();
+    pauseRole.textContent = `${save?.profile?.careerLabel || 'Freelance'} · ${save?.profile?.rank || rankFor(level)} · LV ${level}`;
+    pauseCash.textContent = fmtMoney(save?.profile?.cash || 0);
+    pauseRep.textContent = String(save?.profile?.reputation || 0);
+    pauseLevel.textContent = `LV ${level}`;
+    pauseMission.textContent = missionTitle.textContent?.trim() || 'Free roam';
+    const active = objectiveList.querySelector('.w-objective.active span:last-child')?.textContent?.trim();
+    pauseObjective.textContent = active || 'Nothing pinned. The city is yours.';
+  }
+
+  // Keep keyboard travel inside the overlay while it is open, so Tab cannot
+  // walk onto the live HUD behind the glass.
+  pauseOverlay.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const focusable = [...pauseOverlay.querySelectorAll('button:not(:disabled)')];
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
 
   // Phone overlay.
   const phoneHost = h('div', { class: 'w-phone-body' });
@@ -199,9 +379,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         { class: 'w-phone-head' },
         h('span', { class: 'w-phone-notch' }),
         phoneTime,
-        h('span', { class: 'w-phone-carrier', text: 'MERIDIAN LTE' }),
+        h('span', { class: 'w-phone-carrier', text: 'TGG · MERIDIAN LTE' }),
         phoneUnread,
-        h('button', { class: 'w-icon-btn', type: 'button', 'aria-label': 'Close phone', text: '✕', onclick: () => togglePhone(false) }),
+        h('button', { class: 'w-icon-btn w-phone-homekey', type: 'button', 'aria-label': 'Phone home', title: 'Phone home', text: '⌂', onclick: () => renderPhone('home') }),
+        h('button', { class: 'w-icon-btn w-phone-close', type: 'button', 'aria-label': 'Close phone', title: 'Close phone', text: '✕', onclick: () => togglePhone(false) }),
       ),
       phoneHost,
     ),
@@ -212,14 +393,25 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const dialogueSpeaker = h('strong', { class: 'w-dialogue-speaker', text: '' });
   const dialogueLine = h('p', { class: 'w-dialogue-line', text: '' });
   const dialogueChoices = h('div', { class: 'w-dialogue-choices' });
+  const checkoutWallet = h('span', { class: 'w-checkout-wallet', hidden: true });
   const dialogueNext = h('button', { class: 'w-btn primary', type: 'button', text: 'Continue ▸', onclick: () => advanceDialogue() });
+  const dialoguePortrait = h('span', { class: 'w-dialogue-portrait', text: 'T' });
+  const dialogueBeat = h('span', { class: 'w-dialogue-beat', text: '01 / 01' });
+  const dialogueRole = h('span', { class: 'w-dialogue-role', text: 'IN CONVERSATION' });
+  const dialogueExpression = h('span', { class: 'w-dialogue-expression', text: 'NEUTRAL' });
   const dialogueBox = h(
     'div',
     { class: 'w-dialogue-box' },
-    dialogueSpeaker,
-    dialogueLine,
-    dialogueChoices,
-    h('div', { class: 'w-dialogue-foot' }, dialogueNext),
+    h('div', { class: 'w-dialogue-bar top', 'aria-hidden': 'true' }),
+    h(
+      'div',
+      { class: 'w-dialogue-stage' },
+      h('div', { class: 'w-dialogue-ident' }, dialoguePortrait, h('div', { class: 'w-dialogue-name' }, dialogueSpeaker, h('div', { class: 'w-dialogue-meta' }, dialogueRole, dialogueExpression))),
+      h('div', { class: 'w-dialogue-copy' }, dialogueLine, checkoutWallet),
+      dialogueChoices,
+      h('div', { class: 'w-dialogue-foot' }, dialogueBeat, dialogueNext),
+    ),
+    h('div', { class: 'w-dialogue-bar bottom', 'aria-hidden': 'true' }),
   );
   const dialogueOverlay = h(
     'div',
@@ -227,6 +419,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueBox,
   );
   overlayHost.appendChild(dialogueOverlay);
+  const dialogueStage = dialogueBox.querySelector('.w-dialogue-stage');
 
   /**
    * Lift the touch pad over the dialogue card by the card's real height.
@@ -238,8 +431,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * browsers without ResizeObserver.
    */
   function measureDialogueClearance() {
-    if (typeof window === 'undefined' || !dialogueBox.getBoundingClientRect) return;
-    const rect = dialogueBox.getBoundingClientRect();
+    if (typeof window === 'undefined' || !dialogueStage?.getBoundingClientRect) return;
+    const rect = dialogueStage.getBoundingClientRect();
     const height = window.innerHeight || 0;
     if (!rect.height || !height) {
       root.style.removeProperty('--w-dialogue-clearance');
@@ -251,8 +444,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     root.style.setProperty('--w-dialogue-clearance', `${Math.max(0, clearance)}px`);
   }
 
-  if (typeof ResizeObserver === 'function') {
-    new ResizeObserver(() => measureDialogueClearance()).observe(dialogueBox);
+  if (typeof ResizeObserver === 'function' && dialogueStage) {
+    new ResizeObserver(() => measureDialogueClearance()).observe(dialogueStage);
   }
   if (typeof window !== 'undefined') window.addEventListener('resize', measureDialogueClearance);
 
@@ -274,6 +467,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   let dialogueResolve = null;
   let dialogueChoice = null;
   let dialogueBranch = null;
+  let checkoutFocus = null;
 
   let drivingView = false;
 
@@ -307,7 +501,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
+  // Full panels opened from the pause menu (inventory, career, map, settings)
+  // close by restoring pause. Hide the pause overlay first, but keep the paused
+  // state so the world stays frozen; otherwise the panel opens underneath the
+  // pause layer and cannot be clicked.
+  const PAUSE_PANELS = new Set(['map', 'inventory', 'garage', 'properties', 'career', 'settings', 'atlas', 'studio', 'life', 'production']);
   function call(name, payload) {
+    if (paused && PAUSE_PANELS.has(name)) pauseOverlay.hidden = true;
     state.handlers[name]?.(payload);
   }
 
@@ -317,8 +517,23 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     state.pauseOpen = paused;
     pauseOverlay.hidden = !paused;
     hud.classList.toggle('paused', paused);
-    if (paused) call('pause');
-    else call('resume');
+    if (paused) {
+      refreshPause();
+      pauseReturnFocus = typeof document !== 'undefined' ? document.activeElement : null;
+      call('pause');
+      // Focus the first action after the overlay is visible, so the menu is
+      // usable from a controller/keyboard without hunting for it first.
+      const focusResume = () => {
+        if (paused) pauseResume.focus();
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusResume);
+      else setTimeout(focusResume, 0);
+    } else {
+      call('resume');
+      // Hand focus back to whatever the player was using before the pause.
+      pauseReturnFocus?.focus?.();
+      pauseReturnFocus = null;
+    }
   }
 
   function setStats(summary) {
@@ -331,6 +546,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function setMission(mission, run) {
+    objectives.dataset.roam = String(hudIsFreeRoam(mission));
     missionTitle.textContent = mission ? mission.title : 'Free roam';
     const list = run?.steps
       ? run.steps.map((step, index) => ({
@@ -376,7 +592,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     prompt.classList.remove('hidden');
-    promptLabel.textContent = text;
+    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
+      const kind = promptKind(text, progress);
+      promptLabel.textContent = text;
+      prompt.dataset.kind = kind;
+      prompt.setAttribute('aria-label', text);
+      prompt.tabIndex = kind === 'guide' ? -1 : 0;
+      promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+    }
     promptFill.style.width = `${Math.round((progress || 0) * 100)}%`;
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
   }
@@ -391,6 +614,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     subtitleTimer = setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
   }
 
+  function hideSubtitle() {
+    if (subtitleTimer) clearTimeout(subtitleTimer);
+    subtitleTimer = null;
+    subtitles.classList.add('hidden');
+  }
+
   function showToast(text, seconds = 3.2) {
     toast.textContent = text;
     toast.classList.remove('hidden');
@@ -403,7 +632,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       tutorial.classList.add('hidden');
       return;
     }
-    tutorial.textContent = text;
+    tutorial.textContent = tutorialForControls(text, touch);
     tutorial.classList.remove('hidden');
     clearTimeout(tutorial.dataset.timer);
     tutorial.dataset.timer = String(
@@ -411,7 +640,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     );
   }
 
-  function togglePhone(force, tab = state.phoneSection || 'messages') {
+  function openPhoneTab(tab) {
+    if (state.dialogueOpen || state.completeOpen) return;
+    setPaused(false);
+    state.phoneSection = tab || 'home';
+    togglePhone(true, tab || 'home');
+  }
+
+  function togglePhone(force, tab = state.phoneSection || 'home') {
     const next = typeof force === 'boolean' ? force : !state.phoneOpen;
     state.phoneOpen = next;
     phoneOverlay.hidden = !next;
@@ -430,6 +666,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function phoneAct(action, payload = {}) {
+    if (action === 'openApp') {
+      state.phoneDetail = null;
+      state.phoneNote = null;
+      state.phoneDraft = '';
+      return renderPhone(payload.id || 'home');
+    }
     if (action === 'openThread') {
       state.phoneDetail = { threadId: payload.contactId };
       state.phoneDraft = '';
@@ -462,7 +704,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (handled !== false) renderPhone();
   }
 
-  function renderPhone(tab = state.phoneSection || 'messages') {
+  function renderPhone(tab = state.phoneSection || 'home') {
     state.phoneSection = tab;
     phoneHost.innerHTML = '';
     const data = state.phone;
@@ -508,7 +750,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
           state: { detail: state.phoneDetail, draft: state.phoneDraft, ...(state.phoneNote || {}) },
         })
       : h('p', { class: 'w-fineprint', text: 'Phone starting…' });
-    phoneHost.append(rail, body);
+    // The launcher owns the whole glass; every app keeps the rail as its dock.
+    // Do not leave a CSS-hidden rail in the launcher: its buttons would still be
+    // in the DOM, focusable and the first match for tab queries.
+    phoneHost.closest('.w-phone-shell')?.classList.toggle('is-home', tab === 'home');
+    if (tab === 'home') phoneHost.append(body);
+    else phoneHost.append(rail, body);
   }
 
   function setPhoneData(payload) {
@@ -581,6 +828,16 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueSpeaker.textContent = line.speaker;
     dialogueLine.textContent = line.line;
     dialogueChoices.innerHTML = '';
+    // The ident is a real initial, not a stock portrait: every speaker in the
+    // queue already has a name, so the monogram is honest and needs no asset.
+    dialoguePortrait.textContent = (String(line.speaker || 'T').trim()[0] || 'T').toUpperCase();
+    dialogueRole.textContent = dialogueIndex === 0 ? 'IN CONVERSATION' : 'CONTINUED';
+    const expression = String(line.expression || EXPRESSION_BY_SPEAKER[line.speaker] || 'NEUTRAL').toUpperCase();
+    dialogueExpression.textContent = expression;
+    dialogueBeat.textContent = `${String(dialogueIndex + 1).padStart(2, '0')} / ${String(dialogueQueue.length).padStart(2, '0')}`;
+    dialogueBox.dataset.speaker = line.speaker || '';
+    dialogueBox.dataset.expression = expression.toLowerCase();
+    dialoguePortrait.dataset.expression = expression.toLowerCase();
     setDialogueFooter('Continue ▸');
     if (dialogueIndex === dialogueQueue.length - 1 && dialogueBranch) {
       setDialogueFooter(null);
@@ -604,6 +861,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     state.dialogueOpen = false;
     root.classList.remove('in-conversation');
     dialogueOverlay.hidden = true;
+    if (dialogueOverlay.classList.contains('w-checkout')) {
+      dialogueOverlay.classList.remove('w-checkout');
+      root.classList.remove('in-market-checkout');
+      dialogueOverlay.setAttribute('aria-label', 'Conversation');
+      dialogueOverlay.removeAttribute('aria-modal');
+      checkoutWallet.hidden = true;
+      if (checkoutFocus?.isConnected) checkoutFocus.focus({ preventScroll: true });
+      checkoutFocus = null;
+    }
     root.style.removeProperty('--w-dialogue-clearance');
     dialogueQueue = [];
     const resolve = dialogueResolve;
@@ -630,7 +896,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * is one action, not a pick followed by a confirmation click. Story branches
    * keep `playDialogue`: their consequence deserves the beat.
    */
-  function choose({ speaker = '', line = '', detail = '', options = [] } = {}) {
+  function choose({ speaker = '', line = '', detail = '', options = [], checkout = null } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = [];
       dialogueIndex = 0;
@@ -639,56 +905,101 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       dialogueSpeaker.textContent = speaker;
       dialogueLine.textContent = detail ? `${line} ${detail}` : line;
       setDialogueFooter(null);
+      if (checkout) {
+        checkoutFocus = document.activeElement;
+        dialogueOverlay.classList.add('w-checkout');
+        root.classList.add('in-market-checkout');
+        dialogueOverlay.setAttribute('aria-label', speaker || 'Market checkout');
+        dialogueOverlay.setAttribute('aria-modal', 'true');
+        checkoutWallet.textContent = 'Wallet ' + fmtMoney(checkout.cash);
+        checkoutWallet.hidden = false;
+      }
       options.forEach((option) => {
-        dialogueChoices.appendChild(choiceButton(option, { confirm: false }));
+        const button = choiceButton(option, { confirm: false });
+        if (checkout) {
+          button.dataset.kind = option.kind || 'buy';
+          if (option.amount) button.append(h('span', { class: 'w-checkout-amount', text: option.amount }));
+        }
+        dialogueChoices.appendChild(button);
       });
+      if (checkout) dialogueChoices.querySelector('button')?.focus({ preventScroll: true });
     });
   }
 
   function showComplete({ title, subtitle, rewards, rows = [], primaryLabel = 'Continue', onPrimary, secondaryLabel = 'Main menu', onSecondary }) {
     state.completeOpen = true;
     completeHost.innerHTML = '';
+    const save = state.save;
+    const day = save?.world?.day;
+    const level = save?.progress?.level || 1;
+    const career = save?.profile?.careerLabel || 'Freelance';
     completeHost.append(
-      h('span', { class: 'w-kicker', text: 'MISSION COMPLETE' }),
-      h('h2', { text: title }),
-      subtitle ? h('p', { class: 'w-complete-sub', text: subtitle }) : null,
-      rewards
-        ? rewards.replay
-          ? h('p', { class: 'w-complete-sub', text: 'Replay — cash, reputation and XP were paid on your first clear.' })
-          : h(
-              'div',
-              { class: 'w-rewards' },
-              h('div', {}, h('span', { text: 'Cash' }), h('strong', { text: fmtMoney(rewards.cash) })),
-              h('div', {}, h('span', { text: 'Reputation' }), h('strong', { text: `+${rewards.reputation}` })),
-              h('div', {}, h('span', { text: 'XP' }), h('strong', { text: `+${rewards.xp}` })),
-              rewards.parBonus ? h('div', { class: 'bonus' }, h('span', { text: 'Par bonus' }), h('strong', { text: fmtMoney(rewards.parBonus) })) : null,
-            )
-        : null,
-      rows.length ? h('ul', { class: 'w-complete-rows' }, rows.map((row) => h('li', { text: row }))) : null,
+      h(
+        'header',
+        { class: 'tgg-cleared-head' },
+        h('span', { class: 'w-kicker', text: 'MISSION COMPLETE' }),
+        h(
+          'div',
+          { class: 'tgg-cleared-meta' },
+          h('span', { text: day ? `MERIDIAN · DAY ${String(day).padStart(2, '0')}` : 'MERIDIAN · NIGHT' }),
+          h('i', { 'aria-hidden': 'true' }),
+          h('span', { text: `${career} · LV ${level}` }),
+        ),
+      ),
       h(
         'div',
-        { class: 'w-complete-actions' },
-        h('button', {
-          class: 'w-btn primary',
-          type: 'button',
-          text: primaryLabel,
-          onclick: () => {
-            hideComplete();
-            onPrimary?.();
-          },
-        }),
-        onSecondary
-          ? h('button', {
-              class: 'w-btn',
+        { class: 'tgg-cleared-main' },
+        h(
+          'section',
+          { class: 'tgg-cleared-copy' },
+          h('span', { class: 'tgg-cleared-stamp', 'aria-hidden': 'true', text: 'CLEARED' }),
+          h('h2', { text: title }),
+          subtitle ? h('p', { class: 'w-complete-sub', text: subtitle }) : null,
+          rows.length ? h('ul', { class: 'w-complete-rows' }, rows.map((row) => h('li', { text: row }))) : null,
+        ),
+        h(
+          'aside',
+          { class: 'tgg-cleared-aside' },
+          h('span', { class: 'tgg-cleared-aside-label', text: 'THE RUN' }),
+          rewards
+            ? rewards.replay
+              ? h('p', { class: 'w-complete-sub', text: 'Replay — cash, reputation and XP were paid on your first clear.' })
+              : h(
+                  'div',
+                  { class: 'w-rewards' },
+                  h('div', {}, h('span', { text: 'Cash' }), h('strong', { text: fmtMoney(rewards.cash) })),
+                  h('div', {}, h('span', { text: 'Reputation' }), h('strong', { text: `+${rewards.reputation}` })),
+                  h('div', {}, h('span', { text: 'XP' }), h('strong', { text: `+${rewards.xp}` })),
+                  rewards.parBonus ? h('div', { class: 'bonus' }, h('span', { text: 'Par bonus' }), h('strong', { text: fmtMoney(rewards.parBonus) })) : null,
+                )
+            : null,
+          h(
+            'div',
+            { class: 'w-complete-actions' },
+            h('button', {
+              class: 'w-btn primary',
               type: 'button',
-              text: secondaryLabel,
+              text: primaryLabel,
               onclick: () => {
                 hideComplete();
-                onSecondary();
+                onPrimary?.();
               },
-            })
-          : null,
+            }),
+            onSecondary
+              ? h('button', {
+                  class: 'w-btn',
+                  type: 'button',
+                  text: secondaryLabel,
+                  onclick: () => {
+                    hideComplete();
+                    onSecondary();
+                  },
+                })
+              : null,
+          ),
+        ),
       ),
+      h('footer', { class: 'tgg-cleared-foot' }, h('span', { text: 'TGG WORLD 2027' }), h('span', { text: 'THE CITY REMEMBERS' })),
     );
     completeOverlay.hidden = false;
   }
@@ -698,7 +1009,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null } = {}) {
+  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
     if (!map) return;
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
@@ -756,6 +1067,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     (map.roads || []).forEach((road) => {
       ctx.fillRect(px(road.x - road.w / 2), py(road.z - road.d / 2), Math.max(2, road.w * scale), Math.max(2, road.d * scale));
     });
+    // The active route is drawn over the roads, as one continuous line: it is
+    // the road graph's answer, not a suggested straight line.
+    if (Array.isArray(route) && route.length > 1) {
+      ctx.strokeStyle = 'rgba(124,246,201,0.92)';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      route.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(px(point.x), py(point.z));
+        else ctx.lineTo(px(point.x), py(point.z));
+      });
+      ctx.stroke();
+    }
     ctx.fillStyle = '#3d4854';
     (map.buildings || []).forEach((building) => {
       ctx.fillRect(px(building.x - building.w / 2), py(building.z - building.d / 2), Math.max(2, building.w * scale), Math.max(2, building.d * scale));
@@ -912,29 +1236,21 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   gasBtn.addEventListener('pointercancel', releaseGas);
   gasBtn.addEventListener('pointerleave', releaseGas);
 
-  let interactRelease = null;
+  let touchActionPending = false;
   interactBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (interactRelease) {
-      clearTimeout(interactRelease);
-      interactRelease = null;
-    }
+    interactBtn.setPointerCapture(event.pointerId);
+    touchActionPending = true;
     state.touch.interact = true;
     interactBtn.classList.add('active');
   });
   const releaseInteract = () => {
-    // The session samples touch state once per frame: a tap shorter than a frame
-    // used to be dropped entirely. Hold the flag long enough for one sample.
-    if (interactRelease) clearTimeout(interactRelease);
-    interactRelease = setTimeout(() => {
-      interactRelease = null;
-      state.touch.interact = false;
-      interactBtn.classList.remove('active');
-    }, 80);
+    state.touch.interact = false;
+    interactBtn.classList.remove('active');
   };
   interactBtn.addEventListener('pointerup', releaseInteract);
   interactBtn.addEventListener('pointercancel', releaseInteract);
-  interactBtn.addEventListener('pointerleave', releaseInteract);
+  interactBtn.addEventListener('lostpointercapture', releaseInteract);
   brakeBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     state.touch.brake = true;
@@ -950,6 +1266,22 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
     if (!state.dialogueOpen) return;
+    if (dialogueOverlay.classList.contains('w-checkout')) {
+      event.stopImmediatePropagation(); // keep shop controls from entering the world input queue
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cancelDialogue();
+      } else if (event.key === 'Tab') {
+        const buttons = [...dialogueChoices.querySelectorAll('button')];
+        if (buttons.length && ((!event.shiftKey && document.activeElement === buttons.at(-1)) ||
+            (event.shiftKey && document.activeElement === buttons[0]) || !buttons.includes(document.activeElement))) {
+          event.preventDefault();
+          buttons[event.shiftKey ? buttons.length - 1 : 0].focus();
+        }
+      }
+      // Enter/Space activate the focused checkout action natively.
+      return;
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (!dialogueNext.hidden) advanceDialogue();
@@ -965,6 +1297,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setTimer,
     setPrompt,
     showSubtitle,
+    hideSubtitle,
     showToast,
     showTutorial,
     playDialogue,
@@ -984,6 +1317,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     get phoneOpen() {
       return state.phoneOpen;
+    },
+    consumeTouchAction() {
+      const pending = touchActionPending;
+      touchActionPending = false;
+      return pending;
     },
     get touchState() {
       return state.touch;
@@ -1012,6 +1350,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     setTouchVisible(visible) {
       touchLayer.classList.toggle('hidden', !visible);
+    },
+    setPortraitHorizon(instruments) {
+      const active = !!instruments?.horizon;
+      if (portraitHorizon.hidden === active) portraitHorizon.hidden = !active;
+      if (!active) return;
+      const { speedMph = 0, direction = 'N', fuel = 0 } = instruments;
+      const key = speedMph + '/' + direction + '/' + fuel;
+      if (portraitInstrumentKey === key) return;
+      portraitInstrumentKey = key;
+      horizonSpeed.textContent = speedMph;
+      horizonGear.textContent = direction;
+      horizonGear.dataset.reverse = String(direction === 'R');
+      horizonFuel.textContent = fuel + '%';
     },
     /** Show the mobile camera control only while the player owns a vehicle. */
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {

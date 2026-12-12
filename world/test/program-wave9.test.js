@@ -243,6 +243,15 @@ function installToastDom() {
   return body;
 }
 
+async function waitUntil(predicate, timeout = 5000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeout) {
+    if (predicate()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return predicate();
+}
+
 test('identical toasts collapse into one live entry with a repeat count', async () => {
   const body = installToastDom();
   const first = toast('Pose saved.', 'success', 120);
@@ -263,8 +272,15 @@ test('identical toasts collapse into one live entry with a repeat count', async 
   assert.equal(badge.textContent, '×3');
   assert.equal(stack.children.filter((child) => child.className === 'toast success').length, 1);
 
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  assert.equal(stack.children.length, 0, 'dismissed toasts leave the stack');
+  // Dismissal is two timers deep (the toast's own ms, then the 220 ms fade
+  // before the node is removed). A fixed 400 ms sleep only left 60 ms of slack,
+  // so a loaded full-suite run failed this on timer latency rather than on the
+  // behaviour. Poll for the dismissal instead; the assertion is unchanged.
+  assert.equal(
+    await waitUntil(() => stack.children.length === 0, 5000),
+    true,
+    'dismissed toasts leave the stack',
+  );
 
   const fresh = toast('Pose saved.', 'success', 120);
   assert.notEqual(fresh, first, 'a message repeated after dismissal starts a fresh toast');

@@ -2,6 +2,7 @@
  * QA events; they do not substitute for normal-control browser acceptance. */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { venueById } from '../src/world/venues.js';
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
 import { createCareerSave, applyMissionResult } from '../src/world/save.js';
@@ -45,6 +46,17 @@ function harness(initial) {
   h.hud.showComplete = card => cards.push(card);
   return { ...h, starts, cards, exits, saved: () => current };
 }
+function continueAtVault(h) {
+  const selected = h.session.phoneAction('continueStory');
+  assert.equal(selected.pending, 'world-travel');
+  assert.equal(selected.missionId, firstDrop);
+  assert.equal(h.session.missionId, null);
+  const { x, z } = venueById('the-vault').entrance;
+  h.session.debugTeleport(x, z, 0);
+  h.hud.touchState.interact = true;
+  h.session.debugTick(1 / 60);
+  h.hud.touchState.interact = false;
+}
 function finish(session, id) {
   for (const step of missionSteps(id)) {
     assert.ok(step.event, 'authored objective has an event: ' + step.objectiveId);
@@ -77,11 +89,12 @@ test('third mission completion hands off to First Drop in the same session', () 
     h.session.start('free-roam');
     h.session.phoneAction('continueStory');
     finish(h.session, performance);
-    assert.equal(h.cards.length, 1);
-    assert.match(h.cards[0].primaryLabel, /First Drop/);
+    h.session.debugTick(0);
+    assert.equal(h.cards.length, 0, 'continuous play must not open a modal');
+    assert.match(h.toasts.join(' '), /First Drop/);
     assert.equal(continueDecision(h.saved()).target, firstDrop);
     const cash = h.saved().profile.cash;
-    h.cards[0].onPrimary();
+    continueAtVault(h);
     assert.equal(h.session.missionId, firstDrop);
     assert.equal(h.saved().profile.cash, cash);
     assert.deepEqual(h.starts, [performance,firstDrop]);
@@ -94,10 +107,14 @@ test('explore after completion suspends the next chapter and phone resumes it', 
     h.session.start('free-roam');
     h.session.phoneAction('continueStory');
     finish(h.session, performance);
-    h.cards[0].onSecondary();
+    h.session.debugTick(0);
+    assert.equal(h.cards.length, 0);
+    const roaming = storyFreeRoam(h.saved());
+    assert.equal(roaming.world.entry.suspendedMission, firstDrop);
+    h.session.syncSave(roaming);
     assert.equal(h.session.missionId, null);
-    assert.equal(h.saved().world.entry.suspendedMission, firstDrop);
-    h.session.phoneAction('continueStory');
+    assert.equal(roaming.world.entry.mode, 'free-roam');
+    continueAtVault(h);
     assert.equal(h.session.missionId, firstDrop);
     assert.deepEqual(h.exits, []);
   } finally { h.session.destroy(); }

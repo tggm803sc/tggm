@@ -48,17 +48,24 @@ try {
   await page.goto(new URL('world.html', base).href);
   // The entry screen now opens the creator directly; "Start career" is the
   // final wizard button and does not exist until a look and origin are chosen.
+  await page.getByRole('button', { name: /^Game Modes/ }).click();
+  const avatarResponse = page.waitForResponse(response => response.ok() &&
+    /\/casual-man-mobile(?:-[\w-]+)?\.glb$/.test(new URL(response.url()).pathname), { timeout: 30000 });
   await page.getByRole('button', { name: /^Character Creator/ }).first().click();
   await page.getByLabel('Character name').fill('Meridian QA');
-  await page.locator('.w-create-preview canvas').waitFor();
+  const stage = page.getByRole('region', { name: 'Character stage' });
+  await stage.getByLabel('3D avatar preview').waitFor();
+  await avatarResponse;
+  await page.waitForFunction(() =>
+    document.querySelector('.w-create-preview-card [role="status"]')?.textContent === '', null, { timeout: 30000 });
   await page.getByRole('button', { name: 'Close-up', exact: true }).click();
   assert.equal(await page.getByRole('button', { name: 'Close-up', exact: true }).getAttribute('aria-pressed'), 'true');
-  await page.getByLabel('Starting look').selectOption('woman');
-  await page.getByRole('button', { name: 'Hair', exact: true }).click();
-  await page.getByLabel('Hair style').selectOption('curly-long');
-  await page.getByRole('button', { name: 'Wardrobe', exact: true }).click();
-  assert.equal(await page.getByLabel('Hair style').isVisible(), false);
-  await page.getByLabel('Outfit', { exact: true }).selectOption('workwear');
+  await page.getByText('Player model: textured 3D bomber jacket', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Starting look', { exact: true }).count(), 0);
+  assert.equal(await page.getByLabel('Hair style', { exact: true }).count(), 0);
+  const colourway = page.getByLabel('Outfit colourway', { exact: true });
+  await colourway.selectOption('workwear');
+  assert.equal(await colourway.inputValue(), 'workwear');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   assert.equal(await page.locator('.w-creation').getAttribute('data-step'), 'background');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

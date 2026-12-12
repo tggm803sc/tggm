@@ -1,0 +1,2 @@
+import {createConcept,addVersion} from './concept.mjs';
+export const apartmentConcept=addVersion(createConcept({id:'first-apartment',title:'First apartment — concept A',kind:'environment',brief:'Furnished living room, bedroom, kitchen and bathroom with unobstructed circulation. Validate dimensions against official world/ geometry before production.'}),{asset:'tgg-studios/apartment-concept.svg',provenance:'Original TGG schematic created for PR 389',rights:'original'});

@@ -29,87 +29,280 @@
         position: fixed;
         inset: 0;
         z-index: 80;
-        display: grid;
-        place-items: center;
-        padding: 24px;
+        display: block;
+        overflow: hidden;
         opacity: 0;
         visibility: hidden;
         pointer-events: none;
-        background: radial-gradient(120% 90% at 50% 0%, #1b1024 0%, #0a0d14 55%, #06070a 100%);
+        background:
+          radial-gradient(110% 80% at 74% 6%, rgba(216, 168, 80, 0.14) 0%, transparent 46%),
+          radial-gradient(80% 70% at 12% 88%, rgba(95, 139, 255, 0.1) 0%, transparent 52%),
+          linear-gradient(168deg, #0b0f18 0%, #05070c 58%, #03040a 100%);
         color: #f4efe6;
         font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-        transition: opacity 420ms ease, visibility 420ms ease;
+        transition: opacity 620ms cubic-bezier(0.22, 1, 0.36, 1), visibility 620ms;
+      }
+      #world-loading::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.16;
+        background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 3px);
+        mix-blend-mode: overlay;
       }
       #world-loading.is-active { opacity: 1; visibility: visible; pointer-events: auto; }
       #world-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; }
-      #world-loading .w-load-card { width: min(440px, 100%); text-align: left; }
-      #world-loading .w-load-kicker {
-        display: block; font-size: 11px; letter-spacing: 0.32em;
-        text-transform: uppercase; color: #f0a35e; margin-bottom: 10px;
+
+      .w-load-frame {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        padding: clamp(16px, 3vh, 34px) clamp(18px, 4vw, 64px) clamp(20px, 4vh, 44px);
       }
-      #world-loading .w-load-title {
-        margin: 0 0 6px; font-size: clamp(30px, 7vw, 44px);
-        letter-spacing: -0.04em; line-height: 1;
+      .w-load-top {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding-bottom: clamp(10px, 2vh, 18px);
+        border-bottom: 1px solid rgba(236, 232, 221, 0.1);
+        font-family: 'Bahnschrift SemiCondensed', 'DIN Condensed', 'Arial Narrow', system-ui, sans-serif;
+        font-size: 9px;
+        letter-spacing: 0.34em;
+        text-transform: uppercase;
+        color: rgba(236, 232, 221, 0.42);
       }
-      #world-loading .w-load-sub { margin: 0 0 20px; color: #9aa3b2; font-size: 14px; }
-      #world-loading .w-load-track {
-        position: relative; height: 3px; border-radius: 999px;
-        background: rgba(255, 255, 255, 0.12); overflow: hidden;
+      .w-load-brand {
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        color: #f4d391;
+        padding-right: 18px;
+        border-right: 1px solid rgba(236, 232, 221, 0.14);
       }
-      #world-loading .w-load-bar {
-        position: absolute; inset: 0; border-radius: inherit;
+      .w-load-build { margin-left: auto; }
+
+      .w-load-body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(210px, 0.32fr);
+        align-items: end;
+        gap: clamp(24px, 5vw, 90px);
+        flex: 1;
+        min-height: 0;
+        padding-bottom: clamp(20px, 6vh, 70px);
+      }
+      .w-load-card { max-width: 760px; }
+      .w-load-kicker {
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.5em;
+        text-transform: uppercase;
+        color: #d8a850;
+        margin-bottom: clamp(10px, 2vh, 18px);
+      }
+      .w-load-title {
+        margin: 0;
+        font-family: 'Bahnschrift SemiCondensed', 'DIN Condensed', 'Oswald', 'Arial Narrow', system-ui, sans-serif;
+        font-size: clamp(54px, 11vw, 168px);
+        font-weight: 800;
+        line-height: 0.82;
+        letter-spacing: -0.02em;
+        text-transform: uppercase;
+        color: #f7f2e6;
+      }
+      .w-load-title em {
+        display: block;
+        font-style: normal;
+        color: transparent;
+        -webkit-text-stroke: clamp(1px, 0.08vw, 2px) rgba(244, 211, 145, 0.72);
+      }
+      .w-load-sub {
+        margin: clamp(14px, 2.4vh, 22px) 0 clamp(18px, 4vh, 40px);
+        color: #9c978c;
+        font-size: clamp(11px, 1.1vw, 13px);
+        letter-spacing: 0.26em;
+        text-transform: uppercase;
+      }
+      .w-load-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+        font-family: 'Bahnschrift SemiCondensed', 'DIN Condensed', 'Arial Narrow', system-ui, sans-serif;
+        font-size: 10px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: rgba(236, 232, 221, 0.56);
+      }
+      .w-load-track {
+        position: relative;
+        height: 2px;
+        background: rgba(236, 232, 221, 0.12);
+        overflow: hidden;
+      }
+      .w-load-bar {
+        position: absolute;
+        inset: 0;
         width: var(--load-progress, 20%);
-        background: linear-gradient(90deg, #f0a35e, #ffd9a8);
-        transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+        background: linear-gradient(90deg, #8c6a34, #f4d391 72%, #fff3d6);
+        box-shadow: 0 0 24px rgba(244, 211, 145, 0.5);
+        transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1);
       }
-      #world-loading .w-load-row {
-        display: flex; justify-content: space-between; gap: 12px;
-        margin-top: 12px; font-size: 12px; color: #9aa3b2;
+
+      .w-load-steps {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        margin: 0;
+        padding: 0 0 2px;
+        list-style: none;
       }
-      #world-loading .w-load-ticks {
-        display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap;
+      .w-load-tick {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        padding: 9px 0;
+        border-top: 1px solid rgba(236, 232, 221, 0.09);
+        font-family: 'Bahnschrift SemiCondensed', 'DIN Condensed', 'Arial Narrow', system-ui, sans-serif;
+        font-size: 10px;
+        letter-spacing: 0.26em;
+        text-transform: uppercase;
+        color: rgba(236, 232, 221, 0.28);
+        transition: color 300ms ease;
       }
-      #world-loading .w-load-tick {
-        font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
-        color: #5f6674; padding: 4px 8px; border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
+      .w-load-tick i {
+        font-style: normal;
+        font-size: 8px;
+        letter-spacing: 0.16em;
+        opacity: 0.7;
       }
-      #world-loading .w-load-tick.is-done { color: #ffd9a8; border-color: rgba(240, 163, 94, 0.5); }
-      #world-loading [data-load-error] { margin-top: 18px; }
-      #world-loading [data-load-error-text] {
-        margin: 0 0 12px; color: #ffb4a2; font-size: 13px; line-height: 1.5;
+      .w-load-tick::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: currentColor;
+        opacity: 0.2;
+      }
+      .w-load-tick.is-done { color: #f4d391; }
+
+      .w-load-error {
+        margin-bottom: 14px;
+        padding: 16px 18px;
+        border: 1px solid rgba(255, 180, 162, 0.28);
+        border-left: 2px solid #ffb4a2;
+        background: rgba(44, 18, 14, 0.55);
+      }
+      .w-load-error[hidden] { display: none; }
+      .w-load-error p {
+        margin: 0 0 12px;
+        color: #ffb4a2;
+        font-size: 13px;
+        line-height: 1.5;
         word-break: break-word;
       }
-      #world-loading [data-load-retry] {
-        appearance: none; border: 0; border-radius: 999px; cursor: pointer;
-        padding: 10px 18px; font-size: 13px; font-weight: 600;
-        background: #f0a35e; color: #14100c;
+      .w-load-error button {
+        appearance: none;
+        border: 0;
+        border-radius: 2px;
+        cursor: pointer;
+        padding: 10px 18px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        background: #f4d391;
+        color: #14100c;
+      }
+
+      .w-load-skyline {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: min(38vh, 300px);
+        z-index: 1;
+        opacity: 0.5;
+        pointer-events: none;
+      }
+
+      @media (max-width: 680px) {
+        .w-load-body { grid-template-columns: 1fr; align-items: end; gap: 20px; }
+        .w-load-steps { flex-direction: row; flex-wrap: wrap; gap: 0 14px; }
+        .w-load-tick { flex: 1 1 40%; padding: 6px 0; }
+        .w-load-tick::after { display: none; }
+        .w-load-build { display: none; }
+        .w-load-title { font-size: clamp(48px, 17vw, 96px); }
       }
       @media (prefers-reduced-motion: reduce) {
-        #world-loading, #world-loading .w-load-bar { transition: none; }
+        #world-loading, #world-loading .w-load-bar, .w-load-tick { transition: none; }
       }
     </style>
   </head>
   <body>
     <div id="world-loading" role="status" aria-live="polite" aria-busy="true" aria-label="Loading TGG World">
-      <div class="w-load-card">
-        <span class="w-load-kicker">TGG Creative Universe</span>
-        <h1 class="w-load-title">TGG WORLD</h1>
-        <p class="w-load-sub">Meridian is waking up.</p>
-        <div class="w-load-track">
-          <div class="w-load-bar" data-load-bar role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"></div>
+      <svg class="w-load-skyline" viewBox="0 0 1440 300" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="wSkylineFade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0d1220" stop-opacity="0.1" />
+            <stop offset="1" stop-color="#0b0f18" stop-opacity="0.95" />
+          </linearGradient>
+        </defs>
+        <g fill="url(#wSkylineFade)">
+          <rect x="0" y="182" width="52" height="118" />
+          <rect x="58" y="150" width="38" height="150" />
+          <rect x="102" y="206" width="64" height="94" />
+          <rect x="174" y="128" width="42" height="172" />
+          <rect x="222" y="168" width="70" height="132" />
+          <rect x="300" y="96" width="46" height="204" />
+          <rect x="352" y="190" width="88" height="110" />
+          <rect x="448" y="140" width="40" height="160" />
+          <rect x="494" y="212" width="72" height="88" />
+          <rect x="574" y="112" width="52" height="188" />
+          <rect x="632" y="176" width="84" height="124" />
+          <rect x="724" y="88" width="44" height="212" />
+          <rect x="774" y="158" width="92" height="142" />
+          <rect x="874" y="196" width="58" height="104" />
+          <rect x="938" y="132" width="46" height="168" />
+          <rect x="990" y="170" width="78" height="130" />
+          <rect x="1076" y="104" width="42" height="196" />
+          <rect x="1124" y="186" width="88" height="114" />
+          <rect x="1220" y="146" width="48" height="154" />
+          <rect x="1274" y="208" width="62" height="92" />
+          <rect x="1344" y="166" width="96" height="134" />
+        </g>
+      </svg>
+      <div class="w-load-frame">
+        <header class="w-load-top">
+          <span class="w-load-brand">TGG</span>
+          <span>Tru Go Getta Productions</span>
+          <span class="w-load-build">Build 2027.1 · Meridian</span>
+        </header>
+        <div class="w-load-body">
+          <div class="w-load-card">
+            <span class="w-load-kicker">A Tru Go Getta Production</span>
+            <h1 class="w-load-title">TGG <em>World</em></h1>
+            <p class="w-load-sub">Your life. Your city. Your legacy.</p>
+            <div class="w-load-row">
+              <span data-load-label>Starting Meridian</span>
+              <span data-load-step>Stage 1 of 5</span>
+            </div>
+            <div class="w-load-track">
+              <div class="w-load-bar" data-load-bar role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"></div>
+            </div>
+          </div>
+          <ol class="w-load-steps" aria-label="Loading stages">
+            <li class="w-load-tick is-done" data-load-tick="boot"><i>01</i><span>Boot</span></li>
+            <li class="w-load-tick" data-load-tick="scene"><i>02</i><span>District</span></li>
+            <li class="w-load-tick" data-load-tick="player"><i>03</i><span>You</span></li>
+            <li class="w-load-tick" data-load-tick="render"><i>04</i><span>Lights</span></li>
+            <li class="w-load-tick" data-load-tick="ready"><i>05</i><span>Ready</span></li>
+          </ol>
         </div>
-        <div class="w-load-row">
-          <span data-load-label>Starting Meridian</span>
-          <span data-load-step>Stage 1 of 5</span>
-        </div>
-        <div class="w-load-ticks">
-          <span class="w-load-tick is-done" data-load-tick="boot">Boot</span>
-          <span class="w-load-tick" data-load-tick="scene">District</span>
-          <span class="w-load-tick" data-load-tick="player">You</span>
-          <span class="w-load-tick" data-load-tick="render">Lights</span>
-        </div>
-        <div data-load-error hidden>
+        <div class="w-load-error" data-load-error hidden>
           <p data-load-error-text></p>
           <button type="button" data-load-retry>Try again</button>
         </div>

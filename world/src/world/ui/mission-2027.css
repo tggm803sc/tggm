@@ -1,0 +1,291 @@
+/* TGG World 2027 — mission results as a full-screen cinematic card.
+   The old centred modal is replaced by a wide results frame: the run's story
+   on the left, its payout and the way forward on the right, and a cleared
+   stamp behind the title. Every hook the HUD controller writes still exists. */
+
+.w-overlay.w-complete {
+  inset: 0;
+  /* Mounted at boot and toggled with [hidden]; the results frame must never
+     cover the live world while no mission has finished. */
+  display: none;
+  padding: 0;
+  background:
+    radial-gradient(90% 80% at 78% 16%, rgba(216, 168, 80, 0.13), transparent 55%),
+    radial-gradient(70% 70% at 12% 90%, rgba(95, 139, 255, 0.08), transparent 60%),
+    rgba(4, 6, 11, 0.96);
+  backdrop-filter: blur(18px);
+}
+
+.w-overlay.w-complete[hidden] { display: none; }
+.w-overlay.w-complete:not([hidden]) { display: block; }
+
+.w-complete-card.w-modal {
+  position: absolute;
+  inset: clamp(12px, 4vh, 48px) clamp(12px, 4vw, 64px);
+  width: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 1px solid rgba(236, 232, 221, 0.13);
+  border-radius: 3px;
+  background:
+    linear-gradient(140deg, rgba(15, 20, 30, 0.96), rgba(7, 10, 17, 0.98));
+  box-shadow: 0 50px 140px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+  animation: tgg-cleared-in 620ms var(--tgg-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes tgg-cleared-in {
+  from { opacity: 0; transform: translateY(26px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+.w-complete-body {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.tgg-cleared-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(16px, 2.4vw, 28px) clamp(18px, 3vw, 44px);
+  border-bottom: 1px solid rgba(236, 232, 221, 0.1);
+}
+
+.tgg-cleared-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: 10px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.5);
+  white-space: nowrap;
+}
+.tgg-cleared-meta i {
+  display: block;
+  width: 34px;
+  height: 1px;
+  background: rgba(216, 168, 80, 0.45);
+}
+
+.tgg-cleared-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.72fr);
+  min-height: 0;
+}
+
+.tgg-cleared-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: clamp(24px, 5vw, 70px);
+  overflow: hidden;
+  border-right: 1px solid rgba(236, 232, 221, 0.09);
+}
+
+.tgg-cleared-stamp {
+  position: absolute;
+  top: 50%;
+  left: clamp(10px, 4vw, 60px);
+  transform: translateY(-50%) rotate(-7deg);
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: clamp(88px, 15vw, 220px);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 0.8;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(216, 168, 80, 0.1);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.tgg-cleared-copy h2 {
+  position: relative;
+  margin: 0;
+  max-width: 18ch;
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: clamp(38px, 6vw, 86px);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 0.94;
+  text-transform: uppercase;
+  color: #f7f2e6;
+  text-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+}
+
+.w-complete-sub {
+  position: relative;
+  max-width: 52ch;
+  margin: 0;
+  color: #b9b3a6;
+  font-size: clamp(13px, 1.1vw, 15px);
+  line-height: 1.6;
+}
+
+.w-complete-rows {
+  position: relative;
+  display: grid;
+  gap: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 620px;
+}
+.w-complete-rows li {
+  padding: 10px 0 10px 22px;
+  border-top: 1px solid rgba(236, 232, 221, 0.08);
+  color: #d8d2c4;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.w-complete-rows li::before {
+  content: '✓';
+  float: left;
+  margin-left: -22px;
+  color: var(--tgg-gold-hi, #f4d391);
+  font-size: 11px;
+}
+
+.tgg-cleared-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: clamp(22px, 3vw, 42px);
+  background: linear-gradient(180deg, rgba(216, 168, 80, 0.045), transparent 45%);
+  overflow: auto;
+}
+
+.tgg-cleared-aside-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: var(--tgg-gold, #d8a850);
+}
+
+.w-rewards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin: 0;
+}
+.w-rewards > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(236, 232, 221, 0.09);
+  border-radius: 0;
+  background: none;
+}
+.w-rewards > div span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.48);
+}
+.w-rewards > div strong {
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: clamp(22px, 2.4vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #f6f1e5;
+  font-variant-numeric: tabular-nums;
+}
+.w-rewards > div.bonus strong {
+  color: var(--tgg-gold-hi, #f4d391);
+}
+
+.w-complete-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 18px;
+}
+.w-complete-actions .w-btn {
+  min-height: 46px;
+  border-radius: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* The results screen is the one place a solid gold button belongs. */
+.w-complete .w-complete-actions .w-btn.primary {
+  border-color: #f4d391;
+  background: linear-gradient(115deg, #f7e4b4, #e2b970 62%, #c9984c);
+  color: #171106;
+  box-shadow: 0 12px 34px rgba(216, 168, 80, 0.22);
+}
+.w-complete .w-complete-actions .w-btn.primary:hover {
+  background: linear-gradient(115deg, #fff2d4, #f0cd8a, #dcae62);
+}
+
+.tgg-cleared-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px clamp(18px, 3vw, 44px);
+  border-top: 1px solid rgba(236, 232, 221, 0.08);
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.34);
+}
+
+@media (max-width: 820px) {
+  .w-complete-card.w-modal {
+    inset: 0;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+  .tgg-cleared-main {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto;
+    overflow: auto;
+  }
+  .tgg-cleared-copy {
+    padding: 26px 20px 22px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(236, 232, 221, 0.09);
+    justify-content: flex-start;
+  }
+  .tgg-cleared-copy h2 { font-size: clamp(34px, 10vw, 56px); }
+  .tgg-cleared-stamp { font-size: 108px; }
+  .tgg-cleared-aside {
+    padding: 20px;
+    overflow: visible;
+  }
+  .w-rewards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .w-rewards > div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    border-bottom: 0;
+    border-left: 1px solid rgba(236, 232, 221, 0.1);
+    padding: 4px 0 4px 10px;
+  }
+  .w-rewards > div strong { font-size: 20px; }
+  .tgg-cleared-meta { display: none; }
+  .tgg-cleared-foot { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-complete-card.w-modal { animation: none; }
+}

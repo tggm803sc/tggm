@@ -15,7 +15,9 @@
  */
 import * as THREE from 'three';
 import {
+  APPEARANCE,
   avatarOutfitId,
+  defaultAvatarConfig,
   resolveAvatarPalette,
   resolveFaceExpression,
   resolveFaceRig,
@@ -36,19 +38,190 @@ const FACE_PRESETS = {
 
 const FINISH = {
   matte: { roughness: 0.74, sheen: 0.06, clearcoat: 0.02 },
-  satin: { roughness: 0.56, sheen: 0.2, clearcoat: 0.06 },
-  glow: { roughness: 0.46, sheen: 0.32, clearcoat: 0.1 },
+  satin: { roughness: 0.62, sheen: 0.2, clearcoat: 0.04 },
+  glow: { roughness: 0.52, sheen: 0.32, clearcoat: 0.08 },
 };
 
+/*
+ * Every hairstyle id in the wardrobe maps onto one of the seven built shapes.
+ * Before this table was complete, 17 of the 24 offered styles fell through to
+ * `short`, so choosing pixie, bob, braids or cornrows produced the same head —
+ * the creator said the option applied and the geometry disagreed.
+ */
 const HAIR_STYLE = {
   crop: 'short',
   fade: 'fade',
+  buzz: 'fade',
+  crew: 'short',
+  pixie: 'short',
+  undercut: 'fade',
+  bob: 'waves',
+  lob: 'waves',
+  'textured-crop': 'curls',
+  'side-part': 'short',
+  shag: 'waves',
   curls: 'curls',
-  locs: 'locs',
-  bun: 'bun',
   waves: 'waves',
+  'straight-long': 'waves',
+  'wavy-long': 'waves',
+  'curly-long': 'curls',
+  locs: 'locs',
+  braids: 'locs',
+  cornrows: 'locs',
+  'twist-out': 'curls',
+  frohawk: 'curls',
+  bun: 'bun',
+  ponytail: 'bun',
   bald: 'none',
 };
+
+/**
+ * The facial-hair ids the wardrobe offers, and what each one is made of.
+ *
+ * The catalogue has eight ids; the builder used to recognise four of them
+ * (`stubble`, `beard`, `goatee`, `clean`), so short-beard, full-beard,
+ * mustache, chin-strap and designer-stubble all rendered a clean face while the
+ * creator showed the option as applied. Every id is mapped here, and the set is
+ * exported so a test can hold the builder to the catalogue.
+ */
+export const FACIAL_HAIR_STYLES = Object.freeze({
+  clean: { jaw: 0, chin: 0, moustache: 0, opacity: 0 },
+  stubble: { jaw: 0.3, chin: 0, moustache: 0, opacity: 0.32 },
+  'designer-stubble': { jaw: 0.34, chin: 0.2, moustache: 0, opacity: 0.38 },
+  'short-beard': { jaw: 0.78, chin: 0.7, moustache: 0.55, opacity: 0.9 },
+  'full-beard': { jaw: 1, chin: 1, moustache: 1, opacity: 0.96 },
+  goatee: { jaw: 0, chin: 1, moustache: 0.85, opacity: 0.95 },
+  mustache: { jaw: 0, chin: 0, moustache: 1, opacity: 0.95 },
+  'chin-strap': { jaw: 0.46, chin: 0.85, moustache: 0, opacity: 0.9 },
+});
+
+/**
+ * Anthropometric proportions, in metres, from the look parameters.
+ *
+ * Exported because three different systems need the same numbers: the builder
+ * places the skeleton with them, the fit inspector checks the result against
+ * them, and the motion engine needs the hip height and limb lengths to solve a
+ * pose. Duplicating this maths per system is how the head count and the eye
+ * height drift apart between the creator and the street.
+ *
+ * Documented directions, held by `test/character-reality-2026.test.js`:
+ *   - female shoulder-to-hip ratio is narrower than male
+ *   - female leg-to-height ratio is longer than male
+ *   - a taller figure keeps the head count, it does not stretch the head
+ */
+export function studioProportions({ H, build = 1, sex = 'male', face = FACE_PRESETS.oval } = {}) {
+  const height = Number(H) || 1.76;
+  const bulk = clamp(Number(build) || 1, 0.8, 1.25);
+  const headH = height * 0.142;
+  const headW = headH * (sex === 'female' ? 0.64 : 0.68) * face.width;
+  const headD = headH * 0.84 * face.depth;
+  const legLength = height * (sex === 'female' ? 0.53 : 0.52);
+  const torsoLength = height * 0.295;
+  const neckLength = height * 0.03;
+  const shoulderW = height * (sex === 'female' ? 0.215 : 0.236) * bulk;
+  const hipW = height * (sex === 'female' ? 0.2 : 0.182) * bulk;
+  const armLength = height * 0.36;
+  return {
+    height,
+    build: bulk,
+    sex,
+    headH,
+    headW,
+    headD,
+    legLength,
+    torsoLength,
+    neckLength,
+    shoulderW,
+    hipW,
+    armLength,
+    headCount: height / headH,
+    shoulderHipRatio: shoulderW / hipW,
+    legRatio: legLength / height,
+    armRatio: armLength / height,
+    hipHeight: legLength,
+  };
+}
+
+/**
+ * Facial hair built from the style id: a jaw shell, a chin patch and a
+ * moustache, each with its own coverage number. Every child is named so the fit
+ * inspector and the tests can see which style produced what.
+ *
+ * Geometry only — no texture and no alpha cards. Stubble is the same jaw shell
+ * at a low opacity, which is how it reads at gameplay distance without a second
+ * material per face.
+ */
+function buildFacialHair({ style, headW, headH, headD, materials, jawPivot, group }) {
+  const coverage = FACIAL_HAIR_STYLES[style];
+  if (!coverage || coverage.opacity <= 0) return null;
+  const beardColor = new THREE.MeshStandardMaterial({
+    color: mixColor(materials.hairColor, materials.skinColor, 0.18),
+    roughness: 0.86,
+    metalness: 0.02,
+    transparent: coverage.opacity < 1,
+    opacity: coverage.opacity,
+  });
+  const root = new THREE.Group();
+  root.name = `studio-facial-hair-${style}`;
+  if (coverage.jaw > 0) {
+    const jawShell = new THREE.Mesh(
+      new THREE.SphereGeometry(headW * 0.5, 24, 16, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.3),
+      beardColor,
+    );
+    jawShell.name = `studio-facial-hair-jaw-${style}`;
+    jawShell.scale.set(1.015, 1 + coverage.jaw * 0.03, 1.015);
+    jawShell.position.y = -headH * (0.035 + (1 - coverage.jaw) * 0.02);
+    root.add(jawShell);
+  }
+  if (coverage.chin > 0) {
+    const chin = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.16, 14, 10), beardColor);
+    chin.name = `studio-facial-hair-chin-${style}`;
+    chin.scale.set(1.1, 0.55 * (0.6 + coverage.chin * 0.6), 0.7);
+    chin.position.set(0, -headH * 0.16, headD * 0.36);
+    jawPivot.add(chin);
+  }
+  if (coverage.moustache > 0) {
+    const moustache = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.12, 14, 8), beardColor);
+    moustache.name = `studio-facial-hair-moustache-${style}`;
+    moustache.scale.set(1, 0.26 * (0.7 + coverage.moustache * 0.5), 0.5);
+    moustache.position.set(0, -headH * 0.185, headD * 0.428);
+    root.add(moustache);
+  }
+  group.add(root);
+  return root;
+}
+
+/**
+ * One deterministic look for a seeded NPC.
+ *
+ * The same seed always produces the same person: the district cast is spawned
+ * from stable ids, and a resident who changes face between two loads is a bug
+ * the player can see. Every field comes from the existing appearance lists — no
+ * new parameter set — so an NPC is indistinguishable from a hand-authored
+ * avatar once built.
+ */
+export function buildNpcLook(seed, { role = 'city-resident' } = {}) {
+  const text = String(seed ?? '').trim() || 'resident';
+  const random = rngFrom(text);
+  const pick = (list) => list[Math.floor(random() * list.length) % list.length];
+  const avatar = defaultAvatarConfig({
+    name: `Resident ${text.slice(0, 6)}`,
+    bodyType: pick(APPEARANCE.bodyTypes).id,
+    skin: pick(APPEARANCE.skinTones).id,
+    hair: pick(APPEARANCE.hairStyles).id,
+    hairColor: pick(APPEARANCE.hairColors).id,
+    outfit: pick(APPEARANCE.outfits).id,
+    accessory: pick(APPEARANCE.accessories).id,
+    face: pick(STUDIO_2026.face).id,
+    eyes: pick(STUDIO_2026.eyes).id,
+    brow: pick(STUDIO_2026.brow).id,
+    facialHair: pick(STUDIO_2026.facialHair).id,
+    skinFinish: pick(STUDIO_2026.skinFinish).id,
+    heightScale: Number((0.94 + random() * 0.12).toFixed(3)),
+    buildScale: Number((0.9 + random() * 0.2).toFixed(3)),
+  });
+  return { seed: text, role, avatar };
+}
 
 const rngFrom = (seedText) => {
   let seed = 2166136261;
@@ -547,7 +720,7 @@ function buildHead(params, materials) {
   // the temples, under the jaw and inside the eye sockets. This costs no extra
   // triangles or meshes — the head budget is already at 9,256 of 9,500 — and it
   // gives the sockets enough depth that the eyes sit in the face.
-  const skullGeometry = buildHeadGeometry({ headW, headH, headD, face, rig: faceRig });
+  const skullGeometry = buildHeadGeometry({ headW, headH, headD, face, rig: faceRig, detail: params.skullSegments });
   const skullSkin = skin.clone();
   skullSkin.vertexColors = true;
   const position = skullGeometry.attributes.position;
@@ -575,6 +748,7 @@ function buildHead(params, materials) {
   }
   skullGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const skull = new THREE.Mesh(skullGeometry, skullSkin);
+  skull.name = 'studio-skull';
   skull.castShadow = true;
   skull.receiveShadow = true;
   group.add(skull);
@@ -589,6 +763,7 @@ function buildHead(params, materials) {
     new THREE.ConeGeometry(headW * 0.072, headH * 0.2, 8),
     skin,
   );
+  noseBridge.name = 'studio-nose-bridge';
   noseBridge.position.set(0, -headH * 0.06 * faceRig.noseLength, headD * 0.462);
   noseBridge.scale.z = 0.78;
   noseBridge.scale.y = faceRig.noseLength;
@@ -597,6 +772,7 @@ function buildHead(params, materials) {
   noseBridge.castShadow = true;
   group.add(noseBridge);
   const noseTip = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.055, 10, 8), skin);
+  noseTip.name = 'studio-nose-tip';
   noseTip.scale.set(1.1 * noseTipWidth, 0.8 * noseTipHeight, 0.9);
   noseTip.position.set(0, noseTipY, headD * 0.49);
   group.add(noseTip);
@@ -652,6 +828,7 @@ function buildHead(params, materials) {
     lipTone,
   );
   upperLip.position.set(0, mouthY, headD * 0.443);
+  upperLip.name = 'studio-upper-lip';
   group.add(upperLip);
 
   const lowerShape = new THREE.Shape();
@@ -671,6 +848,7 @@ function buildHead(params, materials) {
     lipTone,
   );
   lowerLip.position.set(0, mouthY - headH * 0.004, headD * 0.441);
+  lowerLip.name = 'studio-lower-lip';
   jawPivot.add(lowerLip);
 
   const mouthLine = new THREE.Mesh(
@@ -695,6 +873,7 @@ function buildHead(params, materials) {
   const earProtrusion = (faceRig.earProtrusion || 1);
   [-1, 1].forEach((side) => {
     const ear = new THREE.Group();
+    ear.name = `studio-ear-${side < 0 ? 'left' : 'right'}`;
     ear.position.set(side * headW * (0.475 + (earProtrusion - 1) * 0.08), -headH * 0.01, -headD * 0.03);
     ear.scale.setScalar(earSize);
     ear.rotation.y = side * (earAngle - 1) * 0.9;
@@ -738,6 +917,7 @@ function buildHead(params, materials) {
     // single strongest cartoon cue left in the face; 0.84 keeps the same lid
     // geometry and reads as an adult eye instead of a bead.
     eye.scale.y = 0.84;
+    eye.name = `studio-eye-${side < 0 ? 'left' : 'right'}`;
     eye.userData.side = side;
     eye.userData.baseX = eye.position.x;
     eye.userData.baseY = eye.position.y;
@@ -754,6 +934,7 @@ function buildHead(params, materials) {
       [side * headW * 0.43, browY - headH * 0.012, headD * 0.42],
     ];
     const browMesh = curveTube(browPoints, headH * 0.012 * brow.thick, browMaterial, 14, 6);
+    browMesh.name = `studio-brow-${side < 0 ? 'left' : 'right'}`;
     browMesh.userData.baseY = browMesh.position.y;
     browMesh.userData.side = side;
     group.add(browMesh);
@@ -788,6 +969,7 @@ function buildHead(params, materials) {
     capGeometry.computeVertexNormals();
     capGeometry.scale(headW * 0.5 * 0.995, headH * 0.5 * 0.99, headD * 0.5 * 1.005);
     const cap = new THREE.Mesh(capGeometry, materials.hair);
+    cap.name = 'studio-hair-cap';
     cap.castShadow = true;
     hairGroup.add(cap);
 
@@ -907,40 +1089,22 @@ function buildHead(params, materials) {
   }
   group.add(hairGroup);
 
-  // Facial hair sits on the jaw, not on the lips.
-  if (facialHair !== 'clean') {
-    const beardColor = new THREE.MeshStandardMaterial({
-      color: mixColor(materials.hairColor, materials.skinColor, 0.18),
-      roughness: 0.86,
-      metalness: 0.02,
-      transparent: true,
-      opacity: facialHair === 'stubble' ? 0.32 : 0.92,
-    });
-    if (facialHair === 'stubble' || facialHair === 'beard') {
-      const jawShell = new THREE.Mesh(
-        new THREE.SphereGeometry(headW * 0.5, 24, 16, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.3),
-        beardColor,
-      );
-      jawShell.scale.set(1.015, 1.02, 1.015);
-      jawShell.position.y = -headH * 0.035;
-      group.add(jawShell);
-    }
-    if (facialHair === 'beard' || facialHair === 'goatee') {
-      const chin = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.16, 14, 10), beardColor);
-      chin.scale.set(1.1, 0.55, 0.7);
-      chin.position.set(0, -headH * 0.16, headD * 0.36);
-      jawPivot.add(chin);
-    }
-    if (facialHair === 'beard' || facialHair === 'goatee') {
-      const moustache = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.12, 14, 8), beardColor);
-      moustache.scale.set(1, 0.26, 0.5);
-      moustache.position.set(0, -headH * 0.185, headD * 0.428);
-      group.add(moustache);
-    }
-  }
+  // Facial hair sits on the jaw, not on the lips, and covers every id the
+  // wardrobe offers — see FACIAL_HAIR_STYLES.
+  const facialHairGroup = buildFacialHair({
+    style: facialHair,
+    headW,
+    headH,
+    headD,
+    materials,
+    jawPivot,
+    group,
+  });
 
   group.userData.eyes = eyeParts;
   group.userData.mouth = { upperLip, lowerLip, mouthLine };
+  group.userData.facialHair = facialHairGroup;
+  group.userData.facialHairStyle = facialHair;
   group.userData.face = {
     jawPivot,
     eyes: eyeParts,
@@ -951,7 +1115,62 @@ function buildHead(params, materials) {
   return group;
 }
 
-function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, materials, sex }) {
+/**
+ * Sculpt the torso lathe from a smooth vase into a body.
+ *
+ * A lathe gives the right silhouette but a surface with no landmarks, which is
+ * what reads as a mannequin in closeup. This displaces the vertices in place:
+ * pectorals either side of a sternum groove, a crease under the ribs, shoulder
+ * blades and a spine groove on the back, and a shallow cloth ripple where the
+ * garment hangs free. No new mesh, no new material, no new draw call — the same
+ * geometry, reshaped once at build time.
+ *
+ * The jacket and the shirt get the identical function, so the clearance the
+ * fit inspector measures between them is unchanged.
+ */
+function sculptTorsoSurface(geometry, { half, torsoLength, hipW, shoulderW, anatomy = true, folds = true }) {
+  const position = geometry?.attributes?.position;
+  if (!position || torsoLength <= 0) return geometry;
+  const span = Math.max(torsoLength, 1e-6);
+  const unit = Math.max(hipW, 1e-6);
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const radius = Math.hypot(x, z) || 1e-6;
+    const t = (y + half) / span; // 0 at the hem, 1 at the shoulder line
+    const front = z / radius;
+    const back = -front;
+    let delta = 0;
+    if (anatomy) {
+      const chest = Math.exp(-((t - 0.66) ** 2) / (2 * 0.1 * 0.1));
+      const lobe = Math.exp(-(((Math.abs(x) - shoulderW * 0.19) / (shoulderW * 0.15)) ** 2) / 2);
+      const sternum = Math.exp(-((x / (shoulderW * 0.05)) ** 2) / 2);
+      if (front > 0) delta += unit * 0.05 * chest * lobe * front * front - unit * 0.028 * chest * sternum * front;
+      const ribs = Math.exp(-((t - 0.42) ** 2) / (2 * 0.035 * 0.035));
+      if (front > 0) delta -= unit * 0.011 * ribs * front;
+      const blade = Math.exp(-((t - 0.74) ** 2) / (2 * 0.09 * 0.09))
+        * Math.exp(-(((Math.abs(x) - shoulderW * 0.2) / (shoulderW * 0.13)) ** 2) / 2);
+      if (back > 0) delta -= unit * 0.026 * blade * back;
+      if (back > 0) delta -= unit * 0.018 * Math.exp(-((x / (shoulderW * 0.045)) ** 2) / 2) * Math.exp(-((t - 0.55) ** 2) / 0.18);
+    }
+    if (folds) {
+      // Two bands: one where the fabric is pulled at the hem, one under the
+      // ribs. Higher frequencies read as noise at walking distance.
+      const band = Math.exp(-((t - 0.34) ** 2) / 0.02) + 0.6 * Math.exp(-((t - 0.16) ** 2) / 0.012);
+      delta += unit * 0.005 * band * Math.sin((x + z) * 46 + t * 9);
+    }
+    if (delta === 0) continue;
+    const scale = (radius + delta) / radius;
+    position.setX(i, x * scale);
+    position.setZ(i, z * scale);
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, materials, sex, lod = 0 }) {
   const torso = new THREE.Group();
   torso.name = 'studio-torso';
   const half = torsoLength / 2;
@@ -971,11 +1190,15 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
     [shoulderW * 0.46, half * 0.94],
     [shoulderW * 0.3, half],
   ];
-  const bodyGeo = new THREE.LatheGeometry(
+  const bodyGeo = sculptTorsoSurface(new THREE.LatheGeometry(
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
     44,
-  );
+  ), { half, torsoLength, hipW, shoulderW });
   const body = new THREE.Mesh(bodyGeo, clothing.shirt);
+  // Deliberately NOT `garment-*`: this lathe is the torso surface the fit
+  // inspector measures the outer garments against. Naming it a garment would
+  // remove the only body surface in the torso from the clearance check.
+  body.name = 'studio-torso-shell';
   body.scale.z = sex === 'female' ? 0.62 : 0.66;
   body.castShadow = true;
   body.receiveShadow = true;
@@ -995,7 +1218,9 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   if (clothing.kind === 'suit' || clothing.kind === 'punk') {
     // Jacket shell over the shirt, open at the front with two lapels.
     const jacketProfile = profile.map(([r, y]) => new THREE.Vector2(r * 1.035, y));
-    const jacket = new THREE.Mesh(new THREE.LatheGeometry(jacketProfile, 44), clothing.jacket);
+    const jacketGeo = sculptTorsoSurface(new THREE.LatheGeometry(jacketProfile, 44), { half, torsoLength, hipW, shoulderW });
+    const jacket = new THREE.Mesh(jacketGeo, clothing.jacket);
+    jacket.name = 'garment-jacket';
     jacket.scale.z = (sex === 'female' ? 0.62 : 0.66) * 1.04;
     jacket.castShadow = true;
     torso.add(jacket);
@@ -1010,7 +1235,7 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
     const shirtV = new THREE.Mesh(new THREE.ShapeGeometry(shirtShape), clothing.shirt);
     shirtV.position.set(0, half * 0.58, shoulderW * 0.312);
     torso.add(shirtV);
-    if (clothing.kind === 'suit') {
+    if (clothing.kind === 'suit' && !lod) {
       for (let i = 0; i < 2; i += 1) {
         const button = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.008, 10), clothing.accent);
         button.rotation.x = Math.PI / 2;
@@ -1066,7 +1291,7 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   // ribbing. A smooth lathe is what reads as a mannequin in closeup, so the
   // clothing carries the same construction lines a real hoodie or jacket has.
   const seamMat = clothing.jacketEdge;
-  [-1, 1].forEach((side) => {
+  if (!lod) [-1, 1].forEach((side) => {
     const seam = curveTube([
       [side * shoulderW * 0.2, half * 0.92, shoulderW * 0.2],
       [side * shoulderW * 0.34, half * 0.86, shoulderW * 0.26],
@@ -1080,16 +1305,20 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
     zip.name = 'garment-zip';
     zip.position.set(0, half * 0.22, shoulderW * 0.318);
     torso.add(zip);
-    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.008), clothing.accent);
-    pull.name = 'garment-zip-pull';
-    pull.position.set(0, half * 0.47, shoulderW * 0.325);
-    torso.add(pull);
+    if (!lod) {
+      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.008), clothing.accent);
+      pull.name = 'garment-zip-pull';
+      pull.position.set(0, half * 0.47, shoulderW * 0.325);
+      torso.add(pull);
+    }
   }
   if (clothing.kind === 'hoodie') {
-    const pocketLip = new THREE.Mesh(new THREE.BoxGeometry(shoulderW * 0.32, 0.012, 0.018), clothing.jacketEdge);
-    pocketLip.name = 'garment-pocket-lip';
-    pocketLip.position.set(0, -half * 0.36, shoulderW * 0.315);
-    torso.add(pocketLip);
+    if (!lod) {
+      const pocketLip = new THREE.Mesh(new THREE.BoxGeometry(shoulderW * 0.32, 0.012, 0.018), clothing.jacketEdge);
+      pocketLip.name = 'garment-pocket-lip';
+      pocketLip.position.set(0, -half * 0.36, shoulderW * 0.315);
+      torso.add(pocketLip);
+    }
   }
   const hemRib = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.545, 0.011, 8, 32), clothing.waist);
   hemRib.name = 'garment-hem-rib';
@@ -1102,10 +1331,30 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   waistband.scale.z = 0.66;
   waistband.position.y = -half * 0.92;
   torso.add(waistband);
+  // Belt, buckle and fly. The waistband ring ended the garment with no sign of
+  // how it closes; three small parts carry that read at no rig cost.
+  if (clothing.kind !== 'suit') {
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(hipW * 0.505, 0.009, 6, 30), clothing.waist);
+    belt.name = 'garment-belt';
+    belt.rotation.x = Math.PI / 2;
+    belt.scale.z = 0.66;
+    belt.position.y = -half * 0.94;
+    torso.add(belt);
+    if (!lod) {
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.018, 0.008), clothing.accent);
+      buckle.name = 'garment-belt-buckle';
+      buckle.position.set(0, -half * 0.94, shoulderW * 0.319);
+      torso.add(buckle);
+      const fly = new THREE.Mesh(new THREE.BoxGeometry(0.006, torsoLength * 0.1, 0.006), clothing.waist);
+      fly.name = 'garment-fly-seam';
+      fly.position.set(0, -half * 1.02, shoulderW * 0.315);
+      torso.add(fly);
+    }
+  }
   return { torso, body };
 }
 
-function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat, clothing }) {
+function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat, clothing, lod = 0 }) {
   const upperLength = armLength * 0.52;
   const foreLength = armLength * 0.34;
   const shoulder = new THREE.Group();
@@ -1159,7 +1408,9 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
     { length: 0.042, radius: 0.0065, spread: 0.0057, curl: 0.09 },
     { length: 0.035, radius: 0.0056, spread: 0.0165, curl: 0.15 },
   ];
-  for (const [i, digit] of digits.entries()) {
+  // A phone keeps three digits: the fan and the sizes still read, and two
+  // capsules per hand are two draw calls the crowd can spend elsewhere.
+  for (const [i, digit] of (lod ? digits.slice(0, 3) : digits).entries()) {
     const finger = new THREE.Mesh(
       new THREE.CapsuleGeometry(H * digit.radius, H * digit.length, 6, 10),
       skin,
@@ -1186,7 +1437,7 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   return { shoulder, elbow, wrist, palm };
 }
 
-function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) {
+function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lod = 0 }) {
   const thighLength = legLength * 0.5;
   const shinLength = legLength * 0.46;
   const hip = new THREE.Group();
@@ -1196,6 +1447,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
     new THREE.CylinderGeometry(H * 0.052 * build, H * 0.038 * build, thighLength, 24, 1),
     clothing.trousers,
   );
+  thigh.name = `garment-trouser-thigh-${side < 0 ? 'left' : 'right'}`;
   thigh.position.y = -thighLength / 2;
   thigh.castShadow = true;
   hip.add(thigh);
@@ -1207,6 +1459,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
     new THREE.CylinderGeometry(H * 0.038 * build, H * 0.022 * build, shinLength, 22, 1),
     clothing.trousers,
   );
+  shin.name = `garment-trouser-shin-${side < 0 ? 'left' : 'right'}`;
   shin.position.y = -shinLength / 2;
   shin.castShadow = true;
   knee.add(shin);
@@ -1225,9 +1478,17 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
   const ankle = new THREE.Group();
   ankle.position.y = -shinLength;
   knee.add(ankle);
+  // The sole hangs H*0.027 below the ankle, which put every built body about
+  // 11 mm under the pavement. Lift the ankle by exactly that remainder so the
+  // sole lands on y = 0: the hip and knee keep their authored heights and no
+  // bone is scaled. `scripts/lib`-free on purpose — this is build-time maths.
+  const ankleRootY = legLength - thighLength - shinLength;
+  const soleBottom = ankleRootY - H * 0.027;
+  if (soleBottom < 0) ankle.position.y -= soleBottom;
 
   // Shoe: a sole, a shaped upper and a toe. Boots add a shaft.
   const sole = new THREE.Mesh(new THREE.BoxGeometry(H * 0.076, H * 0.022, H * 0.17), shoeMat);
+  sole.name = `garment-shoe-sole-${side < 0 ? 'left' : 'right'}`;
   sole.position.set(0, -H * 0.016, H * 0.038);
   ankle.add(sole);
   const upper = new THREE.Mesh(new THREE.SphereGeometry(H * 0.044, 26, 18), shoeMat);
@@ -1239,9 +1500,22 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat }) 
     shaft.position.set(0, H * 0.055, -H * 0.005);
     ankle.add(shaft);
   }
-  const lace = new THREE.Mesh(new THREE.BoxGeometry(H * 0.028, H * 0.006, H * 0.005), clothing.accent);
-  lace.position.set(0, H * 0.02, H * 0.09);
-  ankle.add(lace);
+  if (!lod) {
+    const lace = new THREE.Mesh(new THREE.BoxGeometry(H * 0.028, H * 0.006, H * 0.005), clothing.accent);
+    lace.position.set(0, H * 0.02, H * 0.09);
+    ankle.add(lace);
+  }
+  // Toe cap and heel counter: the two panels a real shoe shows first, and what
+  // stops the upper from reading as one smooth pod.
+  const toeCap = new THREE.Mesh(new THREE.BoxGeometry(H * 0.072, H * 0.03, H * 0.028), shoeMat);
+  toeCap.name = `garment-shoe-toe-${side < 0 ? 'left' : 'right'}`;
+  toeCap.position.set(0, -H * 0.004, H * 0.095);
+  toeCap.rotation.x = -0.22;
+  ankle.add(toeCap);
+  const heel = new THREE.Mesh(new THREE.BoxGeometry(H * 0.068, H * 0.036, H * 0.02), shoeMat);
+  heel.name = `garment-shoe-heel-${side < 0 ? 'left' : 'right'}`;
+  heel.position.set(0, H * 0.006, -H * 0.028);
+  ankle.add(heel);
   return { hip, knee, ankle };
 }
 
@@ -1263,6 +1537,10 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   const sex = String(avatarOutfitId(avatar)).startsWith('female') ? 'female' : 'male';
   const outfitId = avatarOutfitId(avatar);
   const kind = outfitId.includes('suit') ? 'suit' : outfitId.includes('punk') ? 'punk' : 'hoodie';
+  // One lower level of model detail for the phone and for crowd NPCs: the
+  // smallest garment furniture, two fingers per hand and a coarser skull.
+  // Nothing that carries the silhouette is dropped, and the rig is identical.
+  const lod = detail === 'mobile' || detail === 'npc' ? 1 : 0;
 
   const skinColor = palette.skin.color;
   /*
@@ -1327,17 +1605,12 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   root.name = 'studio-rig';
   group.add(root);
 
-  // Proportions. Seven and a half heads is the realistic standing ratio; the
-  // authored low-poly figure was closer to six and read as a toy.
-  const headH = H * 0.142;
-  const headW = headH * (sex === 'female' ? 0.64 : 0.68) * face.width;
-  const headD = headH * 0.84 * face.depth;
-  const legLength = H * (sex === 'female' ? 0.53 : 0.52);
-  const torsoLength = H * 0.295;
-  const neckLength = H * 0.03;
-  const shoulderW = H * (sex === 'female' ? 0.215 : 0.236) * build;
-  const hipW = H * (sex === 'female' ? 0.2 : 0.182) * build;
-  const armLength = H * 0.36;
+  // Proportions. Seven heads is the realistic standing ratio; the authored
+  // low-poly figure was closer to six and read as a toy. `studioProportions`
+  // owns the numbers so the fit inspector and the motion engine can read the
+  // same skeleton without re-deriving it.
+  const proportions = studioProportions({ H, build, sex, face });
+  const { headH, headW, headD, legLength, torsoLength, neckLength, shoulderW, hipW, armLength } = proportions;
 
   const torsoParts = buildTorso({
     H,
@@ -1348,6 +1621,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     clothing,
     materials: { skin, hair },
     sex,
+    lod,
   });
   const torsoGroup = torsoParts.torso;
   torsoGroup.position.y = legLength + torsoLength / 2;
@@ -1356,7 +1630,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   const legs = [];
   const knees = [];
   [-1, 1].forEach((side) => {
-    const leg = buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat: shoes });
+    const leg = buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat: shoes, lod });
     // The hip pivot is already at legLength in world; the torso sits above it.
     leg.hip.position.y = legLength;
     root.add(leg.hip);
@@ -1379,6 +1653,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       skin,
       handMat: skin,
       clothing,
+      lod,
     });
     // Arms hang from the shoulder line, in the torso group's local space.
     arm.shoulder.position.y = torsoLength / 2 - H * 0.015;
@@ -1391,6 +1666,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
 
   // Neck and head.
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(headW * 0.26, headW * 0.31, neckLength * 1.35, 24), skin);
+  neck.name = 'studio-neck';
   neck.position.y = legLength + torsoLength + neckLength * 0.35;
   neck.castShadow = true;
   root.add(neck);
@@ -1418,6 +1694,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       eyeColor: eyes.color,
       brow,
       facialHair: look.facialHair || 'clean',
+      skullSegments: lod ? 22 : 34,
       seed: seed || `${avatar.name || 'player'}:${outfitId}`,
     },
     { skin, skinColor, hair, hairHighlight, hairColor: palette.hairColor.color },
@@ -1473,6 +1750,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     headGroup,
     root,
     torso: torsoParts.body,
+    proportions,
     height: H,
     torsoLength,
     legLength,
@@ -1491,6 +1769,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   group.userData.palette = palette;
   group.userData.faceRig = faceRig;
   group.userData.faceExpression = faceExpression;
+  group.userData.proportions = proportions;
   group.userData.studio2026 = { outfitId, length: H, face: look.face, eyes: look.eyes, faceRig: true };
   setStudioFace(group, { expression: faceExpression });
   return group;

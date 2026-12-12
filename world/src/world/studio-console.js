@@ -15,6 +15,26 @@ export const MAX_IMPORT_BYTES = 40 * 1024 * 1024;
 export const AUDIO_ACCEPT = 'audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac,.webm';
 
 /**
+ * The two tunings the room runs at. 440 is concert pitch and changes nothing;
+ * 432 runs the whole desk slightly slower and lower. It is a real varispeed, so
+ * the session gets softer in pitch and a little longer in time — the line says
+ * so rather than pretending a sample can be retuned for free.
+ */
+export const TUNINGS = [
+  { id: '440', hz: 440, label: '440 Hz', line: 'Concert pitch. The desk plays at the tempo it was cut at.' },
+  { id: '432', hz: 432, label: '432 Hz', line: 'A softer A: 1.8% slower and lower across the whole desk.' },
+];
+
+export function tuningById(id) {
+  return TUNINGS.find((tuning) => tuning.id === String(id)) || TUNINGS[0];
+}
+
+/** The varispeed ratio for a tuning: 1 at 440 Hz, below 1 at 432 Hz. */
+export function tuningRatio(id) {
+  return Math.round((tuningById(id).hz / 440) * 10000) / 10000;
+}
+
+/**
  * Vocal chains, in the order a producer reaches for them.
  * `gainDb` is input trim, `lowDb`/`highDb` are shelves at 180 Hz / 6 kHz,
  * `comp` is the compressor's threshold in dB, `verb` is the wet mix.
@@ -186,8 +206,18 @@ export function selfTestSummary(lines = []) {
 }
 
 /** The session record a bounce saves: no payout, so it cannot be farmed. */
-export function studioSessionRecord({ title, bpm = 92, peaks = [], chain = {}, recorded = false, durationSeconds = 0, at = Date.now() } = {}) {
+export function studioSessionRecord({
+  title,
+  bpm = 92,
+  peaks = [],
+  chain = {},
+  recorded = false,
+  durationSeconds = 0,
+  tuning = '440',
+  at = Date.now(),
+} = {}) {
   const preset = presetById(chain?.presetId);
+  const pitch = tuningById(tuning);
   return {
     id: `session-${at.toString(36)}`,
     title: sessionTitle(title),
@@ -197,6 +227,7 @@ export function studioSessionRecord({ title, bpm = 92, peaks = [], chain = {}, r
     notes: sessionNotes({ chain, recorded, durationSeconds }),
     chain: { presetId: preset.id, ...clampChain({ ...preset, ...chain }) },
     recorded: !!recorded,
+    tuning: pitch.id,
     durationSeconds: Math.max(0, Math.round((Number(durationSeconds) || 0) * 10) / 10),
     signature: peakSignature(peaks),
     createdAt: at,
