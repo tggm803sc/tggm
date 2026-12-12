@@ -930,12 +930,29 @@ async function firstPaidProducerGig() {
   await console.waitFor({state:'hidden'});
   const phone = page.locator('.w-phone');
   const card = phone.locator('[aria-label="First career gig"]');
-  async function openPhoneHome() {
-    await controls.press('p');
-    await chapterButton(phone.getByRole('button',{name:'Phone home',exact:true}));
+  async function openPhone() {
+    if (!await phone.isVisible()) await controls.press('p');
+    await phone.waitFor({state:'visible'});
   }
-  await openPhoneHome();
-  await chapterButton(phone.getByRole('button',{name:'Gig details',exact:true}));
+  async function openPhoneHome() {
+    await openPhone();
+    const screen=phone.locator('.w-home-now');
+    const back=phone.getByRole('button',{name:'Back to phone home',exact:true});
+    if (!await screen.isVisible()) {
+      await chapterButton(back);
+      await screen.waitFor({state:'visible'});
+    }
+  }
+  async function openJobs() {
+    await openPhone();
+    const dock=phone.getByRole('tab',{name:/Jobs/i});
+    if (!await card.isVisible()) {
+      if (await dock.isVisible()) await chapterButton(dock);
+      else await chapterButton(phone.getByRole('button',{name:/Jobs/i}).first());
+      await card.waitFor({state:'visible'});
+    }
+  }
+  await openJobs();
   await card.getByText('Pitch the next session',{exact:true}).waitFor();
   await chapterButton(card.getByRole('button',{name:'Route to The Vault',exact:true}));
   await phone.waitFor({state:'hidden'});
@@ -1012,8 +1029,7 @@ async function firstPaidProducerGig() {
   await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session && window.__TGG_WORLD__?.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
   const reloaded = await payout();
   if (JSON.stringify(paid)!==JSON.stringify(reloaded)) throw new Error('Continue lost or duplicated the first producer payment.');
-  await openPhoneHome();
-  await chapterButton(phone.getByRole('button',{name:/Jobs/}).first());
+  await openJobs();
   await card.getByRole('heading',{name:'First gig complete'}).waitFor();
   await captureCheckpoint('chapter-first-paid-producer-after-reload');
   record('career:first-producer-receipt-preserved',{...reloaded});
