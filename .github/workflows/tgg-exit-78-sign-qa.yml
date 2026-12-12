@@ -1,0 +1,52 @@
+name: TGG Exit 78 sign artifact QA
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-exit-78-sign-qa.yml'
+      - '.github/scripts/check-exit-78-sign-visual.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: tgg-live-preview
+          run-id: '48914982280'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/chester-sign-preview
+      - name: Verify the artifact stamp and exact #434 tree
+        run: |
+          set -euo pipefail
+          head=7cb85d5898a94201f85cb126ef3cc80ff16cef32
+          artifact_head=$(node -p 'require(process.env.RUNNER_TEMP+"/chester-sign-preview/tgg-preview-build.json").commit')
+          test "$artifact_head" = "3a9eb9e14662fa377dc51717ae34bcdc5966e096"
+          git fetch --no-tags origin "$head" "$artifact_head"
+          test "$(git rev-parse "$head^{tree}")" = "$(git rev-parse "$artifact_head^{tree}")"
+          mkdir -p "$RUNNER_TEMP/chester-sign-proof"
+          cp "$RUNNER_TEMP/chester-sign-preview/tgg-preview-build.json" "$RUNNER_TEMP/chester-sign-proof/build-stamp.json"
+          echo "pr_head=$head" > "$RUNNER_TEMP/chester-sign-proof/exact-head.txt"
+          echo "artifact_checkout=$artifact_head" >> "$RUNNER_TEMP/chester-sign-proof/exact-head.txt"
+      - name: Install locked dependencies and Chromium
+        working-directory: world
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Open the built preview and pose the car at both sign positions
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 -d "$RUNNER_TEMP/chester-sign-preview" > "$RUNNER_TEMP/chester-sign-proof/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          cp .github/scripts/check-exit-78-sign-visual.mjs world/check-exit-78-sign-visual.mjs
+          node world/check-exit-78-sign-visual.mjs http://127.0.0.1:4173 "$RUNNER_TEMP/chester-sign-proof" candidate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exit-78-sign-view
+          path: ${{ runner.temp }}/chester-sign-proof/
