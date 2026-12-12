@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { rainParticleCount, snowParticleCount, weatherSeed } from '../weather.js';
+import { rainIntersectsRoof } from './weather-exclusion.js';
 
 const MAX_DROPS = 1100;
 const DROP_RADIUS = 28;
@@ -34,8 +35,9 @@ export function createWeatherFx({ scene, profile = 'pc' } = {}) {
     positions[base + 5] = z;
   }
 
+  const drawn = new Float32Array(MAX_DROPS * 6);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('position', new THREE.BufferAttribute(drawn, 3));
   geometry.setDrawRange(0, 0);
   const material = new THREE.LineBasicMaterial({
     color: '#b9cde2',
@@ -71,7 +73,7 @@ export function createWeatherFx({ scene, profile = 'pc' } = {}) {
   /**
    * @param {{rain?: number, wind?: number, center?: {x:number,z:number}, delta?: number, enabled?: boolean, profile?: string}} frame
    */
-  function update({ rain = 0, wind = 0, center = { x: 0, z: 0 }, delta = 0, enabled = true, profile: active = profile } = {}) {
+  function update({ rain = 0, wind = 0, center = { x: 0, z: 0 }, delta = 0, enabled = true, profile: active = profile, exclusions = [] } = {}) {
     accumulated += Math.min(Math.max(Number(delta) || 0, 0), 0.05);
     const nextCount = rainParticleCount(active, rain, enabled);
     const nextVisible = nextCount > 0;
@@ -84,24 +86,37 @@ export function createWeatherFx({ scene, profile = 'pc' } = {}) {
       geometry.setDrawRange(0, 0);
       return { count: 0, visible: false };
     }
-    count = nextCount;
-    geometry.setDrawRange(0, count * 2);
+    let drawnCount = 0;
     material.opacity = 0.28 + Math.min(0.22, rain * 0.22);
     const windX = (Number(wind) || 0) * 3.6;
     const windZ = (Number(wind) || 0) * 0.9;
     const step = Math.min(Math.max(Number(delta) || 0, 0), 0.05);
-    for (let i = 0; i < count; i += 1) {
+    for (let i = 0; i < nextCount; i += 1) {
       const base = i * 6;
       positions[base] += windX * step;
       positions[base + 2] += windZ * step;
       positions[base + 1] -= speed[i] * step;
-      if (positions[base + 1] <= 0.15) respawn(i, center.x, center.z);
+      if (positions[base + 1] <= 0.15 || Math.abs(positions[base] - center.x) > DROP_RADIUS + 5 || Math.abs(positions[base + 2] - center.z) > DROP_RADIUS + 5) respawn(i, center.x, center.z);
       positions[base + 3] = positions[base] + windX * 0.08;
       positions[base + 4] = positions[base + 1] - 0.9;
       positions[base + 5] = positions[base + 2] + windZ * 0.08;
+      if (rainIntersectsRoof(positions[base], positions[base+1], positions[base+2],
+        positions[base+3], positions[base+4], positions[base+5], exclusions)) {
+        // A streak that enters a roof volume is sent back to the sky. Hiding it
+        // only while it was inside the box made it reappear under the roof on
+        // the far side, which is rain falling indoors through the ceiling.
+        respawn(i, center.x, center.z);
+        continue;
+      }
+      const dest = drawnCount++ * 6;
+      for (let k = 0; k < 6; k += 1) drawn[dest+k] = positions[base+k];
     }
+    count = drawnCount;
+    geometry.setDrawRange(0, count * 2);
     geometry.attributes.position.needsUpdate = true;
-    return { count, visible: true };
+    visible = count > 0;
+    mesh.visible = visible;
+    return { count, visible };
   }
 
   function dispose() {

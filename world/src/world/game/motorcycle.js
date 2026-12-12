@@ -45,7 +45,9 @@ function buildWheel({ x, y, z, radius, width, chrome, rubber, name, front }) {
   disc.position.x = width * 0.42;
   spin.add(disc);
 
-  return { steer: front ? steer : null, spin, group: front ? steer : spin };
+  // Keep both axle mounts attached. Only the front mount may steer;
+  // returning the rear spin alone would discard its translated axle mount.
+  return { steer: front ? steer : null, spin, group: steer };
 }
 
 export function makeMotorcycle() {

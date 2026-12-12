@@ -12,6 +12,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolveCameraCollision } from '../src/world/game/vehicle-camera.js';
 
 import {
   EYE_AIM,
@@ -27,16 +28,17 @@ const TARGET = { x: 0, y: 1.25, z: 0 };
 const HEADING = 0;
 const DESIRED = { x: 0, y: 2.6, z: -5.8 };
 
-const run = (colliders = [], shoulder = false, target = TARGET) => resolveFootCamera({
+const run = (colliders = [], shoulder = false, target = TARGET, side = 0) => resolveFootCamera({
   target,
   desired: { x: target.x, y: DESIRED.y, z: target.z + DESIRED.z },
   heading: HEADING,
   colliders,
   shoulder,
+  side,
 });
 
 /** The boom a wall at `meters` behind the player leaves, for choosing fixtures. */
-const boomAt = (meters) => run([wallBehind(TARGET, HEADING, meters)]).collision.boom;
+const boomAt = (meters) => Math.abs(resolveCameraCollision(TARGET, DESIRED, [wallBehind(TARGET, HEADING, meters)]).z);
 
 test('a parked car with maxY does not collapse the boom like a wall', () => {
   const car = { ...wallBehind(TARGET, HEADING, 0.8, { halfWidth: 1.2 }), maxY: 1.45, tag: 'vehicle' };
@@ -79,27 +81,44 @@ test('a wall inside the minimum boom switches to the shoulder rig', () => {
   const rig = run([wallBehind(TARGET, HEADING, meters)]);
   assert.equal(rig.tier, 'shoulder');
   assert.equal(rig.collision.fallback, 'shoulder');
-  // Over the player's head, not on the ceiling.
-  assert.equal(rig.position.y, TARGET.y + 1.35);
-  // Aiming past the player into the room, so their head is not all that shows.
+  assert.equal(rig.position.y, TARGET.y + 0.7);
   assert.equal(rig.aim.z, TARGET.z + SHOULDER_AIM);
+  assert.ok(rig.aim.y < TARGET.y, 'keep the lower body in frame');
   assert.equal(rig.hideBody, false);
 });
 
-test('flush against the wall uses the eye tier and hides the body', () => {
-  const meters = 1.2;
-  assert.ok(boomAt(meters) < EYE_RIG_BOOM, `boom ${boomAt(meters)}`);
-  const rig = run([wallBehind(TARGET, HEADING, meters)]);
-  assert.equal(rig.tier, 'eye');
-  assert.equal(rig.collision.fallback, 'eye');
-  // The regression that created this tier: the lens must not sit behind a head
-  // it cannot see past. At most a hand's width back, at eye height.
-  assert.ok(Math.hypot(rig.position.x - TARGET.x, rig.position.z - TARGET.z) <= 0.1);
-  assert.equal(rig.position.y, TARGET.y + 0.45);
-  assert.equal(rig.aim.z, TARGET.z + EYE_AIM);
-  assert.equal(rig.aim.y, 1.45);
-  // Standing at the eye means the player's own body would fill the lens.
-  assert.equal(rig.hideBody, true);
+const rearWall = wallBehind(TARGET, HEADING, 1.2);
+const rightWall = { minX:0.56,maxX:0.83,minZ:-2,maxZ:3,top:2.7 };
+const leftWall = { minX:-0.83,maxX:-0.56,minZ:-2,maxZ:3,top:2.7 };
+
+test('a rear wall alone keeps a collision-checked third-person view', () => {
+  assert.ok(boomAt(1.2) < EYE_RIG_BOOM);
+  const rig = run([rearWall]);
+  assert.equal(rig.tier, 'quarter');
+  assert.equal(rig.hideBody, false);
+  assert.equal(rig.collision.fallback, 'quarter');
+  assert.ok(rig.collision.boom >= 1.48);
+  assert.ok(rig.position.z > rearWall.maxZ);
+  assert.ok(rig.aim.y < TARGET.y);
+});
+
+test('a right obstruction selects the other shoulder and keeps it once clear', () => {
+  const first=run([rearWall,rightWall]);
+  assert.equal(first.tier,'quarter');
+  assert.equal(first.side,-1);
+  const second=run([rearWall],true,TARGET,first.side);
+  assert.equal(second.side,-1);
+  assert.ok(second.position.x<0);
+});
+
+test('the eye fallback is kept for an actual alcove with both sides blocked', () => {
+  const rig = run([rearWall,rightWall,leftWall]);
+  assert.equal(rig.tier,'eye');
+  assert.equal(rig.hideBody,true);
+  assert.equal(rig.collision.fallback,'eye');
+  assert.ok(Math.hypot(rig.position.x-TARGET.x,rig.position.z-TARGET.z)<=0.1);
+  assert.equal(rig.aim.z,TARGET.z+EYE_AIM);
+  assert.equal(rig.aim.y,1.45);
 });
 
 test('the shoulder rig is sticky on both sides of its threshold', () => {
@@ -125,19 +144,12 @@ test('leaving the wall clears the stickiness', () => {
   assert.equal(clear.tier, 'boom');
 });
 
-test('the eye tier is entered and left by the same sticky rule', () => {
-  // Just outside the eye boundary it is still a shoulder rig; crossing it makes
-  // the eye rig, and coming back out returns to the shoulder rig, not to the
-  // boom, because the wall is still inside the minimum boom.
-  const nearShoulder = 1.9;
-  assert.ok(boomAt(nearShoulder) > EYE_RIG_BOOM && boomAt(nearShoulder) < MIN_FOOT_BOOM);
-  assert.equal(run([wallBehind(TARGET, HEADING, nearShoulder)], true).tier, 'shoulder');
-
-  const atEye = run([wallBehind(TARGET, HEADING, 1.2)], true);
-  assert.equal(atEye.tier, 'eye');
-  const backOut = run([wallBehind(TARGET, HEADING, nearShoulder)], atEye.shoulder);
-  assert.equal(backOut.tier, 'shoulder');
-  assert.equal(backOut.hideBody, false);
+test('the quarter view releases only after the larger clearance threshold', () => {
+  const band = [wallBehind(TARGET, HEADING, 1.8)];
+  assert.ok(boomAt(1.8) > EYE_RIG_BOOM);
+  assert.equal(run(band,true).tier,'shoulder');
+  assert.equal(run(band,true,TARGET,1).tier,'quarter');
+  assert.equal(run([wallBehind(TARGET, HEADING, 2.15)],true,TARGET,1).tier,'shoulder');
 });
 
 test('a low collider is looked over instead of shortening the boom', () => {
