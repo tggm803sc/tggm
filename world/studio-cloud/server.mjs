@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import { ASSIGNMENT_TYPE, nextAssignment, normalizeAssignmentJob } from '../src/production/assignment-manifest.mjs';
 import {pathToFileURL} from 'node:url';
-import {createQueueStore} from '../src/production/autopilot-store.mjs';
+import {createQueueStore,probeSlotUntil} from '../src/production/autopilot-store.mjs';
 import {createWorkerStore} from '../src/production/autopilot-workers.mjs';
 import {discoverModels,routeTable} from '../src/production/model-router.mjs';
 
@@ -44,7 +44,7 @@ function operatorLogin(req,allowlist){
   return {login,reason:null};
 }
 
-export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now,probeStartsPerMinute=PROBE_STARTS_PER_MINUTE}){
+export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now,probeStartsPerMinute=PROBE_STARTS_PER_MINUTE,allowProbeRevoke=false}){
   const allowlist=new Set(operatorLogins.map(login=>String(login).trim().toLowerCase()).filter(Boolean));
   if(!allowlist.size)throw Error('At least one Tailscale operator login is required');
   const queue=createQueueStore(queuePath);
@@ -66,7 +66,8 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
       workerConnected:registry.some(w=>w.online),
       dispatcher:{
         type:'model-probe',maxActive:1,workerWaiters:demand.waiting,maxStartsPerMinute:probeStartsPerMinute,
-        active:snapshot.jobs.filter(j=>j.type==='model-probe'&&j.status==='leased'&&j.leaseUntil>now()).length,
+        active:snapshot.jobs.filter(j=>probeSlotUntil(j,now())>0).length,
+        draining:snapshot.jobs.filter(j=>j.status==='revoked'&&probeSlotUntil(j,now())>0).length,
         queued:snapshot.jobs.filter(j=>j.type==='model-probe'&&j.status==='queued').length,
       },
     };
@@ -99,6 +100,20 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
         const snapshot=await queue.snapshot();
         const job=snapshot.jobs.find(j=>j.id===decodeURIComponent(url.pathname.slice(6)));
         return job?sendJson(res,200,{job}):sendJson(res,404,{error:'Unknown job'});
+      }
+      if(req.method==='POST'&&url.pathname==='/jobs/revoke-probe'&&allowProbeRevoke===true){
+        if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))
+          return sendJson(res,403,{error:'Probe revoke requires local operator ingress'});
+        const data=await body(req);
+        if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||
+            typeof data.id!=='string'||!(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/).test(data.id))
+          return sendJson(res,400,{error:'Exact model probe ID required'});
+        const revoked=await queue.revokeProbe(data.id,now());
+        if(revoked.result==='not-found')return sendJson(res,404,{error:'Model probe not found'});
+        if(revoked.result==='not-revocable')return sendJson(res,409,{error:'Model probe cannot be revoked'});
+        if(revoked.result==='revoked')demand.wake();
+        return sendJson(res,200,{id:data.id,status:'revoked',alreadyRevoked:revoked.result==='already-revoked',
+          draining:revoked.draining,physicalCancellation:false});
       }
       if(req.method==='POST'&&url.pathname==='/jobs/enqueue'){
         const data=await body(req);
