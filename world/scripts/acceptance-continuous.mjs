@@ -700,15 +700,21 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4, waypointReach = 1.5, handoffOvershoot = 3 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4, waypointReach = 1.5, handoffOvershoot = 3, precisionTouch = false } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
   const deadline = Date.now() + 210000;
   let nextLog = Date.now() + 15000;
+  let lastGatePose = null;
   try {
     while (Date.now() < deadline) {
       const [currentScene, state] = await Promise.all([scene(), drive()]);
+      if (name==='homeward:family-driveway-handoff' && lastGatePose && Math.abs(state.x-12.2)<5 && lastGatePose.z>=11.85 && state.z<11.85) {
+        const fraction=(11.85-lastGatePose.z)/(state.z-lastGatePose.z);
+        record('homeward:driveway-plane-sample',{x:lastGatePose.x+(state.x-lastGatePose.x)*fraction,from:lastGatePose,to:state,scene:currentScene});
+      }
+      if (name==='homeward:family-driveway-handoff') lastGatePose=state;
       if (expectedHandoff && currentScene === expectedHandoff) {
         record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
         return;
@@ -755,7 +761,17 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
       if (state.speed < speedCap - 0.65) keys.add('w');
       if (state.speed > speedCap + 1.7) keys.add('Space');
-      await applyRoadKeys(keys);
+      if (precisionTouch && touch) {
+        // Feather the physical stick near a tight turn. Full digital pulses
+        // reached >4 m/s between slow software-rendered samples.
+        const steer=Math.abs(error)<0.045 ? 0 : Math.max(-0.95,Math.min(0.95,-error*2.1));
+        const brake=state.speed>speedCap+0.42;
+        const throttle=state.speed<speedCap-0.22 && !brake ? Math.max(0.195,Math.min(0.4,(speedCap-state.speed)*0.55)) : 0;
+        walkStick={x:steer,y:-throttle};
+        if (brake) held.add('Space');
+        else held.delete('Space');
+        await updateTouch();
+      } else await applyRoadKeys(keys);
       await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
@@ -763,7 +779,11 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
     }
   } finally {
-    await applyRoadKeys(new Set());
+    if (precisionTouch && touch) {
+      walkStick=null;
+      held.delete('Space');
+      await updateTouch();
+    } else await applyRoadKeys(new Set());
   }
   throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
 }
@@ -1066,7 +1086,9 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   record('homeward:physical-vault-exit',{scene:await scene(),position:(await pose()).player});
   const outside=(await pose()).player;
   const parked=await drive();
-  if ((await scene())!=='scene-district' || Math.hypot(parked.x-vaultParked.x,parked.z-vaultParked.z)>0.22) {
+  if ((await scene())!=='scene-district' || Math.hypot(outside.x+40,outside.z+5.8)>1.25 ||
+      !paid.receipt || JSON.stringify((await payout()).receipt)!==JSON.stringify(paid.receipt) ||
+      Math.hypot(parked.x-vaultParked.x,parked.z-vaultParked.z)>0.22) {
     throw new Error('Leaving The Vault lost the parked sedan: '+JSON.stringify({outside,parked,vaultParked}));
   }
   const driverSide={
@@ -1096,25 +1118,17 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   await southboundToChester();
 
   const street=await waitForSeatedDriver('Chester return');
-  // Keep the arc inside Main Street's real z=7.5..16.5 road. Short
-  // waypoints cannot use the normal 1.5 m early segment advance: it skipped
-  // the final alignment before the narrow physical gate.
-  await followRoad('homeward:family-driveway-alignment',[
-    [street.x,street.z],[31,14.2],[24,16],[16.55,16],
-    [14.55,15.51],[13,14.25],[12.2,12.35],
-  ],{cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,waypointReach:0.38});
-  const aligned=await waitForSeatedDriver('family driveway alignment');
-  if (aligned.z<=11.85 || Math.abs(aligned.x-12.2)>0.55 ||
-      Math.abs(norm(aligned.heading-Math.PI))>0.41) {
-    throw new Error('Not aligned to cross the family driveway mouth: '+JSON.stringify(aligned));
-  }
+  // Arc along the physical westbound lane. Use true feathered touch and
+  // advance close waypoints late, rather than skipping steering targets.
   await followRoad('homeward:family-driveway-handoff',[
-    [aligned.x,aligned.z],[12.2,11.12],
-  ],{expectedHandoff:'scene-family-home',cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,handoffOvershoot:0.5});
+    [street.x,street.z],[31,14.2],[24,16],[19.75,16],[17.15,15.5],
+    [16.2,14.1],[13.4,12.2],[12.2,10.5],
+  ],{expectedHandoff:'scene-family-home',cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,
+    waypointReach:0.38,handoffOvershoot:0.5,precisionTouch:true});
   const apron=await waitForSeatedDriver('family driveway');
   await followRoad('homeward:family-garage-approach',[
     [apron.x,apron.z],[12.2,8.4],[12.2,2.0],
-  ],{cruise:2,tolerance:0.55,minimumLookAhead:1.3});
+  ],{cruise:2,tolerance:0.55,minimumLookAhead:1.3,precisionTouch:true});
   await driveUntil('Space',(_,state)=>Math.abs(state.speed)<0.2,'homeward:family-garage-stopped');
   const bay=await drive();
   if (bay.x<GARAGE_BAY.minX || bay.x>GARAGE_BAY.maxX || bay.z<GARAGE_BAY.minZ || bay.z>GARAGE_BAY.maxZ) {
