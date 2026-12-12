@@ -74,7 +74,8 @@ export const WEATHER_TYPES = {
 };
 
 const BLOCK_ORDER = ['clear', 'overcast', 'rain', 'storm', 'snow'];
-const BLOCK_CUTOFFS = [0.34, 0.60, 0.80, 0.93, 1];
+const BASE_CUTOFFS = [0.38, 0.68, 0.92, 1];
+const SNOW_CUTOFFS = [0.34, 0.60, 0.80, 0.93, 1];
 const BLOCK_COUNT = 24 / WEATHER_BLOCK_HOURS;
 const RAIN_THRESHOLD = 0.08;
 const SNOW_THRESHOLD = 0.5;
@@ -115,9 +116,9 @@ export function weatherSeed(value = 0) {
 export function weatherBlock(day = 1, index = 0, seed = 0, { allowSnow = false } = {}) {
   const raw = weatherSeed(`${seed}:${Math.trunc(day)}:${Math.trunc(index)}`);
   const roll = (raw % 1000) / 1000;
-  const picked = BLOCK_CUTOFFS.findIndex((cutoff) => roll < cutoff);
+  const picked = (allowSnow ? SNOW_CUTOFFS : BASE_CUTOFFS).findIndex((cutoff) => roll < cutoff);
   const id = BLOCK_ORDER[picked === -1 ? 0 : picked];
-  const type = WEATHER_TYPES[id === "snow" && !allowSnow ? "overcast" : id];
+  const type = WEATHER_TYPES[id];
   return { snow: 0, ...type, day: Math.trunc(day), index: Math.trunc(index), roll: Math.round(roll * 1000) / 1000 };
 }
 
@@ -203,7 +204,7 @@ export function rainParticleCount(profile = 'pc', rain = 0, enabled = true) {
   if (!enabled) return 0;
   const amount = clamp(Number(rain) || 0, 0, 1);
   if (amount <= 0.02) return 0;
-  const mobile = profile === 'mobile' || profile?.id === 'mobile';
+  const mobile = /^mobile(?:-|$)/.test(profile?.id ?? profile);
   const maximum = mobile ? 360 : 1100;
   return Math.round((maximum * amount) / 10) * 10;
 }
@@ -213,7 +214,7 @@ export function snowParticleCount(profile = 'pc', snow = 0, enabled = true) {
   if (!enabled) return 0;
   const amount = clamp(Number(snow) || 0, 0, 1);
   if (amount <= 0.02) return 0;
-  const mobile = profile === 'mobile' || profile?.id === 'mobile';
+  const mobile = /^mobile(?:-|$)/.test(profile?.id ?? profile);
   const maximum = mobile ? 240 : 700;
   return Math.round((maximum * amount) / 10) * 10;
 }

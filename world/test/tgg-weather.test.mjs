@@ -33,3 +33,25 @@ test('mobile snow respects budget, toggle and disposal',()=>{
  assert.equal(fx.update({snow:1,enabled:false}).visible,false);
  fx.dispose();assert.equal(scene.children.length,0);
 });
+
+test('snow disabled preserves the original four forecasts across all roll ranges',()=>{
+ const seen=new Set();
+ for(let seed=0;seed<4096;seed++){
+   const {id,roll}=weatherBlock(1,0,seed);
+   const expected=roll<0.38?'clear':roll<0.68?'overcast':roll<0.92?'rain':'storm';
+   assert.equal(id,expected);
+   seen.add(id);
+ }
+ assert.equal(seen.size,4);
+});
+test('Mobile Low applies both particle budgets during profile changes',async()=>{
+ const {rainParticleCount,snowParticleCount}=await import('../src/world/weather.js');
+ for(const p of ['mobile-low',{id:'mobile-low'}]){
+   assert.equal(rainParticleCount(p,1),360);
+   assert.equal(snowParticleCount(p,1),240);
+ }
+ const fx=createSnowFx({scene:new Scene()});
+ for(const [profile,count] of [['pc-high',700],['mobile-low',240],['pc-high',700]])
+   assert.equal(fx.update({profile,snow:1}).count,count);
+ fx.dispose();
+});
