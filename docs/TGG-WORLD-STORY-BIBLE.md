@@ -218,3 +218,11 @@ The story ends with her words:
 Use the [150-idea cinematic production slate](TGG-WORLD-CINEMATIC-100.md) for the batches, scene card, and verification checklist; use the [master 150 tracker](TGG-WORLD-REALITY-150-TRACKER.md) for scoped implementation and release evidence. On the live game branch, prioritize a continuous, playable Moving Day staging pass: stable garage placement for a new career, load belongings, clear doorway and driveway, drive onto Main Street, reach 721 East, then return home. Preserve the recorded position for existing saves. This sequence is **not** a ruling on placement relative to the five-act opening in §2. The canonical bus, Local, Tariq, Gate 9 and van return before Maya, and seven career paths are unchanged.
 
 When writing a scene, start from this Bible and record the script/source passage, what the player actually does, when control returns, the state saved, and the evidence needed before release. Keep dialogue and conflict decisions marked proposed until approved. Use the browser/physical-device distinction in §7. The Lost Heir remains separate.
+
+### Opening reconciliation for production
+
+- **Main campaign:** preserve the canonical bus arrival and subsequent Local/Tariq order in §2. Apply cinematic upgrades to it only against approved story beats.
+- **Fresh New Life / Moving Day:** preserve the shipped family-home start, garage departure and first-apartment progression as the playable New Life opening. Treat this as a separate entry flow until a screenplay explicitly approves its chronological placement. Do not convert an existing save from one path to the other.
+- **Airport arrival in the Act I screenplay and older three-act opening:** retain those pages as working/legacy material. They are not alternate production canon and must not replace the bus beat or unlock Maya early. Audit and promote only approved passages with a named state transition and normal-controls proof.
+
+This is a production routing rule, not a new narrative event or a claim that the game already exposes all paths as separate buttons. Track any integration decision here and in the corresponding playable screenplay before changing either entry flow.
