@@ -131,11 +131,12 @@ async function until(read,predicate,ms=5000){
   }
 }
 
-test('private waiter wakes on operator enqueue, skips unapproved assignment drafts, and respects a single model slot',async()=>{
+test('private waiter wakes on operator enqueue, skips parked assignment and general jobs, and respects a single model slot',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'tgg-worker-demand-'));
   const {app,operator,worker}=await start(dir);
   try{
     assert.equal((await post(operator,'/jobs/enqueue',{id:'parked',type:'assignment-draft',priority:100})).status,200);
+    assert.equal((await post(operator,'/jobs/enqueue',{id:'general',type:'general',priority:99})).status,200);
     const waiting=post(worker,'/jobs/claim',{worker:'worker-one',waitMs:8000,ttl:60000});
     await until(()=>app.status(),s=>s.dispatcher.workerWaiters===1);
     assert.equal((await post(worker,'/jobs/claim',{worker:'worker-one',waitMs:8000})).status,429);
@@ -151,6 +152,7 @@ test('private waiter wakes on operator enqueue, skips unapproved assignment draf
     assert.equal(finished.json.job.status,'review');
     assert.equal((await Promise.race([follow,sleep(3000).then(()=>null)]))?.json?.job?.id,'second');
     assert.equal((await call(operator,'/jobs/parked')).json.job.status,'queued');
+    assert.equal((await call(operator,'/jobs/general')).json.job.status,'queued');
   }finally{await Promise.all([close(app.operatorServer),close(app.workerServer)]);await rm(dir,{recursive:true,force:true});}
 });
 

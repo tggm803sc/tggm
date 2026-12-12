@@ -24,6 +24,7 @@ import { createPoolManager, createVectorPool } from './object-pool.js';
 import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
+const MOBILE_NIGHT_HDR = HDR_ASSET('sky_night_512.hdr');
 const HDR_SOURCES = {
   night: HDR_ASSET('sky_night_1k.hdr'),
   dusk: HDR_ASSET('sky_dusk_1k.hdr'),
@@ -408,30 +409,36 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   const hdrCache = new Map();
   let hdrTarget = null;
   let environmentMode = null;
+  let environmentRequest = null;
+  let environmentProbeTier = 'procedural';
   let environmentToken = 0;
   let environmentDisposed = false;
   async function applyEnvironment(mode) {
     if (environmentDisposed) return;
     const key = HDR_SOURCES[mode] ? mode : 'night';
-    if (environmentMode === key || !settings.environmentSize) return;
+    const mobileNight = key === 'night' && settings.mobile && settings.id === 'mobile-low';
+    const sourceUrl = mobileNight ? MOBILE_NIGHT_HDR : HDR_SOURCES[key];
+    if (environmentRequest === sourceUrl || !settings.environmentSize) return;
     environmentMode = key;
+    environmentRequest = sourceUrl;
     const token = ++environmentToken;
     try {
-      let source = hdrCache.get(key);
+      let source = hdrCache.get(sourceUrl);
       if (!source) {
-        source = await new RGBELoader().loadAsync(HDR_SOURCES[key]);
+        source = await new RGBELoader().loadAsync(sourceUrl);
         if (environmentDisposed) { source.dispose(); return; }
         // A rapid day/night/day change can start two requests for one sky.
-        // Keep only one texture per key and release the redundant download.
-        const cached = hdrCache.get(key);
+        // Keep one texture per source URL, releasing a redundant decode.
+        const cached = hdrCache.get(sourceUrl);
         if (cached) { if (cached !== source) source.dispose(); source = cached; }
-        else hdrCache.set(key, source);
+        else hdrCache.set(sourceUrl, source);
       }
       if (token !== environmentToken) return;
       const next = pmrem.fromEquirectangular(source);
       hdrTarget?.dispose?.();
       hdrTarget = next;
       scene.environment = next.texture;
+      environmentProbeTier = mobileNight ? 'mobile-night-512' : 'original-1k';
       // Ultra boosts the same HDR probes; there is no planar/SSR pass yet.
       scene.environmentIntensity = settings.reflections ? 1.25 : 1;
     } catch (error) {
@@ -439,6 +446,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       console.warn('[world] HDR environment unavailable', key, error);
       // Keep the procedural probe rather than leaving the scene with none.
       scene.environment = ensureProceduralEnvironment();
+      environmentProbeTier = 'procedural';
       scene.environmentIntensity = settings.mobile ? 0.5 : 0.65;
     }
   }
@@ -1098,6 +1106,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       anisotropy: settings.anisotropy,
       detail: settings.detail,
       environment: environmentMode,
+      environmentProbeTier,
       environmentResolution: settings.environmentSize,
       webgl: renderer.capabilities?.isWebGL2 ? 'WebGL 2' : 'WebGL 1',
       webgpu: typeof navigator !== 'undefined' && navigator.gpu ? 'API present (WebGL 2 renderer in use)' : 'unavailable',

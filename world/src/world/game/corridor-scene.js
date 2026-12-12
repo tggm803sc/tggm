@@ -1,3 +1,4 @@
+import { corridorTrafficClearance, corridorTrafficYield } from './corridor-traffic-clearance.js';
 /**
  * I-77 North, Chester → Charlotte: a manually drivable corridor.
  *
@@ -542,7 +543,6 @@ export function buildCorridor({ settings = {} } = {}) {
     grounds.push({ minX: 10, maxX: 30, minZ: 70, maxZ: 130, top: 0.07, y: 0.07, tag: 'off-ramp' });
     grounds.push({ minX: 3, maxX: 20, minZ: 50, maxZ: 100, top: 0.07, y: 0.07, tag: 'off-ramp' });
     grounds.push({ minX: -2, maxX: 10, minZ: 34, maxZ: 70, top: 0.07, y: 0.07, tag: 'off-ramp' });
-    signBoard(root, 'EXIT 78\nChester · SC-9', { x: 31.4, y: 3.8, z: CORRIDOR_LANDMARKS.exit84.z, w: 5.6, h: 2.1, rotation: Math.PI });
   }
   // --- Southbound exit back to Chester -------------------------------------
   // The corridor used to be one-way in practice: the south carriageway ran out
@@ -562,8 +562,29 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(returnApron);
   grounds.push({ minX: -6, maxX: 34, minZ: 44, maxZ: 132, top: 0.06, y: 0.06, tag: 'chester-return' });
   grounds.push({ minX: -7, maxX: 10, minZ: -12, maxZ: 3, top: 0.06, y: 0.06, tag: 'chester-return-gate' });
-  signBoard(root, 'EXIT 78\nChester · SC-9', { x: 29, y: 3.6, z: 150, w: 5.2, h: 1.9 });
-  root.add(box(0.2, 4.4, 0.2, material('#767d83'), [26.6, 2.2, 150]));
+  // In the compressed southbound approach there is room for one advance
+  // notice and one exit marker, not two signs on top of each other at z=150.
+  // Keep both the panel and its supports outside the drivable shoulder.
+  const exitZ = CORRIDOR_LANDMARKS.exit84.z;
+  const exitSignX = SOUTH.maxX + 5.2;
+  const supportMaterial = material('#767d83', { metalness: 0.4, roughness: 0.65 });
+  for (const {id, z, label, height} of [
+    { id: 'advance', z: exitZ + 75, label: 'EXIT 78 AHEAD\nChester · SC-9', height: 2.1 },
+    { id: 'exit', z: exitZ, label: 'EXIT 78\nChester · SC-9', height: 1.9 },
+  ]) {
+    const y = 4.05;
+    const name = 'chester-exit-78-' + id;
+    const panel = signBoard(root, label, { x: exitSignX, y, z, w: 5.5, h: height, rotation: Math.PI });
+    panel.name = name;
+    const postHeight = y - height / 2 + 0.13;
+    for (const side of [-1, 1]) {
+      const post = box(0.16, postHeight, 0.16, supportMaterial, [
+        exitSignX + side * 1.95, postHeight / 2, z + 0.13,
+      ]);
+      post.name = name + '-post-' + (side === -1 ? 'west' : 'east');
+      root.add(post);
+    }
+  }
   signBoard(root, 'CHESTER\nSC-9 WEST', { x: 9, y: 4.4, z: 62, w: 4.6, h: 1.8, bg: '#274a7a' });
   root.add(box(0.2, 4.0, 0.2, material('#767d83'), [7, 2.0, 62]));
 
@@ -917,17 +938,9 @@ export function buildCorridor({ settings = {} } = {}) {
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
       for (const car of traffic) {
-        let speed = car.baseSpeed;
-        // Northbound traffic brakes and pulls into the next lane for the player's
-        // car instead of driving through it or parking in its path.
-        if (playerVehicle && car.direction > 0 && Math.abs(playerVehicle.x - car.x) < 2.4) {
-          const gap = car.z - playerVehicle.z;
-          if (gap > 0 && gap < 50) {
-            speed = Math.min(speed, Math.max(6, (gap - 8) * 0.9));
-            if (gap < 38 && !car.targetX) car.targetX = car.x < 7 ? car.x + 3.8 : car.x - 3.8;
-          }
-          if (gap > 0 && gap < 5) speed = 0;
-        }
+        const lanes = car.direction > 0 ? LANES_N : LANES_S;
+        const yieldToPlayer = corridorTrafficYield(car, playerVehicle, lanes, traffic);
+        if (yieldToPlayer.lane != null) car.targetX = yieldToPlayer.lane;
         if (car.targetX != null) {
           const step = Math.sign(car.targetX - car.x) * Math.min(Math.abs(car.targetX - car.x), delta * 3.2);
           car.x += step;
@@ -935,8 +948,11 @@ export function buildCorridor({ settings = {} } = {}) {
           car.collider.minX = car.x - car.halfWidth;
           car.collider.maxX = car.x + car.halfWidth;
         }
-        car.speed += (speed - car.speed) * Math.min(1, delta * 2.6);
-        car.z += car.speed * delta * car.direction;
+        car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
+        const intended = car.speed * delta;
+        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
+        car.z += travel * car.direction;
+        if (travel < intended && delta > 0) car.speed = travel / delta;
         if (car.direction > 0 && car.z > LENGTH + 20) {
           car.z = 40;
           car.speed = car.baseSpeed;

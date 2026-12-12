@@ -88,7 +88,10 @@ try {
   await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
   await page.evaluate(({baseline,x})=>{
-    const s=window.__TGG_WORLD__.session;
+    const world=window.__TGG_WORLD__;
+    delete world.save.world.entry.starterGaragePending; // isolated staged legacy return fixture
+    const s=world.session;
+    s.syncSave(world.save);
     s.enterScene(baseline?'scene-family-home':'scene-neighborhood');
     s.debugEnterVehicle('driver');
     s.debugDrive({x,z:baseline?4.36:13.8,heading:Math.PI});
