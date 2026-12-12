@@ -19,6 +19,8 @@
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { familyGarageFootRoute } from '../src/world/game/family-driveway-link.js';
+import { GARAGE_BAY } from '../src/world/game/home-garage.js';
 
 const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
@@ -34,6 +36,8 @@ const garageStartOnly = process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+const homewardChapter = process.env.TGG_CHAPTER_HOMEWARD === '1';
+if (homewardChapter && !firstCareer) throw new Error('TGG_CHAPTER_HOMEWARD requires TGG_FIRST_CAREER.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -696,7 +700,7 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4 } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
@@ -728,7 +732,7 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         segment += 1;
         continue;
       }
-      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const lookAhead = Math.max(minimumLookAhead, Math.min(11, Math.abs(state.speed) * 0.7));
       const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
       let targetX = x0 + dx * t;
       let targetZ = z0 + dz * t;
@@ -784,6 +788,10 @@ async function richburgAndChesterReturn() {
   // visitMainCity ends on foot beside the same west-facing parked car.
   await interact(/get in your car/i, 'return to Chester car');
   await waitForSeatedDriver('return to Chester car');
+  await southboundToChester();
+}
+
+async function southboundToChester() {
   await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const started = await drive();
@@ -998,6 +1006,7 @@ async function firstPaidProducerGig() {
   const paid = await payout();
   if (!paid.receipt || paid.cash <= before.cash) throw new Error('Producer pitch has no positive cash payout and saved receipt.');
   record('career:first-producer-paid',{payout:paid.cash-before.cash,receipt:paid.receipt});
+  if (homewardChapter) return returnFromPaidGig({payout,paid,vaultParked});
   await page.reload({waitUntil:'domcontentloaded'});
   await chapterButton(page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first());
   await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session && window.__TGG_WORLD__?.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
@@ -1008,6 +1017,84 @@ async function firstPaidProducerGig() {
   await card.getByRole('heading',{name:'First gig complete'}).waitFor();
   await captureCheckpoint('chapter-first-paid-producer-after-reload');
   record('career:first-producer-receipt-preserved',{...reloaded});
+}
+
+async function returnFromPaidGig({ payout, paid, vaultParked }) {
+  await walkTo(0,7.2,{tolerance:0.38,label:'homeward: Vault exit'});
+  await interact(/leave The Vault/i,'leave the Vault through its door');
+  await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugState.venue,null,{timeout:45000});
+  const outside=(await pose()).player;
+  const parked=await drive();
+  if ((await scene())!=='scene-district' || Math.hypot(parked.x-vaultParked.x,parked.z-vaultParked.z)>0.22) {
+    throw new Error('Leaving The Vault lost the parked sedan: '+JSON.stringify({outside,parked,vaultParked}));
+  }
+  const driverSide={
+    x:parked.x-Math.cos(parked.heading)*2.15+Math.sin(parked.heading)*0.8,
+    z:parked.z+Math.sin(parked.heading)*2.15+Math.cos(parked.heading)*0.8,
+  };
+  for (const [i,[x,z]] of vaultCurbWaypoints(parked,outside,driverSide).entries()) {
+    await walkTo(x,z,{tolerance:0.35,label:'homeward: around sedan '+(i+1)});
+  }
+  await walkTo(driverSide.x,driverSide.z,{tolerance:0.44,label:'homeward: sedan driver door'});
+  await interact(/drive the /i,'homeward: Vault car');
+  const seated=await waitForSeatedDriver('Vault car');
+  // The sedan is west-facing. Turn via the existing West End/Studio Row
+  // blocks rather than reversing down a public avenue or rotating in place.
+  await followRoad('homeward:meridian-to-721-east',[
+    [seated.x,seated.z],[-49,-17],[-88,-18],[-92,-23],[-92,-91],[-87,-96],
+    [-5,-96],[0,-102],[0,-143],
+  ],{expectedHandoff:'scene-apartments',cruise:9,tolerance:3.4});
+  await waitForSeatedDriver('721 East westbound through lane');
+  await captureCheckpoint('homeward-721-east-crossing');
+  await southboundToChester();
+
+  const street=await waitForSeatedDriver('Chester return');
+  await followRoad('homeward:family-driveway-handoff',[
+    [street.x,street.z],[31,14.8],[24,16.15],[20.2,16.15],
+    [16.55,15.51],[13.73,13.62],[12.2,11.85],[12.2,10.5],
+  ],{expectedHandoff:'scene-family-home',cruise:2.6,tolerance:0.85,minimumLookAhead:1.4});
+  const apron=await waitForSeatedDriver('family driveway');
+  await followRoad('homeward:family-garage-approach',[
+    [apron.x,apron.z],[12.2,8.4],[12.2,2.0],
+  ],{cruise:2,tolerance:0.55,minimumLookAhead:1.3});
+  await driveUntil('Space',(_,state)=>Math.abs(state.speed)<0.2,'homeward:family-garage-stopped');
+  const bay=await drive();
+  if (bay.x<GARAGE_BAY.minX || bay.x>GARAGE_BAY.maxX || bay.z<GARAGE_BAY.minZ || bay.z>GARAGE_BAY.maxZ) {
+    throw new Error('Not parked within the actual family garage bay: '+JSON.stringify(bay));
+  }
+  await captureCheckpoint('homeward-parked-in-family-garage');
+  await interact(/e to get out/i,'homeward: exit the sedan');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot',null,{timeout:45000});
+  const foot=(await pose()).player;
+  for (const [i,{x,z}] of familyGarageFootRoute(foot,bay).entries()) {
+    await walkTo(x,z,{tolerance:0.3,label:'homeward: garage side door '+(i+1)});
+  }
+  await walkTo(8.2,3.25,{tolerance:0.3,label:'homeward: inside family kitchen'});
+  const before=await payout();
+  if (JSON.stringify(before)!==JSON.stringify(paid)) throw new Error('The return changed the first gig payout.');
+  const inspection=()=>page.evaluate(()=>({
+    position:window.__TGG_WORLD__.session.debugPose(),
+    apartment:window.__TGG_WORLD__.save.world.life?.apartment,
+    done:window.__TGG_WORLD__.save.world.entry.movingDay.done,
+  }));
+  const inside=await inspection();
+  if (inside.position.scene!=='scene-family-home' || inside.position.mode!=='foot' ||
+      inside.position.player.x>=9 || !inside.apartment?.keys || inside.apartment?.lease?.unitId!=='2b' ||
+      !inside.apartment?.furnitureRoom?.items.some(item=>item.catalogId==='lounge-chair') ||
+      inside.done.length!==10) throw new Error('Returned home but lost opening progress: '+JSON.stringify(inside));
+  await captureCheckpoint('homeward-family-kitchen');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await chapterButton(page.getByRole('button',{name:/^Continue(?:\\s|$)/i}).first());
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:45000});
+  const continued=await inspection();
+  const after=await payout();
+  if (JSON.stringify(paid)!==JSON.stringify(after) || JSON.stringify(inside.apartment)!==JSON.stringify(continued.apartment) ||
+      Math.hypot(inside.position.player.x-continued.position.player.x,inside.position.player.z-continued.position.player.z)>0.35 ||
+      continued.position.mode!=='foot' || continued.done.length!==10) {
+    throw new Error('Continue changed the returned-home checkpoint or opening progress: '+JSON.stringify({continued,after}));
+  }
+  await captureCheckpoint('homeward-family-kitchen-after-continue');
+  record('homeward:opening-chapter-preserved',{position:continued.position.player,payout:after.cash,receipt:after.receipt,keys:continued.apartment.keys});
 }
 
 async function apartmentAndStudio() {
@@ -1122,7 +1209,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: homewardChapter ? 'fresh-garage-paid-producer-and-back-inside-family-home' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
