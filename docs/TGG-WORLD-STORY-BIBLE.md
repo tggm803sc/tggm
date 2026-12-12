@@ -208,3 +208,13 @@ The story ends with her words:
 - The connecting events and ending above are new story development; the recovered narration remains the source material.
 - This arc must not overwrite Maya, Dante, Tariq, Local, the seven careers, or the five-act campaign structure.
 - Implementation (if pursued) would be as a separate narrative layer — DLC, expansion, or standalone mode — with its own characters, locations, and progression systems.
+
+---
+
+## 11. Cinematic production slate and Moving Day staging
+
+**Status:** Proposed development companion. No act order, character history, screenplay dialogue, unlock, or canon data is changed here.
+
+Use the [100-idea cinematic production slate](TGG-WORLD-CINEMATIC-100.md) for the batches, scene card, and verification checklist. On the live game branch, prioritize a continuous, playable Moving Day staging pass: stable garage placement for a new career, load belongings, clear doorway and driveway, drive onto Main Street, reach 721 East, then return home. Preserve the recorded position for existing saves. This sequence is **not** a ruling on placement relative to the five-act opening in §2. The canonical bus, Local, Tariq, Gate 9 and van return before Maya, and seven career paths are unchanged.
+
+When writing a scene, start from this Bible and record the script/source passage, what the player actually does, when control returns, the state saved, and the evidence needed before release. Keep dialogue and conflict decisions marked proposed until approved. Use the browser/physical-device distinction in §7. The Lost Heir remains separate.
