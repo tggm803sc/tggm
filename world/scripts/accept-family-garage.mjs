@@ -10,20 +10,24 @@ const base=process.argv[2] || 'http://127.0.0.1:4210/world.html';
 const out=process.env.TGG_EVIDENCE_DIR || 'artifacts/garage-driving';
 const touch=process.env.TGG_INPUT==='touch';
 const baseline=process.env.TGG_GARAGE_BASELINE==='1';
+const familyVisit=process.env.TGG_FAMILY_VISIT==='1';
+const familyStop=process.env.TGG_FAMILY_VISIT_STOP==='shallow' ? 4.05 : 3.2;
+assert(!familyVisit || (touch && !baseline), 'Family-visit check requires TGG_INPUT=touch and the normal garage build.');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:640,height:420},hasTouch:touch,isMobile:touch});
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
 let previousPoints = [];
+let walkAxes = null;
 
 async function updateTouch() {
   const points = [];
-  const x = (Number(held.has('d')) - Number(held.has('a')));
-  const y = (Number(held.has('s')) - Number(held.has('w')));
+  const x = walkAxes?.x ?? (Number(held.has('d')) - Number(held.has('a')));
+  const y = walkAxes?.y ?? (Number(held.has('s')) - Number(held.has('w')));
   if (x || y) {
     const rect = await page.locator('.w-stick').boundingBox();
-    const reach = rect.width * 0.42 / Math.hypot(x, y);
+    const reach = rect.width * (walkAxes ? 0.28 : 0.42) / Math.hypot(x, y);
     points.push({ id: 1, x: rect.x + rect.width / 2 + x * reach, y: rect.y + rect.height / 2 + y * reach });
   }
   if (held.has('Space')) {
@@ -50,6 +54,21 @@ page.setDefaultTimeout(60000);
 const write=(name)=>page.screenshot({path:join(out,name+'.png')});
 const query=(fn)=>page.evaluate(fn);
 const pose=()=>query(()=>window.__TGG_WORLD__.session.debugPose());
+const guidance=()=>query(()=>window.__TGG_WORLD__.session.guidance());
+async function walkToInterior(x,z) {
+  const limit=Date.now()+45000;
+  try {
+    while(Date.now()<limit){
+      const p=(await pose()).player;
+      const dx=x-p.x,dz=z-p.z,heading=p.yaw+p.orbitYaw;
+      if(Math.hypot(dx,dz)<0.24) return;
+      walkAxes={ x:-dx*Math.cos(heading)+dz*Math.sin(heading), y:-dx*Math.sin(heading)-dz*Math.cos(heading) };
+      await updateTouch();
+      await page.waitForTimeout(62);
+    }
+  } finally { walkAxes=null; await updateTouch(); }
+  throw new Error('Blocked at the garage passage: '+JSON.stringify(await pose()));
+}
 const drive=()=>query(()=>window.__TGG_WORLD__.session.debugDriveState());
 const worldWhen=(condition,arg)=>page.waitForFunction(condition,arg,{timeout:60000});
 const waitDrive=()=>worldWhen(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive);
@@ -75,6 +94,12 @@ try {
     s.debugDrive({x,z:baseline?4.36:13.8,heading:Math.PI});
   },{baseline,x:ax});
   await waitDrive();
+  if (familyVisit) {
+    const routed=await query(()=>window.__TGG_WORLD__.session.navigateTo('journey:chester'));
+    assert.equal(routed,true);
+    assert.equal((await guidance()).phase,'street-drive');
+    assert.equal((await guidance()).arrived,false);
+  }
   if (!baseline) {
     await write((touch?'touch':'keyboard')+'-street-approach');
     let heldForward=false;
@@ -87,7 +112,7 @@ try {
           assert(d.canDrive && d.speed>0 && d.x>12 && d.x<12.5);
           entered=true;
         }
-        if (entered && d.z<=4.05) break;
+        if (entered && d.z<=(familyVisit?familyStop:4.05)) break;
         // Feather accelerator through the two narrow doors; a wide-open
         // analog stick coasts too deep before a rendered brake frame.
         const want=d.speed<3.1;
@@ -105,13 +130,31 @@ try {
     assert.equal((await pose()).scene,'scene-family-home');
     const parked=await drive();
     assert(parked.z>=1.65 && parked.z<=4.5,'car must stop in the garage: '+JSON.stringify(parked));
+    if (familyVisit) {
+      assert.equal((await guidance()).phase,'parked');
+      assert.equal((await guidance()).arrived,false);
+    }
     await write((touch?'touch':'keyboard')+'-parked');
   }
   await controls.press('e');
   await worldWhen(()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot');
   const onFoot=await pose();
   await write(baseline?'before-400-staged-garage':(touch?'touch':'keyboard')+'-clear-exit');
-  if (!baseline) {
+  if (familyVisit) {
+    const leg=await guidance();
+    assert.equal(leg.phase,'side-door');
+    const door=leg.route.at(-1);
+    console.log('Garage exit path',JSON.stringify({onFoot:onFoot.player,car:await drive(),route:leg.route}));
+    for(const waypoint of leg.route.slice(0,-1)) await walkToInterior(waypoint.x,waypoint.z);
+    await walkToInterior(door.x+0.85,door.z);
+    await walkToInterior(door.x-1.2,door.z);
+    assert.equal((await guidance()).phase,'inside');
+    assert.equal((await guidance()).arrived,true);
+    assert.doesNotMatch(await page.locator('.w-prompt-label').textContent() || '', /get in your car/);
+    await write('touch-family-return-inside');
+    console.log(JSON.stringify({input:'emulated touch',stagedOnlyAtDrivewayApproach:true,walkedIntoKitchen:true,
+      scene:(await pose()).scene,player:(await pose()).player,vehicle:await drive(),guidance:await guidance()}));
+  } else if (!baseline) {
     assert(onFoot.player.x<14.25 && onFoot.player.x>9.6,'player must stay inside after vehicle exit');
     await controls.press('e');
     await waitDrive();

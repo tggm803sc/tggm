@@ -15,8 +15,8 @@ import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
-import { buildFamilyHome } from './family-home.js';
-import { crossFamilyDriveway, familyGarageCamera } from './family-driveway-link.js';
+import { buildFamilyHome, homeRoomAt } from './family-home.js';
+import { crossFamilyDriveway, FAMILY_GARAGE_PASSAGE, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
@@ -400,7 +400,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The journey is the chain of scenes a drive passes through. It survives a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
-  let pinnedJourney = null; // explicit regional GPS, not an automatic transfer
+  let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
+  let familyWelcomeShown = false;
   let guidance = null;
   const regionalPreloader = createRegionalPreloader();
   let arrivalCommitted = false;
@@ -3393,9 +3394,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (!near) {
+      const local = familyLastMile();
+      if (local?.phase === 'side-door' || local?.phase === 'street-foot') {
+        const atVehicle = canReachHomeVehicle();
+        setPrompt(local.instruction + (atVehicle ? ' · E to get back in your car' : ''));
+        if (atVehicle && interactPressed) { interactPressed=false; enterVehicle('driver'); }
+        return;
+      }
       // The family car sits in the drive: enter it here like any other scene's
       // vehicle, including when it is parked in the garage bay.
-      if (vanMesh && mode === 'foot' && distance(player, vanState) <= 4.4) {
+      if (canReachHomeVehicle()) {
         setPrompt('Press E to get in your car');
         if (interactPressed) {
           interactPressed = false;
@@ -3636,6 +3644,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The corridor's own return contract: the car comes home on Main Street,
     // not in the driveway, and the player starts beside it.
     const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
+    // A trip west from the interstate continues to the actual home, not merely
+    // the town boundary. Don't replace a different destination the driver picked.
+    if (!pinnedJourney) pinnedJourney = 'chester';
+    familyWelcomeShown = false;
     loadScene('scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
@@ -3646,7 +3658,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = Math.max(0, Math.min(18, hop.speed ?? 0));
     vanState.heading = home.heading;
-    hud.showToast('Chester · Main Street', 3);
+    hud.showToast(pinnedJourney === 'chester' ? 'Chester · Follow Main Street to Family Garage' : 'Chester · Main Street', 4);
     engine.renderer.domElement.focus?.();
     return { scene: 'scene-neighborhood', speed: vanState.speed };
   }
@@ -3686,8 +3698,41 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function inFamilyInterior() {
+    if (currentSceneId !== 'scene-family-home' || mode !== 'foot') return false;
+    const room = homeRoomAt(player.x,player.z);
+    if (!room || room.id === 'garage') return false;
+    const passage = FAMILY_GARAGE_PASSAGE;
+    if (player.z >= passage.z && player.z <= passage.z + passage.width &&
+        player.x > passage.x - PLAYER_RADIUS - 0.16) return false;
+    return true;
+  }
+
+  function canReachHomeVehicle() {
+    if (!vanMesh || mode !== 'foot' || distance(player,vanState) > 4.4) return false;
+    // A short distance through a wall doesn't put a driver next to their car.
+    if (currentSceneId === 'scene-family-home') {
+      const room = homeRoomAt(player.x,player.z);
+      if (room && room.id !== 'garage') return false;
+    }
+    return true;
+  }
+
+  function familyLastMile() {
+    if (pinnedJourney !== 'chester' || currentMissionId) return null;
+    const collision = currentVehicleConfig().collision;
+    return familyReturnStage({
+      scene: currentSceneId, mode, position: mode === 'vehicle' ? vanState : player,
+      vehicle: vanMesh ? { ...vanState, radius:collision.halfWidth ?? collision.radius,
+        halfLength:collision.halfLength } : null, inside: inFamilyInterior(),
+      frontDoor: sceneInfo?.homeAnchors?.find(anchor=>anchor.id === 'home-door'),
+    });
+  }
+
   /** The live guidance readout, for the HUD and the acceptance harness. */
   function guidanceReadout() {
+    const local = familyLastMile();
+    if (local) return { ok: true, scene: currentSceneId, destination: DESTINATIONS.chester.label, ...local };
     const point = mode === 'vehicle' ? vanState : player;
     const readout = guidance?.updateAt(point.x, point.z, point.heading);
     if (!readout?.ok) return null;
@@ -3703,15 +3748,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const point = mode === 'vehicle' ? vanState : player;
     const next = activeRegionalExit();
     const planned = DESTINATIONS[pinnedJourney];
-    const readout = guidance?.updateAt(point.x, point.z, point.heading);
+    const local = familyLastMile();
+    const readout = local || guidance?.updateAt(point.x, point.z, point.heading);
     return {
       destination: planned?.id || journey?.destination?.id || null,
       label: planned?.label || journey?.destination?.label || null,
-      instruction: next ? roadLinkPrompt(next, point) : readout?.ok ? readout.instruction : null,
-      remaining: next ? null : readout?.ok ? readout.remainingLabel : null,
-      arrived: Boolean(readout?.ok && readout.arrived),
-      route: guidance?.routePoints() || [],
-      options: journeyChoices(planned ? { destination: planned } : journey, currentSceneId),
+      instruction: next ? roadLinkPrompt(next, point) : (local || readout?.ok) ? readout.instruction : null,
+      remaining: next || local?.arrived ? null : (local || readout?.ok) ? readout.remainingLabel : null,
+      arrived: Boolean((local || readout?.ok) && readout.arrived),
+      route: local?.route ?? guidance?.routePoints() ?? [],
+      options: journeyChoices(planned ? { destination: planned } : journey, currentSceneId)
+        .map(option=>option.id === 'chester' ? { ...option, here: inFamilyInterior() } : option),
     };
   }
 
@@ -4307,11 +4354,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.showToast('No route to that destination.', 2.4);
         return false;
       }
-      if (destination.finalScene === currentSceneId) {
+      if (destination.id === 'chester' ? inFamilyInterior() : destination.finalScene === currentSceneId) {
         hud.showToast(`You are already at ${destination.label}.`, 3);
         return true;
       }
       pinnedJourney = destination.id;
+      familyWelcomeShown = false;
       navTarget = null;
       // If we are already on the interstate, only the nearby regional gate
       // determines whether this leg is northbound or southbound.
@@ -4334,6 +4382,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (pointId === 'clear') {
       navTarget = null;
       pinnedJourney = null;
+      familyWelcomeShown = false;
       hud.showToast('Route cleared.', 2);
       drawMap();
       syncPhone();
@@ -4852,6 +4901,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!sceneInfo?.map) return;
     // Placed assets are pins on the same map the mission uses, so a player finds
     // their own work by walking to it instead of being told the coordinates.
+    const homeLeg = familyLastMile();
+    const homeMarker = homeLeg?.route[0];
     const deliveredNames = new Map(deliveryAssets(worldDelivery).map((asset) => [asset.assetId, asset.name]));
     const placedMarkers = placementState.placements.map((placement) => ({
       x: placement.x,
@@ -4870,10 +4921,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       markers: [
         ...(sceneInfo.map.markers || []),
         ...(navTarget ? [{ x: navTarget.x, z: navTarget.z, label: navTarget.label, kind: 'nav', color: '#7cf6c9' }] : []),
+        ...(homeMarker && !navTarget ? [{ ...homeMarker, label: homeLeg.label, kind: 'nav', color: '#7cf6c9' }] : []),
         ...placedMarkers,
       ],
       objective: objectiveMarker(),
-      route: mode === 'vehicle' ? guidance?.routePoints() || null : null,
+      route: homeMarker && !navTarget ? [{ x: (mode==='vehicle'?vanState:player).x, z:(mode==='vehicle'?vanState:player).z }, ...homeLeg.route]
+        : mode === 'vehicle' ? guidance?.routePoints() || null : null,
     });
   }
 
@@ -7811,14 +7864,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (mode === 'vehicle' && !currentMissionId && (activeRegionalExit() || ['scene-neighborhood','scene-apartments'].includes(currentSceneId))) {
       const route = currentRoadExit();
       const stopped = Math.abs(vanState.speed) < 1.5;
-      if (route) setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
+      const local = familyLastMile();
+      if (local?.phase === 'street-drive') setPrompt(local.instruction + (stopped ? ' · E to get out' : ''));
+      else if (route) setPrompt(roadLinkPrompt(route, vanState) + (stopped ? ' · E to get out' : ''));
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
     else if (mode === 'vehicle' && !currentMissionId && currentSceneId === 'scene-family-home') {
       // The drive, the apron and the bay are drivable, so the car needs the
       // same stop-and-step-out rule it has on the street.
       const stopped = Math.abs(vanState.speed) < 1.5;
-      setPrompt(stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
+      const local = familyLastMile();
+      const exitHint = stopped ? ' · E to get out' : '';
+      setPrompt(local ? local.instruction + exitHint
+        : stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
     else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives(delta);
@@ -7892,6 +7950,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // strobing the tiers.
     if (sceneInfo?.detailLod) {
       sceneInfo.detailLod.update(engine.camera.position.distanceTo(sceneInfo.root?.position || engine.camera.position));
+    }
+    if (!familyWelcomeShown && familyLastMile()?.arrived) {
+      familyWelcomeShown = true;
+      hud.showToast('Welcome home · The Stackhouse family house', 4);
+      drawMap();
+      syncPhone();
     }
     if (navTarget && distance(player, navTarget) <= (navTarget.radius || 6)) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
