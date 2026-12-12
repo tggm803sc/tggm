@@ -2,7 +2,7 @@
  * TGG World · continuous normal-control acceptance run.
  *
  * One browser session, no debug teleport, no debug scene jump:
- *   Chester bedroom → all ten Moving Day steps → front door → driveway car →
+ *   Chester bedroom → pack → garage car → load belongings → drive out →
  *   Main Street → I-77 transfer → 900 m corridor → 721 East arrival → parking
  *   lot → Meridian main city → back to 721 East → leasing office (2B lease +
  *   keys) → hall → 2B door (boxes) → recording corner → TGG Studio console.
@@ -30,6 +30,7 @@ const browser = await chromium.launch({
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
 const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
+const garageStartOnly = process.env.TGG_GARAGE_START_ONLY === '1';
 const width = Number(process.env.TGG_VIEWPORT_WIDTH || 640);
 const height = Number(process.env.TGG_VIEWPORT_HEIGHT || 400);
 const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
@@ -304,6 +305,18 @@ async function createLife() {
   const start = await pose();
   record('life:start', { scene: start.scene, position: start.player, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
   if (start.scene !== 'scene-family-home') fail('life:start', `expected family home, got ${start.scene}`);
+  const selected = await page.evaluate(() => ({ id:window.__TGG_WORLD__.save.world.garage.activeVehicleId,
+    spawned:window.__TGG_WORLD__.session.debugVehicle(), pending:window.__TGG_WORLD__.save.world.entry.starterGaragePending }));
+  if (selected.pending) {
+    const parked=await drive();
+    if (!selected.spawned.inScene || selected.spawned.id!==selected.id || Math.abs(parked.x-12.2)>0.15 ||
+        Math.abs(parked.z-2.2)>0.15 || Math.abs(parked.heading)>0.1 || parked.mode!=='foot') {
+      throw new Error('Fresh save did not stage its chosen car nose-out in the garage: '+JSON.stringify({parked,selected}));
+    }
+    record('garage:starter-parked',{id:selected.id,vehicle:parked});
+  }
+  if (garageStartOnly && !selected.pending) throw new Error('The fresh career did not opt in to the garage opening.');
+
 }
 
 async function movingDay() {
@@ -337,6 +350,42 @@ async function movingDay() {
   await interact(/talk to your mother/i, 'family');
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
   await interact(/eat something/i, 'breakfast');
+  const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
+  if (pending) {
+    for (const [x,z,label,tolerance] of [
+      [7.75,3.0,'kitchen east aisle',0.38], [8.35,3.25,'garage side door approach',0.27],
+      [10.05,3.25,'inside garage',0.27], [10.52,2.91,'garage car loading side',0.42],
+    ]) await walkTo(x,z,{tolerance,timeout:45000,label});
+    await captureCheckpoint('garage-starter-car');
+    await interact(/load the boxes and music gear/i, 'load');
+    if ((await drive()).mode!=='foot' || (await moving()).includes('leave')) {
+      throw new Error('Loading must keep the player on foot and not award the drive-out step.');
+    }
+    if (garageStartOnly) {
+      const before = await drive();
+      const playerBefore = (await pose()).player;
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.getByRole('button',{name:/^continue your story/i}).first().click();
+      await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home');
+      const after = await drive();
+      const playerAfter = (await pose()).player;
+      if (Math.hypot(before.x-after.x,before.z-after.z)>0.12 || Math.abs(before.heading-after.heading)>0.1 ||
+          Math.hypot(playerBefore.x-playerAfter.x,playerBefore.z-playerAfter.z)>0.35 ||
+          !(await moving()).includes('load') || (await moving()).includes('leave')) {
+        throw new Error('Continue lost garage position or load progress: '+JSON.stringify({before,after,playerBefore,playerAfter}));
+      }
+      record('garage:continue-resumed-car-and-load',{vehicle:after,position:playerAfter});
+    }
+    await interact(/get in your car/i, 'garage driver door');
+    await waitForSeatedDriver('garage driver door');
+    await pullOutOfFamilyGarage();
+    const driven = await moving();
+    if (driven.length!==10 || !driven.includes('leave')) {
+      throw new Error('The actual garage crossing should complete all ten Moving Day steps: '+driven.join(','));
+    }
+    await captureCheckpoint('garage-main-street');
+    return;
+  }
 
   for (const [x, z, label, tolerance = 0.6] of [
     // Return along the clear aisle west of the dining chairs, then cross the
@@ -356,6 +405,45 @@ async function movingDay() {
   // count when the front door closes; the tenth is asserted after sitting down.
   record('moving-day:house', { done, count: done.length });
   if (done.length !== 9) fail('moving-day:house', `expected 9 house steps, got ${done.length}: ${done.join(',')}`);
+}
+
+// Input starts from the bedroom and no helper changes the vehicle pose. At
+// walking pace, begin the wide turn while the nose is leaving the driveway;
+// the driveway threshold still sees a centered, nearly straight crossing.
+async function pullOutOfFamilyGarage() {
+  const deadline=Date.now()+90000;
+  const first=await drive();
+  let crossed=false;
+  try {
+    while (Date.now()<deadline) {
+      const current=await scene(), car=await drive();
+      if (!car.canDrive) throw new Error('Lost driver state during garage departure.');
+      if (!crossed && current==='scene-neighborhood') {
+        crossed=true;
+        if (Math.abs(car.x-12.2)>0.85 || car.z<11.65 || car.speed<=0) {
+          throw new Error('Unexpected Main Street driveway handoff: '+JSON.stringify(car));
+        }
+        record('garage:physical-main-street-handoff',{vehicle:car});
+      }
+      if (crossed && (garageStartOnly || car.heading>=1.66)) break;
+      const keys=new Set();
+      const turn=car.z>=9.45 || crossed;
+      if (turn && !garageStartOnly) keys.add('a');
+      if (car.speed<2.9) keys.add('w');
+      if (car.speed>3.5) keys.add('Space');
+      await applyRoadKeys(keys);
+      await nextPaint();
+    }
+  } finally { await applyRoadKeys(new Set()); }
+  if (!crossed) throw new Error('The starter car never drove out of the garage: '+JSON.stringify(await drive()));
+  if (garageStartOnly) {
+    await driveUntil('Space',(_,car)=>Math.abs(car.speed)<0.25,'garage:main-street-stopped');
+  }
+  const after=await drive(), entry=await page.evaluate(()=>window.__TGG_WORLD__.save.world.entry);
+  if (after.mode!=='vehicle' || entry.starterGaragePending || entry.stage!=='chester' ||
+      (await scene())!=='scene-neighborhood' || first.x===undefined) {
+    throw new Error('The garage handoff did not retain the driver and advance the saved tour: '+JSON.stringify({after,entry}));
+  }
 }
 
 async function parkAfterOutboundArrival() {
@@ -385,10 +473,15 @@ async function parkAfterOutboundArrival() {
 }
 
 async function driveToCharlotte() {
-  await page.waitForTimeout(2200);
-  await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'driveway car' });
-  await interact(/get in your car/i, 'load');
-  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  await page.waitForTimeout(1200);
+  if ((await drive()).mode!=='vehicle') {
+    await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
+    await interact(/get in your car/i, 'load');
+    await waitForSeatedDriver('legacy driveway car');
+  } else {
+    const outbound=await drive();
+    await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[26,12.25],[47,11.95]],{cruise:4.8,tolerance:2.1});
+  }
   const seated = await drive();
   const loadedDone = await moving();
   record('vehicle:seated', { mode: seated.mode, seated: seated.seated, canDrive: seated.canDrive, vehicle: seated.x, movingDay: loadedDone.length });
@@ -713,12 +806,14 @@ try {
   await createLife();
   await movingDay();
   if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  await driveToCharlotte();
-  if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
-  await captureCheckpoint('charlotte-arrival');
-  await visitMainCity();
-  if (richburgReturn) await richburgAndChesterReturn();
-  else await apartmentAndStudio();
+  if (!garageStartOnly) {
+    await driveToCharlotte();
+    if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
+    await captureCheckpoint('charlotte-arrival');
+    await visitMainCity();
+    if (richburgReturn) await richburgAndChesterReturn();
+    else await apartmentAndStudio();
+  }
 
   const save = JSON.parse(await saveJson());
   const persisted = {
@@ -731,7 +826,7 @@ try {
   };
   const evidence = {
     batch: 17,
-    route: richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
