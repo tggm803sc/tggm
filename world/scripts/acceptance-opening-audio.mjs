@@ -16,8 +16,10 @@ const results = [];
 page.on('pageerror', error => pageErrors.push(error.message));
 page.setDefaultTimeout(45000);
 await page.addInitScript(() => {
-  // Listen to a real WebAudio analyser on the already-connected master bus;
-  // the master still reaches its original destination at its original gain.
+  // The title score has a separate, earlier AudioContext that remains
+  // running at near-zero gain after starting a career. Identify the gameplay
+  // master by its authored initial gain (audio.js), not context creation order.
+  // An analyser in series still sends the original signal to the destination.
   const NativeAudioContext = window.AudioContext;
   window.__openingAudioProof = [];
   window.AudioContext = class extends NativeAudioContext {
@@ -25,14 +27,13 @@ await page.addInitScript(() => {
       const node = super.createGain();
       const connect = node.connect;
       node.connect = (...args) => {
-        const result = connect.apply(node, args);
-        if (args[0] === this.destination) {
-          const analyser = this.createAnalyser();
-          analyser.fftSize = 2048;
-          connect.call(node, analyser);
-          window.__openingAudioProof.push({ context: this, analyser });
-        }
-        return result;
+        if (args[0] !== this.destination || node.gain.value !== 0.5) return connect.apply(node, args);
+        const analyser = this.createAnalyser();
+        analyser.fftSize = 2048;
+        connect.call(node, analyser);
+        analyser.connect(this.destination);
+        window.__openingAudioProof.push({ context: this, analyser });
+        return this.destination;
       };
       return node;
     }
@@ -72,9 +73,12 @@ try {
         window.__openingAudioProof.some(tap => tap.context.state === 'running');
     }, { scene, expected });
     const sample = await page.evaluate(async () => {
-      const chain = window.__openingAudioProof.find(tap => tap.context.state === 'running');
+      const running = window.__openingAudioProof.filter(tap => tap.context.state === 'running');
+      if (running.length !== 1) throw new Error(`Expected one running game master, found ${running.length}`);
+      const [chain] = running;
       const samples = new Float32Array(chain.analyser.fftSize);
       let peakRms = 0;
+      let maxAbsoluteSample = 0;
       const begin = chain.context.currentTime;
       // Allow the 420ms blend to settle before sampling the actual game mix.
       await new Promise(resolve => setTimeout(resolve, 500));
@@ -82,16 +86,17 @@ try {
         chain.analyser.getFloatTimeDomainData(samples);
         const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
         peakRms = Math.max(peakRms, rms);
+        for (const value of samples) maxAbsoluteSample = Math.max(maxAbsoluteSample, Math.abs(value));
         await new Promise(resolve => setTimeout(resolve, 40));
       }
       const session = window.__TGG_WORLD__.session;
       return { scene: session.debugPose().scene, profile: session.debugState.weather.ambience,
         rain: session.debugState.weather.rainAmbience, context: chain.context.state,
-        elapsedAudioSeconds: chain.context.currentTime - begin, peakRms };
+        elapsedAudioSeconds: chain.context.currentTime - begin, peakRms, maxAbsoluteSample };
     });
     assert.equal(sample.scene, scene);
     assert.equal(sample.profile, expected);
-    assert.ok(sample.elapsedAudioSeconds > 0.4 && sample.peakRms > 0.00001 && sample.peakRms < 0.5,
+    assert.ok(sample.elapsedAudioSeconds > 0.4 && sample.peakRms > 0.00001 && sample.peakRms < 0.5 && sample.maxAbsoluteSample < 1,
       `no non-clipping output on running game mix: ${JSON.stringify(sample)}`);
     console.log('AUDIO', JSON.stringify(sample));
     results.push({ staged: index !== 0, ...sample });
@@ -101,7 +106,7 @@ try {
 } finally {
   await writeFile(join(output, 'opening-audio.json'), JSON.stringify({
     entry: base, renderer: 'Chromium SwiftShader emulated touch', initialCareerViaUI: true,
-    laterScenesStaged: true, signal: 'master analyser; combined game mix, not an isolated listening assessment',
+    laterScenesStaged: true, signal: 'gameplay master analyser, title context excluded; combined game mix, not an isolated listening assessment',
     physicalDevice: false, results, pageErrors,
   }, null, 2) + '\n');
   await browser.close();
