@@ -1,21 +1,24 @@
 /**
  * Browser acceptance for the Cinematic Reality Engine.
  *
- * Plays a real new life from the creator, through the production ident, the
- * bedroom awakening, a family scene, the interstate and the Charlotte arrival,
- * then exercises skip, photo mode and the live pause actions. Screenshots are
+ * Verifies a new life and scene travel without forced movies, then explicitly
+ * previews the production ident, awakening and authored sequences, and tests
+ * skip, photo mode and the live pause actions. Screenshots are
  * evidence, not the test: every step asserts a DOM/state result.
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
 const base = process.env.TGG_WORLD_URL || 'http://127.0.0.1:5181/world.html?v=cinematic2027';
 const out = new URL('../screenshots/cinematic-2027/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 await mkdir(out, { recursive: true });
 
+// Playwright's Chromium in CI, an installed browser locally; `TGG_CHROMIUM`
+// overrides both. A hardcoded Windows path made this un-runnable anywhere else.
 const browser = await chromium.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  executablePath: chromiumExecutable(),
+  args: [...chromiumArgs(), '--autoplay-policy=no-user-gesture-required'],
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await context.newPage();
@@ -66,57 +69,72 @@ async function createCareer() {
 await createCareer();
 await page.waitForTimeout(900);
 
-// 1. The production ident is the first thing a new life sees.
-const cinema = page.locator('.w-cinema:not([hidden])');
-await cinema.waitFor({ timeout: 15000 });
-check(await cinema.locator('.w-cinema-title').innerText(), 'production ident title');
-await shot('01-production-ident');
+// Normal gameplay must never start a film. Wait longer than the previous
+// scene scheduler delay, then prove real keyboard movement before any preview.
+async function liveScene(name) {
+  await page.waitForFunction(name => window.__TGG_WORLD__?.session.sceneName === name, name);
+  await page.waitForTimeout(1600);
+  const state = await page.evaluate(() => {
+    const w = window.__TGG_WORLD__;
+    return { scene:w.session.sceneName, cinematic:w.session.cinematicActive,
+      complete:w.hud.state.completeOpen, position:w.session.debugPosition,
+      cash:w.save.profile.cash, vehicles:w.save.world?.garage?.vehicles?.length || 0 };
+  });
+  check(!state.cinematic && !state.complete, name + ' has no automatic film or result overlay');
+  check(await page.locator('.w-cinema:not([hidden])').count() === 0, name + ' has no visible movie');
+  return state;
+}
+const initial = await liveScene('family-home');
+await page.keyboard.down('w');
+// Poll for the displacement instead of assuming a wall-clock window: on a
+// software renderer only a frame or two may run inside 1.2s, which says
+// nothing about whether real keyboard movement works. The assertion keeps
+// its threshold; only the allowance for slow frames changes.
+let moved = initial.position;
+try {
+  await page.waitForFunction(
+    (from) => {
+      const p = window.__TGG_WORLD__?.session?.debugPosition;
+      return Boolean(p) && Math.hypot(p.x - from.x, p.z - from.z) > 0.1;
+    },
+    initial.position,
+    { timeout: 20000 },
+  );
+  moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
+} catch { /* fall through: the check below reports the unmoved position */ }
+await page.keyboard.up('w');
+check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement immediately');
+await shot('01-live-opening');
 
-// 2. It chains into the bedroom awakening with Denise's line.
-// The ident is 15.8 s of wall-clock time (with the personal name/origin cards)
-// and chains straight into the awakening; the clock does not depend on fps.
-await page.waitForTimeout(17000);
-const chapter = await page.locator('.w-cinema-chapter').innerText();
-check(/CHESTER|MOVING/i.test(chapter), `awakening chapter (${chapter})`);
-await shot('02-awakening');
-
-// 3. Skip returns control in the same scene, and records the scenes as seen.
-await page.locator('.w-cinema-skip').click();
+// Explicit Studio previews still play, and skip returns control.
+const opening = await page.evaluate(() => window.__TGG_WORLD__.playOpening());
+check(Boolean(opening?.ok), 'optional production ident starts');
+await page.locator('.w-cinema:not([hidden])').waitFor({ timeout:15000 });
+await shot('02-optional-ident');
+await page.evaluate(() => window.__TGG_WORLD__.skipCinematic());
 await page.waitForTimeout(500);
-check(await page.locator('.w-cinema').isHidden(), 'skip closes the cinematic');
-const state = await page.evaluate(() => {
-  const world = window.__TGG_WORLD__;
-  return {
-    scene: world.session.sceneName,
-    seen: world.save.world?.cinematics?.seen || {},
-    position: world.session.debugPosition,
-    cinematic: world.session.cinematicActive,
-  };
-});
-check(state.scene === 'family-home', `skip keeps the player in ${state.scene}`);
-check(state.cinematic === false, 'session reports no active cinematic');
-check(Boolean(state.seen.awakening), 'awakening recorded as seen');
-
-// 4. A story conversation plays on the real family and can be skipped.
+const awakening = await page.evaluate(() => window.__TGG_WORLD__.playCinematic('awakening'));
+check(Boolean(awakening?.ok), 'optional awakening starts');
+await page.locator('.w-cinema:not([hidden])').waitFor({ timeout:15000 });
+await shot('03-optional-awakening');
+await page.locator('.w-cinema-skip').click();
+await liveScene('family-home');
 await page.evaluate(() => window.__TGG_WORLD__.playCinematic('family-goodbye'));
 await page.waitForTimeout(2600);
-check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'family goodbye is on screen');
-await shot('03-family-goodbye');
+check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'optional family goodbye plays');
 await page.keyboard.press('Space');
 await page.waitForTimeout(400);
-check(await page.locator('.w-cinema').isHidden(), 'space skips a cinematic');
+await liveScene('family-home');
 
-// 5. Leaving the house automatically plays the departure beat in the real
-// street, without a menu and without losing the save.
-await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-neighborhood'));
-await page.waitForTimeout(2600);
-check(await page.locator('.w-cinema:not([hidden])').isVisible(), 'departure auto-plays on leaving home');
-await shot('04a-departure');
-await page.locator('.w-cinema-skip').click();
-await page.waitForTimeout(500);
-check(await page.evaluate(() => Boolean(window.__TGG_WORLD__.save.world?.cinematics?.seen?.departure)), 'departure recorded as seen');
+// Scene travel no longer automatically plays departure/interstate/arrival.
+for (const [id,name] of [['scene-neighborhood','neighborhood'],['scene-corridor','corridor'],['scene-apartments','apartments']]) {
+  await page.evaluate(id => window.__TGG_WORLD__.session.enterScene(id), id);
+  const state = await liveScene(name);
+  check(state.cash === initial.cash && state.vehicles === initial.vehicles, name + ' preserves career and garage');
+  await shot('04-live-'+name);
+}
 await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-family-home'));
-await page.waitForTimeout(1400);
+await liveScene('family-home');
 
 // 6. A mission has its own briefing shot in the room the player is standing in.
 const briefing = await page.evaluate(() => window.__TGG_WORLD__.playCinematic('intro-m1-01-deadline-gate-9'));
@@ -200,13 +218,15 @@ await page.evaluate(() => {
   window.__fakePad = { connected: true, axes: [0, 0, 0, 0], buttons, vibrationActuator: null };
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [window.__fakePad] });
 });
-await page.waitForTimeout(350);
-// Hold longer than one frame: the software renderer can be near 1 fps, and a
-// 280 ms tap would fall entirely between two controller polls.
+await page.waitForFunction(() => document.body.classList.contains('w-controller'), null, { timeout: 12000 });
+// Keep the real simulated D-pad press down until the running game reports
+// focus. On a software renderer a fixed tap can land between frame polls.
 await page.evaluate(() => { window.__fakePad.buttons[13].pressed = true; });
-await page.waitForTimeout(1300);
-await page.evaluate(() => { window.__fakePad.buttons[13].pressed = false; });
-await page.waitForTimeout(500);
+try {
+  await page.waitForFunction(() => document.activeElement?.classList.contains('w-pad-focus'), null, { timeout: 12000 });
+} finally {
+  await page.evaluate(() => { window.__fakePad.buttons[13].pressed = false; });
+}
 const focus = await page.evaluate(() => ({
   connected: document.body.classList.contains('w-controller'),
   tag: document.activeElement?.tagName,
@@ -216,9 +236,12 @@ const focus = await page.evaluate(() => ({
 check(focus.connected, 'controller connection is detected');
 check(focus.padFocus && focus.text.length > 0, `D-pad focuses ${focus.tag} "${focus.text}"`);
 await page.evaluate(() => { window.__fakePad.buttons[1].pressed = true; });
-await page.waitForTimeout(1300);
-await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; });
-await page.waitForTimeout(700);
+try {
+  await page.waitForFunction(() => window.__TGG_WORLD__.hud.paused === false &&
+    document.querySelector('.w-pause')?.hidden === true, null, { timeout: 12000 });
+} finally {
+  await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; });
+}
 const pauseState = await page.evaluate(() => ({
   paused: window.__TGG_WORLD__.hud.paused,
   complete: window.__TGG_WORLD__.hud.state.completeOpen,

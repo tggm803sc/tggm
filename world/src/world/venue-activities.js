@@ -241,6 +241,51 @@ export const VENUE_ACTIVITY_SCRIPTS = {
       { id: 'sweep', label: 'Start closing up' },
     ],
   },
+  'east-lofts': {
+    kind: 'dialogue',
+    action: 'session',
+    lines: [
+      { speakerId: 'nadine-rowe', line: 'The loft is empty until you fill it. Bring something real.' },
+      { speakerId: null, line: 'The space is yours for one side of the room.' },
+      { speakerId: 'nadine-rowe', line: 'That stayed quiet for the whole side. That is a sale.' },
+    ],
+    prompt: 'How do you work the loft?',
+    options: [
+      { id: 'live', label: 'Live in the room' },
+      { id: 'record', label: 'Record one side' },
+      { id: 'leave', label: 'Stand by the door' },
+    ],
+  },
+  'east-tower': {
+    kind: 'dialogue',
+    action: 'interview',
+    lines: [
+      { speakerId: 'skye-adeyemi', line: 'Top floor, one conversation. Say something true and short.' },
+      { speakerId: null, line: 'The view is good. The sound is better.' },
+      { speakerId: 'skye-adeyemi', line: 'Good. That is a sound bite, not a slogan.' },
+    ],
+    prompt: 'How do you answer from the tower?',
+    options: [
+      { id: 'honest', label: 'Tell the truth' },
+      { id: 'hype', label: 'Sell the view' },
+      { id: 'quiet', label: 'Say less' },
+    ],
+  },
+  'west-annex': {
+    kind: 'dialogue',
+    action: 'rehearse',
+    lines: [
+      { speakerId: 'dee-marchetti', line: 'The dock is open. The room is yours. The clock is running.' },
+      { speakerId: null, line: 'Run it once clean, then run it like the room is full.' },
+      { speakerId: 'dee-marchetti', line: 'That is a rehearsal. Nobody had to guess what the next cue was.' },
+    ],
+    prompt: 'How do you work the annex?',
+    options: [
+      { id: 'tight', label: 'Call every cue' },
+      { id: 'loose', label: 'Let the band find it' },
+      { id: 'crew', label: 'Stop and fix the room first' },
+    ],
+  },
 };
 
 export function venueActivityScript(venueId) {

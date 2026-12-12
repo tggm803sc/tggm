@@ -201,6 +201,23 @@ export function createDeployRuntime({
     });
   }
 
+  async function verifyRelease({ project = fallbackProject, releaseId } = {}) {
+    const name = projectName(project);
+    const current = releaseId ? null : await readCurrent(name);
+    const id = releaseId || current?.releaseId;
+    if (!id) throw new Error('No current release exists for this TGG project');
+    const directory = await releaseDirectory(name, id);
+    const release = await readJson(path.join(directory, 'release.json'));
+    if (!release || release.releaseId !== id || projectName(release.project || fallbackProject) !== name) {
+      throw new Error('Release metadata is missing or belongs to another project');
+    }
+    const measured = await hashArtifact(path.join(directory, 'site'));
+    if (measured.sha256 !== release.artifactSha256 || (current && measured.sha256 !== current.artifactSha256)) {
+      throw new Error('Release integrity check failed');
+    }
+    return { ok: true, project: name, releaseId: id, artifactSha256: measured.sha256 };
+  }
+
   async function rollback({ project = fallbackProject, releaseId } = {}) {
     return exclusive(async () => {
       const name = projectName(project);
@@ -231,5 +248,5 @@ export function createDeployRuntime({
     return path.join(directory, 'site');
   }
 
-  return { root: data, defaultProject: fallbackProject, deploy, rollback, status, list, listProjects, site };
+  return { root: data, defaultProject: fallbackProject, deploy, rollback, status, list, listProjects, site, verifyRelease };
 }

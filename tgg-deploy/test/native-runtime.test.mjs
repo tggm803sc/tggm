@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createDeployRuntime, hashArtifact } from '../runtime.mjs';
+
+const runFile = promisify(execFile);
 
 async function fixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-deploy-'));
@@ -124,5 +128,31 @@ test('rolls back one project without changing another project', async () => {
     assert.equal(rollback.current.releaseId, worldFirst.release.releaseId);
     assert.equal((await f.runtime.status('tgg-os')).current.releaseId, osRelease.release.releaseId);
     assert.equal(await fs.readFile(path.join(await f.runtime.site('tgg-os'), 'index.html'), 'utf8'), 'release one');
+  } finally { await fs.rm(f.root, { recursive: true, force: true }); }
+});
+
+test('CLI verifies and rolls back releases for the requested project', async () => {
+  const f = await fixture();
+  try {
+    const defaultRelease = await f.runtime.deploy({ artifactPath: f.first });
+    const previous = await f.runtime.deploy({ artifactPath: f.first, project: 'tgg-world' });
+    const current = await f.runtime.deploy({ artifactPath: f.second, project: 'tgg-world' });
+    const run = async (...args) => {
+      const { stdout } = await runFile(process.execPath, ['tgg-deploy/cli.mjs', ...args], {
+        env: { ...process.env, TGG_DEPLOY_DATA: path.join(f.root, 'data') }
+      });
+      return JSON.parse(stdout);
+    };
+    const verified = await run('verify', '--project', 'tgg-world');
+    assert.equal(verified.releaseId, current.release.releaseId);
+    assert.equal(verified.artifactSha256, current.release.artifactSha256);
+    assert.equal((await run('verify', '--project', 'tgg-world', '--release', previous.release.releaseId)).releaseId, previous.release.releaseId);
+    await assert.rejects(run('verify', '--project', 'tgg-world', '--release', defaultRelease.release.releaseId), /Release does not exist/);
+    assert.equal((await run('releases', '--project', 'tgg-world')).length, 2);
+    const result = await run('rollback', '--project', 'tgg-world', '--release', previous.release.releaseId);
+    assert.equal(result.current.releaseId, previous.release.releaseId);
+    assert.equal((await f.runtime.status()).current.releaseId, defaultRelease.release.releaseId);
+    await fs.writeFile(path.join(await f.runtime.site('tgg-world'), 'index.html'), 'damaged release');
+    await assert.rejects(run('verify', '--project', 'tgg-world'), /Release integrity check failed/);
   } finally { await fs.rm(f.root, { recursive: true, force: true }); }
 });

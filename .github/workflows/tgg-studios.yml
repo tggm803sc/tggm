@@ -1,0 +1,21 @@
+name: TGG Studios Check
+on:
+  pull_request:
+    paths:
+      - 'tgg-studios/**'
+      - '.github/workflows/tgg-studios.yml'
+  push:
+    paths:
+      - 'tgg-studios/**'
+      - '.github/workflows/tgg-studios.yml'
+permissions:
+  contents: read
+jobs:
+  concept:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tgg-studios/*.test.mjs
