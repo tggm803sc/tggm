@@ -123,7 +123,15 @@ export function cabinSpecFor(config, bodyId, volume = {}) {
     headlinerWidth: volume.headlinerWidth,
     // A body with a load bed declares it; every other class leaves it null.
     bed: volume.bed ?? null,
-    cabinFrontZ: screenZ + 0.1,
+    // The firewall, not the screen base. Putting the pedals at the screen base
+    // (under the bonnet on the tall bodies) left the driver's toe 12 cm short
+    // of the accelerator that measures the fit, so the cabin now places them in
+    // the footwell: 0.62 m ahead of the hip, which a seated leg reaches.
+    cabinFrontZ: dashZ + 0.02,
+    // Firewall height above the floor pan. The body's lowest station is the
+    // sill, not the floor this cabin sits on, so the panel is measured from the
+    // pan up or it would hang below it.
+    firewallHeight: beltY - (volume.floorY ?? floorY) + 0.12,
     wheelRadius,
     trim: paint.trim,
     stitch: paint.stitch,
@@ -160,7 +168,7 @@ export function buildClassCabin(spec) {
   const panLength = spec.cabinFrontZ - spec.cabinBackZ;
   shell(floor, innerWidth, 0.03, panLength, 0.01, interior, [0, spec.floorY, (spec.cabinFrontZ + spec.cabinBackZ) / 2]);
   // Firewall ahead of the pedals, and the transmission tunnel between the seats.
-  shell(floor, innerWidth, spec.beltY - spec.floorY, 0.05, 0.01, dashMat, [0, spec.floorY + (spec.beltY - spec.floorY) / 2, spec.cabinFrontZ]);
+  shell(floor, innerWidth, spec.firewallHeight, 0.05, 0.01, dashMat, [0, spec.floorY + spec.firewallHeight / 2, spec.cabinFrontZ]);
   shell(floor, 0.3, 0.2, panLength * 0.8, 0.04, interior, [0, spec.floorY + 0.1, (spec.cabinFrontZ + spec.cabinBackZ) / 2]);
   [-1, 1].forEach((side) => {
     shell(floor, 0.04, 0.44, 0.42, 0.01, interior, [side * (innerWidth / 2), spec.floorY + 0.22, spec.cabinFrontZ - 0.18]);
@@ -408,8 +416,13 @@ export function buildClassCabin(spec) {
     pedals.add(pad);
     return pad;
   };
-  const brakePad = makePad(`${spec.id}-brake-pedal`, 0.16, 0.13, spec.seatX - 0.08);
-  const acceleratorPad = makePad(`${spec.id}-accelerator-pedal`, 0.14, 0.22, spec.seatX + 0.16);
+  // The two pads sit inside the body's inner flank (half width minus the cabin
+  // lining). A pad past it puts the toe contact through the door panel and the
+  // driver's left toe could not reach the brake without clipping.
+  const brakeX = Math.min(spec.seatX - 0.08, innerWidth / 2 - 0.1);
+  const acceleratorX = Math.min(spec.seatX + 0.16, innerWidth / 2 - 0.05);
+  const brakePad = makePad(`${spec.id}-brake-pedal`, 0.16, 0.13, brakeX);
+  const acceleratorPad = makePad(`${spec.id}-accelerator-pedal`, 0.14, 0.22, acceleratorX);
   const contactBrake = new THREE.Object3D();
   contactBrake.name = `${spec.id}-toe-contact-brake`;
   contactBrake.position.set(0, 0.012, -0.024);
