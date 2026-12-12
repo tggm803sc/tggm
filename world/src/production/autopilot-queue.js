@@ -3,9 +3,9 @@ export function readyJobs(jobs,now=Date.now()){
  const done=new Set(jobs.filter(j=>j.status==='accepted').map(j=>j.id));
  return jobs.filter(j=>(j.status==='queued'||(j.status==='leased'&&j.leaseUntil<=now))&&(j.requires||[]).every(id=>done.has(id))).sort((a,b)=>(b.priority||0)-(a.priority||0)||a.id.localeCompare(b.id));
 }
-export function claimJob(jobs,worker,now=Date.now(),ttl=900000){
+export function claimJob(jobs,worker,now=Date.now(),ttl=900000,eligible=()=>true){
  if(!worker||!Number.isFinite(ttl)||ttl<=0)throw Error('Invalid worker lease');
- const next=readyJobs(jobs,now)[0];if(!next)return {jobs,job:null};
+ const next=readyJobs(jobs,now).find(eligible);if(!next)return {jobs,job:null};
  const job={...next,status:'leased',worker,leaseUntil:now+ttl,attempt:(next.attempt||0)+1};
  return {jobs:jobs.map(j=>j.id===job.id?job:j),job};
 }
