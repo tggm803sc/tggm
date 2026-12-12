@@ -225,6 +225,59 @@
   color: #ffb8ad;
 }
 
+.tgg-timeline-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(236, 232, 221, 0.7);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tgg-timeline-source select {
+  padding: 7px 10px;
+  border: 1px solid rgba(236, 232, 221, 0.24);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.5);
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.tgg-timeline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(216, 168, 80, 0.35);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.tgg-timeline-panel-title {
+  margin: 0;
+  color: var(--tgg-gold, #d8a850);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tgg-timeline-import {
+  width: 100%;
+  min-height: 140px;
+  padding: 12px;
+  border: 1px solid rgba(236, 232, 221, 0.24);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  color: inherit;
+  font-family: var(--tgg-mono, ui-monospace, monospace);
+  font-size: 12px;
+  resize: vertical;
+}
+
 .tgg-timeline-export {
   width: 100%;
   min-height: 160px;

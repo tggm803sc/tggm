@@ -8,7 +8,7 @@
  * the chip) swaps them, so the difference is visible and countable.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { formatBytes, formatCount, inspectObject } from '../../graphics/inspect.js';
 
 const PLACEMENT = Object.freeze({
