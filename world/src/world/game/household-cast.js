@@ -2,16 +2,17 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAuthoredCharacter } from './characters.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
+import { createNiaCoiledHair, householdSmoothGeometry } from './household-visual-finish.js';
 
 // CC0 modular clothes already shipped with the district. Personalize each
 // household member without recoloring any cached district assets.
 export const HOUSEHOLD_CAST = Object.freeze({
   'denise-stackhouse': Object.freeze({ outfit: 'female-suit', scale: 0.96,
-    colors: Object.freeze({ Skin: '#925e46', Hair_Brown: '#38241c', Hair_Blond: '#38241c', Black: '#615669', White: '#dbc4a8' }) }),
+    colors: Object.freeze({ Skin: '#925e46', Hair_Brown: '#38241c', Hair_Blond: '#38241c', Black: '#545363', White: '#d6bf9e' }) }),
   'ray-stackhouse': Object.freeze({ outfit: 'male-hoodie', scale: 1.02,
-    colors: Object.freeze({ Skin: '#80513e', Hair: '#332b23', Eyebrows: '#332b23', Purple: '#637c63', LightBlue: '#526983' }) }),
+    colors: Object.freeze({ Skin: '#80513e', Hair: '#332b23', Eyebrows: '#332b23', Purple: '#526a57', LightBlue: '#3c5069' }) }),
   'nia-stackhouse': Object.freeze({ outfit: 'female-punk', scale: 0.95,
-    colors: Object.freeze({ Skin: '#a87151', Hair_Brown: '#2c1b17', Pink: '#61968f', Grey: '#606584' }) }),
+    colors: Object.freeze({ Skin: '#a87151', Hair_Brown: '#2c1b17', Pink: '#367977', Grey: '#525572' }) }),
 });
 
 /** A persistent floor transform with a synchronous fallback during lazy load. */
@@ -28,6 +29,8 @@ export function createHouseholdVisual(id, {
   let model = null;
   let mixer = null;
   let action = null;
+  let originalHair = null;
+  let styledHair = null;
   let idleAction = null;
   let talkAction = null;
   const materials = new Map();
@@ -39,6 +42,13 @@ export function createHouseholdVisual(id, {
     disposeFallback?.(fallback);
   }
   function clearModel() {
+    if(styledHair){
+      styledHair.removeFromParent();
+      styledHair.geometry.dispose();
+      styledHair.material.dispose();
+      styledHair=null;
+    }
+    originalHair=null;
     if (model) disposeSkinnedFigure({ lod: holder, model, mixer, proxyMeshes: [] });
     for (const material of materials.values()) material.dispose();
     materials.clear();
@@ -65,23 +75,43 @@ export function createHouseholdVisual(id, {
     model = cloneSkinned(resource.scene);
     mixer = new THREE.AnimationMixer(model);
     let skinned = 0;
-    const materialFor = (source) => {
-      if (materials.has(source)) return materials.get(source);
+    const materialFor = (source, vertexColors=false) => {
+      const key=source.uuid+':'+vertexColors;
+      if (materials.has(key)) return materials.get(key);
       const material = source.clone();
       if (Object.hasOwn(spec.colors, source.name)) material.color.set(spec.colors[source.name]);
       if (material.isMeshStandardMaterial) {
         material.metalness = 0;
         material.roughness = Math.max(0.82, material.roughness);
       }
-      materials.set(source, material);
+      if(vertexColors)material.vertexColors=true;
+      materials.set(key, material);
       return material;
     };
     model.traverse(object => {
       if (!object.isSkinnedMesh) return;
       skinned++;
-      object.material = Array.isArray(object.material) ? object.material.map(materialFor) : materialFor(object.material);
+      const source=object.material;
+      if(Array.isArray(source)){
+        object.material=source.map(m=>materialFor(m));
+        return;
+      }
+      const head=/_Head$/.test(object.parent?.name||'');
+      if(head && source.name==='Pink')originalHair=object;
+      const tailoring=/_Body$/.test(object.parent?.name||'') && /^(Black|Purple|White|Pink)$/.test(source.name);
+      const style=head ? (source.name==='Skin'?'head-skin':'head') : tailoring ? 'tailoring' : '';
+      if(style) object.geometry=householdSmoothGeometry(object.geometry,style);
+      object.material=materialFor(source,!!object.geometry.getAttribute('color'));
     });
     if (!skinned) throw new Error('Missing household skinned meshes');
+    if(id==='nia-stackhouse' && originalHair){
+      const head=model.getObjectByName('Head');
+      if(head?.isBone){
+        styledHair=createNiaCoiledHair();
+        head.add(styledHair);
+        originalHair.visible=false;
+      }
+    }
     holder.scale.setScalar(spec.scale);
     holder.position.y = 0;
     model.scale.setScalar(resource.scale || 1);
