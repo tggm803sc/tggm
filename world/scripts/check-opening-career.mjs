@@ -89,6 +89,7 @@ try{
     await page.getByRole('button',{name:/^continue ▸$/i}).click();
   }
   await choose.click();
+  await page.getByRole('button',{name:/^finish ▸$/i}).click();
   await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__.save.world.career.completedGigs?.['producer-vault-pitch']));
   const paid=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,
     saved:window.__TGG_WORLD__.save.world.career.completedGigs['producer-vault-pitch']}));
