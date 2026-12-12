@@ -87,7 +87,8 @@ test('the swing is progressive rather than a snap, whatever placed the body', ()
   const seen = [];
   for (let frame = 0; frame < 30; frame += 1) {
     session.debugTick(1 / 60);
-    seen.push(leaves(session)[0].angle);
+    const leaf = leaves(session)[0];
+    seen.push(Math.abs(leaf.angle - leaf.closed));
   }
   const partial = seen.filter((angle) => angle > 0.05 && angle < 1.5);
   assert.ok(partial.length >= 3, `the swing passes through intermediate angles (saw ${partial.length})`);

@@ -12,6 +12,8 @@
  * own metres, and a HUD that mixed the two would be lying about both.
  */
 
+import { TOWN_EXIT } from '../life/neighborhood.js';
+
 const RAD = Math.PI / 180;
 
 /**
@@ -23,7 +25,7 @@ const RAD = Math.PI / 180;
  */
 export const SCENE_GATES = Object.freeze({
   'scene-neighborhood': Object.freeze({
-    outbound: Object.freeze({ axis: 'x', sense: 'gte', at: 52, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
+    outbound: Object.freeze({ axis: 'x', sense: 'gte', at: TOWN_EXIT.triggerX, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
     inbound: null,
   }),
   'scene-corridor': Object.freeze({
@@ -46,6 +48,9 @@ export const DESTINATIONS = Object.freeze({
     label: 'Meridian · Main City',
     finalScene: 'scene-district',
     via: 'charlotte',
+  }),
+  airport: Object.freeze({
+    id: 'airport', label: 'Meridian Airport', finalScene: 'scene-airport', via: 'meridian',
   }),
 });
 
@@ -397,6 +402,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   function crossedGate(x, z) {
     if (!gate) return null;
     const value = gate.axis === 'x' ? x : z;
+    if (!Number.isFinite(value)) return null;
     // The side of the threshold is declared on the gate, never guessed from the
     // sign of its coordinate.
     const beyond = gate.sense === 'lte' ? value <= gate.at : value >= gate.at;
@@ -455,10 +461,24 @@ function travelUnit(points, travelSign = 1) {
   return { x: (dx / length) * travelSign, z: (dz / length) * travelSign };
 }
 
+/** A forward-driving vehicle may change its journey anywhere in the corridor.
+ * A stop, reverse or nearly transverse turn is not a destination change.
+ * Physical road collision still controls where the vehicle can travel.
+ */
+export function corridorTravelDestination({ x, z, heading, speed } = {}) {
+  if (![x,z,heading,speed].every(Number.isFinite) || speed < 1.5) return null;
+  const forward = Math.cos(heading);
+  if (forward < -0.25) return 'chester';
+  if (forward > 0.25) return 'charlotte';
+  return null;
+}
+
 /** The next legitimate gate for a journey, honouring direction of travel. */
 export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
   const gates = SCENE_GATES[sceneId];
   if (!gates) return null;
+  // The town's physical exit is independent of GPS selection.
+  if (sceneId === 'scene-neighborhood') return gates.outbound;
   // Driving home uses the inbound gates; driving to Charlotte uses outbound.
   return destination === 'chester' ? gates.inbound : gates.outbound;
 }
@@ -472,7 +492,7 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
  */
 export const SCENE_MILESTONES = Object.freeze({
   'scene-neighborhood': Object.freeze([
-    Object.freeze({ x: 52, z: 12, label: 'Main Street · I-77 on-ramp' }),
+    Object.freeze({ x: TOWN_EXIT.triggerX, z: TOWN_EXIT.from.z, label: 'Main Street · I-77 on-ramp' }),
   ]),
 });
 

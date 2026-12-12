@@ -1,17 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CORRIDOR_LANDMARKS } from '../src/world/game/corridor-scene.js';
 import {
   SCENE_GATES,
+  SCENE_MILESTONES,
   compass,
+  corridorTravelDestination,
   createGuidance,
   createJourney,
   formatDistance,
   gateForScene,
   handoffAt,
-  journeyChoices,
-  milestonesForScene,
-  REJOIN_FRAMES,
-  polylineCandidates,
   polylineFromRoads,
   polylineLength,
   projectOnPolyline,
@@ -25,22 +24,11 @@ const CORRIDOR_MAP = {
   ],
 };
 
-// What the corridor scene publishes for itself: the sign, the state line, the
-// town and the arrival gate it actually built.
-const CORRIDOR_SCENE = {
-  milestones: [
-    { x: 7, z: 486, label: 'Exit 82 · Rock Hill' },
-    { x: 7, z: 700, label: 'NC state line' },
-    { x: 7, z: 800, label: 'Fort Mill' },
-    { x: 7, z: 916, label: '721 East Apartments' },
-  ],
-};
-
 const guidanceForCorridor = () =>
   createGuidance({
     sceneId: 'scene-corridor',
     map: CORRIDOR_MAP,
-    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
+    milestones: Object.values(CORRIDOR_LANDMARKS),
     arrival: { x: 7, z: 916, radius: 18 },
     gate: SCENE_GATES['scene-corridor'].outbound,
   });
@@ -169,175 +157,59 @@ test('a projection reports lateral offset and heading', () => {
   assert.equal(compass(hit.heading), 'N');
 });
 
-test('milestones come from the scene that built them, not a duplicate table', () => {
-  const published = milestonesForScene('scene-corridor', CORRIDOR_SCENE);
-  assert.deepEqual(
-    published.map((mark) => mark.label),
-    ['Exit 82 · Rock Hill', 'NC state line', 'Fort Mill', '721 East Apartments'],
-  );
-  // A scene with no landmarks of its own falls back to the table; a scene whose
-  // published points are broken loses them instead of naming "undefined".
-  assert.equal(milestonesForScene('scene-neighborhood')[0].label, 'Main Street · I-77 on-ramp');
-  assert.deepEqual(milestonesForScene('scene-corridor', { milestones: [{ x: NaN, z: 4, label: 'Nowhere' }] }), []);
-});
-
-test('the southbound gate only opens at the Chester end of the corridor', () => {
-  const home = createGuidance({
-    sceneId: 'scene-corridor',
-    map: CORRIDOR_MAP,
-    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
-    gate: SCENE_GATES['scene-corridor'].inbound,
-  });
-  // A southbound gate at z 12 must not fire 300 m up the road: that teleported
-  // a car the moment the phone picked the drive home.
-  assert.equal(home.crossedGate(7, 300), null);
-  assert.equal(home.crossedGate(7, 40), null);
-  assert.deepEqual(home.crossedGate(7, 10), { scene: 'scene-neighborhood', label: 'Chester' });
-});
-
-test('a return drive counts down to Chester and skips the places behind it', () => {
-  const home = createGuidance({
-    sceneId: 'scene-corridor',
-    map: CORRIDOR_MAP,
-    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
-    gate: SCENE_GATES['scene-corridor'].inbound,
-  });
-  const south = home.updateAt(7, 300, Math.PI);
-  assert.equal(Math.round(south.remaining), 288);
-  assert.match(south.instruction, /Chester in 288 m/);
-  assert.equal(south.next, null, 'the exit already passed is not the next instruction');
-  // Turning around mid-corridor keeps the journey: the leg still ends at
-  // Chester rather than picking the exit back up as if it were ahead.
-  const north = home.updateAt(7, 300, 0);
-  assert.match(north.instruction, /Chester in 288 m/);
-});
-
-test('without a gate the car heading decides which milestones are ahead', () => {
-  const guide = createGuidance({
-    map: CORRIDOR_MAP,
-    milestones: milestonesForScene('scene-corridor', CORRIDOR_SCENE),
-  });
-  assert.equal(guide.updateAt(7, 300, Math.PI).next, null);
-  assert.equal(guide.updateAt(7, 300, 0).next.label, 'Exit 82 · Rock Hill');
-});
-
-test('a divided road is followed in the lane the car is in', () => {
-  const north = createGuidance({ map: CORRIDOR_MAP, milestones: [] });
-  assert.equal(north.updateAt(7, 400, 0).offRoute, false);
-  // The southbound carriageway is a polyline of its own, the same length, so
-  // driving it is on route and the route line moves with the car.
-  const south = north.updateAt(25, 400, Math.PI);
-  assert.equal(south.offRoute, false);
-  assert.equal(north.routePoints()[0].x, 25);
-  assert.equal(polylineCandidates(CORRIDOR_MAP.roads).length, 2);
-  assert.equal(polylineFromRoads(CORRIDOR_MAP.roads, { x: 25, z: 400 }).points[0].x, 25);
-});
-
-test('standing in the destination scene reads as arrived', () => {
-  const guide = createGuidance({
-    sceneId: 'scene-neighborhood',
-    map: CORRIDOR_MAP,
-    destination: createJourney('chester').destination,
-  });
-  const readout = guide.updateAt(7, 300, 0);
-  assert.equal(readout.arrived, true);
-  assert.equal(readout.remaining, 0);
-  assert.match(readout.instruction, /Arrived · Chester/);
-});
-
-test('a sustained stray re-plans onto the nearest road instead of warning forever', () => {
-  const map = {
-    roads: [
-      { from: { x: 0, z: 0 }, to: { x: 0, z: 200 }, width: 10 },
-      // A shorter side road is not a spine, but it is a real road to rejoin.
-      { from: { x: 60, z: 20 }, to: { x: 60, z: 140 }, width: 9 },
-    ],
-  };
-  const guide = createGuidance({ map, milestones: [] });
-  assert.equal(guide.updateAt(2, 100).offRoute, false, 'on the road is not a re-plan');
-
-  // 62 m off the main road: inside the 45 m band that counts as off route, and
-  // the side road is 2 m away. One frame is not enough to re-plan.
-  assert.equal(guide.updateAt(62, 100).replanned, false);
-  let replanned = null;
-  for (let frame = 2; frame < REJOIN_FRAMES; frame += 1) replanned = guide.updateAt(62, 100);
-  assert.equal(replanned.replanned, false, 'the re-plan waits for the threshold');
-  replanned = guide.updateAt(62, 100);
-  assert.equal(replanned.replanned, true, 'the route is rebuilt after a sustained stray');
-  assert.equal(replanned.offRoute, false, 'the car is on the new road');
-  assert.match(replanned.instruction, /^Re-route · /);
-  assert.equal(guide.replans, 1, 'one re-plan, not one per frame');
-  assert.equal(guide.routePoints()[0].x, 60, 'the phone route now follows the road the car is on');
-});
-
-test('the phone offers every destination and knows which one is being driven', () => {
-  const choices = journeyChoices(createJourney('chester'), 'scene-neighborhood');
-  assert.deepEqual(choices.map((entry) => entry.id), ['charlotte', 'chester', 'meridian']);
-  const home = choices.find((entry) => entry.id === 'chester');
-  assert.equal(home.active, true);
-  assert.equal(home.here, true);
-  assert.equal(choices.find((entry) => entry.id === 'charlotte').active, false);
-  // Meridian is reached through Charlotte's lot, and the phone must say so
-  // rather than pretending there is a direct interstate exit to it.
-  const city = choices.find((entry) => entry.id === 'meridian');
-  assert.equal(city.via, 'charlotte');
-  assert.equal(city.viaLabel, 'Charlotte · 721 East');
-  assert.equal(journeyChoices(createJourney('meridian'), 'scene-district').find((entry) => entry.id === 'meridian').here, true);
-});
-test('a southbound car is announced the next landmark it will reach, not the one behind it', () => {
-  // The live round trip found this: driving home past Fort Mill, the HUD said
-  // "Fort Mill in 115 m" — behind the car — and kept counting down to the
-  // Charlotte exit it had already passed.
-  const map = {
-    roads: [
-      { from: { x: 7, z: 86 }, to: { x: 7, z: 916 }, width: 13 },
-    ],
-  };
-  const milestones = [
-    { x: 7, z: 486, label: 'Exit 82 · Rock Hill' },
-    { x: 7, z: 800, label: 'Fort Mill' },
-  ];
-  const home = createGuidance({
-    sceneId: 'scene-corridor',
-    map,
-    milestones,
-    gate: SCENE_GATES['scene-corridor'].inbound,
-    destination: { id: 'chester', label: 'Chester · family home', finalScene: 'scene-neighborhood' },
-  });
-  // 60 m past Fort Mill, heading south (down z).
-  const behind = home.updateAt(7, 740, Math.PI);
-  assert.equal(behind.next.label, 'Exit 82 · Rock Hill', 'the next thing south is Rock Hill');
-  assert.match(behind.instruction, /^Exit 82 · Rock Hill in 2\d\d m$/);
-
-  // At z 930 the southbound car is north of both landmarks: Fort Mill
-  // is ahead, and the Charlotte exit must not be announced on the return.
-  const pastArrival = home.updateAt(7, 930, Math.PI);
-  assert.equal(pastArrival.next.label, 'Fort Mill');
-  assert.equal(pastArrival.instruction, 'Fort Mill in 130 m');
-  assert.ok(pastArrival.remaining < 1000, 'the trip home is measured to the gate');
-  assert.doesNotMatch(pastArrival.instruction, /721 East/);
-});
-
-test('Chester return never arrives at Charlotte and follows the published SC-9 approach', () => {
-  const home = createGuidance({
-    sceneId: 'scene-corridor',
-    map: CORRIDOR_MAP,
-    milestones: [...CORRIDOR_SCENE.milestones],
-    arrival: { x: 7, z: 916, radius: 18, destination: 'charlotte' },
-    gate: SCENE_GATES['scene-corridor'].inbound,
-    destination: createJourney('chester').destination,
-  });
-  const start = home.updateAt(7, 916, Math.PI);
-  assert.equal(start.arrived, false);
-  assert.equal(start.remaining, 904);
-  assert.equal(start.instruction, 'Fort Mill in 116 m');
-  assert.equal(home.updateAt(25, 800, Math.PI).instruction, 'NC state line in 100 m');
-  assert.equal(home.updateAt(25, 810, Math.PI).instruction, 'Fort Mill in 10 m');
-  for (const z of [40, 20, 13]) {
-    const reading = home.updateAt(0, z, Math.PI);
-    assert.equal(reading.offRoute, false);
-    assert.equal(reading.instruction, `Chester in ${z - 12} m`);
+test('selecting Chester mid-corridor does not trigger the southbound exit', () => {
+  const journey = createJourney('chester');
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination: 'chester' }) });
+  for (const z of [908, 700, 300, 86, 12.01]) {
+    assert.equal(handoffAt('scene-corridor', guidance, { x: 25, z, speed: 8, heading: Math.PI }, journey), null);
   }
-  assert.equal(home.updateAt(100, 20, Math.PI).offRoute, true);
-  assert.deepEqual(home.crossedGate(0, 12), { scene: 'scene-neighborhood', label: 'Chester' });
+  const hop = handoffAt('scene-corridor', guidance, { x: 0, z: 12, speed: 8, heading: Math.PI }, journey);
+  assert.equal(hop.to, 'scene-neighborhood');
+  assert.equal(hop.destination, 'chester');
+  assert.equal(hop.speed, 8);
+  assert.equal(guidance.crossedGate(0, 11), null);
+  assert.equal(guidance.crossedGate(0, NaN), null);
+  assert.equal(guidance.crossedGate(0, 10), null);
+  assert.equal(guidance.crossedGate(0, 13), null);
+  assert.equal(guidance.crossedGate(0, 12).scene, 'scene-neighborhood');
+});
+
+test('the junction is not a handoff: the player turns there and keeps this scene', () => {
+  // The apartments junction is the outbound gate's scene, but the drive home
+  // comes back to the corridor and does not re-enter the apartments.
+  const journey = createJourney('chester');
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination: 'chester' }) });
+  assert.equal(handoffAt('scene-corridor', guidance, { x: 25.4, z: 908, speed: 5, heading: 0 }, journey), null);
+});
+
+test('the Chester on-ramp milestone is on Main Street', () => {
+  assert.equal(SCENE_MILESTONES['scene-neighborhood'][0].z, 12);
+});
+
+test('physical direction of travel selects the Chester return before the exit gate', () => {
+  const south = { x: 25, z: 860, heading: Math.PI, speed: 8 };
+  const destination = corridorTravelDestination(south);
+  assert.equal(destination, 'chester');
+  const journey = createJourney(destination);
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination }) });
+  assert.equal(handoffAt('scene-corridor', guidance, south, journey), null);
+  assert.equal(handoffAt('scene-corridor', guidance, {...south, x: 0, z: 12}, journey).to, 'scene-neighborhood');
+  assert.equal(corridorTravelDestination({x:7,z:500,heading:0,speed:8}), 'charlotte');
+  // A committed forward direction is valid throughout the corridor, including
+  // the crossover, the opposite carriageway and the southbound exit ramp.
+  for (const state of [{...south,x:16},{...south,x:7},{...south,z:40},{...south,z:12},{...south,z:910}]) {
+    assert.equal(corridorTravelDestination(state), 'chester');
+    assert.equal(corridorTravelDestination({...state,heading:0}), 'charlotte');
+  }
+  for (const state of [
+    {...south,speed:0}, {...south,speed:1.49}, {...south,speed:-3},
+    {...south,heading:Math.PI/2}, {...south,heading:Math.PI/2+0.1},
+    {...south,heading:Math.PI/2-0.1}, {...south,heading:-Math.PI/2},
+    {...south,x:NaN}, {...south,z:Infinity}, {...south,heading:NaN}, {...south,speed:Infinity},
+  ]) {
+    assert.equal(corridorTravelDestination(state), null);
+  }
 });

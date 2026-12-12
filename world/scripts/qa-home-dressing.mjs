@@ -6,11 +6,11 @@
  */
 import { chromium } from 'playwright';
 
-const URL = 'http://127.0.0.1:5175/world.html#debug';
+const URL = process.env.TGG_BASE || 'http://127.0.0.1:5175/world.html#debug';
 const OUT = '../screenshots/reality-2027';
 
 const browser = await chromium.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  executablePath: process.env.TGG_CHROME,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=1280,760'],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });

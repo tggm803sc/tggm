@@ -22,6 +22,9 @@
     </div>
     <div id="app" aria-live="polite"></div>
     <noscript>TGG Creative Universe requires JavaScript and WebGL.</noscript>
+    <!-- Boot this before the portal: it sends PLAY TGG WORLD straight into the
+         game instead of a popup that phones block. -->
+    <script type="module" src="/src/portal-play-route.js"></script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

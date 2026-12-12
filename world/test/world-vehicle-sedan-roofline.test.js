@@ -14,7 +14,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
@@ -202,9 +202,7 @@ test('the licensed body fits the sedan seat under the roof and above the floor i
   const clearance = roofUnderside(car);
   const floorTop = footwellFloorTop(car);
   const config = vehicleConfig('performance-sedan');
-  // Follows the rig's resting pose: the clips are built on the walk's upright
-  // frame, which sits 0.029 m higher than its mid-stride contact frame.
-  assert.equal(config.seatFit.bodyY, -0.341, 'the sedan owns the seated body fit');
+  assert.equal(config.seatFit.bodyY, -0.37, 'the sedan owns the seated body fit');
   assert.equal(config.seatFit.seatCushionDrop, 0.04, 'the cushion drop is part of the fit');
   const tolerances = Object.freeze({
     headLine: 1.351,

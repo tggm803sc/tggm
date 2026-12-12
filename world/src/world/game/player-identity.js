@@ -14,11 +14,13 @@
  * than claimed as authored clips.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createCrowd } from './crowd-figures.js';
 import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
+import { disposeSkinnedFigure } from './skinned-figure.js';
+import { applyStarterWardrobe } from './player-wardrobe.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
   id: 'casual-man-cc0',
@@ -41,7 +43,6 @@ export const PLAYER_IDENTITY = Object.freeze({
     jog: 'run',
     perform: 'perform',
     sit: 'sit',
-    wake: 'wake',
   }),
   features: Object.freeze({
     skinned: true,
@@ -55,7 +56,7 @@ export const PLAYER_IDENTITY = Object.freeze({
     'stylised AI-assisted base mesh — not a scan and not photoreal',
     'no facial blendshapes or lip sync',
     'only walk and run are authored; idle, talk, perform and sit are generated from the rig',
-    'no authored high-resolution LOD mesh; the runtime supplies a lightweight crowd proxy beyond 16 m',
+    'the runtime supplies a lightweight crowd proxy beyond 16 m',
   ]),
 });
 
@@ -64,56 +65,53 @@ export const PLAYER_IDENTITY = Object.freeze({
 const ASSET_URL = new URL('../assets/characters/identity/casual-man-rigged.glb', import.meta.url).href;
 
 export function identityAssetUrl(entry = PLAYER_IDENTITY) {
+  if (entry.file === PLAYER_IDENTITY_MOBILE.file) return MOBILE_ASSET_URL;
   if (entry.file !== PLAYER_IDENTITY.file) {
     return new URL(`../assets/characters/${entry.file}`, import.meta.url).href;
   }
   return ASSET_URL;
 }
 
-let cached = null;
+export const PLAYER_IDENTITY_MOBILE = Object.freeze({
+  ...PLAYER_IDENTITY,
+  file: 'identity/casual-man-mobile.glb',
+  sha256: '9a8fe24549c8d9f0e94db632587485db5003c2054a780010585ea389e2c5fe53',
+  bytes: 2782656,
+  triangles: 39080,
+  textureSize: 512,
+});
+
+const MOBILE_ASSET_URL = new URL('../assets/characters/identity/casual-man-mobile.glb', import.meta.url).href;
+const cached = new Map();
 
 /**
  * Build the behavioural clips the asset does not ship.
  *
- * The asset ships walk and run only. The first frame of the walk is a natural
- * grounded stance (arms down, feet planted), so every generated clip starts
- * from that sampled pose and adds small local rotations. The result is a
- * generated idle/talk/perform/sit layer, not authored animation, and the root is
- * held constant so the player never drifts.
+ * The asset ships walk and run only. The first walk frame has relaxed arms,
+ * but the legs are mid-stride. Idle and talk keep those upper-body keys while
+ * using the authored standing lower body. The generated sit/perform layers
+ * keep their own existing reference; the root is held to avoid drift.
  */
 export function buildGeneratedClips(scene, authored = new Map()) {
   const baseClip = authored.get('walk');
   if (!baseClip || !baseClip.tracks.length) return new Map();
-  // The standing frame to build the still poses on. Frame 0 of the walk cycle
-  // is a mid-stride contact pose — hips tipped and both knees bent 0.55 — and
-  // basing idle, talk and the wake on it left the avatar standing in a crouch
-  // for the whole game. The walk's most upright frame is used instead.
-  const standingIndex = (() => {
-    const knee = (name) => baseClip.tracks.find((t) => t.name === name);
-    const left = knee('LeftLeg.quaternion');
-    const right = knee('RightLeg.quaternion');
-    const hips = knee('Hips.quaternion');
-    if (!left || !right || !hips) return 0;
-    const n = hips.times.length;
-    const ang = (track, i) => 2 * Math.acos(Math.min(1, Math.abs(track.values[i * 4 + 3])));
-    const roll = (track, i) => Math.abs(track.values[i * 4]);
-    let best = 0;
-    let bestScore = Infinity;
-    for (let i = 0; i < n; i += 1) {
-      const score = ang(left, i) + ang(right, i) + roll(hips, i);
-      if (score < bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    }
-    return best;
-  })();
   const basePose = new Map();
   baseClip.tracks.forEach((track) => {
     const size = track.getValueSize();
-    const at = standingIndex * size;
-    basePose.set(track.name, Array.from(track.values.slice(at, at + size)));
+    basePose.set(track.name, Array.from(track.values.slice(0, size)));
   });
+
+  const standingLower = new Map();
+  const stanceJoints = ['Hips','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+  const lookup = new Map();
+  scene.traverse(node=>{ if (node.isBone) lookup.set(node.name,node); });
+  if (['Hips','LeftLeg','RightLeg','LeftFoot','RightFoot'].every(name=>lookup.has(name))) {
+    for (const name of stanceJoints) {
+      const bone=lookup.get(name);
+      if (bone) standingLower.set(name+'.quaternion',bone.quaternion.toArray());
+    }
+    standingLower.set('Hips.position',lookup.get('Hips').position.toArray());
+  }
 
   const quatBase = (name) => {
     const values = basePose.get(name);
@@ -132,7 +130,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     return new THREE.QuaternionKeyframeTrack(name, times, values);
   };
 
-  const pose = (name, duration, overrides) => {
+  const pose = (name, duration, overrides, standing = false) => {
     const tracks = [];
     baseClip.tracks.forEach((track) => {
       const replacement = overrides.get(track.name);
@@ -140,12 +138,12 @@ export function buildGeneratedClips(scene, authored = new Map()) {
         tracks.push(replacement);
         return;
       }
-      // Hold the standing frame, not the track's own first key. The walk cycle's
-      // frame 0 is a mid-stride contact pose — hips tipped, both knees bent
-      // 0.55 rad — so an avatar built on it stood in a permanent crouch.
-      const values = basePose.get(track.name);
-      if (!values) return;
-      tracks.push(new THREE.VectorKeyframeTrack(track.name, [0, duration], [...values, ...values]));
+      const size = track.getValueSize();
+      const values = (standing ? standingLower.get(track.name) : null) || Array.from(track.values.slice(0, size));
+      // The mixer reuses the first action's binding type. A Vector track
+      // on a quaternion property would linearly blend unnormalised rotations
+      // at the idle/walk crossfade, distorting the skinned legs.
+      tracks.push(new track.constructor(track.name, [0, duration], [...values, ...values]));
     });
     return new THREE.AnimationClip(name, duration, tracks);
   };
@@ -162,7 +160,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     [0, 0, 0], [0.008, 0.02, 0.004], [0, 0.005, 0], [-0.006, -0.018, -0.004], [0, 0, 0],
   ]);
   if (head) idleOverrides.set(head.name, head);
-  clips.set('idle', pose('idle', 4.8, idleOverrides));
+  clips.set('idle', pose('idle', 4.8, idleOverrides, true));
 
   const talkTimes = [0, 0.45, 0.9, 1.35, 1.8];
   const talkOverrides = new Map();
@@ -174,7 +172,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     [0, 0, 0], [-0.18, 0.08, 0], [-0.06, 0.12, 0], [-0.14, 0.04, 0], [0, 0, 0],
   ]);
   if (talkArm) talkOverrides.set(talkArm.name, talkArm);
-  clips.set('talk', pose('talk', 1.8, talkOverrides));
+  clips.set('talk', pose('talk', 1.8, talkOverrides, true));
 
   const performTimes = [0, 0.8, 1.6, 2.4, 3.2, 4.0];
   const performOverrides = new Map();
@@ -212,56 +210,11 @@ export function buildGeneratedClips(scene, authored = new Map()) {
   heldQuat('RightFoot.quaternion', [0.45, 0, 0]);
   heldQuat('Spine01.quaternion', [0.06, 0, 0]);
   clips.set('sit', pose('sit', 1, sitOverrides));
-
-  // Lying down, sitting up, standing: the waking sequence. The shipped asset
-  // has only idle/talk/walk/run/perform, so this is generated over the authored
-  // rig exactly as the seated pose is. It runs from flat on the back to upright,
-  // and the session holds it while the cinematic owns the body.
-  const wakeTimes = Array.from({ length: 21 }, (_, i) => i / 20);
-  const wakeOverrides = new Map();
-  const smooth = (a, b, x) => {
-    const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
-    return k * k * (3 - 2 * k);
-  };
-  /** One quaternion track whose deltas vary across the wake. */
-  const wakeQuat = (name, deltaAt) => {
-    const base = quatBase(name);
-    if (!base) return;
-    const values = [];
-    wakeTimes.forEach((t) => {
-      const [x, y, z] = deltaAt(t);
-      const next = base.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ')));
-      values.push(next.x, next.y, next.z, next.w);
-    });
-    wakeOverrides.set(name, new THREE.QuaternionKeyframeTrack(name, wakeTimes, values));
-  };
-  // The torso leads the movement, the legs follow it off the bed.
-  const curlAt = (t) => smooth(0.05, 0.55, t);
-  const swingAt = (t) => smooth(0.5, 1, t);
-  const tuckAt = (t) => 1.02 * smooth(0, 0.5, t) * (1 - smooth(0.5, 1, t));
-  wakeQuat('Hips.quaternion', (t) => [-0.95 * curlAt(t), 0, 0]);
-  wakeQuat('Spine.quaternion', (t) => [0.3 * curlAt(t), 0, 0]);
-  wakeQuat('Spine01.quaternion', (t) => [0.16 * curlAt(t), 0, 0]);
-  wakeQuat('Spine02.quaternion', (t) => [0.12 * curlAt(t), 0, 0]);
-  wakeQuat('neck.quaternion', (t) => [0.1 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
-  wakeQuat('Head.quaternion', (t) => [0.16 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
-  wakeQuat('LeftUpLeg.quaternion', (t) => [-1.05 * swingAt(t), 0, 0]);
-  wakeQuat('RightUpLeg.quaternion', (t) => [-1.05 * swingAt(t), 0, 0]);
-  wakeQuat('LeftLeg.quaternion', (t) => [tuckAt(t), 0, 0]);
-  wakeQuat('RightLeg.quaternion', (t) => [tuckAt(t), 0, 0]);
-  wakeQuat('LeftFoot.quaternion', (t) => [-0.35 * tuckAt(t), 0, 0]);
-  wakeQuat('RightFoot.quaternion', (t) => [-0.35 * tuckAt(t), 0, 0]);
-  wakeQuat('LeftArm.quaternion', (t) => [-0.45 * curlAt(t) * (1 - swingAt(t)), 0, -0.18 * curlAt(t) * (1 - swingAt(t))]);
-  wakeQuat('RightArm.quaternion', (t) => [-0.45 * curlAt(t) * (1 - swingAt(t)), 0, 0.18 * curlAt(t) * (1 - swingAt(t))]);
-  wakeQuat('LeftForeArm.quaternion', (t) => [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
-  wakeQuat('RightForeArm.quaternion', (t) => [0.4 * curlAt(t) * (1 - swingAt(t)), 0, 0]);
-  // `pose` already holds every unanimated joint at the walk's upright frame, so
-  // the wake finishes standing without a second pass over the clip.
-  clips.set('wake', pose('wake', 1, wakeOverrides));
   return clips;
 }
 
 function prepareScene(scene) {
+  const prepared = new Set();
   scene.traverse((node) => {
     if (!node.isMesh) return;
     node.castShadow = true;
@@ -269,10 +222,13 @@ function prepareScene(scene) {
     node.frustumCulled = false;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     materials.forEach((material) => {
-      if (!material) return;
+      if (!material || prepared.has(material)) return;
+      prepared.add(material);
       if (material.map) material.map.anisotropy = 4;
-      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.55);
-      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.12);
+      // Tone down scan-atlas creases that pop between mip levels in motion.
+      if (material.normalMap) material.normalScale?.multiplyScalar(0.58);
+      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.78);
+      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.045);
     });
   });
   scene.updateMatrixWorld(true);
@@ -283,11 +239,12 @@ function prepareScene(scene) {
  * Load the identity once. Callers can inject `loadImpl` in tests, which is how
  * the fallback path is exercised without a WebGL context or a network.
  */
-export function loadPlayerIdentity({ loadImpl } = {}) {
-  if (cached) return cached;
+export function loadPlayerIdentity({ loadImpl, mobile = false } = {}) {
+  const entry = mobile ? PLAYER_IDENTITY_MOBILE : PLAYER_IDENTITY;
+  if (cached.has(entry.file)) return cached.get(entry.file);
   const load = loadImpl || ((url) => new GLTFLoader().loadAsync(url));
-  cached = Promise.resolve()
-    .then(() => load(identityAssetUrl(), PLAYER_IDENTITY))
+  const request = Promise.resolve()
+    .then(() => load(identityAssetUrl(entry), entry))
     .then((gltf) => {
       if (!gltf?.scene) throw new Error('identity asset carried no scene');
       const scene = prepareScene(gltf.scene);
@@ -299,7 +256,7 @@ export function loadPlayerIdentity({ loadImpl } = {}) {
       });
       return {
         id: PLAYER_IDENTITY.id,
-        entry: PLAYER_IDENTITY,
+        entry,
         scene,
         clips,
         scale: identityScale(scene),
@@ -309,10 +266,11 @@ export function loadPlayerIdentity({ loadImpl } = {}) {
       };
     })
     .catch((error) => {
-      cached = null;
+      if (cached.get(entry.file) === request) cached.delete(entry.file);
       throw error;
     });
-  return cached;
+  cached.set(entry.file, request);
+  return request;
 }
 
 /** The file is authored at human scale; only a clearly off-scale asset is corrected. */
@@ -325,8 +283,8 @@ export function identityScale(scene) {
 }
 
 /**
- * Clone the cached identity for one scene. The clone shares geometry and
- * materials, so removing the figure must never dispose them.
+ * Clone the cached identity for one scene. It shares geometry and textures.
+ * Only private wardrobe materials belong to the figure.
  */
 export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {}, proxySeed = 3 } = {}) {
   if (!resource) throw new Error('identity resource is required');
@@ -348,6 +306,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   // inherits the saved avatar palette so the player does not change clothing
   // colours when the camera pulls back. The 42 m level is intentionally empty.
   const palette = resolveCrowdPalette(avatar);
+  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit);
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
@@ -374,8 +333,8 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   hidden.name = 'player-identity-hidden';
   lod.addLevel(hidden, CHARACTER_LOD[2].distance);
 
+  let disposed = false;
   const figure = {
-    clipNames: () => (resource.clipNames ? resource.clipNames() : []),
     lod,
     model,
     proxy: proxyGroup,
@@ -394,13 +353,10 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
       return true;
     },
     dispose() {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(model);
-      for (const mesh of proxy.meshes) {
-        mesh.geometry?.dispose?.();
-        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        materials.forEach((material) => material?.dispose?.());
-      }
+      if (disposed) return;
+      disposed = true;
+      disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
+      wardrobeMaterials.forEach(material => material.dispose());
     },
   };
   return figure;
@@ -408,5 +364,5 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
 
 /** Reset the module cache; used by tests that exercise load failures. */
 export function resetPlayerIdentityCache() {
-  cached = null;
+  cached.clear();
 }
