@@ -51,3 +51,25 @@ test('Chester exit is one shared lane-bounded crossing even when GPS points home
   assert.equal(crossedRoadLink('scene-neighborhood',{x:link.edge+1,z:12},drive)?.to,'scene-corridor');
   assert.equal(crossedRoadLink('scene-neighborhood',{x:link.edge+1,z:3},drive),null);
 });
+
+
+test('721 East has a separate westbound I-77 exit with a southbound arrival pose', () => {
+  const link = crossedRoadLink('scene-apartments',{x:-28,z:24},drive);
+  assert.equal(link?.id,'apartments-i77-south');
+  assert.equal(link.destination,'chester');
+  assert.equal(link.spawn.heading,Math.PI);
+  assert.equal(link.spawn.x,25.4);
+  assert.equal(crossedRoadLink('scene-apartments',{x:-28,z:12},drive),null);
+  assert.equal(crossedRoadLink('scene-apartments',{x:28,z:24},drive)?.id,'apartments-meridian');
+});
+
+test('both parking exits hand off only past their edge and within the lane', () => {
+  for (const [direction, target] of [[-1,'scene-corridor'], [1,'scene-district']]) {
+    const cross = (distance,z) => crossedRoadLink('scene-apartments',{x:direction*distance,z},{driving:true});
+    assert.equal(cross(27,24),null);
+    for (const z of [19,24,29]) assert.equal(cross(27.01,z)?.to,target);
+    for (const z of [18.99,29.01]) assert.equal(cross(27.01,z),null);
+    const link = cross(27.01,24);
+    assert.equal(crossedRoadLink(target,link.spawn,{driving:true}),null);
+  }
+});

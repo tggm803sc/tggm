@@ -278,3 +278,14 @@ test('invalid timing samples cannot spend or restore a quality rung', () => {
   }
   assert.equal(policy.step, 1);
 });
+
+test('a capped mobile renderer can recover quality at its 30 FPS ceiling', () => {
+  const policy = ladder();
+  policy.reset({ nextProfile: 'mobile-low', nextTargetFps: 27, nextCapped: true });
+  policy.observe({ frameMs: 50, now: 2000 });
+  policy.observe({ frameMs: 50, now: 3100 });
+  assert.equal(policy.step, 1);
+  policy.observe({ frameMs: 34, now: 3600 });
+  assert.equal(policy.observe({ frameMs: 34, now: 7600 }).direction, 'down');
+  assert.equal(policy.step, 0);
+});

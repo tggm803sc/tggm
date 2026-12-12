@@ -584,3 +584,23 @@
     transition: none;
   }
 }
+
+
+/* Inspection controls are independent from the purchase cards and fit 320px. */
+.w-showroom .sr-rail-head { align-items: center; flex-wrap: wrap; gap: 6px; }
+.w-showroom .sr-inspect-controls {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.w-showroom .sr-inspect-button {
+  appearance: none; border: 1px solid var(--tgg-line);
+  background: #141a24; color: #f0eadf; border-radius: 4px;
+  min-width: 36px; min-height: 36px; padding: 5px 9px;
+  font: 600 11px var(--tgg-body); cursor: pointer; touch-action: manipulation;
+}
+.w-showroom .sr-inspect-button[aria-pressed="true"] { border-color: var(--tgg-gold); }
+.w-showroom .sr-inspect-button:focus-visible { outline: 2px solid #f0eadf; outline-offset: 2px; }
+@media (max-width: 480px) {
+  .w-showroom .sr-inspect-controls { gap: 4px; }
+  .w-showroom .sr-inspect-button { min-width: 44px; min-height: 44px; padding: 4px 7px; }
+  .w-showroom .sr-rail-head { padding-bottom: 4px; }
+}

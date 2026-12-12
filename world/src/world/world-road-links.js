@@ -11,7 +11,8 @@ export const ROAD_LINKS = Object.freeze([
   { id:'apartments-meridian', from:'scene-apartments', to:'scene-district',
     label:'Main City / Meridian', detail:'Drive east out of the parking lot',
     x:28,z:24,radius:5,axis:'x',edge:27,direction:1,crossMin:19,crossMax:29,
-    spawn:{x:4.6,z:-132,heading:0},stage:'city' },
+    // The gateway's clear approach sits between the circulating traffic lanes.
+    spawn:{x:0,z:-137,heading:0},stage:'city' },
   { id:'apartments-i77-south', from:'scene-apartments', to:'scene-corridor',
     label:'I-77 South / Chester', detail:'Drive west out of the parking lot',
     x:-28,z:24,radius:5,axis:'x',edge:-27,direction:-1,crossMin:19,crossMax:29,
@@ -20,6 +21,14 @@ export const ROAD_LINKS = Object.freeze([
     label:'Charlotte / 721 East',detail:'North exit on Meridian Avenue',
     x:0,z:-145,radius:7,axis:'z',edge:-142,direction:-1,crossMin:-10,crossMax:10,
     spawn:{x:23,z:24,heading:-Math.PI/2},stage:'first-apartment' },
+  { id:'meridian-airport', from:'scene-district', to:'scene-airport',
+    label:'Airport / Air Cargo', detail:'South exit on Meridian Avenue',
+    x:0,z:204,radius:7,axis:'z',edge:201,direction:1,crossMin:-10,crossMax:10,
+    spawn:{x:151,z:80,heading:-Math.PI/2},stage:'city' },
+  { id:'airport-meridian', from:'scene-airport', to:'scene-district',
+    label:'Meridian / Main City',detail:'East exit across the Studio Row bridge',
+    x:162,z:80,radius:7,axis:'x',edge:159,direction:1,crossMin:73,crossMax:87,
+    spawn:{x:0,z:194,heading:Math.PI},stage:'city' },
 ]);
 export function roadLinksFor(sceneId) { return ROAD_LINKS.filter(link=>link.from===sceneId); }
 export function crossedRoadLink(sceneId, vehicle, { driving=false, missionId=null }={}) {
