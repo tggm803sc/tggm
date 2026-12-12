@@ -33,8 +33,9 @@ try {
   });
   // Use the real bedside prompt before staging matched observer cameras.
   await page.getByText(/press E to get out of bed/i).first().waitFor({state:'visible'});
-  await page.keyboard.press('e');
-  await page.getByText(/press E to get out of bed/i).first().waitFor({state:'hidden'});
+  await page.locator('.w-touch-btn.interact').tap();
+  await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('wake'),null,{timeout:45000});
+  await page.getByText(/press E to get out of bed/i).first().waitFor({state:'hidden',timeout:45000});
   await page.evaluate(() => window.__TGG_WORLD__.session.debugSetHour(10));
   const rows=await page.evaluate(()=>window.__TGG_WORLD__.session.debugNpcs());
   const IDs=['denise-stackhouse','ray-stackhouse','nia-stackhouse'];
