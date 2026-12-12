@@ -1,0 +1,151 @@
+name: Chester traffic exact release QA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/tgg-world-419-qa.yml']
+permissions:
+  contents: read
+jobs:
+  exact-release:
+    if: github.head_ref == 'qa/chester-419-exact-release' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CANDIDATE: '8ce15a4f6fe5f57cf9960f66bb6f219a75e80f8d'
+      CANDIDATE_TREE: '398b1f613112fc96822c8a4f789fd2ad72720798'
+      HARNESS: '7666acb91995681c15a494cd98a3301aab7ffcb6'
+      TGG_INPUT: touch
+      TGG_ANDROID_OPENING_ROUNDTRIP: '1'
+      TGG_VIEWPORT_WIDTH: '390'
+      TGG_VIEWPORT_HEIGHT: '844'
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '8ce15a4f6fe5f57cf9960f66bb6f219a75e80f8d'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Verify the release candidate and evidence directory
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          output="$RUNNER_TEMP/chester-419"
+          echo "TGG_EVIDENCE_DIR=$output" >> "$GITHUB_ENV"
+          mkdir -p "$output/strict" "$output/visual"
+          printf 'candidate=%s\ncandidate_tree=%s\nharness=%s\n' "$CANDIDATE" "$CANDIDATE_TREE" "$HARNESS" | tee "$output/github-revision.txt"
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify 77X yields to a car and stops at Main and 7th
+        run: |
+          set -o pipefail
+          node --test test/chester-traffic.test.js | tee "$TGG_EVIDENCE_DIR/traffic-test.log"
+      - name: Run unmodified strict Moving Day touch route against the built game
+        timeout-minutes: 18
+        run: |
+          set -o pipefail
+          file=scripts/acceptance-chester-419-strict.mjs
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HARNESS/world/scripts/acceptance-continuous.mjs" -o "$file"
+          printf '600e7794e2cf291bf6162c605b79787f85a77dc6ad203247318856047bc054d0  %s\n' "$file" | sha256sum --check
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4174 --strictPort > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4174/world.html -o /dev/null
+          TGG_EVIDENCE_DIR="$TGG_EVIDENCE_DIR/strict" node "$file" http://127.0.0.1:4174/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/strict/run.log"
+          grep -Eq 'RESULT PASS [0-9]+ steps 0 failures' "$TGG_EVIDENCE_DIR/strict/run.log"
+      - name: Capture the actual Chester scene mesh and parked-car yield
+        if: "!cancelled() && env.TGG_EVIDENCE_DIR != ''"
+        run: |
+          set -o pipefail
+          cat > capture-419.mjs <<'VISUAL'
+          import assert from 'node:assert/strict';
+          import { writeFile } from 'node:fs/promises';
+          import { createServer } from 'vite';
+          import { chromium } from 'playwright';
+          const source = `
+          import * as THREE from 'three';
+          import { buildNeighbourhood } from '/src/world/game/chester.js';
+          window.__TGG_GEO__ = false;
+          const renderer = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+          renderer.setSize(960,600);
+          renderer.outputColorSpace = THREE.SRGBColorSpace;
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          document.body.appendChild(renderer.domElement);
+          const scene = new THREE.Scene();
+          scene.background = new THREE.Color('#a2bdd7');
+          scene.fog = new THREE.Fog('#a2bdd7',24,60);
+          const chester = buildNeighbourhood({settings:{dynamicLights:0,detail:'low'}});
+          scene.add(chester.root, new THREE.HemisphereLight('#fff6e7','#64594f',2.05));
+          const sun = new THREE.DirectionalLight('#fff0dd',2.35);
+          sun.position.set(15,8,5);
+          scene.add(sun);
+          const camera = new THREE.PerspectiveCamera(62,960/600,0.035,90);
+          window.captureCoach = stage => {
+            const vehicle = {x:17.5,z:14.35,heading:Math.PI/2,halfLength:2.45,halfWidth:1.15};
+            if (stage === 'yield') for (let i=0;i<300;i++) chester.localTraffic.update(1/60,{vehicle});
+            const bus = chester.localTraffic.snapshot().find(a => a.id === 'chester-77x');
+            const mesh = chester.root.getObjectByName(bus.id);
+            camera.position.set(bus.x-8.5,2.1,bus.z-3.65);
+            camera.lookAt(bus.x-1,1.65,bus.z-0.15);
+            renderer.render(scene,camera);
+            const bound = chester.localTraffic.obstacleBoxes().find(b => b.tag === bus.id);
+            return {stage,bus,visible:mesh.visible,draws:renderer.info.render.calls,clearance:bound.minX-(vehicle.x+vehicle.halfLength)};
+          };
+          `;
+          const server = await createServer({
+            root:process.cwd(),configFile:false,
+            server:{host:'127.0.0.1',port:4243,strictPort:true},
+            plugins:[{
+              name:'chester-419-visual-fixture',
+              resolveId(id){ if (id==='/__chester-419.js') return id; },
+              load(id){ if (id==='/__chester-419.js') return source; },
+              configureServer(s){s.middlewares.use((req,res,next)=>{
+                if(req.url!=='/__chester-419') return next();
+                res.setHeader('Content-Type','text/html');
+                res.end('<!doctype html><style>body{margin:0}</style><script type="module" src="/__chester-419.js"></script>');
+              });},
+            }],
+          });
+          let browser;
+          try {
+            await server.listen();
+            browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+            const page=await browser.newPage({viewport:{width:960,height:600}});
+            const errors=[];
+            page.on('pageerror',error=>errors.push(error.message));
+            await page.goto('http://127.0.0.1:4243/__chester-419');
+            await page.waitForFunction(()=>typeof window.captureCoach==='function');
+            const rows=[];
+            for (const stage of ['coach','yield']) {
+              const row=await page.evaluate(s=>window.captureCoach(s),stage);
+              assert.ok(row.visible && row.draws>0, 'Coach did not render');
+              if(stage==='yield') {
+                assert.equal(row.bus.reason,'player-car');
+                assert.ok(row.bus.speed<0.1 && row.clearance>=0.44);
+              }
+              rows.push(row);
+              await page.screenshot({path:process.env.TGG_EVIDENCE_DIR+'/visual/chester-77x-'+stage+'.png'});
+            }
+            assert.deepEqual(errors,[]);
+            console.log(JSON.stringify(rows));
+            await writeFile(process.env.TGG_EVIDENCE_DIR+'/visual/chester-77x.json',JSON.stringify(rows,null,2)+'\n');
+          } finally {
+            await browser?.close();
+            await server.close();
+          }
+          VISUAL
+          node capture-419.mjs 2>&1 | tee "$TGG_EVIDENCE_DIR/visual/run.log"
+      - name: Upload strict route and coach visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chester-419-8ce15a4-release-qa
+          path: ${{ runner.temp }}/chester-419/
+          if-no-files-found: warn
+          retention-days: 14
