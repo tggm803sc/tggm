@@ -1052,9 +1052,18 @@ async function firstPaidProducerGig() {
 }
 
 async function returnFromPaidGig({ payout, paid, vaultParked }) {
-  await walkTo(0,7.2,{tolerance:0.38,label:'homeward: Vault exit'});
-  await interact(/leave The Vault/i,'leave the Vault through its door');
+  // Stop inside the exit interaction ring, before the walk-through plane.
+  // A final rendered touch sample can already have crossed it; accept that
+  // same physical exit instead of tapping the now-outside enter prompt.
+  await walkTo(0,6.4,{tolerance:0.27,label:'homeward: Vault exit'});
+  const venueStatus=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugState.venue);
+  if (await venueStatus()==='the-vault') {
+    await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugState.venue ||
+      /leave The Vault/i.test(document.querySelector('.w-prompt-label')?.textContent || ''),null,{timeout:45000});
+    if (await venueStatus()==='the-vault') await controls.press('e');
+  }
   await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugState.venue,null,{timeout:45000});
+  record('homeward:physical-vault-exit',{scene:await scene(),position:(await pose()).player});
   const outside=(await pose()).player;
   const parked=await drive();
   if ((await scene())!=='scene-district' || Math.hypot(parked.x-vaultParked.x,parked.z-vaultParked.z)>0.22) {
