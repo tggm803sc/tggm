@@ -12,9 +12,10 @@ concurrency:
   group: tgg-world-beta-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  continuous:
+  build:
+    name: Build exact beta candidate
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: world
@@ -27,10 +28,64 @@ jobs:
           cache-dependency-path: world/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Package the exact production bytes for both shards
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tar -cf "$RUNNER_TEMP/world-beta-dist.tar" -C dist .
+          cd "$RUNNER_TEMP"
+          sha256sum world-beta-dist.tar > world-beta-dist.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgg-beta-build-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/world-beta-dist.tar
+            ${{ runner.temp }}/world-beta-dist.sha256
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  shards:
+    name: Beta routes (${{ matrix.input }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - input: keyboard
+            stop: marked
+          - input: touch
+            stop: shallow
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: tgg-beta-build-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-beta-dist
+      - name: Verify and unpack the exact beta candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          (cd "$RUNNER_TEMP/tgg-beta-dist" && sha256sum -c world-beta-dist.sha256)
+          mkdir dist
+          tar -xf "$RUNNER_TEMP/tgg-beta-dist/world-beta-dist.tar" -C dist
       - run: npx playwright install --with-deps chromium
-      - name: Play the story route with keyboard and touchscreen input
+      - name: Play the assigned story and family garage routes
         env:
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta
+          INPUT: ${{ matrix.input }}
+          STOP: ${{ matrix.stop }}
         run: |
           mkdir -p "$TGG_EVIDENCE_DIR"
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
@@ -39,18 +94,55 @@ jobs:
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           set -o pipefail
           result=0
-          for input in keyboard touch; do
-            evidence="$TGG_EVIDENCE_DIR/$input"
-            mkdir -p "$evidence"
-            TGG_INPUT="$input" TGG_EVIDENCE_DIR="$evidence" \
-              node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$evidence/run.log" || result=1
-          done
-          for stop in marked shallow; do
-            visit="$TGG_EVIDENCE_DIR/family-return-$stop"
-            mkdir -p "$visit"
-            TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_FAMILY_VISIT_STOP="$stop" TGG_EVIDENCE_DIR="$visit" \
-              node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$visit/run.log" || result=1
-          done
+          evidence="$TGG_EVIDENCE_DIR/$INPUT"
+          mkdir -p "$evidence"
+          TGG_INPUT="$INPUT" TGG_EVIDENCE_DIR="$evidence" \
+            node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$evidence/run.log" || result=1
+          visit="$TGG_EVIDENCE_DIR/family-return-$STOP"
+          mkdir -p "$visit"
+          TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_FAMILY_VISIT_STOP="$STOP" TGG_EVIDENCE_DIR="$visit" \
+            node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$visit/run.log" || result=1
+          exit "$result"
+      - name: Upload shard evidence, including failed routes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-beta-shard-${{ github.sha }}-${{ matrix.input }}
+          path: ${{ runner.temp }}/tgg-beta/
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+
+  continuous:
+    # Stable check and artifact consumed by the exact release audit.
+    needs: [build, shards]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/download-artifact@v4
+        id: download
+        continue-on-error: true
+        with:
+          pattern: tgg-beta-shard-${{ github.sha }}-*
+          path: ${{ runner.temp }}/tgg-beta-shards
+          merge-multiple: false
+      - name: Collect both shards and require all four routes to pass
+        env:
+          BUILD: ${{ needs.build.result }}
+          ROUTES: ${{ needs.shards.result }}
+          DOWNLOAD: ${{ steps.download.outcome }}
+        run: |
+          result=0
+          node .github/scripts/aggregate-world-beta.mjs "$RUNNER_TEMP/tgg-beta-shards" "$RUNNER_TEMP/tgg-beta" "$GITHUB_SHA" || result=1
+          if [[ "$BUILD" != success || "$ROUTES" != success || "$DOWNLOAD" != success ]]; then
+            echo "::error::Required beta jobs or evidence not successful (build=$BUILD, routes=$ROUTES, download=$DOWNLOAD)."
+            result=1
+          fi
           exit "$result"
       - name: Collect beta evidence even when gameplay fails
         if: always()
@@ -59,4 +151,5 @@ jobs:
           name: tgg-world-extended-beta-${{ github.sha }}
           path: ${{ runner.temp }}/tgg-beta/
           if-no-files-found: warn
+          overwrite: true
           retention-days: 14
