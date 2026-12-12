@@ -25,6 +25,8 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { familyGarageFootRoute } from '../src/world/game/family-driveway-link.js';
+import { GARAGE_BAY } from '../src/world/game/home-garage.js';
 
 const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
@@ -44,6 +46,8 @@ const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 if (openingRoundTrip && (!touch || garageStartOnly)) throw new Error('Opening round trip requires touch and a full route.');
+const homewardChapter = process.env.TGG_CHAPTER_HOMEWARD === '1';
+if (homewardChapter && !firstCareer) throw new Error('TGG_CHAPTER_HOMEWARD requires TGG_FIRST_CAREER.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -764,15 +768,21 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4, waypointReach = 1.5, handoffOvershoot = 3, precisionTouch = false } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
   const deadline = Date.now() + 210000;
   let nextLog = Date.now() + 15000;
+  let lastGatePose = null;
   try {
     while (Date.now() < deadline) {
       const [currentScene, state] = await Promise.all([scene(), drive()]);
+      if (name==='homeward:family-driveway-handoff' && lastGatePose && Math.abs(state.x-12.2)<5 && lastGatePose.z>=11.85 && state.z<11.85) {
+        const fraction=(11.85-lastGatePose.z)/(state.z-lastGatePose.z);
+        record('homeward:driveway-plane-sample',{x:lastGatePose.x+(state.x-lastGatePose.x)*fraction,from:lastGatePose,to:state,scene:currentScene});
+      }
+      if (name==='homeward:family-driveway-handoff') lastGatePose=state;
       if (expectedHandoff && currentScene === expectedHandoff) {
         record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
         return;
@@ -788,15 +798,15 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const remaining = length - along;
       maxCenterlineError = Math.max(maxCenterlineError, lateral);
       if (lateral > tolerance + 2.5) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
-      if (!expectedHandoff && segment === points.length - 2 && remaining <= 1.4 && lateral <= tolerance) {
+      if (!expectedHandoff && segment === points.length - 2 && remaining <= Math.min(1.4, waypointReach) && lateral <= tolerance) {
         record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
         return;
       }
-      if (segment < points.length - 2 && remaining <= 1.5 && lateral <= tolerance) {
+      if (segment < points.length - 2 && remaining <= waypointReach && lateral <= tolerance) {
         segment += 1;
         continue;
       }
-      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const lookAhead = Math.max(minimumLookAhead, Math.min(11, Math.abs(state.speed) * 0.7));
       const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
       let targetX = x0 + dx * t;
       let targetZ = z0 + dz * t;
@@ -808,8 +818,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         targetZ = z1 + (z2 - z1) * across;
       }
       if (expectedHandoff && segment === points.length - 2 && remaining < 3) {
-        targetX = x1 + 3 * dx / length;
-        targetZ = z1 + 3 * dz / length;
+        targetX = x1 + handoffOvershoot * dx / length;
+        targetZ = z1 + handoffOvershoot * dz / length;
       }
       const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
       const keys = new Set();
@@ -819,7 +829,17 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
       if (state.speed < speedCap - 0.65) keys.add('w');
       if (state.speed > speedCap + 1.7) keys.add('Space');
-      await applyRoadKeys(keys);
+      if (precisionTouch && touch) {
+        // Feather the physical stick near a tight turn. Full digital pulses
+        // reached >4 m/s between slow software-rendered samples.
+        const steer=Math.abs(error)<0.045 ? 0 : Math.max(-0.95,Math.min(0.95,-error*2.1));
+        const brake=state.speed>speedCap+0.42;
+        const throttle=state.speed<speedCap-0.22 && !brake ? Math.max(0.195,Math.min(0.4,(speedCap-state.speed)*0.55)) : 0;
+        walkStick={x:steer,y:-throttle};
+        if (brake) held.add('Space');
+        else held.delete('Space');
+        await updateTouch();
+      } else await applyRoadKeys(keys);
       await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
@@ -827,7 +847,11 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
     }
   } finally {
-    await applyRoadKeys(new Set());
+    if (precisionTouch && touch) {
+      walkStick=null;
+      held.delete('Space');
+      await updateTouch();
+    } else await applyRoadKeys(new Set());
   }
   throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
 }
@@ -856,7 +880,20 @@ async function richburgAndChesterReturn() {
   }
   await interact(/get in your car/i, 'return to Chester car');
   await waitForSeatedDriver('return to Chester car');
-  await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
+  await southboundToChester();
+}
+
+async function southboundToChester() {
+  if (homewardChapter) {
+    // A real Meridian handoff can leave a few degrees of westbound yaw drift.
+    // Hold the actual paved aisle, not just throttle toward the south kerb.
+    const lot=await waitForSeatedDriver('721 East west aisle');
+    await followRoad('i77:southbound-entered',[
+      [lot.x,lot.z],[12,24],[-13,24],[-28,24],
+    ],{expectedHandoff:'scene-corridor',cruise:5.5,tolerance:1.8});
+  } else {
+    await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
+  }
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const started = await drive();
   if (started.z < 825 || Math.cos(started.heading) > -0.8) {
@@ -994,17 +1031,34 @@ function vaultCurbWaypoints(parked, player, goal) {
 // Integration-only: this requires the first-career runtime. It never marks paid
 // work from a studio self-test or from staged data.
 async function firstPaidProducerGig() {
-  const console = page.locator('.w-console');
-  await chapterButton(console.getByRole('button',{name:'Leave the console',exact:true}));
-  await console.waitFor({state:'hidden'});
+  const studioDialog = page.locator('.w-console');
+  await chapterButton(studioDialog.getByRole('button',{name:'Leave the console',exact:true}));
+  await studioDialog.waitFor({state:'hidden'});
   const phone = page.locator('.w-phone');
   const card = phone.locator('[aria-label="First career gig"]');
-  async function openPhoneHome() {
-    await controls.press('p');
-    await chapterButton(phone.getByRole('button',{name:'Phone home',exact:true}));
+  async function openPhone() {
+    if (!await phone.isVisible()) await controls.press('p');
+    await phone.waitFor({state:'visible'});
   }
-  await openPhoneHome();
-  await chapterButton(phone.getByRole('button',{name:'Gig details',exact:true}));
+  async function openPhoneHome() {
+    await openPhone();
+    const screen=phone.locator('.w-phone-shell[data-app="home"]');
+    const back=phone.getByRole('button',{name:'Back to phone home',exact:true});
+    if (!await screen.isVisible()) {
+      await chapterButton(back);
+      await screen.waitFor({state:'visible'});
+    }
+  }
+  async function openJobs() {
+    await openPhone();
+    const dock=phone.getByRole('tab',{name:/Jobs$/i});
+    if (!await card.isVisible()) {
+      if (await dock.isVisible()) await chapterButton(dock);
+      else await chapterButton(phone.getByRole('button',{name:'Jobs',exact:true}));
+      await card.waitFor({state:'visible'});
+    }
+  }
+  await openJobs();
   await card.getByText('Pitch the next session',{exact:true}).waitFor();
   await chapterButton(card.getByRole('button',{name:'Route to The Vault',exact:true}));
   await phone.waitFor({state:'hidden'});
@@ -1028,11 +1082,13 @@ async function firstPaidProducerGig() {
   const city = await drive();
   if (city.mode !== 'vehicle') throw new Error('Meridian career route lost the driver.');
   await openPhoneHome();
-  await phone.locator('.w-home-now').filter({hasText:'NAVIGATING'}).getByText('The Vault',{exact:true}).waitFor();
+  await phone.locator('.w-home-now').filter({has:page.getByText('NAVIGATING',{exact:true})}).getByText('The Vault',{exact:true}).waitFor();
   await chapterButton(phone.getByRole('button',{name:'Close phone',exact:true}));
-  await followRoad('career:8th-street-drive',[
-    [city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18],[-30,-18],[-39,-14],
-  ],{cruise:8,tolerance:3.2});
+  const vaultApproach=[[city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18]];
+  // The continued trip leaves the same parking spot. Finish parallel to the
+  // curb, rather than arriving nose-in at the building as earlier QA could.
+  vaultApproach.push(...(homewardChapter ? [[-29,-18],[-37,-14.2],[-45,-14.2]] : [[-30,-18],[-39,-14]]));
+  await followRoad('career:8th-street-drive',vaultApproach,{cruise:8,tolerance:3.2});
   await driveUntil('Space',(_,state)=>Math.abs(state.speed)<=0.45,'career:vault-parking');
   const vaultParked=await drive();
   await interact(/e to get out/i,'career park near Vault');
@@ -1054,10 +1110,15 @@ async function firstPaidProducerGig() {
   const opens = /pitch the room/i;
   const deadline = Date.now()+12*60*1000;
   let check = await prompt();
+  let nextWaitNote = Date.now()+30000;
   while (!opens.test(check) && Date.now()<deadline) {
     await page.waitForTimeout(2000);
     check=await prompt();
     if (!/vault|closed|opens/i.test(check)) break;
+    if (Date.now()>=nextWaitNote && !opens.test(check)) {
+      console.log('VAULT WAIT: waiting for its normal opening hours');
+      nextWaitNote=Date.now()+30000;
+    }
   }
   if (!opens.test(check)) throw new Error('No normally-open Vault pitch before deadline: '+check);
   const payout = () => page.evaluate(() => ({cash:window.__TGG_WORLD__.save.profile.cash,
@@ -1075,16 +1136,117 @@ async function firstPaidProducerGig() {
   const paid = await payout();
   if (!paid.receipt || paid.cash <= before.cash) throw new Error('Producer pitch has no positive cash payout and saved receipt.');
   record('career:first-producer-paid',{payout:paid.cash-before.cash,receipt:paid.receipt});
+  if (homewardChapter) return returnFromPaidGig({payout,paid,vaultParked});
   await page.reload({waitUntil:'domcontentloaded'});
   await chapterButton(page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first());
   await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session && window.__TGG_WORLD__?.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
   const reloaded = await payout();
   if (JSON.stringify(paid)!==JSON.stringify(reloaded)) throw new Error('Continue lost or duplicated the first producer payment.');
-  await openPhoneHome();
-  await chapterButton(phone.getByRole('button',{name:/Jobs/}).first());
+  await openJobs();
   await card.getByRole('heading',{name:'First gig complete'}).waitFor();
   await captureCheckpoint('chapter-first-paid-producer-after-reload');
   record('career:first-producer-receipt-preserved',{...reloaded});
+}
+
+async function returnFromPaidGig({ payout, paid, vaultParked }) {
+  // Stop inside the exit interaction ring, before the walk-through plane.
+  // A final rendered touch sample can already have crossed it; accept that
+  // same physical exit instead of tapping the now-outside enter prompt.
+  await walkTo(0,6.4,{tolerance:0.27,label:'homeward: Vault exit'});
+  const venueStatus=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugState.venue);
+  if (await venueStatus()==='the-vault') {
+    await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugState.venue ||
+      /leave The Vault/i.test(document.querySelector('.w-prompt-label')?.textContent || ''),null,{timeout:45000});
+    if (await venueStatus()==='the-vault') await controls.press('e');
+  }
+  await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugState.venue,null,{timeout:45000});
+  record('homeward:physical-vault-exit',{scene:await scene(),position:(await pose()).player});
+  const outside=(await pose()).player;
+  const parked=await drive();
+  if ((await scene())!=='scene-district' || Math.hypot(outside.x+40,outside.z+5.8)>1.25 ||
+      !paid.receipt || JSON.stringify((await payout()).receipt)!==JSON.stringify(paid.receipt) ||
+      Math.hypot(parked.x-vaultParked.x,parked.z-vaultParked.z)>0.22) {
+    throw new Error('Leaving The Vault lost the parked sedan: '+JSON.stringify({outside,parked,vaultParked}));
+  }
+  const driverSide={
+    x:parked.x-Math.cos(parked.heading)*2.15+Math.sin(parked.heading)*0.8,
+    z:parked.z+Math.sin(parked.heading)*2.15+Math.cos(parked.heading)*0.8,
+  };
+  for (const [i,[x,z]] of vaultCurbWaypoints(parked,outside,driverSide).entries()) {
+    await walkTo(x,z,{tolerance:0.35,label:'homeward: around sedan '+(i+1)});
+  }
+  await walkTo(driverSide.x,driverSide.z,{tolerance:0.44,label:'homeward: sedan driver door'});
+  await interact(/drive the /i,'homeward: Vault car');
+  const seated=await waitForSeatedDriver('Vault car');
+  // Westbound from the curb, drive a normal block loop via 9th Street.
+  // West End north of 8th is physically blocked by the Studio Row frontage
+  // (exact obstruction evidence: Actions artifact 16618762364). Do not
+  // imply that road works or make the QA car pass through the building.
+  await followRoad('homeward:9th-to-meridian-avenue',[
+    [seated.x,seated.z],[-49,-17],[-87,-18],[-92,-12],[-92,58],[-86,64],
+    [-6,64],[0,58],[0,50],
+  ],{cruise:9,tolerance:3.4});
+  const avenue=await waitForSeatedDriver('northbound Meridian Ave');
+  await followRoad('homeward:meridian-to-721-east',[
+    [avenue.x,avenue.z],[0,31],[0,-143],
+  ],{expectedHandoff:'scene-apartments',cruise:9,tolerance:3.4});
+  await waitForSeatedDriver('721 East westbound through lane');
+  await captureCheckpoint('homeward-721-east-crossing');
+  await southboundToChester();
+
+  const street=await waitForSeatedDriver('Chester return');
+  // Arc along the physical westbound lane. Use true feathered touch and
+  // advance close waypoints late, rather than skipping steering targets.
+  await followRoad('homeward:family-driveway-handoff',[
+    [street.x,street.z],[31,14.2],[24,16],[19.75,16],[17.15,15.5],
+    [16.2,14.1],[13.4,12.2],[12.2,10.5],
+  ],{expectedHandoff:'scene-family-home',cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,
+    waypointReach:0.38,handoffOvershoot:0.5,precisionTouch:true});
+  const apron=await waitForSeatedDriver('family driveway');
+  await followRoad('homeward:family-garage-approach',[
+    [apron.x,apron.z],[12.2,8.4],[12.2,2.0],
+  ],{cruise:2,tolerance:0.55,minimumLookAhead:1.3,precisionTouch:true});
+  await driveUntil('Space',(_,state)=>Math.abs(state.speed)<0.2,'homeward:family-garage-stopped');
+  const bay=await drive();
+  if (bay.x<GARAGE_BAY.minX || bay.x>GARAGE_BAY.maxX || bay.z<GARAGE_BAY.minZ || bay.z>GARAGE_BAY.maxZ) {
+    throw new Error('Not parked within the actual family garage bay: '+JSON.stringify(bay));
+  }
+  await captureCheckpoint('homeward-parked-in-family-garage');
+  await interact(/e to get out/i,'homeward: exit the sedan');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot',null,{timeout:45000});
+  const foot=(await pose()).player;
+  for (const [i,{x,z}] of familyGarageFootRoute(foot,bay).entries()) {
+    await walkTo(x,z,{tolerance:0.3,label:'homeward: garage side door '+(i+1)});
+  }
+  await walkTo(8.2,3.25,{tolerance:0.3,label:'homeward: inside family kitchen'});
+  const before=await payout();
+  if (!before.receipt || JSON.stringify(before.receipt)!==JSON.stringify(paid.receipt)) {
+    throw new Error('The return lost or rewrote the first gig receipt.');
+  }
+  record('homeward:career-ledger-before-continue',{receipt:before.receipt,cash:before.cash,cashSincePayout:before.cash-paid.cash});
+  const inspection=()=>page.evaluate(()=>({
+    position:window.__TGG_WORLD__.session.debugPose(),
+    apartment:window.__TGG_WORLD__.save.world.life?.apartment,
+    done:window.__TGG_WORLD__.save.world.entry.movingDay.done,
+  }));
+  const inside=await inspection();
+  if (inside.position.scene!=='scene-family-home' || inside.position.mode!=='foot' ||
+      inside.position.player.x>=9 || !inside.apartment?.keys || inside.apartment?.lease?.unitId!=='2b' ||
+      !inside.apartment?.furnitureRoom?.items.some(item=>item.catalogId==='lounge-chair') ||
+      inside.done.length!==10) throw new Error('Returned home but lost opening progress: '+JSON.stringify(inside));
+  await captureCheckpoint('homeward-family-kitchen');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await chapterButton(page.getByRole('button',{name:/^Continue(?:\\s|$)/i}).first());
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:45000});
+  const continued=await inspection();
+  const after=await payout();
+  if (JSON.stringify(before)!==JSON.stringify(after) || JSON.stringify(inside.apartment)!==JSON.stringify(continued.apartment) ||
+      Math.hypot(inside.position.player.x-continued.position.player.x,inside.position.player.z-continued.position.player.z)>0.35 ||
+      continued.position.mode!=='foot' || continued.done.length!==10) {
+    throw new Error('Continue changed the returned-home checkpoint or opening progress: '+JSON.stringify({continued,after}));
+  }
+  await captureCheckpoint('homeward-family-kitchen-after-continue');
+  record('homeward:opening-chapter-preserved',{position:continued.position.player,payout:after.cash,receipt:after.receipt,keys:continued.apartment.keys});
 }
 
 const LEASING_APPROACH = [
@@ -1237,7 +1399,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: openingRoundTrip ? 'android-opening-to-keys-reload-and-chester-handoff' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: openingRoundTrip ? 'android-opening-to-keys-reload-and-chester-handoff' : garageSave ? 'continue-garage-three-checkpoints' : homewardChapter ? 'fresh-garage-paid-producer-and-back-inside-family-home' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
