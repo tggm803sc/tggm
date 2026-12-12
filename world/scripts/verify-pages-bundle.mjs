@@ -59,6 +59,19 @@ if (avatars.length !== 1) {
   if (!pinnedSha || sha !== pinnedSha) fail(`avatar SHA-256 ${sha} does not match the pin ${pinnedSha}`);
 }
 
+const mobileIdentity = identity.split('export const PLAYER_IDENTITY_MOBILE = ')[1]?.split('});')[0] || '';
+const mobilePin = mobileIdentity.match(/sha256:\s*'([a-f0-9]{64})'/)?.[1];
+const mobileBytes = Number(mobileIdentity.match(/bytes:\s*(\d+)/)?.[1]);
+const mobileAvatars = readdirSync(assetsDir).filter((name) => /^casual-man-mobile-.*\.glb$/.test(name));
+if (mobileAvatars.length !== 1) {
+  fail(`expected exactly one built mobile avatar, found ${mobileAvatars.length}`);
+} else {
+  const mobile = readFileSync(join(assetsDir, mobileAvatars[0]));
+  if (mobile.length !== mobileBytes || createHash('sha256').update(mobile).digest('hex') !== mobilePin) {
+    fail('mobile avatar does not match the source pin');
+  }
+}
+
 // 3. Every reference a page carries resolves, and none is absolute.
 const htmlFiles = readdirSync(DIST).filter((name) => name.endsWith('.html'));
 htmlFiles.forEach((file) => {

@@ -40,6 +40,7 @@ export const HYSTERESIS = 0.85;
  * @param {object} [options]
  * @param {string} [options.profile] shipped quality profile id, for the stats
  * @param {number} [options.targetFps] the frame rate this profile promises
+ * @param {boolean} [options.capped] whether the renderer deliberately limits its frame rate
  * @param {number} [options.warmupMs]
  * @param {number} [options.sustainMs]
  * @param {number} [options.recoverMs]
@@ -48,12 +49,13 @@ export const HYSTERESIS = 0.85;
 export function createRenderLadder({
   profile = 'pc-high',
   targetFps = 60,
+  capped = false,
   warmupMs = WARMUP_MS,
   sustainMs = SUSTAIN_MS,
   recoverMs = RECOVER_MS,
   startedAt = 0,
 } = {}) {
-  const budgetMs = 1000 / Math.max(1, targetFps);
+  let budgetMs = 1000 / Math.max(1, targetFps);
   let step = 0;
   let warmupUntil = startedAt + warmupMs;
   let overSince = null;
@@ -78,6 +80,12 @@ export function createRenderLadder({
    * @returns {{step:number, lever:string|null, changed:boolean, direction:'up'|'down'|'none', reason:string}}
    */
   function observe({ frameMs, now } = {}) {
+    if (!Number.isFinite(frameMs) || frameMs <= 0 || !Number.isFinite(now)) {
+      overSince = null;
+      underSince = null;
+      lastReason = 'invalid sample';
+      return { step, lever: current(), changed: false, direction: 'none', reason: lastReason };
+    }
     samples += 1;
     const over = Number.isFinite(frameMs) && frameMs > budgetMs;
     if (over) overSamples += 1;
@@ -104,7 +112,10 @@ export function createRenderLadder({
     }
 
     overSince = null;
-    if (frameMs <= budgetMs * HYSTERESIS) {
+    // A capped renderer tops out near 90% of the engine's budget period.
+    // Leave room for pacing jitter so reaching the cap can restore quality.
+    const recoveryRatio = capped ? 0.93 : HYSTERESIS;
+    if (frameMs <= budgetMs * recoveryRatio) {
       if (underSince === null) underSince = now;
       if (now - underSince >= recoverMs && step > 0) {
         step -= 1;
@@ -124,9 +135,11 @@ export function createRenderLadder({
   }
 
   /** A new scene or a new profile has a new warm-up and no spent steps. */
-  function reset({ now = 0, nextProfile = profile, nextTargetFps = targetFps } = {}) {
+  function reset({ now = 0, nextProfile = profile, nextTargetFps = targetFps, nextCapped = capped } = {}) {
     profile = nextProfile;
-    targetFps = nextTargetFps;
+    capped = nextCapped;
+    targetFps = Number.isFinite(nextTargetFps) && nextTargetFps > 0 ? nextTargetFps : targetFps;
+    budgetMs = 1000 / Math.max(1, targetFps);
     step = 0;
     warmupUntil = now + warmupMs;
     overSince = null;

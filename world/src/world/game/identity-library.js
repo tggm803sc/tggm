@@ -30,8 +30,8 @@ import { AUTHORED_CHARACTERS } from './character-catalog.js';
 
 const CAST_CLIP_LIBRARY = Object.freeze({
   file: 'cast/cast-clips.glb',
-  sha256: '045344e403a61a5be8f07d05cd5ae9b7834e6bef4340fc269bd1dfe508d7ebc7',
-  bytes: 685344,
+  sha256: '9d657f265a63ba779591c1db879cdb264170c306a8c42ec6b434cf5236198980',
+  bytes: 515880,
 });
 
 /**
@@ -80,8 +80,8 @@ export const PLAYER_IDENTITIES = Object.freeze([
     fixedFace: true,
     faceRig: false,
     outfits: Object.freeze([
-      { id: 'male-hoodie', label: 'Hoodie and jeans', sha256: '0c8086e98592236829ee104a9a52444cfbc50934258d1d6a33ca91b687dda1cf', bytes: 921608, triangles: 6206 },
-      { id: 'male-suit', label: 'Two-piece suit', sha256: 'ca006381fbc30a5e9fc9041116d59edf5a5bb9bca8455e8cf8cfe6187be37771', bytes: 955164, triangles: 7674 },
+      { id: 'male-hoodie', label: 'Hoodie and jeans', sha256: '15f2f9d0d45c8644f4643d0cb0c31ff3d79dd370e4dec4770bee493d7adf40ac', bytes: 375108, triangles: 6206 },
+      { id: 'male-suit', label: 'Two-piece suit', sha256: '5a82339d6e7442cc44a60fb201544bf7cc8821f20f9e38f720daaa00c7124edb', bytes: 408676, triangles: 7674 },
     ]),
     defaultOutfit: 'male-hoodie',
     notes: Object.freeze([
@@ -105,8 +105,8 @@ export const PLAYER_IDENTITIES = Object.freeze([
     fixedFace: true,
     faceRig: false,
     outfits: Object.freeze([
-      { id: 'female-suit', label: 'Tailored suit', sha256: 'b898f1a7175c26992307dac5af99f2b7504a8020561d7d687b32eac9c77ec0db', bytes: 935584, triangles: 6482 },
-      { id: 'female-punk', label: 'Punk jacket and boots', sha256: '805828669af182f60ab909f709bb09eb357fc7f0a917869d060c06dc24822ab9', bytes: 906776, triangles: 5956 },
+      { id: 'female-suit', label: 'Tailored suit', sha256: 'fff8138998536be5b96db6de911292590ec421a7ae6df9bde4da13c01f9c391b', bytes: 391516, triangles: 6482 },
+      { id: 'female-punk', label: 'Punk jacket and boots', sha256: '09500f4da9180c56720b447e821bce3cd8204c8739a4888a4dd323710e1002d4', bytes: 362692, triangles: 5956 },
     ]),
     defaultOutfit: 'female-suit',
     notes: Object.freeze([
@@ -176,6 +176,33 @@ export function resolvePlayerIdentity(avatar = {}) {
   if (entry.kind !== 'authored') return entry;
   const outfit = entry.outfits.find((option) => option.id === avatar?.castOutfit) || entry.outfits.find((option) => option.id === entry.defaultOutfit) || entry.outfits[0];
   return Object.freeze({ ...entry, assetId: outfit.id, file: `cast/${outfit.id}.glb`, sha256: outfit.sha256, bytes: outfit.bytes, triangles: outfit.triangles, selectedOutfit: outfit });
+}
+
+/** The approved playable look; old save fields are not mutated by this policy. */
+export function resolvePlayableIdentity() {
+  return identityById('casual-man-cc0');
+}
+
+export function selectPlayableAvatar(avatar = {}) {
+  return { ...avatar, identityId: resolvePlayableIdentity().id, bodySource: 'licensed' };
+}
+
+/** Prefer the phone-size copy, retry it once, then use the same full rig. */
+export async function loadPlayableFigure({ avatar = {}, mobile = false, role = 'idle', load = loadPlayerIdentity } = {}) {
+  const preferred = !!mobile;
+  let error;
+  for (const variant of [preferred, preferred, !preferred]) {
+    let resource;
+    try { resource = await load({ mobile: variant }); }
+    catch (failure) { error = failure; continue; }
+    const figure = createIdentityFigure({ identity: resolvePlayableIdentity(), resource, avatar, role });
+    figure.variant = variant ? 'mobile' : 'full';
+    // The local player must not switch to a low-detail street crowd proxy.
+    figure.lod.autoUpdate = false;
+    for (const level of figure.lod.levels) level.object.visible = level.object === figure.model;
+    return figure;
+  }
+  throw error || new Error('Player figure unavailable');
 }
 
 export function identityAssetFor(identity) {
@@ -249,13 +276,16 @@ export function resetIdentityLibraryCache() {
 }
 
 /** Load the real asset behind an identity, once per file. */
-export async function loadIdentityResource(identity) {
+export async function loadIdentityResource(identity, { mobile = false } = {}) {
   if (!identity || identity.kind === 'procedural') return null;
-  const key = identity.kind === 'authored' ? identity.assetId : identity.id;
+  const key = identity.kind === 'authored' ? identity.assetId : `${identity.id}:${mobile ? 'mobile' : 'full'}`;
   if (!RESOURCE_CACHE.has(key)) {
     const promise = identity.kind === 'authored'
       ? loadAuthoredCharacter(identity.assetId).then(withSeatedClip)
-      : loadPlayerIdentity();
+      : loadPlayerIdentity({ mobile }).catch((error) => {
+        if (!mobile) throw error;
+        return loadPlayerIdentity();
+      });
     RESOURCE_CACHE.set(key, promise);
   }
   return RESOURCE_CACHE.get(key);
@@ -269,10 +299,6 @@ export function createIdentityFigure({ identity, resource, role = 'idle', avatar
     const figure = createAuthoredFigure({ resource, role: role === 'sit' ? 'sit' : role });
     figure.identity = identity.id;
     figure.source = 'authored-asset';
-    figure.dispose = () => {
-      figure.mixer.stopAllAction();
-      figure.mixer.uncacheRoot(figure.model);
-    };
     return figure;
   }
   const figure = createPlayerIdentityFigure({ resource, role, avatar });
@@ -280,7 +306,7 @@ export function createIdentityFigure({ identity, resource, role = 'idle', avatar
   return figure;
 }
 
-export async function loadIdentityFigure(identity, { role = 'idle', avatar = {} } = {}) {
-  const resource = await loadIdentityResource(identity);
+export async function loadIdentityFigure(identity, { role = 'idle', avatar = {}, mobile = false } = {}) {
+  const resource = await loadIdentityResource(identity, { mobile });
   return createIdentityFigure({ identity, resource, role, avatar });
 }
