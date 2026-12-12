@@ -848,15 +848,17 @@ async function furnishChapterApartment() {
   await walkTo(approachX,approachZ,{tolerance:0.15,label:'chair approach',timeout:45000});
   await interact(/sit on the lounge chair/i,'use purchased chair');
   await page.waitForFunction(({x,z}) => {
-    const p = window.__TGG_WORLD__.session.debugPose().player;
-    return Math.hypot(p.x-x,p.z-z)<0.20 &&
+    // Furniture seats intentionally leave the standing physics capsule at the
+    // approach; read the animated 3D body, not the saved foot coordinates.
+    const p = window.__TGG_WORLD__.session.debugBody();
+    return p?.visible && Math.hypot(p.x-x,p.z-z)<0.20 &&
       /stand up/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
   },chair,{timeout:15000});
   await captureCheckpoint('chapter-purchased-chair');
   await interact(/stand up/i,'stand from purchased chair');
   await page.waitForFunction(({x,z}) => {
-    const p = window.__TGG_WORLD__.session.debugPose().player;
-    return Math.hypot(p.x-x,p.z-z)<0.20 &&
+    const p = window.__TGG_WORLD__.session.debugBody();
+    return p?.visible && Math.hypot(p.x-x,p.z-z)<0.20 &&
       !/stand(?:ing| up)/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
   },{x:approachX,z:approachZ},{timeout:15000});
   record('chapter:chair-used',{position:(await pose()).player});
