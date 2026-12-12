@@ -374,7 +374,7 @@ export function clearAlerts(save) {
 
 /** Venue shifts are the repeatable paid work behind the Jobs tab. */
 export function venueJobs(save, hour) {
-  return VENUES.map((venue) => {
+  return VENUES.filter((venue) => venue?.shift).map((venue) => {
     const state = readVenueState(save, venue.id);
     const open = isVenueOpen(venue, hour);
     const workedToday = state.lastShiftDay === save?.world?.day;

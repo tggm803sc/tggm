@@ -29,6 +29,7 @@
  */
 import * as THREE from 'three';
 import { VEHICLE_TYPES, vehicleConfig } from './vehicle-config.js';
+import { MOVING_DAY_STREET_REVEAL } from './cinematic-sequences.js';
 
 // The default camera profile is the authored van profile. Keeping it in the
 // shared config means adding a vehicle is a config change, not a camera change.
@@ -111,8 +112,10 @@ function orbitLocal(local, yaw) {
  * @param {number} options.orbitYaw drag/orbit offset in radians
  * @param {number} options.orbitPitch drag/orbit pitch in radians
  * @param {number} options.distance zoom distance
+ * @param {number} options.streetReveal bounded live chase-cue weight (0–1)
  * @param {boolean} options.reducedMotion
  * @param {object} options.profile vehicle camera profile from vehicle-config
+ * @param {number|null} options.portraitCockpitAspect driver-only Horizon narrow viewport framing
  * @param {{pitch?:number, roll?:number, heave?:number}|null} options.motion body
  *   pose from `createVehicleMotion`; optional, so every existing caller and the
  *   pinned parked framing are unaffected
@@ -127,10 +130,14 @@ export function vehicleCameraPose({
   distance = 7.2,
   speed = 0,
   reducedMotion = false,
+  streetReveal = 0,
   profile = DEFAULT_CAMERA,
+  portraitCockpitAspect = null,
   motion = null,
 } = {}) {
   const selected = vehicleCameraMode(mode);
+  const reveal = selected.id === 'chase' && !reducedMotion && Number.isFinite(streetReveal)
+    ? Math.min(1, Math.max(0, streetReveal)) : 0;
   const camera = profile || DEFAULT_CAMERA;
   // Signed speed preserves actual travel direction: negative is reverse.
   const signedSpeed = Number.isFinite(Number(speed)) ? Number(speed) : 0;
@@ -138,6 +145,11 @@ export function vehicleCameraPose({
   const travelDirection = signedSpeed < -0.15 ? -1 : 1;
   const pitch = Math.min(0.85, Math.max(-0.12, Number(orbitPitch) || 0));
   const zoom = Math.min(11, Math.max(4.2, Number(distance) || 7.2));
+  // Use the full inside-windshield mount in narrow viewports. Interpolating
+  // the authored eye at intermediate aspect ratios would cross the dashboard.
+  // The session supplies this only for that car's driver seat.
+  const portrait = selected.id === 'cockpit' && Number.isFinite(portraitCockpitAspect)
+    && portraitCockpitAspect > 0 && portraitCockpitAspect < 0.78 ? 1 : 0;
   let localPosition;
   let localTarget;
 
@@ -147,7 +159,13 @@ export function vehicleCameraPose({
     localTarget = { x: pose.target.x, y: pose.target.y, z: pose.target.z };
   } else if (selected.id === 'cockpit') {
     const pose = camera.cockpit;
-    localPosition = { x: pose.eye.x, y: pose.eye.y + pitch * pose.heightPitch, z: pose.eye.z };
+    // Body mount just behind the windshield puts the roadway in view instead
+    // of the driver binnacle and mirror. Portrait HUD reads actual instruments.
+    localPosition = {
+      x: pose.eye.x + portrait * 0.30,
+      y: pose.eye.y + pitch * pose.heightPitch + portrait * 0.090,
+      z: pose.eye.z + portrait * 0.60,
+    };
     // Look forward through the windshield; dragging turns the head/eye view
     // without moving the camera outside the cab.
     const lookYaw = orbitYaw * pose.yawScale;
@@ -158,8 +176,8 @@ export function vehicleCameraPose({
     // Aim slightly below the eye line so the wheel and instrument binnacle sit
     // in the lower frame while the road still fills the upper two thirds.
     localTarget = {
-      x: pose.aim.x + Math.sin(lookYaw) * pose.lookDistance,
-      y: pose.aim.y + Math.sin(lookPitch) * pose.lookDistance,
+      x: pose.aim.x + portrait * 0.30 + Math.sin(lookYaw) * pose.lookDistance,
+      y: pose.aim.y + portrait * 0.11 + Math.sin(lookPitch) * pose.lookDistance,
       z: pose.aim.z + Math.cos(lookYaw) * pose.lookDistance,
     };
   } else if (selected.id === 'cinematic') {
@@ -213,7 +231,8 @@ export function vehicleCameraPose({
     // rolling, it rises just enough to see over the cargo roof and down the
     // next stretch of carriageway. This never changes the boom length, so the
     // collision solve and the authored parked frame are exactly as they were.
-    localPosition.y += speedRatio * SPEED_LIFT;
+    localPosition.y += speedRatio * SPEED_LIFT + reveal * MOVING_DAY_STREET_REVEAL.boomLift;
+    localTarget.y += reveal * MOVING_DAY_STREET_REVEAL.aimLift;
   }
 
   const position = localToWorld(van, localPosition);
@@ -232,8 +251,8 @@ export function vehicleCameraPose({
     || selected.id === 'chase-far'
     || selected.id === 'hood';
   const fov = followLens
-    ? Math.min(88, baseFov + Math.pow(speedRatio, 0.9) * SPEED_LENS_DEGREES)
-    : baseFov;
+    ? Math.min(88, baseFov + Math.pow(speedRatio, 0.9) * SPEED_LENS_DEGREES + reveal * MOVING_DAY_STREET_REVEAL.lensDegrees)
+    : baseFov + (101 - baseFov) * portrait;
 
   // Body response. A diving nose (positive pitch) lifts the chase boom a little
   // and drops the aim, the way a camera bolted to the shell would move; braking
@@ -248,13 +267,17 @@ export function vehicleCameraPose({
   const responseFov = body ? Math.max(baseFov - BRAKE_LENS_DEGREES, fov - brakeLens) : fov;
   const responseY = body ? bodyHeave * 0.8 + bodyPitch * 1.1 : 0;
   const responseAimY = body ? -bodyPitch * 2.6 : 0;
+  // Keep the narrow-view eye under the headliner during suspension motion.
+  const eyeY = position.y + responseY * (1 - portrait * 0.88);
+  const cabEyeY = portrait ? Math.min(eyeY, 1.29) : eyeY;
   return {
     mode: selected.id,
-    position: new THREE.Vector3(position.x, Math.max(0.45, position.y + responseY), position.z),
-    target: new THREE.Vector3(target.x, target.y + responseAimY, target.z),
+    position: new THREE.Vector3(position.x, Math.max(0.45, cabEyeY), position.z),
+    target: new THREE.Vector3(target.x, target.y + responseAimY * (1 - portrait * 0.82), target.z),
     fov: responseFov,
     roll: body ? bodyRoll * 0.35 : 0,
     hideBody: selected.id === 'cockpit',
+    portraitCockpit: portrait > 0,
   };
 }
 

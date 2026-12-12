@@ -66,3 +66,38 @@ test('Code Doctor redacts common cloud, chat and AI provider key formats',()=>{
   assert.doesNotMatch(serialized,/AKIA1234567890ABCDEF|xoxb-1234567890-abcdefghijkl|sk-abcdefghijklmnopqrstuvwx/);
   assert.equal((serialized.match(/REDACTED/g)||[]).length,3);
 });
+
+test('Code Doctor locates Kotlin compiler diagnostics from Android builds',()=>{
+  const result=analyzeBuildLog([
+    '> Task :app:compileDebugKotlin FAILED',
+    'e: file:///workspace/android/app/src/main/Main.kt:24:13: Unresolved reference \'screen\'.',
+    'w: C:\\Android Project\\build.gradle.kts:8:4: This declaration is deprecated.',
+    'i: src/Main.kt:1:2: Compiler note'
+  ].join('\r\n'));
+
+  assert.deepEqual(result.summary,{lines:4,parsed:3,groups:3,errors:1,warnings:1,info:1,truncated:false});
+  const [error,warning]=result.diagnostics;
+  assert.equal(error.file,'/workspace/android/app/src/main/Main.kt');
+  assert.equal(error.hint.category,'missing_symbol');
+  assert.deepEqual(error.locations,[{line:24,column:13,log_line:2}]);
+  assert.equal(warning.file,'C:\\Android Project\\build.gradle.kts');
+});
+
+test('Code Doctor locates Vite and Rollup import errors in colorized output',()=>{
+  const result=analyzeBuildLog([
+    '\x1b[31m[vite]: Rollup failed to resolve import "missing-package" from "/workspace/src/main.ts".\x1b[39m',
+    'src/View.ts (7:0): "render" is not exported by "src/helpers.ts", imported by "src/View.ts".',
+    'error TS9999: request failed api_\x1b[1mkey=\x1b[0mtest-secret-value'
+  ].join('\n'));
+
+  const missingImport=result.diagnostics.find(row=>row.code==='VITE_UNRESOLVED_IMPORT');
+  assert.equal(missingImport.file,'/workspace/src/main.ts');
+  assert.equal(missingImport.hint.category,'dependency_or_import');
+  assert.deepEqual(missingImport.locations,[{line:null,column:null,log_line:1}]);
+  const missingExport=result.diagnostics.find(row=>row.code==='ROLLUP_MISSING_EXPORT');
+  assert.equal(missingExport.file,'src/View.ts');
+  assert.equal(missingExport.hint.category,'dependency_or_import');
+  assert.deepEqual(missingExport.locations,[{line:7,column:1,log_line:2}]);
+  assert.match(result.diagnostics.find(row=>row.code==='TS9999').message,/REDACTED/);
+  assert.doesNotMatch(JSON.stringify(result),/test-secret-value/);
+});

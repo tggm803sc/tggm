@@ -40,3 +40,25 @@ test('road checkpoints resume their own scenes instead of the family home',()=>{
   save.world.entry.stage='first-apartment';
   assert.equal(continueDecision(save).target,'scene-apartments');
 });
+
+
+test('Chester exit is one shared lane-bounded crossing even when GPS points home', async () => {
+  const { TOWN_EXIT } = await import('../src/world/life/neighborhood.js');
+  const { gateForScene } = await import('../src/world/geo/guidance.js');
+  const link = roadLinksFor('scene-neighborhood')[0];
+  assert.equal(link.edge,TOWN_EXIT.triggerX);
+  assert.equal(gateForScene('scene-neighborhood',{destination:'chester'}).at,link.edge);
+  assert.equal(crossedRoadLink('scene-neighborhood',{x:link.edge+1,z:12},drive)?.to,'scene-corridor');
+  assert.equal(crossedRoadLink('scene-neighborhood',{x:link.edge+1,z:3},drive),null);
+});
+
+
+test('721 East has a separate westbound I-77 exit with a southbound arrival pose', () => {
+  const link = crossedRoadLink('scene-apartments',{x:-28,z:24},drive);
+  assert.equal(link?.id,'apartments-i77-south');
+  assert.equal(link.destination,'chester');
+  assert.equal(link.spawn.heading,Math.PI);
+  assert.equal(link.spawn.x,25.4);
+  assert.equal(crossedRoadLink('scene-apartments',{x:-28,z:12},drive),null);
+  assert.equal(crossedRoadLink('scene-apartments',{x:28,z:24},drive)?.id,'apartments-meridian');
+});
