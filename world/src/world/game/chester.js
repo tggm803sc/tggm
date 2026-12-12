@@ -6,8 +6,8 @@
  * holds the player's actual car (the session spawns the selected vehicle there),
  * and the park, the bus stop and the three shops are all walkable.
  *
- * Traffic is three low-poly cars that loop along Main; they are scenery with a
- * collider, not a new vehicle system.
+ * Main Street traffic is separate from Meridian’s grid traffic: lane-aware
+ * sedans and the local 77X coach yield to the player and other traffic.
  */
 import * as THREE from 'three';
 import { box, readableSignMaterial } from './meshes.js';
@@ -17,6 +17,7 @@ import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
+import { buildChesterTraffic } from './chester-traffic.js';
 import { attachRealPlace } from '../geo/district.js';
 import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
@@ -779,18 +780,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   // stay here so the bus stop's own prompt still has a visual landmark.
   for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
 
-  // Three moving cars. Their meshes and their loop state are returned so the
-  // session can advance them on the same clock as the rest of the world.
-  const traffic = [];
-  const carColors = ['#8a4a4a', '#4a6a8a', '#6a6a6a'];
-  for (let i = 0; i < 3; i += 1) {
-    const car = new THREE.Group();
-    const bodyColor = pbrColor(carColors[i]);
-    car.add(box(1.9, 0.7, 4.2, pbrMaterial('steel', { color: bodyColor, roughness: 0.5, metalness: 0.3 }), [0, 0.55, 0]));
-    car.add(box(1.6, 0.55, 2.0, pbrMaterial('concrete-rough', { color: 0x1d2429, roughness: 0.3, metalness: 0.0 }), [0, 1.15, -0.2]));
-    root.add(car);
-    traffic.push({ mesh: car, offset: i * 24, speed: 8 + i * 2, lane: i % 2 === 0 ? 14.8 : 9.2, direction: i % 2 === 0 ? -1 : 1 });
-  }
+  const localTraffic = buildChesterTraffic(root);
 
   const npcs = NEIGHBOURS.map((person) => ({
     id: person.id,
@@ -873,14 +863,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
-    traffic,
-    update(delta) {
-      for (const car of traffic) {
-        car.offset = (car.offset + car.speed * delta * car.direction + 140) % 140;
-        car.mesh.position.set(car.offset - 70, 0, car.lane);
-        car.mesh.rotation.y = car.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
-      }
-    },
+    localTraffic,
     map: {
       roads: [
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
