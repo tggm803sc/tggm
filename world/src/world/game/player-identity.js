@@ -75,8 +75,8 @@ export function identityAssetUrl(entry = PLAYER_IDENTITY) {
 export const PLAYER_IDENTITY_MOBILE = Object.freeze({
   ...PLAYER_IDENTITY,
   file: 'identity/casual-man-mobile.glb',
-  sha256: '9a8fe24549c8d9f0e94db632587485db5003c2054a780010585ea389e2c5fe53',
-  bytes: 2782656,
+  sha256: 'a7c3d915475c5ae19a72c3187499cf31221de0b2b4b21fa83d27e1b6013201fd',
+  bytes: 2498568,
   triangles: 39080,
   textureSize: 512,
 });
