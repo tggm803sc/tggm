@@ -1,0 +1,112 @@
+/**
+ * Opening career handoff browser check. Fixture stages already completed
+ * Moving Day and the final parking/sidewalk approaches. The connector drive,
+ * entering the Vault, walking to the activity, dialogue and rewards use the
+ * built game's ordinary controls. The staged scopes aren't journey evidence.
+ */
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { MOVING_DAY } from '../src/world/entry.js';
+
+const base=process.argv[2] || 'http://127.0.0.1:4173/world.html';
+const out=process.env.TGG_EVIDENCE_DIR || 'artifacts/opening-career';
+await mkdir(out,{recursive:true});
+const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const page=await browser.newPage({viewport:{width:820,height:560},serviceWorkers:'block'});
+page.setDefaultTimeout(45000);
+const report={staged:['completed 2B prologue and carriageway approach','sidewalk by The Vault'],results:[],pageErrors:[]};
+page.on('pageerror',e=>report.pageErrors.push(e.message));
+const phone=page.locator('.w-phone');
+const card=phone.locator('[aria-label="First career gig"]');
+const state=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugState);
+const snap=name=>page.screenshot({path:join(out,name+'.png')});
+async function phoneHome(){
+  await page.keyboard.press('p');
+  await phone.getByRole('button',{name:'Phone home',exact:true}).click();
+}
+try{
+  await page.goto(base,{waitUntil:'domcontentloaded'});
+  const next=()=>page.getByRole('button',{name:/^continue$/i}).first().click();
+  await page.getByRole('button',{name:/^start a new life/i}).first().click();
+  await page.getByLabel('Character name').first().fill('First Gig QA');
+  await next();
+  await page.locator('.w-card-choice').first().click();
+  await next();await next();
+  await page.locator('.w-card-choice').filter({hasText:'Music Producer'}).click();
+  await next();
+  await page.getByRole('button',{name:/^start career$/i}).first().click();
+  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({noWaitAfter:true});
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugState?.sceneId==='scene-family-home',null,{timeout:90000});
+  await page.evaluate(done=>{
+    const world=window.__TGG_WORLD__,s=world.session;
+    world.save.world.entry.movingDay.done=done;
+    world.save.world.entry.stage='first-apartment';
+    world.save.world.entry.starterGaragePending=false;
+    world.save.world.life={...world.save.world.life,apartment:{...world.save.world.life?.apartment,keys:true,studio:true,movedIn:['boxes']}};
+    s.syncSave(world.save);
+    s.enterScene('scene-apartments');
+    s.debugSetHour(22);
+    s.debugEnterVehicle('driver');
+    s.debugDrive({x:22,z:24,heading:Math.PI/2});
+  },MOVING_DAY.map(x=>x.id));
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugDriveState().canDrive);
+  await phoneHome();
+  await phone.getByRole('button',{name:/continue story/i}).waitFor();
+  await phone.getByRole('button',{name:'Gig details'}).click();
+  await card.getByText('Pitch the next session',{exact:true}).waitFor();
+  await card.getByText(/Music Producer.*The Vault.*Rome/).waitFor();
+  await snap('first-gig-in-2b-phone');
+  await card.getByRole('button',{name:'Route to The Vault'}).click();
+  await phone.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>/Meridian|Main City/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  await page.keyboard.down('w');
+  try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.sceneId==='scene-district',null,{timeout:35000});}
+  finally{await page.keyboard.up('w');}
+  assert.equal((await state()).mode,'vehicle');
+  await phoneHome();
+  await phone.locator('.w-home-now').filter({hasText:'NAVIGATING'}).getByText('The Vault',{exact:true}).waitFor();
+  await snap('vault-marker-after-real-connector');
+  await phone.getByRole('button',{name:'Close phone'}).click();
+  report.results.push('Existing 721 East driving gate retained driver and pinned The Vault after entering Meridian.');
+  await page.evaluate(()=>{
+    const s=window.__TGG_WORLD__.session;
+    s.enterScene('scene-district',{spawn:{x:-37.6,z:-8,heading:-Math.PI/2}});
+    s.debugSetHour(22);
+  });
+  await page.waitForFunction(()=>/The Vault/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  await page.keyboard.press('e');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.venue==='the-vault');
+  await page.keyboard.down('w');
+  try{await page.waitForFunction(()=>/pitch the room/i.test(document.querySelector('.w-prompt-label')?.textContent||''),null,{timeout:30000});}
+  finally{await page.keyboard.up('w');}
+  const before=await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash);
+  await page.keyboard.press('e');
+  const choose=page.getByRole('button',{name:'A cut of the door',exact:true});
+  for(let i=0;i<3;i++){
+    if(await choose.isVisible())break;
+    await page.getByRole('button',{name:/^continue ▸$/i}).click();
+  }
+  await choose.click();
+  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__.save.world.career.completedGigs?.['producer-vault-pitch']));
+  const paid=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,
+    saved:window.__TGG_WORLD__.save.world.career.completedGigs['producer-vault-pitch']}));
+  assert.ok(paid.cash>before);
+  report.results.push({activity:'producer-vault-pitch',payout:paid.cash-before,saved:paid.saved});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:/^continue\b/i}).first().click();
+  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session && window.__TGG_WORLD__?.save.world?.career?.completedGigs?.['producer-vault-pitch']));
+  assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash),paid.cash);
+  await phoneHome();
+  await phone.getByRole('button',{name:/Jobs/}).first().click();
+  await card.getByRole('heading',{name:'First gig complete'}).waitFor();
+  await snap('producer-gig-complete-after-reload');
+  report.results.push('Continue retained payout and first-gig receipt.');
+  assert.deepEqual(report.pageErrors,[]);
+  report.passed=true;
+}finally{
+  await writeFile(join(out,'opening-career.json'),JSON.stringify(report,null,2)+'\n');
+  if(!report.passed) await snap('failure').catch(()=>{});
+  await browser.close();
+}

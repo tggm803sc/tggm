@@ -54,6 +54,7 @@ import {
 import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
 import { careerIdentity } from '../career-identity.js';
 import { careerLoopView } from '../career-loops.js';
+import { openingCareerGig } from '../opening-career.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { previewTimelineThrough } from '../ui/cinematic-timeline.js';
@@ -402,6 +403,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
+  let pinnedOpeningVenue = null; // transient final marker beyond the Meridian road leg
   let familyWelcomeShown = false;
   let guidance = null;
   const regionalPreloader = createRegionalPreloader();
@@ -3665,6 +3667,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
+    if (link.to === 'scene-district' && pinnedOpeningVenue) {
+      const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
+      const target = pinnedOpeningVenue;
+      pinnedOpeningVenue = null;
+      if (gig?.venueId === target && gig.state !== 'complete') navigateTo(gig.marker);
+    }
     hud.showTutorial(link.to === 'scene-corridor'
       ? (link.destination === 'chester' ? 'I-77 South · follow the Chester exit signs' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
@@ -4316,6 +4324,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           }
         : null;
     const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
+    const careerLoop = careerLoopView(save, { hour: cityHour, day: cityDay });
     hud.setPhoneData({
       hour: cityHour,
       day: cityDay,
@@ -4328,7 +4337,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       jobs: {
         shifts: venueJobs(view, cityHour),
         career: careerCard(save, { hour: cityHour, day: cityDay }),
-        loop: careerLoopView(save, { hour: cityHour, day: cityDay }),
+        loop: careerLoop,
+        firstGig: openingCareerGig(save, { hour: cityHour, day: cityDay, loop: careerLoop }),
         roster: careerRoster(save),
       },
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
@@ -4402,6 +4412,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    if (typeof pointId === 'string' && pointId.startsWith('opening-gig:')) {
+      const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
+      if (!gig || gig.navigation !== pointId || gig.state === 'complete') return false;
+      if (currentMissionId || sceneInfo?.venue) {
+        hud.showToast('Finish the active objective or step onto the street to route to your first gig.', 4);
+        return false;
+      }
+      if (currentSceneId === 'scene-district') return navigateTo(gig.marker);
+      const routed = navigateTo('journey:meridian');
+      if (routed) pinnedOpeningVenue = gig.venueId;
+      return routed;
+    }
+    // A manual destination or clear action replaces the previous gig route.
+    pinnedOpeningVenue = null;
     // A destination is a journey, not a marker: it swaps which gates the drive
     // passes through and rebuilds the route for the whole chain of scenes.
     if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
