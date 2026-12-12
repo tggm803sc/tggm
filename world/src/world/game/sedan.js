@@ -13,6 +13,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
 import { vehicleConfig, VEHICLE_TYPES } from './vehicle-config.js';
 import { material, box } from './meshes.js';
@@ -34,8 +35,48 @@ const BOOT_FRONT_Z = body.bootFrontZ ?? -1.12;
 const BOOT_BACK_Z = body.bootBackZ ?? -2.34;
 const ROOF_BACK_Z = body.roofBackZ ?? -1.0;
 
-export function makeSedan(variant = config) {
+// Only named callers supply the compatible material handles. Never move a
+// mesh through another transform owner: body uses the sprung pivot; spokes
+// use each independent spin pivot. Glass, lenses, hands, controls, doors
+// and authored name/fit anchors remain individually addressable.
+function batchFixedSiblings(parent, materials, keep = null) {
+  const buckets = new Map();
+  for (const mesh of parent.children) {
+    if (!mesh.isMesh || !mesh.visible || mesh.name || mesh === keep || mesh.children.length ||
+        !materials.has(mesh.material) || mesh.material.transparent ||
+        mesh.geometry.drawRange.start !== 0 || mesh.geometry.drawRange.count !== Infinity) continue;
+    const attributes = Object.entries(mesh.geometry.attributes).sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, a]) => [name, a.array.constructor.name, a.itemSize, a.normalized]);
+    const key = JSON.stringify([mesh.material.id, Boolean(mesh.geometry.index), attributes,
+      mesh.castShadow, mesh.receiveShadow, mesh.renderOrder, mesh.frustumCulled, mesh.layers.mask]);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(mesh);
+  }
+  for (const sources of buckets.values()) {
+    if (sources.length < 2) continue;
+    const geometries = sources.map(mesh => {
+      mesh.updateMatrix();
+      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    });
+    const geometry = mergeGeometries(geometries);
+    for (const part of geometries) part.dispose();
+    if (!geometry) continue;
+    const first = sources[0];
+    const batch = new THREE.Mesh(geometry, first.material);
+    batch.name = 'horizon-fixed-surface-batch';
+    batch.castShadow = first.castShadow;
+    batch.receiveShadow = first.receiveShadow;
+    batch.renderOrder = first.renderOrder;
+    batch.frustumCulled = first.frustumCulled;
+    batch.layers.mask = first.layers.mask;
+    parent.remove(...sources);
+    parent.add(batch);
+  }
+}
+
+export function makeSedan(variant = config, { batchHorizon = true } = {}) {
   const horizon = variant.id === VEHICLE_TYPES.FAMILY_SEDAN;
+  const batch = horizon && batchHorizon;
   const group = new THREE.Group();
   group.name = config.meshName;
 
@@ -319,6 +360,7 @@ export function makeSedan(variant = config) {
       bar.rotation.x = (spoke / 5) * Math.PI * 2;
       spin.add(bar);
     }
+    if (batch) batchFixedSiblings(spin, new Set([rimMat]));
     if (front) {
       group.add(steer);
       wheelPivots.add(steer);
@@ -393,6 +435,7 @@ export function makeSedan(variant = config) {
   for (const child of [...group.children]) {
     if (!wheelPivots.has(child)) bodyGroup.add(child);
   }
+  if (batch) batchFixedSiblings(bodyGroup, new Set([paint, dark, trim, interior]), bonnet);
   group.add(bodyGroup);
   group.userData.motionRig = {
     wheels,
