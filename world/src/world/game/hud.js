@@ -134,6 +134,16 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     onclick: () => setDrivingView(!drivingView),
   });
   const hudButtons = h('div', { class: 'w-hud-buttons' }, drivingViewBtn, phoneBtn, pauseBtn);
+  const horizonSpeed = h('strong', { class: 'w-portrait-horizon-speed' });
+  const horizonGear = h('strong', { class: 'w-portrait-horizon-gear' });
+  const horizonFuel = h('strong', {});
+  const portraitHorizon = h('div', { class: 'w-portrait-horizon', role: 'group', 'aria-label': 'Horizon driving instruments' },
+    h('span', {}, horizonSpeed, h('small', { text: 'MPH' })),
+    h('span', {}, horizonGear, h('small', { text: 'GEAR' })),
+    h('span', {}, horizonFuel, h('small', { text: 'FUEL' })),
+  );
+  portraitHorizon.hidden = true;
+  let portraitInstrumentKey = '';
 
   // Touch controls.
   const stickKnob = h('span', { class: 'w-stick-knob' });
@@ -167,7 +177,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
   );
 
-  hud.append(objectives, stats, minimap, center, hudButtons);
+  hud.append(objectives, stats, minimap, center, hudButtons, portraitHorizon);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -1340,6 +1350,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     setTouchVisible(visible) {
       touchLayer.classList.toggle('hidden', !visible);
+    },
+    setPortraitHorizon(instruments) {
+      const active = !!instruments?.horizon;
+      if (portraitHorizon.hidden === active) portraitHorizon.hidden = !active;
+      if (!active) return;
+      const { speedMph = 0, direction = 'N', fuel = 0 } = instruments;
+      const key = speedMph + '/' + direction + '/' + fuel;
+      if (portraitInstrumentKey === key) return;
+      portraitInstrumentKey = key;
+      horizonSpeed.textContent = speedMph;
+      horizonGear.textContent = direction;
+      horizonGear.dataset.reverse = String(direction === 'R');
+      horizonFuel.textContent = fuel + '%';
     },
     /** Show the mobile camera control only while the player owns a vehicle. */
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {

@@ -2,7 +2,7 @@
  * It proposes additions to the current draft, never removes owned items.
  * The canonical room validator and purchase transaction remain authoritative.
  */
-import { BUILD_ZONE, FURNITURE_CATALOG, MAX_ROOM_ITEMS, validateRoom } from './furniture-room.js';
+import { BUILD_ZONE, FURNITURE_CATALOG, MAX_ROOM_ITEMS, changeRoom, validateRoom } from './furniture-room.js';
 
 const STYLES=[
  {label:'Recording workspace',match:/\b(studio|recording|beat[- ]?making|producer|music)\b/i,items:['studio-stool','side-table']},
@@ -76,4 +76,25 @@ export function designRoom(prompt,{room,colliders=[],cash}={}){
   beam=next;
  }
  return {ok:true,room:beam[0],added,cost,label:request.label,budget:limit};
+}
+
+// The first purchase uses the same placement search and cash ledger as
+// custom furniture, not a free spawn or a second save format.
+const starter = (id, label, detail, prompt) => Object.freeze({ id, label, detail, prompt });
+export const FIRST_FURNISHINGS = Object.freeze([
+ starter('seat', 'Studio stool', 'One usable seat', 'minimal room'),
+ starter('recording', 'Recording corner', 'Studio stool + side table', 'recording workspace'),
+ starter('lounge', 'Lounge corner', 'Lounge chair + side table', 'relaxation lounge'),
+]);
+
+export function previewFirstFurnishing(save, room, colliders, id) {
+ const choice=FIRST_FURNISHINGS.find(entry=>entry.id===id);
+ if(!choice)return fail('Choose a starter furnishing.');
+ const quote=changeRoom(save,room,{colliders});
+ if(!quote.ok)return fail(quote.reason);
+ const preview=designRoom(choice.prompt,{room:quote.room,colliders,cash:save.profile.cash-quote.cost});
+ if(!preview.ok)return preview;
+ const total=changeRoom(save,preview.room,{colliders});
+ if(!total.ok)return fail(total.reason);
+ return {...preview,choice,netCost:total.cost};
 }
