@@ -30,7 +30,7 @@ The [successful 129-step emulated-touch run](https://github.com/tggm803sc/tggm/a
 - `revision`: checked-out 40-hex build stamp or null for unstamped local previews. CI asserts the stamp matches its actual build revision.
 - `status`: `running` | `passed` | `failed`; `elapsedMs`: integer execution time through receipt write.
 - `stages[]`: `step`, `status`, `elapsedMs`, `timeoutMs`, authored `expected` state, and optional `observed` state with allowlisted scene/tab names and booleans. Each stage emits a JSON receipt line at start and completion.
-- On failure, `reason` is `timeout`, `assertion`, or `browser-error`. `screenshot`, when present, is an artifact-relative PNG filename, never an unvalidated URL.
+- On failure, `reason` is `timeout`, `assertion`, `ambiguous-control`, or `browser-error`. `screenshot`, when present, is an artifact-relative PNG filename, never an unvalidated URL.
 - `pageErrorCount`: integer only. Do not publish raw logs, stack traces, arbitrary DOM text, or save data through Preview. Resolve screenshots only from an authorized CI artifact.
 
 Browser action time and overall stage deadlines are bounded; GitHub runner queue and build setup are separate. A failure is an actionable debugging result, not a successful release check.

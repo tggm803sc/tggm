@@ -37,6 +37,7 @@ async function readRevision(base) {
 function safeFailure(error) {
   if(error?.code==='PREFLIGHT_DEADLINE' || error?.name==='TimeoutError') return 'timeout';
   if(error?.code==='ERR_ASSERTION') return 'assertion';
+  if(/strict mode violation/i.test(error?.message ?? '')) return 'ambiguous-control';
   return 'browser-error';
 }
 
@@ -124,13 +125,18 @@ export async function runOpeningPhonePreflight({base,out,page,startCareer,stageA
     await page.screenshot({path:join(out,'phone-jobs.png'),timeout:4000});
     report.stages.at(-1).screenshot='phone-jobs.png';
   }))return;
-  if(!await stage('pin-career-route','Routing to The Vault activates the Meridian leg in Map with no payout.',18000,async()=>{
-    const before=await save();
+  let before;
+  if(!await stage('start-career-route','Route to The Vault is accepted and closes Phone.',18000,async()=>{
+    before=await save();
     await card.getByRole('button',{name:'Route to The Vault',exact:true}).tap();
     await phone.waitFor({state:'hidden'});
+  }))return;
+  if(!await stage('map-career-route','The Phone Dock Map shows the live Meridian leg with no payout.',18000,async()=>{
     await openPhone();
     await phone.getByRole('button',{name:'Phone home',exact:true}).tap();
-    await phone.getByRole('button',{name:/^Map(?:,|$)/}).tap();
+    // Map appears both in World apps and in the phone dock. Exercise the
+    // accessible dock shortcut rather than ambiguous text matching.
+    await phone.getByRole('group',{name:'Dock',exact:true}).getByRole('button',{name:'Map',exact:true}).tap();
     // At 2B this button pins the regional leg. The venue marker appears only
     // after the real Meridian drive, which is deliberately outside this smoke.
     const meridian=phone.locator('.w-destination-row.is-active').filter({hasText:/Meridian/i});
