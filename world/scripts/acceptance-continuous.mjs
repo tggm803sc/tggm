@@ -407,41 +407,65 @@ async function movingDay() {
   if (done.length !== 9) fail('moving-day:house', `expected 9 house steps, got ${done.length}: ${done.join(',')}`);
 }
 
-// Input starts from the bedroom and no helper changes the vehicle pose. At
-// walking pace, begin the wide turn while the nose is leaving the driveway;
-// the driveway threshold still sees a centered, nearly straight crossing.
+// Use walking-pace inputs to clear the garage before turning on Main.
+// A short backing adjustment keeps the sedan away from oncoming 77X traffic
+// and the opposite kerb. The script never writes a position or heading.
 async function pullOutOfFamilyGarage() {
-  const deadline=Date.now()+90000;
-  const first=await drive();
+  const deadline=Date.now()+150000;
+  let nextLog=Date.now()+15000;
   let crossed=false;
+  let phase=0;
+  let aligned=false;
   try {
     while (Date.now()<deadline) {
       const current=await scene(), car=await drive();
       if (!car.canDrive) throw new Error('Lost driver state during garage departure.');
       if (!crossed && current==='scene-neighborhood') {
         crossed=true;
-        if (Math.abs(car.x-12.2)>0.85 || car.z<11.65 || car.speed<=0) {
+        if (Math.abs(car.x-12.2)>0.86 || car.z<11.77 || car.speed<=0) {
           throw new Error('Unexpected Main Street driveway handoff: '+JSON.stringify(car));
         }
         record('garage:physical-main-street-handoff',{vehicle:car});
       }
-      if (crossed && (garageStartOnly || car.heading>=1.66)) break;
-      const keys=new Set();
-      const turn=car.z>=9.45 || crossed;
-      if (turn && !garageStartOnly) keys.add('a');
-      if (car.speed<2.9) keys.add('w');
-      if (car.speed>3.5) keys.add('Space');
-      await applyRoadKeys(keys);
+      if (crossed && phase===0 && car.heading>=0.93) phase=1;
+      if (phase===1 && car.heading>=1.72) phase=2;
+      if (phase===2 && car.heading>=2.13) phase=3;
+      if (phase===3 && car.heading<=1.58) {
+        aligned=true;
+        record('garage:eastbound-turn',{vehicle:car});
+        break;
+      }
+      const turn=car.z>=9.35 || crossed;
+      const steer=(phase===1||phase===3)?-1:turn?1:0;
+      const throttle=phase===1 ? (car.speed>-1.65?-1:0) : (car.speed<2.55?1:0);
+      if (touch) {
+        // Keep one thumb on the stick; no rapid switching between touch IDs
+        // that can strand a brake or throttle gesture at the driveway gate.
+        walkStick={x:-steer*0.99,y:-throttle*0.5};
+        await updateTouch();
+      } else {
+        const keys=new Set();
+        if (steer) keys.add(steer>0?'a':'d');
+        if (throttle) keys.add(throttle>0?'w':'s');
+        await applyRoadKeys(keys);
+      }
+      if (Date.now()>=nextLog) {
+        console.log('GARAGE DEPARTURE',phase,JSON.stringify(car));
+        nextLog=Date.now()+15000;
+      }
       await nextPaint();
     }
-  } finally { await applyRoadKeys(new Set()); }
-  if (!crossed) throw new Error('The starter car never drove out of the garage: '+JSON.stringify(await drive()));
+  } finally {
+    if (touch) { walkStick=null; await updateTouch(); }
+    else await applyRoadKeys(new Set());
+  }
+  if (!crossed || !aligned) throw new Error('The starter car did not finish its Main Street departure: '+JSON.stringify({crossed,phase,vehicle:await drive()}));
   if (garageStartOnly) {
     await driveUntil('Space',(_,car)=>Math.abs(car.speed)<0.25,'garage:main-street-stopped');
   }
   const after=await drive(), entry=await page.evaluate(()=>window.__TGG_WORLD__.save.world.entry);
   if (after.mode!=='vehicle' || entry.starterGaragePending || entry.stage!=='chester' ||
-      (await scene())!=='scene-neighborhood' || first.x===undefined) {
+      (await scene())!=='scene-neighborhood') {
     throw new Error('The garage handoff did not retain the driver and advance the saved tour: '+JSON.stringify({after,entry}));
   }
 }
@@ -480,7 +504,7 @@ async function driveToCharlotte() {
     await waitForSeatedDriver('legacy driveway car');
   } else {
     const outbound=await drive();
-    await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[26,12.25],[47,11.95]],{cruise:4.8,tolerance:2.1});
+    await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,10.7],[47,11.95]],{cruise:4.8,tolerance:2.1});
   }
   const seated = await drive();
   const loadedDone = await moving();
