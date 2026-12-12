@@ -19,6 +19,7 @@ import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
+import { buildFamilyFrontage } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
@@ -759,23 +760,12 @@ function garage(root, colliders, withPracticals) {
   return exteriorDoors;
 }
 
-function exterior(root, colliders) {
-  const siding = material('#7c6a58', { roughness: 0.95 });
-  // Porch slab and two steps down to the drive.
-  root.add(box(6.0, 0.12, 2.4, material('#6d6f72', { roughness: 0.95 }), [0, 0.06, 8.2]));
-  root.add(box(6.0, 0.12, 0.5, material('#63666a', { roughness: 0.95 }), [0, -0.02, 9.6]));
-  // Porch posts and a small roof over the door.
-  [-2.6, 2.6].forEach((x) => {
-    root.add(box(0.16, 2.4, 0.16, material('#5b4a3c'), [x, 1.2, 9.2]));
-  });
-  root.add(box(6.0, 0.18, 2.6, siding, [0, 2.5, 8.6]));
-  // Driveway, west of the porch, where the car sits.
+function exterior(root) {
+  // Keep both walking surfaces and the original west drive geometry intact.
+  root.add(box(6.0, 0.12, 2.4, material('#898574', { roughness: 0.95 }), [0, 0.06, 8.2]));
+  root.add(box(6.0, 0.12, 0.5, material('#797568', { roughness: 0.95 }), [0, -0.02, 9.6]));
   root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.027, 9.6]));
-  // Cladding on the outside face of the front wall, so the porch reads as a
-  // porch rather than a hole in a floor plan. It sits outside the walkable
-  // rooms and carries a collider of its own.
-  root.add(box(4.0, 3.2, 0.12, siding, [-4.0, 1.6, 7.34]));
-  root.add(box(4.0, 3.2, 0.12, siding, [4.0, 1.6, 7.34]));
+  root.add(buildFamilyFrontage());
 }
 
 // Each independently solid bench uses its visible cushion surface. Keep
@@ -1046,7 +1036,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   parentsBedroom(root, colliders);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);
-  exterior(root, colliders);
+  exterior(root);
   garden(root, colliders);
   const backDoor = buildPassageDoor({ id: 'chester-backyard', x: -0.85, z: -7.15, width: 1.7, open: 0, hingeSide: -1 });
   root.add(backDoor.group);

@@ -58,7 +58,7 @@ export function makeSedan(variant = config) {
 
   // The cabin is built before the side panels so each interior door card can
   // be attached to its exterior hinge as one assembly.
-  const cockpit = buildSedanCockpit();
+  const cockpit = buildSedanCockpit({ horizon });
   const doors = {};
 
   // --------------------------------------------------------------- lower body
