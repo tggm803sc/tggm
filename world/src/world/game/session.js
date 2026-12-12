@@ -1,3 +1,4 @@
+import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
 /**
@@ -16,7 +17,7 @@ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
-import { crossFamilyDriveway, FAMILY_GARAGE_PASSAGE, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
+import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
@@ -1285,7 +1286,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
     } else if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
     else if (ownCar) spawnVan(ownCar, activeVehicleType);
-    else if (sceneInfo.vanSpawn) spawnVan(sceneInfo.vanSpawn);
+    else if (awaitingStarterGarageDeparture(save) && sceneId === 'scene-family-home' && sceneInfo.garage?.starterPark) {
+      spawnVan(sceneInfo.garage.starterPark, activeVehicleType);
+    } else if (sceneInfo.vanSpawn && !(sceneId === 'scene-neighborhood' && awaitingStarterGarageDeparture(save))) {
+      spawnVan(sceneInfo.vanSpawn);
+    }
 
     spawnPlayer(
       save.profile.avatar,
@@ -3348,10 +3353,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const anchors = sceneInfo?.homeAnchors;
     if (!anchors?.length) return;
+    const starterGarage = currentSceneId === 'scene-family-home' && awaitingStarterGarageDeparture(save);
+    const moving = starterGarage ? new Set(save.world.entry.movingDay?.done || []) : null;
+    if (starterGarage && homeRoomAt(player.x, player.z)?.id === 'garage' && canReachHomeVehicle()) {
+      const canLoad = moving.has('pack') && moving.has('gear') && !moving.has('load');
+      setPrompt(canLoad ? 'Press E to load the boxes and music gear into your car'
+        : moving.has('load') ? 'Press E to get in your car · pull out onto Main Street'
+        : 'Press E to get in your car · pack your belongings and music gear first if you want to load them');
+      if (interactPressed) {
+        interactPressed = false;
+        if (canLoad) callbacks.onHomeAction?.('load', { save, sceneId: currentSceneId });
+        else enterVehicle('driver');
+      }
+      return;
+    }
     let near = null;
     let best = Infinity;
     let priority = -Infinity;
     for (const anchor of anchors) {
+      if (anchor.id === 'drive' && !vanMesh) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
@@ -3411,7 +3431,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         return;
       }
-      setPrompt('WASD to walk · E to interact · P for the phone');
+      setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
+        ? 'Your car is in the garage · take the side door from the kitchen'
+        : 'WASD to walk · E to interact · P for the phone');
       return;
     }
     setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
@@ -3562,13 +3584,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** Continue driving at the same coordinates, heading and signed speed. */
   function crossGarageMouth(hop) {
     const from = currentSceneId;
-    if (from === 'scene-family-home' && save.world?.entry?.stage === 'family-home') {
+    const firstGarageDeparture = from === 'scene-family-home' && awaitingStarterGarageDeparture(save);
+    if (!firstGarageDeparture && from === 'scene-family-home' && save.world?.entry?.stage === 'family-home') {
       callbacks.onHomeAction?.('leave', { save, sceneId: from });
     }
     loadScene(hop.scene, null, { freeRoam:true, intro:false,
       spawn:hop.vehicle, vehicleSpawn:hop.vehicle });
     enterVehicle('driver', { continuing:true });
     vanState.speed = hop.vehicle.speed;
+    if (firstGarageDeparture) {
+      callbacks.onHomeAction?.('garage-departure', { save, sceneId: currentSceneId });
+      hud.showTutorial('Main Street · ease into the eastbound turn · follow SC-9 toward I-77', 7);
+    }
     updateCamera(1/60, true);
     hud.showToast(hop.scene === 'scene-family-home' ? 'Family garage · pull through the gate at low speed' : 'Chester · Main Street', 3);
     engine.renderer.domElement.focus?.();
@@ -3586,7 +3613,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       spawn: exit?.spawn || { x: 0, z: 10.8, heading: -Math.PI / 2 },
     });
     updateCamera(1 / 60, true);
-    hud.showTutorial(exit?.label || 'Moving Day · your car is in the driveway · drive toward Charlotte', 7);
+    hud.showTutorial(awaitingStarterGarageDeparture(save)
+      ? 'Main Street · your car is still in the family garage · go back through the front door'
+      : exit?.label || 'Moving Day · your car is in the driveway · drive toward Charlotte', 7);
     engine.renderer.domElement.focus?.();
     return { left: true, scene: currentSceneId };
   }
@@ -4091,6 +4120,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function objectivePoint() {
     if (!run) {
       if (pendingWorldMission && navTarget) return navTarget;
+      if (awaitingStarterGarageDeparture(save)) {
+        if (currentSceneId === 'scene-neighborhood' && !vanMesh) {
+          return sceneInfo?.homeAnchors?.find(a => a.id === 'home-door') || null;
+        }
+        if (currentSceneId === 'scene-family-home') {
+          if (mode === 'vehicle') return {x:FAMILY_DRIVEWAY.x,z:FAMILY_DRIVEWAY.z,label:'Garage driveway · Main Street'};
+          const done=save.world.entry.movingDay?.done || [];
+          if (done.includes('pack') && done.includes('gear') && done.includes('family') && done.includes('breakfast')) {
+            const garage=homeRoomAt(player.x,player.z)?.id === 'garage';
+            return garage && vanMesh
+              ? {x:vanState.x,z:vanState.z,label:done.includes('load')?'Get in your car':'Load the boxes and music gear'}
+              : {...FAMILY_RETURN_POINTS.sideDoor,label:'Kitchen side door · Family garage'};
+          }
+        }
+      }
       if (currentSceneId === 'scene-corridor') {
         const destination = journey?.destination?.id;
         return corridorMapGoal(sceneInfo, destination, gateForScene(currentSceneId, { destination }));
@@ -4338,7 +4382,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const objective = objectivePoint();
     const districtPoints = currentSceneId === 'scene-district'
       ? mapPoints({ save, player, van, objective, opportunities }) : [];
-    return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo, save, player, van,
+    const navInfo = currentSceneId === 'scene-neighborhood' && !vanMesh && awaitingStarterGarageDeparture(save)
+      ? { ...sceneInfo, homeAnchors:sceneInfo.homeAnchors.filter(a=>a.id!=='drive') } : sceneInfo;
+    return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo:navInfo, save, player, van,
       objective, districtPoints, districtBounds: DISTRICT_BOUNDS,
       vehicleName: currentVehicleConfig().shortName || 'Your vehicle',
       roadLinks: currentMissionId ? [] : roadLinksFor(currentSceneId).map(roadLinkPoint),
@@ -5423,7 +5469,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       swapScene(exit.to, {player:exit.spawn, vanState:back.vanState, mode:'foot', orbitYaw:back.orbitYaw});
     } else loadScene(exit.to, null, { freeRoam: true, intro: false, spawn: exit.spawn });
     updateCamera(1 / 60, true);
-    hud.showTutorial(exit.label || 'Out the door.', 7);
+    hud.showTutorial(exit.event === 'home-leave' && awaitingStarterGarageDeparture(save)
+      ? 'Main Street · your car is still in the family garage · go back through the front door'
+      : exit.label || 'Out the door.', 7);
     engine.renderer.domElement.focus?.();
   }
 
@@ -7875,7 +7923,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const stopped = Math.abs(vanState.speed) < 1.5;
       const local = familyLastMile();
       const exitHint = stopped ? ' · E to get out' : '';
-      setPrompt(local ? local.instruction + exitHint
+      const starter = awaitingStarterGarageDeparture(save);
+      setPrompt(starter ? 'Drive straight through the garage doors and driveway gate onto Main Street' + exitHint
+        : local ? local.instruction + exitHint
         : stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
@@ -8119,7 +8169,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // objective ring, no timer.
       loadScene('scene-family-home', null, { freeRoam: true, intro: false });
       updateCamera(1 / 60, true);
-      hud.showTutorial('Moving Day · get out of bed · WASD to walk · E to interact', 7);
+      hud.showTutorial(awaitingStarterGarageDeparture(save)
+        ? 'Moving Day · get out of bed and pack · your car is in the family garage'
+        : 'Moving Day · get out of bed · WASD to walk · E to interact', 7);
       engine.renderer.domElement.focus?.();
       return { freeRoam: true, scene: 'scene-family-home' };
     }

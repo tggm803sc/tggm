@@ -543,7 +543,6 @@ export function buildCorridor({ settings = {} } = {}) {
     grounds.push({ minX: 10, maxX: 30, minZ: 70, maxZ: 130, top: 0.07, y: 0.07, tag: 'off-ramp' });
     grounds.push({ minX: 3, maxX: 20, minZ: 50, maxZ: 100, top: 0.07, y: 0.07, tag: 'off-ramp' });
     grounds.push({ minX: -2, maxX: 10, minZ: 34, maxZ: 70, top: 0.07, y: 0.07, tag: 'off-ramp' });
-    signBoard(root, 'EXIT 78\nChester · SC-9', { x: 31.4, y: 3.8, z: CORRIDOR_LANDMARKS.exit84.z, w: 5.6, h: 2.1, rotation: Math.PI });
   }
   // --- Southbound exit back to Chester -------------------------------------
   // The corridor used to be one-way in practice: the south carriageway ran out
@@ -563,8 +562,29 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(returnApron);
   grounds.push({ minX: -6, maxX: 34, minZ: 44, maxZ: 132, top: 0.06, y: 0.06, tag: 'chester-return' });
   grounds.push({ minX: -7, maxX: 10, minZ: -12, maxZ: 3, top: 0.06, y: 0.06, tag: 'chester-return-gate' });
-  signBoard(root, 'EXIT 78\nChester · SC-9', { x: 29, y: 3.6, z: 150, w: 5.2, h: 1.9 });
-  root.add(box(0.2, 4.4, 0.2, material('#767d83'), [26.6, 2.2, 150]));
+  // In the compressed southbound approach there is room for one advance
+  // notice and one exit marker, not two signs on top of each other at z=150.
+  // Keep both the panel and its supports outside the drivable shoulder.
+  const exitZ = CORRIDOR_LANDMARKS.exit84.z;
+  const exitSignX = SOUTH.maxX + 5.2;
+  const supportMaterial = material('#767d83', { metalness: 0.4, roughness: 0.65 });
+  for (const {id, z, label, height} of [
+    { id: 'advance', z: exitZ + 75, label: 'EXIT 78 AHEAD\nChester · SC-9', height: 2.1 },
+    { id: 'exit', z: exitZ, label: 'EXIT 78\nChester · SC-9', height: 1.9 },
+  ]) {
+    const y = 4.05;
+    const name = 'chester-exit-78-' + id;
+    const panel = signBoard(root, label, { x: exitSignX, y, z, w: 5.5, h: height, rotation: Math.PI });
+    panel.name = name;
+    const postHeight = y - height / 2 + 0.13;
+    for (const side of [-1, 1]) {
+      const post = box(0.16, postHeight, 0.16, supportMaterial, [
+        exitSignX + side * 1.95, postHeight / 2, z + 0.13,
+      ]);
+      post.name = name + '-post-' + (side === -1 ? 'west' : 'east');
+      root.add(post);
+    }
+  }
   signBoard(root, 'CHESTER\nSC-9 WEST', { x: 9, y: 4.4, z: 62, w: 4.6, h: 1.8, bg: '#274a7a' });
   root.add(box(0.2, 4.0, 0.2, material('#767d83'), [7, 2.0, 62]));
 

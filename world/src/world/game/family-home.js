@@ -22,7 +22,7 @@ import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, reside
 import { batchStaticScene } from './static-batch.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
-import { FAMILY_GARAGE_PASSAGE } from './family-driveway-link.js';
+import { FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 
 const WALL = 0.3;
@@ -1180,11 +1180,11 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     ],
     driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
-    // The family car waits in the drive from the first morning, so Moving Day
-    // starts at its door and the bay can be used on day one.
+    // Older saves keep the driveway fallback; fresh Moving Day uses the bay.
     vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
     garage: {
       bay: GARAGE_BAY,
+      starterPark: FAMILY_GARAGE_START,
       gate: GARAGE_DRIVE.gate,
       entry: GARAGE_DRIVE.entry,
       lights: garageFitout.lights,

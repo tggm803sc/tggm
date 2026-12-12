@@ -38,6 +38,8 @@ export function familyGarageCamera(scene, selected, vehicle, prior = null) {
 // The street and property share the same coordinates. Keep the blue route
 // on the authored approach/apron, rather than ending at the Chester ramp.
 export const FAMILY_GARAGE_PASSAGE = Object.freeze({ x:9.15, z:2.4, width:1.7 });
+// Nose south toward the carriage doors; the same straight line reaches Main.
+export const FAMILY_GARAGE_START = Object.freeze({ x:GARAGE_DRIVE.entry.x, z:2.2, heading:0 });
 const mark = (x,z) => Object.freeze({ x,z });
 export const FAMILY_RETURN_POINTS = Object.freeze({
   turn: mark(FAMILY_DRIVEWAY.x+8,16.15),
