@@ -35,6 +35,9 @@ try {
   await page.getByText(/press E to get out of bed/i).first().waitFor({state:'visible'});
   await page.locator('.w-touch-btn.interact').tap();
   await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('wake'),null,{timeout:45000});
+  await page.waitForFunction(()=>!window.__TGG_WORLD__.session.cinematicActive,null,{timeout:45000});
+  // Let the accessibility overlay and end-of-cinematic fade clear before matching shots.
+  await page.waitForTimeout(1800);
   await page.evaluate(() => window.__TGG_WORLD__.session.debugSetHour(10));
   const rows=await page.evaluate(()=>window.__TGG_WORLD__.session.debugNpcs());
   const IDs=['denise-stackhouse','ray-stackhouse','nia-stackhouse'];
