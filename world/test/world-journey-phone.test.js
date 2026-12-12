@@ -73,9 +73,9 @@ test('the phone routes to Chester without moving the car', () => {
   const after = session.guidance();
   assert.equal(after.scene, 'scene-corridor', 'picking a destination must not load another scene');
   assert.match(after.destination, /Chester/);
-  // The next instruction is the nearest thing to do (the Exit 84 ramp); the
+  // The next instruction is the nearest thing to do (the Exit 78 ramp); the
   // remaining distance is the gate itself, which is what the phone counts.
-  assert.match(after.instruction, /Exit 84 · Chester · SC-9 in \d+ m/);
+  assert.match(after.instruction, /Exit 78 · Chester · SC-9 in \d+ m/);
   assert.ok(Math.abs(after.remaining - 288) <= 2, `the return leg counts down to the gate (${after.remaining} m)`);
   assert.equal(after.route.at(-1).z, 900, 'the phone route is drawn on the corridor it is driving');
   session.destroy();
@@ -145,7 +145,7 @@ test('the Chester gate starts the local drive home at the Chester end', () => {
   session.navigateTo('journey:chester');
   place(session, 25, 300, Math.PI);
   assert.equal(session.guidance().scene, 'scene-corridor', 'southbound mid-corridor is not through the gate');
-  assert.match(session.guidance().instruction, /Exit 84 · Chester · SC-9 in \d+ m/);
+  assert.match(session.guidance().instruction, /Exit 78 · Chester · SC-9 in \d+ m/);
   assert.equal(session.guidance().remaining, 288, 'the trip home is the gate, not the next sign');
 
   place(session, 25, 10, Math.PI);
