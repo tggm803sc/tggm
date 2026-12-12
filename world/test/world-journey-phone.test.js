@@ -233,3 +233,62 @@ test('a different destination you are standing in is not rerouted', () => {
   assert.match(toasts.at(-1), /already at Charlotte/);
   session.destroy();
 });
+
+test('normal steering drives from the physical I-77 handoff through Chester into the bay with local traffic', () => {
+  const profile = createPlayerProfile({
+    avatar: defaultAvatarConfig({name:'Chester Steering QA'}),backgroundId:'graft',careerId:'producer',now:10,
+  }).profile;
+  const {session,hud} = createHeadlessSession({dom,save:createCareerSave({profile,now:20}).save});
+  session.start('family-home');
+  session.enterScene('scene-corridor');
+  session.debugEnterVehicle('driver');
+  const step=(n=1)=>{for(let frame=0;frame<n;frame++) session.debugTick(1/60);};
+  step(100);
+  session.navigateTo('journey:chester');
+  // Start just before the handoff, not at the driveway. All following
+  // displacement is from ordinary throttle, brake and steering.
+  session.debugDrive({x:0,z:12.2,heading:Math.PI,speed:5.5});
+  for(let frame=0;frame<10 && session.sceneName==='corridor';frame++) step();
+  assert.equal(session.sceneName,'neighborhood');
+  assert.ok(session.debugDriveState().x>40);
+  assert.equal(session.guidance().arrived,false);
+  hud.touchState.brake=true;
+  step(180); // Let the new westbound coach pass before crossing into its lane.
+  hud.touchState.brake=false;
+  const start=session.debugDriveState();
+  const {mouth,turn,bay} = FAMILY_RETURN_POINTS;
+  const radius=turn.x-mouth.x;
+  const centerZ=turn.z-radius;
+  const path=[[start.x,start.z],[38,12.1],[31,14.8],[24,turn.z],[turn.x,turn.z]];
+  for(let i=1;i<=12;i++){
+    const theta=i*Math.PI/24;
+    path.push([turn.x-radius*Math.sin(theta),centerZ+radius*Math.cos(theta)]);
+  }
+  path.push([bay.x,7],[bay.x,3.7]);
+  let segment=0;
+  let handoff=false;
+  for(let frame=0;frame<1600;frame++){
+    const car=session.debugDriveState();
+    if(session.sceneName==='family-home'){
+      handoff=true;
+      if(car.z<3.85 && Math.abs(car.x-bay.x)<0.6) break;
+    }
+    const [x,z]=path[segment+1], [prevX,prevZ]=path[segment];
+    const dx=x-car.x,dz=z-car.z;
+    if(segment<path.length-2 && (Math.hypot(dx,dz)<(segment<3?1.5:0.43) || dx*(x-prevX)+dz*(z-prevZ)<0)){
+      segment++;
+      continue;
+    }
+    const error=Math.atan2(dx,dz)-car.heading;
+    hud.touchState.x=-Math.max(-1,Math.min(1,Math.atan2(Math.sin(error),Math.cos(error))*3));
+    hud.touchState.y=car.speed<(segment<4?4.2:2.35)?-1:0;
+    step();
+  }
+  hud.touchState.x=hud.touchState.y=0;
+  hud.touchState.brake=true;
+  step(55);
+  assert.ok(handoff,'Main Street turn should physically load the family property');
+  assert.equal(session.guidance().phase,'parked',JSON.stringify(session.debugDriveState()));
+  assert.ok(session.debugDriveState().canDrive,'the same driver remains seated after the handoff');
+  session.destroy();
+});

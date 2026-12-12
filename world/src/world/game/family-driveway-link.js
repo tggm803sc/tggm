@@ -40,7 +40,7 @@ export function familyGarageCamera(scene, selected, vehicle, prior = null) {
 export const FAMILY_GARAGE_PASSAGE = Object.freeze({ x:9.15, z:2.4, width:1.7 });
 const mark = (x,z) => Object.freeze({ x,z });
 export const FAMILY_RETURN_POINTS = Object.freeze({
-  turn: mark(FAMILY_DRIVEWAY.x+5.6,14.6),
+  turn: mark(FAMILY_DRIVEWAY.x+8,16.15),
   mouth: mark(FAMILY_DRIVEWAY.x,FAMILY_DRIVEWAY.z),
   apron: mark(GARAGE_DRIVE.entry.x,GARAGE_DRIVE.entry.z),
   bay: mark(GARAGE_DRIVE.entry.x,3.15),
@@ -62,10 +62,14 @@ export function familyReturnStage({ scene, mode, position, vehicle, inside, fron
       const door = frontDoor || mark(0,7.4);
       return branch('street-foot','Family front door','Walk to the family front door; use the door when prompted.',[door]);
     }
-    const onApproach = Math.abs(position.x-p.mouth.x)<7 && position.z>p.mouth.z;
-    const roads = position.x < p.turn.x ? [p.mouth] : [p.turn,mark(p.mouth.x+1.6,14.0),p.mouth];
+    const onApproach = Math.abs(position.x-p.mouth.x)<13 && position.z>p.mouth.z;
+    // The sedan can't turn tightly at the threshold. Start from the wide
+    // side of Main St and curve into the mouth once the westbound lane is clear.
+    const guide = [mark(p.mouth.x+18.8,14.8),mark(p.mouth.x+11.8,16.15),p.turn,
+      mark(p.mouth.x+4.35,15.51),mark(p.mouth.x+1.53,13.62)];
+    const roads = [...guide.filter(point=>point.x<position.x+0.45),p.mouth];
     return branch('street-drive','Family garage entrance',
-      onApproach ? 'Slow down and turn into the signed Family Garage driveway.'
+      onApproach ? 'Let traffic clear, then take the wide turn into the signed Family Garage driveway.'
                  : 'Follow Main Street to the signed Family Garage driveway.',roads);
   }
   if (scene !== FAMILY_DRIVEWAY.home) return null;
