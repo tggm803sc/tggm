@@ -24,4 +24,8 @@ Repeat one capture at a time: **drive the garage to Chester Main Street** (door/
   - Android trace track/layer attribution, visible hitch timestamp/duration and scheduling observations; or unavailable. Do not guess SoC/GPU causes.
   - Device route result and remaining acceptance gates. A short Perfetto capture is not a physical pass for the full Moving Day route or the walking release.
 
+## Reusable evidence intake (optional; no raw trace required)
+
+The QA reviewer can fill out [the result template](TGG-ANDROID-PERFETTO-EVIDENCE.template.json) from a cropped screenshot or the tester's numbers. Make one record per build, checkpoint, and run, outside the source checkout. Keep `status: "pending"` until reviewed; use `"recorded"` for an observed interval or `"unavailable"` with a reason. Record each source separately as `"measured"`, `"not-measured"`, or `"unavailable"`. Use null for unknown values, not zero; use zero janks only when the attributable layer and a nonzero frame count actually exist. Quote times in ms for game metrics and seconds for the interval. A captured interval is evidence, not a release-gate pass. Do not include a raw trace, serial numbers, other app activity, or a confidential preview URL in shared or committed evidence. Leave the URL null if it's private and use the exact SHA.
+
 Sources: [Android on-device System Tracing](https://developer.android.com/topic/performance/tracing/on-device), [Perfetto recording and local viewing](https://perfetto.dev/docs/quickstart/android-tracing), [FrameTimeline coverage](https://perfetto.dev/docs/data-sources/frametimeline).
