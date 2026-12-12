@@ -9,12 +9,19 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { MOVING_DAY } from '../src/world/entry.js';
+import { runOpeningPhonePreflight } from './opening-phone-preflight.mjs';
 
-const base=process.argv[2] || 'http://127.0.0.1:4173/world.html';
-const out=process.env.TGG_EVIDENCE_DIR || 'artifacts/opening-career';
+const phoneOnly=process.argv.includes('--phone-only');
+const base=process.argv.slice(2).find(arg=>!arg.startsWith('--')) || 'http://127.0.0.1:4173/world.html';
+const out=process.env.TGG_EVIDENCE_DIR || (phoneOnly ? 'artifacts/opening-phone-preflight' : 'artifacts/opening-career');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-const page=await browser.newPage({viewport:{width:820,height:560},serviceWorkers:'block'});
+const page=await browser.newPage({
+  viewport:phoneOnly ? {width:390,height:844} : {width:820,height:560},
+  hasTouch:phoneOnly,
+  isMobile:phoneOnly,
+  serviceWorkers:'block',
+});
 page.setDefaultTimeout(45000);
 const report={staged:['completed 2B prologue and carriageway approach','sidewalk by The Vault'],results:[],pageErrors:[]};
 page.on('pageerror',e=>report.pageErrors.push(e.message));
@@ -26,20 +33,25 @@ async function phoneHome(){
   await page.keyboard.press('p');
   await phone.getByRole('button',{name:'Phone home',exact:true}).click();
 }
-try{
+const press=locator=>phoneOnly ? locator.tap() : locator.click();
+async function startCareer(){
   await page.goto(base,{waitUntil:'domcontentloaded'});
-  const next=()=>page.getByRole('button',{name:/^continue$/i}).first().click();
-  await page.getByRole('button',{name:/^start a new life/i}).first().click();
+  const next=()=>press(page.getByRole('button',{name:/^continue$/i}).first());
+  await press(page.getByRole('button',{name:/^start a new life/i}).first());
   await page.getByLabel('Character name').first().fill('First Gig QA');
   await next();
-  await page.locator('.w-card-choice').first().click();
+  await press(page.locator('.w-card-choice').first());
   await next();await next();
-  await page.locator('.w-card-choice').filter({hasText:'Music Producer'}).click();
+  await press(page.locator('.w-card-choice').filter({hasText:'Music Producer'}));
   await next();
-  await page.getByRole('button',{name:/^start career$/i}).first().click();
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({noWaitAfter:true});
+  await press(page.getByRole('button',{name:/^start career$/i}).first());
+  const starter=page.locator('.w-menu-entry:not(.is-disabled)').first();
+  if(phoneOnly) await starter.tap();
+  else await starter.click({noWaitAfter:true});
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugState?.sceneId==='scene-family-home',null,{timeout:90000});
-  await page.evaluate(done=>{
+}
+async function stageApartment({car=true}={}){
+  await page.evaluate(({done,car})=>{
     const world=window.__TGG_WORLD__,s=world.session;
     world.save.world.entry.movingDay.done=done;
     world.save.world.entry.stage='first-apartment';
@@ -47,10 +59,22 @@ try{
     world.save.world.life={...world.save.world.life,apartment:{...world.save.world.life?.apartment,keys:true,studio:true,movedIn:['boxes']}};
     s.syncSave(world.save);
     s.enterScene('scene-apartments');
-    s.debugSetHour(22);
-    s.debugEnterVehicle('driver');
-    s.debugDrive({x:22,z:24,heading:Math.PI/2});
-  },MOVING_DAY.map(x=>x.id));
+    if(car){
+      s.debugSetHour(22);
+      s.debugEnterVehicle('driver');
+      s.debugDrive({x:22,z:24,heading:Math.PI/2});
+    }
+  },{done:MOVING_DAY.map(x=>x.id),car});
+}
+if(phoneOnly){
+  try{
+    await runOpeningPhonePreflight({base,out,page,startCareer,stageApartment,pageErrors:report.pageErrors});
+  }finally{
+    await browser.close();
+  }
+}else try{
+  await startCareer();
+  await stageApartment();
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugDriveState().canDrive);
   await phoneHome();
   await phone.getByRole('button',{name:/continue story/i}).waitFor();
