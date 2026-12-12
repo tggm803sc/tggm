@@ -45,7 +45,9 @@ jobs:
         with:
           node-version: '20'
           cache: npm
-          cache-dependency-path: tgg-game3d/package-lock.json
+          cache-dependency-path: |
+            tgg-game3d/package-lock.json
+            world/package-lock.json
       - name: Install game dependencies
         working-directory: tgg-game3d
         run: npm ci
@@ -92,32 +94,45 @@ jobs:
           test "$size" -gt 200000 || { echo "game.js too small: $size"; exit 1; }
           grep -q 'src="./game.js"' dist/index.html || { echo "index does not load game.js"; exit 1; }
           if ls dist/*.map >/dev/null 2>&1; then echo "unexpected source maps in dist"; exit 1; fi
-      - name: Phone smoke check (390px + 320px)
-        working-directory: tgg-game3d
+      # These checks consume different lockfiles and output directories.
+      # Wait on both runner-local builds before constructing the single Pages
+      # artifact; a failure in either lane still fails this same required job.
+      - name: Prove legacy phone smoke and World portal in parallel
         run: |
-          npx playwright install --with-deps chromium
-          npm run test:mobile
+          set -euo pipefail
+          (
+            set -euo pipefail
+            cd tgg-game3d
+            npx playwright install --with-deps chromium
+            npm run test:mobile
+          ) > "$RUNNER_TEMP/tgg-pages-phone-smoke.log" 2>&1 &
+          phone_pid=$!
+          (
+            set -euo pipefail
+            cd world
+            npm ci
+            npm run build
+            node scripts/verify-pages-bundle.mjs
+          ) > "$RUNNER_TEMP/tgg-pages-world-portal.log" 2>&1 &
+          portal_pid=$!
 
-      # The World portal (Creative Universe front door, World, Avatar Creator and
-      # Game Studio) is published beside the game at /world/. `base: './'` in
-      # world/vite.config.js keeps every asset relative, so the bundle works from
-      # that subpath unchanged. It is built and proved before it is staged, and a
-      # missing entrypoint fails the job instead of shipping a broken portal.
-      - name: Set up Node for the World portal
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: world/package-lock.json
-      - name: Install the World dependencies
-        working-directory: world
-        run: npm ci
-      - name: Build the World portal
-        working-directory: world
-        run: npm run build
-      - name: Prove the World bundle
-        working-directory: world
-        run: node scripts/verify-pages-bundle.mjs
+          phone_status=0
+          portal_status=0
+          wait "$phone_pid" || phone_status=$?
+          wait "$portal_pid" || portal_status=$?
+          echo "::group::Legacy phone smoke (390px and 320px)"
+          cat "$RUNNER_TEMP/tgg-pages-phone-smoke.log"
+          echo "::endgroup::"
+          echo "::group::World portal build and exact bundle verification"
+          cat "$RUNNER_TEMP/tgg-pages-world-portal.log"
+          echo "::endgroup::"
+          if (( phone_status != 0 || portal_status != 0 )); then
+            echo "::error::Pages proofs failed (legacy phone smoke=$phone_status, World portal=$portal_status)"
+            exit 1
+          fi
+
+      # Stamp only after both checks pass and stage this checkout's verified
+      # build beside the legacy game; Vite's relative base serves it at /world/.
       - name: Stamp the World build identity
         working-directory: world
         run: node -e 'require("fs").writeFileSync("dist/tgg-preview-build.json", JSON.stringify({commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,workflow:"tgg-world-pages"}))'
@@ -159,6 +174,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Fetch the live page and its assets
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
@@ -196,8 +215,19 @@ jobs:
           for entry in world.html identity.html graphics.html game-studio/; do
             curl -fsS -m 30 "$base/world/$entry" -o /dev/null || { echo "::error::world/$entry not served"; exit 1; }
           done
-          curl -fsS -m 30 "$base/world/tgg-preview-build.json" -o world-build.json
-          grep -q "${{ github.sha }}" world-build.json || { echo "::error::served world build is not this commit"; exit 1; }
+          node --input-type=module <<'EOF'
+          import { buildIdentityUrl, verifyDeployment } from './tgg-coordination/unified-bridge/release-engine.mjs';
+          const { PAGE_URL, GITHUB_SHA, GITHUB_RUN_ID } = process.env;
+          const identityUrl = buildIdentityUrl(PAGE_URL.replace(/\/$/, '') + '/world/');
+          let receipt;
+          for (let attempt = 0; attempt < 12; attempt += 1) {
+            receipt = await verifyDeployment({ currentSha: GITHUB_SHA, identityUrl });
+            if (receipt.status === 'verified' && receipt.run === GITHUB_RUN_ID) break;
+            if (attempt < 11) await new Promise((resolve) => setTimeout(resolve, 5000));
+          }
+          console.log(JSON.stringify(receipt));
+          if (receipt.status !== 'verified' || receipt.run !== GITHUB_RUN_ID) process.exitCode = 1;
+          EOF
           echo "World portal OK at $base/world/"
 
           size=$(wc -c < game.js)

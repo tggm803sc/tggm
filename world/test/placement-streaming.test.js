@@ -145,3 +145,8 @@ test('many assets produce one decision each, whatever order they arrive in', () 
   assert.deepEqual(plan.toUnmount.sort(), released.sort());
   assert.equal(plan.toMount.length + already.length, near.length);
 });
+
+test('new mounts are scheduled nearest first for a bounded loader', () => {
+  const placements = [at('far', 60, 0), at('near', 0, 2), at('middle', 12, 0)];
+  assert.deepEqual(streamPlan(placements, HERE).toMount, ['near', 'middle', 'far']);
+});

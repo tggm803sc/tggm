@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {manageContainer} from './monitor.mjs';
+const id='b'.repeat(64);
+function fake(managed=true){let running=true;const calls=[];return {calls,execute:async(_,args)=>{calls.push(args);if(args[0]==='info')return {stdout:JSON.stringify({host:{security:{rootless:true},cgroupVersion:'v2'}})};if(args[0]==='stop')running=false;return {stdout:JSON.stringify([{Id:id,Name:'tgg-hosting',Config:{Labels:{'io.tgg.managed':String(managed)}},State:{Running:running,Status:running?'running':'exited'}}])}}}}
+test('stop inspects ownership and observed state',async()=>{const f=fake();const r=await manageContainer(id,'stop',{platform:'linux',execute:f.execute});assert.equal(r.running,false);assert.equal(r.health,'unverified');assert.equal(f.calls.length,4)});
+test('unmanaged container refused',async()=>{const f=fake(false);await assert.rejects(manageContainer(id,'restart',{platform:'linux',execute:f.execute}),/Unmanaged/);assert.equal(f.calls.length,2)});

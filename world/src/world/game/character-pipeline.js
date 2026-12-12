@@ -455,7 +455,7 @@ export function createLodController({ levels = [], distances = [9, 22], hysteres
  * of the bundle for builds that never load an authored character.
  */
 async function defaultLoad(url) {
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
   const loader = new GLTFLoader();
   return loader.loadAsync(url);
 }

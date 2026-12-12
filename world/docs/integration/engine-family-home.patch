@@ -1,0 +1,182 @@
+diff --git a/world/src/world/game/engine.js b/world/src/world/game/engine.js
+index 12091ba..4e86cc5 100644
+--- a/world/src/world/game/engine.js
++++ b/world/src/world/game/engine.js
+@@ -43,7 +43,13 @@ export const QUALITY_PROFILES = {
+     id: 'mobile-low',
+     label: 'Mobile · Performance',
+     mobile: true,
+-    pixelRatio: 1,
++    // The old 1 × 0.7 pair put a 412 px viewport into a 288 px buffer and then
++    // upscaled it to a DPR-3 panel: that is the soft, aliased look Android
++    // reported. `pixelRatio` is the ceiling on the device ratio and 1 threw
++    // away two thirds of a phone's pixels before renderScale touched them.
++    // 1.25 × 0.7 = 0.875 device pixels per CSS pixel on a DPR-3 phone, and the
++    // adaptive path can still step it down when frames run slow.
++    pixelRatio: 1.25,
+     renderScale: 0.7,
+     shadows: false,
+     shadowMapSize: 512,
+@@ -76,8 +82,8 @@ export const QUALITY_PROFILES = {
+     id: 'mobile-balanced',
+     label: 'Mobile · Balanced',
+     mobile: true,
+-    pixelRatio: 1.5,
+-    renderScale: 0.85,
++    pixelRatio: 1.75,
++    renderScale: 0.9,
+     shadows: true,
+     shadowMapSize: 1024,
+     drawDistance: 125,
+@@ -194,7 +200,7 @@ export function effectivePixelRatio({ native = 1, pixelRatio = 1, renderScale =
+  * render resolution and draw distance when the measured frame rate stays low.
+  * Pure so the policy can be tested without a renderer or a GPU.
+  */
+-export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.6, targetFps = 45 } = {}) {
++export function adaptiveQuality({ fps, pixelRatio = 1, drawDistance = 100, minScale = 0.75, targetFps = 45 } = {}) {
+   const target = Number.isFinite(targetFps) && targetFps > 0 ? targetFps : 45;
+   if (!Number.isFinite(fps) || fps <= 0) return { scale: 1, pixelRatio, drawDistance, reason: 'no sample' };
+   if (fps >= target) return { scale: 1, pixelRatio, drawDistance, reason: 'target met' };
+@@ -639,7 +645,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
+ 
+   function applyPreset(preset) {
+     activePreset = preset;
+-    const lift = settings.mobile ? 1.55 : 1;
++    // The mobile lift used to be 1.55. On a cream interior under a 2.75 hemi
++    // and a 4.2 sun that clipped every wall to white: the washed-out room.
++    // A small lift keeps phones readable without blowing the highlights.
++    const lift = settings.mobile ? 1.15 : 1;
+     hemi.color.set(preset.hemiSky);
+     hemi.groundColor.set(preset.hemiGround);
+     hemi.intensity = preset.hemiIntensity * lift;
+@@ -669,6 +678,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
+   function syncSky(preset, cloudCover = 0) {
+     skyDome = resolveSceneSky(scene, skyDome);
+     if (!skyDome?.userData?.paint) return;
++    // The dome is background, not scenery. It used to depth-test against a far
++    // plane shorter than its own 150 m radius (Mobile Low: 90 m draw distance
++    // + 80 = 170 m at scale 1, 147.5 m after one adaptive step), so the sphere
++    // was clipped away and the sky collapsed to one flat colour. Drawn first
++    // with no depth test, it can never be cut by the far plane.
++    skyDome.material.depthTest = false;
++    skyDome.renderOrder = -1000;
+     skyDome.userData.paint({
+       mode: preset.mode || activeTimeOfDay,
+       sky: preset.sky,
+@@ -829,7 +845,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
+   let sampleFrames = 0;
+   let sampleStart = 0;
+ 
+-  const MIN_ADAPTIVE_SCALE = 0.6;
++  // Never step below 0.75: on a DPR-3 phone that is 0.95 device pixels per CSS
++  // pixel, still sharper than the old profile started. The frame-rate ladder
++  // spends shadows, AO and post before it spends sharpness.
++  const MIN_ADAPTIVE_SCALE = 0.75;
+   const ADAPTIVE_STEP = 0.2;
+ 
+   /**
+diff --git a/world/src/world/game/family-home.js b/world/src/world/game/family-home.js
+index d338b47..76c54dc 100644
+--- a/world/src/world/game/family-home.js
++++ b/world/src/world/game/family-home.js
+@@ -138,25 +138,80 @@ function rug(root, x, z, w, d, color) {
+ }
+ 
+ function ceilingLamp(root, x, z, withLight) {
+-  const shade = box(0.5, 0.12, 0.5, material('#f4e3c4', { roughness: 0.6 }), [x, CEILING - 0.22, z]);
++  // A 9 cd point light 0.35 m under a cream ceiling clipped the slab to pure
++  // white and made every room read as fogged. The shade is now a warm diffuser
++  // and the light is a soft pool that reaches the walls instead of the lid.
++  const shade = box(0.5, 0.12, 0.5, material('#f7ecd4', { roughness: 0.85 }), [x, CEILING - 0.22, z]);
+   root.add(shade);
+   const cord = box(0.04, 0.3, 0.04, material('#2a2320'), [x, CEILING - 0.1, z]);
+   root.add(cord);
+   if (withLight) {
+-    const light = new THREE.PointLight('#ffd9a8', 9, 9, 2);
+-    light.position.set(x, CEILING - 0.4, z);
++    const light = new THREE.PointLight('#ffd9a8', 3.2, 7.5, 2);
++    light.position.set(x, CEILING - 0.55, z);
+     root.add(light);
+   }
+ }
+ 
++/**
++ * A real window: frame, mullion, glass and a painted exterior behind it.
++ *
++ * The old pane was one dark translucent plane glued to a solid wall, so a room
++ * with a "window" still showed a bare wall from inside. This builds the recess
++ * and the view with geometry only — no canvas, no DOM, no texture download —
++ * so the home still builds in a headless test.
++ */
+ function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
++  const group = new THREE.Group();
++  group.name = 'window';
++  const frameMat = material('#332c26', { roughness: 0.75 });
++  const revealMat = material('#cbbfa9', { roughness: 0.95 });
++  const sky = new THREE.MeshBasicMaterial({ color: '#a9c9e2', fog: false });
++  const far = new THREE.MeshBasicMaterial({ color: '#7f9fb0', fog: false });
++  const lawn = new THREE.MeshBasicMaterial({ color: '#5f7a4c', fog: false });
++  const roof = new THREE.MeshBasicMaterial({ color: '#4a4440', fog: false });
++  const pane = (w, h, mat, lx, ly, lz = 0) => {
++    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
++    mesh.position.set(lx, ly, lz);
++    group.add(mesh);
++    return mesh;
++  };
++  const bar = (w, h, d, mat, lx, ly, lz) => {
++    const mesh = box(w, h, d, mat, [lx, ly, lz]);
++    group.add(mesh);
++    return mesh;
++  };
++  const innerW = width - 0.16;
++  const innerH = height - 0.16;
++  // The view sits just behind the wall plane; nothing of the room reaches it.
++  pane(innerW, innerH, sky, 0, 0, -0.02);
++  // Horizon band: a distant hedge line and a lawn, so the view has depth.
++  pane(innerW, innerH * 0.34, far, 0, -innerH * 0.18, -0.015);
++  pane(innerW, innerH * 0.24, lawn, 0, -innerH * 0.36, -0.012);
++  bar(innerW * 0.34, innerH * 0.2, 0.02, roof, -innerW * 0.22, -innerH * 0.22, -0.008);
++  bar(innerW * 0.46, innerH * 0.18, 0.02, roof, innerW * 0.18, -innerH * 0.24, -0.008);
++  // Reveal: a shallow recess keeps the opening from reading as a decal.
++  bar(width, 0.05, 0.12, revealMat, 0, height / 2 - 0.025, -0.03);
++  bar(width, 0.05, 0.12, revealMat, 0, -height / 2 + 0.025, -0.03);
++  bar(0.05, height, 0.12, revealMat, -width / 2 + 0.025, 0, -0.03);
++  bar(0.05, height, 0.12, revealMat, width / 2 - 0.025, 0, -0.03);
++  // Frame and mullion stand proud of the plaster.
++  bar(width, 0.07, 0.06, frameMat, 0, height / 2 - 0.035, 0.02);
++  bar(width, 0.07, 0.06, frameMat, 0, -height / 2 + 0.035, 0.02);
++  bar(0.07, height, 0.06, frameMat, -width / 2 + 0.035, 0, 0.02);
++  bar(0.07, height, 0.06, frameMat, width / 2 - 0.035, 0, 0.02);
++  bar(0.05, innerH, 0.04, frameMat, 0, 0, 0.02);
++  bar(innerW, 0.04, 0.04, frameMat, 0, innerH * 0.12, 0.02);
+   const glass = new THREE.Mesh(
+-    new THREE.PlaneGeometry(width, height),
+-    new THREE.MeshStandardMaterial({ color: '#20303c', metalness: 0.4, roughness: 0.2, transparent: true, opacity: 0.55 }),
++    new THREE.PlaneGeometry(innerW, innerH),
++    new THREE.MeshStandardMaterial({
++      color: '#dfeef6', metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.16, depthWrite: false,
++    }),
+   );
+-  glass.position.set(x, y, z);
+-  glass.rotation.y = rotationY;
+-  root.add(glass);
++  glass.position.set(0, 0, 0.035);
++  group.add(glass);
++  group.position.set(x, y, z);
++  group.rotation.y = rotationY;
++  root.add(group);
+ }
+ 
+ function bedroom(root, colliders, withLight) {
+@@ -644,8 +699,9 @@ export function buildFamilyHome({ settings = {} } = {}) {
+   wall(root, colliders, 7.2, 0, 9, 0, wallMat);
+ 
+   // Ceiling, one slab, so the rooms share a lid and the camera cannot see sky
+-  // from inside.
+-  const ceiling = box(18.6, 0.16, 14.6, material('#e8e2d6'), [0, CEILING + 0.08, 0]);
++  // from inside. Matte and mid-tone: a bright cream lid under a close point
++  // light is what produced the white haze across the top of every room shot.
++  const ceiling = box(18.6, 0.16, 14.6, material('#c4bbaa', { roughness: 0.98 }), [0, CEILING + 0.08, 0]);
+   root.add(ceiling);
+   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
+   bedroom(root, colliders, withPracticals);

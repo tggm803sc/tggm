@@ -1,119 +1,122 @@
 #!/usr/bin/env node
 /**
- * Merge a pull request only after its exact head has passed every required check.
+ * Exact-head TGG World release gate. Caller must separately approve that SHA.
+ * This helper never bypasses GitHub, enables auto-merge or deletes a branch.
  *
- * `gh pr merge --auto` merged PR #271 at 15:27:20, one second before its checks
- * started, because the repository had no required-check gate. This script is the
- * production supervisor for that ordering:
- *
- *   1. resolve the PR, its head SHA and the required checks,
- *   2. poll until every check run on that SHA is complete,
- *   3. refuse on any failure, cancellation, skipped required check or timeout,
- *   4. re-read the head immediately before merging and abort if it moved,
- *   5. merge with --squash (never --auto) and confirm the merge commit.
- *
- * Usage:
- *   node scripts/merge-when-green.mjs <pr-number> [--required "name"]... [--timeout 2700]
- *
- * Defaults to requiring the World application check, because that is the suite a
- * World change has to pass. Additional `--required` names are additive.
+ * node scripts/merge-when-green.mjs PR --approved-head SHA [--required CHECK]... [--timeout SECONDS]
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
+const repo = 'tggm803sc/tggm';
+const shaPattern = /^[a-f0-9]{40}$/;
+const label = (value) => typeof value === 'string' && value.trim() === value &&
+  value.length > 0 && value.length <= 200 && !/[\x00-\x1f\x7f]/.test(value);
+const die = (reason) => { console.error('MERGE BLOCKED: ' + reason); process.exit(1); };
 const args = process.argv.slice(2);
-const pr = args.find((value) => /^\d+$/.test(value));
-if (!pr) {
-  console.error('usage: merge-when-green.mjs <pr-number> [--required "check name"]... [--timeout seconds]');
-  process.exit(2);
+const pr = args.shift();
+const required = new Set(['Test, build and prove the bundle']);
+let seconds = 2700;
+let approved;
+let seenTimeout = false;
+if (!/^[1-9][0-9]{0,8}$/.test(pr || '')) die('pass the pull request number first');
+while (args.length) {
+  const flag = args.shift(), value = args.shift();
+  if (flag === '--approved-head' && !approved && shaPattern.test(value || '')) approved = value;
+  else if (flag === '--required' && label(value) && !value.startsWith('--')) required.add(value);
+  else if (flag === '--timeout' && !seenTimeout && /^[1-9][0-9]{0,3}$/.test(value || '') && Number(value) <= 7200) {
+    seconds = Number(value); seenTimeout = true;
+  } else die('invalid, missing or repeated option');
 }
-const required = ['Test, build and prove the bundle'];
-const timeoutIndex = args.indexOf('--timeout');
-const timeoutSeconds = timeoutIndex >= 0 ? Number(args[timeoutIndex + 1]) || 2700 : 2700;
-for (let i = 0; i < args.length; i += 1) {
-  if (args[i] === '--required' && args[i + 1]) required.push(args[i + 1]);
-}
+if (!approved) die('explicit --approved-head with the already-approved full SHA is required');
 
-const gh = (argv) => execFileSync('gh', argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const json = (argv) => JSON.parse(gh(argv));
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function view(fields) {
-  return json(['pr', 'view', pr, '--json', fields]);
-}
-
-function die(message) {
-  console.error(`MERGE BLOCKED: ${message}`);
-  process.exit(1);
-}
-
-const initial = view('number,state,isDraft,headRefOid,headRefName,baseRefName,mergedAt');
-if (initial.mergedAt) die(`PR #${pr} is already merged at ${initial.mergedAt}`);
-if (initial.state !== 'OPEN') die(`PR #${pr} is ${initial.state}`);
-if (initial.isDraft) die(`PR #${pr} is a draft`);
-const head = initial.headRefOid;
-console.log(`PR #${pr} · ${initial.headRefName} → ${initial.baseRefName} · head ${head}`);
-console.log(`Required checks: ${required.join(', ')}`);
-
-const started = Date.now();
-let checks = [];
-for (;;) {
-  // gh pr checks uses exit 8 for pending checks and may use a nonzero exit
-  // for failed checks. Preserve the JSON so the supervisor can classify them.
-  const current = view('headRefOid,state,isDraft');
-  if (current.headRefOid !== head || current.state !== 'OPEN' || current.isDraft) {
-    die('pull request changed while checks were running; start a fresh gate');
-  }
-  const result = spawnSync('gh', ['pr', 'checks', pr, '--json', 'name,state,bucket,link'], { encoding: 'utf8' });
-  if (result.error) die(result.error.message);
+function gh(argv) {
   try {
-    checks = JSON.parse(result.stdout || '');
-    if (!Array.isArray(checks)) throw new Error('expected a check array');
+    return execFileSync('gh', argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 45000 });
   } catch {
-    // An empty check list can be transient immediately after a push. Never
-    // classify malformed/auth/error output as successful checks.
-    if (result.status === 8 && !result.stdout?.trim()) checks = [];
-    else die('cannot read PR checks: ' + (result.stderr || 'invalid check response').trim());
+    // Do not echo provider stderr, which can contain workspace or credential details.
+    die('GitHub command unavailable or rejected; no further action');
   }
-  const failed = checks.filter((check) => ['fail', 'cancel'].includes(check.bucket));
-  if (failed.length) {
-    die(`failing checks on ${head}: ${failed.map((check) => `${check.name} (${check.state})`).join('; ')}`);
-  }
-  const pending = checks.filter((check) => check.bucket === 'pending');
-  const seen = new Set(checks.map((check) => check.name));
-  const missing = required.filter((name) => !seen.has(name));
-  if (!pending.length && !missing.length) break;
-  if (Date.now() - started > timeoutSeconds * 1000) {
-    die(`timed out after ${timeoutSeconds}s waiting on ${[...pending.map((check) => check.name), ...missing].join(', ')}`);
-  }
-  const waiting = [...pending.map((check) => check.name), ...missing.map((name) => `${name} (not reported)`)];
-  console.log(`waiting · ${waiting.join(', ')}`);
-  await sleep(15000);
+}
+function json(argv) {
+  try { return JSON.parse(gh(argv)); }
+  catch { die('malformed GitHub response'); }
+}
+function view(fields) {
+  return json(['pr', 'view', pr, '--repo', repo, '--json', fields]);
+}
+function exactState(fields = '') {
+  const row = view('number,headRefOid,state,isDraft,baseRefName,mergedAt,reviewDecision' + fields);
+  if (row?.number !== Number(pr) || row.baseRefName !== 'main') die('PR or target branch not verified');
+  if (row.headRefOid !== approved) die('PR head changed or does not match approval');
+  if (row.state !== 'OPEN' || row.isDraft !== false || row.mergedAt !== null) die('PR is not open and ready for review');
+  if (row.reviewDecision !== 'APPROVED' && row.reviewDecision !== '') die('GitHub review missing, blocked or unknown');
+  return row;
 }
 
-for (const name of required) {
-  const check = checks.find((row) => row.name === name);
-  if (!check) die(`required check "${name}" never reported on ${head}`);
-  if (check.bucket === 'skipping') die(`required check "${name}" was skipped on ${head}`);
-  if (check.bucket !== 'pass') die(`required check "${name}" is ${check.state} on ${head}`);
+const completed = new Set(['success','failure','cancelled','timed_out','action_required','skipped','neutral','stale','startup_failure']);
+function pages(endpoint, field, parse) {
+  const data = json(['api', '--method', 'GET', '--paginate', '--slurp', 'repos/' + repo + '/commits/' + approved + endpoint + '?per_page=100']);
+  if (!Array.isArray(data) || !data.length) die('malformed exact-head check pages');
+  const count = data[0]?.total_count;
+  if (!Number.isSafeInteger(count) || count < 0) die('invalid exact-head check count');
+  const ids = new Set();
+  const rows = [];
+  for (const page of data) {
+    if (page?.total_count !== count || !Array.isArray(page[field]) ||
+        (field === 'statuses' && page.sha !== approved)) die('inconsistent exact-head check pages');
+    for (const item of page[field]) {
+      if (!Number.isSafeInteger(item?.id) || item.id <= 0 || ids.has(item.id)) die('ambiguous GitHub check records');
+      ids.add(item.id);
+      rows.push(parse(item));
+    }
+  }
+  if (rows.length !== count) die('incomplete exact-head check pages');
+  return rows;
 }
 
-// The head must not have moved since the checks were read, and the merge must be
-// the one GitHub will actually perform.
-const beforeMerge = view('headRefOid,state,isDraft,mergeable,mergeStateStatus,mergedAt');
-if (beforeMerge.mergedAt) die(`PR #${pr} was merged by someone else before the gate completed`);
-if (beforeMerge.headRefOid !== head) die(`head moved ${head} → ${beforeMerge.headRefOid}; checks are stale`);
-if (beforeMerge.state !== 'OPEN') die(`PR #${pr} is ${beforeMerge.state}`);
-if (beforeMerge.isDraft) die('the pull request is a draft');
-if (beforeMerge.mergeable !== 'MERGEABLE' || beforeMerge.mergeStateStatus !== 'CLEAN') {
-  die(`GitHub is not ready to merge: ${beforeMerge.mergeable} / ${beforeMerge.mergeStateStatus}`);
+function exactChecks() {
+  const checks = pages('/check-runs', 'check_runs', (item) => {
+    if (item.head_sha !== approved || !label(item.name)) die('check does not belong to the approved head');
+    if (item.status === 'completed' && completed.has(item.conclusion)) return { name:item.name, state:item.conclusion };
+    if (['queued','in_progress','requested','waiting','pending'].includes(item.status) && item.conclusion === null)
+      return { name:item.name, state:'pending' };
+    die('unknown check state');
+  });
+  return [...checks,...pages('/status', 'statuses', (item) => {
+    if (!label(item.context) || !['error','failure','pending','success'].includes(item.state)) die('unknown commit status');
+    return { name:item.context,state:item.state };
+  })];
 }
 
-console.log('all required checks passed on the exact head; merging');
-// The server enforces the same SHA, including the interval after our last read.
-// Keep the branch for parallel production teams that may depend on it.
-gh(['pr', 'merge', pr, '--squash', '--match-head-commit', head]);
+exactState();
+const deadline = Date.now() + seconds * 1000;
+for (;;) {
+  if (Date.now() >= deadline) die('timed out waiting for exact approved-head checks');
+  exactState();
+  const rows = exactChecks();
+  const wait = new Set();
+  for (const row of rows) {
+    if (['failure','error','cancelled','timed_out','action_required','stale','startup_failure'].includes(row.state))
+      die('one or more checks failed or cannot be relied on');
+    if (row.state === 'pending') wait.add(row.name);
+  }
+  for (const name of required) {
+    const matches = rows.filter((row) => row.name === name);
+    if (matches.length > 1) die('required check name is ambiguous');
+    if (!matches.length || matches[0].state === 'pending') wait.add(name);
+    else if (matches[0].state !== 'success') die('required check did not succeed');
+  }
+  if (Date.now() >= deadline) die('timed out waiting for exact approved-head checks');
+  if (!wait.size) break;
+  await new Promise((done) => setTimeout(done, Math.min(15000, Math.max(1, deadline - Date.now()))));
+}
 
-const merged = view('mergedAt,mergeCommit,headRefOid');
-if (!merged.mergedAt) die('the merge command returned but GitHub does not report the PR as merged');
-if (merged.headRefOid !== head) die(`merged head ${merged.headRefOid} is not the verified head ${head}`);
-console.log(`MERGED #${pr} · ${merged.mergeCommit?.oid || 'squash'} · head ${head} · ${merged.mergedAt}`);
+const last = exactState(',mergeable,mergeStateStatus');
+if (last.mergeable !== 'MERGEABLE' || last.mergeStateStatus !== 'CLEAN') die('GitHub does not report a clean, mergeable PR');
+if (Date.now() >= deadline) die('release approval window expired');
+gh(['pr','merge',pr,'--repo',repo,'--squash','--match-head-commit',approved]);
+const merged = view('number,mergedAt,mergeCommit,headRefOid,state');
+if (merged?.number !== Number(pr) || merged.headRefOid !== approved || merged.state !== 'MERGED' ||
+    typeof merged.mergedAt !== 'string' || !Number.isFinite(Date.parse(merged.mergedAt)) ||
+    !shaPattern.test(merged.mergeCommit?.oid || '')) die('GitHub did not confirm the exact merged result');
+console.log('MERGED #' + pr + ' on approved head ' + approved + ' as ' + merged.mergeCommit.oid);

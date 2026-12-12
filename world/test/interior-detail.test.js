@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { buildInterior } from '../src/world/game/interiors.js';
+import { resolveFootCamera } from '../src/world/game/foot-camera.js';
+import { venueById } from '../src/world/venues.js';
 import { buildInteriorDetail, DETAIL_LIMIT } from '../src/world/game/interior-detail.js';
 
 const KINDS = [
@@ -127,4 +129,33 @@ test('wiring the detail into a room changes no gameplay point or collider', () =
   } finally {
     restore();
   }
+});
+
+
+test('the Vault pitch camera sees past the chandelier without blocking the aisle', (t) => {
+  t.after(installCanvasStub());
+  const room = buildInterior(venueById('the-vault'), { detail: false });
+  const chandelier = room.root.getObjectByName('vault-chandelier');
+  assert.ok(chandelier?.isMesh);
+  const blocker = room.cameraBlockers.find((box) => box.tag === chandelier.name);
+  const shape = new THREE.Box3().setFromObject(chandelier);
+  assert.ok(blocker.minZ < shape.min.z && blocker.maxZ > shape.max.z);
+  assert.ok(blocker.minY > 3 && blocker.maxY > shape.max.y);
+  assert.ok(!room.colliders.some((box) => box.tag === chandelier.name));
+  const pitchPose = {
+    target: { x: 0, y: 1.25, z: -3.45 },
+    desired: { x: 0, y: 3.7, z: 2.35 },
+    heading: Math.PI,
+  };
+  assert.equal(resolveFootCamera({ ...pitchPose, colliders: room.colliders }).collision.collided, false);
+  const guarded = resolveFootCamera({ ...pitchPose, colliders: [...room.colliders, ...room.cameraBlockers] });
+  assert.equal(guarded.collision.collided, true);
+  assert.ok(guarded.position.z < shape.min.z && !guarded.hideBody);
+  const offAxis = resolveFootCamera({
+    ...pitchPose,
+    target: { ...pitchPose.target, x: 2.5 },
+    desired: { ...pitchPose.desired, x: 2.5 },
+    colliders: [...room.colliders, ...room.cameraBlockers],
+  });
+  assert.equal(offAxis.collision.collided, false);
 });

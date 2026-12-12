@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 
@@ -31,6 +31,30 @@ function assetFilesAreFiles() {
   };
 }
 
+/**
+ * The cinematic editor edits real sequences and exports the literal that goes
+ * back into `cinematic-sequences.js`. Printing a literal is not enough to
+ * "export back into" the file, so the file's own source is compiled in as
+ * `__TGG_CINEMATIC_SEQUENCES_SOURCE__`. The editor replaces exactly one entry
+ * in that text and offers the whole file back, so the surrounding comments and
+ * formatting survive an edit.
+ *
+ * It is a define, not a raw import: `node --test` imports the same modules
+ * without Vite, and the identifier simply reads as an empty source there.
+ */
+function cinematicSequencesSource() {
+  const sourceFile = join('src', 'world', 'game', 'cinematic-sequences.js');
+  return {
+    name: 'tgg-cinematic-sequences-source',
+    config() {
+      // Read on every config load, so a dev server restarted after an edit
+      // exports the file as it is now rather than as it was at boot.
+      const text = existsSync(sourceFile) ? readFileSync(sourceFile, 'utf8') : '';
+      return { define: { __TGG_CINEMATIC_SEQUENCES_SOURCE__: JSON.stringify(text) } };
+    },
+  };
+}
+
 const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_HOST || '')
   .split(',')
   .map((host) => host.trim())
@@ -38,7 +62,7 @@ const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_H
 
 export default defineConfig({
   base: './',
-  plugins: [assetFilesAreFiles()],
+  plugins: [assetFilesAreFiles(), cinematicSequencesSource()],
   server: {
     host: '0.0.0.0',
     port: 5173,
@@ -79,6 +103,7 @@ export default defineConfig({
         gameSupervisor: 'game-studio/index.html',
         digitalProductionSupervisor: 'film-studio/digital-production.html',
         conceptDesignerSupervisor: 'film-studio/concept-designer.html',
+        studiosAssetReview: 'film-studio/asset-review.html',
       },
     },
   },

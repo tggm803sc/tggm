@@ -22,5 +22,14 @@
     "@types/react": "^19.0.0",
     "prisma": "^6.0.0",
     "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.23"
+    },
+    "@prisma/config": {
+      "effect": "3.22.1",
+      "deepmerge-ts": "8.0.2"
+    }
   }
 }
