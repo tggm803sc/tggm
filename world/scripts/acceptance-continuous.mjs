@@ -1152,7 +1152,7 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   // (exact obstruction evidence: Actions artifact 16618762364). Do not
   // imply that road works or make the QA car pass through the building.
   await followRoad('homeward:west-end-to-9th-street',[
-    [seated.x,seated.z],[-49,-17],[-87,-18],[-92,-12],[-92,58],[-86,64],[-55,64],
+    [seated.x,seated.z],[Math.min(-49,seated.x-8),-17],[-87,-18],[-92,-12],[-92,58],[-86,64],[-55,64],
   ],{cruise:9,tolerance:3.4});
   const ninth=await waitForSeatedDriver('9th Street eastbound');
   await followRoad('homeward:9th-to-meridian-avenue',[
