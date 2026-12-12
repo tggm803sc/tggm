@@ -91,7 +91,11 @@ The reasoning probe is **not** accepted as a successful answer. It demonstrates 
 
 ## Worker
 
-`studio-cloud/worker.mjs` registers `studio-ollama-qwen`, heartbeats every 15 seconds, claims the highest-priority ready job, selects a model, calls Ollama, writes logs/evidence and finishes the job. Failures requeue with a five-second backoff and stop after three attempts with failed evidence.
+`studio-cloud/worker.mjs` registers `studio-ollama-qwen`, heartbeats every 15 seconds, claims the highest-priority ready job, selects a model, calls Ollama, writes logs/evidence and finishes the job. Failures requeue with a five-second backoff and stop after three attempts by default with failed evidence.
+
+While this stack and Ollama are on, the worker waits on its existing private claim endpoint for at most 20 seconds when idle. An operator enqueue or released slot wakes it immediately; there is no hourly GitHub or cloud trigger. Successful jobs continue to drain the ready queue one after another. `/status` (operator only) shows queued and active model probes, waiting workers, and the starts-per-minute ceiling.
+
+The local Ollama scope has one active model lease, a durable limit of 30 starts in any rolling minute (including retries), 180 seconds across model fallbacks, and at most 256 requested output tokens per probe. This is a ceiling for fast jobs, not a throughput promise. The trial host must stay awake and connected. Only existing, operator-enqueued `model-probe` jobs get dispatched; assignment drafts and other job types do not. There are no new write, shell, merge, or deploy privileges, no new public endpoints, and no production enablement in this change.
 
 Only `model-probe` is implemented. It does not inspect or modify repositories, run builds, create review branches or execute arbitrary commands.
 
@@ -121,3 +125,20 @@ Only `model-probe` is implemented. It does not inspect or modify repositories, r
 - No integration of TGG Graphics Studio, Maps & Earth, Human Reality, Vehicle Design Studio, Asset Vault, Model Cloud or Deploy into this queue.
 - No reboot/24-hour acceptance, disk-space monitor, log rotation or full Windows startup recovery.
 - No production game content was added in this batch.
+
+### Review-only Builder assignments
+
+The existing Tailscale operator can enqueue an `assignment-draft` at
+`POST /jobs/enqueue`. Its `payload` names an allowed TGG repository,
+a non-protected working branch, the full base commit, exact sibling-rooted
+file paths, and human-readable acceptance criteria. The gateway validates the
+scope and does not check out or execute it. Operators still verify the branch
+and paths in GitHub.
+
+`GET /assignments/next` shows the highest-priority ready, unclaimed draft.
+`POST /assignments/review` with its ID records that it was taken for review,
+so the next draft can be selected. Repeated or stale requests get a 409. This
+is not acceptance, a GitHub write, or a release approval. Studio model
+workers cannot claim these jobs. The manifest lists the completion evidence to
+collect: commit, changed paths, checks, acceptance and review link. Existing
+Builder/GitHub review and release controls still apply.
