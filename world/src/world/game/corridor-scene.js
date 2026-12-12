@@ -22,6 +22,8 @@ import { createTree, createGrassClump, createBush } from './vegetation.js';
 import { batchStaticScene } from './static-batch.js';
 import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corridor-restroom.js';
 
+import { planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
+
 const LENGTH = 900;
 
 // Population extracts draw scenery, not extra drivable lanes. Keep each
@@ -44,13 +46,13 @@ export const CORRIDOR_LANDMARKS = Object.freeze({
   stateLine: Object.freeze({ x: 7, z: 700, label: 'NC state line' }),
   fortMill: Object.freeze({ x: 7, z: 800, label: 'Fort Mill' }),
   arrival: Object.freeze({ x: 7, z: 916, label: '721 East Apartments' }),
-  // The way home: the southbound carriageway leaves at Exit 84 and crosses to
+  // The way home: the southbound carriageway leaves at Exit 78 and crosses to
   // SC-9 at the Chester end. The sign and the guidance read this one point.
-  exit84: Object.freeze({ x: 25, z: 150, label: 'Exit 84 · Chester · SC-9' }),
+  exit84: Object.freeze({ x: 25, z: 150, label: 'Exit 78 · Chester · SC-9' }),
 });
 
 /**
- * The physical southbound off-ramp: from the southbound carriageway at Exit 84
+ * The physical southbound off-ramp: from the southbound carriageway at Exit 78
  * down to the SC-9 pavement at the Chester end. Before this existed the return
  * drive left the built road at z 86 and crossed 74 m of verge to reach the gate.
  */
@@ -165,8 +167,21 @@ function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rot
   return board;
 }
 
-function laneDash(root, x, z, length = 3.2) {
-  root.add(box(0.20, 0.018, length, paintMaterial(LANE_WHITE), [x, 0.089, z]));
+export function corridorMarkings() {
+  return planI77Markings({ north: NORTH, south: SOUTH, lanesNorth: LANES_N,
+    lanesSouth: LANES_S, length: LENGTH, exitRamp: OFF_RAMP });
+}
+
+function paintSegment(root, { from, to, width, color }) {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  paintBox(root, { x: (from.x + to.x)/2, z: (from.z + to.z)/2, w: width,
+    d: Math.hypot(dx,dz), y: .094, color, rotation: Math.atan2(dx,dz) });
+}
+
+function addFlatDeck(root, deck, material, height) {
+  const {minX,maxX,minZ,maxZ}=deck;
+  root.add(box(maxX-minX,.08,maxZ-minZ,material,[(minX+maxX)/2,height,(minZ+maxZ)/2]));
 }
 
 /**
@@ -244,11 +259,13 @@ export function buildCorridor({ settings = {} } = {}) {
 
   const roadMat = travelRoadMaterial(settings);
   // Chester street, then the on-ramp.
-  root.add(box(10, 0.08, 86, roadMat, [0, 0.02, 40]));
+  addFlatDeck(root, SC9_DECK, roadMat, .02);
   // The on-ramp has to reach the carriageway it feeds. It used to be 10.5 m
   // wide on the city centreline and stop at x 7.65, 5.4 m short of the near
   // northbound lane, so a car merged straight onto the verge.
-  root.add(box(16.4, 0.08, 40, roadMat, [5.6, 0.03, 97]));
+  // Separate overlapping render planes by millimeters so the merge does
+  // not flicker; ground height queries and the physical route are unchanged.
+  addFlatDeck(root, SC9_NORTH_APRON, roadMat, .034);
   grounds.push({ minX: -5.2, maxX: 5.2, minZ: 0, maxZ: 86, top: 0.06, y: 0.06, tag: 'sc9' });
   grounds.push({ minX: -2.6, maxX: 13.8, minZ: 80, maxZ: 118, top: 0.06, y: 0.06, tag: 'on-ramp' });
 
@@ -263,16 +280,9 @@ export function buildCorridor({ settings = {} } = {}) {
   grounds.push({ minX: NORTH.minX - 1.6, maxX: NORTH.maxX + 1.6, minZ: 74, maxZ: LENGTH, top: 0.07, y: 0.07, tag: 'i77-north' });
   grounds.push({ minX: SOUTH.minX - 1.6, maxX: SOUTH.maxX + 1.6, minZ: 74, maxZ: LENGTH, top: 0.07, y: 0.07, tag: 'i77-south' });
 
-  // Edge lines and dashed lane lines.
-  for (const [x, color] of [
-    [NORTH.minX + 0.2, LANE_WHITE], [NORTH.maxX - 0.2, LANE_YELLOW],
-    [SOUTH.minX + 0.2, LANE_YELLOW], [SOUTH.maxX - 0.2, LANE_WHITE],
-  ]) {
-    paintBox(root, { x, z: 82 + (LENGTH - 84) / 2, w: 0.24, d: LENGTH - 84, y: 0.089, color });
-  }
-  for (let z = 90; z < LENGTH; z += 14) {
-    for (const x of [3.9, 7.9, 22.1, 26.1]) laneDash(root, x, z);
-  }
+  const laneMarkings = corridorMarkings();
+  for (const mark of laneMarkings) paintSegment(root, mark);
+
   // Open only the northbound outside shoulder where the access roads meet it.
   guardRail(root, -0.9, 78, 217);
   guardRail(root, -0.9, 266, 408);
@@ -286,10 +296,9 @@ export function buildCorridor({ settings = {} } = {}) {
   const studs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.032, 0.32), paintMaterial('#dfd9c1'), 108);
   const studMatrix = new THREE.Matrix4();
   let stud = 0;
-  for (let z = 100; z < 910; z += 30) {
-    for (const x of [NORTH.minX + 0.15, NORTH.maxX - 0.15, SOUTH.minX + 0.15, SOUTH.maxX - 0.15]) {
-      studs.setMatrixAt(stud++, studMatrix.makeTranslation(x, 0.101, z));
-    }
+  const edgeStripes = laneMarkings.filter(mark => /^i77-\w+-edge-(?:white|yellow)$/.test(mark.kind));
+  for (const {from, to} of edgeStripes) for(let z= Math.ceil((from.z+1)/30)*30; z<to.z-1; z+=30) {
+    studs.setMatrixAt(stud++, studMatrix.makeTranslation(from.x, .101, z));
   }
   studs.count = stud;
   studs.name = 'i77-lane-delineators';
@@ -310,28 +319,22 @@ export function buildCorridor({ settings = {} } = {}) {
   const gravel = material('#6d675c', { roughness: 1 });
   root.add(box(2.2, 0.05, 86, gravel, [-6.1, 0.03, 43]));
   root.add(box(2.2, 0.05, 86, gravel, [6.1, 0.03, 43]));
-  paintBox(root, { x: -4.7, z: 43, w: 0.16, d: 84 });
-  paintBox(root, { x: 4.7, z: 43, w: 0.16, d: 84 });
-  for (let z = 6; z < 84; z += 10) paintBox(root, { x: 0, z, w: 0.16, d: 4 });
   guardRail(root, -8.4, 6, 80);
   // The east rail stops at z 62: past that the drive-home ramp swings out to
   // x 8 and the rail would cut across the pavement the player drives home on.
   guardRail(root, 8.4, 6, 62);
-  // The on-ramp carries the same markings up to the merge point.
-  paintBox(root, { x: -2.3, z: 99, w: 0.16, d: 36 });
-  paintBox(root, { x: 13.5, z: 99, w: 0.16, d: 36 });
-  for (let z = 86; z < 116; z += 10) paintBox(root, { x: 5.6, z, w: 0.16, d: 4 });
-
-  // Gravel shoulders outside both carriageways, and a painted median nose in
-  // front of the raised median so the divided road starts where the paint says.
+  // The edge line now has a paved shoulder before the outside barrier.
+  // Its footprint stays inside the previously drivable shoulder bounds.
+  const outerShoulderWidth = 1.08;
+  addFlatDeck(root, { minX: NORTH.minX-outerShoulderWidth, maxX: NORTH.minX,
+    minZ: SC9_NORTH_APRON.maxZ, maxZ: LENGTH }, roadMat, .028);
+  addFlatDeck(root, { minX: SOUTH.maxX, maxX: SOUTH.maxX+outerShoulderWidth,
+    minZ: 82, maxZ: LENGTH }, roadMat, .028);
   root.add(box(2.4, 0.05, LENGTH - 86, gravel, [-2.2, 0.025, 82 + (LENGTH - 86) / 2]));
   root.add(box(2.4, 0.05, LENGTH - 86, gravel, [34.2, 0.025, 82 + (LENGTH - 86) / 2]));
-  root.add(box(4.2, 0.05, 56, material('#3f4740', { roughness: 1 }), [16, 0.03, 112]));
-  for (let i = 0; i < 3; i += 1) paintBox(root, { x: 16, z: 96 + i * 10, w: 2.6, d: 0.16, color: '#cfcabb' });
-  // A short chevron lead-in makes the opening recognizable through rain.
-  for (let i = 0; i < 4; i += 1) {
-    paintBox(root, { x: 0.2 - i * 1.2, z: 448 + i * 6, w: 0.22, d: 4.0, y: 0.089, rotation: -0.35 });
-  }
+  // A flush median begins below the raised median. No dashed cross stripes
+  // across the active return connector.
+  root.add(box(4.2, 0.05, 16, material('#3f4740', { roughness: 1 }), [16, 0.03, 132]));
 
   // Street lights every 70 m.
   for (let z = 140; z < LENGTH; z += 70) {
@@ -516,28 +519,8 @@ export function buildCorridor({ settings = {} } = {}) {
     const ramp = box(OFF_RAMP.width, 0.08, length, roadMat, [(from.x + to.x) / 2, 0.035, (from.z + to.z) / 2]);
     ramp.rotation.y = angle;
     root.add(ramp);
-    // Gore and merge apron where the ramp meets the SC-9 pavement.
-    root.add(box(9, 0.07, 26, roadMat, [3.6, 0.032, 54]));
-    // Edge lines follow the ramp rather than the world axes.
-    for (const side of [-1, 1]) {
-      const ox = Math.cos(angle) * side * (OFF_RAMP.width / 2 - 0.25);
-      const oz = -Math.sin(angle) * side * (OFF_RAMP.width / 2 - 0.25);
-      const edge = box(0.14, 0.02, length - 6, material('#ded9c5', { roughness: 0.8 }), [
-        (from.x + to.x) / 2 + ox,
-        0.085,
-        (from.z + to.z) / 2 + oz,
-      ]);
-      edge.rotation.y = angle;
-      root.add(edge);
-    }
-    // Dashed centre line down the ramp.
-    for (let t = 0.12; t < 0.95; t += 0.14) {
-      const x = from.x + dx * t;
-      const z = from.z + dz * t;
-      const dash = box(0.14, 0.02, 3.2, material('#e7e2cf', { roughness: 0.7 }), [x, 0.082, z]);
-      dash.rotation.y = angle;
-      root.add(dash);
-    }
+    // The shared fork has one set of markings, planned with the through lanes.
+    addFlatDeck(root, SC9_FORK_APRON, roadMat, .027);
     // Barriers both sides, as a chain of short posts so the collision boxes can
     // stay axis-aligned while the road runs diagonally. The return ramp crosses
     // this one, so a post that would stand in the drive-home lane is left out:
