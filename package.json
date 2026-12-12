@@ -6,7 +6,7 @@
   "scripts": {
     "check:tgg-intelligence": "node --check tgg-intelligence/project-lens.mjs && node --check tgg-intelligence/navigator.mjs && node --check tgg-intelligence/code-doctor.mjs && node --check tgg-intelligence/patch-preview.mjs && node --check tgg-intelligence/patch-approval.mjs && node --check tgg-intelligence/patch-apply.mjs && node --test tgg-intelligence/project-lens.test.mjs tgg-intelligence/navigator.test.mjs tgg-intelligence/code-doctor.test.mjs tgg-intelligence/patch-preview.test.mjs tgg-intelligence/patch-approval.test.mjs tgg-intelligence/patch-apply.test.mjs",
     "tgg:source": "node tgg-source/server.mjs",
-    "check:tgg-source": "node --check tgg-source/repo-policy.mjs && node --check tgg-source/check-store.mjs && node --check tgg-source/repo-store.mjs && node --check tgg-source/git-http.mjs && node --check tgg-source/collaboration-store.mjs && node --check tgg-source/server.mjs && node scripts/test-tgg-source-patch-branch.mjs && node --check scripts/tgg-source-bootstrap-canonical.mjs",
+    "check:tgg-source": "node --check tgg-source/repo-policy.mjs && node --check tgg-source/check-store.mjs && node --check tgg-source/repo-store.mjs && node --check tgg-source/git-http.mjs && node --check tgg-source/collaboration-store.mjs && node --check tgg-source/server.mjs && node --test tgg-source/recovery-intake.test.mjs && node scripts/test-tgg-source-patch-branch.mjs && node --check scripts/tgg-source-bootstrap-canonical.mjs",
     "tgg:projects": "node tgg-projects/server.mjs",
     "tgg:higgsfield": "node tgg-higgsfield/server.mjs",
     "check:tgg-projects": "node --check tgg-projects/state-store.mjs && node --check tgg-projects/server.mjs && node --test tgg-projects/patch-approval.test.mjs tgg-projects/server.test.mjs && node --check scripts/tgg-projects-save-everything.mjs",
@@ -62,7 +62,7 @@
     "tgg:flow": "node tgg-flow/server.mjs",
     "tgg:flow:worker": "node tgg-flow/worker.mjs",
     "tgg:flow:worker:once": "node tgg-flow/worker.mjs --once",
-    "check:tgg-flow": "node --check tgg-flow/workflow-store.mjs && node --check tgg-flow/server.mjs && node --check tgg-flow/tgg-coordination-mutex.mjs && node --check tgg-flow/worker.mjs && node --check tgg-flow/compose-smoke.mjs && node --test tgg-flow/worker.test.mjs && npm run check:tgg-coordination",
+    "check:tgg-flow": "node --check tgg-flow/workflow-store.mjs && node --check tgg-flow/server.mjs && node --check tgg-flow/tgg-coordination-mutex.mjs && node --check tgg-flow/worker.mjs && node --check tgg-flow/compose-smoke.mjs && node --test tgg-flow/worker.test.mjs tgg-flow/worker-eligibility.test.mjs && npm run check:tgg-coordination",
     "check:tgg-flow-openapi": "node scripts/validate-tgg-flow-openapi.mjs",
     "tgg:coordination": "node tgg-coordination/server.mjs",
     "check:tgg-coordination": "node --check tgg-coordination/lease-store.mjs && node --check tgg-coordination/server.mjs && node --check tgg-coordination/client.mjs && node scripts/test-tgg-coordination-provider.mjs && node scripts/test-tgg-flow-coordination-e2e.mjs && node scripts/test-tgg-coordination-postgres-schema.mjs && node --check tgg-coordination/postgres-store.mjs && node --check tgg-coordination/migrate.mjs && node scripts/test-tgg-coordination-postgres-e2e.mjs && bash -n deployment/postgres-init/10-tgg-coordination-role.sh",

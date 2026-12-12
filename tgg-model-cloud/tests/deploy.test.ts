@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createServer } from "node:http";
 import { makeHarness } from "./helpers.ts";
 import type { AppContext } from "../src/app.ts";
 
@@ -118,4 +119,63 @@ test("deleting a deployed model is refused", async () => {
   } finally {
     await harness.cleanup();
   }
+});
+
+test("Ollama promotion and rollback require the mapped tag to be installed", async (t) => {
+  let installed = ["namespace/unrelated:latest"];
+  const ollama = createServer((request, response) => {
+    assert.equal(request.url, "/api/tags");
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ models: installed.map((name) => ({ name })) }));
+  });
+  await new Promise<void>((resolve) => ollama.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve, reject) => {
+    ollama.close((error) => error ? reject(error) : resolve());
+  }));
+  const address = ollama.address();
+  assert.ok(address && typeof address !== "string");
+  const harness = await makeHarness({ ollamaUrl: `http://127.0.0.1:${address.port}` });
+  t.after(harness.cleanup);
+
+  await seed(harness.app);
+  const model = await harness.app.registry.create({ name: "local-text", kind: "text" });
+  const version = await harness.app.registry.addVersion(model.id, {
+    data: Buffer.from("local model metadata"),
+    filename: "model.json",
+    version: "1.0.0",
+    runtimeHint: "ollama",
+    runtimeModel: "namespace/wanted",
+  });
+  const unmapped = await harness.app.runtimes.runtimeStatusFor({ ...version, runtimeModel: null });
+  assert.equal(unmapped.ready, false);
+  assert.match(unmapped.reason, /Set runtimeModel/);
+
+  const blocked = await harness.app.deployments.promote("lab", "local-text@1.0.0", ACTOR);
+  assert.equal(blocked.status, "pending-infrastructure");
+  assert.equal(blocked.model, null);
+  assert.match(blocked.health?.checks.find((check) => check.id === "runtime-ready")?.detail ?? "", /wanted.*not installed/);
+
+  installed = ["namespace/wanted:latest"];
+  const active = await harness.app.deployments.promote("lab", "local-text@1.0.0", ACTOR);
+  assert.equal(active.status, "active", "a fresh probe recognizes Ollama's implicit latest tag");
+  const [, replacement] = await Promise.all([
+    harness.app.deployments.promote("lab", "local-text@1.0.0", ACTOR),
+    harness.app.deployments.promote("lab", "embedder@1.0.0", ACTOR),
+  ]);
+  assert.equal(harness.app.deployments.get("lab").model?.modelName, "embedder");
+  assert.equal(replacement.history.length, 4, "overlapping promotions preserve history in request order");
+  assert.equal(replacement.previous?.modelName, "local-text", "different models may share a version number");
+
+  installed = [];
+  const rejected = await harness.call("POST", "/v1/deployments/lab/rollback");
+  assert.equal(rejected.status, 409);
+  assert.equal(rejected.data.error.details.health.ok, false);
+  assert.equal(harness.app.deployments.get("lab").model?.modelName, "embedder");
+  assert.equal(harness.app.deployments.get("lab").previous?.modelName, "local-text");
+  assert.equal(harness.app.deployments.get("lab").status, "active");
+
+  installed = ["namespace/wanted:latest"];
+  const rolledBack = await harness.call("POST", "/v1/deployments/lab/rollback");
+  assert.equal(rolledBack.status, 200);
+  assert.equal(rolledBack.data.deployment.model.modelName, "local-text");
 });

@@ -73,6 +73,11 @@ process.on('uncaughtException', error => {
 });
 
 async function main(){
+  const { TggAgent } = await import('../tgg-agent/agent.mjs');
+  const defaultAgent = new TggAgent();
+  assert(defaultAgent.capabilities().agent_id === (process.env.TGG_KILON_AGENT_ID || 'kilo-code'),
+    'agent without an explicit ID uses the configured or built-in ID');
+
   log('Starting existing TGG services (reused, not duplicated)…');
 
   const testRoot = process.env.TGG_AGENT_TEST_ROOT || '/tmp/tgg-agent-integration';
@@ -99,7 +104,6 @@ async function main(){
   const repoName = 'tgg-kilo-test';
 
   // Exercise the Kilo Code agent against live TGG services.
-  const { TggAgent } = await import('../tgg-agent/agent.mjs');
   const agent = new TggAgent({
     agentId: 'kilo-code-test',
     sourceUrl: SOURCE_URL,

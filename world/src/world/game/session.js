@@ -1,3 +1,4 @@
+import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
@@ -185,6 +186,7 @@ import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
+import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
 import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
@@ -1712,12 +1714,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true, ownVehicle = true } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null } = {}) {
     const base = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
     if (!doors) return base;
-    const leaves = [...doorPanels(interiorDoors), ...(ownVehicle ? vehicleDoorBoxes() : [])];
+    const leaves = [...doorPanels(interiorDoors.filter((door) => door.kind !== 'overhead')),
+      ...interiorDoors.filter((door) => door.kind === 'overhead')
+        .map((door) => overheadBarrier(door.lift, vehicleClearance ?? FOOT.height)).filter(Boolean),
+      ...(ownVehicle ? vehicleDoorBoxes() : [])];
     return leaves.length ? [...base, ...leaves] : base;
   }
 
@@ -1729,6 +1734,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateDoors(delta) {
     const step = Math.max(0, Number(delta) || 0) * 3.2;
     interiorDoors.forEach((door) => {
+      if (door.kind === 'overhead') {
+        const occupants = [];
+        if (player && mode !== 'vehicle') occupants.push({ x: player.x, z: player.z, radius: PLAYER_RADIUS });
+        if (vanState) {
+          const config = currentVehicleConfig();
+          occupants.push({ x: vanState.x, z: vanState.z, heading: vanState.heading,
+            halfWidth: config.collision.halfWidth ?? config.collision.radius,
+            // The vehicle solver uses a three-circle body; include its end caps.
+            halfLength: (config.collision.halfLength ?? 1.3) + (config.collision.halfWidth ?? config.collision.radius) });
+        }
+        const focus = mode === 'vehicle' ? vanState : player;
+        const requestedOpen = !!focus && Math.hypot(door.hingeX - focus.x, door.hingeZ - focus.z) < door.autoRadius;
+        // Restore a parked/occupied sill with the door already safely overhead.
+        const sensor = occupants.length ? occupants : null;
+        const initial = door.lift ?? (sillOccupied(sensor) ? fullTravel(GARAGE_OVERHEAD) : 0);
+        const next = advanceOverhead(initial, { requestedOpen, occupants: sensor, dt: delta });
+        if (next.lift !== door.lift) door.setLift(next.lift);
+        door.lift = next.lift;
+        door.open = next.lift / fullTravel(GARAGE_OVERHEAD);
+        return;
+      }
       if (door.auto !== false) {
         const open = Number(door.open) || 0;
         // A driver opens the garage door: the trigger follows the car when the
@@ -1834,6 +1860,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
@@ -5769,7 +5796,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
     // the body sideways the moment it spawns.
-    const solids = [...solidColliders({ doors: true, ownVehicle: false }), ...trafficBoxes];
+    const solids = [...solidColliders({ doors: true, ownVehicle: false, vehicleClearance: config.dimensions.height }), ...trafficBoxes];
     const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
@@ -7722,6 +7749,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
+  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood']);
+  let coopPeers = [];
+  const guests = createCoopGuests({
+    mount: layer => engine.scene.add(layer),
+    dispose: figure => engine.disposeScene(figure),
+  });
+  function coopPose() {
+    const inScope = COOP_SCENES.has(currentSceneId) && mode === 'foot' && player;
+    const heading = Number(player?.heading) || 0;
+    return { scene: inScope ? currentSceneId : 'scene-coop-unavailable',
+      x: inScope ? player.x : 0, y: inScope ? player.y ?? 0 : 0, z: inScope ? player.z : 0,
+      heading: Math.atan2(Math.sin(heading), Math.cos(heading)),
+      speed: inScope ? player.speed ?? 0 : 0, onFoot: Boolean(inScope) };
+  }
+
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     // `debugTick` advances the simulation on demand; those deltas are test input,
     // not frame times, so they must not pollute the pacing evidence.
@@ -7731,6 +7773,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (destroyed) return;
     if (approvedOnly && !playerFigure) return;
+    if (coopPeers.length) guests.update(coopPose(), coopPeers, delta, engineElapsed);
     resumeCompletedMission();
     refreshWorldMissionRoute();
     // First real frame: the scene is built and the player is planted, so the
@@ -8256,6 +8299,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    guests.clear();
     regionalPreloader.destroy();
     unbind();
     cinematicPlayer?.destroy?.();
@@ -8420,6 +8464,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: place the player for a framed acceptance run. */
     /** QA hook: put the driven car at a pose so a gate can be exercised. */
+    coopPose,
+    debugCoopGuests: () => guests.snapshot(),
+    coopGuests(peers) {
+      coopPeers = Array.isArray(peers) ? peers.slice(0, 3) : [];
+      if (!coopPeers.length) guests.clear();
+    },
     debugDrive({ x, z, speed = 0, heading = vanState.heading } = {}) {
       if (mode !== 'vehicle') return null;
       vanState = { ...vanState, x, z, speed, heading };
@@ -9096,7 +9146,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           kind: 'interior',
           open: Number(open.toFixed(2)),
           auto: door.auto !== false,
-          solid: open < DOOR_SOLID_BELOW,
+          solid: door.kind === 'overhead' ? Boolean(overheadBarrier(door.lift, FOOT.height)) : open < DOOR_SOLID_BELOW,
+          ...(door.kind === 'overhead' ? { clearance: Number(openClearance(door.lift).toFixed(3)) } : {}),
           x: door.hingeX,
           z: door.hingeZ,
           width: door.width,

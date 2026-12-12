@@ -1186,7 +1186,7 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
     waypointReach:0.38,handoffOvershoot:0.5,precisionTouch:true});
   const apron=await waitForSeatedDriver('family driveway');
   await followRoad('homeward:family-garage-approach',[
-    [apron.x,apron.z],[12.2,8.4],[12.2,2.0],
+    [apron.x,apron.z],[12.2,8.4],[12.2,1.34],
   ],{cruise:2,tolerance:0.55,minimumLookAhead:1.3,precisionTouch:true});
   await driveUntil('Space',(_,state)=>Math.abs(state.speed)<0.2,'homeward:family-garage-stopped');
   const bay=await drive();
@@ -1197,7 +1197,9 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   await interact(/e to get out/i,'homeward: exit the sedan');
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot',null,{timeout:45000});
   const foot=(await pose()).player;
-  for (const [i,{x,z}] of familyGarageFootRoute(foot,bay).entries()) {
+  const walkway=familyGarageFootRoute(foot,bay);
+  record('homeward:garage-exit-route',{bay,foot,exitSide:foot.x<bay.x?'west':'east',walkway});
+  for (const [i,{x,z}] of walkway.entries()) {
     await walkTo(x,z,{tolerance:0.3,label:'homeward: garage side door '+(i+1)});
   }
   await walkTo(8.2,3.25,{tolerance:0.3,label:'homeward: inside family kitchen'});
@@ -1217,6 +1219,10 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
       !inside.apartment?.furnitureRoom?.items.some(item=>item.catalogId==='lounge-chair') ||
       inside.done.length!==10) throw new Error('Returned home but lost opening progress: '+JSON.stringify(inside));
   await captureCheckpoint('homeward-family-kitchen');
+  await chapterButton(page.getByRole('button',{name:'Pause',exact:true}));
+  await chapterButton(page.getByRole('button',{name:/Save career/i}));
+  await page.getByText('Career saved.',{exact:true}).waitFor({timeout:15000});
+  record('homeward:kitchen-career-saved');
   await page.reload({waitUntil:'domcontentloaded'});
   await chapterButton(page.getByRole('button',{name:/^Continue(?:\\s|$)/i}).first());
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:45000});
