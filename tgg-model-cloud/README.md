@@ -114,7 +114,7 @@ Promotion runs a health gate:
 3. a local runtime can serve that version,
 4. an inference smoke test for the built-in adapters.
 
-Passing promotes the version to `active` and stores the previous one for rollback. Failing records the attempt as `candidate` with status `pending-infrastructure` (or `failed` for a corrupt artifact) and **leaves the healthy active version in place**. A health check never promotes a candidate by itself.
+Passing promotes the version to `active` and stores the previous one for rollback. Failing records the attempt as `candidate` with status `pending-infrastructure` (or `failed` for a corrupt artifact) and **leaves the healthy active version in place**. Ollama versions need a mapping to an installed tag. A health check reports readiness for explicitly promoting a candidate. Rollback rechecks the previous artifact and runtime before switching. A failed rollback returns HTTP 409 with the health report and keeps the active and previous versions available for recovery.
 
 ## Integration contracts
 

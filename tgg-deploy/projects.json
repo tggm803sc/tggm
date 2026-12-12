@@ -74,6 +74,38 @@
       "timeoutMs": 300000,
       "description": "TGG-owned multi-page Living City browser experience; separate from Unreal TGG World and TGG Graphics Studio",
       "environmentAllowlist": []
+    },
+    "tgg-creative-universe": {
+      "enabled": true,
+      "repository": "tggm803sc/tggm",
+      "workingDirectory": "world",
+      "installCommand": [
+        "npm",
+        "ci",
+        "--include=dev"
+      ],
+      "testCommand": [
+        "npm",
+        "test"
+      ],
+      "buildCommand": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "artifactDirectory": "world/dist",
+      "requiredArtifacts": [
+        "index.html",
+        "world.html",
+        "graphics.html",
+        "game-studio/index.html",
+        "animators-supervisor/index.html",
+        "film-studio/digital-production.html",
+        "film-studio/concept-designer.html"
+      ],
+      "timeoutMs": 900000,
+      "description": "Creative Universe browser portal and production studios with an independent release history",
+      "environmentAllowlist": []
     }
   }
 }
