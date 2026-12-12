@@ -31,9 +31,14 @@ const browser = await chromium.launch({
 const touch = process.env.TGG_INPUT === 'touch';
 const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const garageStartOnly = process.env.TGG_GARAGE_START_ONLY === '1';
+const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
+if (streetRevealCheck && (!garageStartOnly || !['play','skip','reduced'].includes(streetRevealCheck))) {
+  throw new Error('TGG_STREET_REVEAL requires garage-start mode and play, skip or reduced.');
+}
 const width = Number(process.env.TGG_VIEWPORT_WIDTH || 640);
 const height = Number(process.env.TGG_VIEWPORT_HEIGHT || 400);
 const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
 let previousPoints = [];
@@ -69,6 +74,7 @@ const controls = touch ? {
   async up(key) { held.delete(key); await updateTouch(); },
   async press(key) {
     if (key === 'e') { await page.locator('.w-touch-btn.interact').tap(); return; }
+    if (key === 'c') { await page.locator('.w-touch-btn.camera').tap(); return; }
     if (key === 'p') {
       const close = page.getByRole('button', { name: 'Close phone' });
       await (await close.isVisible() ? close : page.getByRole('button', { name: /^Phone(?:,|$)/ })).tap();
@@ -437,6 +443,26 @@ async function pullOutOfFamilyGarage() {
           throw new Error('Unexpected Main Street driveway handoff: '+JSON.stringify({vehicle:car,atGateX}));
         }
         record('garage:physical-main-street-handoff',{vehicle:car,atGateX});
+        if (streetRevealCheck) {
+          const camera = await page.evaluate(() => window.__TGG_WORLD__.session.debugState.camera);
+          const cinematic = await page.locator('.w-cinema:not([hidden]) .w-cinema-skip').isVisible();
+          if (cinematic || !car.canDrive || camera.vehicle !== 'chase' ||
+              (streetRevealCheck === 'reduced' ? camera.streetReveal !== 0 : !(camera.streetReveal > 0))) {
+            throw new Error('Unexpected street reveal/camera state: ' + JSON.stringify({camera, cinematic, car, streetRevealCheck}));
+          }
+          record('garage:street-reveal', { policy:streetRevealCheck, camera, driving:car.canDrive });
+          if (streetRevealCheck === 'play') await captureCheckpoint('garage-live-street-reveal');
+          if (streetRevealCheck === 'skip') {
+            if (touch) { walkStick=null; await updateTouch(); }
+            else await applyRoadKeys(new Set());
+            await controls.press('c');
+            await page.waitForFunction(() => {
+              const camera=window.__TGG_WORLD__.session.debugState.camera;
+              return camera.streetReveal===0 && camera.vehicle==='chase-close';
+            },null,{timeout:12000});
+            record('garage:street-reveal-skipped',{ input:touch?'touch CAM':'keyboard C' });
+          }
+        }
       }
       if (crossed && phase===0 && car.heading>=0.93) phase=1;
       if (phase===1 && car.heading>=1.72) phase=2;
@@ -473,6 +499,9 @@ async function pullOutOfFamilyGarage() {
   if (!crossed || !aligned) throw new Error('The starter car did not finish its Main Street departure: '+JSON.stringify({crossed,phase,vehicle:await drive()}));
   if (garageStartOnly) {
     await driveUntil('Space',(_,car)=>Math.abs(car.speed)<0.25,'garage:main-street-stopped');
+    if (streetRevealCheck && await page.evaluate(() => window.__TGG_WORLD__.session.debugState.camera.streetReveal) !== 0) {
+      throw new Error('Street-reveal camera cue had not settled after the eastbound turn.');
+    }
   }
   const after=await drive(), entry=await page.evaluate(()=>window.__TGG_WORLD__.save.world.entry);
   if (after.mode!=='vehicle' || entry.starterGaragePending || entry.stage!=='chester' ||
