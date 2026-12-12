@@ -1070,7 +1070,7 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   const avenue=await waitForSeatedDriver('northbound Meridian Ave');
   await followRoad('homeward:meridian-to-721-east',[
     [avenue.x,avenue.z],[0,31],[0,-143],
-  ],{expectedHandoff:'scene-apartments',cruise:12,tolerance:3.4});
+  ],{expectedHandoff:'scene-apartments',cruise:9,tolerance:3.4});
   await waitForSeatedDriver('721 East westbound through lane');
   await captureCheckpoint('homeward-721-east-crossing');
   await southboundToChester();
