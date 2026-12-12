@@ -59,7 +59,7 @@ try{
   await card.getByText(/Music Producer.*The Vault.*Rome/).waitFor();
   await snap('first-gig-in-2b-phone');
   await card.getByRole('button',{name:'Route to The Vault'}).click();
-  await phone.getByRole('button',{name:'Close phone'}).click();
+  await phone.waitFor({state:'hidden'});
   await page.waitForFunction(()=>/Meridian|Main City/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
   await page.keyboard.down('w');
   try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.sceneId==='scene-district',null,{timeout:35000});}
