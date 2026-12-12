@@ -18,7 +18,7 @@ Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea 
 | 6 | Storage where it belongs. | Vehicles / engineering | Proposed | No complete evidence logged. |
 | 7 | Read the exit. | Vehicles / engineering | Proposed | No complete evidence logged. |
 | 8 | Wait for the street. | Vehicles / engineering | Proposed | No complete evidence logged. |
-| 9 | The same car after Continue. | Vehicles / engineering | In development | Same parked car and gear passed Continue; verify the full three-checkpoint matrix. |
+| 9 | The same car after Continue. | Vehicles / engineering | Live | [Three Continue checks](../world/docs/acceptance/tracker-9-continue.json) on Pages `090b322` with an isolated garage save and keyboard controls. Same sedan, plate, position, heading and gear before loading, after loading and after pulling out. Single car checked in scene tests. |
 | 10 | Arrive home on your feet. | Vehicles / engineering | Live | [#430](https://github.com/tggm803sc/tggm/pull/430): both parking-depth routes entered kitchen; live and retained in #433. |
 | 11 | Play before the exposition. | Cinematics / story | Proposed | No complete evidence logged. |
 | 12 | Tell it with objects. | Cinematics / story | Proposed | No complete evidence logged. |
