@@ -45,10 +45,12 @@ jobs:
             TGG_INPUT="$input" TGG_EVIDENCE_DIR="$evidence" \
               node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$evidence/run.log" || result=1
           done
-          visit="$TGG_EVIDENCE_DIR/family-return"
-          mkdir -p "$visit"
-          TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_EVIDENCE_DIR="$visit" \
-            node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$visit/run.log" || result=1
+          for stop in marked shallow; do
+            visit="$TGG_EVIDENCE_DIR/family-return-$stop"
+            mkdir -p "$visit"
+            TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_FAMILY_VISIT_STOP="$stop" TGG_EVIDENCE_DIR="$visit" \
+              node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$visit/run.log" || result=1
+          done
           exit "$result"
       - name: Collect beta evidence even when gameplay fails
         if: always()

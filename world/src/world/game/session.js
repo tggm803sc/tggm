@@ -3720,9 +3720,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function familyLastMile() {
     if (pinnedJourney !== 'chester' || currentMissionId) return null;
+    const collision = currentVehicleConfig().collision;
     return familyReturnStage({
       scene: currentSceneId, mode, position: mode === 'vehicle' ? vanState : player,
-      vehicle: vanState, inside: inFamilyInterior(),
+      vehicle: vanMesh ? { ...vanState, radius:collision.halfWidth ?? collision.radius,
+        halfLength:collision.halfLength } : null, inside: inFamilyInterior(),
       frontDoor: sceneInfo?.homeAnchors?.find(anchor=>anchor.id === 'home-door'),
     });
   }

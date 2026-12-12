@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
-import { FAMILY_RETURN_POINTS } from '../src/world/game/family-driveway-link.js';
+import { FAMILY_RETURN_POINTS, familyGarageFootRoute } from '../src/world/game/family-driveway-link.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 
@@ -292,4 +292,18 @@ test('normal steering drives from the physical I-77 handoff through Chester into
   assert.equal(session.guidance().phase,'parked',JSON.stringify(session.debugDriveState()));
   assert.ok(session.debugDriveState().canDrive,'the same driver remains seated after the handoff');
   session.destroy();
+});
+
+test('players taking either side of a parked car are routed around its solid footprint', () => {
+  const door=FAMILY_RETURN_POINTS.sideDoor;
+  const common={x:12.2,heading:Math.PI,radius:1.03,halfLength:1.26};
+  assert.deepEqual(familyGarageFootRoute({x:10.2,z:2.2},{...common,z:2.2}),[door]);
+  const rear=familyGarageFootRoute({x:13.6,z:2},{...common,z:2});
+  assert.equal(rear.length,3);
+  assert.ok(rear[0].z>4.8 && rear[0].z<=5.0);
+  assert.equal(rear[0].z,rear[1].z);
+  assert.ok(rear[0].x>common.x && rear[1].x<common.x);
+  const front=familyGarageFootRoute({x:13.6,z:2.8},{...common,z:2.8});
+  assert.ok(front[0].z<0 && front[0].z>=-1.1);
+  assert.equal(front.at(-1),door);
 });

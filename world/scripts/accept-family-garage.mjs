@@ -11,6 +11,7 @@ const out=process.env.TGG_EVIDENCE_DIR || 'artifacts/garage-driving';
 const touch=process.env.TGG_INPUT==='touch';
 const baseline=process.env.TGG_GARAGE_BASELINE==='1';
 const familyVisit=process.env.TGG_FAMILY_VISIT==='1';
+const familyStop=process.env.TGG_FAMILY_VISIT_STOP==='shallow' ? 4.05 : 3.2;
 assert(!familyVisit || (touch && !baseline), 'Family-visit check requires TGG_INPUT=touch and the normal garage build.');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -111,7 +112,7 @@ try {
           assert(d.canDrive && d.speed>0 && d.x>12 && d.x<12.5);
           entered=true;
         }
-        if (entered && d.z<=4.05) break;
+        if (entered && d.z<=(familyVisit?familyStop:4.05)) break;
         // Feather accelerator through the two narrow doors; a wide-open
         // analog stick coasts too deep before a rendered brake frame.
         const want=d.speed<3.1;
@@ -140,8 +141,11 @@ try {
   const onFoot=await pose();
   await write(baseline?'before-400-staged-garage':(touch?'touch':'keyboard')+'-clear-exit');
   if (familyVisit) {
-    const door=(await guidance()).route.at(-1);
-    assert.equal((await guidance()).phase,'side-door');
+    const leg=await guidance();
+    assert.equal(leg.phase,'side-door');
+    const door=leg.route.at(-1);
+    console.log('Garage exit path',JSON.stringify({onFoot:onFoot.player,car:await drive(),route:leg.route}));
+    for(const waypoint of leg.route.slice(0,-1)) await walkToInterior(waypoint.x,waypoint.z);
     await walkToInterior(door.x+0.85,door.z);
     await walkToInterior(door.x-1.2,door.z);
     assert.equal((await guidance()).phase,'inside');

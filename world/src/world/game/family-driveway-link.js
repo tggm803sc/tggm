@@ -75,7 +75,10 @@ export function familyReturnStage({ scene, mode, position, vehicle, inside, fron
   if (scene !== FAMILY_DRIVEWAY.home) return null;
   if (mode !== 'vehicle') {
     if (inside) return branch('inside','Stackhouse family home','Welcome home.');
-    return branch('side-door','Garage side door','Walk through the side door into the kitchen.',[p.sideDoor]);
+    const walkway = familyGarageFootRoute(position, vehicle);
+    return branch('side-door','Garage side door',
+      walkway.length > 1 ? 'Walk around the parked car, then through the side door into the kitchen.'
+                         : 'Walk through the side door into the kitchen.',walkway);
   }
   const parked = vehicle && Math.abs(vehicle.speed)<0.2 &&
     vehicle.x>=GARAGE_BAY.minX && vehicle.x<=GARAGE_BAY.maxX &&
@@ -83,4 +86,28 @@ export function familyReturnStage({ scene, mode, position, vehicle, inside, fron
   if (parked) return branch('parked','Family garage','Parked · Get out and take the side door into the kitchen.');
   return branch('park','Family garage bay','Drive slowly into the garage bay and stop on the floor markings.',
     position.z>p.apron.z?[p.apron,p.bay]:[p.bay]);
+}
+
+
+// The side door is west of the bay. A driver landing on the east side must
+// go around an end, not follow a straight route through shut vehicle doors.
+// Plan with the vehicle's projected footprint and leave capsule clearance.
+export function familyGarageFootRoute(position,vehicle) {
+  const door=FAMILY_RETURN_POINTS.sideDoor;
+  if (!vehicle ||
+      vehicle.x<GARAGE_BAY.minX || vehicle.x>GARAGE_BAY.maxX ||
+      vehicle.z<GARAGE_BAY.minZ || vehicle.z>GARAGE_BAY.maxZ) return [door];
+  const yaw=vehicle.heading || 0;
+  const radius=vehicle.radius ?? 0.98;
+  const halfLength=(vehicle.halfLength ?? 1.3)+radius;
+  const end=Math.abs(Math.cos(yaw))*halfLength+Math.abs(Math.sin(yaw))*radius;
+  const side=Math.abs(Math.sin(yaw))*halfLength+Math.abs(Math.cos(yaw))*radius;
+  const rear=vehicle.z+end+0.55, front=vehicle.z-end-0.55;
+  const aroundZ=rear<=5.0?rear:front>=-1.1?front:5.0;
+  const east=Math.min(13.57,vehicle.x+side+0.55);
+  const west=Math.max(9.84,vehicle.x-side-0.55);
+  if (position.x<=west+0.28) return [door];
+  const cross=[mark(east,aroundZ),mark(west,aroundZ)];
+  if (Math.abs(position.z-aroundZ)<0.29) cross.shift();
+  return [...cross,door];
 }
