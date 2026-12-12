@@ -22,6 +22,7 @@ import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, reside
 import { batchStaticScene } from './static-batch.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
+import { FAMILY_GARAGE_PASSAGE } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 
 const WALL = 0.3;
@@ -993,9 +994,10 @@ export function buildFamilyHome({ settings = {} } = {}) {
   root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, -7.15]));
   root.add(box(1.7, 0.02, WALL, wallMat, [0, 0, -7.15]));
   wall(root, colliders, -9.15, -7.15, -9.15, 7.15, wallMat);
-  wall(root, colliders, 9.15, -7.15, 9.15, 2.4, wallMat);
-  wall(root, colliders, 9.15, 4.1, 9.15, 7.15, wallMat);
-  root.add(box(WALL, CEILING - 2.1, 1.7, wallMat, [9.15, (2.1 + CEILING) / 2, 3.25]));
+  const { x: passageX, z: passageStart, width: passageSpan } = FAMILY_GARAGE_PASSAGE;
+  wall(root, colliders, passageX, -7.15, passageX, passageStart, wallMat);
+  wall(root, colliders, passageX, passageStart + passageSpan, passageX, 7.15, wallMat);
+  root.add(box(WALL, CEILING - 2.1, passageSpan, wallMat, [passageX, (2.1 + CEILING) / 2, passageStart + passageSpan / 2]));
   wall(root, colliders, -9.15, 7.15, -0.85, 7.15, wallMat);
   wall(root, colliders, 0.85, 7.15, 9.15, 7.15, wallMat);
   // Close the wall above the front leaf; the casing is not the roof.
@@ -1046,7 +1048,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   });
   root.add(parentsDoor.group);
   const garageDoor = buildPassageDoor({
-    id: 'chester-family-garage', x: 9.15, z: 2.4, heading: Math.PI / 2, width: 1.7, open: 0, hingeSide: -1,
+    id: 'chester-family-garage', ...FAMILY_GARAGE_PASSAGE, heading: Math.PI / 2, open: 0, hingeSide: -1,
   });
   root.add(garageDoor.group);
   const frontDoor = buildPassageDoor({

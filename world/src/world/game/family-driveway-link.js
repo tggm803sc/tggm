@@ -3,7 +3,7 @@
  * coordinates as the family property. Transfer only as a driver actually
  * crosses the marked driveway mouth; never snap a car to a prefab spawn.
  */
-import { GARAGE_DRIVE } from './home-garage.js';
+import { GARAGE_BAY, GARAGE_DRIVE } from './home-garage.js';
 
 export const FAMILY_DRIVEWAY = Object.freeze({
   x: GARAGE_DRIVE.entry.x, z: 11.85, width: GARAGE_DRIVE.gate.maxX-GARAGE_DRIVE.gate.minX, centreClearance: 0.82,
@@ -33,4 +33,50 @@ export function familyGarageCamera(scene, selected, vehicle, prior = null) {
       vehicle.x > 14.55 || vehicle.z < -1.2 || vehicle.z > (prior ? 8.75 : 8.2) ||
       ['hood','rear','cockpit'].includes(selected)) return null;
   return vehicle.speed < -0.22 || (prior === 'rear' && vehicle.speed < 0.22) ? 'rear' : 'hood';
+}
+
+// The street and property share the same coordinates. Keep the blue route
+// on the authored approach/apron, rather than ending at the Chester ramp.
+export const FAMILY_GARAGE_PASSAGE = Object.freeze({ x:9.15, z:2.4, width:1.7 });
+const mark = (x,z) => Object.freeze({ x,z });
+export const FAMILY_RETURN_POINTS = Object.freeze({
+  turn: mark(FAMILY_DRIVEWAY.x+5.6,14.6),
+  mouth: mark(FAMILY_DRIVEWAY.x,FAMILY_DRIVEWAY.z),
+  apron: mark(GARAGE_DRIVE.entry.x,GARAGE_DRIVE.entry.z),
+  bay: mark(GARAGE_DRIVE.entry.x,3.15),
+  sideDoor: mark(FAMILY_GARAGE_PASSAGE.x,FAMILY_GARAGE_PASSAGE.z + FAMILY_GARAGE_PASSAGE.width/2),
+});
+
+export function familyReturnStage({ scene, mode, position, vehicle, inside, frontDoor }) {
+  if (!position || ![position.x,position.z].every(Number.isFinite)) return null;
+  const p = FAMILY_RETURN_POINTS;
+  const gap = point => Math.hypot(position.x-point.x,position.z-point.z);
+  const branch = (phase, label, instruction, route = []) => {
+    let distance = gap(route[0] || position);
+    for (let i=1;i<route.length;i++) distance += Math.hypot(route[i].x-route[i-1].x,route[i].z-route[i-1].z);
+    const remaining = Math.round(distance);
+    return { phase, label, instruction, remaining, remainingLabel: `${remaining} m`, arrived: phase === 'inside', route };
+  };
+  if (scene === FAMILY_DRIVEWAY.street) {
+    if (mode !== 'vehicle') {
+      const door = frontDoor || mark(0,7.4);
+      return branch('street-foot','Family front door','Walk to the family front door; use the door when prompted.',[door]);
+    }
+    const onApproach = Math.abs(position.x-p.mouth.x)<7 && position.z>p.mouth.z;
+    const roads = position.x < p.turn.x ? [p.mouth] : [p.turn,mark(p.mouth.x+1.6,14.0),p.mouth];
+    return branch('street-drive','Family garage entrance',
+      onApproach ? 'Slow down and turn into the signed Family Garage driveway.'
+                 : 'Follow Main Street to the signed Family Garage driveway.',roads);
+  }
+  if (scene !== FAMILY_DRIVEWAY.home) return null;
+  if (mode !== 'vehicle') {
+    if (inside) return branch('inside','Stackhouse family home','Welcome home.');
+    return branch('side-door','Garage side door','Walk through the side door into the kitchen.',[p.sideDoor]);
+  }
+  const parked = vehicle && Math.abs(vehicle.speed)<0.2 &&
+    vehicle.x>=GARAGE_BAY.minX && vehicle.x<=GARAGE_BAY.maxX &&
+    vehicle.z>=GARAGE_BAY.minZ && vehicle.z<=GARAGE_BAY.maxZ;
+  if (parked) return branch('parked','Family garage','Parked · Get out and take the side door into the kitchen.');
+  return branch('park','Family garage bay','Drive slowly into the garage bay and stop on the floor markings.',
+    position.z>p.apron.z?[p.apron,p.bay]:[p.bay]);
 }

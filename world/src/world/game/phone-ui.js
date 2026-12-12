@@ -743,6 +743,9 @@ function renderMap({ data, nav, state }) {
         ),
       );
     });
+    if (journey.destination === 'chester' && !journey.arrived && !data.map.nav) {
+      rows.append(h('button', { class: 'w-btn', type: 'button', text: 'Clear route', onclick: () => nav('clear') }));
+    }
     wrap.append(h('h4', { text: 'Drive to' }), rows);
   }
   const list = h('div', { class: 'w-phone-nav-list' });
