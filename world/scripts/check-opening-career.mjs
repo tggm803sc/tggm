@@ -44,7 +44,7 @@ try{
     world.save.world.entry.movingDay.done=done;
     world.save.world.entry.stage='first-apartment';
     world.save.world.entry.starterGaragePending=false;
-    world.save.world.life.apartment={...world.save.world.life.apartment,keys:true,studio:true,movedIn:['boxes']};
+    world.save.world.life={...world.save.world.life,apartment:{...world.save.world.life?.apartment,keys:true,studio:true,movedIn:['boxes']}};
     s.syncSave(world.save);
     s.enterScene('scene-apartments');
     s.debugSetHour(22);
