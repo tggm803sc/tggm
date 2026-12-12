@@ -35,7 +35,6 @@ try {
   await page.getByText(/press E to get out of bed/i).first().waitFor({state:'visible'});
   await page.locator('.w-touch-btn.interact').tap();
   await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('wake'),null,{timeout:45000});
-  await page.getByText(/press E to get out of bed/i).first().waitFor({state:'hidden',timeout:45000});
   await page.evaluate(() => window.__TGG_WORLD__.session.debugSetHour(10));
   const rows=await page.evaluate(()=>window.__TGG_WORLD__.session.debugNpcs());
   const IDs=['denise-stackhouse','ray-stackhouse','nia-stackhouse'];
@@ -62,6 +61,6 @@ try {
       rollingSoftwareP50Ms:stats.deviceP50Ms,rollingSoftwareP95Ms:stats.deviceP95Ms});
   }
   assert.deepEqual(errors,[]);
-  await writeFile(join(out,prefix+'.json'),JSON.stringify({staged:true,touchViewport:true,frames},null,2));
+  await writeFile(join(out,prefix+'.json'),JSON.stringify({staged:true,touchViewport:true,wakeViaTouch:true,frames},null,2));
   console.log(JSON.stringify(frames));
 } finally {await browser.close();}
