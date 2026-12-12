@@ -1,4 +1,5 @@
 import {createServer} from 'node:http';
+import { ASSIGNMENT_TYPE, nextAssignment, normalizeAssignmentJob } from '../src/production/assignment-manifest.mjs';
 import {pathToFileURL} from 'node:url';
 import {createQueueStore} from '../src/production/autopilot-store.mjs';
 import {createWorkerStore} from '../src/production/autopilot-workers.mjs';
@@ -71,6 +72,15 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
       }
       const identity=operatorLogin(req,allowlist);
       if(!identity.login)return sendJson(res,identity.reason==='Tailscale identity is not an authorized operator'||identity.reason==='Funnel is not permitted'?403:401,{error:identity.reason});
+      if(req.method==='GET'&&url.pathname==='/assignments/next'){
+        return sendJson(res,200,{assignment:nextAssignment((await queue.snapshot()).jobs,now())});
+      }
+      if(req.method==='POST'&&url.pathname==='/assignments/review'){
+        const {id}=await body(req);
+        if(typeof id!=='string'||!id)return sendJson(res,400,{error:'Assignment id required'});
+        const assignment=await queue.takeAssignmentForReview(id,identity.login,now());
+        return assignment?sendJson(res,200,{assignment}):sendJson(res,409,{error:'Assignment no longer next; refresh and review the new manifest'});
+      }
       if(req.method==='GET'&&url.pathname==='/status')return sendJson(res,200,{...await status(),operator:identity.login});
       if(req.method==='GET'&&url.pathname==='/models'){
         try{return sendJson(res,200,{installed:await discoverModels(fetch,ollamaUrl),routes:routeTable(),operator:identity.login});}
@@ -84,6 +94,11 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
       if(req.method==='POST'&&url.pathname==='/jobs/enqueue'){
         const data=await body(req);
         if(typeof data.id!=='string'||!data.id)return sendJson(res,400,{error:'Job id required'});
+        if(data.type===ASSIGNMENT_TYPE){
+          const assignment=normalizeAssignmentJob(data,identity.login);
+          await queue.seed([assignment]);
+          return sendJson(res,200,{queued:true,id:assignment.id,operator:identity.login});
+        }
         await queue.seed([{id:data.id,type:data.type||'general',priority:Number(data.priority)||0,requires:Array.isArray(data.requires)?data.requires:[],payload:data.payload||{}}]);
         return sendJson(res,200,{queued:true,id:data.id,operator:identity.login});
       }
@@ -112,7 +127,7 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
         const worker=String(data.worker||'');
         if(!worker)return sendJson(res,400,{error:'Worker required'});
         if(!await workers.heartbeat(worker,now()))await workers.register(worker,[],now());
-        return sendJson(res,200,{job:await queue.claim(worker,now(),Math.min(Number(data.ttl)||900000,3600000))});
+        return sendJson(res,200,{job:await queue.claim(worker,now(),Math.min(Number(data.ttl)||900000,3600000),job=>job.type!==ASSIGNMENT_TYPE)});
       }
       if(url.pathname==='/jobs/lease')return sendJson(res,200,{job:await queue.lease(String(data.id||''),String(data.worker||''),Number(data.attempt),Math.min(Number(data.ttl)||900000,3600000),now())});
       if(url.pathname==='/jobs/log')return sendJson(res,200,{logs:await queue.log(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.line||''),now())});
