@@ -1,0 +1,57 @@
+/* Compact retail sheet: keep the physical market visible while choosing. */
+#world-root .w-overlay.w-dialogue.w-checkout .w-dialogue-box {
+  width: 100%; max-width: none; height: 100%; padding: 0;
+  border: 0; box-shadow: none; background: none;
+}
+.w-game.in-market-checkout .w-touch-controls,
+.w-game.in-market-checkout .w-tutorial { visibility: hidden; }
+.w-checkout .w-dialogue-bar,
+.w-checkout .w-dialogue-portrait,
+.w-checkout .w-dialogue-meta,
+.w-checkout .w-dialogue-foot { display: none; }
+.w-checkout .w-dialogue-stage::before { content: none; }
+.w-checkout .w-dialogue-stage {
+  animation: none;
+  align-self: flex-end;
+  width: min(360px, calc(100% - 24px));
+  max-height: calc(100% - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 clamp(12px, 3vw, 36px) max(18px, env(safe-area-inset-bottom));
+  padding: 14px;
+  border: 1px solid #334d44;
+  border-radius: 16px;
+  background: #101c1a;
+  color: #f3f8f4;
+  box-shadow: 0 10px 34px #0007;
+  box-sizing: border-box;
+}
+.w-checkout .w-dialogue-ident { margin: 0 0 5px; }
+.w-checkout .w-dialogue-speaker {
+  font-size: 20px; line-height: 1.2; letter-spacing: .01em;
+  color: #f3f8f4; text-transform: none;
+}
+.w-checkout .w-dialogue-copy {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 5px 10px; padding: 0; margin: 0 0 10px; border: 0;
+}
+.w-checkout .w-dialogue-line {
+  font-size: 13px; line-height: 1.35; margin: 0; color: #c1d4cc;
+}
+.w-checkout-wallet { color: #c1eccd; font-size: 13px; font-variant-numeric: tabular-nums; }
+.w-checkout .w-dialogue-choices { margin: 0; padding: 0; gap: 5px; }
+.w-checkout .w-choice {
+  min-height: 44px; width: 100%; padding: 6px 10px;
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 8px; background: #223731; color: #f1f9f2; border: 1px solid #38574a; border-radius: 8px;
+  text-align: left; cursor: pointer;
+}
+.w-checkout .w-choice strong { font-size: 14px; letter-spacing: 0; text-transform: none; }
+.w-checkout .w-choice:hover, .w-checkout .w-choice:focus-visible { background: #2e4a3f; transform: none; }
+.w-checkout .w-choice:focus-visible { outline: 2px solid #a8ebbe; outline-offset: -3px; }
+.w-checkout .w-choice[data-kind='close'] { background: transparent; border-color: transparent; color: #d0ded8; }
+.w-checkout .w-choice .w-checkout-amount { flex: none; color: #bef1c9; font-size: 14px; font-weight: 650; }
+@media (max-width: 520px) {
+  .w-checkout .w-dialogue-stage { margin-inline: auto; align-self: center; }
+}

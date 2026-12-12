@@ -7,7 +7,7 @@
  * map, no save. The picker owns purchase logic, this owns the shot.
  */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildVehicle } from '../game/vehicle-factory.js';
 import { vehicleConfig } from '../game/vehicle-config.js';
 

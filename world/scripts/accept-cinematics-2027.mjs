@@ -86,9 +86,23 @@ async function liveScene(name) {
 }
 const initial = await liveScene('family-home');
 await page.keyboard.down('w');
-await page.waitForTimeout(1200);
+// Poll for the displacement instead of assuming a wall-clock window: on a
+// software renderer only a frame or two may run inside 1.2s, which says
+// nothing about whether real keyboard movement works. The assertion keeps
+// its threshold; only the allowance for slow frames changes.
+let moved = initial.position;
+try {
+  await page.waitForFunction(
+    (from) => {
+      const p = window.__TGG_WORLD__?.session?.debugPosition;
+      return Boolean(p) && Math.hypot(p.x - from.x, p.z - from.z) > 0.1;
+    },
+    initial.position,
+    { timeout: 20000 },
+  );
+  moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
+} catch { /* fall through: the check below reports the unmoved position */ }
 await page.keyboard.up('w');
-const moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
 check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement immediately');
 await shot('01-live-opening');
 
@@ -204,13 +218,15 @@ await page.evaluate(() => {
   window.__fakePad = { connected: true, axes: [0, 0, 0, 0], buttons, vibrationActuator: null };
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [window.__fakePad] });
 });
-await page.waitForTimeout(350);
-// Hold longer than one frame: the software renderer can be near 1 fps, and a
-// 280 ms tap would fall entirely between two controller polls.
+await page.waitForFunction(() => document.body.classList.contains('w-controller'), null, { timeout: 12000 });
+// Keep the real simulated D-pad press down until the running game reports
+// focus. On a software renderer a fixed tap can land between frame polls.
 await page.evaluate(() => { window.__fakePad.buttons[13].pressed = true; });
-await page.waitForTimeout(1300);
-await page.evaluate(() => { window.__fakePad.buttons[13].pressed = false; });
-await page.waitForTimeout(500);
+try {
+  await page.waitForFunction(() => document.activeElement?.classList.contains('w-pad-focus'), null, { timeout: 12000 });
+} finally {
+  await page.evaluate(() => { window.__fakePad.buttons[13].pressed = false; });
+}
 const focus = await page.evaluate(() => ({
   connected: document.body.classList.contains('w-controller'),
   tag: document.activeElement?.tagName,
@@ -220,9 +236,12 @@ const focus = await page.evaluate(() => ({
 check(focus.connected, 'controller connection is detected');
 check(focus.padFocus && focus.text.length > 0, `D-pad focuses ${focus.tag} "${focus.text}"`);
 await page.evaluate(() => { window.__fakePad.buttons[1].pressed = true; });
-await page.waitForTimeout(1300);
-await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; });
-await page.waitForTimeout(700);
+try {
+  await page.waitForFunction(() => window.__TGG_WORLD__.hud.paused === false &&
+    document.querySelector('.w-pause')?.hidden === true, null, { timeout: 12000 });
+} finally {
+  await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; });
+}
 const pauseState = await page.evaluate(() => ({
   paused: window.__TGG_WORLD__.hud.paused,
   complete: window.__TGG_WORLD__.hud.state.completeOpen,

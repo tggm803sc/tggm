@@ -14,12 +14,13 @@
  * than claimed as authored clips.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createCrowd } from './crowd-figures.js';
 import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
+import { applyStarterWardrobe } from './player-wardrobe.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
   id: 'casual-man-cc0',
@@ -55,7 +56,7 @@ export const PLAYER_IDENTITY = Object.freeze({
     'stylised AI-assisted base mesh — not a scan and not photoreal',
     'no facial blendshapes or lip sync',
     'only walk and run are authored; idle, talk, perform and sit are generated from the rig',
-    'no authored high-resolution LOD mesh; the runtime supplies a lightweight crowd proxy beyond 16 m',
+    'the runtime supplies a lightweight crowd proxy beyond 16 m',
   ]),
 });
 
@@ -64,22 +65,32 @@ export const PLAYER_IDENTITY = Object.freeze({
 const ASSET_URL = new URL('../assets/characters/identity/casual-man-rigged.glb', import.meta.url).href;
 
 export function identityAssetUrl(entry = PLAYER_IDENTITY) {
+  if (entry.file === PLAYER_IDENTITY_MOBILE.file) return MOBILE_ASSET_URL;
   if (entry.file !== PLAYER_IDENTITY.file) {
     return new URL(`../assets/characters/${entry.file}`, import.meta.url).href;
   }
   return ASSET_URL;
 }
 
-let cached = null;
+export const PLAYER_IDENTITY_MOBILE = Object.freeze({
+  ...PLAYER_IDENTITY,
+  file: 'identity/casual-man-mobile.glb',
+  sha256: '9a8fe24549c8d9f0e94db632587485db5003c2054a780010585ea389e2c5fe53',
+  bytes: 2782656,
+  triangles: 39080,
+  textureSize: 512,
+});
+
+const MOBILE_ASSET_URL = new URL('../assets/characters/identity/casual-man-mobile.glb', import.meta.url).href;
+const cached = new Map();
 
 /**
  * Build the behavioural clips the asset does not ship.
  *
- * The asset ships walk and run only. The first frame of the walk is a natural
- * grounded stance (arms down, feet planted), so every generated clip starts
- * from that sampled pose and adds small local rotations. The result is a
- * generated idle/talk/perform/sit layer, not authored animation, and the root is
- * held constant so the player never drifts.
+ * The asset ships walk and run only. The first walk frame has relaxed arms,
+ * but the legs are mid-stride. Idle and talk keep those upper-body keys while
+ * using the authored standing lower body. The generated sit/perform layers
+ * keep their own existing reference; the root is held to avoid drift.
  */
 export function buildGeneratedClips(scene, authored = new Map()) {
   const baseClip = authored.get('walk');
@@ -89,6 +100,18 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     const size = track.getValueSize();
     basePose.set(track.name, Array.from(track.values.slice(0, size)));
   });
+
+  const standingLower = new Map();
+  const stanceJoints = ['Hips','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+  const lookup = new Map();
+  scene.traverse(node=>{ if (node.isBone) lookup.set(node.name,node); });
+  if (['Hips','LeftLeg','RightLeg','LeftFoot','RightFoot'].every(name=>lookup.has(name))) {
+    for (const name of stanceJoints) {
+      const bone=lookup.get(name);
+      if (bone) standingLower.set(name+'.quaternion',bone.quaternion.toArray());
+    }
+    standingLower.set('Hips.position',lookup.get('Hips').position.toArray());
+  }
 
   const quatBase = (name) => {
     const values = basePose.get(name);
@@ -107,7 +130,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     return new THREE.QuaternionKeyframeTrack(name, times, values);
   };
 
-  const pose = (name, duration, overrides) => {
+  const pose = (name, duration, overrides, standing = false) => {
     const tracks = [];
     baseClip.tracks.forEach((track) => {
       const replacement = overrides.get(track.name);
@@ -116,8 +139,11 @@ export function buildGeneratedClips(scene, authored = new Map()) {
         return;
       }
       const size = track.getValueSize();
-      const values = Array.from(track.values.slice(0, size));
-      tracks.push(new THREE.VectorKeyframeTrack(track.name, [0, duration], [...values, ...values]));
+      const values = (standing ? standingLower.get(track.name) : null) || Array.from(track.values.slice(0, size));
+      // The mixer reuses the first action's binding type. A Vector track
+      // on a quaternion property would linearly blend unnormalised rotations
+      // at the idle/walk crossfade, distorting the skinned legs.
+      tracks.push(new track.constructor(track.name, [0, duration], [...values, ...values]));
     });
     return new THREE.AnimationClip(name, duration, tracks);
   };
@@ -134,7 +160,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     [0, 0, 0], [0.008, 0.02, 0.004], [0, 0.005, 0], [-0.006, -0.018, -0.004], [0, 0, 0],
   ]);
   if (head) idleOverrides.set(head.name, head);
-  clips.set('idle', pose('idle', 4.8, idleOverrides));
+  clips.set('idle', pose('idle', 4.8, idleOverrides, true));
 
   const talkTimes = [0, 0.45, 0.9, 1.35, 1.8];
   const talkOverrides = new Map();
@@ -146,7 +172,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     [0, 0, 0], [-0.18, 0.08, 0], [-0.06, 0.12, 0], [-0.14, 0.04, 0], [0, 0, 0],
   ]);
   if (talkArm) talkOverrides.set(talkArm.name, talkArm);
-  clips.set('talk', pose('talk', 1.8, talkOverrides));
+  clips.set('talk', pose('talk', 1.8, talkOverrides, true));
 
   const performTimes = [0, 0.8, 1.6, 2.4, 3.2, 4.0];
   const performOverrides = new Map();
@@ -188,6 +214,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
 }
 
 function prepareScene(scene) {
+  const prepared = new Set();
   scene.traverse((node) => {
     if (!node.isMesh) return;
     node.castShadow = true;
@@ -195,10 +222,13 @@ function prepareScene(scene) {
     node.frustumCulled = false;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     materials.forEach((material) => {
-      if (!material) return;
+      if (!material || prepared.has(material)) return;
+      prepared.add(material);
       if (material.map) material.map.anisotropy = 4;
-      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.55);
-      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.12);
+      // Tone down scan-atlas creases that pop between mip levels in motion.
+      if (material.normalMap) material.normalScale?.multiplyScalar(0.58);
+      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.78);
+      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.045);
     });
   });
   scene.updateMatrixWorld(true);
@@ -209,11 +239,12 @@ function prepareScene(scene) {
  * Load the identity once. Callers can inject `loadImpl` in tests, which is how
  * the fallback path is exercised without a WebGL context or a network.
  */
-export function loadPlayerIdentity({ loadImpl } = {}) {
-  if (cached) return cached;
+export function loadPlayerIdentity({ loadImpl, mobile = false } = {}) {
+  const entry = mobile ? PLAYER_IDENTITY_MOBILE : PLAYER_IDENTITY;
+  if (cached.has(entry.file)) return cached.get(entry.file);
   const load = loadImpl || ((url) => new GLTFLoader().loadAsync(url));
-  cached = Promise.resolve()
-    .then(() => load(identityAssetUrl(), PLAYER_IDENTITY))
+  const request = Promise.resolve()
+    .then(() => load(identityAssetUrl(entry), entry))
     .then((gltf) => {
       if (!gltf?.scene) throw new Error('identity asset carried no scene');
       const scene = prepareScene(gltf.scene);
@@ -225,7 +256,7 @@ export function loadPlayerIdentity({ loadImpl } = {}) {
       });
       return {
         id: PLAYER_IDENTITY.id,
-        entry: PLAYER_IDENTITY,
+        entry,
         scene,
         clips,
         scale: identityScale(scene),
@@ -235,10 +266,11 @@ export function loadPlayerIdentity({ loadImpl } = {}) {
       };
     })
     .catch((error) => {
-      cached = null;
+      if (cached.get(entry.file) === request) cached.delete(entry.file);
       throw error;
     });
-  return cached;
+  cached.set(entry.file, request);
+  return request;
 }
 
 /** The file is authored at human scale; only a clearly off-scale asset is corrected. */
@@ -251,8 +283,8 @@ export function identityScale(scene) {
 }
 
 /**
- * Clone the cached identity for one scene. The clone shares geometry and
- * materials, so removing the figure must never dispose them.
+ * Clone the cached identity for one scene. It shares geometry and textures.
+ * Only private wardrobe materials belong to the figure.
  */
 export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {}, proxySeed = 3 } = {}) {
   if (!resource) throw new Error('identity resource is required');
@@ -274,6 +306,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   // inherits the saved avatar palette so the player does not change clothing
   // colours when the camera pulls back. The 42 m level is intentionally empty.
   const palette = resolveCrowdPalette(avatar);
+  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit);
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
@@ -323,6 +356,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
       if (disposed) return;
       disposed = true;
       disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
+      wardrobeMaterials.forEach(material => material.dispose());
     },
   };
   return figure;
@@ -330,5 +364,5 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
 
 /** Reset the module cache; used by tests that exercise load failures. */
 export function resetPlayerIdentityCache() {
-  cached = null;
+  cached.clear();
 }
