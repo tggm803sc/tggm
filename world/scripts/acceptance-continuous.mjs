@@ -936,7 +936,7 @@ async function firstPaidProducerGig() {
   }
   async function openPhoneHome() {
     await openPhone();
-    const screen=phone.locator('.w-home-now');
+    const screen=phone.locator('.w-phone-shell[data-app="home"]');
     const back=phone.getByRole('button',{name:'Back to phone home',exact:true});
     if (!await screen.isVisible()) {
       await chapterButton(back);
@@ -945,10 +945,10 @@ async function firstPaidProducerGig() {
   }
   async function openJobs() {
     await openPhone();
-    const dock=phone.getByRole('tab',{name:/Jobs/i});
+    const dock=phone.getByRole('tab',{name:/Jobs$/i});
     if (!await card.isVisible()) {
       if (await dock.isVisible()) await chapterButton(dock);
-      else await chapterButton(phone.getByRole('button',{name:/Jobs/i}).first());
+      else await chapterButton(phone.getByRole('button',{name:'Jobs',exact:true}));
       await card.waitFor({state:'visible'});
     }
   }
@@ -976,7 +976,7 @@ async function firstPaidProducerGig() {
   const city = await drive();
   if (city.mode !== 'vehicle') throw new Error('Meridian career route lost the driver.');
   await openPhoneHome();
-  await phone.locator('.w-home-now').filter({hasText:'NAVIGATING'}).getByText('The Vault',{exact:true}).waitFor();
+  await phone.locator('.w-home-now').filter({has:page.getByText('NAVIGATING',{exact:true})}).getByText('The Vault',{exact:true}).waitFor();
   await chapterButton(phone.getByRole('button',{name:'Close phone',exact:true}));
   await followRoad('career:8th-street-drive',[
     [city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18],[-30,-18],[-39,-14],
