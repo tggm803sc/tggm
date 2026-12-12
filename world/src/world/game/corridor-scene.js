@@ -24,6 +24,14 @@ import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corrid
 
 const LENGTH = 900;
 
+// Population extracts draw scenery, not extra drivable lanes. Keep each
+// extract's buildings and streets near its own leg of the compressed highway.
+// Its elevation and water still use the wider terrain radius for continuity.
+export const I77_DISTRICT_FEATURE_BANDS = Object.freeze({
+  rockHill: Object.freeze({ minZ: 260, maxZ: 790 }),
+  fortMill: Object.freeze({ minZ: 640, maxZ: 960 }),
+});
+
 /**
  * The places the corridor calls out to a driver, declared once.
  *
@@ -820,7 +828,8 @@ export function buildCorridor({ settings = {} } = {}) {
       flatten: [
         { x: 0, z: -80, r: 150 }, { x: 0, z: 170, r: 150 }, { x: 0, z: 420, r: 150 },
       ],
-      clearings: [...bridgeClearings, { minX: -69, maxX: 130, minZ: 260, maxZ: 790 }],
+      featureBand: I77_DISTRICT_FEATURE_BANDS.rockHill,
+      clearings: [...bridgeClearings, { minX: -69, maxX: 130, ...I77_DISTRICT_FEATURE_BANDS.rockHill }],
       exaggerate: 1.8,
     },
   });
@@ -832,7 +841,8 @@ export function buildCorridor({ settings = {} } = {}) {
     layers: {
       flattenWorld: gradedDeck,
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
-      clearings: [...bridgeClearings, { minX: -60, maxX: 130, minZ: 640, maxZ: 960 }],
+      featureBand: I77_DISTRICT_FEATURE_BANDS.fortMill,
+      clearings: [...bridgeClearings, { minX: -60, maxX: 130, ...I77_DISTRICT_FEATURE_BANDS.fortMill }],
       exaggerate: 1.8,
     },
   });
