@@ -105,8 +105,10 @@ test('a shut carriage door stops the car; open leaves clear the way', () => {
   assert.equal(through.z, car.z);
 });
 
-test('the family car is in the drive and can be parked in and driven from the bay', () => {
-  const { session } = createHeadlessSession({ dom, save: save() });
+test('the old driveway save can still park in the bay and leave its car', () => {
+  const legacy=save();
+  delete legacy.world.entry.starterGaragePending;
+  const { session } = createHeadlessSession({ dom, save: legacy });
   session.start('family-home');
   const drive = session.debugDriveState();
   assert.equal(drive.mode, 'foot');

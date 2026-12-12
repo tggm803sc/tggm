@@ -5,6 +5,8 @@ import {createQueueStore} from '../src/production/autopilot-store.mjs';
 import {createWorkerStore} from '../src/production/autopilot-workers.mjs';
 import {discoverModels,routeTable} from '../src/production/model-router.mjs';
 
+import {createDemand,CLAIM_WAIT_MS,PROBE_STARTS_PER_MINUTE} from './worker-demand.mjs';
+
 const MAX_BODY=64*1024;
 
 async function body(req){
@@ -42,11 +44,13 @@ function operatorLogin(req,allowlist){
   return {login,reason:null};
 }
 
-export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now}){
+export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now,probeStartsPerMinute=PROBE_STARTS_PER_MINUTE}){
   const allowlist=new Set(operatorLogins.map(login=>String(login).trim().toLowerCase()).filter(Boolean));
   if(!allowlist.size)throw Error('At least one Tailscale operator login is required');
   const queue=createQueueStore(queuePath);
   const workers=createWorkerStore(workersPath);
+  const demand=createDemand();
+  if(!Number.isInteger(probeStartsPerMinute)||probeStartsPerMinute<1||probeStartsPerMinute>PROBE_STARTS_PER_MINUTE)throw Error('Invalid model start budget');
 
   async function status(){
     const snapshot=await queue.snapshot();
@@ -60,6 +64,11 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
       jobs:snapshot.jobs.map(j=>({id:j.id,type:j.type,status:j.status,priority:j.priority||0,worker:j.worker||null,attempt:j.attempt||0,leaseUntil:j.leaseUntil||null,lastError:j.lastError||null})),
       workers:registry,
       workerConnected:registry.some(w=>w.online),
+      dispatcher:{
+        type:'model-probe',maxActive:1,workerWaiters:demand.waiting,maxStartsPerMinute:probeStartsPerMinute,
+        active:snapshot.jobs.filter(j=>j.type==='model-probe'&&j.status==='leased'&&j.leaseUntil>now()).length,
+        queued:snapshot.jobs.filter(j=>j.type==='model-probe'&&j.status==='queued').length,
+      },
     };
   }
 
@@ -100,6 +109,7 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
           return sendJson(res,200,{queued:true,id:assignment.id,operator:identity.login});
         }
         await queue.seed([{id:data.id,type:data.type||'general',priority:Number(data.priority)||0,requires:Array.isArray(data.requires)?data.requires:[],payload:data.payload||{}}]);
+        if(data.type==='model-probe')demand.wake();
         return sendJson(res,200,{queued:true,id:data.id,operator:identity.login});
       }
       return sendJson(res,405,{error:'Operator endpoint not allowed'});
@@ -127,12 +137,28 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
         const worker=String(data.worker||'');
         if(!worker)return sendJson(res,400,{error:'Worker required'});
         if(!await workers.heartbeat(worker,now()))await workers.register(worker,[],now());
-        return sendJson(res,200,{job:await queue.claim(worker,now(),Math.min(Number(data.ttl)||900000,3600000),job=>job.type!==ASSIGNMENT_TYPE)});
+        const requested=Number(data.waitMs)||0;
+        const ttl=Math.max(60000,Math.min(Number(data.ttl)||300000,3600000));
+        const deadline=performance.now()+Math.max(0,Math.min(requested,CLAIM_WAIT_MS));
+        for(;;){
+          const generation=demand.generation;
+          if(res.destroyed)return;
+          const result=await queue.claimProbe(worker,now(),ttl,probeStartsPerMinute);
+          const remaining=deadline-performance.now();
+          if(result.job||remaining<=0)return sendJson(res,200,{...result,waitSupported:true});
+          const reason=await demand.wait(worker,generation,Math.min(remaining,result.retryAfterMs||remaining),res);
+          if(reason==='closed')return;
+          if(reason==='busy')return sendJson(res,429,{error:'Worker wait capacity reached'});
+        }
+
       }
       if(url.pathname==='/jobs/lease')return sendJson(res,200,{job:await queue.lease(String(data.id||''),String(data.worker||''),Number(data.attempt),Math.min(Number(data.ttl)||900000,3600000),now())});
       if(url.pathname==='/jobs/log')return sendJson(res,200,{logs:await queue.log(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.line||''),now())});
-      if(url.pathname==='/jobs/finish')return sendJson(res,200,{job:await queue.finish(String(data.id||''),String(data.worker||''),Number(data.attempt),data.evidence||{},now())});
-      if(url.pathname==='/jobs/requeue')return sendJson(res,200,{job:await queue.requeue(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.error||''),now())});
+      if(url.pathname==='/jobs/finish'||url.pathname==='/jobs/requeue'){
+        const job=url.pathname==='/jobs/finish'?await queue.finish(String(data.id||''),String(data.worker||''),Number(data.attempt),data.evidence||{},now()):await queue.requeue(String(data.id||''),String(data.worker||''),Number(data.attempt),String(data.error||''),now());
+        demand.wake();
+        return sendJson(res,200,{job});
+      }
       return sendJson(res,404,{error:'Worker endpoint not found'});
     }catch(error){
       const code=error.status||500;

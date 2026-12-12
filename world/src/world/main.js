@@ -1,3 +1,4 @@
+import { awaitingStarterGarageDeparture, recordStarterGarageDeparture } from './entry.js';
 /**
  * TGG World — application bootstrap.
  *
@@ -378,6 +379,17 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+  if (action === 'garage-departure') {
+    const departed = recordStarterGarageDeparture(RUNTIME.save);
+    if (!departed.ok) return;
+    RUNTIME.save = departed.save;
+    persistSave();
+    RUNTIME.hud?.setSave?.(RUNTIME.save);
+    RUNTIME.session?.syncSave?.(RUNTIME.save);
+    if (departed.line) RUNTIME.hud?.showToast?.(departed.line, 3.6);
+    return;
+  }
+  if (action === 'leave' && awaitingStarterGarageDeparture(RUNTIME.save)) return;
   if (action === 'road-link') {
     const link = roadLinksFor(sceneId).find(row => row.id === context.linkId);
     if (!link) return;
@@ -2191,6 +2203,7 @@ function startGame(missionId, options = {}) {
           // `profile.avatar` changes, and the revision guard still applies.
           openAvatarStudio({
             avatar: save.profile?.avatar,
+            playableOnly: true,
             wardrobe: save.profile?.wardrobe,
             // Saved looks live on the same save as the avatar and are written
             // through the same revision guard: a look can never cost cash,
@@ -2258,7 +2271,7 @@ function startGame(missionId, options = {}) {
       onWildTick: (payload) => handleWildTick(payload),
       onVehicle: ({ vehicleId, meters }) => {
         // Moving Day: the first metres on the road finish the chapter.
-        if (meters > 0) markMovingDay('leave');
+        if (meters > 0 && !awaitingStarterGarageDeparture(RUNTIME.save)) markMovingDay('leave');
         const next = burnFuel(RUNTIME.save, vehicleId, meters);
         if (!next) return null;
         RUNTIME.save = next;
