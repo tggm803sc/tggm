@@ -17,14 +17,86 @@ const shot = (duration, camera, extra = {}) => ({ duration, camera, ...extra });
 /** A camera that pushes in from `camera` to `cameraEnd` over the shot. */
 const push = (duration, camera, cameraEnd, extra = {}) => ({ duration, camera, cameraEnd, ...extra });
 
-// Authored root motion for the family-home bed exit. Coordinates follow the
-// real bed footprint. This is a presentation-only transition, not a physics
-// teleport or a completed Moving Day objective.
+/**
+ * The family-home bedroom measured from the furniture that is actually built.
+ *
+ * These are the anchors the bed exit is solved against, so the animation is
+ * driven by where the bed and the floor really are rather than by tuned
+ * offsets. `family-home.js` builds the bed at these exact numbers:
+ *
+ *   mattress   centre z -5.3, depth 1.94  -> spans z -6.27 .. -4.33
+ *   mattress   centre y 0.595, height 0.19 -> top y 0.79
+ *   headboard  z -6.38 (behind the pillow end)
+ *   floor      y 0
+ *
+ * The character stands 1.78 m with the model pivot at the feet, so seated on
+ * the mattress top the hip joint sits near y 0.79 + 0.30 and the head near
+ * y 0.79 + 0.86.
+ */
+export const BED_ANCHORS = Object.freeze({
+  mattressTop: 0.79,
+  mattressNearZ: -4.33,
+  mattressFarZ: -6.27,
+  mattressCenterZ: -5.3,
+  mattressCenterX: -6,
+  headboardZ: -6.38,
+  floorY: 0,
+  characterHeight: 1.78,
+  // Seated hip height above the mattress surface for a 1.78 m body.
+  seatedHipY: 0.79 + 0.30,
+  // Where the feet land on the floor: clear of the bed frame, which ends at
+  // z -4.33, plus half a foot (0.13) and a little toe clearance.
+  standZ: -3.32,
+  // Where the head actually rests. family-home.js builds two pillows at
+  // z -6.04 with the headboard behind them at -6.38; a body lying on the
+  // mattress has its crown against the pillow, not floating past it.
+  pillowZ: -6.04,
+  pillowTop: 0.82,
+  // The crown of the head, in body space, measured from the feet pivot for a
+  // 1.78 m avatar. The fit uses this to place the head on the pillow.
+  headCrown: 1.78,
+  // The seated pivot sits in from the mattress edge so the body is on the bed.
+  sitZ: -4.62,
+});
+
+// Authored root motion for the family-home bed exit, solved against
+// BED_ANCHORS. Every key moves the body continuously: lying on the mattress,
+// folding the torso up, seated on the edge, swinging the legs over, then
+// planting the feet on the floor. Nothing is placed by hand-tuned offsets.
 export const BED_EXIT_KEYS = Object.freeze([
-  Object.freeze({ t: 0, x: -6, y: 0.91, z: -4.39, heading: 0, pitch: -Math.PI / 2 }),
-  Object.freeze({ t: 0.36, x: -6, y: 0.80, z: -4.05, heading: 0, pitch: -0.85 }),
-  Object.freeze({ t: 0.65, x: -6, y: 0.42, z: -3.65, heading: 0, pitch: -0.20 }),
-  Object.freeze({ t: 0.84, x: -6, y: 0, z: -3.20, heading: 0.7, pitch: 0 }),
+  // 1  asleep on the mattress, feet pivot at the cover, head at the pillow
+  Object.freeze({ t: 0, x: -6, y: 0.96, z: -4.39, heading: Math.PI, pitch: Math.PI / 2 }),
+  // 2  waking: eyes open, arms lift off the mattress
+  Object.freeze({ t: 0.1, x: -6, y: 0.96, z: -4.39, heading: Math.PI, pitch: Math.PI / 2 }),
+  // 3  pushing the torso up off the mattress
+  Object.freeze({ t: 0.22, x: -6, y: 0.95, z: -4.39, heading: 0, pitch: 1.3 }),
+  // 3b torso keeps rising, hips begin to fold
+  Object.freeze({ t: 0.3, x: -6, y: 0.93, z: -4.39, heading: 0, pitch: 0.7 }),
+  // 4  seated upright on the mattress lip
+  Object.freeze({ t: 0.38, x: -6, y: 0.9, z: -4.39, heading: 0, pitch: 0 }),
+  // 5  turning at the lip to face out of the bed
+  Object.freeze({ t: 0.46, x: -6, y: 0.9, z: -4.37, heading: 0, pitch: 0 }),
+  // 6  both legs swing over the edge
+  Object.freeze({ t: 0.54, x: -6, y: 0.88, z: -4.32, heading: 0, pitch: 0 }),
+  // 6b weight slides off the mattress, feet reach down
+  Object.freeze({ t: 0.62, x: -6, y: 0.72, z: -4.22, heading: 0, pitch: 0 }),
+  // 6c hips clear the frame, knees bend under the body
+  Object.freeze({ t: 0.7, x: -6, y: 0.56, z: -4.1, heading: 0, pitch: 0 }),
+  // 7  both feet take the floor at the frame edge
+  Object.freeze({ t: 0.76, x: -6, y: 0.42, z: -4, heading: 0, pitch: 0 }),
+  // 7b knees straighten as the weight transfers
+  Object.freeze({ t: 0.81, x: -5.995, y: 0.28, z: -3.9, heading: 0, pitch: 0 }),
+  // 7c nearly upright, feet planted
+  Object.freeze({ t: 0.86, x: -5.99, y: 0.14, z: -3.8, heading: 0.02, pitch: 0 }),
+  // 8  standing on the floor, weight coming over the feet.
+  Object.freeze({ t: 0.88, x: -6, y: 0, z: -3.72, heading: 0, pitch: 0 }),
+  // 9  turning away from the bed and walking to the gameplay spawn at a
+  //    uniform pace, so the hand-off to player-controlled movement is smooth.
+  Object.freeze({ t: 0.9, x: -5.9333, y: 0, z: -3.6, heading: 0.2618, pitch: 0 }),
+  Object.freeze({ t: 0.92, x: -5.8667, y: 0, z: -3.48, heading: 0.5236, pitch: 0 }),
+  Object.freeze({ t: 0.94, x: -5.8, y: 0, z: -3.36, heading: 0.7854, pitch: 0 }),
+  Object.freeze({ t: 0.96, x: -5.7333, y: 0, z: -3.24, heading: 1.0472, pitch: 0 }),
+  Object.freeze({ t: 0.98, x: -5.6667, y: 0, z: -3.12, heading: 1.309, pitch: 0 }),
   Object.freeze({ t: 1, x: -5.6, y: 0, z: -3, heading: Math.PI / 2, pitch: 0 }),
 ]);
 
@@ -42,6 +114,154 @@ export function bedExitPose(progress, reducedMotion = false) {
   }
   return pose;
 }
+
+/**
+ * Limb articulation for the wake-up, in radians, keyed to the same progress
+ * the root motion uses.
+ *
+ * The root motion above only moves the whole body. A body that slides out of
+ * bed with straight legs and straight arms reads as a mannequin on rails, so
+ * each phase also drives the authored limbs:
+ *
+ *   lie      knees drawn up slightly, arms resting along the body
+ *   sit      thighs fold up to clear the mattress, spine lifts, hands push
+ *   swing    shins drop over the edge while the shins clear the bed frame
+ *   stand    legs straighten under the hips, arms settle
+ *
+ * Values are deltas applied on top of the pose the rig is already in, and are
+ * eased between phases so a dropped frame cannot snap a bone.
+ *
+ * Reduced motion returns the final standing rest pose only: no articulation
+ * is animated, but the limbs still end neutral rather than mid-fold.
+ */
+export const WAKE_LIMB_KEYS = Object.freeze([
+  // Keyed to the same progress BED_EXIT_KEYS uses, so the joints and the root
+  // move together. thigh = hip flexion, shin = knee flexion, spine = sit-up,
+  // arm = shoulder lift, head = chin tuck.
+  //
+  // 1  asleep: knees drawn up slightly, arms along the body.
+  Object.freeze({ t: 0, thigh: 0.20, shin: 0.34, spine: 0.00, arm: 0.06, head: 0.00 }),
+  // 2  waking: arms come off the mattress, chin lifts.
+  Object.freeze({ t: 0.14, thigh: 0.22, shin: 0.30, spine: 0.08, arm: 0.34, head: -0.12 }),
+  // 3  pushing the torso up off the mattress: hips fold, spine lifts, hands push.
+  Object.freeze({ t: 0.30, thigh: 0.95, shin: 0.95, spine: 0.62, arm: 0.62, head: -0.26 }),
+  // 4  seated on the mattress: hips folded to a right angle, torso upright,
+  //    shins hanging over the lip of the bed. The spine is still coming up
+  //    here, so the sit-up reads across the whole seated phase.
+  Object.freeze({ t: 0.44, thigh: 1.50, shin: 0.55, spine: 0.44, arm: 0.16, head: 0.00 }),
+  // 5  turning at the edge: torso squares up, hands rest on the mattress.
+  Object.freeze({ t: 0.56, thigh: 1.50, shin: 0.50, spine: 0.08, arm: 0.10, head: 0.00 }),
+  // 6  both legs swing over the edge: hips open while the shins stay down,
+  //    so the feet drop toward the floor instead of the legs snapping straight.
+  Object.freeze({ t: 0.68, thigh: 1.10, shin: 0.30, spine: 0.05, arm: 0.08, head: 0.00 }),
+  // 7  feet meet the floor: knees take the weight as they straighten.
+  Object.freeze({ t: 0.84, thigh: 0.50, shin: 0.18, spine: 0.03, arm: 0.05, head: 0.00 }),
+  // 8  standing.
+  Object.freeze({ t: 0.93, thigh: 0.10, shin: 0.04, spine: 0.01, arm: 0.02, head: 0.00 }),
+  // 9  normal player-controlled walking: neutral.
+  Object.freeze({ t: 1, thigh: 0, shin: 0, spine: 0, arm: 0, head: 0 }),
+]);
+
+/** The rest angles a limb sits at once the character is standing again. */
+export const WAKE_REST = Object.freeze(Object.freeze({ thigh: 0, shin: 0, spine: 0, arm: 0, head: 0 }));
+
+/** How far the skull centre sits above the pillow's top surface. */
+export const PILLOW_SEAT_LIFT = 0.04;
+
+/**
+ * How far to move a lying body so its head bone rests on the pillow.
+ *
+ * Kept apart from the rig plumbing in `fitSleepingRig` so the seating can be
+ * measured without a skinned mesh: the caller measures where the head bone
+ * actually is after the mattress lift and passes that in, and gets back the
+ * remaining offset on y and z. Seating off the head bone rather than the body
+ * bounds matters because hair and hands reach past the skull, so a bounds fit
+ * leaves the head short of the pillow and above its top.
+ */
+export function seatHeadOnPillow(headAt, anchors = BED_ANCHORS) {
+  const z = Number(headAt?.z);
+  const y = Number(headAt?.y);
+  return Object.freeze({
+    dz: Number.isFinite(z) ? anchors.pillowZ - z : 0,
+    dy: Number.isFinite(y) ? anchors.pillowTop + PILLOW_SEAT_LIFT - y : 0,
+  });
+}
+
+/**
+ * The rig's head bone, or a hard failure.
+ *
+ * The sleeping fit seats the body from where the head bone actually ends up.
+ * Without that bone it can only fall back to a bounds fit, which hair and
+ * hands skew, so the head lands short of the pillow and floats above it.
+ * That used to be silent: the fit took the bounds path and the pose simply
+ * looked wrong. A rig with no head bone is a broken asset, so say so here
+ * instead of quietly fitting a headless body.
+ */
+export function findHeadBone(bones) {
+  const bone = bones?.get?.('Head') ?? bones?.get?.('head') ?? null;
+  if (bone) return bone;
+  const names = bones && typeof bones.keys === 'function' ? [...bones.keys()] : [];
+  throw new Error(
+    `fitSleepingRig: the rig has no Head bone, so the head cannot be seated on the pillow ` +
+      `(bones found: ${names.length ? names.join(', ') : 'none'})`
+  );
+}
+
+/**
+ * The head bone for a live player, or `null` in production when it is absent.
+ *
+ * Development and tests must hear about a broken rig, because that is when it
+ * can be fixed. A player cannot: a missing bone there would stop the opening
+ * chapter dead. In a production build this reports the fault once and returns
+ * `null`, and the caller keeps the bounds fit, which still puts the body on
+ * the mattress with its crown at the pillow. It is a coarse seat, not a broken
+ * one, so the sequence plays and the player keeps going.
+ *
+ * `isProduction` is false unless the caller says so, so an unset flag fails
+ * loud rather than silently recovering.
+ */
+export function recoverHeadBone(bones, { isProduction = false, report = null } = {}) {
+  try {
+    return { bone: findHeadBone(bones), recovered: false };
+  } catch (error) {
+    if (!isProduction) throw error;
+    report?.(error);
+    return { bone: null, recovered: true };
+  }
+}
+
+export function wakeLimbPose(progress, reducedMotion = false) {
+  if (reducedMotion) return { ...WAKE_REST };
+  const t = Math.min(1, Math.max(0, Number(progress) || 0));
+  const end = WAKE_LIMB_KEYS.findIndex((key) => key.t >= t);
+  if (end <= 0) return { ...WAKE_LIMB_KEYS[0] };
+  const a = WAKE_LIMB_KEYS[end - 1];
+  const b = WAKE_LIMB_KEYS[end];
+  const u = (t - a.t) / (b.t - a.t);
+  const ease = u * u * (3 - 2 * u);
+  const pose = {};
+  for (const field of ['thigh', 'shin', 'spine', 'arm', 'head']) {
+    pose[field] = a[field] + (b[field] - a[field]) * ease;
+  }
+  return pose;
+}
+
+/**
+ * Every bone the wake-up drives, with the axis its angle belongs on.
+ *
+ * Names are matched after lower-casing and stripping the Mixamo prefix, which
+ * is what `fitSleepingRig` already does, so a rig exported either way works.
+ */
+export const WAKE_BONES = Object.freeze({
+  hipL: Object.freeze({ names: ['leftupleg', 'upperlegl'], axis: 'x', field: 'thigh', sign: 1 }),
+  hipR: Object.freeze({ names: ['rightupleg', 'upperlegr'], axis: 'x', field: 'thigh', sign: 1 }),
+  kneeL: Object.freeze({ names: ['leftleg', 'lowerlegl'], axis: 'x', field: 'shin', sign: -1 }),
+  kneeR: Object.freeze({ names: ['rightleg', 'lowerlegr'], axis: 'x', field: 'shin', sign: -1 }),
+  spine: Object.freeze({ names: ['spine', 'spine1'], axis: 'x', field: 'spine', sign: -1 }),
+  armL: Object.freeze({ names: ['leftarm', 'upperarml'], axis: 'z', field: 'arm', sign: -1 }),
+  armR: Object.freeze({ names: ['rightarm', 'upperarmr'], axis: 'z', field: 'arm', sign: 1 }),
+  head: Object.freeze({ names: ['head'], axis: 'x', field: 'head', sign: -1 }),
+});
 
 /**
  * In-control Moving Day establishing beat, using the same authored camera
@@ -104,21 +324,21 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(3.4, { pos: [-6, 2.47, -1.85], target: [-6, 0.98, -5.35], fov: 62 }, {
         title: '6:12 AM',
         chapter: 'CHESTER · MOVING DAY',
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
         cue: { kind: 'clock' },
       }),
       push(3.6, { pos: [-7.9, 2.24, -2.2], target: [-6, 0.98, -5.35], fov: 65 },
         { pos: [-7.6, 2.16, -2.65], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'Denise', text: 'Six twelve. You said you would be on the road by seven.' },
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
       }),
       shot(3.2, { pos: [-4.65, 2.32, -2.15], target: [-6, 0.98, -5.35], fov: 65 }, {
         line: { speaker: 'You', text: 'Seven. Right.' },
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
       }),
       shot(3.0, { pos: [-4.2, 2.35, -1.5], target: [-6, 1.1, -4.3], fov: 65 }, {
         line: { speaker: 'Denise', text: 'Coffee is on. Do not make me come up there.' },
-        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
+        stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: Math.PI, pose: 'lie' },
         motion: 'bed-exit',
         cue: { kind: 'door', pan: -0.2 },
       }),

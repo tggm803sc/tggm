@@ -144,7 +144,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
+import { BED_ANCHORS, CINEMATIC_SEQUENCES, missionIntroSequence, movingDayStreetRevealWeight, bedExitPose, recoverHeadBone, seatHeadOnPillow, wakeLimbPose, WAKE_BONES } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
@@ -392,6 +392,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // Rolling frame times for the QC supervisor. Milliseconds, because that is the
   // unit an acceptance budget is written in.
   const frameSamples = [];
+  // Wall-clock gaps between rendered frames. `delta` above is the scheduled
+  // simulation step, so on a slow device it still reads its 50 ms cadence and
+  // reports 20 fps while the screen draws four frames a second. A frame-rate
+  // claim has to come from these, not from the cadence.
+  const deviceSamples = [];
+  let lastDeviceAt = 0;
   // The personal car, never a freight vehicle by default: the van is a fleet
   // vehicle or a mission loan. Old saves keep whatever they had selected.
   let activeVehicleType = isVehicleType(activeVehicleId(save))
@@ -463,6 +469,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  // True when the last sleeping fit had no Head bone and fell back to the
+  // bounds fit. Development throws in that case; a shipped build does not.
+  let seatedByBoundsOnly = false;
+  // A shipped build must play on when a rig is broken, so rig faults become a
+  // one-time report instead of an error. `npm run build` sets PROD, and the
+  // dev server does not, so development still fails loudly.
+  const rigFaultsAreFatal = !import.meta.env?.PROD;
+  let reportedRigFault = false;
+  function reportRigFault(error) {
+    if (reportedRigFault) return;
+    reportedRigFault = true;
+    console.error('[world] continuing with the bounds fit after a rig fault', error);
+  }
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -5680,8 +5699,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
     if (doorwayCrossed()) return;
-    playerMesh.position.set(player.x, player.y || 0, player.z);
-    playerMesh.rotation.y = player.heading;
+    // A staged cinematic owns the actor transform. Writing the gameplay pose
+    // here each frame cleared the pitch the awakening sets, so a body that was
+    // supposed to be lying on the mattress snapped upright on the next tick.
+    if (!cinematicStagedActor()) {
+      playerMesh.position.set(player.x, player.y || 0, player.z);
+      playerMesh.rotation.y = player.heading;
+    }
     const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
     if (playerFigure) {
       // Change the signed rate, not the mesh or its phase, when walking
@@ -5952,7 +5976,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function fitSleepingRig(stage) {
-    if (!playerMesh || sleepingRig?.mesh === playerMesh) return;
+    const stagedY = Number(stage?.y ?? 0.79);
+    // Fit once per staged lying shot. Re-fitting an already-seated body
+    // re-measured its bounds and added the mattress offset again, so every
+    // seek lifted the character further off the bed.
+    if (!playerMesh) return;
+    if (sleepingRig?.mesh === playerMesh) {
+      // Already fitted: only re-seat, never re-measure. Re-measuring a body
+      // that already carries the seating offset compounded it every frame.
+      if (sleepingRig.procedural) {
+        playerMesh.position.copy(sleepingRig.start);
+        return;
+      }
+      playerMesh.position.y = sleepingRig.seating;
+      playerMesh.position.z = sleepingRig.seatingZ;
+      return;
+    }
     releaseSleepingRig();
     const model = playerFigure?.model || playerMesh;
     const bones = new Map();
@@ -5989,24 +6028,125 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
       align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
     }
-    playerMesh.updateMatrixWorld(true);
-    // Precise world bounds include the currently deformed skinned vertices.
-    // The model is the high-detail child, never the whole LOD hierarchy.
-    const bounds = new THREE.Box3().setFromObject(model, true);
-    if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
-      const center = bounds.getCenter(new THREE.Vector3());
-      playerMesh.position.x += -6 - center.x;
-      playerMesh.position.z += -5.3 - center.z;
-      playerMesh.position.y += 0.79 - bounds.min.y;
+    if (procedural) {
       playerMesh.updateMatrixWorld(true);
+      // Precise world bounds include the currently deformed skinned vertices.
+      // The model is the high-detail child, never the whole LOD hierarchy.
+      const bounds = new THREE.Box3().setFromObject(model, true);
+      if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
+        const center = bounds.getCenter(new THREE.Vector3());
+        playerMesh.position.x += -6 - center.x;
+        playerMesh.position.z += -5.3 - center.z;
+        playerMesh.position.y += 0.79 - bounds.min.y;
+        playerMesh.updateMatrixWorld(true);
+      }
+      sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
+      return;
     }
-    sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
+    // The wrapper already carries the shot’s pitch, so the body is lying when
+    // it is measured; rotating the model here too would turn it twice and
+    // drive it into the foot of the bed.
+    // Measure from the staged transform, not the live one. A previous fit has
+    // already moved the mesh, so measuring in place and adding a new offset
+    // walked the body up into the ceiling one seek at a time.
+    // Always start from the rotation and staged spot, never from where a
+    // previous fit left the mesh: the recorded seating already folds in a
+    // z offset, so re-measuring from it halved the body’s travel each time.
+    playerMesh.position.set(Number(stage?.x ?? player.x), stagedY, Number(stage?.z ?? player.z));
+    // Measure the whole actor from that placed transform. Measuring the model
+    // alone read the posed skeleton before the placement was applied, which is
+    // why the seating correction kept landing the body off the mattress.
+    playerMesh.updateMatrixWorld(true);
+    model.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(playerMesh, true);
+    if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
+      // The model pivots at its feet, so pitching it prone throws the whole
+      // body past the staged point. Anchor both ends against real geometry
+      // rather than centring the body: the crown of the head goes on the
+      // pillow and the body rests on the mattress top. Centring instead put
+      // the head short of the pillow, which read as floating above it.
+      const MATTRESS_TOP = BED_ANCHORS.mattressTop;
+      const PILLOW_Z = BED_ANCHORS.pillowZ;
+      // Prone at heading PI with a PI/2 pitch, the body’s local +Y (the
+      // crown) maps to world -Z and its face to world -Y. So the crown is the
+      // most negative z, and that end is what sits on the pillow.
+      const crownZ = bounds.min.z;
+      playerMesh.position.z += (PILLOW_Z + 0.10) - crownZ;
+      // Rest the body on the mattress first, so nothing sinks through it.
+      playerMesh.position.y += MATTRESS_TOP - bounds.min.y;
+      // Then fine-seat on the head bone itself. The bounds include hair and
+      // hands, which reach past the skull, so anchoring the bounds end alone
+      // left the head short of the pillow and above its top. Measure the head
+      // bone after that and move the body by the remaining gap, so this runs
+      // last and is not undone by the mattress lift.
+      // A headless rig used to keep the bounds fit in silence. In development
+      // and tests that now throws. A shipped build cannot stop the opening on
+      // an asset fault, so it reports once and keeps the bounds fit, which
+      // still rests the body on the mattress with its crown at the pillow.
+      const headSeat = recoverHeadBone(bones, { isProduction: rigFaultsAreFatal === false, report: reportRigFault });
+      const headBone = headSeat.bone;
+      if (headSeat.recovered) {
+        seatedByBoundsOnly = true;
+        console.warn('[world] sleeping rig has no Head bone; using the bounds fit so the chapter can play');
+      }
+      if (headBone) {
+        playerMesh.updateMatrixWorld(true);
+        const headAt = new THREE.Vector3();
+        headBone.getWorldPosition(headAt);
+        // Sit the skull centre over the pillow and on its top surface, so the
+        // head rests on the pillow rather than hovering above it. The offset
+        // is solved in seatHeadOnPillow so a test can measure the same seating
+        // without building a skinned rig.
+        const seat = seatHeadOnPillow(headAt);
+        playerMesh.position.z += seat.dz;
+        playerMesh.position.y += seat.dy;
+      }
+      const seating = playerMesh.position.y;
+      playerMesh.updateMatrixWorld(true);
+      sleepingRig = { mesh: playerMesh, rotations, bones, seating, seatingZ: playerMesh.position.z, fitted: true, seatedByBoundsOnly };
+    }
+  }
+
+  /**
+   * Drive the wake-up limbs on the rig `fitSleepingRig` captured.
+   *
+   * Each bone is rotated from the quaternion it held when the sleeping pose was
+   * fitted, so repeated frames cannot accumulate drift and a skipped frame lands
+   * on the correct angle rather than partway through it. Bones the rig does not
+   * have are skipped: a crowd proxy or a low-LOD body still gets the root motion.
+   */
+  function applyWakeLimbs(angles) {
+    if (!sleepingRig?.bones) return 0;
+    const axis = new THREE.Vector3();
+    const delta = new THREE.Quaternion();
+    let moved = 0;
+    for (const spec of Object.values(WAKE_BONES)) {
+      const bone = spec.names.map((name) => sleepingRig.bones.get(name)).find(Boolean);
+      if (!bone) continue;
+      const rest = sleepingRig.rotations.get(bone);
+      const angle = Number(angles?.[spec.field]) || 0;
+      if (!rest) continue;
+      axis.set(spec.axis === 'z' ? 0 : 1, 0, spec.axis === 'z' ? 1 : 0);
+      delta.setFromAxisAngle(axis, angle * spec.sign);
+      bone.quaternion.copy(rest).multiply(delta);
+      moved += 1;
+    }
+    if (moved) sleepingRig.mesh.updateMatrixWorld(true);
+    return moved;
+  }
+
+  /** True while a cinematic is positioning the player body itself. */
+  function cinematicStagedActor() {
+    return Boolean(cinematicPlayer?.active && cinematicPlayer?.current);
   }
 
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
-      releaseSleepingRig();
+      // A lying shot keeps the fitted rig it already has: releasing it here
+      // made fitSleepingRig measure an already-seated body and add the
+      // mattress offset again, so each re-staged shot climbed higher.
+      if (stage.pose !== 'lie') releaseSleepingRig();
       if (!cinematicRestore) cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
       const x = Number(stage.x ?? player.x);
       const z = Number(stage.z ?? player.z);
@@ -6018,7 +6158,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (playerMesh) {
         playerMesh.position.set(x, Number(stage.y ?? (stage.pose === 'lie' ? 0.9 : 0)), z);
         // Yaw in world space, then pitch about the actor's local right axis.
-        playerMesh.rotation.set(stage.pose === 'lie' ? -Math.PI / 2 : 0, heading, 0, 'YXZ');
+        // A prone body faces the ceiling: with the yaw applied first, +90 degrees
+        // about local X lays the character back onto the mattress, while -90
+        // drives the face through it.
+        playerMesh.rotation.set(stage.pose === 'lie' ? (playerFigure ? Math.PI / 2 : -Math.PI / 2) : 0, heading, 0, 'YXZ');
         playerMesh.visible = stage.pose !== 'hide';
       }
       return;
@@ -6174,7 +6317,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       audio,
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
-        if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && !entry.motion && playerMesh) {
+        if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && playerMesh) {
           fitSleepingRig(entry.stage);
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
@@ -6193,6 +6336,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           // the animated bed. Restore the ordinary player state at cinematic end.
           playerMesh.position.set(pose.x, pose.y, pose.z);
           playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+          if (!rig) applyWakeLimbs(wakeLimbPose(progress, reduced));
         }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.
@@ -7729,6 +7873,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       frameSamples.push(frameMs);
       if (frameSamples.length > 240) frameSamples.shift();
     }
+    if (!synthetic && typeof performance !== 'undefined') {
+      const at = performance.now();
+      if (lastDeviceAt) {
+        deviceSamples.push(at - lastDeviceAt);
+        if (deviceSamples.length > 240) deviceSamples.shift();
+      }
+      lastDeviceAt = at;
+    }
     if (destroyed) return;
     if (approvedOnly && !playerFigure) return;
     resumeCompletedMission();
@@ -8336,6 +8488,39 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     get cinematicSpeaker() {
       return cinematicSpeakerName;
+    },
+    /**
+     * Live playback state for the evidence recorder. Read-only and seek-free:
+     * it reports where the sequence actually is, never moves it.
+     */
+    get cinematicState() {
+      if (!cinematicPlayer) return null;
+      const sequence = cinematicPlayer.current || null;
+      const shotIndex = cinematicPlayer.shotIndex;
+      const shot = sequence?.shots?.[shotIndex] || null;
+      // `cinematicPlayer.progress` is sequence-wide. A caller watching one shot
+      // (the bed exit) needs that shot’s own 0..1, derived from the elapsed
+      // time against the durations of the shots before it.
+      const elapsed = cinematicPlayer.elapsed || 0;
+      let before = 0;
+      for (let i = 0; i < Math.max(0, shotIndex); i += 1) {
+        before += Number(sequence?.shots?.[i]?.duration) || 0;
+      }
+      const shotDuration = Number(shot?.duration) || 0;
+      const shotProgress = shotDuration > 0
+        ? Math.min(1, Math.max(0, (elapsed - before) / shotDuration))
+        : 0;
+      return {
+        active: Boolean(cinematicPlayer.active),
+        id: sequence?.id || null,
+        shotIndex: cinematicPlayer.shotIndex,
+        shotCount: sequence?.shots?.length ?? 0,
+        shotProgress,
+        motion: shot?.motion || null,
+        pose: shot?.stage?.pose || null,
+        elapsedSeconds: Math.round((cinematicPlayer.elapsed || 0) * 100) / 100,
+        durationSeconds: Math.round((cinematicPlayer.duration || 0) * 100) / 100,
+      };
     },
     startPhotoMode,
     setPhotoPose,
@@ -9008,6 +9193,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** QA hook: drop the pacing buffer so a measurement window is real frames. */
     debugResetFrames() {
       frameSamples.length = 0;
+      deviceSamples.length = 0;
+      lastDeviceAt = 0;
       return 0;
     },
     /** Emergency recovery; the pause menu's Unstuck Player. */
@@ -9079,11 +9266,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugFrameStats() {
       const sorted = [...frameSamples].sort((a, b) => a - b);
       const at = (p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0);
+      const device = [...deviceSamples].sort((a, b) => a - b);
+      const atDevice = (p) => (device.length ? device[Math.min(device.length - 1, Math.floor(device.length * p))] : 0);
       return {
         frames: sorted.length,
         p50Ms: Number(at(0.5).toFixed(2)),
         p95Ms: Number(at(0.95).toFixed(2)),
         fps: sorted.length ? Number((1000 / at(0.5)).toFixed(1)) : 0,
+        // What the screen actually did, independent of the render cadence.
+        deviceSamples: device.length,
+        deviceP50Ms: Number(atDevice(0.5).toFixed(2)),
+        deviceP95Ms: Number(atDevice(0.95).toFixed(2)),
+        deviceFps: device.length ? Number((1000 / atDevice(0.5)).toFixed(1)) : 0,
         scene: currentSceneId,
       };
     },
@@ -9248,6 +9442,65 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         meshes,
         colliders: sceneInfo?.colliders?.length ?? 0,
       };
+    },
+    /**
+     * QA hook: the corridor gate and fuel anchor, so a drive test knows where
+     * the journey ends without reading scene internals from outside.
+     */
+    debugArrival() {
+      const point = (anchor) => (anchor
+        ? { x: Number(anchor.x), z: Number(anchor.z), radius: Number(anchor.radius) }
+        : null);
+      return {
+        sceneId: currentSceneId,
+        arrival: point(sceneInfo?.arrival),
+        fuelStop: point(sceneInfo?.fuelStop),
+      };
+    },
+    /**
+     * QA hook: run the shipped rig recovery on the live player rig.
+     *
+     * It builds the same bone map `fitSleepingRig` builds, drops the head
+     * entry, and calls the real recovery. Development and test builds throw,
+     * so a broken asset is loud during authoring. A shipped build reports the
+     * fault once and returns `recovered`, and the opening chapter keeps playing.
+     * `production` says which build answered, so a run against the dev server
+     * cannot pass as a production proof.
+     */
+    debugRigRecovery() {
+      const model = playerFigure?.model || playerMesh;
+      if (!model) return { ok: false, production: rigFaultsAreFatal === false, reason: 'no player model' };
+      const bones = new Map();
+      model.traverse((node) => {
+        if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
+      });
+      const hadHead = bones.delete('head');
+      const refused = [];
+      try {
+        const result = recoverHeadBone(bones, {
+          isProduction: rigFaultsAreFatal === false,
+          report: (error) => refused.push(String(error?.message || error)),
+        });
+        return {
+          ok: true,
+          production: rigFaultsAreFatal === false,
+          recovered: result.recovered,
+          bone: Boolean(result.bone),
+          hadHead,
+          bones: bones.size,
+          refused,
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          production: rigFaultsAreFatal === false,
+          fatal: true,
+          hadHead,
+          bones: bones.size,
+          refused,
+          message: String(error?.message || error),
+        };
+      }
     },
     /**
      * QA hook: the cast standing on this floor, with the pose a camera needs.

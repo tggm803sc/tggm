@@ -313,6 +313,10 @@ export function createCinematicPlayer({
     get progress() {
       return totalDuration ? Math.min(1, (elapsed - totalBefore) / totalDuration) : 0;
     },
+    /** Absolute playback time, for evidence recorders that must not seek. */
+    get elapsed() {
+      return elapsed;
+    },
     get duration() {
       return totalDuration;
     },
