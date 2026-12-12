@@ -14,6 +14,7 @@ import { h } from '../../ui/dom.js';
 import { apartmentSummary } from '../life/apartments.js';
 import { catalogVehicle, readEntry } from '../entry.js';
 import { producerSummary } from '../life/producer.js';
+import { readChesterGroceries } from '../life/chester-market.js';
 import { readRelationships } from '../relationships.js';
 import { careerRoster } from '../careers.js';
 import './inventory-2027.css';
@@ -143,7 +144,15 @@ function propertyRows(save) {
 }
 
 function inventoryRows(save) {
-  const rows = [];
+  const rows = readChesterGroceries(save).map(item => ({
+    kind: 'inventory',
+    id: item.id,
+    name: item.name,
+    meta: 'Chester Market · ' + item.count + ' held',
+    status: 'GROCERIES',
+    lines: [['Quantity', String(item.count)], ['Fullness', '+' + item.fullness]],
+    note: 'Choose Eat at the Chester Market counter.',
+  }));
   let producer = null;
   try {
     producer = producerSummary(save);

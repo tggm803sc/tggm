@@ -25,7 +25,7 @@
  * variety; height and girth vary per index so a crowd is not a chorus line.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const CROWD_COATS = ['#5a2c39', '#2c3b4a', '#6a4a2c', '#3a2d50', '#283b35', '#4a2424', '#3d3f4a'];
 export const CROWD_TROUSERS = ['#1a1d24', '#22252d', '#2a2118', '#161a20', '#2b2f38'];
@@ -294,13 +294,28 @@ export function createCrowd({
   shoes = CROWD_SHOES,
 } = {}) {
   const geometry = figureGeometry();
-  const make = (part, roughness, metalness = 0.02) => {
+  const heights = new Float32Array(count);
+  const girths = new Float32Array(count);
+  const styles = new Uint8Array(count);
+  const hairSlots = new Uint32Array(count);
+  const hairPrefix = Array.from({ length: HAIR_STYLES }, () => new Uint32Array(count + 1));
+  for (let index = 0; index < count; index += 1) {
+    heights[index] = 0.955 + seeded(index, seed) * 0.115;
+    girths[index] = 0.93 + seeded(index, seed + 17) * 0.16;
+    const worn = Math.floor(seeded(index, seed + 31) * HAIR_STYLES) % HAIR_STYLES;
+    styles[index] = worn;
+    hairSlots[index] = hairPrefix[worn][index];
+    hairPrefix.forEach((prefix, style) => {
+      prefix[index + 1] = prefix[index] + Number(style === worn);
+    });
+  }
+  const make = (part, roughness, metalness = 0.02, capacity = count) => {
     const mesh = new THREE.InstancedMesh(
       part,
       new THREE.MeshStandardMaterial({
         color: '#ffffff', roughness, metalness, vertexColors: Boolean(part.getAttribute('color')),
       }),
-      count,
+      capacity,
     );
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -312,23 +327,23 @@ export function createCrowd({
   const shoeMesh = make(geometry.shoes, 0.62, 0.05);
   const torso = make(geometry.torso, 0.8);
   const head = make(geometry.head, 0.72);
-  const hairMeshes = geometry.hairs.map((part) => make(part, 0.94));
+  // Reserve exactly the actors who wear each style. Zero-scale instances
+  // were invisible but still submitted every vertex of two unused hairstyles
+  // per person, including both main-street crowds around the Vault.
+  const hairMeshes = geometry.hairs.map((part, style) => {
+    const mesh = make(part, 0.94, 0.02, hairPrefix[style][count]);
+    mesh.name = `crowd-hair-${style}`;
+    mesh.visible = false;
+    return mesh;
+  });
   const face = make(growHead(faceGeometry()), 0.78, 0);
   face.name = 'crowd-sculpted-features';
+  const bodyMeshes = [legs, shoeMesh, torso, head, face];
   const meshes = [legs, shoeMesh, torso, head, ...hairMeshes, face];
 
   const dummy = new THREE.Object3D();
-  const hidden = new THREE.Object3D();
-  hidden.scale.setScalar(0);
-  hidden.updateMatrix();
-  const heights = new Float32Array(count);
-  const girths = new Float32Array(count);
-  const styles = new Uint8Array(count);
 
   for (let index = 0; index < count; index += 1) {
-    heights[index] = 0.955 + seeded(index, seed) * 0.115;
-    girths[index] = 0.93 + seeded(index, seed + 17) * 0.16;
-    styles[index] = Math.floor(seeded(index, seed + 31) * HAIR_STYLES) % HAIR_STYLES;
     legs.setColorAt(index, new THREE.Color(trousers[index % trousers.length]));
     shoeMesh.setColorAt(index, new THREE.Color(shoes[index % shoes.length]));
     torso.setColorAt(index, new THREE.Color(coats[index % coats.length]));
@@ -337,12 +352,7 @@ export function createCrowd({
     // Hair colour is drawn from a different stride so a dark coat does not
     // imply a dark head, and so neighbouring figures rarely match.
     const hairColour = new THREE.Color(hairs[(index * 5 + 2) % hairs.length]);
-    hairMeshes.forEach((mesh) => mesh.setColorAt(index, hairColour));
-    // Hair style is fixed per person, so the unused styles are parked at zero
-    // scale for good. place() only has to write the one that is worn.
-    hairMeshes.forEach((mesh, style) => {
-      if (style !== styles[index]) mesh.setMatrixAt(index, hidden.matrix);
-    });
+    hairMeshes[styles[index]].setColorAt(hairSlots[index], hairColour);
   }
   meshes.forEach((mesh) => {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -365,15 +375,16 @@ export function createCrowd({
       // height still read as two people.
       dummy.scale.set(overall * girth, overall, overall * girth);
       dummy.updateMatrix();
-      for (const mesh of meshes) mesh.setMatrixAt(index, dummy.matrix);
-      const worn = styles[index] ?? 0;
-      hairMeshes.forEach((mesh, style) => {
-        if (style !== worn) mesh.setMatrixAt(index, hidden.matrix);
-      });
+      for (const mesh of bodyMeshes) mesh.setMatrixAt(index, dummy.matrix);
+      hairMeshes[styles[index]].setMatrixAt(hairSlots[index], dummy.matrix);
     },
     setVisible(visible) {
       const value = Math.max(0, Math.min(count, Math.round(visible)));
-      for (const mesh of meshes) mesh.count = value;
+      for (const mesh of bodyMeshes) mesh.count = value;
+      hairMeshes.forEach((mesh, style) => {
+        mesh.count = hairPrefix[style][value];
+        mesh.visible = mesh.count > 0;
+      });
     },
     flush() {
       for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
