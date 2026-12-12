@@ -925,9 +925,9 @@ function vaultCurbWaypoints(parked, player, goal) {
 // Integration-only: this requires the first-career runtime. It never marks paid
 // work from a studio self-test or from staged data.
 async function firstPaidProducerGig() {
-  const console = page.locator('.w-console');
-  await chapterButton(console.getByRole('button',{name:'Leave the console',exact:true}));
-  await console.waitFor({state:'hidden'});
+  const studioDialog = page.locator('.w-console');
+  await chapterButton(studioDialog.getByRole('button',{name:'Leave the console',exact:true}));
+  await studioDialog.waitFor({state:'hidden'});
   const phone = page.locator('.w-phone');
   const card = phone.locator('[aria-label="First career gig"]');
   async function openPhone() {
