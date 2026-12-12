@@ -59,10 +59,11 @@ export function createLocalGarageServer({studioRoot, build, sourceCommit}) {
     if (!expected || req.socket.remoteAddress!==LOOPBACK || req.headers.host!==expected) {
       return json(res,403,{state:'blocked',message:'Use the exact local Studio address.'});
     }
+    const sameOrigin=req.headers.origin==='http://'+expected &&
+      (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site']==='same-origin');
     if (req.url===BUILD_PATH) {
       if (req.method!=='POST') return json(res,405,{state:'blocked',message:'POST required.'});
-      if (req.headers.origin!=='http://'+expected ||
-          (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site']!=='same-origin') ||
+      if (!sameOrigin ||
           !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type']||'') ||
           req.headers['transfer-encoding'] ||
           !/^[1-9][0-9]{0,2}$/.test(req.headers['content-length']||'') ||
@@ -70,10 +71,28 @@ export function createLocalGarageServer({studioRoot, build, sourceCommit}) {
         return json(res,403,{state:'blocked',message:'A bounded same-origin JSON request is required.'});
       }
       try {
-        // The HTTP client may stop waiting but never gains process cancellation access.
-        const result=await jobs.request(await body(req));
+        const result=jobs.start(await body(req));
         return json(res,result.code,result.result);
       } catch { return json(res,400,{state:'blocked',message:'Invalid build request.'}); }
+    }
+    const statusMatch=/^\/__tgg\/studio\/build\/([A-Za-z0-9_-]{16,64})$/.exec(req.url||'');
+    if (statusMatch) {
+      if (req.method==='GET') {
+        if ((req.headers.origin || req.headers['sec-fetch-site']) &&
+            ((req.headers.origin && req.headers.origin!=='http://'+expected) ||
+            (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site']!=='same-origin'))) {
+          return json(res,403,{state:'blocked',message:'Use the exact local Studio origin.'});
+        }
+        const found=jobs.status(statusMatch[1]);return json(res,found.code,found.result);
+      }
+      if (req.method==='DELETE') {
+        if (!sameOrigin || req.headers['transfer-encoding'] ||
+            (req.headers['content-length'] && req.headers['content-length']!=='0')) {
+          return json(res,403,{state:'blocked',message:'A same-origin cancellation without a body is required.'});
+        }
+        const cancelled=jobs.cancel(statusMatch[1]);return json(res,cancelled.code,cancelled.result);
+      }
+      return json(res,405,{state:'blocked',message:'GET or DELETE required.'});
     }
     if (req.method!=='GET') return json(res,405,{state:'blocked',message:'GET required.'});
     const path=(req.url || '').split('?')[0];
@@ -84,6 +103,7 @@ export function createLocalGarageServer({studioRoot, build, sourceCommit}) {
     if (path.startsWith(PREVIEW_PREFIX) && jobs.artifact) return sendFile(res,jobs.artifact,path.slice(PREVIEW_PREFIX.length));
     return json(res,404,{state:'blocked',message:'Local preview is not ready.'});
   });
+  server.stopGarageBuild=()=>jobs.stop();
   return server;
 }
 
@@ -130,17 +150,21 @@ async function launch() {
     const project=join(work,'world');
     await symlink(deps,join(project,'node_modules'),process.platform==='win32'?'junction':'dir');
     const studioRoot=await realpath(join(project,'game-studio'));
-    const server=createLocalGarageServer({studioRoot,sourceCommit,async build(){
+    const server=createLocalGarageServer({studioRoot,sourceCommit,async build({signal,checkpoint}){
       try {
+        checkpoint('testing');
         await fixedNode(project,'Run fixed Family Garage regressions',['--test',...GARAGE_TESTS],60000);
+        checkpoint('runtime');
         await fixedNode(project,'Compile existing offline runtime',['scripts/build-game-runtime.mjs'],90000);
+        checkpoint('compiling');
         await fixedNode(project,'Compile reviewed world preview',[join(deps,'vite','bin','vite.js'),'build'],180000);
+        signal.throwIfAborted();
         const dist=await realpath(join(project,'dist'));
         const entry=await lstat(join(dist,'world.html'));
         if (!entry.isFile()) throw Error('Build artifact missing');
         return dist;
       } catch(e) {
-        console.error('[local garage build] '+e.message);
+        if (!signal.aborted) console.error('[local garage build] '+e.message);
         throw e;
       }
     }});
@@ -148,7 +172,8 @@ async function launch() {
     const finish=()=>{
       if (closed) return;
       closed=true;
-      server.close(()=>{void removeScratch().catch(()=>console.error('Could not remove the isolated temporary build directory.'));});
+      const stopped=server.stopGarageBuild();
+      server.close(()=>{void stopped.then(removeScratch).catch(()=>console.error('Could not remove the isolated temporary build directory.'));});
     };
     server.on('error',()=>{process.exitCode=1;finish();});
     process.once('SIGINT',finish);

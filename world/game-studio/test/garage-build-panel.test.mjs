@@ -15,3 +15,16 @@ test('public pages and non-HTTP origins cannot request a build', () => {
   assert.equal(localStudio(new URL('https://tggm803sc.github.io/tggm/world/game-studio/')), false);
   assert.equal(localStudio(new URL('file:///game-studio/index.html')), false);
 });
+
+test('correlates and validates server-confirmed job stages, cancellation and evidence', async () => {
+  const { buildJobHref, buildProgress } = await import('../src/garage-build-contract.mjs');
+  const jobId = 'a'.repeat(32);
+  assert.equal(buildJobHref(jobId), '/__tgg/studio/build/' + jobId);
+  for (const bad of ['../../bad', 'b', 'c'.repeat(65), 'https://bad.invalid/']) assert.equal(buildJobHref(bad), null);
+  assert.equal(buildProgress(202, { jobId, state:'running', stage:'testing' }, jobId).active, true);
+  assert.equal(buildProgress(200, { jobId, state:'running', stage:'toString' }, jobId), null);
+  assert.equal(buildProgress(200, { ...valid, jobId }, 'b'.repeat(32)), null);
+  assert.match(buildProgress(200, { jobId, state:'cancelled' }, jobId).text, /confirmed cancellation/);
+  assert.equal(buildProgress(202, { ...valid, jobId }, jobId), null);
+  assert.equal(buildProgress(200, { ...valid, jobId }, jobId).href, PREVIEW_HREF);
+});
