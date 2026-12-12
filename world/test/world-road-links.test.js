@@ -62,3 +62,14 @@ test('721 East has a separate westbound I-77 exit with a southbound arrival pose
   assert.equal(crossedRoadLink('scene-apartments',{x:-28,z:12},drive),null);
   assert.equal(crossedRoadLink('scene-apartments',{x:28,z:24},drive)?.id,'apartments-meridian');
 });
+
+test('both parking exits hand off only past their edge and within the lane', () => {
+  for (const [direction, target] of [[-1,'scene-corridor'], [1,'scene-district']]) {
+    const cross = (distance,z) => crossedRoadLink('scene-apartments',{x:direction*distance,z},{driving:true});
+    assert.equal(cross(27,24),null);
+    for (const z of [19,24,29]) assert.equal(cross(27.01,z)?.to,target);
+    for (const z of [18.99,29.01]) assert.equal(cross(27.01,z),null);
+    const link = cross(27.01,24);
+    assert.equal(crossedRoadLink(target,link.spawn,{driving:true}),null);
+  }
+});
