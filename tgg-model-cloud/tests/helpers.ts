@@ -23,6 +23,7 @@ export interface HarnessOptions {
   enableSimulated?: boolean;
   modelDirs?: string[];
   authRequired?: boolean;
+  ollamaUrl?: string;
 }
 
 export async function makeHarness(options: HarnessOptions = {}): Promise<Harness> {
@@ -35,6 +36,7 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
     authRequired: options.authRequired ?? true,
     enableSimulated: options.enableSimulated ?? false,
     modelDirs: options.modelDirs ?? [path.join(dir, "local-models")],
+    ...(options.ollamaUrl ? { ollamaUrl: options.ollamaUrl } : {}),
     logLevel: "error",
   });
   await app.init();

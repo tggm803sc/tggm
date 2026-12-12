@@ -10,3 +10,38 @@ test('resolves npm through node without a shell on Windows hosts',()=>{
 });
 
 test('forwards only explicitly allowlisted build environment variables',async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-build-env-'));const previous=process.env.TGG_TEST_ALLOWED;try{process.env.TGG_TEST_ALLOWED='visible';const work=path.join(root,'demo');await fs.mkdir(work);await fs.writeFile(path.join(work,'build.mjs'),"import fs from 'node:fs/promises';await fs.mkdir('dist',{recursive:true});await fs.writeFile('dist/env.txt',process.env.TGG_TEST_ALLOWED||'missing');");const runtime=createDeployRuntime({root:path.join(root,'store')});await buildProject({projectId:'demo',workspaceRoot:root,projectsConfig:{projects:{demo:{enabled:true,workingDirectory:'demo',buildCommand:[process.execPath,'build.mjs'],artifactDirectory:'demo/dist',environmentAllowlist:['TGG_TEST_ALLOWED']}}},runtime});assert.equal(await fs.readFile(path.join(await runtime.site('demo'),'env.txt'),'utf8'),'visible');}finally{if(previous===undefined)delete process.env.TGG_TEST_ALLOWED;else process.env.TGG_TEST_ALLOWED=previous;await fs.rm(root,{recursive:true,force:true});}});
+
+test('preserves the active release when a required build artifact is missing or empty', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-build-artifact-'));
+  try {
+    const out = path.join(root, 'dist');
+    await fs.mkdir(out);
+    await fs.writeFile(path.join(out, 'index.html'), '<h1>Existing release</h1>');
+    const runtime = createDeployRuntime({ root: path.join(root, 'store') });
+    const { release } = await runtime.deploy({ project: 'demo', artifactPath: out });
+    const project = {
+      enabled: true,
+      workingDirectory: '.',
+      artifactDirectory: 'dist',
+      buildCommand: [process.execPath, '-e', ''],
+      requiredArtifacts: ['index.html', 'studio/index.html'],
+    };
+    const build = () => buildProject({
+      projectId: 'demo', workspaceRoot: root, projectsConfig: { projects: { demo: project } }, runtime,
+    });
+
+    await assert.rejects(build, /Required build artifact.*studio/);
+    await fs.mkdir(path.join(out, 'studio'));
+    const studioEntry = path.join(out, 'studio', 'index.html');
+    await fs.writeFile(studioEntry, '');
+    await assert.rejects(build, /Required build artifact.*studio/);
+    assert.equal((await runtime.status('demo')).current.releaseId, release.releaseId);
+
+    await fs.writeFile(studioEntry, '<h1>Studio</h1>');
+    const result = await build();
+    assert.notEqual(result.deployment.releaseId, release.releaseId);
+    assert.equal(await fs.readFile(path.join(await runtime.site('demo'), 'studio', 'index.html'), 'utf8'), '<h1>Studio</h1>');
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

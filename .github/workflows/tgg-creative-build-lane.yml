@@ -1,0 +1,27 @@
+name: TGG Creative Build Lane
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tgg-deploy/**'
+      - '.github/workflows/tgg-creative-build-lane.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  creative-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: node tgg-deploy/test/smoke-creative-release.mjs

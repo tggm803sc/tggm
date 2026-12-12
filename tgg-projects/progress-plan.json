@@ -1,0 +1,27 @@
+{
+  "tgg-world": {
+    "scope": "Verification of the 2027 player-facing interface at the recorded revision",
+    "milestones": [
+      {
+        "id": "world-app-check",
+        "title": "World application checks",
+        "evidence": { "run_id": 47906111580, "commit": "5c0cb838a9d589916a97832c3002218a0dde0689", "verified_at": "2026-12-07T20:05:44Z" }
+      },
+      {
+        "id": "server-verification",
+        "title": "World server verification",
+        "evidence": { "run_id": 47906111915, "commit": "5c0cb838a9d589916a97832c3002218a0dde0689", "verified_at": "2026-12-07T20:00:38Z" }
+      },
+      {
+        "id": "pages-workflow",
+        "title": "World Pages workflow",
+        "evidence": { "run_id": 47906111784, "commit": "5c0cb838a9d589916a97832c3002218a0dde0689", "verified_at": "2026-12-07T20:05:40Z" }
+      },
+      {
+        "id": "player-acceptance",
+        "title": "Record player acceptance for the interface",
+        "blocker": "Acceptance evidence has not been recorded for this revision."
+      }
+    ]
+  }
+}
