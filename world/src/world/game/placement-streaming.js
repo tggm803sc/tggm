@@ -65,14 +65,15 @@ export function streamPlan(placements = [], position = {}, mountedIds = new Set(
     const distance = placementDistance(placement, position);
     const isMounted = mounted.has(placement.id);
     const keep = shouldStream({ distance, mounted: isMounted, mountWithin, unmountWithin });
-    if (keep && !isMounted) toMount.push(placement.id);
+    if (keep && !isMounted) toMount.push({ id: placement.id, distance });
     else if (!keep && isMounted) toUnmount.push(placement.id);
   }
   // A mount with no record behind it is a leak, not a placement: release it.
   for (const id of mounted) {
     if (!seen.has(id)) toUnmount.push(id);
   }
-  return { toMount, toUnmount };
+  toMount.sort((left, right) => left.distance - right.distance);
+  return { toMount: toMount.map(({ id }) => id), toUnmount };
 }
 
 /**

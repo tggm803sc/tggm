@@ -20,7 +20,7 @@
  * whatever the window count. The planner is pure and is what the tests read.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** The painter's grid, mirrored from `midtown-art.js` so the two cannot drift. */
 export const FACADE_FLOOR_HEIGHT = 3.4;

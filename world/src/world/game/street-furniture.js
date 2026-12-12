@@ -13,7 +13,7 @@
  * sites into one mesh per material.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const STREET_FURNITURE_PROFILES = Object.freeze({
   pc: Object.freeze({ rackSpacing: 22, maxRacks: 12, rackClearance: 1.05, rampLength: 1.15 }),

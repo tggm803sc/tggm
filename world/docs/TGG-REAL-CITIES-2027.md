@@ -182,20 +182,74 @@ place with the speed and heading carried across, no menu and no keypress.
 
 | Gate | Crossing | Carries |
 | --- | --- | --- |
-| Chester | Main Street `x ≥ 52` | into `scene-corridor`, speed preserved |
-| Charlotte | corridor `z ≥ 908` | into `scene-apartments`, trip recorded, parked |
-| Chester (return) | corridor `z ≤ 12` | into `scene-neighborhood`, speed preserved |
+| Chester | Main Street `x ≥ 52` (`gte`) | into `scene-corridor`, speed preserved |
+| Charlotte | corridor `z ≥ 908` (`gte`) | into `scene-apartments`, trip recorded, parked |
+| Chester (return) | corridor `z ≤ 12` (`lte`) | into `scene-neighborhood`, speed preserved |
 
 Direction comes from the journey: `session.setJourney('chester')` swaps the
-gates, so the same corridor is the drive home rather than a second road.
+gates, so the same corridor is the drive home rather than a second road. Each
+gate declares its `sense` (`gte` / `lte`) instead of inferring it from the sign
+of the threshold: a southbound gate at `z 12` used to fire anywhere up the
+corridor, which teleported the car the moment the phone routed home.
+
+A leg ends at the gate it leaves through, measured on that gate's axis, so the
+drive home counts down to Chester (`Chester in 290 m`) instead of to the far end
+of the northbound carriageway. Arrival anchors are tagged with the destination
+they belong to (`corridor.arrival.destination = 'charlotte'`), so the return leg
+ignores Charlotte's gate, and entering the scene the journey ends in reads as
+`Arrived · Chester · family home` with 0 m remaining.
+
+A divided carriageway publishes both lanes as polylines of the same length, so
+`polylineCandidates` keeps every road within 2 % of the longest and the guide
+follows the lane the car is actually in: driving back down the southbound lane
+is on route, not 18 m off it.
 
 Verified in the running build, not only in tests: outbound gate
 (neighborhood → corridor), Charlotte gate (corridor → 721 East parking lot,
 player on foot beside the car) and the inbound gate (corridor → Main Street),
 with the HUD reading `Main Street · I-77 on-ramp in 47 m` on arrival in Chester.
 
-Still missing: the corridor has no junction to the Meridian district, so the
-city drive stops at the apartment gate until the Connected World road links
-land; straying past 45 m reports `offRoute` and uses the car's own heading to say turn left, right, straight ahead or turn back, though that is not yet a full re-plan;
-the minimap draws the active route but there is no destination picker in the
-phone.
+The corridor's milestones are its own landmarks: `CORRIDOR_LANDMARKS` in
+`corridor-scene.js` holds Exit 82, the state line, Fort Mill and the arrival
+gate once, and the sign, the map zone, the arrival anchor and the guidance read
+the same numbers. A scene that publishes `milestones` drives the HUD;
+`SCENE_MILESTONES` in `guidance.js` is only the fallback for a place with no
+landmark of its own, so an instruction can no longer name a z the scene never
+built.
+
+The phone's Map app is the destination picker: `session.journeyPhoneView()`
+feeds a `journey` block into the same data the minimap and the HUD read, so the
+phone shows the route polyline, the current instruction, the remaining scene
+metres and an `Arrived` state. Tapping a destination calls
+`navigateTo('journey:chester')`, which swaps the gates through `setJourney` and
+closes the phone; the drive home is a tap rather than a QA hook.
+
+Verified in the running build through the phone itself: in the corridor the
+Map app read `Charlotte · 721 East — Exit 82 · Rock Hill in 186 m · 616 m
+remaining — LIVE ROUTE` with a `Drive` button on Chester. Tapping it switched
+the destination (`Chester in 290 m`) without changing scene; routing to
+Charlotte and driving to `z 906` made the same row read `Arrived · Charlotte ·
+721 East`; crossing the return gate landed in Chester with `Arrived · Chester ·
+family home · 0 m remaining`.
+
+The way home has its own road. Exit 84 (`CORRIDOR_LANDMARKS.exit84`) diverges
+from the southbound carriageway at `z 150` and runs as a paved, edge-lined,
+barrier-railed ramp down to the SC-9 pavement, where it merges and continues to
+the Chester gate: the last 62 m are built ground with matching `grounds`
+surfaces, road polylines in `map.roads`, collider posts and the `EXIT 84 /
+Chester · SC-9` sign, so the return drive is never on the verge.
+
+Straying more than 45 m for 45 consecutive frames is now a re-plan, not only a
+warning: `updateAt` rebuilds the route onto the nearest published road
+(`REJOIN_FRAMES`, `guidance.replans`) and the instruction reads
+`Re-route · …` on that frame.
+
+The city junction is #300's: the 721 East lot links east to Meridian Avenue and
+back, so `meridian` is a phone destination reached through Charlotte's lot and
+the picker says so (`via`). Road links and gates share a 1.5 s transition
+cooldown, and a link spawn outside its target scene's authored bounds is
+discarded in favour of the scene's own spawn, so a crossing can neither fire
+twice nor drop the car into the void.
+
+Not yet: the airport still has no drivable road from the interstate net, and
+there are no signal heads on the SC-9 junction, so those two remain open.

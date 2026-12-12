@@ -1,0 +1,203 @@
+diff --git a/world/src/world/ui/game-shell-2027.css b/world/src/world/ui/game-shell-2027.css
+index 8ea9aed..f89a707 100644
+--- a/world/src/world/ui/game-shell-2027.css
++++ b/world/src/world/ui/game-shell-2027.css
+@@ -133,0 +325,198 @@
++#world-root .w-hud .w-stat:nth-child(3) .w-stat-value {
++  background: linear-gradient(180deg, rgba(166,199,224,.22), rgba(166,199,224,.05));
++  box-shadow: inset 0 0 0 1px rgba(166,199,224,.34);
++}
++#world-root .w-hud .w-stat-name { font-size: var(--ui-sm); letter-spacing: .12em; }
++#world-root .w-hud .w-stat-rank { font-size: var(--ui-micro); letter-spacing: .2em; }
++
++/* Minimap: a bezel with an inner hairline, a north marker and a scale bar in
++   the label strip. The canvas keeps its transform-free fill. */
++#world-root .w-hud .w-minimap-wrap {
++  padding: var(--ui-space-2);
++  border-radius: 3px;
++  border: 1px solid var(--shell-hairline-gold);
++  background: linear-gradient(180deg, rgba(9,14,22,.95), rgba(6,10,16,.9));
++  box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 14px 34px rgba(0,0,0,.5), inset 0 0 0 1px rgba(236,232,221,.1);
++}
++#world-root .w-hud .w-minimap { border-radius: 2px; transform: none; }
++#world-root .w-hud .w-minimap-wrap::before {
++  content: 'N';
++  position: absolute;
++  top: 4px;
++  left: 50%;
++  transform: translateX(-50%);
++  font-family: var(--game-display);
++  font-size: var(--ui-micro);
++  font-weight: 800;
++  letter-spacing: .18em;
++  color: var(--game-accent);
++  text-shadow: 0 1px 3px rgba(0,0,0,.85);
++  z-index: 2;
++  pointer-events: none;
++}
++#world-root .w-hud .w-minimap-label {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 6px;
++  bottom: 0;
++  padding: 4px var(--ui-space-2) 5px;
++  border-top: 1px solid var(--ui-line);
++  background: linear-gradient(180deg, rgba(6,10,16,.42), rgba(6,10,16,.94));
++  font-size: var(--ui-micro);
++  letter-spacing: .18em;
++}
++#world-root .w-hud .w-minimap-label::before {
++  content: '';
++  width: 32px;
++  height: 3px;
++  flex: 0 0 auto;
++  background: repeating-linear-gradient(90deg, rgba(236,232,221,.6) 0 2px, transparent 2px 8px);
++  box-shadow: inset 0 -1px 0 rgba(236,232,221,.4);
++}
++
++/* Objective rows: title, timer, a mark column and a chevron on the active
++   row. The grid keeps the text from shifting when the chevron appears. */
++#world-root .w-hud .w-objectives { padding: var(--ui-space-2) var(--ui-space-3); }
++#world-root .w-hud .w-objective-head {
++  display: flex;
++  align-items: baseline;
++  justify-content: space-between;
++  gap: var(--ui-space-2);
++  padding-bottom: var(--ui-space-1);
++}
++#world-root .w-hud .w-objective-title { font-size: var(--ui-md); letter-spacing: .1em; }
++#world-root .w-hud .w-objective-timer { font-size: var(--ui-sm); letter-spacing: .1em; }
++#world-root .w-hud .w-objective {
++  display: grid;
++  grid-template-columns: 14px minmax(0,1fr) 12px;
++  align-items: center;
++  gap: var(--ui-space-1);
++  padding: 3px 0;
++  font-size: var(--ui-xs);
++  letter-spacing: .06em;
++}
++#world-root .w-hud .w-objective::after {
++  content: '\203A';
++  color: transparent;
++  font-size: var(--ui-md);
++  line-height: 1;
++  text-align: right;
++}
++#world-root .w-hud .w-objective.active::after { color: var(--game-accent); }
++#world-root .w-hud .w-objective.done::after { content: '\2713'; color: rgba(166,199,224,.75); }
++
++/* Prompt, subtitle, toast and tutorial: one accent edge and one short entry. */
++#world-root .w-hud .w-prompt,
++#world-root .w-hud .w-toast,
++#world-root .w-hud .w-tutorial { position: relative; }
++#world-root .w-hud .w-prompt {
++  gap: var(--ui-space-2);
++  padding: var(--ui-space-2) var(--ui-space-3);
++  border: 1px solid var(--ui-line-strong);
++  border-left-width: 0;
++  font-size: var(--ui-sm);
++  letter-spacing: .06em;
++}
++#world-root .w-hud .w-prompt::before,
++#world-root .w-hud .w-toast::before,
++#world-root .w-hud .w-tutorial::before,
++#world-root .w-hud .w-subtitles::before {
++  content: '';
++  position: absolute;
++  left: 0;
++  top: 0;
++  bottom: 0;
++  width: 2px;
++  background: var(--game-accent);
++}
++#world-root .w-hud .w-toast { padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-2) var(--ui-space-4); border-radius: 2px; }
++#world-root .w-hud .w-subtitles,
++#world-root .w-hud .w-tutorial { position: relative; padding-left: calc(var(--ui-space-3) + 2px); }
++#world-root .w-hud .w-prompt-hint {
++  min-width: 26px;
++  height: 26px;
++  padding: 0 6px;
++  border-radius: 3px;
++  font-size: var(--ui-xs);
++}
++#world-root .w-hud .w-sub-speaker { font-size: var(--ui-xs); letter-spacing: .16em; }
++#world-root .w-hud .w-sub-line { font-size: var(--ui-md); line-height: 1.45; }
++@keyframes shell-enter {
++  from { opacity: 0; transform: translateY(8px); }
++  to { opacity: 1; transform: none; }
++}
++#world-root .w-hud .w-prompt:not(.hidden),
++#world-root .w-hud .w-toast:not(.hidden),
++#world-root .w-hud .w-subtitles:not(.hidden),
++#world-root .w-hud .w-tutorial:not(.hidden) {
++  animation: shell-enter 170ms var(--shell-ease) both;
++}
++
++/* Touch controls: a 44 px floor, even spacing and a pressed state that reads
++   through a glove. The ring and the knob keep their existing geometry. */
++#world-root .w-hud .w-touch-btn {
++  min-width: 44px;
++  min-height: 44px;
++  padding: 0 var(--ui-space-2);
++  font-size: var(--ui-xs);
++  letter-spacing: .12em;
++}
++#world-root .w-hud .w-touch-right { gap: var(--ui-space-3); }
++#world-root .w-hud .w-touch-btn:active {
++  transform: scale(.95);
++  background: rgba(231,183,106,.22);
++  border-color: var(--game-accent);
++  color: var(--game-ink);
++}
++#world-root .w-hud .w-touch-btn.interact {
++  border-color: var(--game-accent);
++  color: var(--game-ink);
++}
++
++/* Phone HUD: the pad owns the bottom corners, so the minimap sits above the
++   stick and the round buttons move under the stats. The stick is 148 px on a
++   margin of 104 px (138 px and 92 px in portrait), so 260 px clears it on
++   every touch layout. Nothing overlaps at 360 px wide. */
++#world-root .w-hud--touch .w-minimap-wrap {
++  bottom: calc(env(safe-area-inset-bottom) + 260px);
++  left: max(10px, env(safe-area-inset-left));
++}
++#world-root .w-hud--touch .w-hud-buttons {
++  /* The two stat capsules stack from 16 px with a 22 px gap and are 47 px
++     tall, so the block is 116 px high and ends at 132 px. The round buttons
++     start 8 px below that instead of lying across both capsules. */
++  top: calc(env(safe-area-inset-top) + 140px);
++  bottom: auto;
++  right: max(10px, env(safe-area-inset-right));
++}
++#world-root .w-hud--touch .w-center-stack {
++  bottom: calc(env(safe-area-inset-bottom) + 262px);
++}
++@media (max-width: 430px) {
++  #world-root .w-hud .w-stats { gap: var(--ui-space-3); }
++  #world-root .w-hud .w-stat { min-width: 62px; }
++  #world-root .w-hud .w-stat-value { font-size: 15px; }
++  #world-root .w-hud .w-objectives { padding: var(--ui-space-1) var(--ui-space-2); }
++  #world-root .w-hud .w-center-stack { width: calc(100vw - 24px); }
++  #world-root .w-hud .w-minimap-wrap { width: 96px; }
++  #world-root .w-hud--touch .w-minimap-wrap { width: clamp(86px, 24vw, 104px); }
++}
++@media (max-height: 520px) and (orientation: landscape) {
++  #world-root .w-hud--touch .w-minimap-wrap {
++    top: calc(env(safe-area-inset-top) + 72px);
++    bottom: auto;
++    width: 84px;
++  }
++  #world-root .w-hud--touch .w-center-stack { bottom: var(--ui-space-2); width: min(300px,44vw); }
++}
++
++/* Motion budget: 160 ms or less everywhere, and none when the player asks. */
++@media (prefers-reduced-motion: reduce) {
++  .w-pause .tgg-pause-item,
++  .w-pause .tgg-pause-item::before,
++  .w-game .w-hud .w-touch-btn,
++  .w-game .w-hud .w-stick-knob,
++  .w-game .w-hud .w-round-btn {
++    transition: none;
++  }

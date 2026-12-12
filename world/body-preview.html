@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TGG — Vehicle body inspection</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; background: #05070a; font: 13px/1.4 "Helvetica Neue", Arial, sans-serif; color: #cfd8de; }
+      #stage { position: fixed; inset: 0; }
+      #hud { position: fixed; left: 16px; top: 16px; padding: 10px 14px; border: 1px solid #222b34; background: #0a0e14cc; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+      #hud b { color: #c8a96a; font-weight: 600; }
+      #hud span { color: #6f7c88; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="hud">Body <b id="body-label">coupe</b><br /><span id="spec-label"></span></div>
+    <script type="module" src="/src/world/game/body-preview.js"></script>
+  </body>
+</html>

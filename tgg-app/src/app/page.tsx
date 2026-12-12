@@ -1,3 +1,5 @@
+import { PRODUCTS } from '@/lib/product-directory';
+
 const services = [
   {
     name: 'TGG Source',
@@ -84,6 +86,22 @@ export default function Home() {
             </article>
           );
         })}
+      </section>
+
+      <section aria-labelledby="product-directory-title" style={{ marginTop: 32 }}>
+        <h2 id="product-directory-title">ONE TGG — product discovery</h2>
+        <p style={{ opacity: 0.8 }}>Existing application routes and recovery status. The OS is the unified launcher; this control-plane view does not certify production readiness.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 12 }}>
+          {PRODUCTS.map(product => (
+            <article key={product.id} style={{ border: '1px solid #263047', borderRadius: 12, padding: 16, background: '#111824' }}>
+              <strong>{product.name}</strong>
+              <p>{product.role}</p>
+              <p style={{ opacity: 0.8 }}>{product.status === 'app-route' ? 'Existing app route' : product.status === 'source-located' ? 'Source located' : 'Recovery required'}</p>
+              <p style={{ opacity: 0.8 }}>{product.note}</p>
+              {product.studio_url && <a href={product.studio_url} style={{ color: '#9ec5ff' }}>Open existing route</a>}
+            </article>
+          ))}
+        </div>
       </section>
 
       <section style={{ marginTop: 32, display: 'flex', gap: 18, flexWrap: 'wrap' }}>

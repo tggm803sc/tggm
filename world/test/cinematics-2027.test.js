@@ -15,6 +15,8 @@ import {
   missionOutroSequence,
   sequenceDuration,
   validateSequence,
+  bedExitPose,
+  BED_EXIT_KEYS,
 } from '../src/world/game/cinematic-sequences.js';
 import { createCinematicPlayer, shotAt } from '../src/world/game/cinematics.js';
 import { moveFocusIndex, stickDirection } from '../src/world/game/controller.js';
@@ -142,4 +144,43 @@ test('photo filters are real CSS grades with a natural default', () => {
   assert.ok(PHOTO_FILTERS.length >= 4);
   assert.equal(PHOTO_FILTERS[0].css, 'none');
   assert.ok(PHOTO_FILTERS.every((filter) => filter.id && filter.label));
+});
+
+// Guard the authored mattress placement and framing at narrow phone aspect.
+test('awakening lying shots keep the feet pivot and head on the mattress', () => {
+  const lying = CINEMATIC_SEQUENCES.awakening.shots.filter((shot) => shot.stage?.pose === 'lie' && !shot.motion);
+  assert.equal(lying.length, 3);
+  for (const { stage, camera } of lying) {
+    // Bed cover spans z -6.25..-4.35. An upright 1.8 m avatar pitched
+    // -90 degrees extends toward negative z from its feet pivot.
+    assert.ok(stage.z <= -4.35 && stage.z - 1.8 >= -6.25);
+    assert.ok(Math.abs(stage.x + 6) < 0.2);
+    assert.ok(stage.y >= 0.9);
+    assert.ok(camera.fov >= 60);
+    assert.ok(Math.abs(camera.target[2] + 5.3) < 0.2);
+  }
+});
+
+ test('bed exit is continuous and finishes at the standing gameplay spawn', () => {
+  const sequence = CINEMATIC_SEQUENCES.awakening;
+  const transition = sequence.shots.find(shot => shot.motion === 'bed-exit');
+  assert.ok(transition);
+  assert.equal(transition.stage.pose, 'lie');
+  assert.deepEqual(bedExitPose(0), BED_EXIT_KEYS[0]);
+  assert.deepEqual(bedExitPose(1), BED_EXIT_KEYS.at(-1));
+  assert.deepEqual(bedExitPose(0.2, true), bedExitPose(1));
+  const end = bedExitPose(1);
+  assert.equal(end.x, -5.6);
+  assert.equal(end.z, -3);
+  assert.equal(end.y, 0);
+  assert.equal(end.pitch, 0);
+  let previous = bedExitPose(0);
+  for (let i = 1; i <= 100; i++) {
+    const current = bedExitPose(i / 100);
+    assert.ok(Object.values(current).every(Number.isFinite));
+    assert.ok(current.y >= 0);
+    assert.ok(current.z >= previous.z);
+    assert.ok(Math.hypot(current.x-previous.x, current.y-previous.y, current.z-previous.z) < 0.12);
+    previous = current;
+  }
 });
