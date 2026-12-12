@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {createStudioCloud} from '../studio-cloud/server.mjs';
 
 const OPERATOR='operator@example.com';
 
-async function start(dir){
-  const app=createStudioCloud({queuePath:join(dir,'queue.json'),workersPath:join(dir,'workers.json'),operatorLogins:[OPERATOR]});
+async function start(dir,options={}){
+  const app=createStudioCloud({queuePath:join(dir,'queue.json'),workersPath:join(dir,'workers.json'),operatorLogins:[OPERATOR],...options});
   await new Promise(resolve=>app.operatorServer.listen(0,'127.0.0.1',resolve));
   await new Promise(resolve=>app.workerServer.listen(0,'127.0.0.1',resolve));
   return {
@@ -111,4 +116,94 @@ test('a failed worker job can be requeued and reclaimed',async()=>{
       await new Promise(resolve=>app.workerServer.close(resolve));
     }
   }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+const post=(base,path,body)=>call(base,path,{method:'POST',body});
+const enqueueProbe=(base,id,extra={})=>post(base,'/jobs/enqueue',{id,type:'model-probe',...extra});
+const close=server=>new Promise(resolve=>server.close(resolve));
+async function until(read,predicate,ms=5000){
+  const stop=performance.now()+ms;
+  for(;;){
+    const value=await read();
+    if(predicate(value))return value;
+    if(performance.now()>stop)throw Error('Timed out waiting for Studio Cloud fixture');
+    await sleep(30);
+  }
+}
+
+test('private waiter wakes on operator enqueue, skips unapproved assignment drafts, and respects a single model slot',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'tgg-worker-demand-'));
+  const {app,operator,worker}=await start(dir);
+  try{
+    assert.equal((await post(operator,'/jobs/enqueue',{id:'parked',type:'assignment-draft',priority:100})).status,200);
+    const waiting=post(worker,'/jobs/claim',{worker:'worker-one',waitMs:8000,ttl:60000});
+    await until(()=>app.status(),s=>s.dispatcher.workerWaiters===1);
+    assert.equal((await post(worker,'/jobs/claim',{worker:'worker-one',waitMs:8000})).status,429);
+    assert.equal((await enqueueProbe(operator,'first')).status,200);
+    const first=await Promise.race([waiting,sleep(3000).then(()=>null)]);
+    assert.equal(first?.json?.job?.id,'first');
+    await enqueueProbe(operator,'second');
+    const claim=await post(worker,'/jobs/claim',{worker:'worker-two'});
+    assert.equal(claim.json.job,null);
+    const follow=post(worker,'/jobs/claim',{worker:'worker-two',waitMs:8000});
+    await until(()=>app.status(),s=>s.dispatcher.workerWaiters===1);
+    const finished=await post(worker,'/jobs/finish',{id:'first',worker:'worker-one',attempt:1,evidence:{kind:'model-probe'}});
+    assert.equal(finished.json.job.status,'review');
+    assert.equal((await Promise.race([follow,sleep(3000).then(()=>null)]))?.json?.job?.id,'second');
+    assert.equal((await call(operator,'/jobs/parked')).json.job.status,'queued');
+  }finally{await Promise.all([close(app.operatorServer),close(app.workerServer)]);await rm(dir,{recursive:true,force:true});}
+});
+
+test('rolling starts budget persists after restart and reopens at the sixty-second boundary',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'tgg-worker-budget-'));
+  let time=100000;const options={now:()=>time,probeStartsPerMinute:1};
+  let stack=await start(dir,options);
+  try{
+    const first=stack;
+    await enqueueProbe(first.operator,'first');
+    await enqueueProbe(first.operator,'second');
+    assert.equal((await post(first.worker,'/jobs/claim',{worker:'worker-one'})).json.job.id,'first');
+    await post(first.worker,'/jobs/finish',{id:'first',worker:'worker-one',attempt:1,evidence:{}});
+    await Promise.all([close(first.app.operatorServer),close(first.app.workerServer)]);
+    stack=await start(dir,options);
+    time+=59999;
+    assert.equal((await post(stack.worker,'/jobs/claim',{worker:'worker-two'})).json.job,null);
+    time++;
+    assert.equal((await post(stack.worker,'/jobs/claim',{worker:'worker-two'})).json.job.id,'second');
+  }finally{await Promise.all([close(stack.app.operatorServer),close(stack.app.workerServer)]);await rm(dir,{recursive:true,force:true});}
+});
+
+test('the continuous worker drains two locally approved probes without an external scheduler',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'tgg-worker-continuous-'));
+  const {app,operator,worker}=await start(dir);
+  const calls=[];
+  const ollama=createServer(async(req,res)=>{
+    res.setHeader('Content-Type','application/json');
+    if(req.url==='/api/tags')return res.end(JSON.stringify({models:[{name:'qwen2.5-coder:3b',size:100}]}));
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const request=JSON.parse(Buffer.concat(chunks).toString());
+    calls.push(request);
+    return res.end(JSON.stringify({response:'fixture result',eval_count:3}));
+  });
+  await new Promise(resolve=>ollama.listen(0,'127.0.0.1',resolve));
+  const child=spawn(process.execPath,[fileURLToPath(new URL('../studio-cloud/worker.mjs',import.meta.url))],{
+    env:{...process.env,TGG_STUDIO_URL:worker,TGG_OLLAMA_URL:'http://127.0.0.1:'+ollama.address().port,
+      TGG_WORKER_ID:'studio-fixture',TGG_WORKER_MODEL:'qwen2.5-coder:3b'},stdio:'ignore',
+  });
+  const exited=once(child,'exit');
+  try{
+    await until(()=>app.status(),s=>s.dispatcher.workerWaiters===1);
+    await enqueueProbe(operator,'first',{payload:{prompt:'first',maxTokens:9999}});
+    await enqueueProbe(operator,'second',{payload:{prompt:'second'}});
+    await until(()=>app.status(),s=>s.counts.review===2,4500);
+    assert.deepEqual(calls.map(c=>c.prompt),['first','second']);
+    assert.equal(calls[0].options.num_predict,256);
+    assert.equal(calls[1].options.num_predict,120);
+    assert.equal((await call(operator,'/jobs/first')).json.job.evidence.acceptance,'pending');
+  }finally{
+    if(child.exitCode===null)child.kill();
+    await exited;
+    await Promise.all([close(ollama),close(app.operatorServer),close(app.workerServer)]);
+    await rm(dir,{recursive:true,force:true});
+  }
 });
