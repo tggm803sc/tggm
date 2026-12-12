@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStudioCloud } from '../studio-cloud/server.mjs';
 
 const login='fixture@example.invalid';
-async function listen(t,path,{allowProbeRevoke=false,now=()=>1000}={}) {
+async function listen(t,path,{allowProbeRevoke=false,now=()=>1000,grant=randomBytes(32),configured=true}={}) {
   const app=createStudioCloud({queuePath:join(path,'queue.json'),workersPath:join(path,'workers.json'),
-    operatorLogins:[login],allowProbeRevoke,now});
+    operatorLogins:[login],allowProbeRevoke,now,probeRevokeGrant:configured?grant:undefined});
   const listeners=[app.operatorServer,app.workerServer];
   for(const server of listeners) await new Promise((resolve,reject)=>{
     server.once('error',reject);server.listen(0,'127.0.0.1',resolve);
@@ -24,12 +25,12 @@ async function listen(t,path,{allowProbeRevoke=false,now=()=>1000}={}) {
   const req=async (server,route,data,headers={})=>{
     const r=await fetch('http://127.0.0.1:'+server.address().port+route,{
       method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...headers},
-      body:data===undefined?undefined:JSON.stringify(data)
+      body:data===undefined?undefined:typeof data==='string'?data:JSON.stringify(data)
     });
     return {code:r.status,body:await r.json()};
   };
   return {app,close,
-    operator:(route,data,headers={})=>req(app.operatorServer,route,data,{'Tailscale-User-Login':login,'X-Forwarded-For':'192.0.2.4',...headers}),
+    operator:(route,data,headers={})=>req(app.operatorServer,route,data,{'Tailscale-User-Login':login,'X-Forwarded-For':'192.0.2.4',...(route==='/jobs/revoke-probe'&&headers!==null?{'TGG-Probe-Revoke-Grant':grant.toString('base64url')}:{}),...headers}),
     worker:(route,data)=>req(app.workerServer,route,data), bare:(data)=>req(app.operatorServer,'/jobs/revoke-probe',data)};
 }
 async function folder(t) {
@@ -42,7 +43,20 @@ test('default off, authenticated existing operator only, no arbitrary payload or
   const inactive=await listen(t,p);
   assert.equal((await inactive.operator('/jobs/revoke-probe',{id:'probe-a'})).code,405);
   await inactive.close();
+  const unconfigured=await listen(t,p,{allowProbeRevoke:true,configured:false});
+  assert.equal((await unconfigured.operator('/jobs/revoke-probe',{id:'probe-a'})).code,403);
+  await unconfigured.close();
   const local=await listen(t,p,{allowProbeRevoke:true});
+  await local.app.queue.seed([{id:'probe-a',type:'model-probe'}]);
+  assert.equal((await local.operator('/jobs/revoke-probe',{id:'probe-a'},null)).code,403);
+  for(const value of ['',randomBytes(32).toString('base64url'),'bad']) {
+    const denied=await local.operator('/jobs/revoke-probe',{id:'probe-a'},{'TGG-Probe-Revoke-Grant':value});
+    assert.deepEqual(denied,{code:403,body:{error:'Probe revoke grant required'}});
+  }
+  assert.equal((await local.operator('/jobs/revoke-probe',{id:'probe-a'},{'Content-Type':'text/plain'})).code,415);
+  for(const wire of ['bad','"probe-a"','["probe-a"]','{"id":12}','{"id":"probe-a","id":"probe-b"}','{"id":"probe-a"} extra'])
+    assert.equal((await local.operator('/jobs/revoke-probe',wire)).code,400);
+  assert.equal((await local.app.queue.snapshot()).jobs.find(j=>j.id==='probe-a').status,'queued');
   assert.equal((await local.bare({id:'probe-a'})).code,401);
   assert.equal((await local.operator('/jobs/revoke-probe',{id:'probe-a'},{'Tailscale-Funnel-Request':'1'})).code,403);
   assert.equal((await local.operator('/jobs/revoke-probe',{id:'probe-a'},{'Tailscale-User-Login':'other@example.invalid'})).code,403);

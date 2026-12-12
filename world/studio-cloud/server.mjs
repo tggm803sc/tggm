@@ -1,4 +1,5 @@
 import {createServer} from 'node:http';
+import {timingSafeEqual} from 'node:crypto';
 import { ASSIGNMENT_TYPE, nextAssignment, normalizeAssignmentJob } from '../src/production/assignment-manifest.mjs';
 import {pathToFileURL} from 'node:url';
 import {createQueueStore,probeSlotUntil} from '../src/production/autopilot-store.mjs';
@@ -9,13 +10,14 @@ import {createDemand,CLAIM_WAIT_MS,PROBE_STARTS_PER_MINUTE} from './worker-deman
 
 const MAX_BODY=64*1024;
 
-async function body(req){
+async function body(req,wire=false){
   let size=0;const chunks=[];
   for await(const chunk of req){
     size+=chunk.length;
     if(size>MAX_BODY)throw Object.assign(Error('Body too large'),{status:413});
     chunks.push(chunk);
   }
+  if(wire)return Buffer.concat(chunks).toString('utf8');
   if(!chunks.length)return {};
   try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
   catch{throw Object.assign(Error('Invalid JSON'),{status:400});}
@@ -44,9 +46,13 @@ function operatorLogin(req,allowlist){
   return {login,reason:null};
 }
 
-export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now,probeStartsPerMinute=PROBE_STARTS_PER_MINUTE,allowProbeRevoke=false}){
+export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now,probeStartsPerMinute=PROBE_STARTS_PER_MINUTE,allowProbeRevoke=false,probeRevokeGrant}){
   const allowlist=new Set(operatorLogins.map(login=>String(login).trim().toLowerCase()).filter(Boolean));
   if(!allowlist.size)throw Error('At least one Tailscale operator login is required');
+  // Programmatic opt-in only: the embedding operator owns the ephemeral random
+  // 32-byte grant. Neither the CLI, URLs, nor the public UI can configure it.
+  const revokeGrant=allowProbeRevoke===true&&Buffer.isBuffer(probeRevokeGrant)&&probeRevokeGrant.length===32
+    ?Buffer.from(probeRevokeGrant.toString('base64url'),'ascii'):null;
   const queue=createQueueStore(queuePath);
   const workers=createWorkerStore(workersPath);
   const demand=createDemand();
@@ -104,15 +110,22 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
       if(req.method==='POST'&&url.pathname==='/jobs/revoke-probe'&&allowProbeRevoke===true){
         if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))
           return sendJson(res,403,{error:'Probe revoke requires local operator ingress'});
-        const data=await body(req);
-        if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||
-            typeof data.id!=='string'||!(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/).test(data.id))
-          return sendJson(res,400,{error:'Exact model probe ID required'});
-        const revoked=await queue.revokeProbe(data.id,now());
+        const presented=req.headers['tgg-probe-revoke-grant'];
+        if(!revokeGrant||typeof presented!=='string'||!(/^[A-Za-z0-9_-]{43}$/).test(presented)||
+           !timingSafeEqual(revokeGrant,Buffer.from(presented,'ascii')))
+          return sendJson(res,403,{error:'Probe revoke grant required'});
+        if(!(/^application\/json(?:[ \t]*;[ \t]*charset=utf-8)?$/i).test(req.headers['content-type']||''))
+          return sendJson(res,415,{error:'Probe revoke requires application/json'});
+        // Accept only one literal JSON id. In particular, duplicate ids cannot
+        // silently change the target by JSON.parse's last-wins behavior.
+        const match=/^[\x20\t\r\n]*\{[\x20\t\r\n]*"id"[\x20\t\r\n]*:[\x20\t\r\n]*"([A-Za-z0-9][A-Za-z0-9._-]{0,127})"[\x20\t\r\n]*\}[\x20\t\r\n]*(?![\s\S])/.exec(await body(req,true));
+        if(!match)return sendJson(res,400,{error:'Exact model probe ID required'});
+        const id=match[1];
+        const revoked=await queue.revokeProbe(id,now());
         if(revoked.result==='not-found')return sendJson(res,404,{error:'Model probe not found'});
         if(revoked.result==='not-revocable')return sendJson(res,409,{error:'Model probe cannot be revoked'});
         if(revoked.result==='revoked')demand.wake();
-        return sendJson(res,200,{id:data.id,status:'revoked',alreadyRevoked:revoked.result==='already-revoked',
+        return sendJson(res,200,{id,status:'revoked',alreadyRevoked:revoked.result==='already-revoked',
           draining:revoked.draining,physicalCancellation:false});
       }
       if(req.method==='POST'&&url.pathname==='/jobs/enqueue'){
