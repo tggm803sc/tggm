@@ -1,0 +1,68 @@
+name: TGG Horizon portrait cockpit proof
+on:
+  pull_request:
+    paths:
+      - world/src/world/game/vehicle-camera.js
+      - world/src/world/game/horizon-instruments.js
+      - world/src/world/ui/hud-2027.css
+      - world/test/world-horizon-portrait-cockpit.test.js
+      - world/scripts/capture-horizon-portrait.mjs
+      - .github/workflows/tgg-horizon-portrait-visual.yml
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Check camera contracts and quality-switch instrument updates
+        working-directory: world
+        run: node --test test/world-horizon-portrait-cockpit.test.js test/world-family-sedan-cabin.test.js test/world-vehicle-camera.test.js test/world-vehicle-camera-reverse.test.js
+      - name: Build both matching candidates
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          BASEDIR="$RUNNER_TEMP/horizon-before"
+          git worktree add --detach "$BASEDIR" "$BASE_SHA"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          cmp "$BASEDIR/world/package-lock.json" world/package-lock.json
+          ln -s "$PWD/world/node_modules" "$BASEDIR/world/node_modules"
+          (cd "$BASEDIR/world" && npm run build)
+          (cd world && npm run build)
+          mkdir -p "$RUNNER_TEMP/horizon-evidence"
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/horizon-evidence/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Compare both production games with ordinary touch camera and driving inputs
+        working-directory: world
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4171 --bind 127.0.0.1 --directory "$RUNNER_TEMP/horizon-before/world/dist" > "$RUNNER_TEMP/horizon-evidence/before-server.log" 2>&1 &
+          before=$!
+          python3 -m http.server 4172 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/horizon-evidence/after-server.log" 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4171/world.html >/dev/null
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4171/world.html before "$RUNNER_TEMP/horizon-evidence"
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4172/world.html after "$RUNNER_TEMP/horizon-evidence"
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4171/world.html before-landscape "$RUNNER_TEMP/horizon-evidence" 844 390 idle-only
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4172/world.html after-landscape "$RUNNER_TEMP/horizon-evidence" 844 390 idle-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: horizon-portrait-comparison
+          path: ${{ runner.temp }}/horizon-evidence
+          if-no-files-found: error

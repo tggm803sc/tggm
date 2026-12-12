@@ -84,6 +84,13 @@ class FakeElement extends FakeNode {
         element.className = [...set].join(' ');
       },
       contains: (name) => names().has(name),
+      toggle: (name, force) => {
+        const set = names();
+        const present = force === undefined ? !set.has(name) : Boolean(force);
+        if (present) set.add(name); else set.delete(name);
+        element.className = [...set].join(' ');
+        return present;
+      },
     };
   }
 

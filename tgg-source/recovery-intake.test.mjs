@@ -2,9 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {tmpdir,devNull} from 'node:os';
 import {join} from 'node:path';
-import {inspectRecovery} from './recovery-intake.mjs';
+// GitHub runners may install LFS system-wide. Use real Git with only
+// the test repositories' local config, including the rejection fixture.
+process.env.GIT_CONFIG_NOSYSTEM='1';
+process.env.GIT_CONFIG_GLOBAL=devNull;
+const {inspectRecovery}=await import('./recovery-intake.mjs');
 
 function git(cwd,...args){
   return execFileSync('git',args,{cwd,encoding:'utf8'}).trim();

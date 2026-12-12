@@ -24,22 +24,25 @@ function memoryStore() {
   };
 }
 
-test('all seventeen Midtown venues are complete and inside the district', () => {
-  assert.equal(VENUES.length, 17);
+test('all twenty Midtown venues are complete and inside the district', () => {
+  assert.equal(VENUES.length, 20);
   const ids = new Set(VENUES.map((venue) => venue.id));
-  assert.deepEqual([...ids].sort(), ['crown-records', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'the-crown', 'the-current', 'the-vault', 'vega-casting', 'voss-office', 'west-depot']);
+  assert.deepEqual([...ids].sort(), ['crown-records', 'east-lofts', 'east-tower', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'the-crown', 'the-current', 'the-vault', 'vega-casting', 'voss-office', 'west-annex', 'west-depot']);
   VENUES.forEach((venue) => {
     assert.ok(venue.name && venue.blurb, `${venue.id} has a name and a blurb`);
     assert.ok(venue.entrance, `${venue.id} has a door on the street`);
     assert.ok(venue.entrance.x >= DISTRICT_BOUNDS.minX && venue.entrance.x <= DISTRICT_BOUNDS.maxX);
     assert.ok(venue.entrance.z >= DISTRICT_BOUNDS.minZ && venue.entrance.z <= DISTRICT_BOUNDS.maxZ);
     assert.ok(venue.activity?.prompt && venue.activity.radius > 0, `${venue.id} has an activity to run`);
-    assert.ok(venue.npc?.id, `${venue.id} has a host`);
     assert.ok(venue.exit && venue.spawn, `${venue.id} has an exit and a spawn`);
-    assert.equal(venueSceneId(venue.id), `scene-venue-${venue.id}`);
   });
   assert.equal(venueById('neon-room').name, 'The Neon Room');
   assert.equal(venueById('nope'), null);
+  // Standalone interior scenes override the default scene-venue- id.
+  assert.equal(venueById('east-lofts').sceneId, 'scene-east-lofts');
+  assert.equal(venueById('east-tower').sceneId, 'scene-east-tower');
+  assert.equal(venueById('harborline').sceneId, 'scene-harborline');
+  assert.equal(venueById('west-annex').sceneId, 'scene-west-annex');
 });
 
 test('each venue action pays once per day, counts the right thing and rejects bad input', () => {

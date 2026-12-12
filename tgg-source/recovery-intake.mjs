@@ -1,11 +1,17 @@
 import {execFile} from 'node:child_process';
 import {parseArgs,promisify} from 'node:util';
+import {devNull} from 'node:os';
 import {realpath} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
 const execFileAsync=promisify(execFile);
 const gitEnvironment=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('GIT_')));
 Object.assign(gitEnvironment,{GIT_OPTIONAL_LOCKS:'0',GIT_TERMINAL_PROMPT:'0',GIT_NO_LAZY_FETCH:'1',GIT_NO_REPLACE_OBJECTS:'1'});
+
+// Only honor opt-outs from ambient Git configuration. Never accept a
+// caller-supplied config path, repository override or filter command.
+if(process.env.GIT_CONFIG_NOSYSTEM==='1')gitEnvironment.GIT_CONFIG_NOSYSTEM='1';
+if(process.env.GIT_CONFIG_GLOBAL===devNull)gitEnvironment.GIT_CONFIG_GLOBAL=devNull;
 
 async function git(cwd,args){
   const {stdout}=await execFileAsync('git',['--no-pager','-c','core.fsmonitor=false',...args],{

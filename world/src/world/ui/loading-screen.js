@@ -31,6 +31,7 @@ export function createLoadingScreen({ root = resolveRoot() } = {}) {
   let current = 'boot';
   let finished = false;
   let failed = false;
+  let retryAction = null;
   const reached = new Set(['boot']);
 
   const el = root;
@@ -96,9 +97,10 @@ export function createLoadingScreen({ root = resolveRoot() } = {}) {
     setTimeout(() => el.remove(), 520);
   }
 
-  function fail(error) {
+  function fail(error, { onRetry = null } = {}) {
     if (finished || failed) return;
     failed = true;
+    retryAction = onRetry;
     const message = error?.message || String(error || 'The world could not start.');
     if (label) label.textContent = 'Meridian did not load';
     if (step) step.textContent = 'Something failed while building the world';
@@ -114,7 +116,16 @@ export function createLoadingScreen({ root = resolveRoot() } = {}) {
 
   if (retry) {
     retry.addEventListener('click', () => {
-      if (typeof location !== 'undefined') location.reload();
+      if (retryAction) {
+        const action = retryAction;
+        retryAction = null;
+        failed = false;
+        el?.classList.remove('is-error');
+        el?.setAttribute('role','status');
+        if (errorBox) errorBox.hidden = true;
+        stage('scene', 'Loading your 3D player…');
+        action();
+      } else if (typeof location !== 'undefined') location.reload();
     });
   }
 
