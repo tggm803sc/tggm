@@ -1,4 +1,4 @@
-# TGG World: 100 ideas for a cinematic, playable world
+# TGG World: 150 ideas for a cinematic, playable world
 
 **Working development slate, not approved new canon.** Build on the real TGG World. The highest-priority sequence is the family garage → Main Street → I‑77 → 721 East → return to the family home. Ship verified slices, not a separate demo.
 
@@ -156,3 +156,75 @@
 **Acceptance:** load → reload → enter → drive onto Main Street under normal controls; then return and park. Verify clear near/far-side pedestrian paths and keep the scene usable with skip and reduced motion.
 
 **Release labels:** Proposed • In development • Verified in browser • Verified on device • Live. Evidence belongs next to the actual change, not on a wish-list entry.
+
+## 101–110 · Graphics and material realism
+
+101. Apply physically based materials to roads, buildings, vehicles, clothes and furniture. Verify roughness and lighting under the same cloudy and sunny views, not just in an asset preview.
+102. Improve sunlight, contact shadows and ambient light. The garage door should reveal outdoor light without making the whole room glow.
+103. Give cars, glass, wet asphalt and polished floors believable reflections. Use baked environment maps and material-specific roughness before adding costly screen-space effects.
+104. Replace architectural boxes with recognizable structures. Add openings, wall thickness and visible roof details; don’t give a building a fake accessible door.
+105. Use layered grass, trees and roadside planting. Preserve sight triangles at exits and instance foliage at distance.
+106. Add convincing horizon depth, sky, clouds and fog that respond to weather. Keep road cues and pedestrians readable during storms.
+107. Give the highway asphalt, curb cuts, crack variants and patched sections at believable scale; keep the markings sharp without visible tiling or flicker.
+108. Stage homes with practical lighting and appropriate wall, floor, metal and wood surfaces. Measure the garage, kitchen and apartment from three actual views.
+109. Budget texture sizes and filtering by importance and device. Faces and near scenes get priority; verify download, frame time and memory on Android hardware.
+110. Use one visual reference and capture setup across districts. Treat any unreviewed district as pending rather than inheriting another district’s pass.
+
+## 111–120 · Fully 3D people and movement
+
+111. Replace placeholder bodies with approved, fully 3D characters; verify in Creator, house, car and street, including older saves and unavailable assets.
+112. Improve faces, eyes, skin and hair under the game’s lighting; compare close-up and normal player distance rather than only showing a staged portrait.
+113. Verify natural proportions and compatible outfit and appearance customizations across rigs. Changing clothes must not silently change a saved character.
+114. Improve walking, jogging, turning and stopping. Capture the feet and knees before and after along one matched hallway route.
+115. Add or refine sit, stand, sleep and wake animations that respect collision and recover cleanly if an interaction is canceled.
+116. Align hands to tested door handles, boxes and appliances. Retarget by interaction size; do not stretch arms to cover missed placement.
+117. Add lip synchronization for approved dialogue, with clear subtitles and a silent/reduced-motion path. Don’t invent cast lines to fill gaps.
+118. Stage NPCs looking toward the speaker, reacting at appropriate pauses, and returning to their scheduled activity when the conversation ends.
+119. Make clothes hang and crease like fabric without a heavy simulation. Verify jacket sleeves while seated, steering and carrying boxes.
+120. Keep the same fully 3D identity on Android at lower geometry and texture cost. Never swap in a flat player model.
+
+## 121–130 · Vehicles and the connected drive
+
+121. Improve playable vehicle bodies and cabins together; confirm each car’s exterior matches the one selected and the interior clears the wheels and driver.
+122. Make a readable dashboard, steering wheel and mirrors in the driving view. Prioritize mobile legibility and real instrument values before cosmetic screens.
+123. Animate door hinges, trunk, wheel steering, suspension and lights from the actual vehicle state, with no detached parts during entry or collision.
+124. Tune low-speed steering, braking and acceleration for precise garage parking and ordinary highway merges. Compare keyboard and touch, with input from real hardware separately.
+125. Connect each planned interstate lane and shoulder to a usable road. Test every entrance, exit, bridge and regional connection in both directions.
+126. Fix overlapping decks, misleading junction paint and misplaced service-road stripes. Generate paint and lane placement from shared geometry where feasible.
+127. Make traffic keep bumper gaps, merge, yield, obey signals and stay in its lane across scene boundaries. Test both directions and a parked/stopped player.
+128. Sound the engine under load, tires by surface, doors by actual position, and street ambience by distance. Respect audio focus on Android.
+129. Start fresh Moving Day cars inside the family garage, allow a physical departure and return, and preserve older saved parking positions.
+130. Make two-way regional travel continuous through Chester, Richburg, Rock Hill, Fort Mill, Charlotte and Meridian without menu teleports.
+
+## 131–140 · TGG Cinematic Director in gameplay
+
+131. Extend the existing TGG Director with a game-side scene beat that has a trigger, authored camera target, validation, skip and return-to-control path.
+132. Compose readable moving shots and smooth handoffs without changing where the player stands or drives. Cancel cleanly for player look input and reduce motion.
+133. Make important sequences interactive first. Any optional cinematic must preserve collision, input, cargo, position and the intended checkpoint.
+134. Frame approved story openings only after resolving the bus/airport/Moving Day order explicitly. Don't rewrite roles or dialogue to make a trailer work.
+135. Use original scene-specific sound and music. Let an authentic latch, garage motor and street ambience carry the departure before adding a score.
+136. Direct cast with pauses, eye lines, posture and small actions. Test how acting reads in gameplay distances, not just close-ups.
+137. Give every major mission a storyboard with player objective, blocking, asset needs, camera boundaries, sound, accessibility and a test.
+138. Connect walking, driving and interiors without detached fades or hidden movement. Cameras may change, player and vehicle state may not.
+139. Write decisions with a visible response and saved downstream consequence. Keep non-music careers and the approved Gate 9 prerequisite intact.
+140. Finish one Moving Day chapter from bedroom to independent living and return, with normal controls and honest evidence for where the run ends.
+
+## 141–150 · Finish, verify and release
+
+141. Finish every accessible family room: enter, navigate, use furniture or appliances and exit. Record a room-by-room view and walkability check.
+142. Finish the garage, driveway, backyard and neighborhood as one readable property. Keep both directions clear for cars, pedestrians and return visits.
+143. Finish 721 East parking, leasing, shared areas and furnished accessible units. Check keys, stairs, elevator, chores and save/resume in gameplay.
+144. Build usable businesses with actual entries, hours, staff and paid gameplay. Shop, eat, fuel up and work at places the map really reaches.
+145. Make NPC schedules matter through repeatable visits and state that stays correct offscreen. Don’t reset identities at district boundaries.
+146. Finish all seven careers with distinct in-game tasks, advancement, outcomes and saved rewards. No career becomes a generic menu activity.
+147. Stream visible geometry ahead of the player and release distant assets safely. Measure physical Android launch, stutter, frame time and memory before calling it optimized.
+148. Finish production menus, responsive touch controls, loading, clear settings and save recovery. Check interruption, blocked actions, localization space and update behavior.
+149. Exercise core gameplay automatically with normal controls and matched visual captures. Reject false passes from debug placement-only cases or stale build evidence.
+150. Release one connected, playable TGG World with verified save compatibility, gameplay, campaign, visual acceptance and live revision. A passing branch alone is not the release.
+
+### Reference translation, not an asset brief
+
+- User-supplied [**One** PlayStation longplay](https://www.youtube.com/watch?v=kK7n0B9X1iU) is a reference for presentation, not a graphics or genre target. The publicly indexed description gives the opening FMV at 0:27 and first stage at 1:24. Treat these as published chapter labels, not frame-by-frame observations.
+- The existing [developer interview](https://www.oldschoolgamermagazine.com/ronald-pieket-one-man-on-the-run/) explains a focused premise and quick pacing. The [original manual](https://www.videogamemanual.com/ps1/One%20%28USA%29.pdf) documents stage progression and a broader camera view. Borrow clarity, not the linear combat, characters, camera lock, plot, music or assets: one readable reason to act, one spatial reveal, then a clean handoff to the player. Preload the next visible destination while the player is busy with the current one. This is an inference for TGG, not a claim that the whole video was watched.
+- Moving Day translation: a loaded trunk closes, the garage rolls open, Main Street is visible before the player moves, and ambient sound leads the transition. The cinematics do not create a new mission order or teleport the driver.
+- Use the [150-idea tracker](TGG-WORLD-REALITY-150-TRACKER.md) for full-vs-partial evidence, dependencies, responsible department and staged rollout. Production art and camera work must be verified on the actual game entry point.
