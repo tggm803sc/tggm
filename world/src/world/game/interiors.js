@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
-import { dressInterior } from './interior-dressing.js';
+import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
 import { defineDoorExit } from './door-exits.js';
@@ -24,7 +24,7 @@ const PALETTES = {
   club: { wall: '#181420', floor: '#241a26', trim: '#ff5f8f', light: '#ff7bb0', accent: '#8f6cff' },
   radio: { wall: '#131b1e', floor: '#1b2428', trim: '#7cf6c9', light: '#9ef7dd', accent: '#f0a35e' },
   casting: { wall: '#1e1a16', floor: '#26211c', trim: '#f0a35e', light: '#ffd9a8', accent: '#d94f8a' },
-  vault: { wall: '#171720', floor: '#20202b', trim: '#c9a2ff', light: '#d9b8ff', accent: '#f0c94a' },
+  vault: { wall: '#1d242d', floor: '#252a32', trim: '#ece4d4', light: '#e0e8e9', accent: '#ffb767' },
   diner: { wall: '#241d17', floor: '#2b241d', trim: '#f0c94a', light: '#ffe3a8', accent: '#b8563f' },
   shop: { wall: '#161d1c', floor: '#202725', trim: '#9fe8d8', light: '#c8fff0', accent: '#d9a24a' },
   office: { wall: '#1a1d22', floor: '#22262c', trim: '#d9a24a', light: '#ffe0b0', accent: '#9fc8e8' },
@@ -65,6 +65,7 @@ function panel(root, w, h, d, mat, position, rotationY = 0) {
 export function buildInterior(venue, { settings, detail = true } = {}) {
   if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
   const palette = PALETTES[venue.kind] || PALETTES.club;
+  const isVault = venue.id === 'the-vault';
   const root = new THREE.Group();
   root.name = `venue-${venue.id}`;
   const colliders = [];
@@ -92,7 +93,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
 
   // Ceiling strips instead of a full roof, so the camera never clips inside.
   [-4, 0, 4].forEach((x) => {
-    panel(root, 0.4, 0.12, DEPTH - 3, emissive(palette.trim, 0.6), [x, HEIGHT - 0.4, 0]);
+    panel(root, 0.4, 0.12, DEPTH - 3, emissive(isVault ? '#aab6c0' : palette.trim, isVault ? 0.17 : 0.6), [x, HEIGHT - 0.4, 0]);
   });
 
   // Door -------------------------------------------------------------------
@@ -100,7 +101,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   // a door if it has a hinge, a width and an open amount. It starts open, so the
   // room behaves exactly as before; the session closes it when the player walks
   // away and opens it on approach, and collision follows the leaf.
-  const doorMat = emissive(palette.trim, 0.9);
+  const doorMat = isVault ? material('#44545d', { emissive:'#718b92', emissiveIntensity:0.42, roughness:0.63 }) : emissive(palette.trim, 0.9);
   const exitDoorGroup = new THREE.Group();
   exitDoorGroup.name = 'venue-exit-door';
   exitDoorGroup.position.set(-DOOR_HALF, 0, HALF_D - 0.34);
@@ -121,8 +122,10 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     open: 1,
     group: exitDoorGroup,
   }];
-  const doorSign = signBoard(venue.name, 'exit', { width: 3.6, height: 1.1, color: palette.trim, background: '#0b0e14' });
-  doorSign.position.set(0, 3.9, HALF_D - 0.42);
+  const doorSign = signBoard(isVault ? 'EXIT' : venue.name, isVault ? 'MERIDIAN' : 'exit',
+    { width: isVault ? 2.6 : 3.6, height: isVault ? 0.7 : 1.1, color: palette.trim, background: '#0b0e14' });
+  // Clear the existing shared push-bar emergency practical below the placard.
+  doorSign.position.set(0, isVault ? 4.48 : 3.9, HALF_D - 0.42);
   doorSign.rotation.y = Math.PI;
   root.add(doorSign);
   const exitRing = objectiveRing(1.5);
@@ -130,7 +133,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.add(exitRing);
 
   // Venue marquee over the activity end.
-  const marquee = signBoard(venue.name, venue.blurb, { width: 12, height: 2.2, color: palette.trim, background: '#090c12' });
+  const marquee = signBoard(venue.name, venue.blurb, { width: 12, height: 2.2, color: isVault ? '#efc284' : palette.trim, background: '#090c12' });
   marquee.position.set(0, 4.2, -HALF_D + 0.35);
   root.add(marquee);
 
@@ -141,8 +144,10 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     root.add(light);
     lights.push(light);
   };
-  addLight(palette.light, 220, [0, 4.4, 2]);
-  addLight(palette.accent, 150, [0, 4.2, -6]);
+  // Re-aim the existing lights: neutral at the entrance; warm behind and to
+  // one side of the working room. Mobile Low can still read the baked pool.
+  addLight(palette.light, isVault ? 115 : 220, isVault ? [0, 3.8, 5.1] : [0, 4.4, 2]);
+  addLight(palette.accent, isVault ? 155 : 150, isVault ? [-2.6, 3.4, -5.8] : [0, 4.2, -6], isVault ? 17 : 26);
 
   const prop = (color, options) => material(color, options);
 
@@ -576,14 +581,16 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   } else {
     // Vault lounge: sofas, host desk, bar, chandelier.
     solid(root, colliders, 8, 1.05, 2, prop('#1b1b25'), [0, 0.52, -6.3], 'host-desk');
-    panel(root, 7.6, 0.1, 1.9, prop('#2c2c3a'), [0, 1.08, -6.3]);
+    const hostTop = panel(root, 7.6, 0.1, 1.9,
+      isVault ? prop('#634c35', { emissive:'#d09952', emissiveIntensity:0.24, roughness:0.55 }) : prop('#2c2c3a'), [0, 1.08, -6.3]);
+    if(isVault) hostTop.name='vault-amber-host-desk';
     [-7.2, 7.2].forEach((x, index) => {
       solid(root, colliders, 4.4, 0.9, 1.5, prop(index ? '#241f30' : '#1f1b2a'), [x, 0.45, -1.6], 'sofa');
       solid(root, colliders, 4.4, 0.9, 0.5, prop('#2a2438'), [x, 0.95, -2.3], 'sofa-back');
     });
     solid(root, colliders, 5, 1.15, 10, prop('#1d1d29'), [-10.6, 0.57, 2], 'bar');
     solid(root, colliders, 5.2, 0.14, 10.2, prop('#2a2a3a'), [-10.6, 1.18, 2]);
-    const chandelier = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.1, 1.2, 12, 1, true), emissive(palette.light, 0.55));
+    const chandelier = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.1, 1.2, 12, 1, true), emissive(isVault ? '#dec5a0' : palette.light, isVault ? 0.3 : 0.55));
     chandelier.position.set(0, 3.9, 1);
     root.add(chandelier);
     if (venue.id === 'the-vault') {
@@ -597,7 +604,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
         minZ: min.z, maxZ: max.z, top: max.y, tag: chandelier.name,
       });
     }
-    panel(root, 0.16, 2.6, 9, emissive(palette.trim, 0.7), [HALF_W - 0.6, 2.7, 0]);
+    panel(root, 0.16, 2.6, 9, emissive(isVault ? '#536879' : palette.trim, isVault ? 0.23 : 0.7), [HALF_W - 0.6, 2.7, 0]);
   }
 
   // Shared finish: skirting, rug, pendants, pooled light, planting and art.
@@ -608,7 +615,11 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   // The Vault is the floor's flagship: mastering desk, metre bridge, executive
   // desk, wings chairs and the safe door it is named for. Only this venue gets
   // it, so the other clubs keep their own programmes.
-  if (venue.id === 'the-vault') {
+  if (isVault) {
+    const workingPool = lightPool(9, 7, '#ffbd75', { opacity:0.31 });
+    workingPool.name='vault-baked-amber-set-pool';
+    workingPool.position.set(0, 0.055, -4.5);
+    root.add(workingPool);
     const signature = buildVaultSignature();
     root.add(signature.group);
     root.userData.signature = signature;
