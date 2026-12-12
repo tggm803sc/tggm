@@ -33,6 +33,8 @@ const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const garageStartOnly = process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
+const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
 }
@@ -828,7 +830,7 @@ async function furnishChapterApartment() {
   await interact(/Build\s*\/\s*Buy/i,'open furnishing catalog');
   const dialog = page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
   await dialog.waitFor();
-  await dialog.getByLabel('Furniture catalog').selectOption('lounge-chair');
+  await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('lounge-chair');
   await chapterButton(dialog.getByRole('button',{name:'Place / move',exact:true}));
   if (before !== await wallet() || (await apartment())?.furnitureRoom?.items?.length) {
     throw new Error('A preview must not debit the wallet or save furniture.');
@@ -890,6 +892,92 @@ async function reloadChapterApartment() {
     throw new Error('Continue did not preserve the furnished apartment, career wallet and player location: '+JSON.stringify({before,after,gap}));
   }
   record('chapter:continue-preserved',{...after,gap});
+}
+
+// Integration-only: this requires the first-career runtime. It never marks paid
+// work from a studio self-test or from staged data.
+async function firstPaidProducerGig() {
+  const console = page.locator('.w-console');
+  await chapterButton(console.getByRole('button',{name:'Leave the console',exact:true}));
+  await console.waitFor({state:'hidden'});
+  const phone = page.locator('.w-phone');
+  const card = phone.locator('[aria-label="First career gig"]');
+  async function openPhoneHome() {
+    await controls.press('p');
+    await chapterButton(phone.getByRole('button',{name:'Phone home',exact:true}));
+  }
+  await openPhoneHome();
+  await chapterButton(phone.getByRole('button',{name:'Gig details',exact:true}));
+  await card.getByText('Pitch the next session',{exact:true}).waitFor();
+  await chapterButton(card.getByRole('button',{name:'Route to The Vault',exact:true}));
+  await phone.waitFor({state:'hidden'});
+  record('career:producer-gig-routed');
+  for (const [x,z,label,tolerance] of [
+    [16.4,-0.4,'studio aisle',0.4],[16.7,-2.6,'studio east',0.36],
+    [14.8,-3.2,'2B opening',0.4],[15.4,-6.8,'2B hallway',0.6],
+    [5.9,-6.0,'office hall',0.55],[5.9,-9.2,'leasing office',0.55],
+    [7.6,-9.2,'office north',0.5],[7.6,-12.0,'office east',0.55],
+    [4.4,-12.0,'desk west',0.55],[-1.2,-12.1,'office door east',0.5],
+    [-4.0,-12.0,'office door west',0.55],[-12.0,-8.0,'lobby',0.6],
+    [-12.0,-2.2,'front entrance',0.6],[-12.0,4.0,'front path',0.6],
+    [-10.0,10.0,'courtyard',0.6],[-10.0,16.0,'courtyard south',0.6],
+    [-10.0,22.0,'parking exit',0.6],[-6.0,24.0,'parking west',0.6],
+  ]) await walkTo(x,z,{tolerance,label:'career: '+label,timeout:45000});
+  const parked = await drive();
+  await walkTo(parked.x-2.5,parked.z,{tolerance:0.65,label:'career: parked car'});
+  await interact(/get in your car/i,'career 721 East car');
+  await waitForSeatedDriver('career 721 East car');
+  await driveUntil('w',currentScene=>currentScene==='scene-district','career:meridian-road');
+  const city = await drive();
+  if (city.mode !== 'vehicle') throw new Error('Meridian career route lost the driver.');
+  await openPhoneHome();
+  await phone.locator('.w-home-now').filter({hasText:'NAVIGATING'}).getByText('The Vault',{exact:true}).waitFor();
+  await chapterButton(phone.getByRole('button',{name:'Close phone',exact:true}));
+  await followRoad('career:8th-street-drive',[
+    [city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18],[-30,-18],[-39,-14],
+  ],{cruise:8,tolerance:3.2});
+  await driveUntil('Space',(_,state)=>Math.abs(state.speed)<=0.45,'career:vault-parking');
+  await interact(/e to get out/i,'career park near Vault');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot',null,{timeout:45000});
+  await walkTo(-39,-8.2,{tolerance:0.5,label:'career: Vault entrance'});
+  await interact(/enter The Vault/i,'enter the real Vault');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.venue==='the-vault',null,{timeout:45000});
+  await walkTo(0,-5.65,{tolerance:0.55,label:'career: Vault pitch ring'});
+  // Leave the normal clock running. Don't edit time or seed an opened venue.
+  // One game hour requires 24s of simulation: allow the real evening window.
+  const opens = /pitch the room/i;
+  const deadline = Date.now()+12*60*1000;
+  let check = await prompt();
+  while (!opens.test(check) && Date.now()<deadline) {
+    await page.waitForTimeout(2000);
+    check=await prompt();
+    if (!/vault|closed|opens/i.test(check)) break;
+  }
+  if (!opens.test(check)) throw new Error('No normally-open Vault pitch before deadline: '+check);
+  const payout = () => page.evaluate(() => ({cash:window.__TGG_WORLD__.save.profile.cash,
+    receipt:window.__TGG_WORLD__.save.world.career?.completedGigs?.['producer-vault-pitch'] ?? null}));
+  const before = await payout();
+  if (before.receipt) throw new Error('First producer job already paid on this fresh run.');
+  await interact(opens,'pitch the real room');
+  const choose = page.getByRole('button',{name:'A cut of the door',exact:true});
+  for (let i=0;i<3 && !await choose.isVisible();i++) {
+    await chapterButton(page.getByRole('button',{name:/^continue ▸$/i}));
+  }
+  await chapterButton(choose);
+  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
+  const paid = await payout();
+  if (!paid.receipt || paid.cash <= before.cash) throw new Error('Producer pitch has no positive cash payout and saved receipt.');
+  record('career:first-producer-paid',{payout:paid.cash-before.cash,receipt:paid.receipt});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await chapterButton(page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first());
+  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session && window.__TGG_WORLD__?.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
+  const reloaded = await payout();
+  if (JSON.stringify(paid)!==JSON.stringify(reloaded)) throw new Error('Continue lost or duplicated the first producer payment.');
+  await openPhoneHome();
+  await chapterButton(phone.getByRole('button',{name:/Jobs/}).first());
+  await card.getByRole('heading',{name:'First gig complete'}).waitFor();
+  await captureCheckpoint('chapter-first-paid-producer-after-reload');
+  record('career:first-producer-receipt-preserved',{...reloaded});
 }
 
 async function apartmentAndStudio() {
@@ -987,6 +1075,7 @@ try {
     if (!chapterOne) await visitMainCity();
     if (richburgReturn) await richburgAndChesterReturn();
     else await apartmentAndStudio();
+    if (firstCareer) await firstPaidProducerGig();
   }
 
   const save = JSON.parse(await saveJson());
@@ -1003,7 +1092,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
