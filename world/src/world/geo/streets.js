@@ -77,6 +77,7 @@ export function buildStreets(data, {
   heightAt = null,
   kinds = null,
   lift = 0.06,
+  allowSegment = null,
 } = {}) {
   const preset = QUALITY[quality] || QUALITY.balanced;
   const scale = transform.scale ?? 1;
@@ -91,7 +92,7 @@ export function buildStreets(data, {
     if (!points || points.length < 2) continue;
     const inside = points.some(([x, z]) => Math.hypot(x, z) < radius);
     if (!inside) continue;
-    used.push(road);
+    let retained = false;
 
     const deckY = road.bridge ? 5.4 : 0;
     const target = road.bridge ? buffers.deck : buffers.road;
@@ -103,6 +104,19 @@ export function buildStreets(data, {
       const dz = bz - az;
       const len = Math.hypot(dx, dz);
       if (len < 0.5) continue;
+      if (allowSegment) {
+        const a = transformPoint(transform, ax, az);
+        const b = transformPoint(transform, bx, bz);
+        // Include the full road width and sidewalk in the world-space test.
+        // An imported ribbon whose centerline just misses a clearance can
+        // still paint over authored lanes or leave a floating sidewalk.
+        const margin = width / 2 + 1.7 * scale;
+        if (!allowSegment({
+          minX: Math.min(a.x, b.x) - margin, maxX: Math.max(a.x, b.x) + margin,
+          minZ: Math.min(a.z, b.z) - margin, maxZ: Math.max(a.z, b.z) + margin,
+        })) continue;
+      }
+      retained = true;
       length += len;
       const nx = (-dz / len) * (width / 2);
       const nz = (dx / len) * (width / 2);
@@ -181,6 +195,7 @@ export function buildStreets(data, {
         }
       }
     }
+    if (retained || !allowSegment) used.push(road);
   }
 
   const group = new THREE.Group();

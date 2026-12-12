@@ -16,9 +16,12 @@ export const TIME_OF_DAY = {
     fog: '#101a27',
     hemiSky: '#94a9c6',
     hemiGround: '#2c241d',
-    hemiIntensity: 1.5,
+    // Night lit interiors from below with a 1.5 hemi plus 0.52 ambient: every
+    // ceiling and plaster wall clipped to white. The practical lamps now carry
+    // the indoors, so the sky fill is a fill, not the main light.
+    hemiIntensity: 1.2,
     ambient: '#586a80',
-    ambientIntensity: 0.52,
+    ambientIntensity: 0.38,
     moon: '#c3d1f2',
     moonIntensity: 1.45,
     moonPosition: [-40, 60, 30],
@@ -31,9 +34,9 @@ export const TIME_OF_DAY = {
     fog: '#3a3242',
     hemiSky: '#c79a86',
     hemiGround: '#3a2b2a',
-    hemiIntensity: 1.55,
+    hemiIntensity: 1.25,
     ambient: '#6b5566',
-    ambientIntensity: 0.4,
+    ambientIntensity: 0.32,
     moon: '#ffb589',
     moonIntensity: 2.2,
     moonPosition: [-80, 26, 12],
@@ -46,11 +49,15 @@ export const TIME_OF_DAY = {
     fog: '#a8bfd4',
     hemiSky: '#d6e6f7',
     hemiGround: '#8a7c66',
-    hemiIntensity: 2.75,
+    // Daylight is the sun's job. A 2.75 hemi on a warm ground colour lit every
+    // downward-facing surface — ceilings, soffits, under-cabinets — to a cream
+    // haze, which is the washed-out room look. The sun stays strong; the fills
+    // drop back to support it.
+    hemiIntensity: 1.6,
     ambient: '#b9cde0',
-    ambientIntensity: 0.85,
+    ambientIntensity: 0.42,
     moon: '#fff6e2',
-    moonIntensity: 4.2,
+    moonIntensity: 3.6,
     moonPosition: [-60, 110, 40],
     exposure: 0.98,
     fogScale: 1.45,

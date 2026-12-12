@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { FlowStore } from './workflow-store.mjs';
+import { FlowStore, hasTaskCapabilities } from './workflow-store.mjs';
 
 const store = new FlowStore();
 const INTERVAL = Math.max(1000, Number(process.env.TGG_FLOW_WORKER_INTERVAL_MS || 3000));
@@ -24,17 +24,12 @@ const MAX_ATTEMPTS_DEFAULT = 3;
 
 async function getEligibleAgents(task) {
   const agents = await store.listAgents({ status: 'online' });
-  const required = task.metadata?.required_capabilities ?? [];
-  if (!Array.isArray(required) || required.some((capability) => typeof capability !== 'string' || !capability)) {
-    throw new Error('invalid_required_capabilities');
-  }
 
   const eligible = [];
   const resource = task.project_id ? `tgg-world:${task.project_id}` : (task.execution_id || 'tgg-flow:global');
   for (const agent of agents) {
     if (task.assigned_agent && task.assigned_agent !== agent.id) continue;
-    const capabilities = new Set(Array.isArray(agent.capabilities) ? agent.capabilities : []);
-    if (!required.every((capability) => capabilities.has(capability))) continue;
+    if (!hasTaskCapabilities(task, agent)) continue;
     // Online status alone is not proof of life; stale heartbeats are excluded.
     const liveness = await store.verifyHolderLiveness(agent.id);
     if (liveness.status !== 'live') continue;
@@ -60,17 +55,17 @@ async function calculateRetryDelay(task, attempt) {
 }
 
 function currentJobCount(agent) {
-  const jobs = agent.current_jobs;
-  if (Array.isArray(jobs)) return jobs.length;
-  return Number.isSafeInteger(jobs) && jobs >= 0 ? jobs : 0;
+  if (Array.isArray(agent.current_jobs)) return agent.current_jobs.length;
+  return Number.isSafeInteger(agent.current_jobs) && agent.current_jobs >= 0 ? agent.current_jobs : 0;
 }
 
 async function processPendingTasks() {
-  const assignedThisCycle = new Map();
-  const workload = (agent) => currentJobCount(agent) + (assignedThisCycle.get(agent.id) || 0);
+  const assigned = new Map();
+  const workload = agent => currentJobCount(agent) + (assigned.get(agent.id) ?? 0);
   const tasks = await store.listTasks({ status: 'pending', limit: 50 });
   for (const task of tasks) {
     try {
+      if (task.metadata?.planned && task.task_name === 'deploy-artifact') continue;
       if (task.next_retry_at && Date.parse(task.next_retry_at) > Date.now()) continue;
 
       // Keep the dispatch receipt scoped to an attempt so retries can run.
@@ -90,7 +85,7 @@ async function processPendingTasks() {
       const chosen = eligible[0];
 
       await store.claimTask(task.id, chosen.id);
-      assignedThisCycle.set(chosen.id, (assignedThisCycle.get(chosen.id) || 0) + 1);
+      assigned.set(chosen.id, (assigned.get(chosen.id) ?? 0) + 1);
 
       await store.recordIdempotencyKey({
         key: idemKey,

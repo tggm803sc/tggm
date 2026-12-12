@@ -68,6 +68,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   const root = new THREE.Group();
   root.name = `venue-${venue.id}`;
   const colliders = [];
+  const cameraBlockers = [];
   const emissive = (color, intensity = 0.8) => material(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.4 });
 
   // Shell ------------------------------------------------------------------
@@ -585,6 +586,17 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     const chandelier = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.1, 1.2, 12, 1, true), emissive(palette.light, 0.55));
     chandelier.position.set(0, 3.9, 1);
     root.add(chandelier);
+    if (venue.id === 'the-vault') {
+      // The pitch is on the central aisle, so the normal third-person boom
+      // can look through this bright fixture even though feet pass below it.
+      // Keep the light and the walkable aisle; shorten only the camera boom.
+      chandelier.name = 'vault-chandelier';
+      const { min, max } = new THREE.Box3().setFromObject(chandelier).expandByScalar(0.10);
+      cameraBlockers.push({
+        minX: min.x, maxX: max.x, minY: min.y, maxY: max.y,
+        minZ: min.z, maxZ: max.z, top: max.y, tag: chandelier.name,
+      });
+    }
     panel(root, 0.16, 2.6, 9, emissive(palette.trim, 0.7), [HALF_W - 0.6, 2.7, 0]);
   }
 
@@ -657,6 +669,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   return {
     root,
     colliders,
+    cameraBlockers,
     doors,
     npcs: [npc, ...extraNpcs],
     venue,
