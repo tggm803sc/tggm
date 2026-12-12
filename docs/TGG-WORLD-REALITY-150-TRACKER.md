@@ -1,6 +1,6 @@
 # TGG World Reality 150 — master tracker
 
-Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea production slate](TGG-WORLD-CINEMATIC-100.md). A shipped subfeature does not close a broader idea. Evidence snapshot: [verified live revision `258ecd0`](https://github.com/tggm803sc/tggm/actions/runs/48977064904). Rows count as complete only when the whole stated outcome is verified, not when a partial improvement ships.
+Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea production slate](TGG-WORLD-CINEMATIC-100.md). A shipped subfeature does not close a broader idea. Evidence snapshot: [verified live revision `62f48eb`](https://github.com/tggm803sc/tggm/actions/runs/48978895459). Rows count as complete only when the whole stated outcome is verified, not when a partial improvement ships.
 
 **States:** Proposed, In development, Browser verified, Device verified, Live. A test count, source file, fake worker or screenshot made with staged movement is not sufficient for unrelated gates. Keep physical Android results separate. If the status covers less than the item, mark it In development and name what remains. Verify the public build stamp and smoke before moving a row to Live.
 
