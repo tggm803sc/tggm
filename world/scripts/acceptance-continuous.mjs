@@ -894,6 +894,26 @@ async function reloadChapterApartment() {
   record('chapter:continue-preserved',{...after,gap});
 }
 
+// Compute walk waypoints from the actual parked nose/door side. The driver
+// exits on the traffic side of a west-facing car; a straight line to the
+// sidewalk from there crosses the cabin instead of going around it.
+function vaultCurbWaypoints(parked, player, goal) {
+  const fx=Math.sin(parked.heading), fz=Math.cos(parked.heading);
+  const rx=fz, rz=-fx;
+  const project=(point)=>[
+    (point.x-parked.x)*fx+(point.z-parked.z)*fz,
+    (point.x-parked.x)*rx+(point.z-parked.z)*rz,
+  ];
+  const [fromAlong,fromAcross]=project(player);
+  const [,toAcross]=project(goal);
+  if (fromAcross*toAcross>=0) return [];
+  const point=(along,across)=>[parked.x+fx*along+rx*across,parked.z+fz*along+rz*across];
+  const nearSide=Math.sign(fromAcross)*Math.max(2.1,Math.abs(fromAcross));
+  const curbSide=Math.sign(toAcross)*2.1;
+  // 3.8 m from the center clears the family sedan's rear and the walker radius.
+  return [point(fromAlong,nearSide),point(-3.8,nearSide),point(-3.8,curbSide)];
+}
+
 // Integration-only: this requires the first-career runtime. It never marks paid
 // work from a studio self-test or from staged data.
 async function firstPaidProducerGig() {
@@ -937,12 +957,21 @@ async function firstPaidProducerGig() {
     [city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18],[-30,-18],[-39,-14],
   ],{cruise:8,tolerance:3.2});
   await driveUntil('Space',(_,state)=>Math.abs(state.speed)<=0.45,'career:vault-parking');
+  const vaultParked=await drive();
   await interact(/e to get out/i,'career park near Vault');
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot',null,{timeout:45000});
-  await walkTo(-39,-8.2,{tolerance:0.5,label:'career: Vault entrance'});
+  const exitPose=(await pose()).player;
+  const vaultDoor={x:-39,z:-8.2};
+  const curbWaypoints=vaultCurbWaypoints(vaultParked,exitPose,vaultDoor);
+  record('career:vault-curb-approach',{parked:vaultParked,exitPose,curbWaypoints});
+  for (const [index,[x,z]] of curbWaypoints.entries()) {
+    await walkTo(x,z,{tolerance:0.30,label:'career: around parked sedan '+(index+1),timeout:45000});
+  }
+  await walkTo(vaultDoor.x,vaultDoor.z,{tolerance:0.5,label:'career: Vault entrance'});
   await interact(/enter The Vault/i,'enter the real Vault');
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.venue==='the-vault',null,{timeout:45000});
-  await walkTo(0,-5.65,{tolerance:0.55,label:'career: Vault pitch ring'});
+  // The activity reaches z=-3.4; the host desk begins at z=-5.3.
+  await walkTo(0,-3.75,{tolerance:0.22,label:'career: clear Vault pitch approach'});
   // Leave the normal clock running. Don't edit time or seed an opened venue.
   // One game hour requires 24s of simulation: allow the real evening window.
   const opens = /pitch the room/i;
@@ -964,6 +993,7 @@ async function firstPaidProducerGig() {
     await chapterButton(page.getByRole('button',{name:/^continue ▸$/i}));
   }
   await chapterButton(choose);
+  await chapterButton(page.getByRole('button',{name:/^finish ▸$/i}));
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
   const paid = await payout();
   if (!paid.receipt || paid.cash <= before.cash) throw new Error('Producer pitch has no positive cash payout and saved receipt.');
