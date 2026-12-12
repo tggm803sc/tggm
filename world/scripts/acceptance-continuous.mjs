@@ -1002,10 +1002,15 @@ async function firstPaidProducerGig() {
   const opens = /pitch the room/i;
   const deadline = Date.now()+12*60*1000;
   let check = await prompt();
+  let nextWaitNote = Date.now()+30000;
   while (!opens.test(check) && Date.now()<deadline) {
     await page.waitForTimeout(2000);
     check=await prompt();
     if (!/vault|closed|opens/i.test(check)) break;
+    if (Date.now()>=nextWaitNote && !opens.test(check)) {
+      console.log('VAULT WAIT: waiting for its normal opening hours');
+      nextWaitNote=Date.now()+30000;
+    }
   }
   if (!opens.test(check)) throw new Error('No normally-open Vault pitch before deadline: '+check);
   const payout = () => page.evaluate(() => ({cash:window.__TGG_WORLD__.save.profile.cash,
@@ -1054,11 +1059,13 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   await walkTo(driverSide.x,driverSide.z,{tolerance:0.44,label:'homeward: sedan driver door'});
   await interact(/drive the /i,'homeward: Vault car');
   const seated=await waitForSeatedDriver('Vault car');
-  // The sedan is west-facing. Turn via the existing West End/Studio Row
-  // blocks rather than reversing down a public avenue or rotating in place.
+  // Westbound from the curb, drive a normal block loop via 9th Street.
+  // West End north of 8th is physically blocked by the Studio Row frontage
+  // (exact obstruction evidence: Actions artifact 16618762364). Do not
+  // imply that road works or make the QA car pass through the building.
   await followRoad('homeward:meridian-to-721-east',[
-    [seated.x,seated.z],[-49,-17],[-88,-18],[-92,-23],[-92,-91],[-87,-96],
-    [-5,-96],[0,-102],[0,-143],
+    [seated.x,seated.z],[-49,-17],[-87,-18],[-92,-12],[-92,58],[-86,64],
+    [-6,64],[0,58],[0,-143],
   ],{expectedHandoff:'scene-apartments',cruise:9,tolerance:3.4});
   await waitForSeatedDriver('721 East westbound through lane');
   await captureCheckpoint('homeward-721-east-crossing');
