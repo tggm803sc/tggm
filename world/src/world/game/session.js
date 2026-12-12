@@ -143,7 +143,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
@@ -435,6 +435,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraPosition = new THREE.Vector3(0, 4, 8);
   let cameraTarget = new THREE.Vector3(0, 1.2, 0);
   let vehicleCamera = 'chase';
+  let streetRevealStarted = null;
+  let streetRevealWeight = 0;
   let drivingViewCameraRestore = null;
   let cameraTransition = 1;
   // Lens target for the eased field of view. Null until the first frame decides
@@ -658,6 +660,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     cameraTransition = 0;
     cameraCollision = null;
     garageMountedCamera = null;
+    streetRevealStarted = null;
+    streetRevealWeight = 0;
     applyCameraFov(null);
     // clearScene has no frame delta (it runs from loadScene and from teardown),
     // so settle the lens here instead of reaching for a variable that only
@@ -3595,9 +3599,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (firstGarageDeparture) {
       callbacks.onHomeAction?.('garage-departure', { save, sceneId: currentSceneId });
       hud.showTutorial('Main Street · ease into the eastbound turn · follow SC-9 toward I-77', 7);
+      // Presentation only. The authored handoff already restored the driver,
+      // signed speed, objective and checkpoint before this camera cue begins.
+      if (!reducedMotion && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        streetRevealStarted = elapsed;
+      }
     }
     updateCamera(1/60, true);
-    hud.showToast(hop.scene === 'scene-family-home' ? 'Family garage · pull through the gate at low speed' : 'Chester · Main Street', 3);
+    hud.showToast(firstGarageDeparture ? 'Moving Day · Main Street, Chester'
+      : hop.scene === 'scene-family-home' ? 'Family garage · pull through the gate at low speed' : 'Chester · Main Street', 3);
     engine.renderer.domElement.focus?.();
   }
 
@@ -6413,6 +6423,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** Choose a vehicle camera and announce it once; C / the touch CAM button cycle. */
   function setVehicleCamera(id, { announce = true } = {}) {
     const selected = vehicleCameraMode(id);
+    // C / touch CAM (and the explicit full driving view) skip the cue.
+    streetRevealStarted = null;
+    streetRevealWeight = 0;
     vehicleCamera = selected.id;
     cameraTransition = 0;
     applyCameraNear();
@@ -6482,6 +6495,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const changedGarageView = mounted !== garageMountedCamera;
       garageMountedCamera = mounted;
       const snapCamera = immediate || changedGarageView;
+      streetRevealWeight = streetRevealStarted === null ? 0 : movingDayStreetRevealWeight(elapsed - streetRevealStarted, reducedMotion);
+      if (!streetRevealWeight) streetRevealStarted = null;
       const resolved = resolveVehicleCamera({
         mode: mounted || vehicleCamera,
         van: vanState,
@@ -6491,6 +6506,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         distance: cameraDistance,
         speed: vanState.speed,
         reducedMotion,
+        streetReveal: streetRevealWeight,
         profile: vehicleProfile,
         // Body pitch and roll from the suspension model, so a diving nose also
         // tips the camera and tightens the lens.
@@ -6536,6 +6552,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
 
     garageMountedCamera = null;
+    streetRevealStarted = null;
+    streetRevealWeight = 0;
     applyCameraNear();
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
@@ -10224,6 +10242,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           distance: Number(cameraPosition.distanceTo(cameraTarget).toFixed(2)),
           fov: Number(engine.camera.fov.toFixed(1)),
           vehicle: vehicleCamera,
+          streetReveal: Number(streetRevealWeight.toFixed(3)),
           active: mode === 'vehicle',
           transition: Number(cameraTransition.toFixed(2)),
           collision: cameraCollision,

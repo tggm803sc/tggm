@@ -29,6 +29,7 @@
  */
 import * as THREE from 'three';
 import { VEHICLE_TYPES, vehicleConfig } from './vehicle-config.js';
+import { MOVING_DAY_STREET_REVEAL } from './cinematic-sequences.js';
 
 // The default camera profile is the authored van profile. Keeping it in the
 // shared config means adding a vehicle is a config change, not a camera change.
@@ -111,6 +112,7 @@ function orbitLocal(local, yaw) {
  * @param {number} options.orbitYaw drag/orbit offset in radians
  * @param {number} options.orbitPitch drag/orbit pitch in radians
  * @param {number} options.distance zoom distance
+ * @param {number} options.streetReveal bounded live chase-cue weight (0–1)
  * @param {boolean} options.reducedMotion
  * @param {object} options.profile vehicle camera profile from vehicle-config
  * @param {{pitch?:number, roll?:number, heave?:number}|null} options.motion body
@@ -127,10 +129,13 @@ export function vehicleCameraPose({
   distance = 7.2,
   speed = 0,
   reducedMotion = false,
+  streetReveal = 0,
   profile = DEFAULT_CAMERA,
   motion = null,
 } = {}) {
   const selected = vehicleCameraMode(mode);
+  const reveal = selected.id === 'chase' && !reducedMotion && Number.isFinite(streetReveal)
+    ? Math.min(1, Math.max(0, streetReveal)) : 0;
   const camera = profile || DEFAULT_CAMERA;
   // Signed speed preserves actual travel direction: negative is reverse.
   const signedSpeed = Number.isFinite(Number(speed)) ? Number(speed) : 0;
@@ -213,7 +218,8 @@ export function vehicleCameraPose({
     // rolling, it rises just enough to see over the cargo roof and down the
     // next stretch of carriageway. This never changes the boom length, so the
     // collision solve and the authored parked frame are exactly as they were.
-    localPosition.y += speedRatio * SPEED_LIFT;
+    localPosition.y += speedRatio * SPEED_LIFT + reveal * MOVING_DAY_STREET_REVEAL.boomLift;
+    localTarget.y += reveal * MOVING_DAY_STREET_REVEAL.aimLift;
   }
 
   const position = localToWorld(van, localPosition);
@@ -232,7 +238,7 @@ export function vehicleCameraPose({
     || selected.id === 'chase-far'
     || selected.id === 'hood';
   const fov = followLens
-    ? Math.min(88, baseFov + Math.pow(speedRatio, 0.9) * SPEED_LENS_DEGREES)
+    ? Math.min(88, baseFov + Math.pow(speedRatio, 0.9) * SPEED_LENS_DEGREES + reveal * MOVING_DAY_STREET_REVEAL.lensDegrees)
     : baseFov;
 
   // Body response. A diving nose (positive pitch) lifts the chase boom a little
