@@ -7,7 +7,7 @@
  * map, no save. The picker owns purchase logic, this owns the shot.
  */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildVehicle } from '../game/vehicle-factory.js';
 import { vehicleConfig } from '../game/vehicle-config.js';
 
@@ -38,7 +38,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   } catch {
     host.classList.add('is-flat');
-    return { show() {}, setPaint() {}, orbit() {}, dispose() {} };
+    return { show() {}, setPaint() {}, setInspection() {}, orbit() {}, dispose() {} };
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
@@ -105,7 +105,8 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
 
   // Lighting: warm key from the front quarter, cold rim from the rear quarter,
   // a low platinum fill and enough ambient to keep the paint from going black.
-  scene.add(new THREE.HemisphereLight('#26314a', '#05070c', 0.85));
+  const ambient = new THREE.HemisphereLight('#e1e8f5', '#686c74', 1.8);
+  scene.add(ambient);
 
   const key = new THREE.SpotLight(GOLD, 210, 26, 0.62, 0.85, 1.5);
   key.position.set(4.2, 7.4, 5.4);
@@ -124,6 +125,33 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
   const fill = new THREE.DirectionalLight('#ece8dd', 0.7);
   fill.position.set(-4, 2.4, 5);
   scene.add(fill);
+
+  // Neutral photographic fill: the original gold/blue lights alone crushed
+  // tyre detail and red paint into near-black. The inspection mode is only
+  // in this isolated showroom; it does not add any lights to gameplay.
+  const sideFill = new THREE.DirectionalLight('#f0f4ff', 1.65);
+  sideFill.position.set(5, 2.2, -2);
+  scene.add(sideFill);
+  let inspection = true;
+  function setInspection(enabled) {
+    inspection = Boolean(enabled);
+    ambient.color.set(inspection ? '#e1e8f5' : '#26314a');
+    ambient.groundColor.set(inspection ? '#686c74' : '#05070c');
+    ambient.intensity = inspection ? 1.8 : 0.85;
+    key.color.set(inspection ? '#fff1e1' : GOLD);
+    rim.color.set(inspection ? '#dce8ff' : BLUE);
+    fill.intensity = inspection ? 2.1 : 0.7;
+    sideFill.visible = inspection;
+    disc.material.color.set(inspection ? '#39414c' : '#0b1019');
+    disc.material.roughness = inspection ? 0.55 : 0.3;
+    renderer.toneMappingExposure = inspection ? 1.2 : 1.05;
+    current?.traverse(node => {
+      if (!node.isMesh) return;
+      for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (mat && 'envMapIntensity' in mat) mat.envMapIntensity = inspection ? 1.1 : 0.55;
+      }
+    });
+  }
 
   const camera = new THREE.PerspectiveCamera(31, 1, 0.1, 80);
   let yaw = -0.72;
@@ -202,7 +230,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
       // three r160 has no scene.environmentIntensity, so each paint/glass
       // material takes a restrained share of the studio reflection instead.
       for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-        if (material && 'envMapIntensity' in material) material.envMapIntensity = 0.55;
+        if (material && 'envMapIntensity' in material) material.envMapIntensity = inspection ? 1.1 : 0.55;
       }
     });
     turntable.clear();
@@ -308,12 +336,14 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     frame = requestAnimationFrame(loop);
   }
 
+  setInspection(true);
   resize();
   frame = requestAnimationFrame(loop);
 
   return {
     show,
     setPaint,
+    setInspection,
     dispose,
     resize,
     get id() { return current?.userData?.vehicleId || null; },

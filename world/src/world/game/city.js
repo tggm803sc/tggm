@@ -6,7 +6,7 @@
  * also contributes a collider, so what the player sees is what stops the van.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing } from './meshes.js';
 import { buildCrownExterior } from './crown-venue.js';
 import { createRooftops } from './rooftop-kit.js';
@@ -28,6 +28,7 @@ import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
 import { attachRealPlace } from '../geo/district.js';
 import { nightFactor } from '../lighting.js';
+import { skyPalette } from './sky-presentation.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
@@ -808,7 +809,7 @@ export function mergeStaticProps(root, { skip = [], skipMaterials = new Set(), c
 
   const batches = new Map();
   root.traverse((mesh) => {
-    if (!mesh.isMesh || protectedNodes.has(mesh) || skipMaterials.has(mesh.material)) return;
+    if (!mesh.isMesh || mesh.isInstancedMesh || protectedNodes.has(mesh) || skipMaterials.has(mesh.material)) return;
     // Sign atlases are already batched per atlas and per producer; folding them
     // into the prop batch erases which call site drew each board.
     if (mesh.name?.startsWith('sign-batch')) return;
@@ -1462,6 +1463,46 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
     }
   } else {
     group.add(box(building.w + 0.24, 1.1, building.d + 0.24, pbrMaterial('concrete-polished', { roughness: 0.88 }), [0, 0.55, 0]));
+    // A building with no retail band still needs a ground floor the player can
+    // read: a recessed lobby with glazing, a door with a handle and threshold,
+    // a canopy and a fascia board. Without it the block met the pavement with
+    // a bare plinth, which is what made the back-lot stock look unfinished.
+    const stone = sharedMaterial('#8f887c', { roughness: 0.86, metalness: 0.03 });
+    const reveal = sharedMaterial('#10161c', { metalness: 0.4, roughness: 0.45 });
+    const lobbyGlass = new THREE.MeshBasicMaterial({ color: palette.window || '#c9dbe6', toneMapped: false });
+    const brass = sharedMaterial('#cbb27b', { metalness: 0.8, roughness: 0.2 });
+    const width = building.w * 0.62;
+    [-1, 1].forEach((side) => {
+      const face = side * (building.d / 2 + 0.02);
+      group.add(box(width, 3.1, 0.22, reveal, [0, 1.65, face]));
+      group.add(box(width * 0.92, 2.5, 0.08, lobbyGlass, [0, 1.6, face + side * 0.1]));
+      for (let i = -2; i <= 2; i += 1) {
+        group.add(box(0.1, 2.6, 0.12, reveal, [i * (width * 0.18), 1.6, face + side * 0.13]));
+      }
+      const doorX = width * 0.24;
+      group.add(box(1.5, 2.6, 0.16, reveal, [doorX, 1.35, face + side * 0.16]));
+      group.add(box(1.22, 2.34, 0.06, lobbyGlass, [doorX, 1.32, face + side * 0.22]));
+      group.add(box(0.07, 0.7, 0.12, brass, [doorX - 0.44, 1.15, face + side * 0.26]));
+      // Threshold and its step down to the kerb line.
+      group.add(box(2.1, 0.09, 0.8, stone, [doorX, 0.045, face + side * 0.5]));
+      group.add(box(2.5, 0.06, 0.5, stone, [doorX, 0.03, face + side * 1.1]));
+      // Canopy with a downlight, and the fascia board above it.
+      group.add(box(4.2, 0.18, 1.4, stone, [doorX, 3.25, face + side * 0.72]));
+      group.add(box(0.36, 0.06, 0.3, new THREE.MeshBasicMaterial({ color: '#ffd8a6', toneMapped: false }), [doorX, 3.14, face + side * 0.95]));
+      if (signs) {
+        const board = signs.board(building.name, 'LOBBY · MERIDIAN', {
+          width: Math.min(7, width * 0.9),
+          height: 0.78,
+          color: palette.lit,
+          background: '#0c0f13',
+          origin: 'lobby-fascia',
+        });
+        board.position.set(0, 3.75, face + side * 0.3);
+        if (side < 0) board.rotation.y = Math.PI;
+        group.add(board);
+        group.add(box(Math.min(7, width * 0.9) + 0.2, 0.1, 0.22, reveal, [0, 4.2, face + side * 0.3]));
+      }
+    });
   }
 
   // The name sign faces the gateway (south). Retail fascia carry the identity
@@ -1526,20 +1567,19 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
  * preset: a horizon gradient, a haze band, a moon or sun disc and, at night, a
  * star field. It is still one draw call and one texture.
  */
-function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', sun = '#c3d1f2' } = {}) {
+function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', sun = '#c3d1f2', cloudCover = 0 } = {}) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const width = canvas.width;
   const height = canvas.height;
   const night = mode === 'night';
   const day = mode === 'day';
-  const zenith = night ? '#04070d' : day ? '#2f6cae' : '#221a30';
-  const horizon = night ? '#16222f' : day ? '#a9c8e2' : '#7a5250';
-  const ground = night ? '#070a10' : day ? '#5b6a72' : '#2a1e22';
+  const palette = skyPalette({ mode, sky, fog, sun, cloudCover });
+  const { zenith, horizon, ground } = palette;
 
   const gradient = ctx.createLinearGradient(0, 0, 0, height);
   gradient.addColorStop(0, zenith);
-  gradient.addColorStop(0.46, night ? '#0d1725' : day ? '#6ba3d2' : '#4a3446');
+  gradient.addColorStop(0.46, palette.middle);
   gradient.addColorStop(0.62, horizon);
   gradient.addColorStop(0.68, fog);
   gradient.addColorStop(0.74, ground);
@@ -1564,13 +1604,15 @@ function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', su
   halo.addColorStop(0, day ? 'rgba(255,248,225,0.95)' : night ? 'rgba(214,226,255,0.95)' : 'rgba(255,190,140,0.95)');
   halo.addColorStop(0.18, day ? 'rgba(255,240,205,0.45)' : night ? 'rgba(170,195,240,0.30)' : 'rgba(255,150,110,0.42)');
   halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalAlpha = palette.celestialVisibility;
   ctx.fillStyle = halo;
   ctx.fillRect(discX - discR * 9, discY - discR * 9, discR * 18, discR * 18);
-  ctx.fillStyle = day ? '#fffaf0' : night ? '#eef3ff' : '#ffd0a8';
+  ctx.fillStyle = palette.disc;
   ctx.beginPath();
   ctx.arc(discX, discY, discR, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.globalAlpha = 1;
   // Stars only where the sky is dark enough to show them.
   if (!day) {
     const density = night ? 320 : 90;
@@ -1579,7 +1621,7 @@ function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', su
       const sy = hash(i * 78.233 + 4.7) * height * 0.52;
       const brightness = 0.25 + hash(i * 3.7 + 1.3) * 0.75;
       const size = brightness > 0.86 ? 1.7 : 1;
-      ctx.globalAlpha = brightness * (night ? 0.95 : 0.5);
+      ctx.globalAlpha = brightness * (night ? 0.95 : 0.5) * palette.celestialVisibility;
       ctx.fillStyle = shadowTint(i);
       ctx.fillRect(sx, sy, size, size);
     }
@@ -1607,9 +1649,13 @@ function skyDome() {
   dome.name = 'sky-dome';
   dome.renderOrder = -1000;
   dome.frustumCulled = false;
+  let paintedKey = null;
   dome.userData.paint = (options) => {
+    const key = [options.mode, options.sky, options.fog, options.sun, options.cloudCover || 0].join('|');
+    if (key === paintedKey) return;
     paintSky(canvas, options);
     texture.needsUpdate = true;
+    paintedKey = key;
   };
   return dome;
 }
@@ -1635,15 +1681,68 @@ function skyline() {
   const crownDark = sharedMaterial('#0f151d', { roughness: 0.8, metalness: 0.2 });
   const bandWarm = new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false });
   const bandCool = new THREE.MeshBasicMaterial({ color: '#9fd8e8', toneMapped: false });
+  // One dark mullion and two pane families for every tower. Each is cached, so
+  // the whole ring merges into three batches: the skyline stays a silhouette
+  // with readable floors instead of a row of flat boxes, at almost no cost.
+  const mullion = sharedMaterial('#080c11', { roughness: 0.85 });
+  const paneLit = new THREE.MeshBasicMaterial({ color: '#cbb48a', toneMapped: false });
+  const paneDark = sharedMaterial('#22303f', { metalness: 0.45, roughness: 0.28 });
   ring.forEach(([x, z, w, h, silhouette], index) => {
     const body = shell[silhouette % shell.length];
     const stages = h > 50 ? 3 : 2;
     const weights = stages === 3 ? [0.6, 0.24, 0.14] : [0.7, 0.28];
+    // The faces that point back at the district: the skyline is seen from
+    // inside the grid, so windows belong on the inward elevations only.
+    const inwardZ = z > 0 ? -1 : 1;
+    const inwardX = x > 0 ? -1 : 1;
+    const alongZ = Math.abs(z) >= Math.abs(x);
     let top = 0;
     weights.forEach((weight, stage) => {
       const stageWidth = w * (1 - stage * (stages === 3 ? 0.2 : 0.26));
       const stageHeight = h * weight;
-      group.add(box(stageWidth, stageHeight, stageWidth * 0.8, body, [x, top + stageHeight / 2, z]));
+      const stageDepth = stageWidth * 0.8;
+      const floorGap = Math.max(3.2, stageHeight / Math.max(2, Math.round(stageHeight / 4.2)));
+      const floors = Math.max(2, Math.round(stageHeight / floorGap));
+      const columns = Math.max(3, Math.min(7, Math.round(stageWidth / 3.8)));
+      group.add(box(stageWidth, stageHeight, stageDepth, body, [x, top + stageHeight / 2, z]));
+      // Storeys: a mullion band under each floor line and a column of panes
+      // between them. Lit panes use the same hash the district facades use, so
+      // the windows look occupied rather than randomly scattered.
+      for (let row = 0; row < floors; row += 1) {
+        const yBase = top + row * floorGap;
+        const bandY = yBase + floorGap * 0.86;
+        const paneH = Math.min(2.1, floorGap * 0.52);
+        const paneY = yBase + floorGap * 0.44;
+        const colWidth = stageWidth / columns;
+        for (let col = 0; col < columns; col += 1) {
+          const offset = -stageWidth / 2 + colWidth * (col + 0.5);
+          const seed = hash(x * 3.1 + z * 1.7 + row * 12.7 + col * 5.3);
+          const pane = seed > 0.42 ? paneLit : paneDark;
+          if (alongZ) {
+            group.add(box(colWidth * 0.58, paneH, 0.1, pane, [x + offset, paneY, z + inwardZ * (stageDepth / 2 + 0.02)]));
+            if (col === 0) group.add(box(0.9, paneH, 0.1, pane, [x + inwardX * (stageWidth / 2 + 0.02), paneY, z + offset * 0.8]));
+          } else {
+            group.add(box(0.1, paneH, colWidth * 0.58, pane, [x + inwardX * (stageWidth / 2 + 0.02), paneY, z + offset]));
+            if (col === 0) group.add(box(0.1, paneH, 0.9, pane, [x + offset * 0.8, paneY, z + inwardZ * (stageDepth / 2 + 0.02)]));
+          }
+        }
+        if (alongZ) {
+          group.add(box(stageWidth + 0.12, 0.16, 0.14, mullion, [x, bandY, z + inwardZ * (stageDepth / 2 + 0.08)]));
+        } else {
+          group.add(box(0.14, 0.16, stageDepth + 0.12, mullion, [x + inwardX * (stageWidth / 2 + 0.08), bandY, z]));
+        }
+      }
+      // Corner pilasters break the vertical edges of each setback block.
+      const corners = [
+        [x - stageWidth / 2 + 0.4, z - stageDepth / 2 + 0.4],
+        [x + stageWidth / 2 - 0.4, z - stageDepth / 2 + 0.4],
+        [x - stageWidth / 2 + 0.4, z + stageDepth / 2 - 0.4],
+        [x + stageWidth / 2 - 0.4, z + stageDepth / 2 - 0.4],
+      ];
+      corners.forEach(([cx, cz]) => group.add(box(0.8, stageHeight, 0.8, mullion, [cx, top + stageHeight / 2, cz])));
+      // Parapet coping at the top of every stage: the setback reads as a roof
+      // rather than a smaller box on a bigger one.
+      group.add(box(stageWidth + 0.4, 0.22, stageDepth + 0.4, mullion, [x, top + stageHeight, z]));
       // A lit floor band on the face the district sees, so the horizon glows.
       if (stage === 0) {
         group.add(box(stageWidth * 0.84, 0.34, 0.16, index % 2 ? bandWarm : bandCool, [x, top + stageHeight * 0.74, z + stageWidth * 0.4 + 0.09]));
@@ -1658,6 +1757,14 @@ function skyline() {
     if (h > 60) {
       group.add(box(0.2, h * 0.18, 0.2, body, [x, top + 1.8 + crownHeight + h * 0.09, z]));
     }
+    // Roof plant on every crown so the skyline top is not a clean cut: a pair
+    // of mechanical boxes, a vent stack and a mast with an aircraft light.
+    const plantY = top + 1.8;
+    group.add(box(w * 0.2, 1.1, w * 0.16, crownDark, [x - w * 0.14, plantY + 0.55, z + w * 0.1]));
+    group.add(box(w * 0.13, 0.8, w * 0.13, mullion, [x + w * 0.15, plantY + 0.4, z - w * 0.12]));
+    group.add(box(0.5, 2.2, 0.5, mullion, [x + w * 0.06, plantY + 1.1, z + w * 0.02]));
+    group.add(box(0.16, 3.4, 0.16, mullion, [x - w * 0.04, plantY + 1.7, z - w * 0.06]));
+    group.add(box(0.3, 0.3, 0.3, new THREE.MeshBasicMaterial({ color: '#ff5a4a', toneMapped: false }), [x - w * 0.04, plantY + 3.5, z - w * 0.06]));
   });
   return group;
 }
@@ -1821,6 +1928,34 @@ function wayfindingTotem(x, z, signs) {
   const strip = box(0.08, 2.6, 0.08, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), [0.5, 1.6, 0.26]);
   group.add(strip);
   group.position.set(x, 0, z);
+  return group;
+}
+
+/**
+ * Street-name blade on a signal pole.
+ *
+ * The signals say who goes first, but nothing at a junction named the street.
+ * A driver reaching the gateway had "Meridian" and "8th" only from mid-block
+ * advertising. One enamel blade per approach fixes that: an atlas board on a
+ * galvanised bracket, hung at 3.6 m so it clears a car roof and reads from the
+ * kerb. It adds no collider and no texture load.
+ */
+function streetNameBlade(signs, x, z, { name, sub = 'MIDTOWN · MERIDIAN', rotation = 0 } = {}) {
+  const group = new THREE.Group();
+  const frame = sharedMaterial('#262c34', { metalness: 0.55, roughness: 0.42 });
+  // Bracket back to the pole, then the blade body, then the printed face.
+  group.add(box(0.5, 0.06, 0.06, frame, [0.25, 0, -0.09]));
+  group.add(box(1.62, 0.38, 0.05, frame, [1.05, 0, 0]));
+  const plate = signs.board(name, sub, {
+    width: 1.4,
+    height: 0.34,
+    color: '#ece7d6',
+    background: '#1d232a',
+  });
+  plate.position.set(1.05, 0, 0.031);
+  group.add(plate);
+  group.position.set(x, 3.62, z);
+  group.rotation.y = rotation;
   return group;
 }
 
@@ -2324,6 +2459,19 @@ export function buildDistrict({
     });
     root.add(cross);
     signalHeads.push(cross);
+    // Name both streets on the poles themselves. The blade hangs perpendicular
+    // to its approach: the northbound driver reads the cross street, the
+    // southbound driver reads the avenue. No new post stands on the footway, so
+    // no walking route or collider changes.
+    const [crossName, avenueName] = intersection.name.split('/').map((part) => part.trim());
+    root.add(streetNameBlade(signs, intersection.x + 12, intersection.z - 9, {
+      name: crossName,
+      rotation: Math.PI,
+    }));
+    root.add(streetNameBlade(signs, intersection.x - 12, intersection.z + 9, {
+      name: avenueName || 'Meridian',
+      rotation: 0,
+    }));
   });
   const propDetail = settings.detail || 'high';
   PARKED_CARS.forEach((car) => root.add(kitParkedCar({ ...car, detail: propDetail, name: 'midtown-parked-car' })));
@@ -2428,6 +2576,20 @@ export function buildDistrict({
   });
   poolEntries.push({ x: 0, z: -82, size: 20, color: poolTint || '#ff8fb4' });
   poolEntries.push({ x: 0, z: -92, size: 14, color: poolTint || '#ffd7a2' });
+  // The district can only spend one or two practical lights on the whole avenue,
+  // so most lamp heads were a bright lens over a black pavement. Every
+  // luminaire now casts an additive pool where its arm actually reaches: the
+  // lamp is drawn at local x = 2.02 and rotated by `face`, so the pool sits
+  // under the luminaire rather than under the pole.
+  plan.lighting.streetlights.forEach((lamp) => {
+    const face = lamp.face || 0;
+    poolEntries.push({
+      x: lamp.x + 2.02 * Math.cos(face),
+      z: lamp.z - 2.02 * Math.sin(face),
+      size: 7,
+      color: poolTint || '#ffd7a3',
+    });
+  });
   const pools = lightPools(poolEntries);
   if (pools) {
     pools.name = 'light-pools';
@@ -2474,6 +2636,7 @@ export function buildDistrict({
     head.children.filter((child) => child.geometry?.type === 'CircleGeometry'),
   );
   mergeStaticProps(root, {
+    chunkSize: settings.mobile ? 80 : 260,
     skip: [venueRing, boothRing, ...signalLenses],
     skipMaterials: new Set(roads),
   });
@@ -2745,8 +2908,11 @@ export function buildDistrict({
   // fabric can never grow through a building the story uses.
   const geo = attachRealPlace(root, 'charlotte', {
     quality: settings?.detail === 'low' ? 'low' : settings?.detail === 'high' ? 'high' : 'balanced',
-    radius: 1250,
+    radius: settings.detail === 'low' ? 720 : 1250,
     transform: { x: 0, z: 0 },
+    // The authored Meridian streets, skyline and colliders never stream out.
+    // Imported decorative Charlotte buildings beyond them are a mobile budget.
+    buildingResidency: settings.mobile ? { maxTiles: 4 } : null,
     layers: {
       flatten: [{ x: 0, z: 0, r: 170 }],
       clearings: [{ minX: -290, maxX: 290, minZ: -270, maxZ: 310 }],
@@ -2770,6 +2936,7 @@ export function buildDistrict({
     // carries its counts and draw calls so QA can read them without a walk.
     reality,
     geo,
+    geoPlaces: [geo],
     streetFurniture: streetFurniture.stats,
     npcs,
     landmarks,

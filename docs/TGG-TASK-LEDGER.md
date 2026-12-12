@@ -240,7 +240,61 @@ after the roof/glass/headliner fixes of this batch. Street captures are black
 under SwiftShader — the world canvas never finishes loading there — so no
 gameplay recording exists for this batch.
 
+## Phase 21 — class cabins, phase 2 (worktree `phase2`, branch `feat/world-human-motor-reality-2027-p2`)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| C-01 | Parametric class cabin: floor, footwell, firewall, seats with headrests, dash with binnacle and screens, centre console, wheel with grips, pedals with toe contacts, headliner with mirror/visors/domes, pillars, sill and door-card trim, boot or pickup bed, cabin light, live cluster | `world/src/world/game/class-cabin.js` (new) | `world/test/class-cabin.test.js`: 5 tests, cabin contract complete on both bodies | verified (unit) |
+| C-02 | Coupe and muscle re-authored onto it; their roofs, screens, A-pillars, bonnets and door glass moved to the cabin volume so glass reaches the roofline and the dash stays behind the screen base | `world/src/world/game/vehicle-bodies.js` | same test file: liner under roof, seats clear the liner plane, dash behind screen, glass top within 0.1 m of roof, wheel ahead of seat and inboard of the screen | verified (unit) |
+| C-03 | Cabin inspection page for interior captures (`cabin-preview.html`, `?body=coupe\|muscle&view=driver\|dash\|side`), not part of the game bundle | `world/cabin-preview.html`, `world/src/world/game/cabin-preview.js` | screenshots in `world/screenshots/2027-phase2/` | verified (real GPU) |
+| C-04 | Real-GPU measurement: cabin scene at 1280×800 renders p50 6.1 ms / p95 6.1 ms, 48 draw calls, 9,374 triangles, 56 geometries, 5 textures on an RTX 4060 via ANGLE D3D11 | `world/src/world/game/cabin-preview.js` | frame-runner in that page; numbers above | verified |
+| C-05 | Coupe and muscle remain **unwired**: a real-GPU showroom render still shows the coupe exterior breaking into separate plates (roof, bonnet and rear deck floating apart), so `bodyId` stays off and the collection keeps the verified van/GT shells | `world/src/world/game/vehicle-config.js`, `world/test/vehicle-bodies-2027.test.js` | `world/screenshots/2027-phase2/coupe-exterior.png` | not shipped |
+
+Next in this phase: the class **exteriors**. The cabins fit now, and the harness
+(unit invariants plus a GPU capture page) is in place; what is left on the four
+bodies is the shell itself — continuous side panels between the wheels, a
+roof joined to the beltline by real pillars, and glass flush with both. Re-author
+those, re-run `class-cabin.test.js`, then wire `bodyId` one class at a time.
+
+## Phase 22 — lofted vehicle shells (phase 3, Team A)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| A-01 | Lofted hull builder: closed cross-section rings stitched along the body, material per region (paint / glass / dark), nose and tail caps, wheel arches cut per quad with extra stations at each axle, doors and bonnet/boot/bed as surfaces of the same rings so they are flush and hinged at their own edge | `world/src/world/game/vehicle-hull.js` (new) | `vehicle-bodies-2027.test.js` + `class-cabin.test.js`, 11/11; captures in `world/screenshots/2027-phase3-bodies/` | verified |
+| A-02 | Four class bodies rebuilt on the loft (coupe, muscle, SUV, pickup), each with its own fitted cabin, arches, lamps (head, brake, reverse, indicators), rocker and 4 wheels with tread/rim/disc | `world/src/world/game/vehicle-bodies.js` | measured: coupe 1.91×1.16×4.57 m, muscle 2.04×1.40×5.15 m, SUV 2.39×2.32×4.12 m, pickup 2.45×2.08×5.13 m | verified |
+| A-03 | Coupe (Vortex GT) and muscle (Ironcrest Rumble) activated in the collection | `world/src/world/game/vehicle-config.js` | live showroom capture, RTX 4060, no page errors | activated |
+| A-04 | SUV and pickup remain on the van shell: their rear glazing currently covers the whole tail, so the back of the car reads as one window | — | `suv-rear.png`, `pickup-front.png` | blocked |
+| A-05 | Real-GPU performance per body (RTX 4060, ANGLE D3D11, 1280×800): p50 6.1 ms / p95 6.2 ms for all four; 24.4k-28.7k triangles; 122-146 draw calls; 131-154 meshes | `world/src/world/game/body-preview.js` | frame runner + `renderer.info` | verified |
+
+## Phase 23 — glass bands, evidence rules (phase 4, Team A)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| A-06 | `glassTopRanges` on the loft: the rear window is a band of stations instead of every top quad in a glazed phase, so the SUV tail stops being one continuous window | `world/src/world/game/vehicle-hull.js`, `world/src/world/game/vehicle-bodies.js` | `vehicle-bodies-2027.test.js` + `class-cabin.test.js`, 11/11; `suv-rear.png` before/after in `world/screenshots/2027-phase4-bodies/` | verified (geometry) |
+| A-07 | SUV and pickup **not** activated: the showroom capture's panel and stage disagreed about which vehicle was displayed, and the pickup cab still reads as a roof slab over one continuous side pane | `world/src/world/game/vehicle-config.js` | `showroom-suv-verified.png` (panel: Meridian Horizon, stage: pickup-shaped body) | blocked |
+| A-08 | Acceptance rule applied: a vehicle is activated only when a capture shows the selected body and the selector agreeing, and the shell reads correctly at three angles | this ledger | coupe and muscle satisfy it (`#301`); SUV and pickup do not | policy |
+
+## Phase 24 — live mechanical integration and showroom selection (Phase 5, Teams A+B)
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| B-09 | `session.js` drives the mechanical layer: per-wheel suspension from a road-height field, body pitch/roll/heave, rack-rate steering sync, indicator stalk (Z/X) and hazards (H) | `world/src/world/game/session.js`, `world/src/world/game/vehicle-motion.js`, `world/src/world/game/vehicle-road-profile.js` | live run in `scene-neighborhood`, Meridian Horizon: speed 8.18 → 16.42 m/s under throttle, spin 38.3 → 192.1 rad, per-corner suspension `[0.0018,0.0024,-0.0022,0.0009]` changing every frame, steer 0.5236 rad with cockpit wheel 0.72 rad, indicator `{side:1,on:true}`, hazards `{hazard:true}`; `showroom-selection.test.js` 9/9 | verified (runtime + visual) |
+| B-10 | QA telemetry bug: `read()` never returned `speed`, so `vehicleMotion()` reported 0 m/s for a car doing 60 km/h while its wheels spun | `world/src/world/game/vehicle-motion.js`, `world/src/world/game/session.js` | before: `speed: 0` with `spin: 319`; after: `speed: 16.42` at `spin: 192` | verified |
+| A-09 | Showroom selection bug: selecting a card scrolls the rail, which slides other cards under a resting cursor and fires `mouseenter` on them, so hover preview stole the selection and the panel, active card and 3D stage described different vehicles | `world/src/world/ui/vehicle-picker.js`, `world/src/world/ui/hover-freshness.js` (new) | before: programmatic select of `family-sedan` reported `motorcycle`; after: all nine cards `coherent:true`, and a five-step rapid burst settles on the last selected id (`family-sedan` for all three surfaces) | verified (live) |
+| A-10 | `window.__SHOWROOM__` observation hook: `selectedId`, `stageId`, `panelId`, `coherent`, so the three surfaces can be compared from outside instead of by eye | `world/src/world/ui/vehicle-picker.js` | used by the Playwright probe that produced the coherence table above | verified |
+| A-11 | SUV and pickup still not activated: with the selector fixed, the SUV stage shows open door panels, detached wheels and floating roof rails; the pickup cab is a roof slab over one continuous side pane | `world/src/world/game/vehicle-config.js` | `showroom-suv-selected.png` | blocked |
+| B-11 | Cockpit pedals driven through the mechanical layer: `animateVanControls` is the only writer and routes `pedalTravel` → `applyPedals`, putting the authored rest angle back on top of the throw and letting the toe contacts ride the pads. The session presents the controls before sampling the grip/toe contacts and passes `motion:false`, so the road-driven spring step is not integrated twice | `world/src/world/game/meshes.js`, `world/src/world/game/vehicle-motion.js`, `world/src/world/game/session.js` | live run in `scene-neighborhood`, Meridian Horizon: idle pedals `-0.18 / -0.18` with contacts `-0.029 / -0.024`; throttle 9.81 m/s → accelerator `-0.68`, contact `-0.064`; brake at 5.97 m/s → brake `-0.96`, contact `-0.045`; released → `-0.18 / -0.18`, contacts back to `-0.029 / -0.024`; `vehicle-driver-controls-binding.test.js` 4/4 | verified (runtime) |
+| B-12 | Engine, tyre and brake descriptors bound to WebAudio: `createAudio.vehicleAudio` drives the engine oscillators, a looping tyre band and a brake squeal oscillator from `vehicle-audio.js`; `stopEngine`/`stopVehicleAudio` fade and release them, and `__TGG_WORLD__.vehicleAudio()` reads the live node values | `world/src/world/game/audio.js`, `world/src/world/game/session.js`, `world/src/world/game/vehicle-audio.js` | live run in `scene-neighborhood` with `AudioContext` `running`: idle 25 Hz / 0.145 gain / 738 Hz cutoff; 9.81 m/s → 216.67 Hz / 0.39 gain / 4400 Hz cutoff and tyre 0.033; braking at 5.97 m/s → brake 0.118 gain at 3730 Hz and tyre 0.239; released at 3.12 m/s → engine 141.67 Hz, brake 0.0001; zero page errors | verified (runtime) |
+
 Touch targets now have real numbers at five sizes (portrait 375×667, 360×640;
 landscape 667×375, 640×360, 740×360), all measured with a genuine coarse pointer.
 
 Update this file in the same commit as the work it records.
+
+## Phase 25 — vehicle bodies Phase 6: SUV and pickup repair and activation
+
+| ID | Unit | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| A-12 | SUV and pickup cab repaired: seam stations split the side into quads at the door seam and pillar edges, so a body-colour B-pillar is real geometry; the pickup door glass stops at the B-pillar (quarter light behind it) and the SUV door glass stops at the C-pillar; the greenhouse scales only the roof so door panels no longer close over the glass; the wheel arch is cut around the wheel centre; tyres sit inside the hull with liners, and the rocker is inset behind the wheel faces | `world/src/world/game/vehicle-hull.js` (`refineAtZ`, `rail` region, `pillarRanges`, `doorGlassRanges`), `world/src/world/game/vehicle-bodies.js`, `world/src/world/game/class-cabin.js` (headliner hangs from `roofFrontZ`/`roofBackZ`) | `suv-front|side|rear.png` and `pickup-front|side|rear.png` in `world/screenshots/2027-phase6-bodies/` (1280×800, RTX 4060 ANGLE D3D11); `vehicle-bodies-2027.test.js` + `class-cabin.test.js` 12/12, including a new test that no glazing vertex sits inside the pillar band and every tyre stays inside the paint | verified (visual + geometry) |
+| A-13 | SUV and pickup re-enabled under rule A-08: `bodyId: "suv"` / `"pickup"` on the configs, and the showroom gate opened the real Vehicle Collection through `main.js` and selected each class in turn | `world/src/world/game/vehicle-config.js`, `world/gate.html` (new), `world/src/world/gate-hooks.js` (new), `world/src/world/main.js`, `world/scripts/check-showroom-phase6.mjs` (new) | COHERENCE PASS for suv, pickup, sports-coupe, muscle-car and family-sedan (selected = stage = panel, coherent true), zero page errors; `showroom-suv.png` and `showroom-pickup.png` show each card with its own body on the stage; full suite 2198 tests, 2195 pass, 0 fail, 3 skipped; `npm run build` green | verified (live) |
+| A-14 | Pedal and audio wiring from #315 left intact: `meshes.js`, `audio.js`, `vehicle-motion.js` and `vehicle-audio.js` are not touched by this batch | none | `vehicle-driver-controls-binding.test.js` and the vehicle audio tests still pass in the full suite | verified (tests) |

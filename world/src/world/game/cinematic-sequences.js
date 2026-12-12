@@ -263,6 +263,25 @@ export const WAKE_BONES = Object.freeze({
   head: Object.freeze({ names: ['head'], axis: 'x', field: 'head', sign: -1 }),
 });
 
+/**
+ * In-control Moving Day establishing beat, using the same authored camera
+ * language as the story shots without playing a sequence or moving the actor.
+ * The chase lens is broad at the real doorway crossing, then settles gently.
+ */
+export const MOVING_DAY_STREET_REVEAL = Object.freeze({
+  duration: 2.8,
+  hold: 0.32,
+  lensDegrees: 5.5,
+  boomLift: 0.42,
+  aimLift: 0.12,
+});
+export function movingDayStreetRevealWeight(seconds, reducedMotion = false) {
+  if (reducedMotion || !Number.isFinite(seconds) || seconds < 0 || seconds >= MOVING_DAY_STREET_REVEAL.duration) return 0;
+  const { duration, hold } = MOVING_DAY_STREET_REVEAL;
+  const t = Math.max(0, (seconds - hold)/(duration - hold));
+  return 1 - t*t*(3 - 2*t);
+}
+
 export const CINEMATIC_SEQUENCES = Object.freeze({
   'tgg-ident': {
     id: 'tgg-ident',

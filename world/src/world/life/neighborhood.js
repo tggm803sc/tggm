@@ -21,16 +21,17 @@ export const NEIGHBORHOOD = Object.freeze({
 
 export const STREETS = Object.freeze([
   { id: 'main', name: 'Main Street', from: { x: -62, z: 12 }, to: { x: 62, z: 12 }, width: 9, kind: 'street', lanes: 2, speed: 25 },
-  { id: 'seventh', name: 'East 7th Street', from: { x: 0, z: -14 }, to: { x: 0, z: 34 }, width: 7, kind: 'street', lanes: 2, speed: 20 },
+  // East 7th branches south at Main; a north leg would cross the Stackhouse lot.
+  { id: 'seventh', name: 'East 7th Street', from: { x: 0, z: 12 }, to: { x: 0, z: 34 }, width: 7, kind: 'street', lanes: 2, speed: 20 },
   { id: 'pine', name: 'Pine Avenue', from: { x: -36, z: 12 }, to: { x: -36, z: 42 }, width: 6, kind: 'street', lanes: 1, speed: 15 },
   { id: 'school', name: 'School Road', from: { x: 36, z: 12 }, to: { x: 36, z: 42 }, width: 6, kind: 'street', lanes: 1, speed: 15 },
 ]);
 
 export const SIDEWALKS = Object.freeze([
-  { id: 'main-north', along: 'main', z: 6.9, width: 2.4 },
-  { id: 'main-south', along: 'main', z: 17.1, width: 2.4 },
-  { id: 'seventh-west', along: 'seventh', x: -4.8, width: 2.2 },
-  { id: 'seventh-east', along: 'seventh', x: 4.8, width: 2.2 },
+  { id: 'main-north', along: 'main', z: 6.3, width: 2.4 },
+  { id: 'main-south', along: 'main', z: 17.7, width: 2.4 },
+  { id: 'seventh-west', along: 'seventh', x: -4.7, width: 2.4 },
+  { id: 'seventh-east', along: 'seventh', x: 4.7, width: 2.4 },
 ]);
 
 export const HOUSES = Object.freeze([
@@ -121,7 +122,7 @@ export const LOCAL_ACTIVITIES = Object.freeze([
 /** Anchors the world turns into press-E prompts. */
 export const NEIGHBORHOOD_ANCHORS = Object.freeze([
   { id: 'home-door', label: 'Go back inside', prompt: 'Go back into the house', x: 0, z: 7.4, radius: 1.7 },
-  { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', x: -5.6, z: 9.6, radius: 2.6 },
+  { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', x: -5.6, z: 9.6, radius: 2.6, priority: 0 },
   { id: 'bus-stop', label: 'Wait for the bus', prompt: 'Check the Charlotte bus', x: 7, z: 17.5, radius: 2.0 },
   { id: 'diner', label: 'The Chester Counter', prompt: 'Go to the diner', x: -18, z: 17.4, radius: 1.9 },
   { id: 'market', label: 'Chester Market', prompt: 'Go to the market', x: 18, z: 17.4, radius: 1.9 },

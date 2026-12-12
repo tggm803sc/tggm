@@ -85,31 +85,29 @@ export function createCinematicPlayer({
     overlay.hidden = true;
     overlay.setAttribute('role', 'region');
     overlay.setAttribute('aria-label', 'Cinematic sequence');
-    overlay.innerHTML = `
-      <div class="w-cinema-bar w-cinema-bar-top"></div>
-      <div class="w-cinema-bar w-cinema-bar-bottom"></div>
-      <div class="w-cinema-top">
-        <span class="w-cinema-chapter"></span>
-        <span class="w-cinema-time"></span>
-      </div>
-      <div class="w-cinema-title-wrap">
-        <span class="w-cinema-title"></span>
-      </div>
-      <div class="w-cinema-sub" aria-live="polite">
-        <strong class="w-cinema-speaker"></strong>
-        <span class="w-cinema-line"></span>
-      </div>
-      <button class="w-cinema-skip" type="button">SKIP <b>ESC</b></button>
-      <div class="w-cinema-progress"><i></i></div>
-    `;
+    // Build actual elements so DOM adapters need not implement HTML parsing.
+    const add = (parent, tag, className) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      parent.appendChild(node);
+      return node;
+    };
+    add(overlay, 'div', 'w-cinema-bar w-cinema-bar-top');
+    add(overlay, 'div', 'w-cinema-bar w-cinema-bar-bottom');
+    const top = add(overlay, 'div', 'w-cinema-top');
+    chapterEl = add(top, 'span', 'w-cinema-chapter');
+    timeEl = add(top, 'span', 'w-cinema-time');
+    titleEl = add(add(overlay, 'div', 'w-cinema-title-wrap'), 'span', 'w-cinema-title');
+    const sub = add(overlay, 'div', 'w-cinema-sub');
+    sub.setAttribute('aria-live', 'polite');
+    speakerEl = add(sub, 'strong', 'w-cinema-speaker');
+    lineEl = add(sub, 'span', 'w-cinema-line');
+    skipEl = add(overlay, 'button', 'w-cinema-skip');
+    skipEl.setAttribute('type', 'button');
+    skipEl.textContent = 'SKIP ';
+    add(skipEl, 'b', '').textContent = 'ESC';
+    progressEl = add(add(overlay, 'div', 'w-cinema-progress'), 'i', '');
     root.appendChild(overlay);
-    chapterEl = overlay.querySelector('.w-cinema-chapter');
-    titleEl = overlay.querySelector('.w-cinema-title');
-    speakerEl = overlay.querySelector('.w-cinema-speaker');
-    lineEl = overlay.querySelector('.w-cinema-line');
-    skipEl = overlay.querySelector('.w-cinema-skip');
-    progressEl = overlay.querySelector('.w-cinema-progress i');
-    timeEl = overlay.querySelector('.w-cinema-time');
     skipEl.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
