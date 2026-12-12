@@ -19,15 +19,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: tgg-live-preview
-          run-id: '48914982280'
+          run-id: '48915535425'
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/chester-sign-preview
       - name: Verify the artifact stamp and exact #434 tree
         run: |
           set -euo pipefail
-          head=7cb85d5898a94201f85cb126ef3cc80ff16cef32
+          head=12b13bb9b51b5bc2d233db7646af649855777404
           artifact_head=$(node -p 'require(process.env.RUNNER_TEMP+"/chester-sign-preview/tgg-preview-build.json").commit')
-          test "$artifact_head" = "3a9eb9e14662fa377dc51717ae34bcdc5966e096"
+          test "$artifact_head" = "201b0e31ed545727970b96c5fcca7cc462ff71a0"
           git fetch --no-tags origin "$head" "$artifact_head"
           test "$(git rev-parse "$head^{tree}")" = "$(git rev-parse "$artifact_head^{tree}")"
           mkdir -p "$RUNNER_TEMP/chester-sign-proof"
