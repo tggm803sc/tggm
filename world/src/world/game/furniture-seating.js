@@ -3,11 +3,24 @@
  * Approach/exit remain on verified clear floor; furniture stays solid.
  */
 import { blockedByCapsule, FOOT } from './foot-physics.js';
+import { readApartment } from '../life/apartments.js';
 
 export const HOME_FURNITURE_SEATS = Object.freeze([
   Object.freeze({id:'home-sofa-left',label:'sofa',x:-6.85,z:4.72,y:0.52,heading:0,approachX:-7.14,approachZ:5.60,colliderTag:'sofa'}),
   Object.freeze({id:'home-sofa-right',label:'sofa',x:-5.15,z:4.72,y:0.52,heading:0,approachX:-4.86,approachZ:5.60,colliderTag:'sofa'}),
 ]);
+// The standing capsule stays beside the bed; only the rendered body moves
+// to the bedding. Legacy saves use their existing completed 'bed' milestone.
+const APARTMENT_BED_REST = Object.freeze({
+  id: '2b-bed-rest', label: 'bed', kind: 'sleep',
+  x: 15.4, z: 4.6, y: 0.79, heading: Math.PI,
+  approachX: 13.91, approachZ: 4.35, colliderTag: 'bed',
+});
+export function apartmentBedRest(save) {
+  const apartment = readApartment(save);
+  return apartment.lease?.unitId === '2b' && apartment.keys && apartment.movedIn.includes('bed')
+    ? APARTMENT_BED_REST : null;
+}
 export const SEAT_DURATION = 0.65;
 const clamp = n => Math.max(0,Math.min(1,n));
 const mix = (a,b,t) => a+(b-a)*t;

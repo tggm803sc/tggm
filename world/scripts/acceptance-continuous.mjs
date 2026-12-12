@@ -1053,11 +1053,9 @@ async function firstPaidProducerGig() {
   await openPhoneHome();
   await phone.locator('.w-home-now').filter({has:page.getByText('NAVIGATING',{exact:true})}).getByText('The Vault',{exact:true}).waitFor();
   await chapterButton(phone.getByRole('button',{name:'Close phone',exact:true}));
-  const vaultApproach=[[city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18]];
-  // The continued trip leaves the same parking spot. Finish parallel to the
-  // curb, rather than arriving nose-in at the building as earlier QA could.
-  vaultApproach.push(...(homewardChapter ? [[-29,-18],[-37,-14.2],[-45,-14.2]] : [[-30,-18],[-39,-14]]));
-  await followRoad('career:8th-street-drive',vaultApproach,{cruise:8,tolerance:3.2});
+  await followRoad('career:8th-street-drive',[
+    [city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18],[-30,-18],[-39,-14],
+  ],{cruise:8,tolerance:3.2});
   await driveUntil('Space',(_,state)=>Math.abs(state.speed)<=0.45,'career:vault-parking');
   const vaultParked=await drive();
   await interact(/e to get out/i,'career park near Vault');
@@ -1117,6 +1115,51 @@ async function firstPaidProducerGig() {
   record('career:first-producer-receipt-preserved',{...reloaded});
 }
 
+async function alignVaultDeparture() {
+  // First gig retains the original playable parking approach. After payout,
+  // straighten at walking pace from the actual parked heading. If the nose
+  // points at the curb, back away while turning, then resume westbound.
+  let state=await waitForSeatedDriver('Vault departure');
+  const target=-Math.PI/2;
+  const around=norm(target-state.heading);
+  if (Math.abs(around)<=0.24) return state;
+  const reverse=around<0;
+  const deadline=Date.now()+60000;
+  let aligned=false;
+  try {
+    while (Date.now()<deadline) {
+      state=await drive();
+      const error=norm(target-state.heading);
+      if (Math.abs(error)<=0.17 || Math.sign(error)!==Math.sign(around)) { aligned=true;break; }
+      if ((await scene())!=='scene-district' || !state.canDrive || state.z<-25 || state.z>-10.25) {
+        throw new Error('Vault alignment lost its paved aisle or driver: '+JSON.stringify(state));
+      }
+      const steer=Math.sign(error)*(reverse?-1:1);
+      const pace=Math.abs(state.speed)<1.45;
+      if (touch) {
+        walkStick={x:-steer*.96,y:pace?(reverse?.53:-.44):0};
+        await updateTouch();
+      } else {
+        const keys=new Set([steer>0?'a':'d']);
+        if (pace) keys.add(reverse?'s':'w');
+        await applyRoadKeys(keys);
+      }
+      await nextPaint();
+    }
+  } finally {
+    if (touch) { walkStick=null;await updateTouch(); }
+    else await applyRoadKeys(new Set());
+  }
+  if (!aligned) throw new Error('Vault sedan did not straighten: '+JSON.stringify(state));
+  await driveUntil('Space',(_,p)=>Math.abs(p.speed)<0.3,'homeward:Vault-alignment-brake');
+  state=await drive();
+  record('homeward:Vault-westbound-alignment',{reverse,car:state});
+  if (Math.abs(norm(target-state.heading))>0.32) {
+    throw new Error('Vault sedan overshot the westbound alignment: '+JSON.stringify(state));
+  }
+  return state;
+}
+
 async function returnFromPaidGig({ payout, paid, vaultParked }) {
   // Stop inside the exit interaction ring, before the walk-through plane.
   // A final rendered touch sample can already have crossed it; accept that
@@ -1146,7 +1189,7 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   }
   await walkTo(driverSide.x,driverSide.z,{tolerance:0.44,label:'homeward: sedan driver door'});
   await interact(/drive the /i,'homeward: Vault car');
-  const seated=await waitForSeatedDriver('Vault car');
+  const seated=await alignVaultDeparture();
   // Westbound from the curb, drive a normal block loop via 9th Street.
   // West End north of 8th is physically blocked by the Studio Row frontage
   // (exact obstruction evidence: Actions artifact 16618762364). Do not
