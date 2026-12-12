@@ -129,7 +129,7 @@ test('the identity loads once and exposes authored plus generated clips', async 
   assert.equal(calls, 1);
 });
 
-test('generated clips start from the authored walk pose instead of the A-pose', () => {
+test('generated idle keeps the authored relaxed arms instead of A-pose arms', () => {
   const { armature, walk } = fakeRig();
   const clips = buildGeneratedClips(armature, new Map([['walk', walk]]));
   const idle = clips.get('idle');
@@ -139,6 +139,35 @@ test('generated clips start from the authored walk pose instead of the A-pose', 
   // rest in the walk stays at rest in idle rather than snapping to the bind pose.
   assert.deepEqual(Array.from(leftArm.values.slice(0, 4)), [0, 0, 0, 1]);
   assert.equal(idle.duration, 4.8);
+});
+
+test('idle and talk plant both feet and keep quaternion bindings through crossfades', () => {
+  const {armature,walk}=fakeRig();
+  const hips=armature.getObjectByName('Hips');
+  for (const side of ['Left','Right']) {
+    const knee=new THREE.Bone(), foot=new THREE.Bone();
+    knee.name=side+'Leg'; foot.name=side+'Foot'; hips.add(knee); knee.add(foot);
+    for (const bone of [knee,foot]) walk.tracks.push(new THREE.QuaternionKeyframeTrack(
+      bone.name+'.quaternion',[0,1],[0.5,0,0,Math.sqrt(0.75),0.5,0,0,Math.sqrt(0.75)]));
+  }
+  const clips=buildGeneratedClips(armature,new Map([['walk',walk]]));
+  for (const name of ['idle','talk']) {
+    for (const side of ['Left','Right']) {
+      const knee=clips.get(name).tracks.find(track=>track.name===side+'Leg.quaternion');
+      assert.ok(knee instanceof THREE.QuaternionKeyframeTrack);
+      assert.deepEqual(Array.from(knee.values),[0,0,0,1,0,0,0,1]);
+    }
+    const root=clips.get(name).tracks.find(track=>track.name==='Hips.position');
+    assert.ok(root instanceof THREE.VectorKeyframeTrack);
+  }
+  const mixer=new THREE.AnimationMixer(armature);
+  const idle=mixer.clipAction(clips.get('idle')).play();
+  const moving=mixer.clipAction(walk).play();
+  idle.crossFadeTo(moving,0.22,false);
+  for (let i=0;i<12;i++) {
+    mixer.update(1/60);
+    assert.ok(Math.abs(armature.getObjectByName('LeftLeg').quaternion.length()-1)<1e-6);
+  }
 });
 
 test('a clone reports the licensed source and switches roles without rebuilding', async () => {

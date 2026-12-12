@@ -11,6 +11,43 @@ export function travelRoadMaterial(settings = {}) {
   mat.userData.tggTravelRoad = true;
   return mat;
 }
+/**
+ * In a freshly attached scene, Three samples an empty albedo as black until
+ * the asynchronously decoded image arrives. Keep the gray fallback material
+ * until a texture can actually draw. The ratio preserves the current storm
+ * tint even if weather already captured the dry recipe during that first tick.
+ */
+export function bindTravelRoadTextures(material) {
+  const slots = ['map', 'normalMap', 'roughnessMap'];
+  const ready = (texture) => Number(texture?.image?.width) > 0;
+  const pending = slots.filter(slot => material[slot] && !ready(material[slot]))
+    .map(slot => [slot, material[slot]]);
+  if (!pending.length) return material;
+  const firstDraw = material.onBeforeRender;
+  const textured = new THREE.Color('#c8c8c8');
+  const untextured = new THREE.Color('#34383d');
+  if (pending.some(([slot]) => slot === 'map')) material.color.copy(untextured);
+  pending.forEach(([slot]) => { material[slot] = null; });
+  material.onBeforeRender = function (...args) {
+    firstDraw.call(this, ...args);
+    for (let i = pending.length - 1; i >= 0; i -= 1) {
+      const [slot, texture] = pending[i];
+      if (!ready(texture)) continue;
+      this[slot] = texture;
+      if (slot === 'map') {
+        const dry = this.userData.__dry?.color;
+        this.color.r *= textured.r / untextured.r;
+        this.color.g *= textured.g / untextured.g;
+        this.color.b *= textured.b / untextured.b;
+        dry?.copy(textured);
+      }
+      this.needsUpdate = true;
+      pending.splice(i, 1);
+    }
+    if (!pending.length) this.onBeforeRender = firstDraw;
+  };
+  return material;
+}
 export function tileTravelRoad(mesh, metres = 4) {
   const uv = mesh.geometry.attributes.uv;
   const pos = mesh.geometry.attributes.position;

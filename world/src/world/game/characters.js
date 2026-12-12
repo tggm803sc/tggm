@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
+import { characterLoadCache } from './character-load-cache.js';
 import { createCrowd } from './crowd-figures.js';
 import { AUTHORED_CHARACTERS, CHARACTER_LOD } from './character-catalog.js';
 import { calibrationFor, groundOffsetFor, liftFor } from './cast-calibration.js';
@@ -44,23 +45,18 @@ const CLIP_LIBRARIES = {
   cast: ASSET('cast/cast-clips.glb'),
 };
 
-const CACHE = new Map();
-const CLIP_CACHE = new Map();
+const loadOutfitOnce = characterLoadCache();
+const loadClipsOnce = characterLoadCache();
 
-function clipLibrary(source) {
-  if (!CLIP_CACHE.has(source)) {
-    const url = CLIP_LIBRARIES[source];
-    if (!url) return Promise.reject(new Error(`unknown clip library: ${source}`));
-    CLIP_CACHE.set(
-      source,
-      new GLTFLoader().loadAsync(url).then((gltf) => {
-        const clips = new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
-        if (!clips.size) throw new Error(`clip library ${source} is empty`);
-        return clips;
-      }),
-    );
-  }
-  return CLIP_CACHE.get(source);
+function clipLibrary(source, { retryFailed = false } = {}) {
+  const url = CLIP_LIBRARIES[source];
+  if (!url) return Promise.reject(new Error(`unknown clip library: ${source}`));
+  return loadClipsOnce(source, async () => {
+    const gltf = await new GLTFLoader().loadAsync(url);
+    const clips = new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
+    if (!clips.size) throw new Error(`clip library ${source} is empty`);
+    return clips;
+  }, { retryFailed });
 }
 
 /**
@@ -161,12 +157,18 @@ function prepareScene(scene) {
   return scene;
 }
 
-export function loadAuthoredCharacter(id = 'male-suit') {
-  if (CACHE.has(id)) return CACHE.get(id);
+export function loadAuthoredCharacter(id = 'male-suit', { retryFailed = false, parallelClips = false } = {}) {
   const entry = AUTHORED_CHARACTERS[id];
   if (!entry || !SOURCES[id]) return Promise.reject(new Error(`unknown authored character: ${id}`));
-  const promise = (async () => {
-    const gltf = await new GLTFLoader().loadAsync(SOURCES[id]);
+  return loadOutfitOnce(id, async () => {
+    // The household has visible characters on its first frame. Fetch their
+    // small shared animation clip library alongside the outfits, not after
+    // three GLBs have finished arriving and validating.
+    const [gltf, earlyClips] = await Promise.all([
+      new GLTFLoader().loadAsync(SOURCES[id]),
+      parallelClips && CLIP_LIBRARIES[entry.clipSource]
+        ? clipLibrary(entry.clipSource, { retryFailed }) : null,
+    ]);
     const scene = prepareScene(gltf.scene);
     // Validate before mounting: a rig with no bones, mismatched inverse-bind
     // matrices or unweighted vertices renders as a collapsed or detached body,
@@ -193,7 +195,7 @@ export function loadAuthoredCharacter(id = 'male-suit') {
       console.warn(`[TGG cast] ${id}: ${verdict.errors.join('; ')} — mounted on measurements`);
     }
     const shared = CLIP_LIBRARIES[entry.clipSource]
-      ? await clipLibrary(entry.clipSource)
+      ? earlyClips || await clipLibrary(entry.clipSource, { retryFailed })
       : new Map((gltf.animations || []).map((clip) => [clip.name, clip]));
     // The modular outfits carry a baked ground offset and per-clip lifts; the
     // single-model characters are planted by measuring their bind pose once.
@@ -219,9 +221,7 @@ export function loadAuthoredCharacter(id = 'male-suit') {
       clip: (name) => clips.get(name) || null,
       clipNames: () => [...clips.keys()],
     };
-  })();
-  CACHE.set(id, promise);
-  return promise;
+  }, { retryFailed });
 }
 
 /**

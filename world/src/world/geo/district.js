@@ -15,6 +15,7 @@ import { loadGeoPlace, placeAt, terrainDatum, validateGeoDataset, buildingBounds
 import { buildTerrain } from './terrain.js';
 import { buildStreets } from './streets.js';
 import { buildFootprints } from './buildings.js';
+import { buildFootprintStream } from './footprint-stream.js';
 import { buildWater } from './water.js';
 import { buildResidential } from './residential.js';
 import { buildInterstate } from './interstate.js';
@@ -46,10 +47,18 @@ export async function buildRealPlace(slug, {
   base = '',
   dataset = null,
   name = 'geo-fabric',
+  buildingResidency = null,
 } = {}) {
   const data = dataset ? validateGeoDataset(dataset) : await loadGeoPlace(slug, { base });
   // Area kept clear of real footprints because authored geometry stands there.
   const clearings = layers.clearings || [];
+  const featureBand = layers.featureBand;
+  // A broad terrain radius can be useful without spilling decorative roads
+  // and buildings into a different district of a compressed route.
+  const withinBand = ({ minZ, maxZ }) => !featureBand ||
+    (minZ >= featureBand.minZ && maxZ <= featureBand.maxZ);
+  const intersectsRect = ({ minX, maxX, minZ, maxZ }, zone) =>
+    !zone.r && minX < zone.maxX && maxX > zone.minX && minZ < zone.maxZ && maxZ > zone.minZ;
   const inClearing = (x, z) => clearings.some(zone => (
     zone.r ? Math.hypot(x - zone.x, z - zone.z) < zone.r
       : x > zone.minX && x < zone.maxX && z > zone.minZ && z < zone.maxZ
@@ -82,7 +91,11 @@ export async function buildRealPlace(slug, {
   const sample = heightAt || (terrain ? terrain.heightAt : () => 0);
 
   if (wanted.streets) {
-    const streets = buildStreets(data, { transform, quality: preset, radius, heightAt: sample });
+    const streets = buildStreets(data, {
+      transform, quality: preset, radius, heightAt: sample,
+      ...(featureBand ? { allowSegment: bounds => withinBand(bounds) &&
+        !clearings.some(zone => intersectsRect(bounds, zone)) } : {}),
+    });
     root.add(streets.group);
     parts.push({ name: 'streets', stats: streets.stats });
     disposers.push(() => streets.dispose());
@@ -95,8 +108,9 @@ export async function buildRealPlace(slug, {
     disposers.push(() => water.dispose());
   }
 
+  let buildingStream = null;
   if (wanted.buildings) {
-    const buildings = buildFootprints(data, {
+    const footprintOptions = {
       transform, quality: preset, radius, heightAt: sample,
       skip: (building, centre) => {
         const p = placeAt(transform, centre.x, centre.z);
@@ -107,14 +121,18 @@ export async function buildRealPlace(slug, {
         const corners = [[b.minX,b.minZ],[b.minX,b.maxZ],[b.maxX,b.minZ],[b.maxX,b.maxZ]].map(([x,z]) => placeAt(transform,x,z));
         const minX = Math.min(...corners.map(q => q.x)), maxX = Math.max(...corners.map(q => q.x));
         const minZ = Math.min(...corners.map(q => q.z)), maxZ = Math.max(...corners.map(q => q.z));
-        if (clearings.some(zone => !zone.r && minX < zone.maxX && maxX > zone.minX && minZ < zone.maxZ && maxZ > zone.minZ)) return true;
+        const bounds = { minX, maxX, minZ, maxZ };
+        if (!withinBand(bounds) || clearings.some(zone => intersectsRect(bounds, zone))) return true;
         if (!wanted.residential) return false;
         const cx = layers.residentialCentre?.x ?? 0;
         const cz = layers.residentialCentre?.z ?? 0;
         const reach = layers.residentialRadius ?? 0;
         return reach > 0 && Math.hypot(p.x - cx, p.z - cz) < reach;
       },
-    });
+    };
+    const buildings = buildingResidency
+      ? (buildingStream = buildFootprintStream(data, { ...footprintOptions, ...buildingResidency }))
+      : buildFootprints(data, footprintOptions);
     root.add(buildings.group);
     parts.push({ name: 'buildings', stats: buildings.stats });
     disposers.push(() => buildings.dispose());
@@ -168,6 +186,8 @@ export async function buildRealPlace(slug, {
       license: data.provenance.license,
     },
     provenance: data.provenance,
+    buildingResidency: buildingStream?.stats || null,
+    update(position) { buildingStream?.update(position); },
     dispose() {
       for (const dispose of disposers) dispose();
       root.clear();
@@ -191,7 +211,9 @@ export function attachRealPlace(root, slug, { residency = null, ...options } = {
     skipped: false,
     promise: Promise.resolve(null),
     update(position) {
-      if (!residency || disposed || handle.skipped || !position) return;
+      if (disposed || handle.skipped || !position) return;
+      handle.place?.update(position);
+      if (!residency) return;
       const distance = Math.hypot(position.x - residency.x, position.z - residency.z);
       if (distance <= residency.loadWithin && !handle.place && !loading && !handle.error) mount();
       if (distance > residency.releaseBeyond && (handle.place || loading || handle.error)) release();

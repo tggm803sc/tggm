@@ -6,20 +6,23 @@
  * holds the player's actual car (the session spawns the selected vehicle there),
  * and the park, the bus stop and the three shops are all walkable.
  *
- * Traffic is three low-poly cars that loop along Main; they are scenery with a
- * collider, not a new vehicle system.
+ * Main Street traffic is separate from Meridian’s grid traffic: lane-aware
+ * sedans and the local 77X coach yield to the player and other traffic.
  */
 import * as THREE from 'three';
 import { box, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
+import { buildRegionalSky } from './sky-presentation.js';
+import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
+import { buildChesterTraffic } from './chester-traffic.js';
 import { attachRealPlace } from '../geo/district.js';
-import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
+import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
-import { createTree, createGrassClump, createBush } from './vegetation.js';
+import { createTree, createGrassClump } from './vegetation.js';
 import {
   NEIGHBORHOOD,
   STREETS,
@@ -31,8 +34,6 @@ import {
   NEIGHBORHOOD_ANCHORS,
   TOWN_EXIT,
 } from '../life/neighborhood.js';
-
-const GROUND = 0;
 
 const HOUSE_WALL = pbrMaterial('plaster', { roughness: 0.92, metalness: 0.0 });
 const HOUSE_DOOR = pbrMaterial('oak-dark', { roughness: 0.82, metalness: 0.0 });
@@ -69,9 +70,9 @@ const MAILBOX_STEEL = pbrMaterial('steel-dark', { color: 0x35414d, metalness: 0.
 // cost one draw call each instead of one mesh each.
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
-function instancedBoxes(mat, items, name) {
+function instancedBoxes(mat, items, name, geometry = unitBox) {
   if (!items.length) return null;
-  const mesh = new THREE.InstancedMesh(unitBox, mat, items.length);
+  const mesh = new THREE.InstancedMesh(geometry, mat, items.length);
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3();
   const quaternion = new THREE.Quaternion();
@@ -298,7 +299,7 @@ const MARKET = Object.freeze({
   parking: { x: 15.3, z: 31.9, w: 10.4, d: 9.6, label: 'Market parking' },
   access: { from: { x: 0, z: 33.4 }, to: { x: 15.3, z: 33.4 }, width: 4.0, label: 'Market parking access' },
 });
-function buildMarket(root, colliders, row, settings) {
+function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}) {
   const { minX, maxX, minZ, maxZ, doorX } = MARKET;
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
   const w = maxX - minX, d = maxZ - minZ;
@@ -317,14 +318,16 @@ function buildMarket(root, colliders, row, settings) {
     prop(id, width, h, depth, mat, x, h / 2, z);
     colliders.push({ minX:x-width/2, maxX:x+width/2, minZ:z-depth/2, maxZ:z+depth/2, tag:'chester-market-' + id, maxY:h });
   }
-  const floor = box(w, 0.08, d, architecturalSurface('market-terrazzo', {
-    width:w, depth:d, low: settings.mobile || settings.detail === 'low',
-  }), [cx,0.025,cz]);
-  floor.name = 'chester-market-floor';
-  root.add(floor);
+  if (!facadeOnly) {
+    const floor = box(w, 0.08, d, architecturalSurface('market-terrazzo', {
+      width:w, depth:d, low: settings.mobile || settings.detail === 'low',
+    }), [cx,0.025,cz]);
+    floor.name = 'chester-market-floor';
+    root.add(floor);
+  }
   slab(root, { x:doorX, z:17.12, w:2.2, d:0.88, y:0.065, color:'#958d7a', name:'chester-market-entry-apron' });
   prop('roof', w + 0.30, 0.18, d + 0.34, STORE_TRIM, cx, 3.20, cz);
-  prop('ceiling', w - 0.24, 0.10, d - 0.24, warm, cx, 3.04, cz);
+  if (!facadeOnly) prop('ceiling', w - 0.24, 0.10, d - 0.24, warm, cx, 3.04, cz);
   solidMarket('wall-west', 0.23, 3.11, d, green, minX + 0.115, cz);
   solidMarket('wall-east', 0.23, 3.11, d, green, maxX - 0.115, cz);
   solidMarket('wall-back', w - 0.46, 3.11, 0.23, green, cx, maxZ - 0.115);
@@ -343,6 +346,21 @@ function buildMarket(root, colliders, row, settings) {
   prop('awning', w + 0.12, 0.22, 1.65, STORE_AWNING, cx, 2.58, minZ - 0.64).rotation.x = -0.10;
   plaque(root, row.id, row.label.toUpperCase(), { x:cx, y:2.91, z:minZ - 0.08, w:w - 0.56, h:0.47, rotation:Math.PI, bg:'#234b36' });
   plaque(root, 'market-hours', 'OPEN 7 AM – 9 PM', { x:17.45, y:1.60, z:minZ - 0.02, w:0.61, h:0.17, rotation:Math.PI, bg:'#234b36' });
+  const trim = [];
+  for (const [x, width] of [[(minX + left) / 2, left - minX - 0.46], [(right + maxX) / 2, maxX - right - 0.35]]) {
+    for (const y of [0.76, 2.23]) trim.push({ x, y, z: minZ - 0.02, w: width, h: 0.075, d: 0.09 });
+  }
+  trim.push({ x: cx, y: 3.095, z: minZ - 0.065, w: w + 0.14, h: 0.06, d: 0.15 });
+  root.add(instancedBoxes(darkSteel, trim, 'chester-market-storefront-trim'));
+
+  if (facadeOnly) {
+    // Opaque, recessed warm backing only for the across-street preview.
+    // It preserves the glazing/reflection silhouette without opening an
+    // unplayable interior, or leaving lurid panes showing empty sky.
+    prop('threshold-backing', w - 0.5, 2.7, 0.10, oak, cx, 1.36, minZ + 0.85);
+    prop('threshold-door', 1.76, 2.20, 0.10, STORE_DOOR, doorX, 1.10, minZ + 0.13);
+    return;
+  }
   const merchandiseLight = new THREE.MeshStandardMaterial({
     color: '#eee4cc', roughness: 0.58, emissive: '#bfa16b', emissiveIntensity: 0.31,
   });
@@ -355,13 +373,6 @@ function buildMarket(root, colliders, row, settings) {
     lamp.name = 'chester-market-interior-fill';
     root.add(lamp);
   }
-  const trim = [];
-  for (const [x, width] of [[(minX + left) / 2, left - minX - 0.46], [(right + maxX) / 2, maxX - right - 0.35]]) {
-    for (const y of [0.76, 2.23]) trim.push({ x, y, z: minZ - 0.02, w: width, h: 0.075, d: 0.09 });
-  }
-  trim.push({ x: cx, y: 3.095, z: minZ - 0.065, w: w + 0.14, h: 0.06, d: 0.15 });
-  root.add(instancedBoxes(darkSteel, trim, 'chester-market-storefront-trim'));
-
   // Keep the tested shell collision but leave shelves open so the stock
   // reads as boxes, cans and bottles rather than being hidden in a solid mesh.
   const shelfBoards = [];
@@ -457,7 +468,12 @@ function streetSpans(street, acrossLo, acrossHi, clearance = 0.35, extra = []) {
   return spans;
 }
 
-const FAMILY_APRON_GAP = [-10, 10];
+// Neither the old family driveway nor the garage mouth has raised kerbs.
+const FAMILY_APRON_GAPS = [
+  [-10, 10],
+  [FAMILY_DRIVEWAY.x - FAMILY_DRIVEWAY.width / 2 - 0.35,
+    FAMILY_DRIVEWAY.x + FAMILY_DRIVEWAY.width / 2 + 0.35],
+];
 const HOME_DRIVE_MARK = Object.freeze({ x: -5.6, z: 9.6, heading: Math.PI / 2 });
 
 // Main Street furniture: kerbs, paint, lamps, hydrants, bins, a shelter and the
@@ -471,7 +487,7 @@ function streetDressing(root) {
   const kerbs = [];
   const edges = [];
   for (const [side, edge] of [[-1, northEdge], [1, southEdge]]) {
-    const extra = side < 0 ? [FAMILY_APRON_GAP] : [];
+    const extra = side < 0 ? FAMILY_APRON_GAPS : [];
     const spans = streetSpans(main, Math.min(edge, edge + side * 0.36),
       Math.max(edge, edge + side * 0.36), 0.35, extra);
     for (const [from, to] of spans) {
@@ -505,7 +521,10 @@ function streetDressing(root) {
   // Hydrants and bins.
   const hydrants = [];
   const bins = [];
-  for (const [x, z] of [[11.6, northEdge - 0.75], [-22, southEdge + 0.8]]) {
+  // Same furniture pass in the home reveal and live town. Keep the red
+  // hydrant out of the gate and side walkway, on the east curbside verge.
+  const eastVerge = FAMILY_DRIVEWAY.x + FAMILY_DRIVEWAY.width / 2 + 1.85;
+  for (const [x, z] of [[eastVerge, northEdge - 0.45], [-22, southEdge + 0.8]]) {
     hydrants.push({ x, y: 0.34, z, w: 0.26, h: 0.62, d: 0.26 });
     hydrants.push({ x, y: 0.68, z, w: 0.34, h: 0.1, d: 0.34 });
     hydrants.push({ x: x + 0.2, y: 0.48, z, w: 0.14, h: 0.16, d: 0.16 });
@@ -562,29 +581,19 @@ function highwaySign(root, x, lines) {
   root.add(box(0.15, 6.4, 0.15, pbrMaterial('steel-dark', { color: 0x727a80, metalness: 0.6, roughness: 0.5 }), [x, 3.2, 18]));
 }
 
-export function buildNeighbourhood({ settings = {} } = {}) {
-  const root = new THREE.Group();
-  root.name = 'scene-neighborhood';
-  const colliders = [];
-  const roadMat = travelRoadMaterial(settings);
-
-  // Ground and the streets. The ground runs past the east end of Main because
-  // the block does not stop where the houses do: SC-9 carries on out of town.
-  root.add(box(200, 0.1, 120, pbrMaterial('grass', { color: 0x3c4a34, roughness: 1, metalness: 0.0 }), [10, -0.05, 14]));
+// Kept in the same world coordinates in both scenes. The house shows the
+// next street before the simulation hands off, not a floating image or portal.
+function buildStreetSurfaces(root, roadMat) {
   const sidewalkPieces = [];
   const centreMarks = [];
   for (const street of STREETS) {
     const { horizontal, axis } = streetAxis(street);
     const length = Math.hypot(street.to.x - street.from.x, street.to.z - street.from.z);
-    root.add(
-      box(
-        horizontal ? length : street.width,
-        0.06,
-        horizontal ? street.width : length,
-        roadMat,
-        [(street.from.x + street.to.x) / 2, horizontal ? 0.03 : 0.028, (street.from.z + street.to.z) / 2],
-      ),
-    );
+    const pavement = box(horizontal ? length : street.width, 0.06,
+      horizontal ? street.width : length, roadMat,
+      [(street.from.x + street.to.x) / 2, horizontal ? 0.03 : 0.028, (street.from.z + street.to.z) / 2]);
+    pavement.name = `chester-pavement-${street.id}`;
+    root.add(pavement);
     // Keep centre paint out of the perpendicular road and the zebra.
     const markingSpans = streetSpans(street, axis - 0.08, axis + 0.08, 1,
       street.id === 'main' ? [[4.3, 9.7]] : []);
@@ -600,7 +609,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     for (const side of [-1, 1]) {
       const across = axis + side * (street.width / 2 + 1.2);
       const spans = streetSpans(street, across - 1.2, across + 1.2, 0.35,
-        street.id === 'main' && side < 0 ? [FAMILY_APRON_GAP] : []);
+        street.id === 'main' && side < 0 ? FAMILY_APRON_GAPS : []);
       for (const [from, to] of spans) {
         const along = (from + to) / 2;
         sidewalkPieces.push({ x: horizontal ? along : across, y: 0.06, z: horizontal ? across : along,
@@ -610,7 +619,86 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   }
   root.add(instancedBoxes(STREET_SLAB, sidewalkPieces, 'chester-cut-sidewalks'));
   root.add(instancedBoxes(ROAD_PAINT, centreMarks, 'chester-centre-lines'));
-  // The player-facing porch walkway joins the existing driveway bay.
+}
+
+function buildStreetGround(root) {
+  // Keep lawn under Stackhouse room planes and its continuous doorway subfloor.
+  const ground = box(360, 0.1, 360, pbrMaterial('grass', { color: 0x3c4a34, roughness: 1, metalness: 0.0 }), [9, -0.075, 14]);
+  ground.name = 'chester-continuous-ground';
+  root.add(ground);
+  // Staggered mixed pine and oak belt behind the lots. No alpha foliage or
+  // lights, and three draws regardless of tree count. The closest line is
+  // visible even on Mobile Low; the rest recedes into the existing scene fog.
+  const trunks = [], canopies = [], firs = [];
+  function horizonTree(x, z, seed) {
+    const h = 4.6 + (1 + Math.sin(seed * 6.17)) * 2.3;
+    trunks.push({ x, y: h * 0.33, z, w: h * 0.055, h: h * 0.66, d: h * 0.055 });
+    if (seed % 3 === 0) {
+      canopies.push({ x, y: h * 0.72, z, w: h * 0.56, h: h * 0.57, d: h * 0.48, ry: seed * 0.7 });
+      canopies.push({ x: x - 0.95, y: h * 0.59, z: z + 0.7, w: h * 0.44, h: h * 0.44, d: h * 0.43, ry: seed });
+    } else {
+      for (let tier = 0; tier < 3; tier += 1) {
+        const width = h * (0.57 - tier * 0.1);
+        firs.push({ x, y: h * (0.47 + tier * 0.14), z, w: width, h: h * 0.47, d: width, ry: seed * 0.4 });
+      }
+    }
+  }
+  for (let row = 0; row < 2; row += 1) {
+    for (let i = 0; i < 21; i += 1) {
+      horizonTree(-69 + i * 7.6 + row * 3.8 + Math.sin(i * 3.42) * 1.6,
+        44 + row * 15 + Math.cos(i * 2.19) * 3.4 + Math.sin(i * 0.47) * 2.2, i + row * 8);
+    }
+  }
+  // The player's first foot camera faces down Main, not necessarily across
+  // it. Bracket both sightlines while leaving the two SC-9 road shoulders open.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 10; i += 1) {
+      const z = -32 + i * 7.4;
+      if (z > 2 && z < 25) continue;
+      horizonTree(side * (66 + Math.sin(i * 3.4) * 4 + (i % 3) * 2.7), z, i + 23 * side);
+    }
+  }
+  root.add(instancedBoxes(TREE_TRUNK, trunks, 'chester-horizon-trunks'));
+  root.add(instancedBoxes(HEDGE_LEAF, canopies, 'chester-horizon-oaks', new THREE.IcosahedronGeometry(0.6, 1)));
+  root.add(instancedBoxes(TREE_LEAF, firs, 'chester-horizon-pines', new THREE.ConeGeometry(0.57, 1, 7)));
+}
+
+/** View from the Stackhouse porches and garage. No second traffic system,
+ * interiors, street physics, or district state are mounted in the house. */
+export function buildChesterThresholdView({ settings = {} } = {}) {
+  const root = new THREE.Group();
+  root.name = 'chester-threshold-preview';
+  const roadMat = bindTravelRoadTextures(travelRoadMaterial(settings));
+  buildStreetGround(root);
+  buildStreetSurfaces(root, roadMat);
+  buildFamilyStreetMouth(root);
+  streetDressing(root);
+  // Opposite landmarks use the actual facade/world coordinates; no off-map
+  // proxy blocking the view. Stock, checkout staff and hinges mount in town.
+  for (const row of STORES) {
+    if (row.id === 'chester-market') buildMarket(root, [], row, settings, { facadeOnly: true });
+    else if (row.id === 'chester-counter') store(root, [], row);
+  }
+  const cottageRoofs = [];
+  for (const row of HOUSES.filter(row => !row.player)) {
+    const body = box(row.w, 2.9, row.d, HOUSE_WALL.clone(), [row.x, 1.45, row.z]);
+    body.name = 'chester-threshold-cottage-' + row.id;
+    body.material.color.setHex(pbrColor(row.color));
+    root.add(body);
+    for (const sign of [-1, 1]) {
+      cottageRoofs.push({ x: row.x, y: 3.42, z: row.z + sign * row.d * 0.255,
+        w: row.w + 0.5, h: 0.15, d: row.d * 0.56, rx: sign * 0.31 });
+    }
+  }
+  root.add(instancedBoxes(ROOF_SHINGLE, cottageRoofs, 'chester-threshold-cottage-roofs'));
+  root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
+  // Batch shared setbacks and hardware separately from named match points.
+  batchStaticScene(root, { protectMaterials: [roadMat] });
+  root.add(buildRegionalSky());
+  return { root, roads: [roadMat] };
+}
+
+function buildFamilyStreetMouth(root) {
   slab(root, { x: -3, z: 8.1, w: 5.2, d: 1.35, y: 0.048, color: '#9b9786', name: 'chester-home-to-drive' });
   const garageMouth = FAMILY_DRIVEWAY;
   slab(root, {x:garageMouth.x,z:10.7,w:garageMouth.width,d:3.9,y:0.025,color:'#555e60',name:'chester-garage-driveway-mouth'});
@@ -618,7 +706,18 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     x: garageMouth.x + 1.9, y:1.12, z:9.0, w:1.68, h:0.38, bg:'#29483c',
   });
   root.add(box(0.12,1.0,0.12, HOUSE_COLUMN, [garageMouth.x+1.9,0.5,9.02]));
+}
 
+export function buildNeighbourhood({ settings = {} } = {}) {
+  const root = new THREE.Group();
+  root.name = 'scene-neighborhood';
+  const colliders = [];
+  const roadMat = bindTravelRoadTextures(travelRoadMaterial(settings));
+
+  buildStreetGround(root);
+  buildStreetSurfaces(root, roadMat);
+  root.add(buildRegionalSky());
+  buildFamilyStreetMouth(root);
 
   highwaySign(root, 35, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
   highwaySign(root, 57, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
@@ -684,18 +783,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   // stay here so the bus stop's own prompt still has a visual landmark.
   for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
 
-  // Three moving cars. Their meshes and their loop state are returned so the
-  // session can advance them on the same clock as the rest of the world.
-  const traffic = [];
-  const carColors = ['#8a4a4a', '#4a6a8a', '#6a6a6a'];
-  for (let i = 0; i < 3; i += 1) {
-    const car = new THREE.Group();
-    const bodyColor = pbrColor(carColors[i]);
-    car.add(box(1.9, 0.7, 4.2, pbrMaterial('steel', { color: bodyColor, roughness: 0.5, metalness: 0.3 }), [0, 0.55, 0]));
-    car.add(box(1.6, 0.55, 2.0, pbrMaterial('concrete-rough', { color: 0x1d2429, roughness: 0.3, metalness: 0.0 }), [0, 1.15, -0.2]));
-    root.add(car);
-    traffic.push({ mesh: car, offset: i * 24, speed: 8 + i * 2, lane: i % 2 === 0 ? 14.8 : 9.2, direction: i % 2 === 0 ? -1 : 1 });
-  }
+  const localTraffic = buildChesterTraffic(root);
 
   const npcs = NEIGHBOURS.map((person) => ({
     id: person.id,
@@ -778,14 +866,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
-    traffic,
-    update(delta) {
-      for (const car of traffic) {
-        car.offset = (car.offset + car.speed * delta * car.direction + 140) % 140;
-        car.mesh.position.set(car.offset - 70, 0, car.lane);
-        car.mesh.rotation.y = car.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
-      }
-    },
+    localTraffic,
     map: {
       roads: [
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),

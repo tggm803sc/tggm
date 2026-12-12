@@ -20,6 +20,7 @@ import { createCrowd } from './crowd-figures.js';
 import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
+import { applyStarterWardrobe } from './player-wardrobe.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
   id: 'casual-man-cc0',
@@ -86,11 +87,10 @@ const cached = new Map();
 /**
  * Build the behavioural clips the asset does not ship.
  *
- * The asset ships walk and run only. The first frame of the walk is a natural
- * grounded stance (arms down, feet planted), so every generated clip starts
- * from that sampled pose and adds small local rotations. The result is a
- * generated idle/talk/perform/sit layer, not authored animation, and the root is
- * held constant so the player never drifts.
+ * The asset ships walk and run only. The first walk frame has relaxed arms,
+ * but the legs are mid-stride. Idle and talk keep those upper-body keys while
+ * using the authored standing lower body. The generated sit/perform layers
+ * keep their own existing reference; the root is held to avoid drift.
  */
 export function buildGeneratedClips(scene, authored = new Map()) {
   const baseClip = authored.get('walk');
@@ -100,6 +100,18 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     const size = track.getValueSize();
     basePose.set(track.name, Array.from(track.values.slice(0, size)));
   });
+
+  const standingLower = new Map();
+  const stanceJoints = ['Hips','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+  const lookup = new Map();
+  scene.traverse(node=>{ if (node.isBone) lookup.set(node.name,node); });
+  if (['Hips','LeftLeg','RightLeg','LeftFoot','RightFoot'].every(name=>lookup.has(name))) {
+    for (const name of stanceJoints) {
+      const bone=lookup.get(name);
+      if (bone) standingLower.set(name+'.quaternion',bone.quaternion.toArray());
+    }
+    standingLower.set('Hips.position',lookup.get('Hips').position.toArray());
+  }
 
   const quatBase = (name) => {
     const values = basePose.get(name);
@@ -118,7 +130,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     return new THREE.QuaternionKeyframeTrack(name, times, values);
   };
 
-  const pose = (name, duration, overrides) => {
+  const pose = (name, duration, overrides, standing = false) => {
     const tracks = [];
     baseClip.tracks.forEach((track) => {
       const replacement = overrides.get(track.name);
@@ -127,8 +139,11 @@ export function buildGeneratedClips(scene, authored = new Map()) {
         return;
       }
       const size = track.getValueSize();
-      const values = Array.from(track.values.slice(0, size));
-      tracks.push(new THREE.VectorKeyframeTrack(track.name, [0, duration], [...values, ...values]));
+      const values = (standing ? standingLower.get(track.name) : null) || Array.from(track.values.slice(0, size));
+      // The mixer reuses the first action's binding type. A Vector track
+      // on a quaternion property would linearly blend unnormalised rotations
+      // at the idle/walk crossfade, distorting the skinned legs.
+      tracks.push(new track.constructor(track.name, [0, duration], [...values, ...values]));
     });
     return new THREE.AnimationClip(name, duration, tracks);
   };
@@ -145,7 +160,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     [0, 0, 0], [0.008, 0.02, 0.004], [0, 0.005, 0], [-0.006, -0.018, -0.004], [0, 0, 0],
   ]);
   if (head) idleOverrides.set(head.name, head);
-  clips.set('idle', pose('idle', 4.8, idleOverrides));
+  clips.set('idle', pose('idle', 4.8, idleOverrides, true));
 
   const talkTimes = [0, 0.45, 0.9, 1.35, 1.8];
   const talkOverrides = new Map();
@@ -157,7 +172,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
     [0, 0, 0], [-0.18, 0.08, 0], [-0.06, 0.12, 0], [-0.14, 0.04, 0], [0, 0, 0],
   ]);
   if (talkArm) talkOverrides.set(talkArm.name, talkArm);
-  clips.set('talk', pose('talk', 1.8, talkOverrides));
+  clips.set('talk', pose('talk', 1.8, talkOverrides, true));
 
   const performTimes = [0, 0.8, 1.6, 2.4, 3.2, 4.0];
   const performOverrides = new Map();
@@ -199,6 +214,7 @@ export function buildGeneratedClips(scene, authored = new Map()) {
 }
 
 function prepareScene(scene) {
+  const prepared = new Set();
   scene.traverse((node) => {
     if (!node.isMesh) return;
     node.castShadow = true;
@@ -206,10 +222,13 @@ function prepareScene(scene) {
     node.frustumCulled = false;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     materials.forEach((material) => {
-      if (!material) return;
+      if (!material || prepared.has(material)) return;
+      prepared.add(material);
       if (material.map) material.map.anisotropy = 4;
-      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.55);
-      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.12);
+      // Tone down scan-atlas creases that pop between mip levels in motion.
+      if (material.normalMap) material.normalScale?.multiplyScalar(0.58);
+      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.78);
+      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.045);
     });
   });
   scene.updateMatrixWorld(true);
@@ -264,8 +283,8 @@ export function identityScale(scene) {
 }
 
 /**
- * Clone the cached identity for one scene. The clone shares geometry and
- * materials, so removing the figure must never dispose them.
+ * Clone the cached identity for one scene. It shares geometry and textures.
+ * Only private wardrobe materials belong to the figure.
  */
 export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {}, proxySeed = 3 } = {}) {
   if (!resource) throw new Error('identity resource is required');
@@ -287,6 +306,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   // inherits the saved avatar palette so the player does not change clothing
   // colours when the camera pulls back. The 42 m level is intentionally empty.
   const palette = resolveCrowdPalette(avatar);
+  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit);
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
@@ -336,6 +356,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
       if (disposed) return;
       disposed = true;
       disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
+      wardrobeMaterials.forEach(material => material.dispose());
     },
   };
   return figure;
