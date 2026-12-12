@@ -173,3 +173,19 @@ test('verified supplemental comparison does not make a known route unknown', () 
   assert.equal(z.runs[1].run.status, 'unknown');
   assert.equal(z.runs[1].matchedScreenshots.status, 'pass');
 });
+
+test('partial beta evidence survives a missing touch shard and cannot pass', async t => {
+  const root = await mkdtemp(join(tmpdir(),'beta-incomplete-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const {mkdir,readFile} = await import('node:fs/promises');
+  const {fileURLToPath} = await import('node:url');
+  const shard = join(root,'tgg-beta-shard-'+expectedBuild+'-keyboard');
+  await mkdir(join(shard,'keyboard'),{recursive:true});
+  await writeFile(join(shard,'keyboard','run.log'),'drive interrupted');
+  const output=join(root,'out');
+  const script=fileURLToPath(new URL('../../.github/scripts/aggregate-world-beta.mjs',import.meta.url));
+  const result=spawnSync(process.execPath,[script,root,output,expectedBuild],{encoding:'utf8'});
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/touch:/);
+  assert.equal(await readFile(join(output,'keyboard','run.log'),'utf8'),'drive interrupted');
+});
