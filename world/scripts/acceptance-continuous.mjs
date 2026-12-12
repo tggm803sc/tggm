@@ -864,7 +864,7 @@ async function southboundToChester() {
     const lot=await waitForSeatedDriver('721 East west aisle');
     await followRoad('i77:southbound-entered',[
       [lot.x,lot.z],[12,24],[-13,24],[-28,24],
-    ],{expectedHandoff:'scene-corridor',cruise:5.5,tolerance:1.8});
+    ],{expectedHandoff:'scene-corridor',cruise:5.5,tolerance:1.8,minimumLookAhead:1.8,precisionTouch:true});
   } else {
     await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
   }
@@ -1159,9 +1159,19 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
     [ninth.x,ninth.z],[-6,64],[0,58],[0,50],
   ],{cruise:9,tolerance:3.4});
   const avenue=await waitForSeatedDriver('northbound Meridian Ave');
+  await followRoad('homeward:meridian-north-gate-approach',[
+    [avenue.x,avenue.z],[0,31],[0,-135.9],
+  ],{cruise:9,tolerance:3.4});
+  await driveUntil('Space',(_,p)=>Math.abs(p.speed)<0.3,'homeward:meridian-north-gate-brake');
+  const gate=await waitForSeatedDriver('Meridian north exit');
+  if ((await scene())!=='scene-district' || gate.z<=-142 || Math.abs(gate.x)>4) {
+    throw new Error('Missed the actual Meridian north gate approach: '+JSON.stringify(gate));
+  }
+  // Enter at walking speed so a cold district swap cannot carry a fast
+  // steering pulse into the adjacent parked cars at 721 East.
   await followRoad('homeward:meridian-to-721-east',[
-    [avenue.x,avenue.z],[0,31],[0,-143],
-  ],{expectedHandoff:'scene-apartments',cruise:9,tolerance:3.4});
+    [gate.x,gate.z],[0,-144],
+  ],{expectedHandoff:'scene-apartments',cruise:2.7,tolerance:1.6,minimumLookAhead:1.05,precisionTouch:true});
   await waitForSeatedDriver('721 East westbound through lane');
   await captureCheckpoint('homeward-721-east-crossing');
   await southboundToChester();
