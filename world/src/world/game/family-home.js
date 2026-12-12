@@ -17,12 +17,13 @@ import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
-import { architecturalSurface } from '../reality/architectural-surface.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
+import { buildFamilyFrontage } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
-import { FAMILY_GARAGE_PASSAGE } from './family-driveway-link.js';
+import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
+import { FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 
 const WALL = 0.3;
@@ -93,14 +94,14 @@ function woodFloorTexture() {
   return map;
 }
 
-function floorSlab(room, y = 0, wood = null, low = false) {
+function floorSlab(room, y = 0, wood = null) {
   const width = room.maxX - room.minX;
   const depth = room.maxZ - room.minZ;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
     wood && !['bathroom', 'utility', 'garage'].includes(room.id)
       ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.49 })
-      : room.id === 'garage' ? architecturalSurface('garage-slab', {width, depth, low})
+      : room.id === 'garage' ? garageConcrete(room)
         : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
   // Bake metre-scaled UVs into geometry; all rooms share a single texture.
@@ -632,7 +633,9 @@ function garagePegboardTexture() {
   return texture;
 }
 
-function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
+function garage(root, colliders, withPracticals) {
+  const wallMat = garagePlaster();
+  const ceilingMat = material('#b5b6ad', { roughness: 0.97 });
   const concrete = material('#797770', { roughness: 0.95 });
   const steel = material('#565e60', { roughness: 0.46, metalness: 0.36 });
   const timber = material('#6a5541', { roughness: 0.95 });
@@ -686,7 +689,7 @@ function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
   root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.minZ]));
   root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.maxZ]));
   colliders.push({ minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench' });
-  root.add(box(2.25,0.085,0.74,timber,[11.375,0.89,-2.03]));
+  root.add(box(2.25,0.085,0.74,garageWorkbenchTop(),[11.375,0.89,-2.03]));
   for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {
     root.add(box(0.08,0.85,0.08,steel,[x,0.425,z]));
   }
@@ -733,16 +736,21 @@ function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
   }
   root.add(box(1.19,0.035,0.64,steel,[13.705,0.948,-2.069]));
 
-  // Two visible LED strips and a bench task strip on every tier. Only
-  // profiles that opt into interior practicals get a localized light.
-  const diffuser = new THREE.MeshBasicMaterial({ color:'#f7ecd4' });
-  const strip = (width,x,y,z) => {
-    root.add(box(width+0.08,0.04,0.135,steel,[x,y,z]));
-    root.add(box(width,0.015,0.094,diffuser,[x,y-0.023,z]));
+  // Real housings with two cool fluorescent diffusers overhead and a
+  // warmer, single strip over the bench. The fixtures read on Mobile Low
+  // without adding any dynamic lights there.
+  const fluorescent = new THREE.MeshBasicMaterial({ color:'#dceef3' });
+  const warmDiffuser = new THREE.MeshBasicMaterial({ color:'#ffdbac' });
+  const strip = (width,x,y,z,bench = false) => {
+    root.add(box(width+0.13,0.054,bench?0.115:0.24,steel,[x,y,z]));
+    for (const delta of bench?[0]:[-0.061,0.061]) {
+      root.add(box(width,0.024,0.057,bench?warmDiffuser:fluorescent,[x,y-0.036,z+delta]));
+    }
+    for (const sign of [-1,1]) root.add(box(0.083,0.049,bench?0.112:0.232,concrete,[x+sign*(width/2+0.026),y-0.005,z]));
   };
   strip(2.5,11.9,2.711,0.18);
   strip(2.5,11.9,2.711,3.62);
-  strip(1.95,11.375,1.85,-2.27);
+  strip(1.95,11.375,1.85,-2.27,true);
   if (withPracticals) {
     const task = new THREE.PointLight('#ffe0b3',1.8,3.1,2);
     task.name = 'garage-bench-task-light';
@@ -752,23 +760,12 @@ function garage(root, colliders, wallMat, ceilingMat, withPracticals) {
   return exteriorDoors;
 }
 
-function exterior(root, colliders) {
-  const siding = material('#7c6a58', { roughness: 0.95 });
-  // Porch slab and two steps down to the drive.
-  root.add(box(6.0, 0.12, 2.4, material('#6d6f72', { roughness: 0.95 }), [0, 0.06, 8.2]));
-  root.add(box(6.0, 0.12, 0.5, material('#63666a', { roughness: 0.95 }), [0, -0.02, 9.6]));
-  // Porch posts and a small roof over the door.
-  [-2.6, 2.6].forEach((x) => {
-    root.add(box(0.16, 2.4, 0.16, material('#5b4a3c'), [x, 1.2, 9.2]));
-  });
-  root.add(box(6.0, 0.18, 2.6, siding, [0, 2.5, 8.6]));
-  // Driveway, west of the porch, where the car sits.
+function exterior(root) {
+  // Keep both walking surfaces and the original west drive geometry intact.
+  root.add(box(6.0, 0.12, 2.4, material('#898574', { roughness: 0.95 }), [0, 0.06, 8.2]));
+  root.add(box(6.0, 0.12, 0.5, material('#797568', { roughness: 0.95 }), [0, -0.02, 9.6]));
   root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.027, 9.6]));
-  // Cladding on the outside face of the front wall, so the porch reads as a
-  // porch rather than a hole in a floor plan. It sits outside the walkable
-  // rooms and carries a collider of its own.
-  root.add(box(4.0, 3.2, 0.12, siding, [-4.0, 1.6, 7.34]));
-  root.add(box(4.0, 3.2, 0.12, siding, [4.0, 1.6, 7.34]));
+  root.add(buildFamilyFrontage());
 }
 
 // Each independently solid bench uses its visible cushion surface. Keep
@@ -982,7 +979,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // first: individual room floors, then walls with real doorways.
   root.add(floorSlab({ id: 'continuous-home', minX: -9, maxX: 9, minZ: -7, maxZ: 7, floor: '#3f322c' }, -0.01));
   const wood = woodFloorTexture();
-  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, 0, wood, settings.mobile || settings.detail === 'low')));
+  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, 0, wood)));
 
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
@@ -1028,7 +1025,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
-  const garageExteriorDoors = garage(root, colliders, wallMat, ceilingMat, withPracticals);
+  const garageExteriorDoors = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
   bedroom(root, colliders, withPracticals);
@@ -1039,7 +1036,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   parentsBedroom(root, colliders);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);
-  exterior(root, colliders);
+  exterior(root);
   garden(root, colliders);
   const backDoor = buildPassageDoor({ id: 'chester-backyard', x: -0.85, z: -7.15, width: 1.7, open: 0, hingeSide: -1 });
   root.add(backDoor.group);
@@ -1180,11 +1177,11 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     ],
     driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
-    // The family car waits in the drive from the first morning, so Moving Day
-    // starts at its door and the bay can be used on day one.
+    // Older saves keep the driveway fallback; fresh Moving Day uses the bay.
     vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
     garage: {
       bay: GARAGE_BAY,
+      starterPark: FAMILY_GARAGE_START,
       gate: GARAGE_DRIVE.gate,
       entry: GARAGE_DRIVE.entry,
       lights: garageFitout.lights,
