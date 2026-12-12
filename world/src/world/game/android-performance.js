@@ -353,3 +353,9 @@ export function memoryPolicy({
     lever: textureOver ? 'textureTier' : geometryOver ? 'geometryDetail' : null,
   };
 }
+
+/** Low-power night IBL: the saved Display > Performance alias is Mobile Low. */
+export function usesReducedNightEnvironment(mode, profile) {
+  return mode === 'night' && profile?.mobile === true &&
+    (profile.id === 'mobile-low' || profile.id === 'performance');
+}
