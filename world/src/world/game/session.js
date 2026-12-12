@@ -6451,6 +6451,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     streetRevealStarted = null;
     streetRevealWeight = 0;
     vehicleCamera = selected.id;
+    if (selected.id !== 'cockpit') hud.setPortraitHorizon?.(null);
     cameraTransition = 0;
     applyCameraNear();
     if (playerMesh) playerMesh.visible = !(mode === 'vehicle' && vehicleCamera === 'cockpit');
@@ -6493,6 +6494,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (mode !== 'vehicle' || photoMode || cinematicFrame || observePose) hud.setPortraitHorizon?.(null);
     if (photoMode) {
       applyPhotoCamera(delta);
       return;
@@ -6532,6 +6534,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         reducedMotion,
         streetReveal: streetRevealWeight,
         profile: vehicleProfile,
+        portraitCockpitAspect: activeVehicleType === VEHICLE_TYPES.FAMILY_SEDAN && playerSeatId === 'driver'
+          ? engine.camera?.aspect : null,
         // Body pitch and roll from the suspension model, so a diving nose also
         // tips the camera and tightens the lens.
         motion: vanMesh?.userData?.motionState?.read?.() ?? null,
@@ -6553,6 +6557,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCameraFov(resolved.fov);
       easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
+      hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
       if (vanMesh?.userData?.cockpitHands) {
         vanMesh.userData.cockpitHands.visible = resolved.hideBody && playerSeatId === 'driver';

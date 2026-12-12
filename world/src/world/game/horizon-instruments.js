@@ -8,6 +8,20 @@ const unit = (ctx, text, x, y, color = '#aebac1') => {
 const fuelColor = (fuel) => fuel <= 15 ? '#ffc478' : '#8bd7bf';
 const motorText = (engine) => engine === 'running' ? 'READY' : engine === 'stalled' ? 'STALL' : 'OFF';
 
+/**
+ * Graphics quality can replace CanvasTexture.image with a lower-resolution
+ * canvas. Keep text commands in the logical authored pixels and copy each
+ * changed state into the live upload canvas without undoing that budget.
+ */
+function uploadLiveInstrument({ canvas, texture }) {
+  const image = texture.image;
+  if (image && image !== canvas) {
+    const upload = image.getContext?.('2d');
+    if (upload) upload.drawImage(canvas, 0, 0, image.width, image.height);
+  }
+  texture.needsUpdate = true;
+}
+
 export function drawHorizonCluster({ ctx, canvas, texture }, { mph, fuel, direction, engine, brake }) {
   const { width, height } = canvas;
   ctx.fillStyle = '#0b1014';
@@ -59,7 +73,7 @@ export function drawHorizonCluster({ ctx, canvas, texture }, { mph, fuel, direct
   unit(ctx, 'FUEL ' + fuel + '%', 174, 143, fuelColor(fuel));
   ctx.textAlign = 'right';
   unit(ctx, brake ? 'BRAKE' : motorText(engine), 300, 143, brake ? '#ff9c88' : '#aebac1');
-  texture.needsUpdate = true;
+  uploadLiveInstrument({ canvas, texture });
 }
 
 export function drawHorizonConsole({ ctx, canvas, texture }, { mph, fuel, direction, engine, brake }) {
@@ -88,5 +102,5 @@ export function drawHorizonConsole({ ctx, canvas, texture }, { mph, fuel, direct
   ctx.font = '700 29px system-ui, sans-serif';
   ctx.fillText(String(mph), width - 14, 66);
   unit(ctx, 'MPH', width - 14, 95);
-  texture.needsUpdate = true;
+  uploadLiveInstrument({ canvas, texture });
 }
