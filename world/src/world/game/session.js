@@ -7722,30 +7722,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
-  function swingDoors(delta = 1 / 60) {
-    const leaves = sceneInfo?.doorLeaves;
-    if (!leaves?.length || !playerMesh) return;
-    const dt = Math.max(0, Math.min(0.1, Number(delta) || 0));
-    const x = playerMesh.position.x;
-    const z = playerMesh.position.z;
-    leaves.forEach((leaf) => {
-      const { pivot } = leaf;
-      const dx = x - pivot.position.x;
-      const dz = z - pivot.position.z;
-      const near = Math.hypot(dx, dz) < 1.7;
-      leaf.target = near ? leaf.open : leaf.closed;
-      const gap = leaf.target - pivot.rotation.y;
-      if (Math.abs(gap) < 1e-3) {
-        pivot.rotation.y = leaf.target;
-        return;
-      }
-      // Move at a fixed angular speed so the swing takes the same time however
-      // close the player stands.
-      const step = Math.sign(gap) * Math.min(Math.abs(gap), 3.2 * dt);
-      pivot.rotation.y += step;
-    });
-  }
-
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     // `debugTick` advances the simulation on demand; those deltas are test input,
     // not frame times, so they must not pollute the pacing evidence.
@@ -7754,7 +7730,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (frameSamples.length > 240) frameSamples.shift();
     }
     if (destroyed) return;
-    swingDoors(delta);
     if (approvedOnly && !playerFigure) return;
     resumeCompletedMission();
     refreshWorldMissionRoute();
@@ -8836,16 +8811,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return switchVehicleType(id);
     },
     /** QA hook: hinge openness for every door on the active vehicle. */
-    debugDoorAngles() {
-      return (sceneInfo?.doorLeaves || []).map((leaf) => ({
-        angle: Number(leaf.pivot.rotation.y.toFixed(3)),
-        closed: Number(leaf.closed.toFixed(3)),
-        open: Number(leaf.open.toFixed(3)),
-      }));
-    },
-    debugStagePlayer(stage) {
-      stageCinematicActor({ ...stage, actor: 'player' });
-    },
     debugDoors() {
       return vehicleDoorState(vanMesh);
     },
