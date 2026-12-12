@@ -1,6 +1,6 @@
-import { BUILD_ZONE, FURNITURE_CATALOG, ROOM_FORMAT, footprint, readRoom, changeRoom, roomPreset, validateRoom } from '../life/furniture-room.js';
+import { BUILD_ZONE, FURNITURE_CATALOG, footprint, readRoom, changeRoom, validateRoom } from '../life/furniture-room.js';
 
-import { designRoom } from '../life/room-designer.js';
+import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES, filterBuildItems } from '../life/build-kits.js';
 
 const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -9,13 +9,18 @@ const money=n=>'$'+Number(n).toLocaleString('en-US');
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
 export function openFurnitureBuild({save,colliders,onApply,onClose}){
- let draft=readRoom(save), serial=0, selected=null, x=12.25,z=7,rotation=180;
+ const original=readRoom(save);
+ let draft=original, serial=0, selected=null, x=12.25,z=7,rotation=180;
  const dialog=make('dialog');
  dialog.setAttribute('aria-label','Apartment 2B Build and Buy');
  Object.assign(dialog.style,{width:'min(92vw,560px)',maxHeight:'88dvh',overflow:'auto',background:'#141d29',color:'#f2f4f7',border:'1px solid #65748b',borderRadius:'14px',padding:'16px',zIndex:'150'});
  const heading=make('h2','Apartment 2B · Build / Buy');
- const note=make('p','Choose a catalog item and a grid point. Rotate, place, or sell. Preview only until Apply.');
+ const note=make('p','Preview a furnished corner, or make your own layout. Nothing is charged until you apply it.');
  const status=make('p');status.setAttribute('role','status');
+ const draftNotice=make('p');draftNotice.setAttribute('role','status');
+ const checkout=make('div');checkout.setAttribute('aria-label','Layout checkout');
+ Object.assign(checkout.style,{position:'sticky',top:'-16px',zIndex:'2',background:'#141d29',padding:'8px 0',borderBottom:'1px solid #65748b'});
+ const balance=make('p');balance.style.margin='0';balance.setAttribute('role','status');
  const select=make('select');select.setAttribute('aria-label','Furniture catalog');
  for(const c of FURNITURE_CATALOG){const option=make('option',c.label+' · '+money(c.price));option.value=c.id;select.append(option);}
  const catalogPanel=make('section');catalogPanel.setAttribute('aria-label','Expandable furniture catalog');
@@ -113,19 +118,39 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
    list.append(row);
   }
   const result=changeRoom(save,draft,{colliders});
-  report(result.ok?'Cash '+money(save.profile.cash)+' · '+(result.cost<0?'Refund ':'Cost ')+money(Math.abs(result.cost))+' · '+(valid.ok?'Preview fits':valid.reason):result.reason);
+  const changed=JSON.stringify([...draft.items].sort((a,b)=>a.id.localeCompare(b.id))) !==
+   JSON.stringify([...original.items].sort((a,b)=>a.id.localeCompare(b.id)));
+  apply.disabled=!changed||!result.ok;
+  balance.textContent=result.ok
+   ? 'Cash '+money(save.profile.cash)+' · '+(changed?(result.cost<0?'Refund ':'Layout cost ')+money(Math.abs(result.cost))+' · After '+money(save.profile.cash-result.cost):'No pending purchase')
+   : result.reason;
+  report(valid.ok?'Selected grid preview fits.':valid.reason);
  }
  function close(){dialog.close();}
  const apply=btn('Apply layout',()=>{
   const result=onApply(draft);
   if(result?.ok)close();else report(result?.reason||'Layout was not saved.');
  });
- dialog.append(heading,note,select,coords,grid,
+ const starterPanel=make('section');starterPanel.setAttribute('aria-label','Starter furnishings');
+ starterPanel.append(make('h3','Furnish a corner'));
+ for(const choice of FIRST_FURNISHINGS){
+  const preview=btn('Preview '+choice.label,()=>{
+   const plan=previewFirstFurnishing(save,draft,colliders,choice.id);
+   if(!plan.ok){draftNotice.textContent=plan.reason;return;}
+   if(!plan.added.length){draftNotice.textContent=choice.label+' is already in your draft.';return;}
+   draft=plan.room;selected=null;
+   draftNotice.textContent=choice.label+' staged · '+money(plan.cost)+' in additions. Apply to place it in 2B.';
+   render();
+  });
+  preview.title=choice.detail;
+  starterPanel.append(preview);
+ }
+ starterPanel.append(draftNotice);
+ checkout.append(balance,apply,btn('Cancel',close));
+ dialog.append(heading,checkout,note,starterPanel,select,coords,grid,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;render();}),
   btn('Place / move',placeDraft),
   btn('New item',()=>{selected=null;render();}),catalogPanel,list,
-  btn('Recording lounge preset',()=>{draft=roomPreset('recording-lounge');selected=null;render();}),
-  btn('Studio preset',()=>{draft=roomPreset('studio');selected=null;render();}),
   make('h3','TGG Room Designer · offline'),
   make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
   description,btn('Generate layout preview',()=>{
@@ -140,7 +165,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   }),designStatus,
   json,btn('Export blueprint',()=>{json.value=JSON.stringify(draft,null,2);}),
   btn('Load blueprint',()=>{const r=validateRoom(json.value,{colliders});if(!r.ok){report(r.reason);return;}draft=r.room;selected=null;render();}),
-  status,apply,btn('Cancel',close));
+  status);
  select.addEventListener('change',render);
  dialog.addEventListener('close',()=>{dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();
