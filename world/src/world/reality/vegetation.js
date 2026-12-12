@@ -15,7 +15,7 @@
  * enters the transparent queue and never sorts against the windows.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const MAX_GRASS_TEXTURE = 256;
 

@@ -1,11 +1,12 @@
 /**
  * TGG World 2027 — the cinematic engine.
  *
- * The authoring engine behind the timeline editor: a player for any timeline it
- * produces, plus authored presets (production card, character opening, mission
- * intro and completion) that a designer can start from or preview. The story's
- * own cutscenes are the session's (`game/cinematic-sequences.js`); this module is
- * the tool that writes and previews timelines. A cinematic is plain data — a list
+ * A player for any timeline, plus authored presets (production card, character
+ * opening, mission intro and completion) that a designer can start from or
+ * preview, and the editing helpers the Cinematic Studio
+ * (`cinematic-timeline.js`) calls. The story's own cutscenes are the session's
+ * (`game/cinematic-sequences.js`). Mounting an editor happens in one place only:
+ * the Studio. A cinematic is plain data — a list
  * of shots with a hold, a transition and an optional camera move — so it can be
  * validated, edited, exported and replayed without touching the renderer.
  *
@@ -265,7 +266,10 @@ export function stopSpeaking() {
   }
 }
 
-/* ------------------------------------------------------------------ editor */
+/* ------------------------------------------------------------------ editing */
+
+// Editing helpers for the Cinematic Studio (`cinematic-timeline.js`), which is
+// the one place a timeline is edited. Nothing here mounts UI.
 
 export function addShot(timeline, shot = {}, at = null) {
   const shots = [...timeline.shots];
@@ -485,170 +489,3 @@ export function playCinematic({
   };
 }
 
-/**
- * A small timeline editor, mounted in the browser. It edits the same data the
- * player plays, previews it, and exports JSON so a cinematic can be authored
- * once and reviewed like any other asset.
- */
-export function openTimelineEditor({ timeline, onClose = null, onSaved = null } = {}) {
-  if (typeof document === 'undefined' || !document.body) return null;
-  document.querySelector('.tgg-timeline')?.remove();
-  let working = createTimeline(timeline || creditsTimeline());
-
-  const root = document.createElement('div');
-  root.className = 'tgg-timeline';
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'Cinematic timeline editor');
-
-  const head = document.createElement('header');
-  head.className = 'tgg-timeline-head';
-  const heading = document.createElement('div');
-  const kicker = document.createElement('span');
-  kicker.className = 'tgg-cine-kicker';
-  kicker.textContent = 'Cinematic timeline';
-  const name = document.createElement('strong');
-  name.className = 'tgg-timeline-title';
-  heading.append(kicker, name);
-
-  const actions = document.createElement('div');
-  actions.className = 'tgg-timeline-actions';
-  const previewBtn = document.createElement('button');
-  previewBtn.type = 'button';
-  previewBtn.className = 'tgg-cine-skip';
-  previewBtn.textContent = 'Preview';
-  const exportBtn = document.createElement('button');
-  exportBtn.type = 'button';
-  exportBtn.className = 'tgg-cine-skip';
-  exportBtn.textContent = 'Copy JSON';
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'tgg-cine-skip';
-  closeBtn.textContent = 'Close';
-  actions.append(previewBtn, exportBtn, closeBtn);
-  head.append(heading, actions);
-
-  const list = document.createElement('ol');
-  list.className = 'tgg-timeline-list';
-  const status = document.createElement('p');
-  status.className = 'tgg-timeline-status';
-
-  root.append(head, list, status);
-  document.body.append(root);
-
-  const render = () => {
-    name.textContent = working.title;
-    list.textContent = '';
-    working.shots.forEach((shot, i) => {
-      const row = document.createElement('li');
-      row.className = 'tgg-timeline-shot';
-      row.dataset.index = String(i);
-
-      const order = document.createElement('span');
-      order.className = 'tgg-timeline-order';
-      order.textContent = String(i + 1).padStart(2, '0');
-
-      const fields = document.createElement('div');
-      fields.className = 'tgg-timeline-fields';
-      const make = (label, value, onChange, type = 'text') => {
-        const wrap = document.createElement('label');
-        wrap.className = 'tgg-timeline-field';
-        const caption = document.createElement('span');
-        caption.textContent = label;
-        const input = document.createElement('input');
-        input.type = type;
-        if (type === 'number') {
-          input.min = String(MIN_HOLD);
-          input.max = String(MAX_HOLD);
-          input.step = '100';
-        }
-        input.value = String(value);
-        input.addEventListener('change', () => {
-          working = updateShot(working, i, { [label]: onChange(input.value) });
-          render();
-        });
-        wrap.append(caption, input);
-        return wrap;
-      };
-      fields.append(
-        make('kicker', shot.kicker, (v) => v),
-        make('title', shot.title, (v) => v),
-        make('sub', shot.sub, (v) => v),
-        make('hold', shot.hold, (v) => Number(v), 'number'),
-      );
-
-      const tools = document.createElement('div');
-      tools.className = 'tgg-timeline-tools';
-      const up = document.createElement('button');
-      up.type = 'button';
-      up.textContent = '↑';
-      up.className = 'tgg-timeline-tool';
-      up.title = 'Move earlier';
-      up.disabled = i === 0;
-      up.addEventListener('click', () => {
-        working = moveShot(working, i, i - 1);
-        render();
-      });
-      const down = document.createElement('button');
-      down.type = 'button';
-      down.textContent = '↓';
-      down.className = 'tgg-timeline-tool';
-      down.title = 'Move later';
-      down.disabled = i === working.shots.length - 1;
-      down.addEventListener('click', () => {
-        working = moveShot(working, i, i + 1);
-        render();
-      });
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = '✕';
-      remove.className = 'tgg-timeline-tool is-danger';
-      remove.title = 'Delete shot';
-      remove.addEventListener('click', () => {
-        working = removeShot(working, i);
-        render();
-      });
-      tools.append(up, down, remove);
-
-      row.append(order, fields, tools);
-      list.append(row);
-    });
-
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'tgg-timeline-add';
-    add.textContent = '+ Add shot';
-    add.addEventListener('click', () => {
-      working = addShot(working, { kicker: 'New beat', title: 'Untitled', sub: '', hold: 2000 });
-      render();
-    });
-    list.append(add);
-
-    const problems = validateTimeline(working);
-    status.textContent = problems.length
-      ? problems.join(' · ')
-      : `${working.shots.length} shots · ${(timelineDuration(working) / 1000).toFixed(1)}s`;
-  };
-
-  previewBtn.addEventListener('click', () => playCinematic({ timeline: working }));
-  exportBtn.addEventListener('click', () => {
-    const text = toJSON(working);
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => {});
-    status.textContent = 'Timeline JSON copied.';
-    onSaved?.(working);
-  });
-  closeBtn.addEventListener('click', () => {
-    root.remove();
-    onClose?.();
-  });
-
-  render();
-  return {
-    get timeline() {
-      return working;
-    },
-    close: () => {
-      root.remove();
-      onClose?.();
-    },
-  };
-}

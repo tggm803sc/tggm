@@ -32,6 +32,24 @@ function springStep(value, velocity, target, stiffness, damping, step) {
   return [value + nextVelocity * step, nextVelocity];
 }
 
+/**
+ * Per-wheel suspension.
+ *
+ * Disabled unless `suspension: true` is passed, so every existing rig keeps
+ * exactly the pose it had before this channel existed. When it is on, each
+ * corner is its own spring-damper driven by the road height under that wheel,
+ * clamped by a bump stop on compression and a droop limit on rebound. A car
+ * with one wheel on a kerb leans; a car with both front wheels on it dives.
+ */
+export const SUSPENSION_DEFAULTS = Object.freeze({
+  stiffness: 190,
+  damping: 26,
+  maxCompression: 0.1,
+  maxDroop: 0.05,
+  bumpStop: 0.075,
+  bumpStopStiffness: 1400,
+});
+
 export const VEHICLE_MOTION_DEFAULTS = Object.freeze({
   // Geometry. The van's axles are 3.15 m apart on a 2.04 m track.
   wheelbase: 3.15,
@@ -54,6 +72,9 @@ export const VEHICLE_MOTION_DEFAULTS = Object.freeze({
   maxLean: 0,
   leanRate: 3.2,
   leanStopSpeed: 1.2,
+  // Off by default: the channel must not move a single existing vehicle.
+  suspension: false,
+  ...SUSPENSION_DEFAULTS,
 });
 
 /**
@@ -74,10 +95,20 @@ export function createVehicleMotion(options = {}) {
     time: 0,
     lastSpeed: 0,
     lastAccel: 0,
+    // Four corners: front-left, front-right, rear-left, rear-right.
+    wheels: [0, 1, 2, 3].map(() => ({ offset: 0, velocity: 0, road: 0 })),
   };
 
   function reset() {
-    for (const key of Object.keys(state)) state[key] = 0;
+    for (const key of Object.keys(state)) {
+      if (Array.isArray(state[key])) continue;
+      state[key] = 0;
+    }
+    state.wheels.forEach((wheel) => {
+      wheel.offset = 0;
+      wheel.velocity = 0;
+      wheel.road = 0;
+    });
   }
 
   /**
@@ -167,6 +198,29 @@ export function createVehicleMotion(options = {}) {
       state.lean = 0;
     }
 
+    // --- suspension: one spring-damper per corner ---------------------------
+    if (config.suspension) {
+      for (let corner = 0; corner < state.wheels.length; corner += 1) {
+        const wheel = state.wheels[corner];
+        const road = finite(input.road?.[corner], 0);
+        wheel.road = road;
+        // The spring pushes the wheel onto the road; the road pushes back.
+        const [offset, velocity] = springStep(
+          wheel.offset, wheel.velocity, road, config.stiffness, config.damping, step,
+        );
+        // A bump stop is a wall, not a spring: past it the wheel stops moving up
+        // and its velocity is killed, so a kerb strike cannot tunnel through.
+        if (offset > config.bumpStop) {
+          const overshoot = offset - config.bumpStop;
+          wheel.offset = Math.min(offset - overshoot * 0.85, config.maxCompression);
+          wheel.velocity = Math.min(0, velocity) + Math.max(0, -overshoot * config.bumpStopStiffness * step);
+        } else {
+          wheel.offset = clamp(offset, -config.maxDroop, config.maxCompression);
+          wheel.velocity = velocity;
+        }
+      }
+    }
+
     // --- clamp, and never let a NaN escape into the render graph -----------
     state.pitch = clamp(finite(state.pitch), -config.maxPitch, config.maxPitch);
     state.roll = clamp(finite(state.roll), -config.maxRoll, config.maxRoll);
@@ -179,12 +233,21 @@ export function createVehicleMotion(options = {}) {
 
   function read() {
     return {
+      // `speed` was missing from this read, so the QA snapshot reported 0 km/h
+      // for a car doing 40: the wheels visibly spun while the telemetry said it
+      // was parked.
+      speed: state.lastSpeed,
       spin: state.spin,
       steer: state.steer,
       pitch: state.pitch,
       roll: state.roll,
       heave: state.heave,
       lean: state.lean,
+      // Per-corner suspension travel in metres, front-left first. Published even
+      // when the channel is off (as zeros) so a QA read can tell "level" from
+      // "not running".
+      suspension: !!config.suspension,
+      wheels: state.wheels.map((wheel) => wheel.offset),
     };
   }
 
@@ -195,10 +258,22 @@ export function createVehicleMotion(options = {}) {
   function apply(rig) {
     if (!rig) return false;
     if (Array.isArray(rig.wheels)) {
-      for (const wheel of rig.wheels) {
+      rig.wheels.forEach((wheel, index) => {
         if (wheel?.spin) wheel.spin.rotation.x = state.spin;
         if (wheel?.steer) wheel.steer.rotation.y = state.steer;
-      }
+        // The offset is always published on the wheel record; the node only
+        // moves when the rig opts in, and its rest height is captured once so a
+        // second frame cannot walk the wheel down the screen.
+        const offset = config.suspension ? (state.wheels[index]?.offset ?? 0) : 0;
+        wheel.suspension = offset;
+        if (config.suspension) {
+          const mount = wheel.mount || wheel.steer || wheel.spin;
+          if (mount) {
+            if (mount.userData.restY === undefined) mount.userData.restY = mount.position.y;
+            mount.position.y = mount.userData.restY + offset;
+          }
+        }
+      });
     }
     if (rig.body) {
       rig.body.rotation.x = state.pitch;
@@ -236,6 +311,19 @@ export function createVehicleMotion(options = {}) {
       tailMillimetres: Math.sin(state.pitch) * (config.wheelbase / 2) * -1000,
       lateralAcceleration: state.lastAccel,
       speed: state.lastSpeed,
+      // Per-corner travel as scalars, positive on compression, in the order
+      // front-left, front-right, rear-left, rear-right. Scalars (and a numeric
+      // flag) rather than an array because `stats()` is contractually a flat
+      // map of finite numbers — the existing suite checks every value.
+      wheelFL: state.wheels[0].offset,
+      wheelFR: state.wheels[1].offset,
+      wheelRL: state.wheels[2].offset,
+      wheelRR: state.wheels[3].offset,
+      wheelFLmm: state.wheels[0].offset * 1000,
+      wheelFRmm: state.wheels[1].offset * 1000,
+      wheelRLmm: state.wheels[2].offset * 1000,
+      wheelRRmm: state.wheels[3].offset * 1000,
+      suspension: config.suspension ? 1 : 0,
     };
   }
 
@@ -250,6 +338,100 @@ export function createVehicleMotion(options = {}) {
       return read();
     },
   };
+}
+
+/**
+ * Steering-wheel synchronisation.
+ *
+ * The wheel on screen is not the road wheel: a car turns its rack about 1.5
+ * turns lock to lock while the road wheels move 30 degrees. This maps input to
+ * wheel angle with a rate limit and self-centring, so letting go of the stick
+ * returns the wheel instead of leaving it cocked.
+ */
+export function createSteeringSync({ lockTurns = 1.5, rate = 7, returnRate = 10 } = {}) {
+  const lock = Math.PI * 2 * (lockTurns / 2);
+  let angle = 0;
+  return {
+    get angle() {
+      return angle;
+    },
+    update(dt, steerInput = 0) {
+      const step = clamp(finite(dt, 0), 0, 0.1);
+      const input = clamp(finite(steerInput, 0), -1, 1);
+      const target = input * lock;
+      if (step === 0) {
+        angle = target;
+        return angle;
+      }
+      // Returning to centre is quicker than turning away from it, which is what
+      // a self-centring rack does.
+      const speed = Math.abs(target) < Math.abs(angle) ? returnRate : rate;
+      const maxDelta = speed * step;
+      angle += clamp(target - angle, -maxDelta, maxDelta);
+      return angle;
+    },
+    apply(steeringWheel) {
+      if (!steeringWheel) return false;
+      steeringWheel.rotation.z = angle;
+      return true;
+    },
+    reset() {
+      angle = 0;
+    },
+  };
+}
+
+/** Write one steering angle onto a cockpit wheel group. */
+export function applySteeringWheel(steeringWheel, angle) {
+  if (!steeringWheel) return false;
+  steeringWheel.rotation.z = finite(angle, 0);
+  return true;
+}
+
+/**
+ * Pedal travel.
+ *
+ * Brake pedal throws about 45 degrees and the accelerator about 30; the toe
+ * contact point rides the pad so the driver's foot follows it. Pure numbers, so
+ * the cockpit and any test read the same values.
+ */
+export function pedalTravel({ brake = 0, throttle = 0 } = {}, { brakeMax = 0.78, throttleMax = 0.5, padDepth = 0.035 } = {}) {
+  const brakeAmount = clamp(finite(brake, 0), 0, 1);
+  const throttleAmount = clamp(finite(throttle, 0), 0, 1);
+  // A released pedal is 0, not -0: a signed zero reads as a different value to
+  // a strict comparison and shows up as "-0" in a HUD.
+  const signed = (amount, max) => (amount === 0 ? 0 : -amount * max);
+  return {
+    brakeAmount,
+    throttleAmount,
+    brakeAngle: signed(brakeAmount, brakeMax),
+    throttleAngle: signed(throttleAmount, throttleMax),
+    // Compression towards the firewall, in metres.
+    brakeOffset: brakeAmount * padDepth * 0.6,
+    throttleOffset: throttleAmount * padDepth,
+  };
+}
+
+/**
+ * Apply pedal travel to a cockpit's `controls` handles.
+ *
+ * `restAngle` is the angle the cockpit authored the pad at, so a released pedal
+ * sits exactly where the interior was built instead of snapping square. The toe
+ * contact keeps the position it was authored on the pad face and only moves by
+ * the compression, which is what lets the seated foot follow the pad.
+ */
+export function applyPedals(controls, contactPoints, travel, { restAngle = 0 } = {}) {
+  if (!controls) return false;
+  if (controls.brakePedal) controls.brakePedal.rotation.x = restAngle + travel.brakeAngle;
+  if (controls.accelerator) controls.accelerator.rotation.x = restAngle + travel.throttleAngle;
+  const compress = (point, offset) => {
+    if (!point?.position) return;
+    if (point.userData && point.userData.restZ == null) point.userData.restZ = point.position.z;
+    point.position.z = (point.userData?.restZ ?? 0) - offset;
+  };
+  compress(contactPoints?.brake, travel.brakeOffset);
+  compress(contactPoints?.accelerator, travel.throttleOffset);
+  return true;
 }
 
 /**
@@ -278,6 +460,8 @@ export function updateVehicleMotion(group, dt, input = {}) {
   if (!rig) return null;
   if (!group.userData.motionState) {
     group.userData.motionState = createVehicleMotion({
+      // The driver loop opts in; every other caller keeps the channel off.
+      suspension: input.suspension === true,
       wheelRadius: rig.wheelRadius ?? VEHICLE_MOTION_DEFAULTS.wheelRadius,
       wheelbase: rig.wheelbase ?? VEHICLE_MOTION_DEFAULTS.wheelbase,
       track: rig.track ?? VEHICLE_MOTION_DEFAULTS.track,
