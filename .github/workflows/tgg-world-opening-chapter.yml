@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'world/scripts/acceptance-continuous.mjs'
+      - 'world/src/world/game/apartment-scene.js'
       - '.github/workflows/tgg-world-opening-chapter.yml'
   workflow_dispatch:
 
