@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildStudioCharacter } from '../game/character-2026.js';
-import { loadIdentityFigure, resolvePlayerIdentity } from '../game/identity-library.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { loadPlayableFigure } from '../game/identity-library.js';
 
 export function createCreationPreview(host, announce) {
   let renderer;
@@ -87,33 +86,17 @@ export function createCreationPreview(host, announce) {
   canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('lostpointercapture', endDrag);
 
-  function procedural(avatar) {
-    const model = buildStudioCharacter(avatar);
-    return {
-      model,
-      dispose() {
-        const materials = new Set();
-        model.traverse((node) => {
-          node.geometry?.dispose();
-          if (node.material) materials.add(node.material);
-        });
-        materials.forEach((material) => material.dispose());
-      },
-    };
-  }
-
   return {
     async update(avatar) {
       const request = ++revision;
-      const identity = resolvePlayerIdentity(avatar);
       announce('Loading 3D avatar…');
       let figure;
       try {
-        figure = identity.kind === 'procedural'
-          ? procedural(avatar)
-          : await loadIdentityFigure(identity, { avatar });
+        figure = await loadPlayableFigure({ avatar, mobile: !!window.matchMedia?.('(pointer: coarse)').matches });
       } catch {
-        if (request === revision && !disposed) announce('This 3D model could not load. Choose another starting look or continue.');
+        if (request === revision && !disposed) {
+          announce('The approved 3D model could not load. You can still finish your profile.');
+        }
         return;
       }
       if (request !== revision || disposed) {

@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { box, makeCrate, makePlane, material, objectiveRing, roadMarking, signBoard } from './meshes.js';
 import { pbr as surfacePbr } from './street-kit.js';
+import { roofVolume } from './weather-exclusion.js';
 
 function addCollider(colliders, x, z, width, depth, tag) {
   colliders.push({
@@ -439,14 +440,14 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   root.add(asphalt(420, 420, 0, 20, '#7f868e', 'concrete'));
   root.add(asphalt(16, 150, 0, 45, '#98a0a8'));
   root.add(asphalt(100, 18, -40, 48, '#98a0a8'));
-  root.add(asphalt(160, 18, 75, 80, '#98a0a8'));
+  root.add(asphalt(180, 18, 75, 80, '#98a0a8'));
   root.add(asphalt(200, 30, 0, -104, '#7d848c'));
   root.add(asphalt(30, 26, -55, 48, '#8a929a', 'concrete'));
 
   // Road markings.
   for (let z = -26; z < 118; z += 12) root.add(roadMarking(0.32, 5, [0, 0, z]));
   for (let x = -74; x < -6; x += 12) root.add(roadMarking(5, 0.32, [x, 0, 48]));
-  for (let x = 10; x < 150; x += 12) root.add(roadMarking(5, 0.32, [x, 0, 80]));
+  for (let x = 10; x < 165; x += 12) root.add(roadMarking(5, 0.32, [x, 0, 80]));
   for (let x = -90; x < 90; x += 16) root.add(roadMarking(8, 0.4, [x, 0, -104]));
 
   // Terminal.
@@ -557,7 +558,9 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   for (let i = 0; i < 14; i += 1) {
     const height = 12 + ((i * 7) % 26);
     const tower = box(9, height, 9, material('#11151c', { roughness: 0.9 }), [150 + (i % 4) * 14, height / 2, 30 + Math.floor(i / 4) * 18]);
-    root.add(tower);
+    // Keep the playable airport exit clear of the distant skyline.
+    if (Math.abs(tower.position.z - 80) >= 15) root.add(tower);
+    else { tower.geometry.dispose(); tower.material.dispose(); }
   }
 
   // Street lights (fewer on mobile).
@@ -624,6 +627,15 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
     // The apron, kerb and approach roads are all at grade. Without this the
     // foot solver had no surface anywhere in the airport.
     grounds: [{ minX: -150, maxX: 165, minZ: -130, maxZ: 130, top: 0, y: 0, tag: 'airport-apron' }],
+    // Match the authored roof footprints; the apron and access road stay wet.
+    // These are still building shells, not newly walkable indoor rooms.
+    weatherExclusions: [
+      roofVolume('airport-terminal',0,-52,82,30,16),
+      roofVolume('airport-cargo-shed',-73,58,31,25,9.5),
+      roofVolume('airport-freight-hall',50,8,27,23,11.55),
+      roofVolume('airport-studio-exterior',120,96,28,22,13),
+      roofVolume('airport-hangar',-24,96,30,20,11),
+    ],
     vanSpawn: { x: 4, z: -26.5, heading: Math.PI },
     triggers: {
       pickup: { x: -54, z: 48, radius: 7.5 },
@@ -636,7 +648,7 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
       roads: [
         { x: 0, z: 45, w: 16, d: 150 },
         { x: -40, z: 48, w: 100, d: 18 },
-        { x: 75, z: 80, w: 160, d: 18 },
+        { x: 75, z: 80, w: 180, d: 18 },
         { x: 0, z: -104, w: 200, d: 30 },
       ],
       buildings: [

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildRealPlace } from '../src/world/geo/district.js';
+import { Group } from 'three';
+import { attachRealPlace, buildRealPlace } from '../src/world/geo/district.js';
 
 const load = async slug => JSON.parse(await readFile(new URL(`../public/geo/${slug}.json`, import.meta.url), 'utf8'));
 
@@ -74,4 +75,46 @@ test('the same place builds identically twice', async () => {
   assert.equal(first.colliders.length, second.colliders.length);
   first.dispose();
   second.dispose();
+});
+
+
+test('real Chester terrain and imported buildings leave the authored exit open at every quality', async () => {
+  const clearing = { minX: -90, maxX: 110, minZ: -35, maxZ: 65 };
+  for (const quality of ['low','balanced','high']) {
+    const place = await buildRealPlace('chester', { dataset: chester, quality, radius: 900,
+      transform: { x: 0, z: -70 },
+      layers: { flatten: [{ x: 10, z: 84, r: 190 }], clearings: [clearing] } });
+    for (let x = -62; x <= 86; x += 2) {
+      for (const z of [8,12,16]) assert.ok(Math.abs(place.heightAt(x,z)) < 1e-6, 'road terrain is flat');
+    }
+    const pos = place.terrain.mesh.geometry.getAttribute('position');
+    for (let i=0;i<pos.count;i++) {
+      if (pos.getX(i)>-125 && pos.getX(i)<140 && pos.getZ(i)>-65 && pos.getZ(i)<85)
+        assert.ok(Math.abs(pos.getY(i))<1e-6, 'nearby DEM vertices cannot bury road');
+    }
+    assert.ok(place.colliders.every(b => b.maxX<=clearing.minX || b.minX>=clearing.maxX || b.maxZ<=clearing.minZ || b.minZ>=clearing.maxZ));
+    place.dispose();
+  }
+});
+
+test('mobile scenery streams near the route and releases stale scene loads', async () => {
+  const root = new Group();
+  const geo = attachRealPlace(root, 'chester', {
+    dataset: chester,
+    quality: 'low',
+    radius: 100,
+    residency: { x: 0, z: 0, loadWithin: 40, releaseBeyond: 60 },
+  });
+  assert.equal(await geo.promise, null);
+  geo.update({ x: 20, z: 0 });
+  const first = await geo.promise;
+  assert.equal(first.root.parent, root);
+  geo.update({ x: 50, z: 0 });
+  assert.equal(geo.place, first);
+  geo.update({ x: 75, z: 0 });
+  assert.equal(root.children.length, 0);
+  geo.update({ x: 20, z: 0 });
+  geo.dispose();
+  assert.equal(await geo.promise, null);
+  assert.equal(root.children.length, 0);
 });

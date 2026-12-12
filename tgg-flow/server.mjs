@@ -147,6 +147,8 @@ async function body(req) {
   }
 }
 
+const blockedTaskStart = message => ['task_dependencies_blocked', 'task_release_handoff_required'].includes(message);
+
 async function handle(req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -369,7 +371,7 @@ async function handle(req, res) {
         return send(res, 200, { ok: true, task });
       } catch (e) {
         const message = String(e.message || e);
-        return send(res, message === 'task_dependencies_blocked' ? 409 : 404, { ok: false, error: message });
+        return send(res, blockedTaskStart(message) ? 409 : message === 'task_capability_mismatch' ? 403 : 404, { ok: false, error: message });
       }
     }
 
@@ -393,8 +395,7 @@ async function handle(req, res) {
         return send(res, 200, { ok: true, task });
       } catch (e) {
         const message = String(e.message || e);
-        if (message === 'task_dependencies_blocked') return send(res, 409, { ok: false, error: message });
-        return send(res, message === 'permission_denied' ? 403 : 400, { ok: false, error: message });
+        return send(res, blockedTaskStart(message) ? 409 : (message === 'permission_denied' || message === 'task_capability_mismatch') ? 403 : 400, { ok: false, error: message });
       }
     }
 
@@ -1407,18 +1408,16 @@ async function handle(req, res) {
         while (Date.now() - waitStart < waitMs) {
           await new Promise(r => setTimeout(r, 1000));
           finalStatus = await getProjectStatus(projectId);
-          if (finalStatus.task_counts.completed === finalStatus.task_counts.total &&
-              finalStatus.task_counts.total > 0) break;
-          if (finalStatus.task_counts.failed === finalStatus.task_counts.total &&
-              finalStatus.task_counts.total > 0) break;
+          const total = finalStatus.tasks.length;
+          if (total > 0 && (finalStatus.task_counts.completed === total || finalStatus.task_counts.failed === total)) break;
         }
         if (!finalStatus) finalStatus = await getProjectStatus(projectId);
 
         // Determine honest overall state.
-        const tc = finalStatus.task_counts || { total: 0, pending: 0, running: 0, completed: 0, failed: 0, cancelled: 0 };
+        const tc = { ...finalStatus.task_counts, total: finalStatus.tasks.length };
         let overall_state;
         if (tc.total === 0) overall_state = 'no_tasks';
-        else if (tc.completed === tc.total) overall_state = 'completed';
+        else if (tc.completed === tc.total) overall_state = plan.release_handoff_required ? 'release_handoff_required' : 'completed';
         else if (tc.failed === tc.total) overall_state = 'failed';
         else if (tc.running > 0 || tc.pending > 0) overall_state = 'in_progress';
         else overall_state = 'partial';
@@ -1437,6 +1436,7 @@ async function handle(req, res) {
           plan: {
             task_count: plan.tasks.length,
             dependency_count: plan.dependencies.length,
+            release_handoff_required: plan.release_handoff_required,
             tasks: plan.tasks,
           },
           status: {
@@ -1445,7 +1445,8 @@ async function handle(req, res) {
             agent_workload: finalStatus.agent_workload,
           },
           evidence_id: evidenceId,
-          next_steps: trulyCompleted ? [] : [
+          next_steps: trulyCompleted ? [] : overall_state === 'release_handoff_required'
+            ? ['Use the explicit release workflow with the verified build and release authorization'] : [
             'Wait for agents to claim and execute dispatched tasks',
             'Check status via GET /v1/flow/projects/:id/status',
             'Worker recovers stuck tasks on agent disconnection',

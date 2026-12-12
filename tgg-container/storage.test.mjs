@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {ensureVolume} from './storage.mjs';
+test('volume creation and ownership verification',async()=>{const calls=[];const r=await ensureVolume('hosting',{platform:'linux',execute:async(_,a)=>{calls.push(a);return {stdout:a[0]==='info'?JSON.stringify({host:{security:{rootless:true},cgroupVersion:'v2'}}):JSON.stringify([{Name:'tgg-hosting',Labels:{'io.tgg.managed':'true'}}])}}});assert.equal(r.status,'verified-present');assert.equal(calls.length,3)});
+test('invalid names rejected',async()=>{await assert.rejects(ensureVolume('../host'),/Invalid/)});

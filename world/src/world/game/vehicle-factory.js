@@ -44,6 +44,10 @@ export function buildVehicle(id, { paint = null } = {}) {
   const builder = BUILDERS[body];
   if (!builder) throw new Error(`No builder registered for vehicle body: ${body}`);
   const mesh = builder(config);
+  // Every body — shared or class-specific — is authored in base-body space and
+  // the class scale maps it to its class size. The class cabins are authored in
+  // the same space (see class-cabin.js), so shell, cabin and seat scale as one
+  // piece; skipping this scale put the showroom camera inside the car.
   if (config.meshScale) {
     mesh.scale.set(config.meshScale.x, config.meshScale.y, config.meshScale.z);
   }
