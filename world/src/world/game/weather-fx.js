@@ -206,7 +206,7 @@ export function createSnowFx({ scene, profile = 'pc' } = {}) {
   /**
    * @param {{snow?: number, wind?: number, center?: {x:number,z:number}, delta?: number, enabled?: boolean, profile?: string}} frame
    */
-  function update({ snow = 0, wind = 0, center = { x: 0, z: 0 }, delta = 0, enabled = true, profile: active = profile } = {}) {
+  function update({ snow = 0, exclusions = [], wind = 0, center = { x: 0, z: 0 }, delta = 0, enabled = true, profile: active = profile } = {}) {
     accumulated += Math.min(Math.max(Number(delta) || 0, 0), 0.05);
     const nextCount = snowParticleCount(active, snow, enabled);
     const nextVisible = nextCount > 0;
@@ -230,7 +230,9 @@ export function createSnowFx({ scene, profile = 'pc' } = {}) {
       positions[base] += (windX + drift[i]) * step;
       positions[base + 2] += windZ * step;
       positions[base + 1] -= speed[i] * step;
-      if (positions[base + 1] <= 0.15) respawn(i, center.x, center.z);
+      const x = positions[base], y = positions[base + 1], z = positions[base + 2];
+      if (y <= 0.15 || Math.hypot(x - center.x, z - center.z) > DRIFT_RADIUS + 5 ||
+          rainIntersectsRoof(x, y, z, x, y - 0.1, z, exclusions)) respawn(i, center.x, center.z);
     }
     geometry.attributes.position.needsUpdate = true;
     return { count, visible: true };

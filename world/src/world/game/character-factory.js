@@ -195,11 +195,12 @@ export function changeCharacterWardrobe(character, outfitId) {
   // The character is checked before the outfit: a missing or malformed package
   // is the real problem, and reporting `unknown_outfit` for it would send the
   // caller looking for a wardrobe bug that is not there.
-  if (!character || character.format !== CHARACTER_PACKAGE_FORMAT || !character.identity) {
+  if (!validateCharacterPackage(character).ok || character.version === Number.MAX_SAFE_INTEGER) {
     return { ok: false, error: 'invalid_character', message: 'A valid TGG character package is required.' };
   }
   const outfit = APPEARANCE.outfits.find((entry) => entry.id === outfitId);
   if (!outfit) return { ok: false, error: 'unknown_outfit', message: 'That outfit is not in the approved wardrobe catalogue.' };
+  character = structuredClone(character);
   return {
     ok: true,
     character: {
@@ -217,7 +218,14 @@ export function validateCharacterPackage(character) {
   if (!character || typeof character !== 'object') return { ok: false, errors: ['Character package is missing.'] };
   if (character.format !== CHARACTER_PACKAGE_FORMAT) errors.push('Unsupported character package format.');
   if (!/^char-[a-f0-9]{8}$/.test(String(character.characterId || ''))) errors.push('Character ID is invalid.');
-  if (!String(character.seed || '').trim()) errors.push('Character seed is missing.');
+  if (typeof character.seed !== 'string' || !character.seed.trim()) {
+    errors.push('Character seed is missing.');
+  } else if (character.characterId !== `char-${hashText(character.seed.trim())}`) {
+    errors.push('Character ID does not match its seed.');
+  }
+  if (!Number.isSafeInteger(character.version) || character.version < 1) {
+    errors.push('Character version must be a positive safe integer.');
+  }
   if (!String(character.displayName || '').trim() || String(character.displayName).length > CHARACTER_FACTORY_LIMITS.maxNameLength) errors.push('Character display name is invalid.');
   if (!character.identity?.avatar) errors.push('Character identity is missing its avatar specification.');
   else {
