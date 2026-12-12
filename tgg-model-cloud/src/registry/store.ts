@@ -65,6 +65,7 @@ export interface DiscoveredModelFile {
   format: ModelFormat;
   sizeBytes: number;
   alreadyRegistered: boolean;
+  registrationCheck: "matched" | "unmatched" | "unverified";
   registeredModel?: string;
   registeredVersion?: string;
 }
@@ -384,29 +385,44 @@ export class ModelRegistry {
 
   /** Scan local model directories. Discovery only: nothing is downloaded or registered implicitly. */
   async discover(requestedDir?: string): Promise<{ roots: string[]; files: DiscoveredModelFile[] }> {
-    const roots = requestedDir
-      ? [path.resolve(requestedDir)]
-      : this.options.modelDirs;
-    for (const root of roots) {
-      if (!this.options.modelDirs.some((allowed) => resolveWithin(allowed, path.relative(allowed, root)) || allowed === root)) {
-        throw badRequest(`Directory ${root} is outside the configured model directories (TGG_MODEL_DIRS)`);
+    const roots = requestedDir ? [path.resolve(requestedDir)] : this.options.modelDirs;
+    if (requestedDir) {
+      const [root] = roots;
+      const allowedRoots = this.options.modelDirs.filter((allowed) => isWithin(allowed, root));
+      if (!allowedRoots.length) throw badRequest("Directory is outside the configured model directories (TGG_MODEL_DIRS)");
+      const realRoot = await fs.realpath(root).catch(() => null);
+      if (!realRoot) return { roots, files: [] };
+      const realAllowedRoots = await Promise.all(allowedRoots.map((allowed) => fs.realpath(allowed).catch(() => null)));
+      if (!realAllowedRoots.some((allowed) => allowed && isWithin(allowed, realRoot))) {
+        throw badRequest("Directory is outside the configured model directories (TGG_MODEL_DIRS)");
       }
     }
-    const registered = this.list().flatMap((model) =>
-      model.versions.map((version) => ({ model, version })),
-    );
-    const files: DiscoveredModelFile[] = [];
-    for (const root of roots) {
-      await this.scanDir(root, 0, files);
+
+    const registeredBySize = new Map<number, Map<string, { model: string; version: string }>>();
+    for (const model of this.list()) {
+      for (const version of model.versions) {
+        const byDigest = registeredBySize.get(version.sizeBytes) ?? new Map();
+        if (!byDigest.has(version.sha256)) byDigest.set(version.sha256, { model: model.name, version: version.version });
+        registeredBySize.set(version.sizeBytes, byDigest);
+      }
     }
+
+    const files: DiscoveredModelFile[] = [];
+    for (const root of roots) await this.scanDir(root, 0, files);
     for (const file of files) {
-      const match = registered.find((entry) =>
-        entry.version.filename === file.filename && entry.version.sizeBytes === file.sizeBytes,
-      );
+      const candidates = registeredBySize.get(file.sizeBytes);
+      if (!candidates) continue;
+      const digest = await hashFile(file.path).catch(() => null);
+      if (!digest || digest.sizeBytes !== file.sizeBytes) {
+        file.registrationCheck = "unverified";
+        continue;
+      }
+      const match = candidates.get(digest.sha256);
       if (match) {
+        file.registrationCheck = "matched";
         file.alreadyRegistered = true;
-        file.registeredModel = match.model.name;
-        file.registeredVersion = match.version.version;
+        file.registeredModel = match.model;
+        file.registeredVersion = match.version;
       }
     }
     files.sort((a, b) => a.path.localeCompare(b.path));
@@ -454,6 +470,7 @@ export class ModelRegistry {
         await this.scanDir(full, depth + 1, out);
         continue;
       }
+      if (!entry.isFile()) continue;
       const format = formatFromFilename(entry.name);
       if (!["gguf", "onnx", "safetensors", "bin"].includes(format)) continue;
       const stat = await statOrNull(full);
@@ -464,6 +481,7 @@ export class ModelRegistry {
         format,
         sizeBytes: stat.size,
         alreadyRegistered: false,
+        registrationCheck: "unmatched",
       });
     }
   }
@@ -605,4 +623,8 @@ function splitCsvLine(line: string): string[] {
   }
   values.push(current.trim());
   return values;
+}
+
+function isWithin(root: string, candidate: string): boolean {
+  return candidate === root || resolveWithin(root, path.relative(root, candidate)) !== null;
 }
