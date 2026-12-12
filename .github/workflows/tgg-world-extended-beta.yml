@@ -1,0 +1,62 @@
+name: TGG World Extended Beta
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/**'
+      - '.github/workflows/tgg-world-extended-beta.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tgg-world-beta-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  continuous:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Play the story route with keyboard and touchscreen input
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta
+        run: |
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          set -o pipefail
+          result=0
+          for input in keyboard touch; do
+            evidence="$TGG_EVIDENCE_DIR/$input"
+            mkdir -p "$evidence"
+            TGG_INPUT="$input" TGG_EVIDENCE_DIR="$evidence" \
+              node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$evidence/run.log" || result=1
+          done
+          for stop in marked shallow; do
+            visit="$TGG_EVIDENCE_DIR/family-return-$stop"
+            mkdir -p "$visit"
+            TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_FAMILY_VISIT_STOP="$stop" TGG_EVIDENCE_DIR="$visit" \
+              node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$visit/run.log" || result=1
+          done
+          exit "$result"
+      - name: Collect beta evidence even when gameplay fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-world-extended-beta-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-beta/
+          if-no-files-found: warn
+          retention-days: 14

@@ -137,6 +137,7 @@ export function newLifeState({
   origin = ORIGIN_DEFAULT,
   vehicleId = 'family-sedan',
   stage = 'family-home',
+  starterGaragePending = false,
   at = Date.now(),
 } = {}) {
   return {
@@ -147,6 +148,7 @@ export function newLifeState({
     missionId: null,
     suspendedMission: null,
     movingDay: { done: [], startedAt: at },
+    ...(starterGaragePending && stage === 'family-home' ? { starterGaragePending: true } : {}),
     startedAt: at,
   };
 }
@@ -168,6 +170,7 @@ export function readEntry(save) {
       vehicleId: raw.vehicleId || defaultVehicleId(save),
       missionId: raw.missionId || null,
       suspendedMission: raw.suspendedMission || null,
+      ...(raw.starterGaragePending === true ? { starterGaragePending: true } : {}),
       movingDay: {
         done: Array.isArray(raw.movingDay?.done) ? raw.movingDay.done : [],
         startedAt: Number(raw.movingDay?.startedAt) || 0,
@@ -361,10 +364,13 @@ export function continueDecision(save, { nextMissionId = null } = {}) {
       detail: `At home · Moving Day ${moving.done.length}/${moving.total}`,
     };
   }
-  if (entry.mode === 'new-life' && entry.stage === 'first-apartment') {
+  if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'corridor') {
+    return { kind: 'free-roam', target: 'scene-corridor', label: 'Continue Your Story', detail: 'On I-77 · resume the drive toward Charlotte' };
+  }
+  if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'first-apartment') {
     return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: 'At 721 East · continue your Charlotte life' };
   }
-  if (entry.mode === 'new-life' && entry.stage === 'chester') {
+  if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'chester') {
     return { kind: 'free-roam', target: 'scene-neighborhood', label: 'Continue Your Story', detail: 'In Chester · continue Moving Day' };
   }
   return {
@@ -412,6 +418,20 @@ export function skipMovingDay(save, at = Date.now()) {
   };
 }
 
+// Explicit opt-in on newly created family-home saves. An old career with no
+// marker keeps its previous driveway spawn and existing position checkpoints.
+export function awaitingStarterGarageDeparture(save) {
+  const entry = save?.world?.entry;
+  return entry?.mode === 'new-life' && entry.stage === 'family-home' && entry.starterGaragePending === true;
+}
+
+export function recordStarterGarageDeparture(save, at = Date.now()) {
+  if (!awaitingStarterGarageDeparture(save)) return { ok: false, save };
+  const completed = completeMovingDay(save, 'leave', at);
+  const { starterGaragePending, ...entry } = readEntry(completed.save);
+  return { ...completed, save: withEntry(completed.save, { ...entry, stage: 'chester' }, at) };
+}
+
 export function movingDayState(save) {
   const entry = readEntry(save);
   const done = new Set(entry.movingDay.done);
@@ -421,7 +441,13 @@ export function movingDayState(save) {
     done: [...done],
     total: MOVING_DAY.length,
     complete: done.size >= MOVING_DAY.length,
-    rows: MOVING_DAY.map((row) => ({ ...row, done: done.has(row.id) })),
+    rows: MOVING_DAY.map((row) => ({
+      ...row, done: done.has(row.id),
+      ...(awaitingStarterGarageDeparture(save) && row.id === 'load'
+        ? { hint: 'After packing, take the kitchen side door to your car in the garage.' } : {}),
+      ...(awaitingStarterGarageDeparture(save) && row.id === 'leave'
+        ? { hint: 'Pull out of the family garage onto Main Street, then head east.' } : {}),
+    })),
   };
 }
 

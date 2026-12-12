@@ -5,7 +5,7 @@ import { readApartment } from './life/apartments.js';
 const LABELS = {
   'scene-family-home': 'Family home · Chester',
   'scene-neighborhood': 'Downtown Chester',
-  'scene-corridor': 'I-77 North · compressed corridor',
+  'scene-corridor': 'I-77 · Chester / Charlotte',
   'scene-apartments': '721 East Apartments · Charlotte',
   'scene-district': 'Midtown Meridian',
   'scene-airport': 'Meridian Airport',
@@ -45,7 +45,30 @@ export function lifeObjective(save, sceneId, anchors = []) {
   }
   return anchors.find(a => a.id === id) || null;
 }
-export function buildSceneNavigation({ sceneId, sceneInfo, save, player, van, objective, districtPoints = [], districtBounds, vehicleName = 'Your vehicle' } = {}) {
+/** Keep the HUD and map on the same physical leg, not the first pin in a list. */
+export function selectRoadExit(links = [], { targetId, destination, heading } = {}) {
+  const explicit = links.find(link => 'road:' + link.id === targetId);
+  if (explicit) return explicit;
+  const chester = links.find(link => link.destination === 'chester');
+  const east = links.find(link => link.id === 'apartments-meridian');
+  if (destination === 'chester' && chester) return chester;
+  if (destination === 'meridian' && east) return east;
+  if (chester && east && Number.isFinite(heading) && Math.sin(heading) < -0.5) return chester;
+  return links[0] || null;
+}
+
+export function corridorMapGoal(info, destination, gate) {
+  if (destination === 'chester') {
+    // Use the southbound handoff coordinate, not the Main Street spawn which
+    // belongs to a different map and cannot be driven to in this scene.
+    return gate?.axis === 'z' && Number.isFinite(gate.at) && Number.isFinite(info?.vanSpawn?.x)
+      ? { x: info.vanSpawn.x, z: gate.at, label: 'I-77 South / Chester' }
+      : null;
+  }
+  return finitePoint(info?.arrival) ? { ...info.arrival, label: 'Charlotte / 721 East' } : null;
+}
+
+export function buildSceneNavigation({ sceneId, sceneInfo, save, player, van, objective, districtPoints = [], districtBounds, vehicleName = 'Your vehicle', roadLinks = [], driving = false } = {}) {
   const district = sceneId === 'scene-district';
   const local = (sceneInfo?.homeAnchors || []).filter(finitePoint);
   const points = district ? districtPoints.filter(finitePoint).map(p => p.kind === 'van' ? {...p,label:vehicleName} : p) : [];
@@ -53,9 +76,10 @@ export function buildSceneNavigation({ sceneId, sceneInfo, save, player, van, ob
     local.forEach(a => points.push({id:'local:'+a.id,kind:'location',label:a.label || a.id,x:a.x,z:a.z,radius:a.radius,detail:a.prompt || ''}));
     if (finitePoint(player)) points.push({id:'player',kind:'player',label:'You',x:player.x,z:player.z});
     if (finitePoint(van)) points.push({id:'van',kind:'van',label:vehicleName,x:van.x,z:van.z,radius:4.6});
-    const goal = finitePoint(objective) ? objective : lifeObjective(save, sceneId, local);
+    const goal = finitePoint(objective) ? objective : driving && roadLinks.length ? roadLinks[0] : lifeObjective(save, sceneId, local);
     if (finitePoint(goal)) points.unshift({id:'objective',kind:'objective',label:goal.label || 'Current objective',x:goal.x,z:goal.z,radius:goal.radius || 2,detail:'Next objective'});
   }
+  points.push(...roadLinks.filter(finitePoint));
   const roads = mapRoadRects(sceneInfo?.map?.roads || []);
   const buildings = (sceneInfo?.map?.buildings || []).filter(b => finitePoint(b) && Number.isFinite(b.w) && Number.isFinite(b.d) && b.w > 0 && b.d > 0);
   const extents = [];
