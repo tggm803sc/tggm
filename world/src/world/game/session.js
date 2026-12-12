@@ -16,7 +16,7 @@ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
-import { crossFamilyDriveway, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
+import { crossFamilyDriveway, FAMILY_GARAGE_PASSAGE, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
@@ -3396,14 +3396,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!near) {
       const local = familyLastMile();
       if (local?.phase === 'side-door' || local?.phase === 'street-foot') {
-        const atVehicle = vanMesh && distance(player,vanState)<=4.4;
+        const atVehicle = canReachHomeVehicle();
         setPrompt(local.instruction + (atVehicle ? ' · E to get back in your car' : ''));
         if (atVehicle && interactPressed) { interactPressed=false; enterVehicle('driver'); }
         return;
       }
       // The family car sits in the drive: enter it here like any other scene's
       // vehicle, including when it is parked in the garage bay.
-      if (vanMesh && mode === 'foot' && distance(player, vanState) <= 4.4) {
+      if (canReachHomeVehicle()) {
         setPrompt('Press E to get in your car');
         if (interactPressed) {
           interactPressed = false;
@@ -3701,7 +3701,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function inFamilyInterior() {
     if (currentSceneId !== 'scene-family-home' || mode !== 'foot') return false;
     const room = homeRoomAt(player.x,player.z);
-    return !!room && room.id !== 'garage';
+    if (!room || room.id === 'garage') return false;
+    const passage = FAMILY_GARAGE_PASSAGE;
+    if (player.z >= passage.z && player.z <= passage.z + passage.width &&
+        player.x > passage.x - PLAYER_RADIUS - 0.16) return false;
+    return true;
+  }
+
+  function canReachHomeVehicle() {
+    if (!vanMesh || mode !== 'foot' || distance(player,vanState) > 4.4) return false;
+    // A short distance through a wall doesn't put a driver next to their car.
+    if (currentSceneId === 'scene-family-home') {
+      const room = homeRoomAt(player.x,player.z);
+      if (room && room.id !== 'garage') return false;
+    }
+    return true;
   }
 
   function familyLastMile() {

@@ -164,7 +164,7 @@ test('the Chester gate starts the local drive home at the Chester end', () => {
 });
 
 test('Map can route to the home from Chester; route ends inside, not in the garage', () => {
-  const { session, hud, toasts } = corridorSession();
+  const { session, hud, toasts, prompts } = corridorSession();
   session.enterScene('scene-neighborhood', { spawn:{x:30,z:14.6,heading:-Math.PI/2} });
   assert.equal(session.navigateTo('journey:chester'), true);
   assert.equal(session.guidance().phase, 'street-foot');
@@ -212,12 +212,13 @@ test('Map can route to the home from Chester; route ends inside, not in the gara
     hud.touchState.x=hud.touchState.y=0;
   };
   walk(10.0,FAMILY_RETURN_POINTS.sideDoor.z);
-  walk(8.45,FAMILY_RETURN_POINTS.sideDoor.z);
+  walk(7.95,FAMILY_RETURN_POINTS.sideDoor.z);
   hud.touchState.active=false;
   frames(4);
   assert.equal(session.guidance().phase,'inside',JSON.stringify(session.debugPose()));
   assert.equal(session.guidance().arrived,true);
   assert.match(toasts.at(-1), /Welcome home/);
+  assert.doesNotMatch(prompts.at(-1)||'', /get in your car/, 'kitchen wall blocks the garage-side car prompt');
   assert.equal(session.debugDriveState().mode,'foot');
   assert.equal(session.debugDriveState().x,parked.x,'parked vehicle is retained');
   assert.equal(session.debugDriveState().z,parked.z,'parked vehicle is retained');

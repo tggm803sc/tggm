@@ -143,9 +143,10 @@ try {
     const door=(await guidance()).route.at(-1);
     assert.equal((await guidance()).phase,'side-door');
     await walkToInterior(door.x+0.85,door.z);
-    await walkToInterior(door.x-0.65,door.z);
+    await walkToInterior(door.x-1.2,door.z);
     assert.equal((await guidance()).phase,'inside');
     assert.equal((await guidance()).arrived,true);
+    assert.doesNotMatch(await page.locator('.w-prompt-label').textContent() || '', /get in your car/);
     await write('touch-family-return-inside');
     console.log(JSON.stringify({input:'emulated touch',stagedOnlyAtDrivewayApproach:true,walkedIntoKitchen:true,
       scene:(await pose()).scene,player:(await pose()).player,vehicle:await drive(),guidance:await guidance()}));
