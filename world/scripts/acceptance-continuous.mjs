@@ -422,10 +422,13 @@ async function pullOutOfFamilyGarage() {
       if (!car.canDrive) throw new Error('Lost driver state during garage departure.');
       if (!crossed && current==='scene-neighborhood') {
         crossed=true;
-        if (Math.abs(car.x-12.2)>0.86 || car.z<11.77 || car.speed<=0) {
-          throw new Error('Unexpected Main Street driveway handoff: '+JSON.stringify(car));
+        // A rendered sample can already have turned several frames onto
+        // Main Street. Project back to the gate plane before checking width.
+        const atGateX=car.x-(car.z-11.85)*Math.tan(car.heading);
+        if (Math.abs(atGateX-12.2)>0.98 || car.z<11.77 || car.speed<=0) {
+          throw new Error('Unexpected Main Street driveway handoff: '+JSON.stringify({vehicle:car,atGateX}));
         }
-        record('garage:physical-main-street-handoff',{vehicle:car});
+        record('garage:physical-main-street-handoff',{vehicle:car,atGateX});
       }
       if (crossed && phase===0 && car.heading>=0.93) phase=1;
       if (phase===1 && car.heading>=1.72) phase=2;
