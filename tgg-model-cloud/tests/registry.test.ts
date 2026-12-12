@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -112,6 +112,41 @@ test("discovers local artifacts without registering or downloading them", async 
     assert.equal(found.files[0]?.alreadyRegistered, false);
     assert.equal(registry.list().length, 0);
     await assert.rejects(() => registry.discover("/etc"), (error: any) => error.status === 400);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("discovery verifies registration by content and ignores symlinks", async () => {
+  const { dir, models, registry } = await setup();
+  try {
+    const model = await registry.create({ name: "local-model", kind: "text" });
+    await registry.addVersion(model.id, {
+      data: Buffer.from("weights-1"),
+      filename: "original.gguf",
+      version: "1.0.0",
+    });
+
+    await mkdir(models);
+    await writeFile(path.join(models, "original.gguf"), "weights-2");
+    await writeFile(path.join(models, "renamed.gguf"), "weights-1");
+    await writeFile(path.join(dir, "outside.gguf"), "weights-1");
+    await symlink(path.join(dir, "outside.gguf"), path.join(models, "linked.gguf"), "file");
+    await symlink(dir, path.join(models, "outside"), "dir");
+
+    const found = await registry.discover();
+    assert.deepEqual(found.files.map((file) => [file.filename, file.alreadyRegistered, file.registrationCheck]), [
+      ["original.gguf", false, "unmatched"],
+      ["renamed.gguf", true, "matched"],
+    ]);
+    assert.equal(found.files[1]?.registeredModel, "local-model");
+    assert.equal(found.files[1]?.registeredVersion, "1.0.0");
+    await assert.rejects(
+      () => registry.discover(path.join(models, "outside")),
+      (error: any) => error.status === 400,
+    );
+    assert.equal(registry.list()[0]?.versions.length, 1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
