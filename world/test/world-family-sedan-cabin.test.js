@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Raycaster, Vector3 } from 'three';
 import { buildVehicle } from '../src/world/game/vehicle-factory.js';
 import { installDom } from './fixtures/headless-dom.js';
 
@@ -56,4 +56,22 @@ test('live Horizon canvas presents true mph, fuel, drive and reverse without a f
   assert.ok(cluster.includes('R') && cluster.includes('BRAKE'));
   assert.ok(centre.includes('HORIZON · REVERSE') && centre.includes('NO CAMERA FEED'));
   assert.ok(!centre.some((line) => line.includes('REV CAM')));
+});
+
+test('both Horizon displays clear the steering wheel and trim from the driver eye', () => {
+  const car = buildVehicle('family-sedan');
+  car.updateMatrixWorld(true);
+  const { x, y, z } = car.userData.vehicleConfig.camera.cockpit.eye;
+  const eye = car.localToWorld(new Vector3(x, y, z));
+  const ray = new Raycaster();
+  for (const screen of [car.userData.instruments.screen.mesh, car.userData.instruments.centre.mesh]) {
+    const { width, height } = screen.geometry.parameters;
+    for (const u of [-0.35, 0, 0.35]) for (const v of [-0.35, 0, 0.35]) {
+      const target = screen.localToWorld(new Vector3(u * width, v * height, 0));
+      ray.set(eye, target.sub(eye).normalize());
+      const first = ray.intersectObject(car, true).find(({ object }) =>
+        object.visible !== false && !object.material?.transparent);
+      assert.ok(first?.object === screen, screen.name + ' pixel blocked at ' + u + ', ' + v);
+    }
+  }
 });
