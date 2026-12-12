@@ -1,0 +1,317 @@
+/**
+ * Cinematic timeline editor.
+ *
+ * Authoring surface only. Playback is the session's letterboxed cinematic; this
+ * sheet has no player styles, so the two cannot drift into two visual systems.
+ */
+
+.tgg-timeline {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(18px, 4vw, 44px);
+  overflow: auto;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(216, 168, 80, 0.12) 0%, transparent 48%),
+    linear-gradient(165deg, rgba(8, 12, 19, 0.97), rgba(3, 5, 9, 0.99));
+  color: var(--tgg-platinum, #ece8dd);
+  font-family: var(--tgg-body, 'Inter', system-ui, sans-serif);
+}
+
+.tgg-timeline.is-previewing {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tgg-timeline-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(236, 232, 221, 0.16);
+}
+
+.tgg-timeline-kicker {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--tgg-gold, #d8a850);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.tgg-timeline-title {
+  display: block;
+  font-family: var(--tgg-display, 'Oswald', system-ui, sans-serif);
+  font-size: clamp(22px, 3vw, 32px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.tgg-timeline-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tgg-timeline-action {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(236, 232, 221, 0.24);
+  border-radius: 999px;
+  background: rgba(236, 232, 221, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tgg-timeline-action:hover:not(:disabled),
+.tgg-timeline-action:focus-visible {
+  border-color: var(--tgg-gold, #d8a850);
+  background: rgba(216, 168, 80, 0.14);
+  outline: none;
+}
+
+.tgg-timeline-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tgg-timeline-action.is-close {
+  border-color: rgba(236, 232, 221, 0.4);
+}
+
+.tgg-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tgg-timeline-shot {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(236, 232, 221, 0.12);
+  border-radius: 12px;
+  background: rgba(236, 232, 221, 0.035);
+}
+
+.tgg-timeline-order {
+  padding-bottom: 10px;
+  color: var(--tgg-gold, #d8a850);
+  font-family: var(--tgg-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.tgg-timeline-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tgg-timeline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tgg-timeline-field > span {
+  color: rgba(236, 232, 221, 0.58);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tgg-timeline-field input {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 1px solid rgba(236, 232, 221, 0.18);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.tgg-timeline-field input:focus {
+  border-color: var(--tgg-gold, #d8a850);
+  outline: 2px solid rgba(216, 168, 80, 0.3);
+  outline-offset: 1px;
+}
+
+.tgg-timeline-tools {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 1px;
+}
+
+.tgg-timeline-tool {
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(236, 232, 221, 0.18);
+  border-radius: 8px;
+  background: rgba(236, 232, 221, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tgg-timeline-tool:hover:not(:disabled),
+.tgg-timeline-tool:focus-visible {
+  border-color: var(--tgg-gold, #d8a850);
+  outline: none;
+}
+
+.tgg-timeline-tool:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.tgg-timeline-tool.is-danger:hover,
+.tgg-timeline-tool.is-danger:focus-visible {
+  border-color: #e06a5a;
+  color: #ffb8ad;
+}
+
+.tgg-timeline-add {
+  min-height: 44px;
+  border: 1px dashed rgba(216, 168, 80, 0.5);
+  border-radius: 10px;
+  background: rgba(216, 168, 80, 0.06);
+  color: var(--tgg-gold, #d8a850);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tgg-timeline-add:hover,
+.tgg-timeline-add:focus-visible {
+  background: rgba(216, 168, 80, 0.14);
+  outline: none;
+}
+
+.tgg-timeline-status {
+  margin: 0;
+  padding-bottom: 8px;
+  color: rgba(236, 232, 221, 0.62);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.tgg-timeline-status.is-error {
+  color: #ffb8ad;
+}
+
+.tgg-timeline-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(236, 232, 221, 0.7);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tgg-timeline-source select {
+  padding: 7px 10px;
+  border: 1px solid rgba(236, 232, 221, 0.24);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.5);
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.tgg-timeline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(216, 168, 80, 0.35);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.tgg-timeline-panel-title {
+  margin: 0;
+  color: var(--tgg-gold, #d8a850);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tgg-timeline-import {
+  width: 100%;
+  min-height: 140px;
+  padding: 12px;
+  border: 1px solid rgba(236, 232, 221, 0.24);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  color: inherit;
+  font-family: var(--tgg-mono, ui-monospace, monospace);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.tgg-timeline-export {
+  width: 100%;
+  min-height: 160px;
+  padding: 12px;
+  border: 1px solid rgba(236, 232, 221, 0.24);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  color: inherit;
+  font-family: var(--tgg-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+/* Mobile: stack fields so a 390 px viewport never scrolls sideways. */
+@media (max-width: 720px) {
+  .tgg-timeline {
+    padding: 14px;
+  }
+
+  .tgg-timeline-shot {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .tgg-timeline-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tgg-timeline-tools {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tgg-timeline * {
+    scroll-behavior: auto;
+  }
+}

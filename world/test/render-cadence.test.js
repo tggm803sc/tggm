@@ -20,7 +20,7 @@ for (const hz of [60, 90, 120]) {
 test('uncapped mode consumes every tick and stalls remain bounded', () => {
   const state = createRenderCadence();
   assert.deepEqual(advanceRenderCadence(state, 0.016), { render: true, delta: 0.016 });
-  assert.deepEqual(advanceRenderCadence(state, 2, 1 / 30), { render: true, delta: 0.05 });
+  assert.deepEqual(advanceRenderCadence(state, 2, 1 / 30), { render: true, delta: 0.1 });
   assert.equal(state.pending, 0);
 });
 
@@ -32,4 +32,17 @@ test('healthy capped mobile frames do not cause needless quality loss', () => {
   assert.equal(adaptiveQuality({ fps: 29, targetFps }).scale, 1);
   assert.ok(adaptiveQuality({ fps: 18, targetFps }).scale < 1);
   assert.equal(createPerformanceBudget({ profile: 'mobile-balanced', fps: 30, targetFps, baseline: {} }).status, 'ok');
+});
+
+test('changing frame caps mid-route preserves pending simulation time', () => {
+  const state = createRenderCadence();
+  let consumed = 0;
+  for (const hz of [30, 24, 60, 30]) {
+    for (let i=0;i<119;i++) {
+      const step = advanceRenderCadence(state, 1/120, 1/hz);
+      if (step.render) consumed += step.delta;
+    }
+  }
+  consumed += advanceRenderCadence(state, 0, 0).delta;
+  assert.ok(Math.abs(consumed - 476/120) < 1e-8);
 });

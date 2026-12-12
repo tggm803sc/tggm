@@ -7,8 +7,8 @@
  * optimization are measured from the GLB it just wrote, not from the scene it
  * optimized in memory. If the export silently drops something, the diff says so.
  */
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { validateGLBBuffer } from '../assets/validate.js';
 import { formatBytes, inspectObject } from './inspect.js';
 import { optimizeAsset } from './optimize.js';
