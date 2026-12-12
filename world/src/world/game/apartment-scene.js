@@ -274,8 +274,27 @@ function exteriorEnvironment(root, colliders) {
     add(`apartment-exterior-dumpster-lid-${name}`, 2.3, 0.12, 1.6, pbrMaterial('asphalt-faded'), x, 1.41, z);
     colliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 0.75, maxZ: z + 0.75, tag: 'prop', maxY: 1.5 });
   }
-  for (const x of [-17.2, -16.4]) {
-    add('apartment-exterior-bike-rack', 0.09, 0.9, 4.2, metal, x, 0.45, 19.6);
+  // Open U-shaped rails instead of two opaque strips that looked like a
+  // road barricade. Repeated steel tubing lands on the same service pad,
+  // within the existing whole-rack walk/drive guard.
+  const rackRail = new THREE.CurvePath();
+  const point = (x, y) => new THREE.Vector3(x, y, 0);
+  rackRail.add(new THREE.LineCurve3(point(-0.36, .056), point(-0.36, .60)));
+  rackRail.add(new THREE.QuadraticBezierCurve3(point(-0.36, .60), point(-0.36, .82), point(-0.17, .82)));
+  rackRail.add(new THREE.LineCurve3(point(-0.17, .82), point(0.17, .82)));
+  rackRail.add(new THREE.QuadraticBezierCurve3(point(0.17, .82), point(0.36, .82), point(0.36, .60)));
+  rackRail.add(new THREE.LineCurve3(point(0.36, .60), point(0.36, .056)));
+  const rails = new THREE.InstancedMesh(new THREE.TubeGeometry(rackRail, 18, .038, 6, false), metal, 4);
+  rails.name = 'apartment-exterior-bike-rack';
+  const rackZ = [18.13, 19.12, 20.11, 21.10];
+  const rackMatrix = new THREE.Matrix4();
+  rackZ.forEach((z, i) => rails.setMatrixAt(i, rackMatrix.makeTranslation(-16.8, 0, z)));
+  rails.computeBoundingSphere();
+  root.add(rails);
+  for (const z of rackZ) {
+    for (const x of [-17.16, -16.44]) {
+      add('apartment-exterior-bike-rack-foot', .16, .027, .14, cap, x, .0425, z);
+    }
   }
   colliders.push({ minX: -17.35, maxX: -16.25, minZ: 17.5, maxZ: 21.7, tag: 'prop', maxY: 0.95 });
   add('apartment-exterior-lamp-lot', 3.6, 0.14, 0.18, metal, 8, 4.2, 18.4);
