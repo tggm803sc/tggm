@@ -864,6 +864,45 @@ function finishings(root, withPracticals, walls) {
   add(0.12, 2.3, 0.42, trimMat, -0.9, 1.15, 7.15);
   add(0.12, 2.3, 0.42, trimMat, 0.9, 1.15, 7.15);
 
+  // Interior doors. The gaps were only holes in the wall: a 1.8 m opening with
+  // no leaf reads as a missing wall, not a doorway. Each leaf stands open
+  // against the room side of its own jamb so the walking line stays clear.
+  const leafMat = material('#e2d8c6', { roughness: 0.72 });
+  const knob = material('#c8ab6a', { metalness: 0.8, roughness: 0.3 });
+  // Each leaf hangs from its own hinge at the jamb, so it can be swung rather
+  // than being a fixed panel. The pivot sits on the hinge line and the leaf is
+  // built along +x from it; `doorLeaves` lets the session swing them.
+  const doorLeaves = [];
+  const doorLeaf = (x, z, width, openIntoZ) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0, z);
+    root.add(pivot);
+    const panel = (w, h, d, mat, cx, cy, cz) => {
+      const mesh = box(w, h, d, mat, [cx, cy, cz]);
+      mesh.userData.dynamic = true;
+      pivot.add(mesh);
+      return mesh;
+    };
+    panel(width, 2.06, 0.05, leafMat, width / 2, 1.03, 0);
+    // Two raised panels on the visible face.
+    panel(width * 0.62, 0.72, 0.02, material('#d8cdb8', { roughness: 0.78 }), width / 2, 1.55, 0.035);
+    panel(width * 0.62, 0.62, 0.02, material('#d8cdb8', { roughness: 0.78 }), width / 2, 0.62, 0.035);
+    panel(0.05, 0.05, 0.1, knob, width - 0.1, 1.02, 0.06);
+    // Closed is the leaf lying across the opening; open swings it back against
+    // the wall on the room side. Doors start closed and swing when someone uses
+    // them, which is what makes the swing read as a door and not a wall panel.
+    const closed = -Math.PI / 2;
+    const open = closed + openIntoZ * Math.PI / 2;
+    pivot.rotation.y = closed;
+    doorLeaves.push({ pivot, closed, open });
+  };
+  // Bedroom door (x = -3, gap z -3.9..-2.1): open into the bedroom.
+  doorLeaf(-3, -3.88, 0.9, -1);
+  // Bathroom door (x = -3, gap z 1.1..2.7): open into the bathroom.
+  doorLeaf(-3, 1.12, 0.8, -1);
+  // Kitchen door (x = 3, gap z 1.0..2.2): open into the hallway.
+  doorLeaf(3, 1.02, 0.6, -1);
+
   // Curtains: two panels per window, hung just inside the room.
   const curtain = (x, z) => {
     add(0.34, 2.05, 0.09, fabric, x, 1.5, z);
@@ -967,6 +1006,7 @@ function finishings(root, withPracticals, walls) {
   add(0.06, 0.32, 0.06, material('#2f3236'), -2.2, 0.16, 9.7);
   add(0.32, 0.22, 0.22, material('#35393e'), -2.2, 0.42, 9.7);
   root.add(residentialShrubBed([[-2.6,10.6], [2.6,10.6], [-3.9,7.9], [3.8,8.4]]));
+  return { doorLeaves };
 }
 
 export function buildFamilyHome({ settings = {} } = {}) {
@@ -1024,7 +1064,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   const ceilingMat = material('#c4bbaa', { roughness: 0.98 });
   const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   root.add(ceiling);
-  finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
+  const { doorLeaves } = finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
   const garageExteriorDoors = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
@@ -1119,6 +1159,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     roads: streetView.roads,
     colliders,
     batching,
+    doorLeaves,
     doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.

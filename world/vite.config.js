@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
+import { createCoopMiddleware } from './server/lib/coop-rooms.mjs';
 
 /**
  * A delivered asset is a file. Vite's dev SPA fallback answers any request whose
@@ -55,6 +56,19 @@ function cinematicSequencesSource() {
   };
 }
 
+function privateCoop() {
+  const enabled = process.env.TGG_COOP === '1';
+  function register(server) {
+    if (enabled) server.middlewares.use(createCoopMiddleware());
+  }
+  return {
+    name: 'tgg-private-coop',
+    config: () => ({ define: { __TGG_COOP__: JSON.stringify(enabled) } }),
+    configureServer: register,
+    configurePreviewServer: register,
+  };
+}
+
 const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_HOST || '')
   .split(',')
   .map((host) => host.trim())
@@ -62,7 +76,7 @@ const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_H
 
 export default defineConfig({
   base: './',
-  plugins: [assetFilesAreFiles(), cinematicSequencesSource()],
+  plugins: [assetFilesAreFiles(), cinematicSequencesSource(), privateCoop()],
   server: {
     host: '0.0.0.0',
     port: 5173,

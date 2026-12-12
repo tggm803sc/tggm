@@ -1,3 +1,4 @@
+import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
@@ -157,7 +158,9 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
-import { availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
+import { createFurnitureFootPlant } from './furniture-foot-plant.js';
+import { calibratedWalkRate, createPlayerWalkContact } from './player-walk-contact.js';
+import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
@@ -359,6 +362,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigure = null;
   let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
   let playerFootStride = INITIAL_FOOT_STRIDE;
+  let playerWalkContact = null;
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
@@ -939,6 +943,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footCameraSide = 0;
     footBodyHidden = false;
     playerFootStride = INITIAL_FOOT_STRIDE;
+    playerWalkContact = null;
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
@@ -987,6 +992,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         engine.disposeScene(playerMesh);
         playerFigure = figure;
         playerMesh = figure.lod;
+        playerWalkContact = approvedOnly ? createPlayerWalkContact(playerMesh, figure.model) : null;
         addFaceFill(playerMesh);
         playerMesh.position.set(player.x, 0, player.z);
         playerMesh.rotation.y = player.heading;
@@ -1853,6 +1859,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
@@ -3311,6 +3318,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
+  /** Reuse the same seating interaction in every supported walkable room. */
+  function offerFurnitureSeat() {
+    const bed = currentSceneId === "scene-apartments" ? apartmentBedRest(save) : null;
+    const seats = sceneInfo?.furnitureSeats || [];
+    const seat = !currentMissionId && mode === 'foot' && footState.grounded
+      ? availableFurnitureSeat(bed ? [...seats, bed] : seats, player, solidColliders())
+      : null;
+    if (!seat || playerIdentityStatus === 'loading') return false;
+    setPrompt(seat.kind === 'sleep' ? 'Press E to sleep in your bed' : `Press E to sit on the ${seat.label}`);
+    if (interactPressed) {
+      interactPressed = false;
+      startFurnitureSeat(seat);
+    }
+    return true;
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
@@ -3322,7 +3345,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (furnitureSeat) {
-      setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
+      const sleeping = furnitureSeat.seat.kind === 'sleep';
+      setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…'
+        : sleeping ? 'Press E to get out of bed · move to get up' : 'Press E to stand up · move to stand');
       return;
     }
     // Build/Buy is local to the tenant's reserved furnishing area. The
@@ -3352,17 +3377,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    const seat = !currentMissionId && footState.grounded
-      ? availableFurnitureSeat(sceneInfo?.furnitureSeats, player, solidColliders())
-      : null;
-    if (seat && playerIdentityStatus !== 'loading') {
-      setPrompt(`Press E to sit on the ${seat.label}`);
-      if (interactPressed) {
-        interactPressed = false;
-        startFurnitureSeat(seat);
-      }
-      return;
-    }
+    if (offerFurnitureSeat()) return;
     if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
       const screen = sceneInfo.root.getObjectByName('family-television-screen');
       if (screen?.material?.color) {
@@ -5547,20 +5562,35 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Capture the arms too: the seated pose rests forearms on the thighs, and
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
-    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
+    const footPlant = playerFigure && createFurnitureFootPlant({
+      root: playerMesh, model: playerFigure.model, seat, floorY: player.y || 0,
+    });
+    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY, footPlant,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
-    if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
+    if (seat.kind === 'sleep') {
+      if (playerFigure) {
+        playerFigure.setRole('idle', { fade: 0 });
+        playerFigure.mixer.update(0);
+      }
+      // Fit the approved body once at the supported bed end pose. Then the
+      // same reversible furniture blend moves it from the safe floor origin.
+      playerMesh.rotation.set(-Math.PI / 2, seat.heading, 0, 'YXZ');
+      fitSleepingRig(seat);
+      playerMesh.position.set(player.x, player.y || 0, player.z);
+      playerMesh.rotation.set(0, player.heading, 0, 'XYZ');
+    } else if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
     return true;
   }
 
   function clearFurnitureSeat() {
     if (!furnitureSeat) return;
+    if (furnitureSeat.seat.kind === 'sleep') releaseSleepingRig();
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
       for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
       const origin = furnitureSeat.origin;
       playerMesh.position.set(origin.x, origin.y, origin.z);
-      playerMesh.rotation.set(0, origin.heading, 0);
+      playerMesh.rotation.set(0, origin.heading, 0, 'XYZ');
       if (playerFigure) {
         playerFigure.setRole('idle', { fade: 0 });
         playerFigure.mixer.update(0);
@@ -5584,12 +5614,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
     const pose = furnitureSeatPose(next,standingHipY);
+    if (next.seat.kind === 'sleep' && sleepingRig?.mesh === playerMesh) {
+      const { origin } = next;
+      playerMesh.position.set(origin.x, origin.y, origin.z).lerp(sleepingRig.start, pose.weight);
+      playerMesh.rotation.set(-Math.PI / 2 * pose.weight, pose.heading, 0, 'YXZ');
+      player.speed = 0;
+      return true;
+    }
     playerMesh.position.set(pose.x,next.origin.y,pose.z);
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
       playerFigure.mixer.update(delta);
+      furnitureRig.footPlant?.moveBody(playerMesh.position, pose.weight);
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+      furnitureRig.footPlant?.apply(pose.weight);
     } else {
       // One pose owns every joint: hips/knees fold to the seat and the arms
       // settle toward the thighs by the same weight, instead of bent legs
@@ -5715,8 +5754,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       playerFootStride = gait;
       if (gait.role !== playerFigure.role) playerFigure.setRole(gait.role, { fade: 0.22 });
-      playerFigure.action?.setEffectiveTimeScale(gait.rate);
+      const walk = playerWalkContact && gait.role === 'walk' && footLastTick?.grounded;
+      if (walk) playerMesh.rotation.y = playerWalkContact.face(player.heading, delta);
+      else playerWalkContact?.reset();
+      playerFigure.action?.setEffectiveTimeScale(walk ? calibratedWalkRate(gaitSpeed, gait.direction) : gait.rate);
       playerFigure.mixer.update(delta);
+      if (walk && playerFigure.action) {
+        const action = playerFigure.action;
+        playerWalkContact.apply({
+          phase: action.time / action.getClip().duration,
+          speed: gaitSpeed, direction: gait.direction, grounded: true, floorY: player.y,
+        });
+      }
     } else {
       animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, delta, talking: false });
       updateStudioFace(playerMesh, {
@@ -5976,6 +6025,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function fitSleepingRig(stage) {
+    const bed = currentSceneId === "scene-apartments" ? stage : null;
     const stagedY = Number(stage?.y ?? 0.79);
     // Fit once per staged lying shot. Re-fitting an already-seated body
     // re-measured its bounds and added the mattress offset again, so every
@@ -6022,22 +6072,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       rotations.set(bone, bone.quaternion.clone());
       bone.quaternion.copy(parent.invert().multiply(delta).multiply(world));
     };
+    const footDirection = bed ? -1 : 1;
     for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
-      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,1));
-      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,1));
-      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
-      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
+      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,footDirection));
+      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,footDirection));
+      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,footDirection));
+      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,footDirection));
     }
-    if (procedural) {
+    if (procedural || bed) {
       playerMesh.updateMatrixWorld(true);
       // Precise world bounds include the currently deformed skinned vertices.
       // The model is the high-detail child, never the whole LOD hierarchy.
       const bounds = new THREE.Box3().setFromObject(model, true);
       if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
         const center = bounds.getCenter(new THREE.Vector3());
-        playerMesh.position.x += -6 - center.x;
-        playerMesh.position.z += -5.3 - center.z;
-        playerMesh.position.y += 0.79 - bounds.min.y;
+        playerMesh.position.x += (bed?.x ?? -6) - center.x;
+        playerMesh.position.z += (bed?.z ?? -5.3) - center.z;
+        playerMesh.position.y += (bed?.y ?? 0.79) - bounds.min.y;
         playerMesh.updateMatrixWorld(true);
       }
       sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
@@ -6323,7 +6374,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           // The procedural body has its own articulated sit/rise path. Keep
           // authored GLTF behavior unchanged until its real clip is accepted.
-          if (!playerFigure) fitSleepingRig(entry.stage);
+          if (!playerFigure) fitSleepingRig();
           const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
           const pose = rig
             ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
@@ -7866,6 +7917,45 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
+  function swingDoors(delta = 1 / 60) {
+    const leaves = sceneInfo?.doorLeaves;
+    if (!leaves?.length || !playerMesh) return;
+    const dt = Math.max(0, Math.min(0.1, Number(delta) || 0));
+    const x = playerMesh.position.x;
+    const z = playerMesh.position.z;
+    leaves.forEach((leaf) => {
+      const { pivot } = leaf;
+      const dx = x - pivot.position.x;
+      const dz = z - pivot.position.z;
+      const near = Math.hypot(dx, dz) < 1.7;
+      leaf.target = near ? leaf.open : leaf.closed;
+      const gap = leaf.target - pivot.rotation.y;
+      if (Math.abs(gap) < 1e-3) {
+        pivot.rotation.y = leaf.target;
+        return;
+      }
+      // Move at a fixed angular speed so the swing takes the same time however
+      // close the player stands.
+      const step = Math.sign(gap) * Math.min(Math.abs(gap), 3.2 * dt);
+      pivot.rotation.y += step;
+    });
+  }
+
+  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood']);
+  let coopPeers = [];
+  const guests = createCoopGuests({
+    mount: layer => engine.scene.add(layer),
+    dispose: figure => engine.disposeScene(figure),
+  });
+  function coopPose() {
+    const inScope = COOP_SCENES.has(currentSceneId) && mode === 'foot' && player;
+    const heading = Number(player?.heading) || 0;
+    return { scene: inScope ? currentSceneId : 'scene-coop-unavailable',
+      x: inScope ? player.x : 0, y: inScope ? player.y ?? 0 : 0, z: inScope ? player.z : 0,
+      heading: Math.atan2(Math.sin(heading), Math.cos(heading)),
+      speed: inScope ? player.speed ?? 0 : 0, onFoot: Boolean(inScope) };
+  }
+
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     // `debugTick` advances the simulation on demand; those deltas are test input,
     // not frame times, so they must not pollute the pacing evidence.
@@ -7882,7 +7972,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       lastDeviceAt = at;
     }
     if (destroyed) return;
+    swingDoors(delta);
     if (approvedOnly && !playerFigure) return;
+    if (coopPeers.length) guests.update(coopPose(), coopPeers, delta, engineElapsed);
     resumeCompletedMission();
     refreshWorldMissionRoute();
     // First real frame: the scene is built and the player is planted, so the
@@ -8150,7 +8242,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       } else if (mode === 'foot' && vanMesh && distance(player, vanState) <= 4.4) {
         setPrompt('Press E to get in · P for missions');
         if (interactPressed) enterVehicle();
-      } else if (mode === 'foot') ambientNpcTalk();
+      } else if (mode === 'foot') { if (!offerFurnitureSeat()) ambientNpcTalk(); }
       else setPrompt(null);
     }
     else if (!currentMissionId && currentSceneId === 'scene-district') districtObjectives(delta);
@@ -8408,6 +8500,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    guests.clear();
     regionalPreloader.destroy();
     unbind();
     cinematicPlayer?.destroy?.();
@@ -8605,6 +8698,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: place the player for a framed acceptance run. */
     /** QA hook: put the driven car at a pose so a gate can be exercised. */
+    coopPose,
+    debugCoopGuests: () => guests.snapshot(),
+    coopGuests(peers) {
+      coopPeers = Array.isArray(peers) ? peers.slice(0, 3) : [];
+      if (!coopPeers.length) guests.clear();
+    },
     debugDrive({ x, z, speed = 0, heading = vanState.heading } = {}) {
       if (mode !== 'vehicle') return null;
       vanState = { ...vanState, x, z, speed, heading };
@@ -8996,6 +9095,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return switchVehicleType(id);
     },
     /** QA hook: hinge openness for every door on the active vehicle. */
+    debugDoorAngles() {
+      return (sceneInfo?.doorLeaves || []).map((leaf) => ({
+        angle: Number(leaf.pivot.rotation.y.toFixed(3)),
+        closed: Number(leaf.closed.toFixed(3)),
+        open: Number(leaf.open.toFixed(3)),
+      }));
+    },
+    debugStagePlayer(stage) {
+      stageCinematicActor({ ...stage, actor: 'player' });
+    },
     debugDoors() {
       return vehicleDoorState(vanMesh);
     },
@@ -10429,6 +10538,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         body: playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026',
         bodyRole: playerFigure?.role || null,
         strideRate: mode === 'foot' && playerFigure ? playerFootStride.rate : null,
+        gaitContact: mode === 'foot' && !furnitureSeat && playerFigure?.role === 'walk' ? playerWalkContact?.state() || null : null,
         bodyVisible: !!playerMesh?.visible && (!approvedOnly || !!playerFigure),
         seated: playerSeated,
         seat: playerSeatId,

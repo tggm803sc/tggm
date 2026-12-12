@@ -1,0 +1,6 @@
+.w-coop-panel { position: absolute; z-index: 14; top: max(54px, calc(env(safe-area-inset-top) + 48px)); right: 12px; color: #f5faf7; font: 600 13px system-ui,sans-serif; }
+.w-coop-panel summary, .w-coop-panel button, .w-coop-panel input { padding: 8px; color: inherit; border: 1px solid #557768; background: #14291f; border-radius: 6px; }
+.w-coop-panel summary { cursor: pointer; }
+.w-coop-panel > div { background: #14291f; border: 1px solid #557768; border-radius: 8px; margin-top: 4px; padding: 10px; max-width: min(260px, 80vw); display: grid; gap: 6px; }
+.w-coop-panel input, .w-coop-panel label { display: block; width: 100%; box-sizing: border-box; }
+.w-coop-panel [hidden] { display: none !important; }
