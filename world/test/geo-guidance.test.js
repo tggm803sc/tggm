@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CORRIDOR_LANDMARKS } from '../src/world/game/corridor-scene.js';
 import {
   SCENE_GATES,
   SCENE_MILESTONES,
   compass,
+  corridorTravelDestination,
   createGuidance,
   createJourney,
   formatDistance,
@@ -26,7 +28,7 @@ const guidanceForCorridor = () =>
   createGuidance({
     sceneId: 'scene-corridor',
     map: CORRIDOR_MAP,
-    milestones: SCENE_MILESTONES['scene-corridor'],
+    milestones: Object.values(CORRIDOR_LANDMARKS),
     arrival: { x: 7, z: 916, radius: 18 },
     gate: SCENE_GATES['scene-corridor'].outbound,
   });
@@ -173,6 +175,41 @@ test('selecting Chester mid-corridor does not trigger the southbound exit', () =
   assert.equal(guidance.crossedGate(0, 12).scene, 'scene-neighborhood');
 });
 
+test('the junction is not a handoff: the player turns there and keeps this scene', () => {
+  // The apartments junction is the outbound gate's scene, but the drive home
+  // comes back to the corridor and does not re-enter the apartments.
+  const journey = createJourney('chester');
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination: 'chester' }) });
+  assert.equal(handoffAt('scene-corridor', guidance, { x: 25.4, z: 908, speed: 5, heading: 0 }, journey), null);
+});
+
 test('the Chester on-ramp milestone is on Main Street', () => {
   assert.equal(SCENE_MILESTONES['scene-neighborhood'][0].z, 12);
+});
+
+test('physical direction of travel selects the Chester return before the exit gate', () => {
+  const south = { x: 25, z: 860, heading: Math.PI, speed: 8 };
+  const destination = corridorTravelDestination(south);
+  assert.equal(destination, 'chester');
+  const journey = createJourney(destination);
+  const guidance = createGuidance({ sceneId: 'scene-corridor', map: CORRIDOR_MAP,
+    gate: gateForScene('scene-corridor', { destination }) });
+  assert.equal(handoffAt('scene-corridor', guidance, south, journey), null);
+  assert.equal(handoffAt('scene-corridor', guidance, {...south, x: 0, z: 12}, journey).to, 'scene-neighborhood');
+  assert.equal(corridorTravelDestination({x:7,z:500,heading:0,speed:8}), 'charlotte');
+  // A committed forward direction is valid throughout the corridor, including
+  // the crossover, the opposite carriageway and the southbound exit ramp.
+  for (const state of [{...south,x:16},{...south,x:7},{...south,z:40},{...south,z:12},{...south,z:910}]) {
+    assert.equal(corridorTravelDestination(state), 'chester');
+    assert.equal(corridorTravelDestination({...state,heading:0}), 'charlotte');
+  }
+  for (const state of [
+    {...south,speed:0}, {...south,speed:1.49}, {...south,speed:-3},
+    {...south,heading:Math.PI/2}, {...south,heading:Math.PI/2+0.1},
+    {...south,heading:Math.PI/2-0.1}, {...south,heading:-Math.PI/2},
+    {...south,x:NaN}, {...south,z:Infinity}, {...south,heading:NaN}, {...south,speed:Infinity},
+  ]) {
+    assert.equal(corridorTravelDestination(state), null);
+  }
 });

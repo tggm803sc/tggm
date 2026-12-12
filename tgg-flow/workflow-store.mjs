@@ -52,6 +52,23 @@ function newId(prefix) {
  * File-based storage in /data/tgg-flow, consistent with TGG Source,
  * TGG Projects and TGG Higgsfield storage patterns.
  */
+function taskDependencies(ids) {
+  if (!Array.isArray(ids)) throw new Error('invalid_task_dependencies');
+  return [...new Set(ids.map(id => cleanId(id, 'depends_on_task_id')))];
+}
+
+function validateCapabilities(required) {
+  if (!Array.isArray(required) || required.some(value => typeof value !== 'string' || !value)) {
+    throw new Error('invalid_required_capabilities');
+  }
+  return required;
+}
+export function hasTaskCapabilities(task, agent) {
+  const required = validateCapabilities(task.metadata?.required_capabilities ?? []);
+  const supplied = new Set(Array.isArray(agent?.capabilities) ? agent.capabilities : []);
+  return required.every(value => supplied.has(value));
+}
+
 class FlowStore {
   constructor({ root } = {}) {
     this.root = root || ROOT;
@@ -296,8 +313,7 @@ class FlowStore {
     }
 
     const id = cleanId(input.id || newId('tgg-flow-task'), 'task_id');
-    const dependsOn = input.depends_on ?? [];
-    if (!Array.isArray(dependsOn)) throw new Error('invalid_task_dependencies');
+    const dependencies = taskDependencies(input.depends_on ?? []);
     const task = {
       id,
       owner: 'TGG',
@@ -314,7 +330,7 @@ class FlowStore {
       max_attempts: input.max_attempts || 3,
       retry_policy: input.retry_policy || { initial_delay_ms: 1000, max_delay_ms: 60000, multiplier: 2 },
       next_retry_at: null,
-      depends_on: [...new Set(dependsOn.map((dependency) => cleanId(dependency, 'depends_on_task_id')))],
+      depends_on: dependencies,
       assigned_agent: input.assigned_agent || null,
       claimed_at: null,
       started_at: null,
@@ -429,6 +445,24 @@ class FlowStore {
     const persistedInput = { ...input };
     delete persistedInput.agent_id;
     const next = { ...task, ...persistedInput, id, updated_at: new Date().toISOString() };
+    if (Object.hasOwn(persistedInput, 'depends_on')) {
+      // Dependency updates are additive; a general update cannot erase guards.
+      next.depends_on = [...new Set([...taskDependencies(task.depends_on ?? []), ...taskDependencies(next.depends_on)])];
+    }
+    if (next.status === 'running' && task.status !== 'running') {
+      if (task.metadata?.planned && task.task_name === 'deploy-artifact') throw new Error('task_release_handoff_required');
+      if (!(await this.checkDependenciesSatisfied(next)).satisfied) throw new Error('task_dependencies_blocked');
+      const required = [...validateCapabilities(task.metadata?.required_capabilities ?? []),
+        ...validateCapabilities(next.metadata?.required_capabilities ?? [])];
+      if (required.length > 0) {
+        const assignee = next.assigned_agent || input.agent_id;
+        if (input.agent_id && next.assigned_agent && input.agent_id !== next.assigned_agent) throw new Error('task_capability_mismatch');
+        const agent = assignee ? await this.getAgent(assignee) : null;
+        if (!hasTaskCapabilities({ metadata: { required_capabilities: required } }, agent)) {
+          throw new Error('task_capability_mismatch');
+        }
+      }
+    }
     if (input.status === 'running' && !task.started_at) next.started_at = new Date().toISOString();
     if (input.status === 'completed' || input.status === 'failed' || input.status === 'cancelled') {
       if (!task.completed_at) next.completed_at = new Date().toISOString();
@@ -976,13 +1010,14 @@ class FlowStore {
 
   async addTaskDependency(taskId, dependsOnTaskId) {
     await this.init();
-    const task = await this.getTask(taskId);
-    if (!task) throw new Error('task_not_found');
+    taskId = cleanId(taskId, 'task_id');
     const dep = cleanId(dependsOnTaskId, 'depends_on_task_id');
-    const deps = Array.isArray(task.depends_on) ? task.depends_on : [];
-    if (deps.includes(dep)) return task; // already present
-    deps.push(dep);
-    return this.updateTask(taskId, { depends_on: deps });
+    return this.withTaskMutation(taskId, async () => {
+      const task = await this.getTask(taskId);
+      if (!task) throw new Error('task_not_found');
+      if (task.depends_on?.includes(dep)) return task;
+      return this.updateTaskUnlocked(taskId, { depends_on: [dep] });
+    });
   }
 
   async getTaskDependencyGraph(executionId) {

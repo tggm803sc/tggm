@@ -8,6 +8,7 @@
  */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 
 import { installDom } from './fixtures/headless-dom.js';
 import { makeVan } from '../src/world/game/meshes.js';
@@ -125,4 +126,28 @@ test('the motorcycle is a distinct two-wheel body with a rider contract', () => 
   bike.userData.updateInstruments(bike, { speed: 10, fuel: 50, brake: 0, dt: 0, direction: 'D', engine: 'running' });
   assert.equal(bike.userData.instruments.speedKmh, 36);
   assert.equal(bike.userData.instruments.fuel, 50);
+});
+
+
+test('both motorcycle wheel centres remain on their authored axles while spinning', () => {
+  const bike = buildVehicle('motorcycle');
+  const [front, rear] = bike.userData.motionRig.wheels;
+  const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-6,
+    `${label}: expected ${expected}, got ${actual}`);
+  const assertAxles = () => {
+    bike.updateMatrixWorld(true);
+    for (const [wheel, z, label] of [[front, 0.88, 'front'], [rear, -0.72, 'rear']]) {
+      const centre = wheel.spin.getWorldPosition(new THREE.Vector3());
+      near(centre.x, 0, `${label} wheel centreline`);
+      near(centre.y, 0.31, `${label} axle height`);
+      near(centre.z, z, `${label} axle position`);
+      assert.equal(wheel.spin.parent, wheel.group, `${label} spin retains its axle mount`);
+    }
+  };
+  assertAxles();
+  assert.equal(bike.getObjectByName('motorcycle-wheel-rear'), rear.group);
+  assert.equal(rear.steer, null, 'the rear axle does not steer');
+  bike.userData.updateInstruments(bike, { speed: 8, fuel: 50, steer: 0, dt: 0.05, direction: 'D', engine: 'running' });
+  assert.notEqual(rear.spin.rotation.x, 0, 'the rear wheel rolls');
+  assertAxles();
 });

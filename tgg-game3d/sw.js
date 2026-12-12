@@ -66,7 +66,23 @@ self.addEventListener('fetch', (event) => {
 
   // A launch must work with no network: prefer the network for freshness, fall
   // back to the cached shell.
+  //
+  // Only this game's own pages may be answered from this cache. The worker is
+  // registered from the site root, so its scope also covers the Creative
+  // Universe portal at `/world/` (and `/tggm/world/` live). The old handler
+  // answered EVERY navigation with the cached game shell, which is why a
+  // returning player who opened `/world/` was shown this page instead of the
+  // portal, and why fixed pages could look unchanged after a deploy.
   if (request.mode === 'navigate') {
+    const page = (() => {
+      try {
+        return new URL(request.url).pathname.split('/').pop() || 'index.html';
+      } catch {
+        return '';
+      }
+    })();
+    const ownPages = ['', 'index.html', 'cargo-mission.html', 'the-room.html', 'graphics-studio.html', 'screens.html'];
+    if (!ownPages.includes(page)) return;
     event.respondWith(
       fetch(request).catch(() => caches.match(request).then((hit) => hit ?? caches.match('./index.html').then((fallback) => fallback ?? caches.match('./')))),
     );

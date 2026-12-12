@@ -66,6 +66,68 @@ export function brakeGlowStep(previous, brake, dt, { rise = 14, fall = 9 } = {})
   return current;
 }
 
+/**
+ * Indicators and hazards.
+ *
+ * A stalk latches: it keeps flashing until the wheel has been straight for a
+ * moment, which is the behaviour a driver expects and the reason a lane change
+ * does not leave its indicator running. Hazards flash both sides and ignore the
+ * cancel rule. The timing is a pure function of elapsed seconds, so the lamp is
+ * in phase with the click a runtime may play over it.
+ */
+export const INDICATOR_DEFAULTS = Object.freeze({
+  period: 0.72,
+  duty: 0.5,
+  cancelSpeed: 3,
+  cancelSteer: 0.06,
+  cancelDelay: 1.2,
+  lit: '#ffb347',
+  rest: '#5a4416',
+});
+
+export function indicatorChannel(state, { dt = 0, signal = 0, hazard = false, steer = 0, speed = 0 } = {}, options = {}) {
+  const config = { ...INDICATOR_DEFAULTS, ...options };
+  const seconds = Math.max(0, Number(dt) || 0);
+  const stalk = Math.sign(Number(signal) || 0);
+  state.elapsed = (Number(state.elapsed) || 0) + seconds;
+  state.side = Number(state.side) || 0;
+  state.straightFor = Number(state.straightFor) || 0;
+  let cancelled = false;
+
+  if (hazard) {
+    // Both sides, no cancel: a hazard switch stays where it is put.
+    state.side = 0;
+    state.straightFor = 0;
+  } else if (stalk !== 0) {
+    state.side = stalk;
+    state.straightFor = 0;
+  } else if (state.side !== 0) {
+    const straight = Math.abs(Number(steer) || 0) < config.cancelSteer && Math.abs(Number(speed) || 0) > config.cancelSpeed;
+    state.straightFor = straight ? state.straightFor + seconds : 0;
+    if (state.straightFor >= config.cancelDelay) {
+      state.side = 0;
+      state.straightFor = 0;
+      cancelled = true;
+    }
+  }
+
+  const phase = config.period > 0 ? (state.elapsed % config.period) / config.period : 0;
+  const on = hazard || state.side !== 0 ? phase < config.duty : false;
+  state.on = on;
+  state.phase = phase;
+  state.hazard = !!hazard;
+  return { side: state.side, hazard: !!hazard, on, phase, cancelled };
+}
+
+/** Colour the indicator lamps for one frame. Returns the colour actually used. */
+export function updateIndicatorLights(material, channel, options = {}) {
+  if (!material) return null;
+  const config = { ...INDICATOR_DEFAULTS, ...options };
+  const colour = channel.on ? config.lit : config.rest;
+  material.color.set(colour);
+  return colour;
+}
+
 export function contactShadowOpacity({ detail = 'high' } = {}) {
   return CONTACT_SHADOW_OPACITY[detail] ?? CONTACT_SHADOW_OPACITY.high;
 }
@@ -166,11 +228,18 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
  * Per-frame update. Returns the smoothed brake value so a test or the HUD can
  * read the same number the lamps show.
  */
-export function updateVehicleLighting(mesh, { dt = 0, brake = 0, reverse = null, engineOn = true, shadows = true, dynamicLights = 5, detail = 'high', speed = 0 } = {}) {
+export function updateVehicleLighting(mesh, { dt = 0, brake = 0, reverse = null, engineOn = true, shadows = true, dynamicLights = 5, detail = 'high', speed = 0, signal = 0, hazard = false, steer = 0 } = {}) {
   const lighting = mesh?.userData?.lighting;
   if (!lighting) return null;
 
   lighting.brake = brakeGlowStep(lighting.brake, brake, dt);
+
+  // Indicators run on their own channel, driven from the same per-frame call so
+  // the lamps cannot drift out of phase with the rest of the vehicle state.
+  lighting.indicator = lighting.indicator || { side: 0, elapsed: 0, on: false, straightFor: 0 };
+  const indicator = indicatorChannel(lighting.indicator, { dt, signal, hazard, steer, speed });
+  updateIndicatorLights(mesh.userData.lights?.indicatorMaterial, indicator);
+  lighting.indicatorState = indicator;
 
   const headlight = mesh.userData.headlight;
   if (headlight) {

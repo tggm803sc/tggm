@@ -241,6 +241,12 @@
         "responses": {
           "200": {
             "description": "Updated task"
+          },
+          "403": {
+            "description": "Permission denied or required capability missing"
+          },
+          "409": {
+            "description": "Task prerequisites are incomplete or the task requires explicit release handoff"
           }
         }
       }
@@ -269,6 +275,12 @@
         "responses": {
           "200": {
             "description": "Task claimed"
+          },
+          "403": {
+            "description": "Permission denied or required capability missing"
+          },
+          "409": {
+            "description": "Task prerequisites are incomplete or the task requires explicit release handoff"
           }
         }
       }

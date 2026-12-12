@@ -46,15 +46,15 @@ const CLASSES = [
   { id: VEHICLE_TYPES.SPORTS_COUPE, body: 'coupe', doors: 2, seats: 2 },
   { id: VEHICLE_TYPES.MUSCLE_CAR, body: 'muscle', doors: 4, seats: 4 },
   { id: VEHICLE_TYPES.SUV, body: 'suv', doors: 4, seats: 2 },
-  { id: VEHICLE_TYPES.PICKUP, body: 'pickup', doors: 4, seats: 2 },
+  { id: VEHICLE_TYPES.PICKUP, body: 'pickup', doors: 2, seats: 2 },
 ];
 
-test('the collection still runs the verified shells', () => {
-  // Wiring is off on purpose (see the file header). Every class that used to
-  // borrow the van or the GT still borrows it, so gameplay is unchanged.
+test('the wired classes run their own shell and the rest keep the verified ones', () => {
+  // Phase 2 re-authored the coupe and muscle cabins (class-cabin.js, and its
+  // fit test) but a showroom render on the real GPU still showed the coupe's
+  // exterior shell breaking into separate plates, so neither is wired yet. This
+  // is the record of that state, not of a half-activated class.
   for (const id of [
-    VEHICLE_TYPES.SPORTS_COUPE,
-    VEHICLE_TYPES.MUSCLE_CAR,
     VEHICLE_TYPES.COMPACT_SEDAN,
     VEHICLE_TYPES.FAMILY_SEDAN,
     VEHICLE_TYPES.LUXURY_SEDAN,
@@ -62,11 +62,18 @@ test('the collection still runs the verified shells', () => {
   ]) {
     assert.equal(vehicleConfig(id).bodyId, VEHICLE_TYPES.PERFORMANCE_SEDAN, `${id} keeps the GT shell`);
   }
-  for (const id of [VEHICLE_TYPES.SUV, VEHICLE_TYPES.PICKUP]) {
-    assert.equal(vehicleConfig(id).bodyId, VEHICLE_TYPES.CARGO_VAN, `${id} keeps the van shell`);
-  }
-  // And the factory still builds each one.
-  for (const id of [VEHICLE_TYPES.SPORTS_COUPE, VEHICLE_TYPES.SUV]) {
+  // All four lofted shells are activated. The SUV and pickup used to keep the
+  // van shell because their rear glazing covered the whole tail; glass bands
+  // (glassTopRanges) restrict the rear window to the slope, so both shipped.
+  assert.equal(vehicleConfig(VEHICLE_TYPES.SPORTS_COUPE).bodyId, 'coupe');
+  assert.equal(vehicleConfig(VEHICLE_TYPES.MUSCLE_CAR).bodyId, 'muscle');
+  // Phase 6 repaired the tall bodies: the glass reaches the roof, a B-pillar
+  // splits door glass from quarter glass, the wheel arches are cut around the
+  // wheel centres and the wheels are tucked inside the hull. Both are wired and
+  // pass the three-angle capture plus the live showroom panel/stage/card check.
+  assert.equal(vehicleConfig(VEHICLE_TYPES.SUV).bodyId, 'suv');
+  assert.equal(vehicleConfig(VEHICLE_TYPES.PICKUP).bodyId, 'pickup');
+  for (const id of Object.values(VEHICLE_TYPES)) {
     assert.ok(buildVehicle(id), `${id} builds`);
   }
 });
@@ -114,10 +121,12 @@ test('the four shells are four different silhouettes', () => {
     signatures.add(`${height}:${mesh.userData.doorCount}:${hasBed}`);
   }
   assert.equal(signatures.size, CLASSES.length, `silhouettes differ: ${[...signatures].join(', ')}`);
-  const [coupe, , suv] = heights;
-  assert.equal(Math.min(...heights), coupe, `coupe is the lowest body (${coupe} m)`);
-  assert.equal(Math.max(...heights), suv, `SUV is the tallest body (${suv} m)`);
-  assert.ok(coupe < suv - 0.4, 'the coupe and SUV are not the same height class');
+  const [coupe, muscle, suv, pickup] = heights;
+  // Two height classes, not four: the cars are cars, the wagon and the truck are
+  // tall. Within a class the silhouette is separated by doors, bed and length.
+  assert.ok(coupe < 1.7 && muscle < 1.7, `the cars are car height (${coupe}, ${muscle})`);
+  assert.ok(suv > 1.9 && pickup > 1.9, `the SUV and pickup are tall (${suv}, ${pickup})`);
+  assert.ok(suv - Math.max(coupe, muscle) > 0.4, 'the tall bodies are a different height class');
 });
 
 test('each class gets the body part that identifies it', () => {
@@ -173,5 +182,54 @@ test('the four new bodies keep the instrument and lighting contract live', () =>
     assert.equal(instruments.brake, true, `${entry.id} lights its brake lamps`);
     mesh.userData.updateInstruments(mesh, { speed: 0, brake: 0, direction: 'N', engine: 'running', dt: 0 });
     assert.equal(instruments.brake, false, `${entry.id} clears its brake lamps`);
+  }
+});
+
+test('the tall bodies split the glass at a pillar and keep the wheels under the arches', () => {
+  const cases = [
+    { id: VEHICLE_TYPES.SUV, body: 'suv', pillar: [0.18, 0.02] },
+    { id: VEHICLE_TYPES.PICKUP, body: 'pickup', pillar: [-0.28, -0.42] },
+  ];
+  for (const entry of cases) {
+    const config = vehicleConfig(entry.id);
+    const mesh = BUILDERS[entry.body](config);
+    mesh.scale.set(config.meshScale.x, config.meshScale.y, config.meshScale.z);
+    mesh.updateMatrixWorld(true);
+
+    // Every door starts shut and flush with the aperture it was cut from.
+    for (const [id, door] of Object.entries(mesh.userData.doors)) {
+      assert.equal(door.group.rotation.y, 0, `${entry.body} ${id} starts closed`);
+      assert.ok(door.group.children.length > 0, `${entry.body} ${id} owns its panels`);
+    }
+
+    // The B-pillar is body colour: no glazing vertices strictly inside its band.
+    const point = new THREE.Vector3();
+    let glazingInsidePillar = 0;
+    const paint = config.paint.replace('#', '');
+    const bodyBox = new THREE.Box3();
+    mesh.traverse((node) => {
+      if (!node.isMesh) return;
+      const color = node.material?.color?.getHexString?.();
+      if (color === paint) bodyBox.expandByObject(node);
+      if (color !== '0c1720') return;
+      const positions = node.geometry.attributes.position;
+      for (let index = 0; index < positions.count; index += 1) {
+        point.set(positions.getX(index), positions.getY(index), positions.getZ(index)).applyMatrix4(node.matrixWorld);
+        const baseZ = point.z / config.meshScale.z;
+        const baseY = point.y / config.meshScale.y;
+        const low = Math.min(...entry.pillar) + 0.02;
+        const high = Math.max(...entry.pillar) - 0.02;
+        if (baseY > 1.3 && baseZ > low && baseZ < high) glazingInsidePillar += 1;
+      }
+    });
+    assert.equal(glazingInsidePillar, 0, `${entry.body} has body-colour B-pillar geometry`);
+
+    // Tyre faces sit inside the widest body station, not bolted on outside it.
+    for (const wheel of mesh.userData.motionRig.wheels) {
+      const outer = (Math.abs(wheel.x) + wheel.radius * 0.35) * config.meshScale.x;
+      assert.ok(outer <= bodyBox.max.x + 1e-6, `${entry.body} ${wheel.side < 0 ? 'left' : 'right'} tyre inside the paint (${outer.toFixed(3)} / ${bodyBox.max.x.toFixed(3)})`);
+      // The wheel pivot is at y = radius, which is what puts the tyre on the road.
+      assert.ok(wheel.radius > 0.3 && wheel.radius < 0.6, `${entry.body} wheel centre at the axle height`);
+    }
   }
 });

@@ -82,10 +82,10 @@ function decompose(objective, projectId) {
   });
 
   // Determine build need
-  const releaseHandoffRequired = /\b(?:deploy|release|publish|ship)\w*\b/.test(lower);
-  const needsBuild = releaseHandoffRequired || /build|compile|make|construct|assemble/.test(lower);
-  const needsTest = releaseHandoffRequired || /test|verify|check|validate/.test(lower);
-  const needsReview = releaseHandoffRequired || /review|audit|inspect/.test(lower);
+  const release_handoff_required = /\b(?:deploy|release|publish|ship)\w*\b/.test(lower);
+  const needsBuild = release_handoff_required || /build|compile|make|construct|assemble/.test(lower);
+  const needsTest = release_handoff_required || /test|verify|check|validate/.test(lower);
+  const needsReview = release_handoff_required || /review|audit|inspect/.test(lower);
   const needsCreative = /creative|design|graphics|art|sound|music|vfx/.test(lower);
   const needsWorld = /world|simulat|game|level|scene/.test(lower);
 
@@ -148,10 +148,10 @@ function decompose(objective, projectId) {
       required_capabilities: ['review'],
     });
     dependencies.push(['review-output', prevTask]);
+    prevTask = 'review-output';
   }
 
-
-  return { tasks, dependencies, release_handoff_required: releaseHandoffRequired };
+  return { tasks, dependencies, release_handoff_required };
 }
 
 /*
@@ -178,9 +178,7 @@ async function createProjectFromObjective(input) {
   // Create tasks in dependency order
   const taskMap = new Map();
   for (const taskSpec of tasks) {
-    const dependsOn = dependencies
-      .filter(([dependent]) => dependent === taskSpec.task_name)
-      .map(([, dependency]) => taskMap.get(dependency).id);
+    const depends_on = dependencies.filter(([dependent]) => dependent === taskSpec.task_name).map(([, prerequisite]) => taskMap.get(prerequisite).id);
     const task = await store.createTask({
       execution_id: execution.id,
       definition_id: execution.definition_id,
@@ -188,8 +186,8 @@ async function createProjectFromObjective(input) {
       task_type: taskSpec.task_type,
       task_reference: taskSpec.task_reference,
       max_attempts: taskSpec.max_attempts,
+      depends_on,
       project_id: projectId,
-      depends_on: dependsOn,
       metadata: {
         required_capabilities: taskSpec.required_capabilities,
         planned: true,
@@ -208,7 +206,6 @@ async function createProjectFromObjective(input) {
       objective,
       task_count: tasks.length,
       dependency_count: dependencies.length,
-      release_handoff_required,
       execution_id: execution.id,
     },
   });

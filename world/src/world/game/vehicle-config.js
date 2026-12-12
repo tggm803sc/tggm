@@ -325,6 +325,20 @@ const SEDAN_CONFIG = Object.freeze({
     ]),
     driverSeat: Object.freeze({ x: -0.38, y: 0.1, z: 0.26 }),
     driverLean: 0.02,
+    // Body metrics the shell is built from. `sedan.js` reads these instead of
+    // carrying its own invented numbers, so the boot, the cabin and the
+    // overhangs stay a sedan: the lid closes at `deckY` across the full width
+    // between `bootFrontZ` and `bootBackZ`, and the roof stops at `roofBackZ`,
+    // which leaves a deck a sedan has and a pickup does not.
+    bodyMetrics: Object.freeze({
+      beltY: 0.96,
+      deckY: 0.985,
+      bootFrontZ: -1.12,
+      bootBackZ: -2.34,
+      rearOverhang: 0.84,
+      roofFrontZ: 0.6,
+      roofBackZ: -1.0,
+    }),
     // The authored sit clip keeps the standing hip height. A whole-body drop
     // cleared the roof but put the knees and feet through the floor, so the
     // sedan fit now seats the pelvis on a slightly lowered cushion, reclines
@@ -340,8 +354,10 @@ const SEDAN_CONFIG = Object.freeze({
       kneePole: Object.freeze({ x: 0, y: 1, z: 0.15 }),
       pose: Object.freeze({
         driver: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
-        passenger: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
-        rear: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.08 }),
+        // Keep passenger head clearance with normalized rotation blends.
+        // This small upper-body recline leaves the fitted hip and feet alone.
+        passenger: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.13 }),
+        rear: Object.freeze({ hips: 0.41, spine: 0.18, spine1: 0.14, spine2: 0.08, chest: 0.13 }),
       }),
       feet: Object.freeze({
         passenger: Object.freeze({ forward: 0.38, lift: 0.37, side: 0.12 }),
@@ -522,6 +538,8 @@ const VARIANTS = [
     id: VEHICLE_TYPES.SPORTS_COUPE,
     name: 'Vortex GT',
     body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    // Lofted two-door fastback (vehicle-hull.js) with its own fitted cabin.
+    bodyId: 'coupe',
     scale: [0.98, 0.82, 0.94],
     seats: 2,
     paint: '#b23a2e',
@@ -532,6 +550,7 @@ const VARIANTS = [
     id: VEHICLE_TYPES.MUSCLE_CAR,
     name: 'Ironcrest Rumble',
     body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    bodyId: 'muscle',
     scale: [1.04, 0.98, 1.06],
     seats: 4,
     paint: '#2b2b2f',
@@ -562,6 +581,8 @@ const VARIANTS = [
     id: VEHICLE_TYPES.SUV,
     name: 'Crown Summit',
     body: VEHICLE_TYPES.CARGO_VAN,
+    // Lofted four-door SUV shell with a B-pillar and split door/quarter glass.
+    bodyId: 'suv',
     scale: [0.98, 1.0, 0.84],
     seats: 2,
     paint: '#3a4a3f',
@@ -572,6 +593,8 @@ const VARIANTS = [
     id: VEHICLE_TYPES.PICKUP,
     name: 'Ironcrest Ranger',
     body: VEHICLE_TYPES.CARGO_VAN,
+    // Lofted regular-cab pickup: B-pillar, quarter light and an open load bed.
+    bodyId: 'pickup',
     scale: [1.0, 0.9, 1.02],
     seats: 2,
     paint: '#6b4a2f',
