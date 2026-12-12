@@ -185,6 +185,7 @@ import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
+import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
 import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
@@ -1712,12 +1713,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true, ownVehicle = true } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null } = {}) {
     const base = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
     if (!doors) return base;
-    const leaves = [...doorPanels(interiorDoors), ...(ownVehicle ? vehicleDoorBoxes() : [])];
+    const leaves = [...doorPanels(interiorDoors.filter((door) => door.kind !== 'overhead')),
+      ...interiorDoors.filter((door) => door.kind === 'overhead')
+        .map((door) => overheadBarrier(door.lift, vehicleClearance ?? FOOT.height)).filter(Boolean),
+      ...(ownVehicle ? vehicleDoorBoxes() : [])];
     return leaves.length ? [...base, ...leaves] : base;
   }
 
@@ -1729,6 +1733,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateDoors(delta) {
     const step = Math.max(0, Number(delta) || 0) * 3.2;
     interiorDoors.forEach((door) => {
+      if (door.kind === 'overhead') {
+        const occupants = [];
+        if (player && mode !== 'vehicle') occupants.push({ x: player.x, z: player.z, radius: PLAYER_RADIUS });
+        if (vanState) {
+          const config = currentVehicleConfig();
+          occupants.push({ x: vanState.x, z: vanState.z, heading: vanState.heading,
+            halfWidth: config.collision.halfWidth ?? config.collision.radius,
+            // The vehicle solver uses a three-circle body; include its end caps.
+            halfLength: (config.collision.halfLength ?? 1.3) + (config.collision.halfWidth ?? config.collision.radius) });
+        }
+        const focus = mode === 'vehicle' ? vanState : player;
+        const requestedOpen = !!focus && Math.hypot(door.hingeX - focus.x, door.hingeZ - focus.z) < door.autoRadius;
+        // Restore a parked/occupied sill with the door already safely overhead.
+        const sensor = occupants.length ? occupants : null;
+        const initial = door.lift ?? (sillOccupied(sensor) ? fullTravel(GARAGE_OVERHEAD) : 0);
+        const next = advanceOverhead(initial, { requestedOpen, occupants: sensor, dt: delta });
+        if (next.lift !== door.lift) door.setLift(next.lift);
+        door.lift = next.lift;
+        door.open = next.lift / fullTravel(GARAGE_OVERHEAD);
+        return;
+      }
       if (door.auto !== false) {
         const open = Number(door.open) || 0;
         // A driver opens the garage door: the trigger follows the car when the
@@ -5769,7 +5794,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
     // the body sideways the moment it spawns.
-    const solids = [...solidColliders({ doors: true, ownVehicle: false }), ...trafficBoxes];
+    const solids = [...solidColliders({ doors: true, ownVehicle: false, vehicleClearance: config.dimensions.height }), ...trafficBoxes];
     const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
@@ -9096,7 +9121,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           kind: 'interior',
           open: Number(open.toFixed(2)),
           auto: door.auto !== false,
-          solid: open < DOOR_SOLID_BELOW,
+          solid: door.kind === 'overhead' ? Boolean(overheadBarrier(door.lift, FOOT.height)) : open < DOOR_SOLID_BELOW,
+          ...(door.kind === 'overhead' ? { clearance: Number(openClearance(door.lift).toFixed(3)) } : {}),
           x: door.hingeX,
           z: door.hingeZ,
           width: door.width,
