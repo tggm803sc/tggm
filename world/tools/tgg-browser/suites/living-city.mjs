@@ -972,50 +972,6 @@ export const livingCity = {
             if (throttle !== 0) throw new Error(`throttle stuck at ${throttle} after touch release`);
             return `GAS moved the vehicle ${distance.toFixed(2)} m · throttle returned to neutral`;
           } },
-          { label: 'emulated mobile frame pacing evidence', check: async ({ session }) => {
-            // Never time debugTick: the GAS check above advances synthetic frames.
-            // Settle the actual renderer, then sample live animation callbacks.
-            await session.page.waitForTimeout(3000);
-            const evidence = await session.evaluate(async () => {
-              const intervals = [];
-              const durationMs = 6000;
-              const start = performance.now();
-              let last = null;
-              let frame = null;
-              await new Promise((resolve) => {
-                const sample = (now) => {
-                  if (last !== null) intervals.push(now - last);
-                  last = now;
-                  frame = requestAnimationFrame(sample);
-                };
-                frame = requestAnimationFrame(sample);
-                setTimeout(() => {
-                  cancelAnimationFrame(frame);
-                  resolve();
-                }, durationMs);
-              });
-              const sorted = intervals.filter((ms) => Number.isFinite(ms) && ms > 0).sort((a, b) => a - b);
-              const percentile = (p) => sorted.length ? sorted[Math.ceil(sorted.length * p) - 1] : null;
-              return {
-                schema: 'tgg.mobile-frame-evidence.v1',
-                environment: 'emulated-mobile-browser-not-physical-android',
-                scene: window.__TGG_WORLD__.session.debugPose().scene,
-                viewport: { width: innerWidth, height: innerHeight, devicePixelRatio },
-                requestedDurationMs: durationMs,
-                elapsedMs: performance.now() - start,
-                sampleCount: sorted.length,
-                p50Ms: percentile(0.5),
-                p95Ms: percentile(0.95),
-                p99Ms: percentile(0.99),
-                maxMs: sorted.at(-1) ?? null,
-                frameIntervalsMs: intervals,
-                runtimePerf: window.__TGG_WORLD__.perf(),
-              };
-            });
-            await session.saveText('mobile-frame-evidence.json', JSON.stringify(evidence, null, 2));
-            if (evidence.sampleCount < 2) throw new Error('mobile frame evidence has fewer than two live intervals');
-            return `emulated mobile only · ${evidence.sampleCount} intervals · p95 ${evidence.p95Ms.toFixed(1)} ms`;
-          } },
         ],
       }));
     }

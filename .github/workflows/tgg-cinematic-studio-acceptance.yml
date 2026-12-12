@@ -23,20 +23,20 @@ on:
       - 'world/src/world/main.js'
       - 'world/scripts/accept-cinematic-studio.mjs'
       - 'world/scripts/accept-cinematics-2027.mjs'
+      # The acceptances launch a browser through this helper, and serve the game
+      # through the dev server: either can break both scripts without a single
+      # cinematic file changing.
+      - 'world/tools/tgg-browser/**'
+      - 'world/vite.config.js'
+      - 'world/world.html'
       - '.github/workflows/tgg-cinematic-studio-acceptance.yml'
+  # Deliberately unfiltered, like tgg-world-app-check.yml. This is a required
+  # status check on main, and GitHub cannot require a check that a path filter
+  # may never report: a docs-only PR would wait forever. Push builds stay
+  # filtered so unrelated merges do not re-run the browser acceptances.
   pull_request:
-    paths:
-      - 'world/src/world/ui/cinematic-timeline.js'
-      - 'world/src/world/ui/cinematic-timeline.css'
-      - 'world/src/world/ui/cinematic-authoring.js'
-      - 'world/src/world/ui/cinematics.js'
-      - 'world/src/world/game/cinematics.js'
-      - 'world/src/world/game/cinematic-sequences.js'
-      - 'world/src/world/game/session.js'
-      - 'world/src/world/main.js'
-      - 'world/scripts/accept-cinematic-studio.mjs'
-      - 'world/scripts/accept-cinematics-2027.mjs'
-      - '.github/workflows/tgg-cinematic-studio-acceptance.yml'
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
