@@ -1267,7 +1267,7 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   await page.getByText('Career saved.',{exact:true}).waitFor({timeout:15000});
   record('homeward:kitchen-career-saved');
   await page.reload({waitUntil:'domcontentloaded'});
-  await chapterButton(page.getByRole('button',{name:/^Continue(?:\\s|$)/i}).first());
+  await chapterButton(page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first());
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:45000});
   const continued=await inspection();
   const after=await payout();
