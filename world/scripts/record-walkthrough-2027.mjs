@@ -76,6 +76,14 @@ try {
   page.setDefaultTimeout(60000);
   const shot = (name) => page.screenshot({ path: path.join(outDir, name) });
   const cinematic = () => page.locator('.w-cinema:not([hidden])');
+  const preview = async (id) => {
+    const started = await page.evaluate((name) => name === 'ident'
+      ? window.__TGG_WORLD__.playOpening()
+      : window.__TGG_WORLD__.playCinematic(name), id);
+    if (!started?.ok) throw new Error('Staged cinematic did not start: ' + id);
+    await cinematic().waitFor({ timeout: 15000 });
+  };
+  const skipPreview = () => page.evaluate(() => window.__TGG_WORLD__.skipCinematic());
 
   await page.goto(base.href, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2500);
@@ -99,14 +107,17 @@ try {
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
   mark('career started');
 
-  // Production ident (15.8 s) chaining into the awakening.
-  await cinematic().waitFor({ timeout: 30000 });
+  // The current game starts with player control. Only the recorder explicitly previews these sequences.
+  await preview('ident');
   await page.waitForTimeout(3200);
   await shot('02-opening-cinematic.png');
   mark('ident captured');
 
-  await page.waitForTimeout(17000);
+  await skipPreview();
+  await preview('awakening');
+  await page.waitForTimeout(1700);
   await shot('03-gameplay-family-home.png');
+  await skipPreview();
   mark('awakening captured');
 
   // Live pause panel.
@@ -117,34 +128,35 @@ try {
   await page.waitForTimeout(600);
 
   // Family goodbye, then the departure beat on the real street.
-  await page.evaluate(() => window.__TGG_WORLD__.playCinematic('family-goodbye'));
+  await preview('family-goodbye');
   await page.waitForTimeout(2600);
   await page.waitForTimeout(400);
-  await page.keyboard.press('Space');
+  await skipPreview();
   await page.waitForTimeout(700);
   await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-neighborhood'));
+  await preview('departure');
   await page.waitForTimeout(2600);
   await shot('13-departure-cinematic.png');
   mark('departure captured');
-  await page.locator('.w-cinema-skip').click();
+  await skipPreview();
   await page.waitForTimeout(700);
 
   // Mission briefing in the room, then interstate and the Charlotte arrival.
   await page.evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-family-home'));
   await page.waitForTimeout(1400);
-  await page.evaluate(() => window.__TGG_WORLD__.playCinematic('intro-m1-01-deadline-gate-9'));
+  await preview('intro-m1-01-deadline-gate-9');
   await page.waitForTimeout(1400);
-  await page.evaluate(() => window.__TGG_WORLD__.skipCinematic());
+  await skipPreview();
   await page.waitForTimeout(500);
-  await page.evaluate(() => window.__TGG_WORLD__.playCinematic('interstate'));
+  await preview('interstate');
   await page.waitForTimeout(2800);
-  await page.evaluate(() => window.__TGG_WORLD__.skipCinematic());
+  await skipPreview();
   await page.waitForTimeout(500);
-  await page.evaluate(() => window.__TGG_WORLD__.playCinematic('charlotte-arrival'));
+  await preview('charlotte-arrival');
   await page.waitForTimeout(2200);
   await shot('12-charlotte-arrival-cinematic.png');
   mark('arrival captured');
-  await page.evaluate(() => window.__TGG_WORLD__.skipCinematic());
+  await skipPreview();
   await page.waitForTimeout(2200);
   await shot('17-after-opening.png');
   clipEnd = (Date.now() - started) / 1000;
