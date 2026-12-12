@@ -7,13 +7,14 @@ const id=process.env.TGG_WORKER_ID||`studio-${hostname().toLowerCase().replace(/
 const preferredModel=process.env.TGG_WORKER_MODEL||'';
 const ollama=process.env.TGG_OLLAMA_URL||'http://host.docker.internal:11434';
 const maxModelBytes=Number(process.env.TGG_MAX_MODEL_BYTES)||8000000000;
-const maxAttempts=Number(process.env.TGG_MAX_ATTEMPTS)||3;
+const maxAttempts=Math.max(1,Math.min(5,Math.trunc(Number(process.env.TGG_MAX_ATTEMPTS))||3));
 const once=process.argv.includes('--once');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function call(path,data){
   const response=await fetch(base+path,{
     method:data===undefined?'GET':'POST',
+    signal:AbortSignal.timeout(path==='/jobs/claim'?27000:10000),
     headers:{'Content-Type':'application/json'},
     body:data===undefined?undefined:JSON.stringify(data),
   });
@@ -23,7 +24,7 @@ async function call(path,data){
 }
 
 async function chooseModels(job){
-  const installed=await discoverModels(fetch,ollama);
+  const installed=await discoverModels((url)=>fetch(url,{signal:AbortSignal.timeout(10000)}),ollama);
   const requested=job.payload?.model||preferredModel;
   if(requested&&!installed.some(model=>model.name===requested))throw Error(`Requested model is not installed: ${requested}`);
   return selectModels(job.payload?.task||'quick-code',installed,{maxBytes:maxModelBytes,prefer:requested});
@@ -32,14 +33,17 @@ async function chooseModels(job){
 async function probe(job,models){
   const prompt=String(job.payload?.prompt||'Reply with one sentence confirming the TGG Studio Cloud model worker is operational.');
   const errors=[];
+  const signal=AbortSignal.timeout(180000); // One wall-clock allowance for all fallbacks.
+  const maxTokens=Math.max(1,Math.min(256,Math.trunc(Number(job.payload?.maxTokens))||120));
   for(const model of models){
+    if(signal.aborted)break;
     const started=Date.now();
     try{
       const response=await fetch(ollama+'/api/generate',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({model,prompt,stream:false,options:{num_predict:Number(job.payload?.maxTokens)||120}}),
-        signal:AbortSignal.timeout(180000),
+        body:JSON.stringify({model,prompt,stream:false,options:{num_predict:maxTokens}}),
+        signal,
       });
       if(!response.ok)throw Error(`${model}: Ollama ${response.status}`);
       const result=await response.json();
@@ -101,13 +105,17 @@ try{
     const {job}=await call('/jobs/claim',{worker:id,ttl:300000});
     if(job)await processJob(job);else console.log('[worker] no ready jobs');
   }else{
+    let backoff=1000;
     for(;;){
       try{
-        const {job}=await call('/jobs/claim',{worker:id,ttl:300000});
-        if(job)await processJob(job);else await sleep(5000);
+        const {job,waitSupported}=await call('/jobs/claim',{worker:id,ttl:300000,waitMs:20000});
+        backoff=1000;
+        if(job)await processJob(job);
+        else if(!waitSupported)await sleep(5000); // Compatible with the old internal API.
       }catch(error){
-        console.error(`[worker] internal API unavailable, retrying: ${error.message}`);
-        await sleep(5000);
+        console.error('[worker] internal API unavailable, retrying: '+error.message);
+        await sleep(backoff);
+        backoff=Math.min(backoff*2,20000);
       }
     }
   }
