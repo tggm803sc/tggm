@@ -1,3 +1,4 @@
+import { corridorTrafficClearance, corridorTrafficYield } from './corridor-traffic-clearance.js';
 /**
  * I-77 North, Chester → Charlotte: a manually drivable corridor.
  *
@@ -917,17 +918,9 @@ export function buildCorridor({ settings = {} } = {}) {
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
       for (const car of traffic) {
-        let speed = car.baseSpeed;
-        // Northbound traffic brakes and pulls into the next lane for the player's
-        // car instead of driving through it or parking in its path.
-        if (playerVehicle && car.direction > 0 && Math.abs(playerVehicle.x - car.x) < 2.4) {
-          const gap = car.z - playerVehicle.z;
-          if (gap > 0 && gap < 50) {
-            speed = Math.min(speed, Math.max(6, (gap - 8) * 0.9));
-            if (gap < 38 && !car.targetX) car.targetX = car.x < 7 ? car.x + 3.8 : car.x - 3.8;
-          }
-          if (gap > 0 && gap < 5) speed = 0;
-        }
+        const lanes = car.direction > 0 ? LANES_N : LANES_S;
+        const yieldToPlayer = corridorTrafficYield(car, playerVehicle, lanes, traffic);
+        if (yieldToPlayer.lane != null) car.targetX = yieldToPlayer.lane;
         if (car.targetX != null) {
           const step = Math.sign(car.targetX - car.x) * Math.min(Math.abs(car.targetX - car.x), delta * 3.2);
           car.x += step;
@@ -935,8 +928,11 @@ export function buildCorridor({ settings = {} } = {}) {
           car.collider.minX = car.x - car.halfWidth;
           car.collider.maxX = car.x + car.halfWidth;
         }
-        car.speed += (speed - car.speed) * Math.min(1, delta * 2.6);
-        car.z += car.speed * delta * car.direction;
+        car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
+        const intended = car.speed * delta;
+        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
+        car.z += travel * car.direction;
+        if (travel < intended && delta > 0) car.speed = travel / delta;
         if (car.direction > 0 && car.z > LENGTH + 20) {
           car.z = 40;
           car.speed = car.baseSpeed;
