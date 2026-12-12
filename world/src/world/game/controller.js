@@ -18,6 +18,25 @@ export const PAD = Object.freeze({
   UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15,
 });
 
+/** Standard-mapped Xbox/PlayStation pads, including sparse GamepadList slots. */
+export function connectedGamepad(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  try { return Array.from(nav?.getGamepads?.() || []).find(pad => pad?.connected) || null; }
+  catch { return null; }
+}
+
+export function gameplayPad(pad, deadzone = 0.16) {
+  const axis = index => {
+    const value = Number(pad?.axes?.[index]) || 0;
+    return Math.abs(value) > deadzone ? Math.max(-1, Math.min(1, value)) : 0;
+  };
+  const trigger = index => Math.max(0, Math.min(1, Number(pad?.buttons?.[index]?.value) || (pad?.buttons?.[index]?.pressed ? 1 : 0)));
+  return { x: axis(0), y: -axis(1), lookX: axis(2), lookY: axis(3),
+    accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
+    interact: Boolean(pad?.buttons?.[PAD.A]?.pressed),
+    sprint: Boolean(pad?.buttons?.[PAD.LS]?.pressed),
+    handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
+}
+
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
@@ -106,7 +125,7 @@ export function installController({
   const pressed = (pad, index) => Boolean(pad?.buttons?.[index]?.pressed);
 
   function pad() {
-    return win.navigator?.getGamepads?.()?.find?.((entry) => entry && entry.connected) || null;
+    return connectedGamepad(win.navigator);
   }
 
   function ensureFocus(controls) {
@@ -153,6 +172,8 @@ export function installController({
     if (!current) {
       if (connected) {
         connected = false;
+        previous = {};
+        lastDirection = null;
         doc.body?.classList?.remove?.('w-controller');
       }
       return;

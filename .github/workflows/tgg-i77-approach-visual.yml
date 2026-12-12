@@ -1,0 +1,47 @@
+name: TGG SC-9 approach visual proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-i77-approach-visual.yml'
+      - 'world/scripts/check-sc9-approach-visual.mjs'
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and Chromium
+        working-directory: world
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Test geometry and build exact candidate and baseline
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/sc9-before" 280bc05ed210d45b7492a87d40ba46133b207591
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/sc9-before/world/node_modules"
+          node --test world/test/i77-approach-geography.test.js world/test/corridor.test.js
+          npm --prefix world run build
+          npm --prefix "$RUNNER_TEMP/sc9-before/world" run build
+      - name: Capture both versions from the same staged poses
+        run: |
+          mkdir -p "$RUNNER_TEMP/sc9-evidence"
+          python3 -m http.server 4171 --bind 127.0.0.1 -d "$RUNNER_TEMP/sc9-before/world/dist" > "$RUNNER_TEMP/sc9-evidence/before-server.log" 2>&1 &
+          before_pid=$!
+          python3 -m http.server 4172 --bind 127.0.0.1 -d world/dist > "$RUNNER_TEMP/sc9-evidence/after-server.log" 2>&1 &
+          after_pid=$!
+          trap 'kill "$before_pid" "$after_pid"' EXIT
+          echo "baseline=280bc05ed210d45b7492a87d40ba46133b207591" > "$RUNNER_TEMP/sc9-evidence/revisions.txt"
+          git rev-parse HEAD >> "$RUNNER_TEMP/sc9-evidence/revisions.txt"
+          for port in 4171 4172; do curl -fsS --retry 10 --retry-connrefused "http://127.0.0.1:$port/world.html" -o /dev/null; done
+          node world/scripts/check-sc9-approach-visual.mjs http://127.0.0.1:4171 "$RUNNER_TEMP/sc9-evidence" before
+          node world/scripts/check-sc9-approach-visual.mjs http://127.0.0.1:4172 "$RUNNER_TEMP/sc9-evidence" after
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sc9-approach-visual-proof
+          path: ${{ runner.temp }}/sc9-evidence/

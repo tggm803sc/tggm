@@ -28,7 +28,7 @@
  *    and is never a failure.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { sha256Hex } from '../../graphics/handoff.js';
 import { inspectObject } from '../../graphics/inspect.js';
 
