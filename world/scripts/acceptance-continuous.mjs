@@ -52,6 +52,14 @@ async function updateTouch() {
     points.push({ id: 2, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
   }
   if (!points.length && !previousPoints.length) return;
+  // touchMove updates existing fingers; it cannot replace a held brake
+  // finger with a new joystick finger. Restart the gesture on set changes.
+  if (points.length && previousPoints.length &&
+      (points.length !== previousPoints.length ||
+       points.some(point => !previousPoints.some(previous => previous.id === point.id)))) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    previousPoints = [];
+  }
   const type = !points.length ? 'touchEnd' : !previousPoints.length ? 'touchStart' : 'touchMove';
   await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   previousPoints = points;
