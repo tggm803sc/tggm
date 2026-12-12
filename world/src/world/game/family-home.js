@@ -1038,6 +1038,21 @@ export function buildFamilyHome({ settings = {} } = {}) {
   utility(root, colliders);
   exterior(root);
   garden(root, colliders);
+  // Room openings use the same one-mesh passage leaves, approach trigger and
+  // collision footprints as the existing house doors. No static dressing is
+  // removed and no duplicate frame or moving-only render parts are needed.
+  const roomDoors = [
+    { id: 'chester-player-bedroom', x: -3, z: -3.88, width: 1.76, hingeSide: 1 },
+    { id: 'chester-family-bathroom', x: -3, z: 1.12, width: 1.56, hingeSide: 1 },
+    { id: 'chester-family-kitchen', x: 3, z: 1.02, width: 1.16, hingeSide: -1 },
+  ].map(({ id, x, z, width, hingeSide }) => {
+    const door = buildPassageDoor({
+      id, x, z, width, height: 2.06, thickness: 0.055, heading: Math.PI / 2,
+      open: 0, hingeSide, color: '#d8c9ad',
+    });
+    root.add(door.group);
+    return { ...door, autoRadius: 2.2 };
+  });
   const backDoor = buildPassageDoor({ id: 'chester-backyard', x: -0.85, z: -7.15, width: 1.7, open: 0, hingeSide: -1 });
   root.add(backDoor.group);
   const parentsDoor = buildPassageDoor({
@@ -1119,7 +1134,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     roads: streetView.roads,
     colliders,
     batching,
-    doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors],
+    doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors, ...roomDoors],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.

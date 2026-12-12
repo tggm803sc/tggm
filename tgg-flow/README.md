@@ -153,3 +153,7 @@ and events are recorded in TGG FLOW's durable storage.
 ## Compose deployment
 
 The repository Compose topology includes `tgg-flow` and `tgg-coordination` on the private `tgg_backend` network. TGG FLOW receives `TGG_COORDINATION_URL=http://tgg-coordination:10070` and the shared internal service token; its durable workflow/evidence files use the `tgg_flow_data` volume. Peer containers can reach TGG FLOW at `http://tgg-flow:10060`. The service images are built by the TGG Framework Build Automation workflow.
+
+### Release preparation
+
+Objectives that request deployment, release, publishing or shipping queue build, test and review work. The planner records prerequisites with each task as it creates it. Plan responses report `release_handoff_required` for these objectives. Once preparation finishes, the authorized operator completes the release through the explicit release workflow using the verified artifact.
