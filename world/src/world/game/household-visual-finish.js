@@ -23,9 +23,12 @@ export function householdSmoothGeometry(original, surface) {
   let cached=cache.get(original);
   if(!cached) cache.set(original,cached=new Map());
   if(cached.has(surface)) return cached.get(surface);
+  const hand=surface==='hands';
   const groups=new Map();
   const belongs=new Uint32Array(cloud.count);
   const sums=[];
+  const links=[];
+  const anchors=[];
   for(let i=0;i<cloud.count;i++){
     p.fromBufferAttribute(cloud,i);
     // 1/5000th of the normalized mesh range, larger than one quantization
@@ -34,6 +37,7 @@ export function householdSmoothGeometry(original, surface) {
     if(!groups.has(key)){
       groups.set(key,sums.length);
       sums.push(new THREE.Vector3());
+      if(hand){links.push(new Set());anchors.push(p.clone());}
     }
     belongs[i]=groups.get(key);
   }
@@ -49,10 +53,34 @@ export function householdSmoothGeometry(original, surface) {
     // Bound the influence of wide triangles on small detail (nose/knuckles).
     b.setLength(Math.min(.015,Math.sqrt(b.length())));
     for(const j of [i0,i1,i2]) sums[belongs[j]].add(b);
+    if(hand){
+      const trio=[belongs[i0],belongs[i1],belongs[i2]];
+      for(const g of trio){
+        if(Math.abs(anchors[g].x)<=.74)continue;
+        for(const neighbor of trio)if(g!==neighbor)links[g].add(neighbor);
+      }
+    }
   }
   sums.forEach(v=>v.normalize());
   const out=new Float32Array(cloud.count*3);
   const color=new Float32Array(cloud.count*3);
+  const positions=hand?new Float32Array(cloud.count*3):null;
+  const offsets=hand?anchors.map((center,i)=>{
+    if(links[i].size<3)return null;
+    const average=new THREE.Vector3();
+    let count=0;
+    for(const j of links[i]){
+      if(center.distanceToSquared(anchors[j])>.05*.05)continue;
+      average.add(anchors[j]);count++;
+    }
+    if(count<3)return null;
+    const weight=unit((Math.abs(center.x)-.74)/.075)*.34;
+    const offset=average.multiplyScalar(1/count).sub(center).multiplyScalar(weight);
+    // A few millimetres at the model's scale; do not shrink fingertips or
+    // close webbing. Keep cuffs, wrist and torso bitwise in their bindings.
+    if(offset.lengthSq()>.012*.012)offset.setLength(.012);
+    return offset;
+  }):null;
   const neutral=new THREE.Color();
   const isSkin=surface==='head-skin';
   const hasColor=isSkin||surface==='tailoring';
@@ -62,7 +90,14 @@ export function householdSmoothGeometry(original, surface) {
     // Protect deep folds and hard creases; simply average authored facets on
     // curved forms with coherent surface direction.
     const alignment=n.dot(sum);
-    accum.copy(n).lerp(sum,unit((alignment-.24)/.62)*(surface==='tailoring' ? .62 : .78)).normalize();
+    p.fromBufferAttribute(cloud,i);
+    const zone=hand?unit((Math.abs(p.x)-.74)/.060):1;
+    if(hand){
+      const offset=offsets[belongs[i]];
+      if(offset)p.add(offset);
+      p.toArray(positions,i*3);
+    }
+    accum.copy(n).lerp(sum,unit((alignment-.24)/.62)*zone*(surface==='tailoring' ? .62 : .78)).normalize();
     accum.toArray(out,i*3);
     if(hasColor) {
       p.fromBufferAttribute(cloud,i);
@@ -83,9 +118,11 @@ export function householdSmoothGeometry(original, surface) {
   geo.setIndex(original.index);
   for(const [key,attribute] of Object.entries(original.attributes))geo.setAttribute(key,attribute);
   geo.setAttribute('normal',new THREE.BufferAttribute(out,3));
+  if(hand)geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
   if(hasColor)geo.setAttribute('color',new THREE.BufferAttribute(color,3));
   geo.boundingBox=original.boundingBox?.clone()??null;
   geo.boundingSphere=original.boundingSphere?.clone()??null;
+  if(hand){geo.computeBoundingBox();geo.computeBoundingSphere();}
   for(const group of original.groups)geo.addGroup(group.start,group.count,group.materialIndex);
   geo.setDrawRange(original.drawRange.start,original.drawRange.count);
   cached.set(surface,geo);

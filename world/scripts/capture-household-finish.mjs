@@ -31,6 +31,10 @@ try {
     const s=window.__TGG_WORLD__.session;
     return s.debugState.sceneId==='scene-family-home' && s.debugNpcs().filter(n=>n.bodyStatus==='authored').length===3;
   });
+  // Use the real bedside prompt before staging matched observer cameras.
+  await page.getByText(/press E to get out of bed/i).first().waitFor({state:'visible'});
+  await page.keyboard.press('e');
+  await page.getByText(/press E to get out of bed/i).first().waitFor({state:'hidden'});
   await page.evaluate(() => window.__TGG_WORLD__.session.debugSetHour(10));
   const rows=await page.evaluate(()=>window.__TGG_WORLD__.session.debugNpcs());
   const IDs=['denise-stackhouse','ray-stackhouse','nia-stackhouse'];
@@ -38,9 +42,11 @@ try {
   for(const id of IDs){
     const npc=rows.find(n=>n.id===id);
     assert.equal(npc.bodyStatus,'authored');
-    const yaw=npc.heading+(id==='nia-stackhouse' ? -0.60 : .22);
-    const x=npc.x+Math.sin(yaw)*1.1,z=npc.z+Math.cos(yaw)*1.1;
-    const pose={x,y:1.48,z,tx:npc.x,ty:1.45,tz:npc.z};
+    // Use authored anchor headings, not the mutable NPC look-at yaw.
+    const yaw={'denise-stackhouse':-.4,'ray-stackhouse':1.2,'nia-stackhouse':4.07}[id]-.35;
+    const aheadX=Math.sin(yaw),aheadZ=Math.cos(yaw);
+    const x=npc.x+aheadX*.90,z=npc.z+aheadZ*.90;
+    const pose={x,y:1.11,z,tx:npc.x,ty:.94,tz:npc.z};
     const actual=await page.evaluate(p=>window.__TGG_WORLD__.session.debugObserve(p),pose);
     await page.waitForTimeout(750);
     const stats=await page.evaluate(()=>{

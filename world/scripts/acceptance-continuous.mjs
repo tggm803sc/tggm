@@ -32,11 +32,17 @@ const touch = process.env.TGG_INPUT === 'touch';
 const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const garageStartOnly = process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
+const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
+const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
+if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
+  throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
+}
 if (streetRevealCheck && (!garageStartOnly || !['play','skip','reduced'].includes(streetRevealCheck))) {
   throw new Error('TGG_STREET_REVEAL requires garage-start mode and play, skip or reduced.');
 }
-const width = Number(process.env.TGG_VIEWPORT_WIDTH || 640);
-const height = Number(process.env.TGG_VIEWPORT_HEIGHT || 400);
+const width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
+const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
 const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
@@ -150,6 +156,8 @@ async function captureCheckpoint(name) {
     ...window.__TGG_WORLD__.perf(),
     graphics: window.__TGG_WORLD__.graphics(),
     jsHeapBytes: performance.memory?.usedJSHeapSize ?? null,
+    framePacing: window.__TGG_WORLD__.session.debugFrameStats?.() ?? null,
+    audioProfile: window.__TGG_WORLD__.session.debugState?.weather?.ambience ?? null,
   }));
   const viewport = page.viewportSize();
   const screenshot = path.join(evidenceDir, `${name}.png`);
@@ -317,6 +325,15 @@ async function createLife() {
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
   await page.waitForTimeout(2000);
   const start = await pose();
+  if (chapterOne) {
+    const browserStartup = await page.evaluate(() => {
+      const navigation = performance.getEntriesByType('navigation')[0];
+      return { timeToGameMs:Math.round(performance.now()), loadMs:Math.round(navigation?.loadEventEnd || 0),
+        transferredBytes:performance.getEntriesByType('resource').reduce((sum,e)=>sum+e.transferSize,0),
+        sources:'browser timing and resource entries; fixture, cache and backend may affect transfer' };
+    });
+    record('chapter:startup',browserStartup);
+  }
   record('life:start', { scene: start.scene, position: start.player, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
   if (start.scene !== 'scene-family-home') fail('life:start', `expected family home, got ${start.scene}`);
   const selected = await page.evaluate(() => ({ id:window.__TGG_WORLD__.save.world.garage.activeVehicleId,
@@ -329,7 +346,7 @@ async function createLife() {
     }
     record('garage:starter-parked',{id:selected.id,vehicle:parked});
   }
-  if (garageStartOnly && !selected.pending) throw new Error('The fresh career did not opt in to the garage opening.');
+  if ((garageStartOnly || chapterOne) && !selected.pending) throw new Error('The fresh career did not opt in to the garage opening.');
 
 }
 
@@ -513,6 +530,7 @@ async function pullOutOfFamilyGarage() {
 async function parkAfterOutboundArrival() {
   const initial = await drive();
   if (initial.mode !== 'vehicle') {
+    if (chapterOne) throw new Error('Opening chapter requires an automatic in-vehicle arrival.');
     record('apartments:legacy-arrival-on-foot', { vehicle: initial });
     return;
   }
@@ -576,7 +594,7 @@ async function driveToCharlotte() {
     await skipCinematic('interstate');
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if ((await scene()) === 'scene-apartments' || state.z >= 888) break;
+    if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
   }
   await controls.up('w');
   if ((await scene()) !== 'scene-apartments') {
@@ -591,6 +609,7 @@ async function driveToCharlotte() {
     record('apartments:parked', { scene: await scene(), position: (await pose()).player, prompt: await prompt() });
     return;
   }
+  if (chapterOne) throw new Error('Opening chapter never reached the automatic Charlotte gate: ' + JSON.stringify(await drive()));
   // A destination distance label is not an actionable E prompt. Approach
   // with normal controls until the actual arrival action appears or the
   // physical gate hands the car over. Never press E on a distance label:
@@ -789,6 +808,208 @@ async function richburgAndChesterReturn() {
   await captureCheckpoint('chester-return');
 }
 
+async function chapterButton(locator) {
+  if (touch) await locator.tap();
+  else await locator.click();
+}
+
+async function furnishChapterApartment() {
+  // Use the kitchen aisle, not a straight diagonal through the counter or bathroom.
+  const opening = [
+    [11.1, -5.8, 'kitchen hall', 0.22],
+    [11.1, -3.7, 'kitchen entrance', 0.14],
+    [11.1, -0.65, 'counter aisle', 0.13],
+    [11.15, 1.12, 'wet-room aisle', 0.14],
+    [11.35, 2.7, 'living-room opening', 0.18],
+    [12.5, 5.2, 'Build / Buy', 0.26],
+  ];
+  for (const [x,z,label,tolerance] of opening) await walkTo(x,z,{tolerance,label,timeout:45000});
+  const wallet = () => page.evaluate(() => window.__TGG_WORLD__.save.profile.cash);
+  const before = await wallet();
+  if ((await apartment())?.furnitureRoom?.items?.length) throw new Error('Expected an unfurnished fresh 2B.');
+  await interact(/Build\s*\/\s*Buy/i,'open furnishing catalog');
+  const dialog = page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
+  await dialog.waitFor();
+  await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('lounge-chair');
+  await chapterButton(dialog.getByRole('button',{name:'Place / move',exact:true}));
+  if (before !== await wallet() || (await apartment())?.furnitureRoom?.items?.length) {
+    throw new Error('A preview must not debit the wallet or save furniture.');
+  }
+  await chapterButton(dialog.getByRole('button',{name:'Apply layout',exact:true}));
+  await dialog.waitFor({state:'hidden'});
+  const items = (await apartment())?.furnitureRoom?.items;
+  const after = await wallet();
+  if (items?.length !== 1 || items[0].catalogId !== 'lounge-chair' || before - after !== 120) {
+    throw new Error('Buying the lounge chair did not place one catalog item for $120.');
+  }
+  record('chapter:chair-purchased',{chair:items[0],before,after});
+  const chair = items[0];
+  const yaw = chair.rotation * Math.PI / 180;
+  const approachX = chair.x + Math.sin(yaw) * (0.75/2 + 0.52);
+  const approachZ = chair.z + Math.cos(yaw) * (0.75/2 + 0.52);
+  await walkTo(approachX,approachZ,{tolerance:0.15,label:'chair approach',timeout:45000});
+  await interact(/sit on the lounge chair/i,'use purchased chair');
+  await page.waitForFunction(({x,z}) => {
+    // Furniture seats intentionally leave the standing physics capsule at the
+    // approach; read the animated 3D body, not the saved foot coordinates.
+    const p = window.__TGG_WORLD__.session.debugBody();
+    return p?.visible && Math.hypot(p.x-x,p.z-z)<0.20 &&
+      /stand up/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
+  },chair,{timeout:15000});
+  await captureCheckpoint('chapter-purchased-chair');
+  await interact(/stand up/i,'stand from purchased chair');
+  await page.waitForFunction(({x,z}) => {
+    const p = window.__TGG_WORLD__.session.debugBody();
+    return p?.visible && Math.hypot(p.x-x,p.z-z)<0.20 &&
+      !/stand(?:ing| up)/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
+  },{x:approachX,z:approachZ},{timeout:15000});
+  record('chapter:chair-used',{position:(await pose()).player});
+  for (const [x,z,label,tolerance] of opening.slice(0,-1).reverse()) {
+    await walkTo(x,z,{tolerance,label:'return '+label,timeout:45000});
+  }
+  await walkTo(14.8,-5.8,{tolerance:0.35,label:'return to 2B studio hall'});
+}
+
+async function reloadChapterApartment() {
+  const getState = () => page.evaluate(() => {
+    const world = window.__TGG_WORLD__, save = world.save;
+    const a = save.world.life?.apartment || {};
+    return { cash:save.profile.cash, profileId:save.profile.id ?? save.profile.name,
+      keys:a.keys, lease:a.lease?.number, studio:a.studio, furniture:a.furnitureRoom?.items,
+      position:world.session.debugPose().player };
+  });
+  const before = await getState();
+  await chapterButton(page.getByRole('button',{name:'Pause',exact:true}));
+  await chapterButton(page.getByRole('button',{name:/Save career/i}));
+  await page.getByText('Career saved.',{exact:true}).waitFor({timeout:15000});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await chapterButton(page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first());
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene === 'scene-apartments',null,{timeout:45000});
+  const after = await getState();
+  const stable = ({position,...rest}) => rest;
+  const gap = Math.hypot(before.position.x-after.position.x,before.position.z-after.position.z);
+  if (JSON.stringify(stable(before))!==JSON.stringify(stable(after)) || gap>0.8) {
+    throw new Error('Continue did not preserve the furnished apartment, career wallet and player location: '+JSON.stringify({before,after,gap}));
+  }
+  record('chapter:continue-preserved',{...after,gap});
+}
+
+// Compute walk waypoints from the actual parked nose/door side. The driver
+// exits on the traffic side of a west-facing car; a straight line to the
+// sidewalk from there crosses the cabin instead of going around it.
+function vaultCurbWaypoints(parked, player, goal) {
+  const fx=Math.sin(parked.heading), fz=Math.cos(parked.heading);
+  const rx=fz, rz=-fx;
+  const project=(point)=>[
+    (point.x-parked.x)*fx+(point.z-parked.z)*fz,
+    (point.x-parked.x)*rx+(point.z-parked.z)*rz,
+  ];
+  const [fromAlong,fromAcross]=project(player);
+  const [,toAcross]=project(goal);
+  if (fromAcross*toAcross>=0) return [];
+  const point=(along,across)=>[parked.x+fx*along+rx*across,parked.z+fz*along+rz*across];
+  const nearSide=Math.sign(fromAcross)*Math.max(2.1,Math.abs(fromAcross));
+  const curbSide=Math.sign(toAcross)*2.1;
+  // 3.8 m from the center clears the family sedan's rear and the walker radius.
+  return [point(fromAlong,nearSide),point(-3.8,nearSide),point(-3.8,curbSide)];
+}
+
+// Integration-only: this requires the first-career runtime. It never marks paid
+// work from a studio self-test or from staged data.
+async function firstPaidProducerGig() {
+  const console = page.locator('.w-console');
+  await chapterButton(console.getByRole('button',{name:'Leave the console',exact:true}));
+  await console.waitFor({state:'hidden'});
+  const phone = page.locator('.w-phone');
+  const card = phone.locator('[aria-label="First career gig"]');
+  async function openPhoneHome() {
+    await controls.press('p');
+    await chapterButton(phone.getByRole('button',{name:'Phone home',exact:true}));
+  }
+  await openPhoneHome();
+  await chapterButton(phone.getByRole('button',{name:'Gig details',exact:true}));
+  await card.getByText('Pitch the next session',{exact:true}).waitFor();
+  await chapterButton(card.getByRole('button',{name:'Route to The Vault',exact:true}));
+  await phone.waitFor({state:'hidden'});
+  record('career:producer-gig-routed');
+  for (const [x,z,label,tolerance] of [
+    [16.4,-0.4,'studio aisle',0.4],[16.7,-2.6,'studio east',0.36],
+    [14.8,-3.2,'2B opening',0.4],[15.4,-6.8,'2B hallway',0.6],
+    [5.9,-6.0,'office hall',0.55],[5.9,-9.2,'leasing office',0.55],
+    [7.6,-9.2,'office north',0.5],[7.6,-12.0,'office east',0.55],
+    [4.4,-12.0,'desk west',0.55],[-1.2,-12.1,'office door east',0.5],
+    [-4.0,-12.0,'office door west',0.55],[-12.0,-8.0,'lobby',0.6],
+    [-12.0,-2.2,'front entrance',0.6],[-12.0,4.0,'front path',0.6],
+    [-10.0,10.0,'courtyard',0.6],[-10.0,16.0,'courtyard south',0.6],
+    [-10.0,22.0,'parking exit',0.6],[-6.0,24.0,'parking west',0.6],
+  ]) await walkTo(x,z,{tolerance,label:'career: '+label,timeout:45000});
+  const parked = await drive();
+  await walkTo(parked.x-2.5,parked.z,{tolerance:0.65,label:'career: parked car'});
+  await interact(/get in your car/i,'career 721 East car');
+  await waitForSeatedDriver('career 721 East car');
+  await driveUntil('w',currentScene=>currentScene==='scene-district','career:meridian-road');
+  const city = await drive();
+  if (city.mode !== 'vehicle') throw new Error('Meridian career route lost the driver.');
+  await openPhoneHome();
+  await phone.locator('.w-home-now').filter({hasText:'NAVIGATING'}).getByText('The Vault',{exact:true}).waitFor();
+  await chapterButton(phone.getByRole('button',{name:'Close phone',exact:true}));
+  await followRoad('career:8th-street-drive',[
+    [city.x,city.z],[0,-38],[-1,-27],[-6,-20],[-15,-18],[-30,-18],[-39,-14],
+  ],{cruise:8,tolerance:3.2});
+  await driveUntil('Space',(_,state)=>Math.abs(state.speed)<=0.45,'career:vault-parking');
+  const vaultParked=await drive();
+  await interact(/e to get out/i,'career park near Vault');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot',null,{timeout:45000});
+  const exitPose=(await pose()).player;
+  const vaultDoor={x:-39,z:-8.2};
+  const curbWaypoints=vaultCurbWaypoints(vaultParked,exitPose,vaultDoor);
+  record('career:vault-curb-approach',{parked:vaultParked,exitPose,curbWaypoints});
+  for (const [index,[x,z]] of curbWaypoints.entries()) {
+    await walkTo(x,z,{tolerance:0.30,label:'career: around parked sedan '+(index+1),timeout:45000});
+  }
+  await walkTo(vaultDoor.x,vaultDoor.z,{tolerance:0.5,label:'career: Vault entrance'});
+  await interact(/enter The Vault/i,'enter the real Vault');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.venue==='the-vault',null,{timeout:45000});
+  // The activity reaches z=-3.4; the host desk begins at z=-5.3.
+  await walkTo(0,-3.75,{tolerance:0.22,label:'career: clear Vault pitch approach'});
+  // Leave the normal clock running. Don't edit time or seed an opened venue.
+  // One game hour requires 24s of simulation: allow the real evening window.
+  const opens = /pitch the room/i;
+  const deadline = Date.now()+12*60*1000;
+  let check = await prompt();
+  while (!opens.test(check) && Date.now()<deadline) {
+    await page.waitForTimeout(2000);
+    check=await prompt();
+    if (!/vault|closed|opens/i.test(check)) break;
+  }
+  if (!opens.test(check)) throw new Error('No normally-open Vault pitch before deadline: '+check);
+  const payout = () => page.evaluate(() => ({cash:window.__TGG_WORLD__.save.profile.cash,
+    receipt:window.__TGG_WORLD__.save.world.career?.completedGigs?.['producer-vault-pitch'] ?? null}));
+  const before = await payout();
+  if (before.receipt) throw new Error('First producer job already paid on this fresh run.');
+  await interact(opens,'pitch the real room');
+  const choose = page.getByRole('button',{name:'A cut of the door',exact:true});
+  for (let i=0;i<3 && !await choose.isVisible();i++) {
+    await chapterButton(page.getByRole('button',{name:/^continue ▸$/i}));
+  }
+  await chapterButton(choose);
+  await chapterButton(page.getByRole('button',{name:/^finish ▸$/i}));
+  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
+  const paid = await payout();
+  if (!paid.receipt || paid.cash <= before.cash) throw new Error('Producer pitch has no positive cash payout and saved receipt.');
+  record('career:first-producer-paid',{payout:paid.cash-before.cash,receipt:paid.receipt});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await chapterButton(page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first());
+  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session && window.__TGG_WORLD__?.save.world.career?.completedGigs?.['producer-vault-pitch']),null,{timeout:45000});
+  const reloaded = await payout();
+  if (JSON.stringify(paid)!==JSON.stringify(reloaded)) throw new Error('Continue lost or duplicated the first producer payment.');
+  await openPhoneHome();
+  await chapterButton(phone.getByRole('button',{name:/Jobs/}).first());
+  await card.getByRole('heading',{name:'First gig complete'}).waitFor();
+  await captureCheckpoint('chapter-first-paid-producer-after-reload');
+  record('career:first-producer-receipt-preserved',{...reloaded});
+}
+
 async function apartmentAndStudio() {
   for (const [x, z, label] of [
     [-6.0, 24.0, 'parking west'],
@@ -824,6 +1045,8 @@ async function apartmentAndStudio() {
   record('apartment:boxes', { movedIn: boxed?.movedIn || [] });
   if (!boxed?.movedIn?.includes('boxes')) fail('apartment:boxes', 'boxes were not carried in');
 
+  if (chapterOne) await furnishChapterApartment();
+
   // Into the unit through the middle of its opening, then around the east end of
   // the studio desk. The old first point (17.2, -0.4) sat 0.8 m from the x = 18
   // wall and the old last point was behind the desk (13.7..15.9 / -1.75..-1.05),
@@ -843,22 +1066,27 @@ async function apartmentAndStudio() {
   if (!studio?.studio) fail('apartment:studio', 'recording corner did not set up');
 
   await captureCheckpoint('apartment-2b');
+  if (chapterOne) await reloadChapterApartment();
   await controls.press('p');
   await page.waitForTimeout(800);
-  await page.locator('.w-phone button').filter({ hasText: /Records/i }).first().click();
+  const records = page.locator('.w-phone button').filter({ hasText: /Records/i }).first();
+  if (chapterOne) await chapterButton(records); else await records.click();
   await page.waitForTimeout(500);
-  await page.locator('.w-phone button').filter({ hasText: /Open the studio console/i }).first().click();
+  const openConsole = page.locator('.w-phone button').filter({ hasText: /Open the studio console/i }).first();
+  if (chapterOne) await chapterButton(openConsole); else await openConsole.click();
   await page.locator('.w-console').waitFor({ state: 'visible', timeout: 15000 });
   record('studio:console-open', { visible: true });
 
   const selfTest = page.getByRole('button', { name: /Self-test recording/i }).first();
-  await selfTest.click();
-  await page.waitForTimeout(9000);
+  if (chapterOne) await chapterButton(selfTest); else await selfTest.click();
+  if (chapterOne) {
+    await page.waitForFunction(() => /self-test passed/i.test(document.querySelector('.w-console-status')?.textContent || ''), null, { timeout: 45000 });
+  } else await page.waitForTimeout(9000);
   const status = await page.evaluate(() => document.querySelector('.w-console-status')?.textContent?.trim() || '');
   const lane = await page.evaluate(() => document.querySelectorAll('.w-console-lane-sub')[1]?.textContent?.trim() || '');
-  record('studio:self-test', { status, vocalLane: lane });
+  record('studio:self-test', { status, vocalLane: lane, careerPayoutVerified: false });
 
-  await page.setViewportSize({ width: 1280, height: 800 });
+  if (!chapterOne) await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(1200);
   await mkdir(evidenceDir, { recursive: true });
   const shot = path.join(evidenceDir, 'batch17-acceptance-studio.png');
@@ -874,9 +1102,10 @@ try {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
-    await visitMainCity();
+    if (!chapterOne) await visitMainCity();
     if (richburgReturn) await richburgAndChesterReturn();
     else await apartmentAndStudio();
+    if (firstCareer) await firstPaidProducerGig();
   }
 
   const save = JSON.parse(await saveJson());
@@ -890,7 +1119,10 @@ try {
   };
   const evidence = {
     batch: 17,
-    route: garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
+    physicalAndroid: false,
+    viewport: { width, height },
+    route: firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
@@ -914,7 +1146,7 @@ try {
   console.error('RUN ERROR', error);
   process.exitCode = 1;
   await mkdir(evidenceDir, { recursive: true });
-  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, normalControlsOnly: true, input: touch ? 'touch' : 'keyboard', rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
+  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null, physicalAndroid: false, viewport: { width, height }, normalControlsOnly: true, input: touch ? 'touch' : 'keyboard', rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
   await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
   await browser.close();

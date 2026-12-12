@@ -50,6 +50,25 @@ for(const [id,spec] of Object.entries(HOUSEHOLD_CAST)){
         if(Math.hypot(x-before.getX(i),y-before.getY(i),z-before.getZ(i))>.015)changed++;
       }
       assert.ok(changed>normals.count*.08,`shape shading only changed on ${changed} vertices`);
+      let hands;
+      visual.root.traverse(o=>{
+        if(o.isSkinnedMesh&&o.material.name==='Skin'&&/_Body$/.test(o.parent.name))hands=o;
+      });
+      assert.ok(hands);
+      const beforeHands=r.scene.getObjectByName(hands.name).geometry;
+      const fp=hands.geometry.getAttribute('position'), op=beforeHands.getAttribute('position');
+      assert.notEqual(fp,op);
+      assert.equal(hands.geometry.index,beforeHands.index);
+      assert.equal(hands.geometry.getAttribute('skinWeight'),beforeHands.getAttribute('skinWeight'));
+      assert.equal(hands.geometry.getAttribute('skinIndex'),beforeHands.getAttribute('skinIndex'));
+      let handChanges=0;
+      for(let i=0;i<fp.count;i++){
+        const delta=Math.hypot(fp.getX(i)-op.getX(i),fp.getY(i)-op.getY(i),fp.getZ(i)-op.getZ(i));
+        assert.ok(delta<.01201);
+        if(Math.abs(op.getX(i))<=.74)assert.ok(delta<1e-7,'no visible wrist seam or body movement');
+        else if(delta>.001)handChanges++;
+      }
+      assert.ok(handChanges>=50,'necessary finger and palm geometry actually changes');
       const hair=head.getObjectByName('stackhouse-nia-coils');
       if(id==='nia-stackhouse'){
         assert.ok(hair?.isMesh && hair.parent===head);

@@ -98,8 +98,10 @@ export function createHouseholdVisual(id, {
       }
       const head=/_Head$/.test(object.parent?.name||'');
       if(head && source.name==='Pink')originalHair=object;
-      const tailoring=/_Body$/.test(object.parent?.name||'') && /^(Black|Purple|White|Pink)$/.test(source.name);
-      const style=head ? (source.name==='Skin'?'head-skin':'head') : tailoring ? 'tailoring' : '';
+      const torso=/_Body$/.test(object.parent?.name||'');
+      const tailoring=torso && /^(Black|Purple|White|Pink)$/.test(source.name);
+      const style=head ? (source.name==='Skin'?'head-skin':'head')
+        : tailoring ? 'tailoring' : torso && source.name==='Skin' ? 'hands' : '';
       if(style) object.geometry=householdSmoothGeometry(object.geometry,style);
       object.material=materialFor(source,!!object.geometry.getAttribute('color'));
     });
