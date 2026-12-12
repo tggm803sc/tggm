@@ -13,23 +13,77 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSedanCockpit, updateSedanInstruments } from './sedan-cockpit.js';
 import { vehicleConfig, VEHICLE_TYPES } from './vehicle-config.js';
 import { material, box } from './meshes.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
 import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-finish.js';
 import { updateVehicleMotion } from './vehicle-motion.js';
+import { buildHorizonRear } from './horizon-rear.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
-export function makeSedan() {
+// The shell is built from the body's own metrics, not from numbers typed here.
+// The boot, the cabin and the overhangs are a sedan by construction: a lid that
+// closes across the full width at the beltline, and a roof that stops short of
+// the tail. The pickup keeps the same table shape with a bed instead of a deck.
+const body = config.bodyMetrics || {};
+const BELT_Y = body.beltY ?? 0.96;
+const DECK_Y = body.deckY ?? 0.985;
+const BOOT_FRONT_Z = body.bootFrontZ ?? -1.12;
+const BOOT_BACK_Z = body.bootBackZ ?? -2.34;
+const ROOF_BACK_Z = body.roofBackZ ?? -1.0;
+
+// Only named callers supply the compatible material handles. Never move a
+// mesh through another transform owner: body uses the sprung pivot; spokes
+// use each independent spin pivot. Glass, lenses, hands, controls, doors
+// and authored name/fit anchors remain individually addressable.
+function batchFixedSiblings(parent, materials, keep = null) {
+  const buckets = new Map();
+  for (const mesh of parent.children) {
+    if (!mesh.isMesh || !mesh.visible || mesh.name || mesh === keep || mesh.children.length ||
+        !materials.has(mesh.material) || mesh.material.transparent ||
+        mesh.geometry.drawRange.start !== 0 || mesh.geometry.drawRange.count !== Infinity) continue;
+    const attributes = Object.entries(mesh.geometry.attributes).sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, a]) => [name, a.array.constructor.name, a.itemSize, a.normalized]);
+    const key = JSON.stringify([mesh.material.id, Boolean(mesh.geometry.index), attributes,
+      mesh.castShadow, mesh.receiveShadow, mesh.renderOrder, mesh.frustumCulled, mesh.layers.mask]);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(mesh);
+  }
+  for (const sources of buckets.values()) {
+    if (sources.length < 2) continue;
+    const geometries = sources.map(mesh => {
+      mesh.updateMatrix();
+      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    });
+    const geometry = mergeGeometries(geometries);
+    for (const part of geometries) part.dispose();
+    if (!geometry) continue;
+    const first = sources[0];
+    const batch = new THREE.Mesh(geometry, first.material);
+    batch.name = 'horizon-fixed-surface-batch';
+    batch.castShadow = first.castShadow;
+    batch.receiveShadow = first.receiveShadow;
+    batch.renderOrder = first.renderOrder;
+    batch.frustumCulled = first.frustumCulled;
+    batch.layers.mask = first.layers.mask;
+    parent.remove(...sources);
+    parent.add(batch);
+  }
+}
+
+export function makeSedan(variant = config, { batchHorizon = true } = {}) {
+  const horizon = variant.id === VEHICLE_TYPES.FAMILY_SEDAN;
+  const batch = horizon && batchHorizon;
   const group = new THREE.Group();
   group.name = config.meshName;
 
   // Two-layer finish: a coloured metallic base under a clear coat, so the GT's
   // flanks carry a moving highlight instead of a flat metallic sheen.
   const paint = vehiclePaint(config.paint, { roughness: 0.22, metalness: 0.66, envMapIntensity: 1.5 });
-  const roofPaint = vehiclePaint('#12151a', { roughness: 0.3, metalness: 0.4, clearcoatRoughness: 0.08 });
+  const roofPaint = horizon ? null : vehiclePaint('#12151a', { roughness: 0.3, metalness: 0.4, clearcoatRoughness: 0.08 });
   const dark = material('#0c0e12', { roughness: 0.72, metalness: 0.18 });
   const trim = vehicleChrome({ color: '#8e979f' });
   const rubber = material('#0b0c0f', { roughness: 0.98 });
@@ -45,14 +99,26 @@ export function makeSedan() {
 
   // The cabin is built before the side panels so each interior door card can
   // be attached to its exterior hinge as one assembly.
-  const cockpit = buildSedanCockpit();
+  const cockpit = buildSedanCockpit({ horizon });
   const doors = {};
 
   // --------------------------------------------------------------- lower body
   // Separate front, rear and sill volumes leave a real cabin cavity. A single
   // solid box would put the dashboard and pedals inside the paint.
   group.add(box(1.86, 0.52, 1.32, paint, [0, 0.55, 1.72]));
-  group.add(box(1.86, 0.52, 1.06, paint, [0, 0.55, -1.86]));
+  // The rear volume is a closed body under a deck, not a tray with sides: it
+  // runs from the boot's front edge to the tail and its top is the beltline.
+  const rearHeight = BELT_Y - 0.28;
+  const rearLength = Math.abs(BOOT_BACK_Z - BOOT_FRONT_Z) + 0.06;
+  const rearPosition = [0, 0.28 + rearHeight / 2, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2];
+  if (horizon) {
+    const quarter = new THREE.Mesh(new RoundedBoxGeometry(1.86, rearHeight, rearLength, 2, 0.085), paint);
+    quarter.name = 'horizon-rear-quarter';
+    quarter.position.set(...rearPosition);
+    group.add(quarter);
+  } else {
+    group.add(box(1.86, rearHeight, rearLength, paint, rearPosition));
+  }
   [-0.86, 0.86].forEach((x) => {
     group.add(box(0.16, 0.5, 2.12, paint, [x, 0.55, 0.34]));
   });
@@ -82,7 +148,7 @@ export function makeSedan() {
   const windshield = box(1.74, 0.58, 0.03, windshieldGlass, [0, 1.16, 0.99]);
   windshield.rotation.x = -0.55;
   group.add(windshield);
-  const rearWindow = box(1.7, 0.5, 0.03, glass, [0, 1.14, -1.03]);
+  const rearWindow = box(1.7, 0.5, 0.03, glass, [0, 1.14, ROOF_BACK_Z - 0.04]);
   rearWindow.rotation.x = 0.55;
   group.add(rearWindow);
 
@@ -188,7 +254,7 @@ export function makeSedan() {
   }
   group.add(box(1.24, 0.14, 0.06, dark, [0, 0.47, 2.41]));
   group.add(box(1.74, 0.05, 0.16, dark, [0, 0.31, 2.38]));
-  group.add(box(1.76, 0.05, 0.16, dark, [0, 0.31, -2.38]));
+  if (!horizon) group.add(box(1.76, 0.05, 0.16, dark, [0, 0.31, -2.38]));
   const badge = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 20), trim);
   badge.position.set(0, 0.67, 2.445);
   group.add(badge);
@@ -205,12 +271,25 @@ export function makeSedan() {
     // lit lens rather than a white rectangle on the nose.
     group.add(lampHalo({ color: '#eaf7ff', width: 0.9, height: 0.42, opacity: 0.36, x, y: 0.82, z: 2.44 }));
   });
-  const tailBar = new THREE.Mesh(new RoundedBoxGeometry(1.62, 0.055, 0.045, 2, 0.015), tailMat);
-  tailBar.position.set(0, 0.87, -2.405);
-  group.add(tailBar);
-  group.add(lampHalo({ color: '#ff2f2f', width: 1.9, height: 0.4, opacity: 0.26, y: 0.87, z: -2.44, facing: -1 }));
-  const brakeLights = [tailBar];
-  group.add(box(1.5, 0.035, 0.12, dark, [0, 0.96, -2.34]));
+  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
+  let brakeLights;
+  let reverseLamps;
+  if (horizon) {
+    ({ brakeLights, reverseLamps } = buildHorizonRear(group, { paint, dark, trim, tailMat, reverseMat }));
+  } else {
+    const tailBar = new THREE.Mesh(new RoundedBoxGeometry(1.62, 0.055, 0.045, 2, 0.015), tailMat);
+    tailBar.position.set(0, 0.87, -2.405);
+    group.add(tailBar);
+    group.add(lampHalo({ color: '#ff2f2f', width: 1.9, height: 0.4, opacity: 0.26, y: 0.87, z: -2.44, facing: -1 }));
+    brakeLights = [tailBar];
+    group.add(box(1.5, 0.035, 0.12, dark, [0, BELT_Y, -2.34]));
+    reverseLamps = [-0.42, 0.42].map((x) => {
+      const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.08, 0.04, 2, 0.015), reverseMat);
+      lamp.position.set(x, 0.76, -2.405);
+      group.add(lamp);
+      return lamp;
+    });
+  }
   [-0.52, 0.52].forEach((x) => {
     const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 14), trim);
     exhaust.rotation.x = Math.PI / 2;
@@ -218,26 +297,31 @@ export function makeSedan() {
     group.add(exhaust);
   });
   // Rear diffuser.
-  group.add(box(1.3, 0.08, 0.1, dark, [0, 0.34, -2.4]));
+  if (!horizon) group.add(box(1.3, 0.08, 0.1, dark, [0, 0.34, -2.4]));
 
-  // Trunk lid and spoiler lip.
-  const trunk = box(1.8, 0.08, 0.86, paint, [0, 0.84, -1.92]);
-  trunk.rotation.x = 0.02;
-  group.add(trunk);
-  const spoiler = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.025, 0.12, 2, 0.01), roofPaint);
-  spoiler.position.set(0, 0.91, -2.3);
-  group.add(spoiler);
-
-  // Two reverse lamps under the light bar. Like the tail bar they are a single
-  // material, so the lighting update turns both with one write.
-  const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
-  const reverseLamps = [];
-  [-0.42, 0.42].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.08, 0.04, 2, 0.015), reverseMat);
-    lamp.position.set(x, 0.76, -2.405);
-    group.add(lamp);
-    reverseLamps.push(lamp);
+  // Boot lid: one full-width panel from the base of the backlight to the tail
+  // lamp bar, closed at the beltline and raked a fraction down to the rear. A
+  // sedan reads as a sedan because this panel is unbroken: the old shape put a
+  // sunken lid between two 20 cm shoulders, and that is the shallow tray the
+  // rear quarter showed from a chase camera.
+  const bootLength = Math.abs(BOOT_FRONT_Z - BOOT_BACK_Z);
+  const bootLid = new THREE.Mesh(new RoundedBoxGeometry(1.82, 0.06, bootLength - 0.04, 3, horizon ? 0.028 : 0.022), paint);
+  bootLid.name = 'sedan-boot-lid';
+  bootLid.position.set(0, DECK_Y, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2);
+  bootLid.rotation.x = 0.014;
+  group.add(bootLid);
+  // Shut line down both flanks of the lid and the chrome strip across the deck
+  // edge, so the panel is a lid with a gap, not a paint seam.
+  [-0.906, 0.906].forEach((x) => {
+    group.add(box(0.012, 0.02, bootLength - 0.06, dark, [x, DECK_Y + 0.012, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2]));
   });
+  group.add(box(1.62, 0.014, 0.02, trim, [0, DECK_Y + 0.03, BOOT_FRONT_Z - 0.01]));
+  if (!horizon) {
+    const spoiler = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.025, 0.12, 2, 0.01), roofPaint);
+    spoiler.position.set(0, DECK_Y + 0.045, BOOT_BACK_Z + 0.06);
+    group.add(spoiler);
+  }
+
   const headlight = new THREE.SpotLight('#eaf4ff', 0, 62, Math.PI / 5.2, 0.5, 1.7);
   headlight.position.set(0, 0.82, 2.34);
   headlight.target.position.set(0, 0, 24);
@@ -276,6 +360,7 @@ export function makeSedan() {
       bar.rotation.x = (spoke / 5) * Math.PI * 2;
       spin.add(bar);
     }
+    if (batch) batchFixedSiblings(spin, new Set([rimMat]));
     if (front) {
       group.add(steer);
       wheelPivots.add(steer);
@@ -350,6 +435,7 @@ export function makeSedan() {
   for (const child of [...group.children]) {
     if (!wheelPivots.has(child)) bodyGroup.add(child);
   }
+  if (batch) batchFixedSiblings(bodyGroup, new Set([paint, dark, trim, interior]), bonnet);
   group.add(bodyGroup);
   group.userData.motionRig = {
     wheels,

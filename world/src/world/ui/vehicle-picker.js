@@ -141,11 +141,30 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
         }),
       ),
     ),
-    h('p', { class: 'sr-hint', text: 'Drag to orbit · scroll or pinch to zoom' }),
+    h('p', { class: 'sr-hint', text: 'Drag to orbit · pinch to zoom · use ‹ › to browse without buying' }),
   );
 
   const rail = h('div', { class: 'sr-rail' });
   const railCount = h('span', { class: 'sr-rail-count', text: '' });
+  // Explicit browse controls never call onSelect (and therefore never spend
+  // money). Touch users can inspect even unaffordable vehicles without hover.
+  let inspection = true;
+  const lightButton = h('button', {
+    class: 'sr-inspect-button', type: 'button', text: 'Studio light',
+    'aria-label': 'Toggle inspection lighting', 'aria-pressed': 'true',
+    onclick: () => {
+      inspection = !inspection;
+      preview.setInspection(inspection);
+      lightButton.setAttribute('aria-pressed', String(inspection));
+      lightButton.textContent = inspection ? 'Studio light' : 'Night light';
+    },
+  });
+  const browse = h('div', { class: 'sr-inspect-controls', role: 'group', 'aria-label': 'Browse vehicles without purchasing' },
+    h('button', { class: 'sr-inspect-button', type: 'button', text: '‹', 'aria-label': 'Preview previous vehicle', onclick: () => previewVehicle((state.index + catalog.length - 1) % catalog.length) }),
+    railCount,
+    h('button', { class: 'sr-inspect-button', type: 'button', text: '›', 'aria-label': 'Preview next vehicle', onclick: () => previewVehicle((state.index + 1) % catalog.length) }),
+    lightButton,
+  );
   const dock = h(
     'footer',
     { class: 'sr-dock' },
@@ -153,7 +172,7 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
       'div',
       { class: 'sr-rail-head' },
       h('span', { class: 'tgg-kicker', text: 'The collection' }),
-      railCount,
+      browse,
     ),
     rail,
   );

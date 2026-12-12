@@ -1,0 +1,71 @@
+diff --git a/world/src/world/game/apartment-scene.js b/world/src/world/game/apartment-scene.js
+index 1273fe2..537d5d6 100644
+--- a/world/src/world/game/apartment-scene.js
++++ b/world/src/world/game/apartment-scene.js
+@@ -211,7 +418,10 @@ function unitInterior(root, colliders) {
+   detail('apartment-studio-rug', 2.7, 0.018, 2.1, material('#3d4248', { roughness: 1 }), 14.6, 0.04, -0.65);
+   detail('apartment-studio-lamp', 0.36, 0.25, 0.36, warmShade, 15.9, 1.48, -1.65);
+-  windowPane(root, 14.8, 1.7, 2.2, 2.4, 1.3, 'apartment-studio-window');
+-  detail('apartment-studio-curtain-left', 0.3, 1.75, 0.06, linen, 13.72, 1.5, 2.1);
+-  detail('apartment-studio-curtain-right', 0.3, 1.75, 0.06, linen, 15.88, 1.5, 2.1);
++  // The studio window belongs in the unit's south wall at z = 8. It used to
++  // float 0.6 m in front of the bath partition, so it was a framed pane in the
++  // middle of a room with nothing behind it.
++  windowPane(root, 14.8, 1.7, 7.88, 2.4, 1.3, 'apartment-studio-window', -1);
++  detail('apartment-studio-curtain-left', 0.3, 1.75, 0.06, linen, 13.72, 1.5, 7.78);
++  detail('apartment-studio-curtain-right', 0.3, 1.75, 0.06, linen, 15.88, 1.5, 7.78);
+ 
+   // The boxes to unpack sit against the kitchen's west wall, not in the 1.2 m
+@@ -327,4 +537,8 @@ export function buildApartments({ settings = {} } = {}) {
+   wall(root, colliders, 10, -14, 10, -8);
+ 
++  // The brick skin, windows and entrance the block never had, on the outside
++  // of exactly these rooms.
++  exteriorEnvironment(root, colliders);
++
+   // A continuous ceiling over each enclosed room, derived from its floor
+   // footprint. Keep the open stairway and rooftop above the rain mask.
+@@ -341,5 +555,13 @@ export function buildApartments({ settings = {} } = {}) {
+   weatherExclusions.push(roofVolume('stairwell-under-deck', 13.5, -10, 7, 8, DECK-0.08));
+ 
+-  // Lobby: mailboxes, a bench, the building directory.
++  // Lobby: mailboxes, a bench, the building directory, a rug and a plant.
++  root.add(box(3.2, 0.02, 2.0, material('#4a3b33', { roughness: 1 }), [-12, 0.05, -9]));
++  root.add(box(0.5, 0.55, 0.5, material('#8a5a44', { roughness: 0.9 }), [-17.2, 0.27, -6.2]));
++  for (const [dx, dz, s] of [[0, 0, 1], [0.12, 0.1, 0.7], [-0.1, 0.14, 0.6]]) {
++    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3 * s, 9, 7), material('#3f5a3a', { roughness: 1 }));
++    leaf.position.set(-17.2 + dx, 0.75 + dz, -6.2);
++    leaf.name = 'apartment-lobby-plant-leaf';
++    root.add(leaf);
++  }
+   for (let i = 0; i < 12; i += 1) {
+     root.add(box(0.36, 0.26, 0.12, material('#8a8f96', { metalness: 0.4 }), [-16.8 + (i % 6) * 0.62, 1.5 + Math.floor(i / 6) * 0.34, -13.84]));
+@@ -359,5 +581,10 @@ export function buildApartments({ settings = {} } = {}) {
+   root.add(box(0.6, 1.1, 0.6, material('#3d5a3d'), [9.4, 0.55, -13.2]));
+   ceilingLamp(root, 4, -11, '#ffe2b8', lights >= 3);
+-  // Hall: numbered doors, a lift that does not work, stairs sign.
++  // Hall: numbered doors, a lift that does not work, stairs sign, coat hooks
++  // and the building notice board by the stairwell door.
++  root.add(box(1.1, 0.8, 0.05, material('#5a4632'), [17.0, 1.65, -7.86]));
++  root.add(box(0.98, 0.68, 0.02, material('#e8dfc9'), [17.0, 1.65, -7.83]));
++  root.add(box(0.06, 0.5, 0.12, material('#8a8f96', { metalness: 0.4 }), [5.2, 1.5, -7.9]));
++  root.add(box(0.5, 0.05, 0.12, material('#8a8f96', { metalness: 0.4 }), [5.2, 1.76, -7.9]));
+   for (const [x, number] of [[0, '1A'], [3, '2A'], [15.4, '2B'], [17.2, '2C']]) {
+     root.add(box(1.0, 2.05, 0.08, material('#5a3f2c'), [x, 1.02, -7.9]));
+@@ -381,4 +608,7 @@ export function buildApartments({ settings = {} } = {}) {
+   unitInterior(root, colliders);
+   ceilingLamp(root, 16, 2, '#ffe2b8', lights >= 1);
++  // A second, softer bulb over the bedroom so the far corner is not one pool
++  // of light; only on a profile with the light budget for it.
++  ceilingLamp(root, 15.4, 4.4, '#ffe8c6', lights >= 3);
+ 
+   // Realistic hinged doors connected to the door-collision solver.
+@@ -489,5 +719,7 @@ export function buildApartments({ settings = {} } = {}) {
+     freeRoamSpawn: { x: -12, z: -8, heading: 0 },
+     // Arriving from I-77 parks the selected car here; the player then walks in.
+-    vanSpawn: { x: 5.5, z: 24, heading: Math.PI / 2 },
++    // A bay on the east side of the lot, clear of the walking line from the
++    // courtyard to the front door.
++    vanSpawn: { x: 10.5, z: 24, heading: Math.PI / 2 },
+     ceiling: CEILING,
+     indoor: true,
