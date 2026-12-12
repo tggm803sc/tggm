@@ -521,7 +521,10 @@ function streetDressing(root) {
   // Hydrants and bins.
   const hydrants = [];
   const bins = [];
-  for (const [x, z] of [[11.6, northEdge - 0.75], [-22, southEdge + 0.8]]) {
+  // Same furniture pass in the home reveal and live town. Keep the red
+  // hydrant out of the gate and side walkway, on the east curbside verge.
+  const eastVerge = FAMILY_DRIVEWAY.x + FAMILY_DRIVEWAY.width / 2 + 1.85;
+  for (const [x, z] of [[eastVerge, northEdge - 0.45], [-22, southEdge + 0.8]]) {
     hydrants.push({ x, y: 0.34, z, w: 0.26, h: 0.62, d: 0.26 });
     hydrants.push({ x, y: 0.68, z, w: 0.34, h: 0.1, d: 0.34 });
     hydrants.push({ x: x + 0.2, y: 0.48, z, w: 0.14, h: 0.16, d: 0.16 });

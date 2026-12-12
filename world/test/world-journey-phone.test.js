@@ -37,7 +37,8 @@ function careerSave() {
         vehicles: [{ id: 'cargo-van', name: 'Meridian Cargo Van', plate: 'TGG 808', condition: 100, fuel: 82 }],
         activeVehicleId: 'cargo-van',
       },
-      entry: { ...save.world.entry, vehicleId: 'cargo-van' },
+      // These tests stage a mid-trip save, with the starter car already out.
+      entry: { ...save.world.entry, vehicleId: 'cargo-van', starterGaragePending: false },
     },
   };
 }

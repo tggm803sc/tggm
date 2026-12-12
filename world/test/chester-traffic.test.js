@@ -69,6 +69,7 @@ test('in the actual Chester session a moving player vehicle and the approaching 
     avatar: defaultAvatarConfig({ name:'Traffic QA' }), backgroundId:'graft', careerId:'producer', now:10,
   }).profile;
   const save = createCareerSave({ profile, now:20 }).save;
+  delete save.world.entry.starterGaragePending; // legacy on-street fixture
   const { session } = createHeadlessSession({ dom, save });
   session.start('family-home');
   session.enterScene('scene-neighborhood');
