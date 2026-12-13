@@ -307,6 +307,13 @@ The Film workspace also saves renders to the Library and can send a DAW cue shee
 
 Touch devices get a joystick and jump button in Play mode, larger controls, and slide-in docks.
 
+### TGG World on a TV browser
+
+Open the existing **TV mode** (`play.html`) or use `world.html?controls=tv` from the normal title screen and move focus into the page. A Samsung browser that reports both Smart TV and Tizen enables this mode automatically. Use the D-pad to move, accelerate/brake/reverse and steer, or step through menu actions with a highlighted focus ring. **OK** activates the focused menu action or the same location action as **E/ACT**; hold OK when the prompt comes with a hold bar. **Back/Return** goes back or pauses/resumes when the browser forwards the key. Text fields keep the browser’s usual editing behavior. Add `?controls=keyboard` to force the normal keyboard mode.
+
+Tested with browser-emitted remote-equivalent keys in Chromium. This is not a native Tizen app or a claim of physical TV compatibility. Browser-owned Back, unsupported WebGL, and TV firmware restrictions cannot be changed by the page. See the [Samsung remote-control event reference](https://developer.samsung.com/smarttv/develop/guides/user-interaction/remote-control.html).
+
+
 ---
 
 ## Architecture
