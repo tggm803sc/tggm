@@ -58,6 +58,7 @@ import {
   worldHandoff,
 } from '../builder/library.js';
 import { MATERIAL_PRESETS, describeMaterial, materialFromPreset, normaliseMaterial, validateMaterial } from '../builder/materials.js';
+import { PRIMITIVES, readWorkshopSnapshot } from '../builder/workshop-snapshot.js';
 import { checkGlb } from '../builder/gltf.js';
 import { buildApprovedBuilderPackage } from '../builder/world-package.js';
 
@@ -68,14 +69,6 @@ const TABS = [
   { id: 'rig', label: 'Rig & Motion', icon: '🦴' },
   { id: 'library', label: 'Library', icon: '🗂' },
   { id: 'export', label: 'Export', icon: '📦' },
-];
-
-const PRIMITIVES = [
-  { id: 'cube', label: 'Cube' },
-  { id: 'sphere', label: 'Sphere' },
-  { id: 'cylinder', label: 'Cylinder' },
-  { id: 'torus', label: 'Torus' },
-  { id: 'capsule', label: 'Capsule' },
 ];
 
 /** Viseme → jaw opening. Manual track only; no phoneme extraction is claimed. */
@@ -153,14 +146,16 @@ export function openWorldBuilder({
   storage = typeof window !== 'undefined' ? window.localStorage : null,
   onClose = () => {},
   onUseMaterial = null,
+  initialTab = 'capture',
 } = {}) {
   let library = loadLibrary(storage);
   let board = emptyBoard();
-  let activeTab = 'capture';
+  let activeTab = TABS.some(tab => tab.id === initialTab) ? initialTab : 'capture';
   let material = materialFromPreset('fabric');
   let primitiveId = 'cube';
   let transform = { scale: 1, rotateY: 0, lift: 0 };
   let currentRecordId = null;
+  let workshopDirty = false;
   let sourceLabel = 'New scene';
   let sceneMode = 'primitive';
   let disposed = false;
@@ -355,6 +350,12 @@ export function openWorldBuilder({
     rigCharacter = null;
   }
 
+  function activeDraftChanged({ replace = false } = {}) {
+    if (replace) currentRecordId = null;
+    workshopDirty = true;
+    exportReport = null;
+  }
+
   function applyMaterialToSubject() {
     if (!subject) return;
     const material3 = new THREE.MeshStandardMaterial({
@@ -401,6 +402,7 @@ export function openWorldBuilder({
   function buildRigPreview() {
     if (!turntable) return;
     disposeSubject();
+    activeDraftChanged({ replace: true });
     sceneMode = 'rig';
     const avatar = { ...(appearance || {}), identityId: 'studio-2026' };
     rigCharacter = buildStudioCharacter(avatar, { detail: 'hero' });
@@ -421,6 +423,7 @@ export function openWorldBuilder({
     try {
       const gltf = await loader.parseAsync(buffer, '');
       disposeSubject();
+      activeDraftChanged({ replace: true });
       sceneMode = 'imported';
       subject = gltf.scene;
       turntable.add(subject);
@@ -441,8 +444,8 @@ export function openWorldBuilder({
       status.textContent = 'Approve this asset for TGG World before creating a delivery package.';
       return;
     }
-    if (asset.id !== currentRecordId || !subject) {
-      status.textContent = 'Select and save this asset as the current Workshop scene before packaging it. The library record alone does not contain mesh bytes.';
+    if (asset.id !== currentRecordId || !subject || workshopDirty) {
+      status.textContent = 'Open the asset and save any changes before packaging this version.';
       return;
     }
     try {
@@ -475,8 +478,8 @@ export function openWorldBuilder({
       status.textContent = 'Approve this asset for TGG World before delivering it.';
       return;
     }
-    if (asset.id !== currentRecordId || !subject) {
-      status.textContent = 'Select and save this asset as the current Workshop scene before delivering it.';
+    if (asset.id !== currentRecordId || !subject || workshopDirty) {
+      status.textContent = 'Open the asset and save any changes before delivering this version.';
       return;
     }
     const bridge = window.__TGG_WORLD__?.debugDeliverWorldPackage;
@@ -690,6 +693,7 @@ export function openWorldBuilder({
               class: `w-option ${primitiveId === entry.id && sceneMode === 'primitive' ? 'active' : ''}`,
               text: entry.label,
               onclick: () => {
+                activeDraftChanged();
                 primitiveId = entry.id;
                 buildPrimitive();
                 render();
@@ -721,15 +725,18 @@ export function openWorldBuilder({
           }),
         ),
         range('Scale', transform.scale, 0.2, 3, 0.05, (value) => {
+          activeDraftChanged();
           transform.scale = value;
           applyTransform();
           refreshStats();
         }),
         range('Lift', transform.lift, 0, 2, 0.02, (value) => {
+          activeDraftChanged();
           transform.lift = value;
           applyTransform();
         }),
         range('Rotate', transform.rotateY, 0, Math.PI * 2, 0.02, (value) => {
+          activeDraftChanged();
           transform.rotateY = value;
           applyTransform();
         }),
@@ -777,6 +784,7 @@ export function openWorldBuilder({
               class: `w-option ${material.id === preset.id ? 'active' : ''}`,
               text: preset.label,
               onclick: () => {
+                activeDraftChanged();
                 material = materialFromPreset(preset.id);
                 applyMaterialToSubject();
                 if (onUseMaterial) onUseMaterial(material);
@@ -795,20 +803,24 @@ export function openWorldBuilder({
             value: material.baseColor,
             'aria-label': 'Base colour',
             oninput: (event) => {
+              activeDraftChanged();
               material = normaliseMaterial({ ...material, id: 'custom', baseColor: event.target.value });
               applyMaterialToSubject();
             },
           }),
         ),
         range('Roughness', material.roughness, 0, 1, 0.01, (value) => {
+          activeDraftChanged();
           material = normaliseMaterial({ ...material, roughness: value });
           applyMaterialToSubject();
         }),
         range('Metalness', material.metalness, 0, 1, 0.01, (value) => {
+          activeDraftChanged();
           material = normaliseMaterial({ ...material, metalness: value });
           applyMaterialToSubject();
         }),
         range('Opacity', material.opacity, 0.1, 1, 0.01, (value) => {
+          activeDraftChanged();
           material = normaliseMaterial({ ...material, opacity: value });
           applyMaterialToSubject();
         }),
@@ -917,6 +929,35 @@ export function openWorldBuilder({
     );
   }
 
+  function workshopPayload() {
+    return { primitive: primitiveId, mode: sceneMode, transform: { ...transform },
+      material: { ...material }, stats: sceneStats(subject) };
+  }
+
+  function persistWorkshopLibrary(next) {
+    if (!persistLibrary(storage, next)) {
+      status.textContent = 'Could not save to this browser. The previous library was kept.';
+      return false;
+    }
+    library = next;
+    return true;
+  }
+
+  function reopenWorkshopAsset(asset) {
+    const draft = readWorkshopSnapshot(asset.payload);
+    if (!draft || !turntable) return;
+    primitiveId = draft.primitive;
+    transform = draft.transform;
+    material = draft.material;
+    buildPrimitive();
+    currentRecordId = asset.id;
+    workshopDirty = false;
+    exportReport = null;
+    activeTab = 'workshop';
+    status.textContent = `Reopened ${asset.name} v${asset.version} in Workshop.`;
+    render();
+  }
+
   function renderLibrary() {
     const assets = listAssets(library, {});
     panel.innerHTML = '';
@@ -932,27 +973,22 @@ export function openWorldBuilder({
             class: 'w-btn primary',
             type: 'button',
             text: 'Save current scene',
+            disabled: !hasSubject(),
             onclick: () => {
               const record = makeRecord({
                 name: sourceLabel.split('·')[0].trim() || 'Scene',
                 kind: sceneMode === 'imported' ? 'prop' : sceneMode === 'rig' ? 'humanoid' : 'prop',
                 provenance: { source: 'builder', creator: 'player', license: 'TGG-owned', tool: 'TGG 3D World Builder', restrictions: 'local only' },
-                payload: {
-                  primitive: primitiveId,
-                  mode: sceneMode,
-                  transform: { ...transform },
-                  material: { ...material },
-                  stats: sceneStats(subject),
-                },
+                payload: workshopPayload(),
               });
               // addAsset answers `{ library, asset }` (the created record can
               // be renamed or assigned an id on insert); every other mutator
               // answers a library. Treating this one as a library stored the
               // wrapper, which normalised back to an empty list.
               const added = addAsset(library, record);
-              library = added.library || added;
-              currentRecordId = added.asset?.id || record.id;
-              persistLibrary(storage, library);
+              if (!persistWorkshopLibrary(added.library)) return;
+              currentRecordId = added.asset.id;
+              workshopDirty = false;
               status.textContent = `${added.asset?.name || record.name} saved to the library.`;
               render();
             },
@@ -979,6 +1015,7 @@ export function openWorldBuilder({
               assets.map((asset) => {
                 const versions = versionsOf(library, asset.id).length;
                 const approved = asset.approvedForWorld;
+                const canOpen = Boolean(readWorkshopSnapshot(asset.payload) && turntable);
                 return h(
                   'li',
                   { class: `w-builder-asset ${asset.id === currentRecordId ? 'active' : ''}` },
@@ -989,16 +1026,24 @@ export function openWorldBuilder({
                     h('span', { class: 'w-builder-asset-meta', text: `v${asset.version} · ${asset.kind} · ${versions} stored version${versions === 1 ? '' : 's'}` }),
                   ),
                   h('span', { class: 'w-builder-asset-meta', text: `${asset.provenance.license} · ${asset.provenance.tool}` }),
+                  canOpen ? null : h('span', { class: 'w-builder-asset-meta', text: 'Metadata only; this scene cannot be reopened from the library.' }),
                   h(
                     'div',
                     { class: 'w-builder-row' },
                     h('button', {
+                      class: 'w-btn tiny', type: 'button', text: 'Open in Workshop', disabled: !canOpen,
+                      onclick: () => reopenWorkshopAsset(asset),
+                    }),
+                    h('button', {
                       class: 'w-btn tiny',
                       type: 'button',
-                      text: 'Version',
+                      text: 'Save version',
+                      disabled: !hasSubject() || asset.id !== currentRecordId || !workshopDirty,
                       onclick: () => {
-                        library = saveVersion(library, asset.id, { primitive: primitiveId, mode: sceneMode, transform: { ...transform }, material: { ...material } }, 'from workshop');
-                        persistLibrary(storage, library);
+                        if (asset.id !== currentRecordId || !workshopDirty || !hasSubject()) return;
+                        const next = saveVersion(library, asset.id, workshopPayload(), 'from workshop');
+                        if (!persistWorkshopLibrary(approveForWorld(next, asset.id, { approved: false }))) return;
+                        workshopDirty = false;
                         // Read the bump back: the row's copy is the version before
                         // the save, so reporting it said "v1 saved" for a v2 record.
                         const saved = listAssets(library, {}).find((entry) => entry.id === asset.id) || asset;
@@ -1045,14 +1090,14 @@ export function openWorldBuilder({
                       class: 'w-btn tiny',
                       type: 'button',
                       text: asset.id === currentRecordId ? 'Build World package' : 'Select scene to package',
-                      disabled: !approved || asset.id !== currentRecordId || !subject,
+                      disabled: !approved || asset.id !== currentRecordId || !subject || workshopDirty || workshopDirty,
                       onclick: () => exportWorldPackage(asset),
                     }),
                     h('button', {
                       class: 'w-btn tiny',
                       type: 'button',
                       text: 'Deliver to World',
-                      disabled: !approved || asset.id !== currentRecordId || !subject,
+                      disabled: !approved || asset.id !== currentRecordId || !subject || workshopDirty || workshopDirty,
                       onclick: () => deliverWorldPackage(asset),
                     }),
                     h('button', {
@@ -1355,6 +1400,9 @@ style.textContent = `
   cursor: pointer;
 }
 .w-builder-viseme.active { border-color: #7cf6c9; color: #eafff7; background: rgba(124, 246, 201, .14); }
+.w-builder .w-btn, .w-builder .w-icon-btn { color:#e8f2ff; background:#1a3149; border:1px solid #3b5c7c; border-radius:6px; padding:7px 10px; cursor:pointer; }
+.w-builder .w-btn.primary { background:#1d537b; }
+.w-builder button:disabled { opacity:.45; cursor:not-allowed; }
 .w-btn.tiny { padding: 4px 8px; font-size: 10px; }
 @media (max-width: 900px) {
   .w-builder { padding: 0; }
