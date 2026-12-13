@@ -45,7 +45,7 @@ async function mobile(reducedMotion='no-preference', record = false) {
 }
 
 try {
-  const page=await mobile('no-preference', mode === 'candidate');
+  const page=await mobile('no-preference', mode !== 'baseline');
   const errors=[];
   page.on('pageerror',error => errors.push(error.message));
   await fresh(page);
@@ -58,13 +58,14 @@ try {
   } else {
     console.log('MOBILE_WAKE_PRE_ACT',JSON.stringify(initial));
     assert.ok(lying(initial),'fresh visible licensed player is horizontal on the real mattress');
-    await page.evaluate(() => {
+    await page.evaluate(requireKnees => {
       const expires = performance.now() + 30000;
       function observe() {
         const w=window.__TGG_WORLD__;
         if (w.session.cinematicActive) {
           const body=w.session.debugBody();
-          if (body.rx > -1.47 && body.rx < -0.25) {
+          const kneesBent = body.wakeKneeDegrees?.length === 2 && body.wakeKneeDegrees.every(angle => angle >= 20);
+          if (requireKnees ? kneesBent : body.rx > -1.47 && body.rx < -0.25) {
             window.__wakeRiseSample = { body, pose:w.session.debugPose(),
               wake:w.save.world.entry.movingDay.done.filter(id=>id==='wake').length };
             return;
@@ -73,7 +74,7 @@ try {
         if (performance.now() < expires) requestAnimationFrame(observe);
       }
       requestAnimationFrame(observe);
-    });
+    }, mode === 'knees');
     await page.locator('.w-touch-btn.interact').tap();
     await page.waitForFunction(() => Boolean(window.__wakeRiseSample));
     console.log('MOBILE_WAKE_RISE',JSON.stringify(await page.evaluate(() => window.__wakeRiseSample)));
@@ -87,6 +88,30 @@ try {
     assert.equal(after.wake,1);
     assert.equal(after.pose.player.x,initial.pose.player.x);
     assert.equal(after.pose.player.z,initial.pose.player.z);
+    if (mode === 'knees') {
+      assert.ok(initial.body.wakeKneeDegrees.length === 2
+        && initial.body.wakeKneeDegrees.every(angle => Math.abs(angle) <= 6), 'both knees start straight against mattress');
+      assert.deepEqual(after.body.wakeKneeDegrees, [], 'standing releases the temporary sleeping rig');
+      const r = await page.locator('.w-stick').boundingBox();
+      assert.ok(r, 'ordinary touch stick visible after rise');
+      const cdp = await page.context().newCDPSession(page);
+      const point = { id: 1, x: r.x + r.width / 2, y: r.y + r.height * 0.10 };
+      try {
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+        await page.waitForFunction(({x,z}) => {
+          const p=window.__TGG_WORLD__.session.debugPose().player;
+          return Math.hypot(p.x-x,p.z-z)>0.22;
+        }, after.pose.player, {timeout:12000});
+      } finally {
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await cdp.detach();
+      }
+      const walked = await snap(page);
+      assert.equal(walked.pose.scene, 'scene-family-home');
+      assert.ok(standing(walked) && walked.wake === 1, 'real touch walk moves the standing avatar, without firing wake again');
+      await page.screenshot({path:join(out,'06-touch-walk-after-rise.png')});
+      console.log('MOBILE_WAKE_WALK', JSON.stringify(walked));
+    }
     await page.reload({waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:/^continue(?:\s|$)/i}).first().tap();
     await ready(page);
