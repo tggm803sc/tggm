@@ -1,0 +1,55 @@
+name: Fresh wake knee and touch continuity
+on:
+  pull_request:
+    branches: [main, dot/world-wake-phone-tv-integration]
+    paths:
+      - 'world/src/world/game/session.js'
+      - 'world/scripts/browser/smoke-fresh-wake.mjs'
+      - '.github/workflows/tgg-wake-knee-touch.yml'
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.head_ref == 'dot/world-fresh-wake-knee' || github.head_ref == 'dot/world-private-device-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['knees']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: 'knees'
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ${{ matrix.mode }}/world/package-lock.json
+      - name: Build pinned game and install hosted browser
+        working-directory: ${{ matrix.mode }}/world
+        run: |
+          git rev-parse HEAD
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Exercise the real fresh-career picker on emulated touch
+        working-directory: ${{ matrix.mode }}/world
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/fresh-wake-$MODE"
+          mkdir -p "$out"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 >"$out/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/browser/smoke-fresh-wake.mjs http://127.0.0.1:4173/world.html "$out" "$MODE" 2>&1 | tee "$out/trace.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fresh-wake-${{ matrix.mode }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/fresh-wake-${{ matrix.mode }}/
+          retention-days: 14

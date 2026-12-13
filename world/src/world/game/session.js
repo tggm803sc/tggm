@@ -1,4 +1,5 @@
 import { createCoopGuests } from './coop-session.js';
+import { createTVArrowLatch, isTVArrow, tvInputEditor, tvKey, tvRemoteEnabled } from './tv-remote.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
@@ -30,7 +31,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
-import { connectedGamepad, gameplayPad } from './controller.js';
+import { connectedGamepad, createPairedWorldInputGate, gameplayPad } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
@@ -465,6 +466,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  const pairedWorldInputGate = createPairedWorldInputGate();
+  let freshWakeWaiting = false;
+  let freshWakeRising = false;
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -625,6 +629,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    if (freshWakeWaiting || freshWakeRising) {
+      if (freshWakeRising) cinematicPlayer?.skip();
+      releaseSleepingRig();
+      cinematicFrame = null;
+      cinematicShotKey = null;
+    }
+    freshWakeWaiting = false;
+    freshWakeRising = false;
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -3409,6 +3421,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let priority = -Infinity;
     for (const anchor of anchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
+      if (anchor.id === 'bed' && currentSceneId === 'scene-family-home' &&
+          save.world?.entry?.movingDay?.done?.includes('wake')) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
@@ -5352,14 +5366,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- input ---
 
+  const tvRemote = tvRemoteEnabled();
+  const tvDirections = tvRemote ? createTVArrowLatch() : null;
   function key(event, down) {
-    const code = event.key;
+    const tvAction = tvRemote && tvKey(event) === 'Enter';
+    const code = tvRemote ? (tvAction && !cinematicPlayer?.active ? 'e' : tvKey(event)) : event.key;
+    if (!code) return;
     // Release held controls even when an overlay consumes key events.
     if (!down) {
       keys.delete(code.toLowerCase());
-      if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
+      if (tvAction || ['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (furnitureBuild || (down && isTyping(event.target))) return;
+    if (furnitureBuild || (down && (isTyping(event.target)
+        || (tvRemote && (tvInputEditor(event.target) || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey))))) return;
+    if (down && tvRemote && code === 'Escape' && event.repeat) return;
+    if (down && tvAction && (hud.paused || hud.dialogueOpen || hud.state.completeOpen || sequencerOpen)) return;
+    if (down && tvAction && event.target?.closest?.('button:not(.w-prompt), a[href], [role="button"], [role="tab"]')) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -5382,6 +5404,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (down && (code === 'Escape' || code === 'Esc')) {
       if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
+      if (tvRemote) clearHeldInput();
       hud.setPaused(!hud.paused);
       event.preventDefault();
       return;
@@ -5408,9 +5431,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
-      if (down && (!furnitureSeat || !keyInteractHeld)) interactPressed = true;
+      if (tvAction) event.preventDefault();
+      if (down && (tvAction ? !event.repeat && !keyInteractHeld : !furnitureSeat || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
       return;
+    }
+    if (down && tvDirections && isTVArrow(code)) {
+      if (hud.paused || hud.dialogueOpen || hud.state.completeOpen || sequencerOpen || studioConsoleOpen || completed) return;
+      if (!keys.has(code.toLowerCase())) tvDirections.press(code);
     }
     if (down) keys.add(code.toLowerCase());
     else keys.delete(code.toLowerCase());
@@ -5442,10 +5470,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   listen(window, 'keydown', (event) => key(event, true));
   listen(window, 'keyup', (event) => key(event, false));
-  listen(window, 'blur', () => {
+  function clearHeldInput() {
     keys.clear();
     keyInteractHeld = false;
     interactHeld = false;
+    if (tvRemote) interactPressed = false;
+    tvDirections?.clear();
+  }
+  listen(window, 'blur', clearHeldInput);
+  if (tvRemote) listen(document, 'visibilitychange', () => {
+    if (document.hidden) clearHeldInput();
   });
   listen(engine.renderer.domElement, 'pointerdown', pointerDown);
   listen(engine.renderer.domElement, 'pointermove', pointerMove);
@@ -5457,10 +5491,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
-    if (keys.has('w') || keys.has('arrowup')) y += 1;
-    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
-    if (keys.has('d') || keys.has('arrowright')) x += 1;
+    const pulse = tvDirections?.consume();
+    if (keys.has('w') || keys.has('arrowup') || pulse?.has('arrowup')) y += 1;
+    if (keys.has('s') || keys.has('arrowdown') || pulse?.has('arrowdown')) y -= 1;
+    if (keys.has('a') || keys.has('arrowleft') || pulse?.has('arrowleft')) x -= 1;
+    if (keys.has('d') || keys.has('arrowright') || pulse?.has('arrowright')) x += 1;
     const touch = hud.touchState;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
@@ -6010,6 +6045,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
     });
     const rotations = new Map();
+    const authoredKnees = [];
     const procedural = playerFigure ? null : proceduralBedRig(playerMesh);
     // The fallback has actual hip/knee pivot groups, even without skin bones.
     // Save and restore their previous pose just like the authored bones.
@@ -6037,6 +6073,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
       align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,footDirection));
       align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,footDirection));
+      if (playerFigure && !bed) {
+        const thigh = find([side+'UpLeg','UpperLeg'+short]);
+        const shin = find([side+'Leg','LowerLeg'+short]);
+        const ankle = find([side+'Foot','Foot'+short]);
+        if (thigh && shin && ankle && rotations.has(shin)) {
+          // Convert avatar-right into each licensed bone's own axis; the GLTF
+          // knee orientations are not required to match the procedural rig.
+          const axis = new THREE.Vector3(1, 0, 0)
+            .applyQuaternion(playerMesh.getWorldQuaternion(new THREE.Quaternion()))
+            .applyQuaternion(shin.getWorldQuaternion(new THREE.Quaternion()).invert());
+          authoredKnees.push({ thigh, shin, ankle, axis, lying: shin.quaternion.clone() });
+        }
+      }
       align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,footDirection));
       align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,footDirection));
     }
@@ -6051,7 +6100,66 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y += (bed?.y ?? 0.79) - bounds.min.y;
       playerMesh.updateMatrixWorld(true);
     }
-    sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
+    sleepingRig = { mesh: playerMesh, rotations, procedural, authoredKnees, start: playerMesh.position.clone() };
+  }
+
+  const wakeKneePoint = new THREE.Vector3();
+  const wakeKneeBend = new THREE.Quaternion();
+  function animateAuthoredWakeKnees(t) {
+    const knees = sleepingRig?.authoredKnees;
+    if (!knees?.length) return;
+    // Reset from the fixed fitted pose to avoid frame-to-frame drift. The
+    // shin can tuck only after its knee clears the physical mattress end.
+    for (const knee of knees) knee.shin.quaternion.copy(knee.lying);
+    const u = Math.max(0, Math.min(1, (t - 0.28) / 0.56));
+    const bend = 0.99 * Math.sin(Math.PI * u) ** 2;
+    if (bend < 0.001) return;
+    for (const knee of knees) {
+      const z = knee.shin.getWorldPosition(wakeKneePoint).z;
+      const clearance = Math.max(0, Math.min(1, (z + 4.29) / 0.12));
+      knee.shin.quaternion.multiply(wakeKneeBend.setFromAxisAngle(knee.axis, bend * clearance));
+    }
+  }
+
+  // Only the new-career picker asks for this presentation. The walking
+  // capsule stays on its normal legal spawn, including while the visible
+  // actor rests on the mattress. A late licensed rig is fitted before render.
+  function frameFreshWake() {
+    if (!playerMesh) return;
+    const shot = CINEMATIC_SEQUENCES.awakening.shots[0];
+    if (sleepingRig?.mesh !== playerMesh) {
+      const { x, y, z, heading } = shot.stage;
+      playerMesh.position.set(x, y, z);
+      playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+      fitSleepingRig();
+    }
+    playerMesh.visible = true;
+    cinematicFrame = { ...shot.camera, key: 'fresh-wake-waiting', shake: 0 };
+  }
+
+  function beginFreshRise() {
+    freshWakeWaiting = false;
+    cinematicFrame = null;
+    cinematicShotKey = null;
+    releaseSleepingRig();
+    // Restore the same ordinary bedroom actor before the cinematic saves its
+    // restoration point. The player action, not camera playback, records wake.
+    standPlayer();
+    callbacks.onHomeAction?.('bed', { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
+    const skipMotion = reducedMotion || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (skipMotion) { updateCamera(1 / 60, true); return; }
+    const shot = CINEMATIC_SEQUENCES.awakening.shots.find(frame => frame.motion === 'bed-exit');
+    freshWakeRising = true;
+    // Use the same pose track without a stage instruction that relocates the
+    // on-foot solver. Saving at any moment retains the legal standing point.
+    cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
+    playCinematic({
+      id: 'fresh-wake-rise', kind: 'story', skippable: true,
+      shots: [{ duration: 1.6, camera: shot.camera, motion: shot.motion }],
+    }, { onEnd: () => {
+      freshWakeRising = false;
+      updateCamera(1 / 60, true);
+    } });
   }
 
   function stageCinematicActor(stage = {}) {
@@ -6231,7 +6339,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           // The procedural body has its own articulated sit/rise path. Keep
           // authored GLTF behavior unchanged until its real clip is accepted.
-          if (!playerFigure) fitSleepingRig();
+          if (freshWakeRising && sleepingRig?.mesh !== playerMesh) {
+            const { x, y, z, heading } = CINEMATIC_SEQUENCES.awakening.shots[0].stage;
+            playerMesh.position.set(x, y, z);
+            playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+          }
+          if (!playerFigure || freshWakeRising) fitSleepingRig();
           const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
           const pose = rig
             ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
@@ -6243,7 +6356,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           // Presentation only: keep collision state and saved progress outside
           // the animated bed. Restore the ordinary player state at cinematic end.
           playerMesh.position.set(pose.x, pose.y, pose.z);
+          if (freshWakeRising && playerFigure && sleepingRig) {
+            // The authored model's measured mattress contact is the start,
+            // not the fallback rig's pivot. Blend that offset out for rising.
+            const first = bedExitPose(0);
+            const fit = Math.max(0, 1 - progress / 0.48);
+            playerMesh.position.x += (sleepingRig.start.x - first.x) * fit;
+            playerMesh.position.y += (sleepingRig.start.y - first.y) * fit;
+            playerMesh.position.z += (sleepingRig.start.z - first.z) * fit;
+          }
           playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+          if (freshWakeRising && playerFigure) animateAuthoredWakeKnees(pose.t);
         }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.
@@ -7819,6 +7942,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     breathing = engineElapsed;
     const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    if (blocked || cinematicPlayer?.active || photoMode) tvDirections?.clear();
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -7837,9 +7961,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         updateStudioFace(figure, { time, talking });
       }
     });
+    pairedWorldInputGate(blocked || cinematicPlayer?.active || photoMode);
     if (cinematicPlayer?.active) {
       advanceCinematicTravel();
-      cinematicPlayer.update(delta);
+      cinematicPlayer.update(delta, freshWakeRising ? { maxStepSeconds: 0.18 } : undefined);
       cinematicExpressions.forEach((value, actor) => {
         const target = cinematicActor(actor);
         if (target?.mesh) setStudioExpression(target.mesh, value);
@@ -7872,6 +7997,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
       updateCamera(delta);
+      return;
+    }
+
+    if (freshWakeWaiting) {
+      inputVector(delta); // existing keyboard, ACT and gamepad edge handling
+      setPrompt('Press E to get out of bed');
+      if (interactPressed) {
+        interactPressed = false;
+        beginFreshRise();
+      } else {
+        frameFreshWake();
+        updateCamera(delta);
+      }
       return;
     }
 
@@ -8191,7 +8329,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false } = {}) {
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false, opening = false } = {}) {
     const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
@@ -8282,6 +8420,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The house is part of ordinary life, not a mission: no mission id, no
       // objective ring, no timer.
       loadScene('scene-family-home', null, { freeRoam: true, intro: false });
+      freshWakeWaiting = opening === true && save.world?.entry?.mode === 'new-life' &&
+        save.world.entry.stage === 'family-home' && !(save.world.entry.movingDay?.done || []).includes('wake');
+      if (freshWakeWaiting && (!approvedOnly || playerFigure)) frameFreshWake();
       updateCamera(1 / 60, true);
       hud.showTutorial(awaitingStarterGarageDeparture(save)
         ? 'Moving Day · get out of bed and pack · your car is in the family garage'
@@ -9115,6 +9256,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
         rx: playerMesh.rotation.x, visible: playerMesh.visible && (!approvedOnly || !!playerFigure),
         cinematic: Boolean(cinematicPlayer?.active),
+        wakeKneeDegrees: (sleepingRig?.authoredKnees || []).map(({thigh, shin, ankle}) => {
+          const vertex = shin.getWorldPosition(new THREE.Vector3());
+          const upper = thigh.getWorldPosition(new THREE.Vector3()).sub(vertex);
+          const lower = ankle.getWorldPosition(new THREE.Vector3()).sub(vertex);
+          return Math.round(180 - THREE.MathUtils.radToDeg(upper.angleTo(lower)));
+        }),
         bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       };
     },

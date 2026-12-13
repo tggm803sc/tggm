@@ -71,13 +71,13 @@ export function createCorridorForestStream(root, {
     return Number.isFinite(y) ? Math.max(-0.06, y) : -0.06;
   }
 
-  function meshOf(type, rows, terrain) {
+  function meshOf(type, rows) {
     if (!rows.length) return null;
     const [geometry, material] = parts()[type];
     const mesh = new THREE.InstancedMesh(geometry, material, rows.length);
     mesh.name = 'i77-forest-' + type;
     rows.forEach(({ spot, width, height, midpoint, dx = 0, dz = 0 }, i) => {
-      dummy.position.set(spot.x + spot.height * dx, stand(terrain, spot) + spot.height * midpoint, spot.z + spot.height * dz);
+      dummy.position.set(spot.x + spot.height * dx, spot.groundY + spot.height * midpoint, spot.z + spot.height * dz);
       dummy.rotation.y = spot.angle;
       dummy.scale.set(spot.height * width, spot.height * height, spot.height * width);
       matrix.compose(dummy.position, dummy.quaternion, dummy.scale);
@@ -95,8 +95,12 @@ export function createCorridorForestStream(root, {
     const spots = forestSpots(index, mobile ? 30 : 45).filter(({ x, z }) => z <= end && !exclude(x, z));
     const wood = [], pine = [], oak = [], far = [];
     for (const spot of spots) {
+      if (!near && !spot.silhouette) continue;
+      // A trunk and its overlapping crowns share one root elevation. Sample
+      // it once per tree on mount/reseat, not again for every instance part.
+      spot.groundY = stand(terrain, spot);
       if (!near) {
-        if (spot.silhouette) far.push({
+        far.push({
           spot, width: spot.hardwood ? 0.24 : 0.18, height: 0.94, midpoint: 0.52,
         });
         continue;
@@ -118,7 +122,7 @@ export function createCorridorForestStream(root, {
       }
     }
     for (const [type, rows] of Object.entries({ wood, pine, oak, far })) {
-      const mesh = meshOf(type, rows, terrain);
+      const mesh = meshOf(type, rows);
       if (mesh) group.add(mesh);
     }
     root.add(group);

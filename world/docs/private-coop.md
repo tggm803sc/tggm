@@ -24,3 +24,34 @@ These settings are selected on room entry and retained for that temporary
 membership during a short reconnect. They are not copied from, or written back to,
 your career or account. To change them mid-room, leave and rejoin. No player profiles
 are kept by the relay after the membership expires or ends.
+
+
+## Separate opt-in game controller
+
+TGG Server's programmatic `privateControllerPreview.authenticate` option is
+separate from co-op. It is off by default and not enabled in the public Pages
+game or the normal CLI. An operator must already have a verified private
+application origin and host authenticator that confirms ingress, active and
+unrevoked login, expiry, subject, session ID, and explicit controller host or
+pad scope. Admin/viewer tokens, room codes, and untrusted identity headers are
+not enough. The handler only permits direct literal loopback or the configured
+private HTTPS Tailscale origin, never Funnel or a public fallback. This code
+does not set up networking, pair a device silently, or change a host setting.
+
+An authorized private game host can explicitly mount
+`mountPrivateController(root, 'host')` from
+`src/world/game/private-controller-panel.mjs`; the separately authenticated
+phone page mounts `'pad'`. The user presses Start and enters the short-lived
+single-use code on the second login of the same account. The code is never
+placed in URLs or logs; the server stores only its temporary hash. The host can
+stop the pair, and the relay expires and rate-limits both sides. Only one
+cardinal direction and a one-shot Interact action reach normal gameplay input.
+Short stale samples release to neutral; no OS keys, command inputs, device
+control, phone permissions, host scanning, save or account mutations, or auto
+deployment are available.
+
+`node world/scripts/check-private-controller.mjs` uses two real Chromium
+contexts on loopback with isolated fixture identities, one a phone-sized
+emulated-touch context. It proves the D-pad reaches the production gameplay
+input adapter, not the complete playable scene, a physical Android device, or an
+authorized private production identity.

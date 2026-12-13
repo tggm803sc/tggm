@@ -1,0 +1,28 @@
+name: Private World phone controller browser acceptance
+on:
+  pull_request:
+    paths:
+      - 'world/server/lib/private-controller-relay.mjs'
+      - 'world/src/world/game/private-controller-*.mjs'
+      - 'world/src/world/game/controller.js'
+      - 'world/scripts/check-private-controller.mjs'
+      - 'world/test/paired-world-input-gate.test.js'
+      - 'world/src/world/game/session.js'
+      - '.github/workflows/private-controller-browser.yml'
+permissions:
+  contents: read
+jobs:
+  two-contexts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - run: node --test world/test/paired-world-input-gate.test.js
+      - run: npm ci --prefix world
+      - run: cd world && npx playwright install --with-deps chromium
+      - run: node world/scripts/check-private-controller.mjs
