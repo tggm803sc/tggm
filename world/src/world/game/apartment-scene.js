@@ -402,7 +402,8 @@ function unitInterior(root, colliders) {
   // The screen faces the living room. Both feet rest on the console.
   for (const z of [4.16, 5.04]) detail('apartment-television-foot-' + z, 0.24, 0.10, 0.09, ink, 6.40, 0.60, z);
   detail('apartment-television', 0.06, 0.74, 1.32, ink, 6.40, 1.02, 4.6);
-  detail('apartment-television-screen', 0.012, 0.66, 1.20, new THREE.MeshBasicMaterial({ color: '#20323c' }), 6.437, 1.02, 4.6);
+  const televisionScreen = detail('apartment-television-screen', 0.012, 0.66, 1.20, new THREE.MeshBasicMaterial({ color: '#20323c' }), 6.437, 1.02, 4.6);
+  televisionScreen.userData.dynamic = true;
   // An empty furnishing corner remains usable for every saved layout. Keep
   // finishing beyond z=7.5, mount trim to the south wall and park the lamp
   // beside it, not halfway across the player's seating camera.
@@ -529,6 +530,19 @@ function unitInterior(root, colliders) {
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'boxes' });
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#9a7748', y: 0.5, tag: 'boxes' });
   detail('apartment-box-tape', 0.1, 0.02, 0.62, material('#d6c39a'), 8.8, 1.02, -2.4);
+}
+
+// Clear floor in front of the console, entirely inside the living room.
+export function apartmentTvWithinReach(player) {
+  return Math.abs(player.x - 7.36) <= 0.18 && Math.abs(player.z - 3.66) <= 0.32;
+}
+
+export function toggleApartmentTv(screen) {
+  if (!screen?.userData?.dynamic || !screen.material?.color) return null;
+  const on = !screen.userData.powerOn;
+  screen.userData.powerOn = on;
+  screen.material.color.set(on ? '#75a8c7' : '#20323c');
+  return on;
 }
 
 export function buildApartments({ settings = {} } = {}) {
