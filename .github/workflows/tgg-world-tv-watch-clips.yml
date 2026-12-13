@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '20'
       - run: npm ci --prefix world
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chrome
         working-directory: world
       - name: Install hosted media encoder and probe
         run: sudo apt-get install -y --no-install-recommends ffmpeg

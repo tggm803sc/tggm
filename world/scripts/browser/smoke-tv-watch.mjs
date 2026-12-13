@@ -36,13 +36,25 @@ const server = createServer((req,res)=>{
   const file = files.get(path);
   if (!file) {res.statusCode=404; return res.end();}
   res.setHeader('Content-Type',file[0]);
+  if (file[0] === 'video/mp4') {
+    res.setHeader('Accept-Ranges','bytes');
+    const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    if (match) {
+      const start = Number(match[1]), end = Math.min(match[2] ? Number(match[2]) : file[1].length-1,file[1].length-1);
+      if (start > end) { res.statusCode=416; res.setHeader('Content-Range','bytes */'+file[1].length); return res.end(); }
+      res.statusCode=206;
+      res.setHeader('Content-Range','bytes '+start+'-'+end+'/'+file[1].length);
+      res.setHeader('Content-Length',end-start+1);
+      return res.end(file[1].subarray(start,end+1));
+    }
+  }
   res.setHeader('Content-Length',file[1].length);
   res.end(file[1]);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try {
-  browser = await chromium.launch({headless:true});
+  browser = await chromium.launch({headless:true,channel:'chrome'});
   const page = await browser.newPage({viewport:{width:1280,height:720}});
   const errors = [];
   page.on('pageerror', error=>errors.push(String(error)));
@@ -62,7 +74,18 @@ try {
     assert.ok(polls>before,'one visible manifest request reached the fixture');
   };
   await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
-  await playing(a);
+  try {
+    await playing(a);
+  } catch (error) {
+    console.log('initial playback diagnostics', JSON.stringify({
+      polls, requests, errors, browser: await page.evaluate(() => ({
+        status:document.querySelector('#status')?.dataset.diagnostic,
+        codec:document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'),
+        videos:[...document.querySelectorAll('video')].map(v=>({state:v.readyState,time:v.currentTime,paused:v.paused,error:v.error?.code}))
+      }))
+    }));
+    throw error;
+  }
   await page.screenshot({path:join(output,'01-first-playing.png')});
   console.log('first decoded fixture visible');
 
