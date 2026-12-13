@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { box, material, mergeGroupByMaterial, readableSignMaterial } from './meshes.js';
-import { BUS_STOP } from '../life/neighborhood.js';
+import { BUS_STOP, CHESTER_MAIN_WEST_LANE_Z } from '../life/neighborhood.js';
 
 const START = -77, END = 100, PAD = 0.45;
-const WEST_LANE = 14.35, EAST_LANE = 9.55;
+const WEST_LANE = CHESTER_MAIN_WEST_LANE_Z, EAST_LANE = 9.55;
 const ROUTE = [
   { id: 'chester-eastbound-estate', x: 33, z: EAST_LANE, dir: 1, cruise: 13.5, kind: 'estate', color: '#7f3e31', halfLength: 2.14, halfWidth: 0.94, height: 1.46 },
   { id: 'chester-westbound-saloon', x: -22, z: WEST_LANE, dir: -1, cruise: 9.5, kind: 'saloon', color: '#406d91', halfLength: 2.07, halfWidth: 0.95, height: 1.39 },
@@ -33,6 +33,12 @@ function freeDistance(actor, blockers) {
   for (const other of blockers) {
     if (other.tag === actor.id || own.maxZ + 0.12 <= other.minZ || own.minZ - 0.12 >= other.maxZ) continue;
     if (actor.dir > 0 ? other.maxX <= own.minX : other.minX >= own.maxX) continue;
+    // A body clipping only our rear is already behind: moving forward
+    // strictly reduces this overlap. Yielding here would strand both cars.
+    const onlyRear = actor.dir > 0
+      ? other.minX <= own.minX && other.maxX < own.maxX
+      : other.maxX >= own.maxX && other.minX > own.minX;
+    if (onlyRear) continue;
     const leading = actor.dir > 0 ? other.minX - own.maxX : own.minX - other.maxX;
     if (leading < clearance) { clearance = leading; blockedBy = other.tag; }
   }

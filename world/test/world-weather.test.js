@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   roadSurface,
   rainParticleCount,
+  snowParticleCount,
   weatherAt,
   weatherBlock,
   weatherNotice,
@@ -133,4 +134,48 @@ test('rain ambience follows the weather and the effects toggle', () => {
 test('weather summary names the condition and road wetness', () => {
   assert.match(weatherSummary({ id: 'rain', label: 'Rain', rain: 0.5, wetness: 0.7 }), /Rain · 50% · roads 70% wet/);
   assert.match(weatherSummary({ id: 'clear', label: 'Clear', rain: 0, wetness: 0 }), /Clear · dry/);
+});
+
+test('snow is a known weather type', () => {
+  assert.ok(WEATHER_TYPES.snow);
+  assert.equal(WEATHER_TYPES.snow.label, 'Snow');
+  assert.equal(WEATHER_TYPES.snow.rain, 0);
+  assert.ok(WEATHER_TYPES.snow.snow > 0);
+});
+
+test('snow weather is deterministic and stays inside its ranges', () => {
+  for (let day = 1; day <= 8; day += 1) {
+    for (let hour = 0; hour < 24; hour += 0.5) {
+      const a = weatherAt({ day, hour, seed: 41 });
+      const b = weatherAt({ day, hour, seed: 41 });
+      assert.deepEqual(a, b, `${day}/${hour} should be stable`);
+      assert.ok(WEATHER_TYPES[a.id], `known weather id at ${day}/${hour}`);
+      if (a.id === 'snow') {
+        assert.ok(a.snow > 0, 'snow block carries snow intensity');
+        assert.equal(a.rain, 0, 'snow block has no rain');
+        assert.ok(a.snow <= 1, 'snow is a fraction');
+      }
+    }
+  }
+});
+
+test('snow particle budgets respect the render profile and the toggle', () => {
+  assert.equal(snowParticleCount('pc', 0.8), 560);
+  assert.equal(snowParticleCount('mobile', 0.8), 190);
+  assert.equal(snowParticleCount('pc', 0.8, false), 0);
+  assert.equal(snowParticleCount('pc', 0), 0);
+  assert.ok(snowParticleCount('mobile', 1) < snowParticleCount('pc', 1));
+});
+
+test('snowy roads are lighter, rougher and less reflective than dry asphalt', () => {
+  const dry = roadSurface(0);
+  const snowy = roadSurface(0, 1);
+  assert.ok(snowy.roughness > dry.roughness, 'snow roughens the road');
+  assert.ok(snowy.metalness <= dry.metalness, 'snow dulls reflections');
+  assert.notEqual(snowy.color, dry.color, 'snow lightens the road');
+  assert.equal(snowy.snow, 1);
+});
+
+test('snow summary names the condition', () => {
+  assert.match(weatherSummary({ id: 'snow', label: 'Snow', snow: 0.7, wetness: 0 }), /^Snow/);
 });

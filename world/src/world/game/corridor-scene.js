@@ -920,7 +920,7 @@ export function buildCorridor({ settings = {} } = {}) {
     // `z` must equal SCENE_GATES['scene-corridor'].inbound.at, and the spawn sits
     // west of Chester's outbound gate so arrival cannot bounce straight back out.
     returnExit: {
-      z: TOWN_EXIT.returnSpawn.z,
+      z: TOWN_EXIT.returnGateZ,
       spawn: TOWN_EXIT.returnSpawn,
     },
     // Guidance milestones come from the places this scene actually built.

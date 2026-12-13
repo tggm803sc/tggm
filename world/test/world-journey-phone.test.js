@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
+import { TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { vehicleConfig } from '../src/world/game/vehicle-config.js';
 import { FAMILY_RETURN_POINTS, familyGarageFootRoute } from '../src/world/game/family-driveway-link.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
@@ -252,7 +254,14 @@ test('normal steering drives from the physical I-77 handoff through Chester into
   session.debugDrive({x:0,z:12.2,heading:Math.PI,speed:5.5});
   for(let frame=0;frame<10 && session.sceneName==='corridor';frame++) step();
   assert.equal(session.sceneName,'neighborhood');
-  assert.ok(session.debugDriveState().x>40);
+  const arrived = session.debugDriveState();
+  const bus = session.debugState.vehicles.find(actor => actor.id === 'chester-77x');
+  const car = vehicleConfig(session.debugState.vehicle).collision;
+  const bumper = (car.halfLength ?? 1.3) + (car.halfWidth ?? car.radius);
+  assert.equal(arrived.z, bus.z, 'return joins the physical westbound lane');
+  assert.ok(arrived.x - bumper > bus.x + 4.45 + 0.45, 'arrival leaves a real following gap behind the coach');
+  assert.ok(arrived.x < TOWN_EXIT.triggerX, 'return does not re-cross the outbound gate');
+  assert.ok(arrived.speed > 0 && arrived.canDrive, 'continuous driving handoff keeps the driver in motion');
   assert.equal(session.guidance().arrived,false);
   hud.touchState.brake=true;
   step(180); // Let the new westbound coach pass before crossing into its lane.

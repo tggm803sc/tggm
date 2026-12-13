@@ -5,11 +5,16 @@ import { applyWetness as applyTexturedRoadWetness } from '../reality/surfaces.js
  * Apply the 2027 presentation to the live Three.js materials and lights.
  * The session owns the original meshes, animation mixers and collision data.
  */
-export function applyRoadPbr(materials, wetness) {
-  const surface = roadSurface(wetness);
+export function applyRoadPbr(materials, wetness, snow = 0) {
+  const surface = roadSurface(wetness, snow);
   for (const material of materials) {
     if (material.userData?.tggTravelRoad) {
       applyTexturedRoadWetness([material], wetness);
+      if (surface.snow > 0) {
+        material.color.set(surface.color);
+        material.roughness = surface.roughness;
+        material.metalness = surface.metalness;
+      }
       continue;
     }
     material.roughness = surface.roughness;
