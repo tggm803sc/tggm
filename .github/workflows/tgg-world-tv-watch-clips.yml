@@ -22,6 +22,8 @@ jobs:
       - run: npm ci --prefix world
       - run: npx playwright install --with-deps chromium
         working-directory: world
+      - name: Install hosted media encoder and probe
+        run: sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Play local generated clip fixtures in the watch page
         run: |
           set -euo pipefail
