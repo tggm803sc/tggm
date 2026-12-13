@@ -1,5 +1,5 @@
 import { createCoopGuests } from './coop-session.js';
-import { tvInputEditor, tvKey, tvRemoteEnabled } from './tv-remote.js';
+import { createTVArrowLatch, isTVArrow, tvInputEditor, tvKey, tvRemoteEnabled } from './tv-remote.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
@@ -5366,6 +5366,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- input ---
 
   const tvRemote = tvRemoteEnabled();
+  const tvDirections = tvRemote ? createTVArrowLatch() : null;
   function key(event, down) {
     const tvAction = tvRemote && tvKey(event) === 'Enter';
     const code = tvRemote ? (tvAction && !cinematicPlayer?.active ? 'e' : tvKey(event)) : event.key;
@@ -5434,6 +5435,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keyInteractHeld = down;
       return;
     }
+    if (down && tvDirections && isTVArrow(code)) {
+      if (hud.paused || hud.dialogueOpen || hud.state.completeOpen || sequencerOpen || studioConsoleOpen || completed) return;
+      if (!keys.has(code.toLowerCase())) tvDirections.press(code);
+    }
     if (down) keys.add(code.toLowerCase());
     else keys.delete(code.toLowerCase());
   }
@@ -5469,6 +5474,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     keyInteractHeld = false;
     interactHeld = false;
     if (tvRemote) interactPressed = false;
+    tvDirections?.clear();
   }
   listen(window, 'blur', clearHeldInput);
   if (tvRemote) listen(document, 'visibilitychange', () => {
@@ -5484,10 +5490,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
-    if (keys.has('w') || keys.has('arrowup')) y += 1;
-    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
-    if (keys.has('d') || keys.has('arrowright')) x += 1;
+    const pulse = tvDirections?.consume();
+    if (keys.has('w') || keys.has('arrowup') || pulse?.has('arrowup')) y += 1;
+    if (keys.has('s') || keys.has('arrowdown') || pulse?.has('arrowdown')) y -= 1;
+    if (keys.has('a') || keys.has('arrowleft') || pulse?.has('arrowleft')) x -= 1;
+    if (keys.has('d') || keys.has('arrowright') || pulse?.has('arrowright')) x += 1;
     const touch = hud.touchState;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
@@ -7901,6 +7908,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     breathing = engineElapsed;
     const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    if (blocked || cinematicPlayer?.active || photoMode) tvDirections?.clear();
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;

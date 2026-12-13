@@ -58,6 +58,23 @@ async function back(page) {
   })));
 }
 
+async function legacyUp(page, phase) {
+  return page.evaluate(phase => {
+    const target = document.activeElement || document.body;
+    const send = (type, key) => {
+      const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'keyCode', { value: 38 });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const downConsumed = phase !== 'release' ? send('keydown', 'Up') : null;
+    // Cover a release that uses the standard key spelling, not the
+    // sender's legacy down label. A tap is delivered inside this one task.
+    if (phase !== 'hold') send('keyup', 'ArrowUp');
+    return downConsumed;
+  }, phase);
+}
+
 async function holdUntil(page, key, predicate, arg) {
   await page.keyboard.down(key);
   try { await page.waitForFunction(predicate, arg, { timeout: 60000 }); }
@@ -80,6 +97,9 @@ try {
   // then run as genuine browser editing keys, not game movement/actions.
   await characterName.focus();
   await characterName.fill('JordanQ');
+  await fresh.keyboard.press('ArrowLeft');
+  assert.equal(await characterName.evaluate(el => el.selectionStart), 6, 'TV mode must not consume the name-field caret');
+  await fresh.keyboard.press('ArrowRight');
   await fresh.keyboard.press('Backspace');
   assert.equal(await characterName.inputValue(), 'Jordan');
   await characterName.blur();
@@ -123,6 +143,20 @@ try {
   await fresh.screenshot({ path: output + '/tv-bedroom-standing.png' });
   console.log('PASS focused bedroom OK reaches ACT, no duplicate native button click');
   const start = await fresh.evaluate(() => window.__TGG_WORLD__.session.debugPose().player);
+  const downConsumed = await legacyUp(fresh, 'tap');
+  assert.equal(downConsumed, true, 'TV gameplay must consume the delivered legacy directional packet');
+  await fresh.waitForFunction(({x,z}) => {
+    const p = window.__TGG_WORLD__.session.debugPose().player;
+    return Math.hypot(p.x-x,p.z-z) >= 0.015;
+  }, start);
+  const tapped = await wakeSnapshot(fresh);
+  await fresh.evaluate(() => new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }));
+  const quiet = await wakeSnapshot(fresh);
+  assert.equal(tapped.pose.player.x, quiet.pose.player.x, 'tap cannot latch world movement');
+  assert.equal(tapped.pose.player.z, quiet.pose.player.z, 'tap cannot latch world movement');
+  console.log('PASS legacy Up/38 same-task tap walks once, standard ArrowUp release stays stopped');
   await holdUntil(fresh, 'ArrowUp', ({x,z}) => {
     const p = window.__TGG_WORLD__.session.debugPose().player;
     return Math.hypot(p.x-x,p.z-z)>0.22;
@@ -164,17 +198,22 @@ try {
   await garage.keyboard.press('Enter');
   await garage.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const car = await garage.evaluate(() => window.__TGG_WORLD__.session.debugDriveState());
-  await holdUntil(garage, 'ArrowUp', ({x,z}) => {
-    const p = window.__TGG_WORLD__.session.debugDriveState();
-    return p.canDrive && Math.hypot(p.x-x,p.z-z)>0.35;
-  },car);
+  assert.equal(await legacyUp(garage, 'hold'), true);
+  try {
+    await garage.waitForFunction(({x,z}) => {
+      const p = window.__TGG_WORLD__.session.debugDriveState();
+      return p.canDrive && Math.hypot(p.x-x,p.z-z)>0.35;
+    }, car);
+  } finally {
+    await legacyUp(garage, 'release');
+  }
   await garage.screenshot({path:output+'/tv-driving.png'});
   await back(garage);
   await garage.locator('.w-pause:not([hidden])').waitFor();
   await back(garage);
   await garage.locator('.w-pause').waitFor({state:'hidden'});
   assert.deepEqual(errors, []);
-  console.log('PASS garage fixture Continue, OK load, OK driver seat, D-pad throttle, Back pause/resume');
+  console.log('PASS garage fixture Continue, OK load, OK driver seat, legacy D-pad held throttle, standard release, Back pause/resume');
 } finally {
   await browser.close();
 }
