@@ -32,7 +32,7 @@ files.set('/'+framePath, ['image/png', png]);
 files.set('/'+brokenPath, ['image/png', png]);
 const frame = (sequence, sha, file) => ({schema:1, sequence, sourceSha:'b'.repeat(40), capturedAt:Date.now(), imageSha256:sha, file});
 let frameFeed = frame(1,digest,framePath);
-let feed=approvedA, polls=0, requests=[];
+let feed=approvedA, polls=0, requests=[], feedUnavailable=false;
 const server = createServer((req,res)=>{
   const path = new URL(req.url,'http://127.0.0.1').pathname;
   requests.push(path);
@@ -42,6 +42,7 @@ const server = createServer((req,res)=>{
   }
   if (path === '/ready.json') {
     polls++;
+    if (feedUnavailable) { res.statusCode=503; return res.end(); }
     res.setHeader('Content-Type','application/json');
     return res.end(JSON.stringify(feed));
   }
@@ -160,6 +161,15 @@ try {
   });
   await nextPoll(oldPolls);
   await playing(b);
+  feedUnavailable = true;
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.diagnostic==='feed-unavailable');
+  await playing(b);
+  feed = approvedB;
+  feedUnavailable = false;
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(()=>document.querySelector('#status').dataset.diagnostic==='stale-or-current',{}, {timeout:3500});
+  await playing(b);
+  console.log('online skips feed backoff without interrupting the verified clip');
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('canvas').count(),0);
   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);

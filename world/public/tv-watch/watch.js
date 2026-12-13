@@ -9,6 +9,7 @@
   let active = null, applied = 0, timer = 0, pending = null, failedVersion = 0, failures = 0;
 
   let networkFailures = 0, retryMediaAt = 0;
+  let refreshClipAfterCheck = false;
   function signalReason(code) { status.setAttribute('data-diagnostic', code); }
 
   function candidate(raw) {
@@ -147,7 +148,9 @@
       clearTimeout(clock);
       if (trial) unload(trial);
       pending = null;
-      later(delay);
+      const retryNow = refreshClipAfterCheck;
+      refreshClipAfterCheck = false;
+      later(retryNow ? 0 : delay);
     }
   }
 
@@ -176,6 +179,7 @@
   const buildStatus = document.getElementById('build-status');
   let frameTimer, frameRequest, shownFrame, shownUrl, frameSequence = 0, frameFailures = 0;
   const frameLimit = 512 * 1024;
+  let refreshFrameAfterCheck = false;
   function laterFrame(delay = 10000) {
     clearTimeout(frameTimer);
     if (!document.hidden) frameTimer = setTimeout(checkFrame, delay);
@@ -249,12 +253,23 @@
       clearTimeout(clock);
       if (stagedUrl) URL.revokeObjectURL(stagedUrl);
       frameRequest = null;
-      laterFrame(10000 * 2 ** frameFailures);
+      const retryNow = refreshFrameAfterCheck;
+      refreshFrameAfterCheck = false;
+      laterFrame(retryNow ? 0 : 10000 * 2 ** frameFailures);
     }
   }
   document.addEventListener('visibilitychange', () => {
     clearTimeout(frameTimer);
     if (document.hidden) frameRequest?.abort(); else laterFrame(0);
+  });
+  // A restored connection skips network backoff. Don't clear the media
+  // quarantine, restart playback, or replace anything that hasn't passed its gate.
+  window.addEventListener('online', () => {
+    if (document.hidden) return;
+    networkFailures = 0;
+    frameFailures = 0;
+    if (pending) refreshClipAfterCheck = true; else later(0);
+    if (frameRequest) refreshFrameAfterCheck = true; else laterFrame(0);
   });
   laterFrame(0);
 })();
