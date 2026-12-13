@@ -99,12 +99,18 @@ async function responseJson(response){
 
 // A host auth callback must validate its existing session and return a server-owned
 // userId plus scopes. Never use an incoming role/identity header as the principal.
-export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudioToken,authenticateBuilder}={}){
+export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudioToken,authenticateBuilder,resolveOwnedScene}={}){
   const origin=fixedOrigin(builderOrigin);
   const port=Number(aiStudioPort);
-  const configured=origin&&typeof authenticateBuilder==='function'&&
+  const configured=origin&&typeof authenticateBuilder==='function'&&typeof resolveOwnedScene==='function'&&
     /^[1-9]\d{0,4}$/.test(String(aiStudioPort))&&port<=65535&&
     typeof aiStudioToken==='string'&&/^[\x21-\x7e]{16,256}$/.test(aiStudioToken);
+
+  const operatorReviews=new Map();
+  let reservations=0;
+  const reviewTtlMs=300000;
+  const maxReviews=64;
+  function prune(now){for(const [id,entry] of operatorReviews){if(entry.expiresAt<=now)operatorReviews.delete(id);}}
 
   return async function transport(req,res,pathname){
     const route=routeFor(pathname);
@@ -126,7 +132,7 @@ export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudio
       ]);
     }catch{decline(res,503,'scene_authorization_unavailable');return true;}
     finally{clearTimeout(timer);}
-    if(typeof principal?.userId!=='string'||!principal.userId.trim()){
+    if(typeof principal?.userId!=='string'||!principal.userId.trim()||typeof principal.sessionId!=='string'||!principal.sessionId.trim()){
       decline(res,401,'scene_authentication_required');return true;
     }
     if(!Array.isArray(principal.scopes)||!principal.scopes.includes(route.scope)){
@@ -137,10 +143,46 @@ export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudio
       decline(res,error.status||400,'scene_invalid_body');return true;
     }
     if(!valid(pathname,value)){decline(res,400,'scene_invalid_contract');return true;}
+    const review=route.scope==='scene:review';
+    const proposal=review?value.proposal:value;
+    if(typeof proposal.assetId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(proposal.assetId)||
+      !Number.isSafeInteger(proposal.expectedVersion)||proposal.expectedVersion<1){
+      decline(res,400,'scene_invalid_contract');return true;
+    }
+    let scene,ownershipTimer;
+    try{
+      scene=await Promise.race([
+        resolveOwnedScene({userId:principal.userId,assetId:proposal.assetId,expectedVersion:proposal.expectedVersion,action:route.scope}),
+        new Promise((_,reject)=>{ownershipTimer=setTimeout(()=>reject(fail(503)),2500);}),
+      ]);
+    }catch{decline(res,503,'scene_ownership_unavailable');return true;}
+    finally{clearTimeout(ownershipTimer);}
+    if(!scene||scene.ownerId!==principal.userId){decline(res,403,'scene_ownership_denied');return true;}
+    if(scene.version!==proposal.expectedVersion){decline(res,409,'scene_revision_conflict');return true;}
+    if(review&&!object(scene.library)){decline(res,503,'scene_ownership_unavailable');return true;}
+    // The browser does not supply ownership, revision truth or the baseline.
+    // Forward the authoritative library, never the browser's submitted baseline.
+    let requestBody;
+    try{requestBody=JSON.stringify(review?{library:scene.library,proposal}:value);}
+    catch{decline(res,503,'scene_ownership_unavailable');return true;}
+    if(Buffer.byteLength(requestBody)>route.limit){decline(res,413,'scene_invalid_body');return true;}
+    const issuedAt=Date.now();prune(issuedAt);
+    if(review){
+      if(operatorReviews.size+reservations>=maxReviews){decline(res,429,'scene_review_limit');return true;}
+      reservations++;
+    }else{
+      const entry=operatorReviews.get(value.reviewId);
+      if(!entry||entry.userId!==principal.userId||entry.sessionId!==principal.sessionId||
+        !['assetId','expectedVersion','baseProjectionSha256','candidateProjectionSha256'].every(key=>entry[key]===value[key])){
+        decline(res,409,'scene_review_binding_denied');return true;
+      }
+      // Consume before network dispatch. A failed request is not silently replayed.
+      operatorReviews.delete(value.reviewId);
+    }
     try{
       const upstream=await fetch('http://127.0.0.1:'+port+route.upstream,{
         method:'POST',headers:{'content-type':'application/json','x-tgg-token':aiStudioToken},
-        body:JSON.stringify(value),redirect:'error',signal:AbortSignal.timeout(3000),
+        body:requestBody,redirect:'error',signal:AbortSignal.timeout(3000),
       });
       if(!upstream.ok){
         await upstream.body?.cancel();
@@ -151,7 +193,16 @@ export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudio
       if(!receiptMatches(route,receipt,value)){
         decline(res,502,'scene_upstream_receipt_invalid');return true;
       }
+      if(review){
+        if(operatorReviews.has(receipt.reviewId)){decline(res,502,'scene_upstream_receipt_invalid');return true;}
+        operatorReviews.set(receipt.reviewId,{
+          userId:principal.userId,sessionId:principal.sessionId,assetId:receipt.assetId,expectedVersion:receipt.expectedVersion,
+          baseProjectionSha256:receipt.baseProjectionSha256,candidateProjectionSha256:receipt.candidateProjectionSha256,
+          expiresAt:issuedAt+reviewTtlMs,
+        });
+      }
       json(res,200,receipt);return true;
     }catch{decline(res,502,'scene_upstream_unavailable');return true;}
+    finally{if(review)reservations--;}
   };
 }
