@@ -1,0 +1,55 @@
+name: TGG 2B recording desk visual comparison
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/browser/capture-2b-recording-desk.mjs'
+      - '.github/workflows/tgg-2b-desk-visual.yml'
+permissions:
+  contents: read
+jobs:
+  visual:
+    if: github.repository == 'tggm803sc/tggm' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/apartment-2b-recording-desk-visual'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --prefix world
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - run: node --test test/world-apartment-detail.test.js
+        working-directory: world
+      - name: Match the same recording-corner cameras before and after
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          git worktree add --detach "$RUNNER_TEMP/desk-before" "$BASE_SHA"
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/desk-before/world/node_modules"
+          mkdir -p "$RUNNER_TEMP/desk-proof"
+          printf 'base=%s\npr=%s\ntested=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/desk-proof/revisions.txt"
+          (cd "$RUNNER_TEMP/desk-before/world"; exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4171 --strictPort) > "$RUNNER_TEMP/desk-before.log" 2>&1 &
+          before=$!
+          (cd world; exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4172 --strictPort) > "$RUNNER_TEMP/desk-after.log" 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" 2>/dev/null || true' EXIT
+          for port in 4171 4172; do curl --fail --silent --show-error --retry 10 --retry-connrefused "http://127.0.0.1:$port/world.html" -o /dev/null; done
+          node world/scripts/browser/capture-2b-recording-desk.mjs http://127.0.0.1:4171/world.html before "$RUNNER_TEMP/desk-proof"
+          node world/scripts/browser/capture-2b-recording-desk.mjs http://127.0.0.1:4172/world.html after "$RUNNER_TEMP/desk-proof"
+          node -e 'const fs=require("node:fs"),p=process.argv[1];const a=JSON.parse(fs.readFileSync(p+"/before.json")),b=JSON.parse(fs.readFileSync(p+"/after.json"));require("node:assert/strict").deepEqual(a,b);' "$RUNNER_TEMP/desk-proof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-2b-recording-desk-matched-views
+          path: ${{ runner.temp }}/desk-proof/
+          retention-days: 7
+          if-no-files-found: ignore

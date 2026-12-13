@@ -109,3 +109,25 @@ test('the unit door, bedroom opening, bath opening and studio aisle stay clear',
     assert.equal(blockedAt(x, z), undefined, `${label} is blocked by ${blockedAt(x, z)?.tag || 'geometry'}`);
   }
 });
+
+
+test('the 2B recording desk uses three small batches and preserves the physical interaction', () => {
+  const sets = [
+    ['apartment-studio-desk-legs',4], ['apartment-studio-white-keys',14], ['apartment-studio-black-keys',10],
+  ];
+  for (const [name,count] of sets) {
+    const item = scene.root.getObjectByName(name);
+    assert.ok(item?.isInstancedMesh, name + ' keeps one instance batch');
+    assert.equal(item.count,count);
+    assert.equal(item.geometry.index.count / 3,12);
+  }
+  assert.ok(detailMesh('apartment-studio-worktop'));
+  assert.ok(detailMesh('apartment-studio-mic'));
+  assert.deepEqual(scene.colliders.find(({tag}) => tag==='studio-desk'),{
+    minX:14.8-2.2/2,maxX:14.8+2.2/2,minZ:-1.4-.7/2,maxZ:-1.4+.7/2,
+    y:0,top:.76,tag:'studio-desk',maxY:.76,
+  });
+  assert.equal(anchors.get('studio').x,14.8);
+  assert.equal(anchors.get('studio').z,-.4);
+  assert.equal(blockedAt(14.8,.2),undefined);
+});
