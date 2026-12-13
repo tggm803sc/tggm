@@ -19,6 +19,7 @@
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
 import { verifyGarage } from './garage-continue.mjs';
+import { beginIndoorSample, endIndoorSample, summarizeIndoorGaps } from './indoor-frame-sample.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -40,6 +41,10 @@ const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+const indoorOnly = process.env.TGG_INDOOR_PERF_ONLY === '1';
+if (indoorOnly && (!touch || richburgReturn || garageStartOnly || streetRevealCheck || chapterOne || firstCareer)) {
+  throw new Error('TGG_INDOOR_PERF_ONLY requires touch and a fresh route without other route options.');
+}
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -102,6 +107,10 @@ page.setDefaultTimeout(45000);
 const startedAt = new Date().toISOString();
 const steps = [];
 const failures = [];
+const indoorFrameSamples = [];
+let indoorProfile = null;
+const indoorLabels = new Set(['clear bedroom doorway', 'hall', 'hall south', 'living opening', 'living']);
+const indoorPacing = () => ({ source:'foreground requestAnimationFrame callback gaps in emulated touch; not GPU or physical Android FPS', effectiveProfile:indoorProfile, segments:indoorFrameSamples });
 const record = (name, data = {}) => {
   const row = { name, at: new Date().toISOString(), ...data };
   steps.push(row);
@@ -169,6 +178,7 @@ async function captureCheckpoint(name) {
     framePacing: window.__TGG_WORLD__.session.debugFrameStats?.() ?? null,
     audioProfile: window.__TGG_WORLD__.session.debugState?.weather?.ambience ?? null,
   }));
+  if (touch && name === 'family-home') indoorProfile = sample.graphics?.profile ?? null;
   const viewport = page.viewportSize();
   const screenshot = path.join(evidenceDir, `${name}.png`);
   await mkdir(evidenceDir, { recursive: true });
@@ -448,7 +458,22 @@ async function movingDay() {
     [4.0, 5.7, 'kitchen doorway'],
     [4.4, 3.6, 'family'],
   ]) {
-    await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
+    const collect = touch && indoorLabels.has(label);
+    let waypointReached = false;
+    if (collect) await page.evaluate(beginIndoorSample);
+    try {
+      await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
+      waypointReached = true;
+    } finally {
+      if (collect) {
+        const gaps = await page.evaluate(endIndoorSample).catch(() => []);
+        const stats = summarizeIndoorGaps(gaps);
+        const row = { waypoint:label, waypointReached, ...stats };
+        indoorFrameSamples.push(row);
+        record('indoor:pacing', row);
+      }
+    }
+    if (indoorOnly && label === 'living') return;
   }
   await interact(/talk to your mother/i, 'family');
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
@@ -1149,8 +1174,16 @@ try {
     await createLife();
     await movingDay();
   }
-  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly) {
+  if (indoorOnly) {
+    if (failures.length || (await scene()) !== 'scene-family-home' ||
+        indoorFrameSamples.length !== indoorLabels.size ||
+        indoorFrameSamples.some(row => !row.waypointReached || row.intervals === 0 || row.capped)) {
+      throw new Error('The indoor walk did not produce complete pacing evidence.');
+    }
+  } else if (failures.length || (await scene()) !== 'scene-neighborhood') {
+    throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  }
+  if (!garageStartOnly && !indoorOnly) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1174,7 +1207,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: indoorOnly ? 'fresh-bedroom-through-hall-to-living-room' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
@@ -1185,6 +1218,7 @@ try {
     failures,
     steps,
     persisted,
+    ...(touch ? { indoorPacing: indoorPacing() } : {}),
     passed: failures.length === 0,
   };
   await mkdir(evidenceDir, { recursive: true });
@@ -1198,7 +1232,7 @@ try {
   console.error('RUN ERROR', error);
   process.exitCode = 1;
   await mkdir(evidenceDir, { recursive: true });
-  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null, physicalAndroid: false, viewport: { width, height }, normalControlsOnly: true, input: touch ? 'touch' : 'keyboard', rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
+  await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null, physicalAndroid: false, viewport: { width, height }, normalControlsOnly: true, input: touch ? 'touch' : 'keyboard', rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, ...(touch ? { indoorPacing: indoorPacing() } : {}), steps, failures, passed: false }, null, 2) + '\n');
   await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
   await browser.close();
