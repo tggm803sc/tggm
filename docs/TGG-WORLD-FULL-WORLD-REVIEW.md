@@ -19,6 +19,13 @@ A single agenda for reviewing the existing game, not a replacement game or a cla
 4. **2B, shops, studios and daily life.** Match furniture to collision footprints and entry aisles. Review each interactive surface, lighting by time and weather, objective legibility, sound, and persistence when returning from another scene. Distinguish dressed rooms from usable rooms.
 5. **People, vehicles, career scenes, and camera.** Ground proportions and movement; no new textures or draw cost without checking baselines. Give each playable mission a shot, player choice, interaction and checkpoint. Review all seven careers; do not treat a staged camera or teaser as a playable route.
 
+## Multiplayer stays in the world review · item 97
+
+- [Existing private walking co-op #421](https://github.com/tggm803sc/tggm/pull/421) is in the game source, **off on public GitHub Pages**. Its isolated two-browser test proved invite, on-foot movement, leave and reconnect in the family area, and independent solo saves. Browser touch was emulated. The [private playtest guide](../world/docs/private-coop.md) explains the current opt-in boundaries.
+- **First playable multiplayer slice:** two invited players can join the same private Chester/family-home build, see both 3D guests walk, leave and reconnect, and keep separate disposable careers. Repeat on distinct real devices over a verified private host before considering public access. A room code is not host authentication.
+- **World-art acceptance:** check doors and walkable width with both players, spawn clearance, guest silhouettes at normal camera distance, motion visibility, and frame pacing on Android before and after the same map change. World rendering stays consistent across both clients; do not couple room presence to a player's solo progression.
+- **Still separate:** driving together, shared missions, inventory, furniture, purchases, and public matchmaking or chat are not proved by presence. Keep them off until their own authority, privacy, save and reconnect tests pass. No public relay or phone pairing added.
+
 ## What qualifies as finished
 
 - Capture the same starting point, camera, time, weather and quality settings before and after; use an actual playable route in addition to staged visuals.
