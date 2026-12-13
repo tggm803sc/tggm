@@ -1,3 +1,4 @@
+import { beginHandoffPhases } from './handoff-phases.js';
 // Device Lab: local-only, opt-in browser callback gaps (not GPU timings).
 const MAX_DURATION = 15000;
 const MAX_SAMPLES = 3000;
@@ -63,12 +64,16 @@ export function installFrameCapture(win = window, doc = document) {
   doc.body.append(box);
 
   let running = false;
+  let finishPhases;
   const capture = createFrameCapture({
     requestFrame: callback => win.requestAnimationFrame(callback),
     cancelFrame: id => win.cancelAnimationFrame(id),
     clock: () => win.performance.now(),
     complete: report => {
       running = false;
+      const handoffPhases = finishPhases?.();
+      finishPhases = null;
+      if (handoffPhases && Object.keys(handoffPhases).length) report.handoffPhases = handoffPhases;
       button.textContent = 'Record drive (15 sec)';
       summary.textContent = report.samples
         ? JSON.stringify(report, null, 2)
@@ -78,6 +83,7 @@ export function installFrameCapture(win = window, doc = document) {
   button.addEventListener('click', () => {
     if (running) return capture.stop();
     if (doc.hidden || !capture.start()) return;
+    finishPhases = beginHandoffPhases();
     running = true;
     button.textContent = 'Stop recording';
     summary.textContent = 'Recording foreground browser frame gaps…';
