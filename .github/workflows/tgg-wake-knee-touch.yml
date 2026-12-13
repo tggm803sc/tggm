@@ -1,7 +1,7 @@
 name: Fresh wake knee and touch continuity
 on:
   pull_request:
-    branches: [dot/world-wake-phone-tv-integration]
+    branches: [main, dot/world-wake-phone-tv-integration]
     paths:
       - 'world/src/world/game/session.js'
       - 'world/scripts/browser/smoke-fresh-wake.mjs'
@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.head_ref == 'dot/world-fresh-wake-knee'
+    if: github.head_ref == 'dot/world-fresh-wake-knee' || github.head_ref == 'dot/world-private-device-candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
