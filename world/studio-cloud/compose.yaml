@@ -49,6 +49,8 @@ services:
       TGG_STUDIO_URL: http://worker-api:8790
       TGG_OLLAMA_URL: http://host.docker.internal:11434
       TGG_WORKER_ID: studio-ollama-qwen
+      TGG_WORKER_CPU_ONLY: "${TGG_WORKER_CPU_ONLY:-0}"
+      TGG_WORKER_MODEL: "${TGG_WORKER_MODEL:-}"
       TGG_MAX_MODEL_BYTES: "8000000000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
