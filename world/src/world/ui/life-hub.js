@@ -15,7 +15,6 @@ import {
   NEIGHBORS,
   MOVE_IN,
   apartmentSummary,
-  collectKeys,
   leaseQuote,
   listUnits,
   meetNeighbor,
@@ -334,17 +333,20 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
               { class: `w-life-check ${row.done ? 'done' : ''}` },
               h('span', { text: row.done ? '✓' : '○' }),
               h('b', { text: row.label }),
-              h('span', { style: { marginLeft: 'auto', color: '#7f8c7e' }, text: row.hint }),
-              !row.done && row.id === 'keys'
-                ? h('button', { class: 'w-life-btn ghost', type: 'button', text: 'Collect', onclick: () => apply(collectKeys(state)) })
-                : !row.done && row.id !== 'lease'
-                  ? h('button', {
-                      class: 'w-life-btn ghost',
-                      type: 'button',
-                      text: 'Do it',
-                      onclick: () => apply(moveInStep(state, row.id)),
-                    })
-                  : null,
+              h('span', {
+                style: { marginLeft: 'auto', color: '#7f8c7e' },
+                text: !row.done && row.id === 'keys'
+                  ? 'Pick up your keys at the leasing office. No need to sign again or pay.'
+                  : row.hint,
+              }),
+              !row.done && row.id !== 'lease' && row.id !== 'keys'
+                ? h('button', {
+                    class: 'w-life-btn ghost',
+                    type: 'button',
+                    text: 'Do it',
+                    onclick: () => apply(moveInStep(state, row.id)),
+                  })
+                : null,
             ),
           ),
           h(
