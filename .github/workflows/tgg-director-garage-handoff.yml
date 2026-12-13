@@ -1,0 +1,39 @@
+name: TGG Director to Garage acceptance
+on:
+  pull_request:
+    branches: [dot/family-garage-ai-studio]
+    paths:
+      - 'world/game-studio/**'
+      - 'world/scripts/browser/accept-director-garage.mjs'
+      - '.github/workflows/tgg-director-garage-handoff.yml'
+permissions:
+  contents: read
+jobs:
+  loopback:
+    if: github.repository == 'tggm803sc/tggm' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test game-studio/test/build-brief.test.mjs game-studio/test/garage-build-panel.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Approve the fixed preset and verify the real local build receipt
+        run: node scripts/browser/accept-director-garage.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-director-garage-receipt
+          path: world/director-garage-evidence/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -24,7 +24,7 @@ function finish(active, result) {
   stop.hidden = true;
   stop.disabled = false;
   status.textContent = result.text;
-  if (result.href) { preview.href = result.href; preview.hidden = false; }
+  if (result.href) { preview.href = result.href; preview.dataset.sourceCommit = result.sourceCommit; preview.hidden = false; }
 }
 const pause = () => new Promise(resolve => setTimeout(resolve, 750));
 
@@ -61,6 +61,7 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (request) return;
   preview.hidden = true;
+  delete preview.dataset.sourceCommit;
   if (!localStudio(location)) {
     status.textContent = 'Building is available only in an authorized local TGG Studio session. This site does not send a build request.';
     return;
