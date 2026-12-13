@@ -14,12 +14,14 @@ const returnedSave = () => collectKeys(signLease(saveAt('first-apartment'), { un
 test('the family fridge is reachable on clear kitchen floor only after collecting the apartment keys', () => {
   const save = returnedSave();
   const { colliders } = buildFamilyHome({ settings: { dynamicLights: 0 } });
-  for (const x of [7.33, 7.5, 7.67]) for (const z of [1.62, 1.9, 2.18]) {
+  for (const x of [7.06, 7.11, 7.5, 7.68]) for (const z of [1.50, 1.9, 2.20, 2.32]) {
     assert.ok(canReachFamilyFridge({ x, z }, save));
     assert.equal(colliders.some(c => x + 0.42 > c.minX && x - 0.42 < c.maxX &&
       z + 0.42 > c.minZ && z - 0.42 < c.maxZ), false);
   }
   assert.equal(canReachFamilyFridge({ x: 8.5, z: 1.9 }, save), false);
+  assert.equal(canReachFamilyFridge({ x: 6.9, z: 1.9 }, save), false);
+  assert.equal(canReachFamilyFridge({ x: 7.11, z: 2.5 }, save), false);
   assert.equal(canReachFamilyFridge({ x: 7.5, z: 1.9 }, saveAt('family-home')), false);
   assert.equal(canReachFamilyFridge({ x: 7.5, z: 1.9 }, saveAt('first-apartment')), false);
   assert.equal(eatFamilyFridgePlate(saveAt('family-home'), { day: 1 }), null);
