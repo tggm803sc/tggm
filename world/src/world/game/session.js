@@ -1,4 +1,5 @@
 import { createCoopGuests } from './coop-session.js';
+import { tvInputEditor, tvKey, tvRemoteEnabled } from './tv-remote.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
@@ -5352,14 +5353,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- input ---
 
+  const tvRemote = tvRemoteEnabled();
   function key(event, down) {
-    const code = event.key;
+    const tvAction = tvRemote && tvKey(event) === 'Enter';
+    const code = tvRemote ? (tvAction && !cinematicPlayer?.active ? 'e' : tvKey(event)) : event.key;
+    if (!code) return;
     // Release held controls even when an overlay consumes key events.
     if (!down) {
       keys.delete(code.toLowerCase());
-      if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
+      if (tvAction || ['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (furnitureBuild || (down && isTyping(event.target))) return;
+    if (furnitureBuild || (down && (isTyping(event.target)
+        || (tvRemote && (tvInputEditor(event.target) || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey))))) return;
+    if (down && tvRemote && code === 'Escape' && event.repeat) return;
+    if (down && tvAction && (hud.paused || hud.dialogueOpen || hud.state.completeOpen || sequencerOpen)) return;
+    if (down && tvAction && event.target?.closest?.('button:not(.w-prompt), a[href], [role="button"], [role="tab"]')) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -5382,6 +5390,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (down && (code === 'Escape' || code === 'Esc')) {
       if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
+      if (tvRemote) clearHeldInput();
       hud.setPaused(!hud.paused);
       event.preventDefault();
       return;
@@ -5408,7 +5417,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
-      if (down && (!furnitureSeat || !keyInteractHeld)) interactPressed = true;
+      if (tvAction) event.preventDefault();
+      if (down && (tvAction ? !event.repeat && !keyInteractHeld : !furnitureSeat || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
       return;
     }
@@ -5442,10 +5452,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   listen(window, 'keydown', (event) => key(event, true));
   listen(window, 'keyup', (event) => key(event, false));
-  listen(window, 'blur', () => {
+  function clearHeldInput() {
     keys.clear();
     keyInteractHeld = false;
     interactHeld = false;
+    if (tvRemote) interactPressed = false;
+  }
+  listen(window, 'blur', clearHeldInput);
+  if (tvRemote) listen(document, 'visibilitychange', () => {
+    if (document.hidden) clearHeldInput();
   });
   listen(engine.renderer.domElement, 'pointerdown', pointerDown);
   listen(engine.renderer.domElement, 'pointermove', pointerMove);
