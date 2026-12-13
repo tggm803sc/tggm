@@ -732,20 +732,35 @@ function garage(root, colliders, withPracticals) {
   const strip = (width,x,y,z,bench = false) => {
     root.add(box(width+0.13,0.054,bench?0.115:0.24,steel,[x,y,z]));
     for (const delta of bench?[0]:[-0.061,0.061]) {
-      root.add(box(width,0.024,0.057,bench?warmDiffuser:fluorescent,[x,y-0.036,z+delta]));
+      const lamp = box(width,0.024,0.057,bench?warmDiffuser:fluorescent,[x,y-0.036,z+delta]);
+      if (bench) lamp.name = 'garage-bench-diffuser';
+      root.add(lamp);
     }
     for (const sign of [-1,1]) root.add(box(0.083,0.049,bench?0.112:0.232,concrete,[x+sign*(width/2+0.026),y-0.005,z]));
   };
   strip(2.5,11.9,2.711,0.18);
   strip(2.5,11.9,2.711,3.62);
   strip(1.95,11.375,1.85,-2.27,true);
-  if (withPracticals) {
-    const task = new THREE.PointLight('#ffe0b3',1.8,3.1,2);
+  const task = withPracticals ? new THREE.PointLight('#ffe0b3', 1.8, 3.1, 2) : null;
+  if (task) {
     task.name = 'garage-bench-task-light';
-    task.position.set(11.375,1.77,-2.18);
+    task.position.set(11.375, 1.77, -2.18);
     root.add(task);
   }
-  return exteriorDoors;
+  // Scene-local like the family TV. Keep the default light on and reuse the
+  // existing mobile diffuser; changing its color needs no extra draw or light.
+  let on = true;
+  const garageTaskLight = {
+    x: 10.18, z: -1.03, radius: 0.65,
+    get on() { return on; },
+    toggle() {
+      on = !on;
+      warmDiffuser.color.set(on ? '#ffdbac' : '#454139');
+      if (task) task.intensity = on ? 1.8 : 0;
+      return on;
+    },
+  };
+  return { exteriorDoors, garageTaskLight };
 }
 
 function exterior(root) {
@@ -1013,7 +1028,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
-  const garageExteriorDoors = garage(root, colliders, withPracticals);
+  const { exteriorDoors: garageExteriorDoors, garageTaskLight } = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
   bedroom(root, colliders, withPracticals);
@@ -1153,6 +1168,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
     ],
     homeAnchors: HOME_ANCHORS,
+    garageTaskLight,
     furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_YARD_SEATS],
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
