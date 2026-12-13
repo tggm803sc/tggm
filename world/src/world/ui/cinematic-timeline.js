@@ -22,7 +22,7 @@ import {
   sequenceToTimeline,
   toSequenceSource,
 } from './cinematic-authoring.js';
-import { REVIEW_TAKE_MS, startReviewTake } from './cinematic-review-take.js';
+import { REVIEW_TAKE_FPS, REVIEW_TAKE_MS, startReviewTake } from './cinematic-review-take.js';
 
 export const TIMELINE_VERSION = 1;
 export const MIN_HOLD = 600;
@@ -171,7 +171,7 @@ export function starterTimeline() {
  * the camera the author is looking at, so a preview shows the real frame, HUD
  * and score rather than a second overlay engine.
  */
-export function previewTimelineThrough(session, timeline, { onEnd = null } = {}) {
+export function previewTimelineThrough(session, timeline, { onEnd = null, reviewFrameRate = 0 } = {}) {
   if (!session?.playCinematic) return { ok: false, reason: 'no-session' };
   if (!timeline?.shots?.length) return { ok: false, reason: 'empty-timeline' };
   const pose = session.cameraPose?.() || { pos: [0, 3, 8], target: [0, 1.2, 0], fov: 46 };
@@ -179,7 +179,7 @@ export function previewTimelineThrough(session, timeline, { onEnd = null } = {})
   // the player would show; a timeline authored from scratch has no camera data
   // yet and falls back to the frame the author is looking at.
   const sequence = previewSequenceFrom(timeline, pose);
-  return session.playCinematic(sequence, { onEnd });
+  return session.playCinematic(sequence, { onEnd, ...(reviewFrameRate ? { reviewFrameRate } : {}) });
 }
 
 const downloadFile = (name, text) => {
@@ -212,6 +212,7 @@ export function openTimelineEditor({
   onPreview = null,
   getCameraPose = null,
   getReviewSource = null,
+  onCancelReview = null,
   onClose = null,
   onSaved = null,
   sequences = null,
@@ -511,7 +512,7 @@ export function openTimelineEditor({
     }
     const source = getReviewSource();
     recordBtn.disabled = true;
-    const capture = await startReviewTake(source);
+    const capture = startReviewTake(source);
     if (!root.isConnected) {
       if (capture.ok) capture.cancel();
       return;
@@ -526,7 +527,7 @@ export function openTimelineEditor({
     root.classList.add('is-previewing');
     const restore = () => root.classList.remove('is-previewing');
     try {
-      const playback = onPreview(working, { onEnd: () => { restore(); capture.finish(); } });
+      const playback = onPreview(working, { reviewFrameRate: REVIEW_TAKE_FPS, onEnd: () => { restore(); capture.finish(); } });
       if (!playback || playback.ok === false) {
         restore();
         capture.cancel('The game could not play this timeline.');
@@ -541,6 +542,10 @@ export function openTimelineEditor({
     if (!root.isConnected) return;
     status.classList.toggle('is-error', !result.ok);
     if (!result.ok) {
+      if (root.classList.contains('is-previewing')) {
+        onCancelReview?.();
+        restore();
+      }
       status.textContent = result.reason;
       return;
     }

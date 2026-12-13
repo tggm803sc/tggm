@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createCinematicPlayer } from '../src/world/game/cinematics.js';
 import { createTimeline, frameShotFromPose, updateShot } from '../src/world/ui/cinematic-timeline.js';
 import { parsePasted, previewSequenceFrom, timelineToSequence } from '../src/world/ui/cinematic-authoring.js';
-import { createCinematicReviewSource, startReviewTake } from '../src/world/ui/cinematic-review-take.js';
+import { createCinematicReviewSource, startReviewTake, webpVideoFrame } from '../src/world/ui/cinematic-review-take.js';
 
 test('live frame preserves dialogue, cancels the old move, and reaches preview and source export', () => {
   const timeline = createTimeline({ shots: [
@@ -24,44 +25,29 @@ test('live frame preserves dialogue, cancels the old move, and reaches preview a
   assert.equal(frameShotFromPose(timeline, 1, {...pose,fov:NaN}), null);
 });
 
-function fixture() {
-  let consume = null, closed = false;
+const sampleWebP = 'UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQABAAAgA0JaACdLoB+AADsAD+72SX/u837eb9vN/w0f/PTNeYP6aAAAA=';
+function fixture({ mime = 'image/webp', frame = sampleWebP } = {}) {
+  let consume = null, warnings = null;
   const timers = new Map();
-  class Encoder {
-    static async isConfigSupported(config) { return { supported: config.codec === 'vp8' }; }
-    constructor(callbacks) { this.callbacks = callbacks; this.state = 'unconfigured'; this.encodeQueueSize = 0; }
-    configure(config) { this.state = 'configured'; assert.equal(config.width, 640); }
-    encode(frame, options) {
-      this.callbacks.output({
-        type: options.keyFrame ? 'key' : 'delta',
-        timestamp: frame.timestamp, byteLength: 2,
-        copyTo(buffer) { buffer.set([0x10, 0x42]); },
-      });
-    }
-    async flush() {}
-    close() { this.state = 'closed'; closed = true; }
-  }
-  class Frame {
-    constructor(canvas, init) { this.timestamp = init.timestamp; assert.equal(canvas.width, 640); }
-    close() {}
-  }
   const source = {
-    canvas: { width: 640, height: 360 },
-    subscribe(fn) { consume = fn; return () => { consume = null; }; },
+    canvas: { width: 16, height: 16, toDataURL(type) {
+      assert.equal(type, 'image/webp');
+      return `data:${mime};base64,${frame}`;
+    } },
+    subscribe(fn, reject) { consume = fn; warnings = reject; return () => { consume = null; }; },
   };
   const options = {
-    Encoder, Frame,
     schedule(fn) { const key = Symbol(); timers.set(key, fn); return key; },
     unschedule(key) { timers.delete(key); },
   };
-  return { source, options, timers, draw(time) { consume?.(time); }, inspect() { return { active: !!consume, closed }; } };
+  return { source, options, timers, draw() { consume?.(); }, warning(reason) { warnings?.(reason); }, isActive() { return !!consume; } };
 }
 
-test('confirmed VP8 frames package into a WebM and release the real frame subscription', async () => {
+test('CPU-encoded VP8 frames package into WebM and release the real frame subscription', async () => {
   const f = fixture();
-  const take = await startReviewTake(f.source, f.options);
+  const take = startReviewTake(f.source, f.options);
   assert.equal(take.ok, true);
-  f.draw(110); f.draw(190);
+  f.draw(); f.draw();
   take.finish();
   const result = await take.done;
   assert.equal(result.ok, true);
@@ -69,57 +55,88 @@ test('confirmed VP8 frames package into a WebM and release the real frame subscr
   assert.equal(result.frames, 2);
   const header = new Uint8Array(await result.blob.arrayBuffer()).slice(0, 4);
   assert.deepEqual([...header], [0x1a, 0x45, 0xdf, 0xa3]);
-  assert.deepEqual(f.inspect(), { active: false, closed: true });
+  assert.equal(f.isActive(), false);
   assert.equal(f.timers.size, 0);
 });
 
-test('zero/one-frame output and cancelled takes never claim to be videos', async () => {
-  for (const draw of [false, true]) {
-    const f = fixture();
-    const take = await startReviewTake(f.source, f.options);
-    if (draw) f.draw(100);
+test('empty/single frame, invalid WebP, PNG fallback, timeouts, and cancellation are not videos', async () => {
+  for (const [f, tries, diagnostic] of [
+    [fixture(), 0, /0 real frames/],
+    [fixture(), 1, /1 real frames/],
+    [fixture({ frame:'AAAA' }), 2, /valid VP8/],
+    [fixture({ mime:'image/png' }), 2, /lossy WebP/],
+  ]) {
+    const take = startReviewTake(f.source, f.options);
+    for (let i = 0; i < tries; i++) f.draw();
     take.finish();
     const result = await take.done;
     assert.equal(result.ok, false);
-    assert.match(result.reason, new RegExp(draw ? '1 encoded' : '0 encoded'));
+    assert.match(result.reason, diagnostic);
     assert.equal(result.blob, undefined);
+    assert.equal(f.isActive(), false);
   }
   const f = fixture();
-  const take = await startReviewTake(f.source, f.options);
-  take.cancel('No playable preview.');
-  assert.match((await take.done).reason, /No playable preview/);
-  assert.deepEqual(f.inspect(), { active: false, closed: true });
+  const take = startReviewTake(f.source, f.options);
+  f.timers.values().next().value();
+  assert.match((await take.done).reason, /did not finish/);
+  assert.equal(f.isActive(), false);
+  const cancelled = fixture();
+  const abort = startReviewTake(cancelled.source, cancelled.options);
+  abort.cancel();
+  assert.match((await abort.done).reason, /cancelled/);
 });
 
-test('unsupported encoders never tap the game', async () => {
-  const f = fixture();
-  const result = await startReviewTake(f.source, { Encoder: null });
-  assert.equal(result.ok, false);
-  assert.equal(f.inspect().active, false);
+test('WebP extraction obeys RIFF length and validates actual VP8 keyframe data', () => {
+  const good = Uint8Array.from(Buffer.from(sampleWebP,'base64'));
+  assert.ok(webpVideoFrame(good)?.length > 10);
+  assert.equal(webpVideoFrame(good.slice(0,-2)), null);
+  good[8] = 0;
+  assert.equal(webpVideoFrame(good), null);
 });
 
-test('review source taps real rendered frames, scales, throttles, and unsubscribes', () => {
-  const draws = [], times = [];
+test('review source copies each existing rendered frame within a fixed raster budget', () => {
+  const draws = [];
+  let samples = 0, listener = null;
   const canvas = { getContext() { return { drawImage: (...args) => draws.push(args) }; } };
-  let listener = null;
   const sourceFrame = { width: 1920, height: 1080 };
   const engine = { renderer: { domElement: sourceFrame }, observeRenderedFrames(fn) {
     listener = fn;
     return () => { listener = null; };
   } };
   const source = createCinematicReviewSource(engine, { createElement: () => canvas });
-  const stop = source.subscribe((time) => times.push(time));
+  const stop = source.subscribe(() => samples++);
   assert.equal(source.canvas, canvas);
-  assert.ok(canvas.width <= 854 && canvas.height <= 480);
+  assert.equal(canvas.width, 640);
+  assert.equal(canvas.height, 360);
   assert.equal(draws.length, 0);
-  listener(sourceFrame, 0);
-  listener(sourceFrame, 24);
-  listener(sourceFrame, 90);
+  listener(sourceFrame);
+  listener(sourceFrame);
   assert.deepEqual(draws, [
-    [sourceFrame, 0, 0, canvas.width, canvas.height],
-    [sourceFrame, 0, 0, canvas.width, canvas.height],
+    [sourceFrame, 0, 0, 640, 360],
+    [sourceFrame, 0, 0, 640, 360],
   ]);
-  assert.deepEqual(times, [0, 90]);
+  assert.equal(samples, 2);
   stop();
   assert.equal(listener, null);
+});
+
+test('offline review sampling ignores a slow wall clock without changing normal preview timing', (t) => {
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const sequence = { id:'test', shots:[{duration:0.9}] };
+  const manual = createCinematicPlayer();
+  const preview = createCinematicPlayer();
+  manual.play(sequence);
+  preview.play(sequence);
+  now = 1350;
+  preview.update(0.1);
+  assert.equal(preview.active, false);
+  manual.update(0.1, {fixedClock:true});
+  assert.equal(manual.active, true);
+  assert.ok(manual.progress < 0.2);
+  for (let i = 0; i < 8; i++) {
+    now += 1250;
+    manual.update(0.1, {fixedClock:true});
+  }
+  assert.equal(manual.active, false);
 });

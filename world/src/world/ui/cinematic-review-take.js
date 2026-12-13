@@ -1,7 +1,9 @@
-/** Local game-picture recorder: explicit rendered frames, VP8, and WebM; no microphone or uploads. */
+/** Local game-picture recorder: actual rendered frames, CPU WebP/VP8, and WebM; no microphone or uploads. */
 export const REVIEW_TAKE_MS = 30_000;
 export const REVIEW_TAKE_BYTES = 20 * 1024 * 1024;
-const FRAME_RATE = 15;
+export const REVIEW_TAKE_FPS = 10;
+export const REVIEW_TAKE_DEADLINE_MS = 90_000;
+const FRAME_RATE = REVIEW_TAKE_FPS;
 const NOMINAL_FRAME_MS = Math.round(1000 / FRAME_RATE);
 const bytes = (...values) => Uint8Array.of(...values);
 const join = (parts) => {
@@ -62,7 +64,7 @@ export function createCinematicReviewSource(engine, doc = globalThis.document) {
   const surface = engine.renderer?.domElement;
   if (!surface?.width || !surface?.height) return null;
   const canvas = doc.createElement('canvas');
-  const scale = Math.min(1, 854 / surface.width, 480 / surface.height);
+  const scale = Math.min(1, 640 / surface.width, 360 / surface.height);
   const even = (size) => Math.max(2, Math.floor(size * scale / 2) * 2);
   canvas.width = even(surface.width);
   canvas.height = even(surface.height);
@@ -70,103 +72,87 @@ export function createCinematicReviewSource(engine, doc = globalThis.document) {
   if (!ctx) return null;
   return {
     canvas,
-    subscribe(consume) {
-      let last = -Infinity;
-      return engine.observeRenderedFrames((frame, time) => {
-        if (time - last < 1000 / FRAME_RATE) return;
-        last = time;
-        ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
-        consume(time);
+    subscribe(consume, reject) {
+      return engine.observeRenderedFrames((frame) => {
+        try {
+          ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+          consume();
+        } catch {
+          reject('The rendered game frame could not be read.');
+        }
       });
     },
   };
 }
 
-export async function startReviewTake(source, {
-  Encoder = globalThis.VideoEncoder,
-  Frame = globalThis.VideoFrame,
+/** Unwrap a browser-encoded lossy WebP frame as a VP8 keyframe.
+ * Do not accept PNG fallback, VP8L, invalid sizes, or an invented image.
+ */
+export function webpVideoFrame(data) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const tag = (at) => String.fromCharCode(...data.subarray(at, at + 4));
+  if (data.length < 20 || tag(0) !== 'RIFF' || tag(8) !== 'WEBP' || view.getUint32(4, true) + 8 > data.length) return null;
+  const end = view.getUint32(4, true) + 8;
+  for (let at = 12; at + 8 <= end;) {
+    const size = view.getUint32(at + 4, true);
+    if (at + 8 + size > end) return null;
+    if (tag(at) === 'VP8 ') {
+      const frame = data.subarray(at + 8, at + 8 + size);
+      return frame.length > 10 && !(frame[0] & 1) && frame[3] === 0x9d && frame[4] === 0x01 && frame[5] === 0x2a ? frame : null;
+    }
+    at += 8 + size + (size & 1);
+  }
+  return null;
+}
+
+export function startReviewTake(source, {
   schedule = globalThis.setTimeout,
   unschedule = globalThis.clearTimeout,
 } = {}) {
   const canvas = source?.canvas;
-  if (!canvas || typeof source?.subscribe !== 'function' || typeof Encoder?.isConfigSupported !== 'function' || typeof Frame !== 'function') {
-    return { ok: false, reason: 'This browser does not support local VP8 recording. You can still preview the timeline.' };
-  }
-  const config = { codec: 'vp8', width: canvas.width, height: canvas.height, bitrate: 2_000_000, framerate: FRAME_RATE };
-  try {
-    if (!(await Encoder.isConfigSupported(config)).supported) return { ok: false, reason: 'This browser cannot encode VP8 game video.' };
-  } catch {
-    return { ok: false, reason: 'The browser could not check the VP8 video encoder.' };
+  if (typeof canvas?.toDataURL !== 'function' || typeof source?.subscribe !== 'function') {
+    return { ok: false, reason: 'This browser cannot capture rendered game frames.' };
   }
   const samples = [];
-  let encoder, unsubscribe, timer, flushTimer, first = null, last = -1, frames = 0, size = 0, resolve;
-  let ended = false, flushing = false;
+  let unsubscribe, timer, size = 0, resolve, ended = false;
   const done = new Promise((settle) => { resolve = settle; });
-  const stopReading = () => {
-    unsubscribe?.();
-    unsubscribe = null;
-    if (timer != null) unschedule(timer);
-  };
-  const result = (reason = '') => {
+  function result(reason = '') {
     if (ended) return;
     ended = true;
-    stopReading();
-    if (flushTimer != null) unschedule(flushTimer);
-    if (encoder?.state !== 'closed') encoder?.close();
-    const counts = `${frames} rendered frames submitted, ${samples.length} encoded`;
+    unsubscribe?.();
+    if (timer != null) unschedule(timer);
     if (reason || samples.length < 2) {
-      resolve({ ok: false, reason: (reason || 'Not enough rendered video to save.') + ' (' + counts + ')' });
+      resolve({ ok: false, reason: (reason || 'Not enough rendered video to save.') + ` (${samples.length} real frames encoded)` });
       return;
     }
     try {
       resolve({ ok: true, blob: muxReviewWebM({ width: canvas.width, height: canvas.height, samples }), frames: samples.length });
     } catch {
-      resolve({ ok: false, reason: 'Could not package the rendered video. (' + counts + ')' });
+      resolve({ ok: false, reason: 'Could not package the rendered video.' });
     }
-  };
-  const finish = () => {
-    if (ended || flushing) return;
-    flushing = true;
-    stopReading();
-    flushTimer = schedule(() => result('The video encoder did not finish.'), 5000);
-    void encoder.flush().then(() => result(), () => result('The video encoder could not finish.'));
-  };
+  }
   try {
-    encoder = new Encoder({
-      output(chunk) {
-        if (ended) return;
-        if (!chunk.byteLength || size + chunk.byteLength > REVIEW_TAKE_BYTES) {
-          result('The take exceeded the local video limit.');
+    unsubscribe = source.subscribe(() => {
+      if (ended || samples.length >= REVIEW_TAKE_MS / NOMINAL_FRAME_MS) return;
+      try {
+        const still = canvas.toDataURL('image/webp', 0.80);
+        if (!still.startsWith('data:image/webp;base64,')) {
+          result('This browser cannot encode game images as lossy WebP. You can still preview the timeline.');
           return;
         }
-        const data = new Uint8Array(chunk.byteLength);
-        chunk.copyTo(data);
-        samples.push({ data, ms: Math.round(chunk.timestamp / 1000), key: chunk.type === 'key' });
-        size += data.length;
-      },
-      error: () => result('The VP8 video encoder stopped.'),
-    });
-    encoder.configure(config);
-    unsubscribe = source.subscribe((now) => {
-      if (ended || flushing || !Number.isFinite(now) || encoder.encodeQueueSize > 3) return;
-      first ??= now;
-      const ms = Math.round(now - first);
-      if (ms > REVIEW_TAKE_MS) { finish(); return; }
-      if (ms <= last) return;
-      let frame;
-      try {
-        frame = new Frame(canvas, { timestamp: ms * 1000 });
-        encoder.encode(frame, { keyFrame: frames % FRAME_RATE === 0 });
-        last = ms;
-        frames++;
+        const bin = atob(still.slice('data:image/webp;base64,'.length));
+        const frame = webpVideoFrame(Uint8Array.from(bin, (char) => char.charCodeAt(0)));
+        if (!frame) { result('The browser did not return a valid VP8 picture.'); return; }
+        if (size + frame.byteLength > REVIEW_TAKE_BYTES) { result('The take exceeded the local video limit.'); return; }
+        samples.push({ data: frame, ms: samples.length * NOMINAL_FRAME_MS, key: true });
+        size += frame.byteLength;
       } catch {
-        result('The browser could not encode a rendered game frame.');
-      } finally { frame?.close(); }
-    });
-    timer = schedule(finish, REVIEW_TAKE_MS);
+        result('The rendered game picture could not be encoded.');
+      }
+    }, result);
+    timer = schedule(() => result('The renderer did not finish the take in time. Try a shorter sequence.'), REVIEW_TAKE_DEADLINE_MS);
   } catch {
-    result('The browser could not start the VP8 video encoder.');
-    return await done;
+    result('The game could not start frame capture.');
   }
-  return { ok: true, done, finish, cancel: (reason = 'Recording cancelled.') => result(reason) };
+  return { ok: true, done, finish: () => result(), cancel: (reason = 'Recording cancelled.') => result(reason) };
 }

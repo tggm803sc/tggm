@@ -471,6 +471,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicSpeakerName = null;
   let cinematicExpressions = new Map();
   let cinematicEndCallback = null;
+  let cinematicRecordingStep = 0;
   let sceneChangeListener = null;
   let photoMode = false;
   let photoPose = null;
@@ -6308,6 +6309,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         audio.setScore?.(scoreForScene());
         const done = cinematicEndCallback;
         cinematicEndCallback = null;
+        cinematicRecordingStep = 0;
         done?.();
       },
     });
@@ -6315,10 +6317,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Drive the car under a travel sequence, then put it back where it started. */
-  function advanceCinematicTravel() {
+  function advanceCinematicTravel(recordingStep = 0) {
     if (mode !== 'vehicle' || currentSceneId !== 'scene-corridor') return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const step = cinematicTravelClock ? Math.min(0.6, Math.max(0, (now - cinematicTravelClock) / 1000)) : 0;
+    const step = recordingStep || (cinematicTravelClock ? Math.min(0.6, Math.max(0, (now - cinematicTravelClock) / 1000)) : 0);
     cinematicTravelClock = now;
     if (!step) return;
     vanState.speed = 19;
@@ -6330,7 +6332,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
-  function playCinematic(input, { onEnd = null } = {}) {
+  function playCinematic(input, { onEnd = null, reviewFrameRate = 0 } = {}) {
     if (!input) return { ok: false, reason: 'no-sequence' };
     clearFurnitureSeat();
     const playerPlayer = ensureCinematicPlayer();
@@ -6352,6 +6354,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cinematicTravelClock = 0;
     }
     cinematicEndCallback = onEnd;
+    cinematicRecordingStep = Number.isFinite(reviewFrameRate) && reviewFrameRate >= 8 && reviewFrameRate <= 15 ? 1 / reviewFrameRate : 0;
     playerPlayer.setReducedMotion(reducedMotion);
     // A cinematic is not a pause: the world keeps its session and the HUD stays
     // mounted, but movement, traffic and interaction stop until the last shot.
@@ -7839,8 +7842,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     });
     if (cinematicPlayer?.active) {
-      advanceCinematicTravel();
-      cinematicPlayer.update(delta);
+      // Export samples advance only when the existing renderer draws a frame.
+      // The real-time preview keeps wall-clock pacing, even on a slow device.
+      const recordingStep = cinematicRecordingStep;
+      if (!recordingStep || !synthetic) {
+        advanceCinematicTravel(recordingStep);
+        cinematicPlayer.update(recordingStep || delta, { fixedClock: Boolean(recordingStep) });
+      }
       cinematicExpressions.forEach((value, actor) => {
         const target = cinematicActor(actor);
         if (target?.mesh) setStudioExpression(target.mesh, value);
