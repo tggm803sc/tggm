@@ -12,6 +12,15 @@ function cleanCapabilities(value){
 
 // Worker presence is durable, but online/offline is derived from the last heartbeat.
 export function createWorkerStore(path,{onlineMs=ONLINE_MS}={}){
+  // Writers atomically rename complete files. Readers may see the previous or
+  // next committed state, but never need the writer lock or a disk rewrite.
+  async function readState(){
+    let state;
+    try{state=JSON.parse(await readFile(path,'utf8'));}
+    catch(error){if(error.code!=='ENOENT')throw error;state={schema:1,workers:[]};}
+    if(state.schema!==1||!Array.isArray(state.workers))throw Error('Invalid worker state');
+    return state;
+  }
   let tail=Promise.resolve();
   function transaction(fn){
     const next=tail.then(()=>lockedTransaction(fn));
@@ -23,8 +32,7 @@ export function createWorkerStore(path,{onlineMs=ONLINE_MS}={}){
     const lock=path+'.lock',handle=await open(lock,'wx');
     let temp;
     try{
-      let state;try{state=JSON.parse(await readFile(path,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;state={schema:1,workers:[]};}
-      if(state.schema!==1||!Array.isArray(state.workers))throw Error('Invalid worker state');
+      const state=await readState();
       const result=await fn(state);
       temp=path+'.'+randomUUID()+'.tmp';
       const out=await open(temp,'wx');try{await out.writeFile(JSON.stringify(state,null,2));await out.sync();}finally{await out.close();}
@@ -48,8 +56,9 @@ export function createWorkerStore(path,{onlineMs=ONLINE_MS}={}){
     heartbeat(id,now=Date.now()){
       return transaction(s=>{const worker=s.workers.find(w=>w.id===id);if(!worker)return null;worker.lastSeen=now;return view(worker,now);});
     },
-    snapshot(now=Date.now()){
-      return transaction(s=>s.workers.map(w=>view(w,now)).sort((a,b)=>a.id.localeCompare(b.id)));
+    async snapshot(now=Date.now()){
+      const state=await readState();
+      return state.workers.map(w=>view(w,now)).sort((a,b)=>a.id.localeCompare(b.id));
     }
   };
 }

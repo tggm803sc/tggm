@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm,stat,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
@@ -248,6 +248,43 @@ test('the continuous worker drains two locally approved probes without an extern
     if(child.exitCode===null)child.kill();
     await exited;
     await Promise.all([close(ollama),close(app.operatorServer),close(app.workerServer)]);
+    await rm(dir,{recursive:true,force:true});
+  }
+});
+
+test('operator reads do not create state, acquire writer locks, or rewrite committed history',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'tgg-studio-readonly-'));
+  const {app,operator,worker}=await start(dir,{now:()=>1000});
+  try{
+    assert.equal((await call(operator,'/health',{login:null,xff:null})).status,200);
+    assert.equal((await call(operator,'/status')).json.total,0);
+    assert.equal((await call(operator,'/assignments/next')).status,200);
+    assert.equal((await call(operator,'/jobs/read-only-test')).status,404);
+    assert.deepEqual(await readdir(dir),[]);
+
+    assert.equal((await call(operator,'/jobs/enqueue',{method:'POST',body:{id:'read-only-test',type:'model-probe'}})).status,200);
+    assert.equal((await call(worker,'/workers/register',{method:'POST',body:{id:'fixture-worker',capabilities:['model-probe']}})).status,200);
+    const paths=['queue.json','workers.json'].map(name=>join(dir,name));
+    const fingerprints=()=>Promise.all(paths.map(async file=>{
+      const {ino,mtimeNs,ctimeNs}=await stat(file,{bigint:true});
+      return {ino,mtimeNs,ctimeNs,bytes:await readFile(file,'utf8')};
+    }));
+    const before=await fingerprints();
+    await Promise.all(paths.map(file=>writeFile(file+'.lock','writer sentinel',{flag:'wx'})));
+    assert.equal((await call(operator,'/health',{login:null,xff:null})).json.workerConnected,true);
+    const status=await call(operator,'/status');
+    assert.equal(status.status,200);
+    assert.equal(status.json.total,1);
+    assert.equal(status.json.dispatcher.queued,1);
+    assert.equal((await call(operator,'/assignments/next')).status,200);
+    const details=await call(operator,'/jobs/read-only-test');
+    assert.equal(details.status,200);
+    assert.equal(details.json.job.status,'queued');
+    assert.deepEqual(await fingerprints(),before);
+    assert.deepEqual(await Promise.all(paths.map(file=>readFile(file+'.lock','utf8'))),['writer sentinel','writer sentinel']);
+    assert.deepEqual((await readdir(dir)).sort(),['queue.json','queue.json.lock','workers.json','workers.json.lock']);
+  } finally {
+    await Promise.all([new Promise(resolve=>app.operatorServer.close(resolve)),new Promise(resolve=>app.workerServer.close(resolve))]);
     await rm(dir,{recursive:true,force:true});
   }
 });
