@@ -13,6 +13,7 @@
  */
 import { h } from '../../ui/dom.js';
 import { studioSourcePosition, studioTrackOffset } from './studio-transport.js';
+import { analyzeStudioWaveform, waveformWidth } from './studio-waveform.js';
 import {
   AUDIO_ACCEPT,
   CHAIN_PRESETS,
@@ -61,7 +62,7 @@ function roomImpulse(ctx, seconds = 1.8) {
   return impulse;
 }
 
-function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
+function drawLane(canvas, waveform, trackWidthRatio, color = '#d9c7a2') {
   if (!canvas) return;
   const ratio = Math.min(2, Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1));
   const width = canvas.clientWidth || 480;
@@ -87,29 +88,20 @@ function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
     ctx.stroke();
   }
   const mid = height / 2;
-  const bars = peaks?.length || 0;
-  if (bars) {
-    const barWidth = width / bars;
-    ctx.fillStyle = color;
-    for (let index = 0; index < bars; index += 1) {
-      const peak = Math.max(0, Math.min(1, peaks[index] || 0));
-      const tall = Math.max(1, peak * (height - 6));
-      ctx.fillRect(index * barWidth, mid - tall / 2, Math.max(1, barWidth - 0.4), tall);
-    }
-  } else {
-    ctx.strokeStyle = 'rgba(217, 199, 162, 0.35)';
-    ctx.beginPath();
-    ctx.moveTo(0, mid + 0.5);
-    ctx.lineTo(width, mid + 0.5);
-    ctx.stroke();
+  ctx.fillStyle = 'rgba(217, 199, 162, 0.25)';
+  ctx.fillRect(0, Math.round(mid), width, 1);
+  const bars = waveform?.low.length || 0;
+  if (!bars || !(trackWidthRatio > 0)) return;
+  const barWidth = width * trackWidthRatio / bars;
+  const amplitude = Math.max(1, mid - 3);
+  ctx.fillStyle = color;
+  for (let index = 0; index < bars && index * barWidth < width; index += 1) {
+    const low = waveform.low[index];
+    const high = waveform.high[index];
+    if (low === 0 && high === 0) continue;
+    ctx.fillRect(index * barWidth, mid - high * amplitude,
+      Math.max(1, barWidth - 0.4), Math.max(1, (high - low) * amplitude));
   }
-  const x = Math.max(0, Math.min(width, played * width));
-  ctx.strokeStyle = '#f4e6c8';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(x, 0);
-  ctx.lineTo(x, height);
-  ctx.stroke();
 }
 
 export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null } = {}) {
@@ -200,6 +192,17 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     const vocalCanvas = h('canvas', { class: 'w-console-lane-canvas', 'aria-label': 'Vocal waveform' });
     const beatLine = h('span', { class: 'w-console-lane-sub', text: 'No beat loaded' });
     const vocalLine = h('span', { class: 'w-console-lane-sub', text: 'No take recorded' });
+    const wrapLane = (canvas) => h('div', { class: 'w-console-waveform' }, canvas,
+      h('span', { class: 'w-console-wave-playhead', 'aria-hidden': 'true' }));
+    const beatWave = wrapLane(beatCanvas);
+    const vocalWave = wrapLane(vocalCanvas);
+    const analysisLife = new AbortController();
+    let pendingImport = null;
+
+    function analyzeBuffer(buffer, signal = analysisLife.signal) {
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+      return analyzeStudioWaveform(channels, { buckets: LANE_BUCKETS, signal });
+    }
     const fileInput = h('input', {
       class: 'w-console-file',
       type: 'file',
@@ -428,7 +431,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       const label = total ? position + ' of ' + formatClock(total) : 'No audio loaded';
       if (clock.textContent !== position) clock.textContent = position;
       if (timeline.getAttribute('aria-valuetext') !== label) timeline.setAttribute('aria-valuetext', label);
-      paintAll(ratio);
+      overlay.style.setProperty('--studio-playhead', (ratio * 100) + '%');
     }
 
     function readPosition(loop = state.loop) {
@@ -500,10 +503,12 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       if (state.playing) playTransport();
     }
 
-    function paintAll(playedRatio) {
-      drawLane(beatCanvas, state.beat?.peaks, { played: playedRatio });
-      drawLane(vocalCanvas, state.vocal?.peaks, { played: playedRatio, color: '#9fc9d9' });
+    function paintWaveforms() {
+      const total = duration();
+      drawLane(beatCanvas, state.beat?.waveform, waveformWidth(state.beat?.buffer.duration, total, 1));
+      drawLane(vocalCanvas, state.vocal?.waveform, waveformWidth(state.vocal?.buffer.duration, total, 1), '#9fc9d9');
     }
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(paintWaveforms) : null;
 
     // ------------------------------------------------------------ import ---
     async function importFile(file) {
@@ -513,23 +518,24 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         return;
       }
       if (!ensureAudio()) return;
+      pendingImport?.abort();
+      const request = new AbortController();
+      pendingImport = request;
       status.textContent = `Decoding ${file.name}…`;
       try {
         const bytes = await file.arrayBuffer();
         const buffer = await ctx.decodeAudioData(bytes);
-        // Mix the channels into one envelope: the lane is a picture of the
-        // song, and a two-channel picture doubles the bars for no information.
-        const mono = new Float32Array(buffer.length);
-        for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-          const data = buffer.getChannelData(channel);
-          for (let index = 0; index < data.length; index += 1) mono[index] += data[index] / buffer.numberOfChannels;
-        }
+        request.signal.throwIfAborted();
+        status.textContent = `Drawing waveform for ${file.name}…`;
+        const waveform = await analyzeBuffer(buffer, request.signal);
+        request.signal.throwIfAborted();
         stopTransport();
         state.beat = {
           name: file.name,
           buffer,
           bytes: file.size,
-          peaks: decodePeaks(mono, LANE_BUCKETS),
+          waveform,
+          peaks: waveform.peaks,
         };
         beatLine.textContent = importLine({
           name: file.name,
@@ -538,15 +544,16 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
           channels: buffer.numberOfChannels,
         });
         paintPosition(0);
+        paintWaveforms();
         status.textContent = 'Beat loaded. Press play, or record over it.';
         bounceBtn.disabled = false;
         // A beat-only session is still a session: it can be named and kept.
         releaseBtn.disabled = false;
         if (!titleInput.value.trim()) titleInput.value = file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 48);
-      } catch (error) {
-        status.textContent = `Could not decode ${file.name}. Try a WAV, MP3, M4A or OGG file.`;
-        // The console must not die on a bad file.
-        void error;
+      } catch {
+        if (!request.signal.aborted) status.textContent = `Could not decode ${file.name}. Try a WAV, MP3, M4A or OGG file.`;
+      } finally {
+        if (pendingImport === request) pendingImport = null;
       }
     }
 
@@ -756,12 +763,8 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
               return;
             }
             const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
-            const mono = new Float32Array(buffer.length);
-            for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-              const data = buffer.getChannelData(channel);
-              for (let index = 0; index < data.length; index += 1) mono[index] += data[index] / buffer.numberOfChannels;
-            }
-            resolve({ buffer, blob, codec, peaks: decodePeaks(mono, LANE_BUCKETS), name: 'Vocal take' });
+            const waveform = await analyzeBuffer(buffer);
+            resolve({ buffer, blob, codec, waveform, peaks: waveform.peaks, name: 'Vocal take' });
           } catch (error) {
             reject(error);
           }
@@ -796,6 +799,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       state.vocal = take;
       vocalLine.textContent = `Vocal take · ${formatClock(take.buffer.duration)} · ${state.presetId} chain`;
       paintPosition(0);
+      paintWaveforms();
       bounceBtn.disabled = false;
       releaseBtn.disabled = false;
     }
@@ -1301,7 +1305,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
               'section',
               { class: 'w-console-lane' },
               h('div', { class: 'w-console-lane-head' }, h('strong', { text: 'BEAT' }), beatLine, h('span', { class: 'w-console-spacer' }), importBtn),
-              beatCanvas,
+              beatWave,
             ),
             h(
               'section',
@@ -1315,7 +1319,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
               checkBtn,
               recordBtn,
             ),
-              vocalCanvas,
+              vocalWave,
               meter,
             ),
           ),
@@ -1352,6 +1356,9 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     window.addEventListener('keydown', onKey, true);
 
     function teardown() {
+      analysisLife.abort();
+      pendingImport?.abort();
+      observer?.disconnect();
       window.removeEventListener('keydown', onKey, true);
       if (typeof window !== 'undefined' && window.__STUDIO_CONSOLE__ === consoleHandle) delete window.__STUDIO_CONSOLE__;
       stopTransport();
@@ -1378,6 +1385,9 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       node.remove();
     }
     root.appendChild(overlay);
+    observer?.observe(beatCanvas);
+    observer?.observe(vocalCanvas);
+    paintWaveforms();
     status.textContent = 'Import a beat or a song to start. WAV, MP3, M4A, OGG and FLAC all decode.';
     // Handles for an acceptance run: the self-test can be driven and read from
     // the page without clicking, and the console removes them on close.
