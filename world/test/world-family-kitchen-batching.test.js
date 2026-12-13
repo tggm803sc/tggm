@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFamilyHome } from '../src/world/game/family-home.js';
 
-test('Mobile Low batches only fixed cabinet and counter surfaces, preserving their names and colliders', () => {
-  const mobile = buildFamilyHome({settings:{id:'mobile-low',detail:'low',dynamicLights:0}});
+for (const id of ['mobile-low','performance']) test(`${id} batches fixed cabinet and counter surfaces but preserves their names and colliders`, () => {
+  const mobile = buildFamilyHome({settings:{id,detail:'low',dynamicLights:0}});
   const baseline = buildFamilyHome({settings:{detail:'low',dynamicLights:0}});
   const names = {'kitchen-cabinet':5,'kitchen-countertop':4};
   const parts = (scene,name) => {
