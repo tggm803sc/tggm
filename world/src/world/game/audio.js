@@ -607,6 +607,16 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       });
       return;
     }
+    if (kind === 'apartment-box') {
+      noise(0.16, 0.15 * level, 230);
+      blip(83, 0.13, 'triangle', 0.1 * level);
+      return;
+    }
+    if (kind === 'apartment-studio-ready') {
+      noise(0.07, 0.08 * level, 740);
+      blip(440, 0.07, 'sine', 0.06 * level);
+      return;
+    }
     if (kind === 'door') {
       noise(0.25, 0.16 * level, 260);
       return;

@@ -118,6 +118,7 @@ import {
   setupStudio as apartmentSetupStudio,
   signLease as apartmentSignLease,
 } from './life/apartments.js';
+import { playApartmentSound } from './life/apartment-sound.js';
 import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
@@ -546,13 +547,13 @@ function handleHomeAction(action, context = {}) {
       // Opening 2B is also carrying the two boxes in; the move-in checklist then
       // has what it needs for the recording corner without a separate fetch trip.
       if (!apartment.movedIn.includes('boxes')) {
-        applyLifeAction(apartmentMoveInStep(RUNTIME.save, 'boxes'));
+        applyApartmentMove('boxes');
       }
       RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. You put the boxes by the kitchen wall.', 4);
       return;
     }
     if (['boxes', 'bed', 'kitchen'].includes(action)) {
-      applyLifeAction(apartmentMoveInStep(RUNTIME.save, action));
+      applyApartmentMove(action);
       return;
     }
     if (action === 'studio') {
@@ -561,8 +562,7 @@ function handleHomeAction(action, context = {}) {
         void RUNTIME.session?.openStudioConsole?.();
         return;
       }
-      const setup = apartmentSetupStudio(RUNTIME.save);
-      applyLifeAction(setup);
+      const setup = applyApartmentMove('studio');
       RUNTIME.session?.syncSave?.(RUNTIME.save);
       if (setup.ok && storyOffer(RUNTIME.save)) {
         RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
@@ -772,6 +772,14 @@ async function openChesterMarket({ hour } = {}) {
   } finally {
     marketCheckouts.delete(session);
   }
+}
+
+function applyApartmentMove(action) {
+  const before = RUNTIME.save;
+  const result = action === 'studio' ? apartmentSetupStudio(before) : apartmentMoveInStep(before, action);
+  applyLifeAction(result);
+  playApartmentSound(RUNTIME.audio, before, result, action);
+  return result;
 }
 
 /** Tick a Moving Day objective, once, and say so. */
