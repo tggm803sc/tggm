@@ -921,7 +921,7 @@ async function reloadChapterApartment() {
     const world = window.__TGG_WORLD__, save = world.save;
     const a = save.world.life?.apartment || {};
     return { cash:save.profile.cash, profileId:save.profile.id ?? save.profile.name,
-      keys:a.keys, lease:a.lease?.number, studio:a.studio, furniture:a.furnitureRoom?.items,
+      keys:a.keys, lease:a.lease?.number, studio:a.studio, movedIn:a.movedIn, furniture:a.furnitureRoom?.items,
       position:world.session.debugPose().player };
   });
   const before = await getState();
@@ -1090,6 +1090,19 @@ async function apartmentAndStudio() {
   const boxed = await apartment();
   record('apartment:boxes', { movedIn: boxed?.movedIn || [] });
   if (!boxed?.movedIn?.includes('boxes')) fail('apartment:boxes', 'boxes were not carried in');
+  const toast = page.locator('.w-toast');
+  const arrival = await toast.textContent();
+  if (!/^First night in 2B[.]/.test(arrival || '') || !/bed|bedroom/i.test(arrival) || !/recording corner/.test(arrival)) {
+    throw new Error('The first 2B door beat did not offer the two existing physical activities: '+arrival);
+  }
+  await toast.waitFor({ state: 'hidden', timeout: 12000 });
+  await interact(/open the door to 2b/i, 'unit revisit');
+  if (await toast.isVisible() && /^First night in 2B[.]/.test(await toast.textContent() || '')) {
+    throw new Error('The first arrival replayed at an already opened door.');
+  }
+  const revisited = await apartment();
+  if (JSON.stringify(boxed) !== JSON.stringify(revisited)) throw new Error('Reopening the door changed the apartment save.');
+  record('first-night:arrival-once', { freeChoice: true, saveUnchangedOnRevisit: true });
 
   if (chapterOne) await furnishChapterApartment();
 
@@ -1112,7 +1125,20 @@ async function apartmentAndStudio() {
   if (!studio?.studio) fail('apartment:studio', 'recording corner did not set up');
 
   await captureCheckpoint('apartment-2b');
-  if (chapterOne) await reloadChapterApartment();
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugState?.weather?.ambience === '721-east-unit-2b',
+    null, { timeout: 12000 });
+  record('first-night:window-room-tone', { authoredRoom: '721-east-unit-2b' });
+  if (chapterOne) {
+    await reloadChapterApartment();
+    const toast = page.locator('.w-toast:not(.hidden)');
+    if (await toast.count() && /^First night in 2B[.]/.test(await toast.textContent() || '')) throw new Error('Continue replayed the first arrival.');
+  } else {
+    await interact(/open your recording corner/i, 'physical first-night console');
+    await page.locator('.w-console').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByRole('button',{name:'Leave the console',exact:true}).click();
+    await page.locator('.w-console').waitFor({ state: 'hidden' });
+    record('first-night:physical-console', { opened: true, closed: true, noRecordingRequested: true });
+  }
   await controls.press('p');
   await page.waitForTimeout(800);
   const records = page.locator('.w-phone button').filter({ hasText: /Records/i }).first();

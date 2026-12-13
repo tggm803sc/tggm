@@ -526,9 +526,14 @@ function unitInterior(root, colliders) {
   // The boxes to unpack sit against the kitchen's west wall, not in the 1.2 m
   // unit doorway. The old x=6.4 / z=-1.2 stack narrowed that opening to 0.89 m
   // once the capsule radius was counted.
-  solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'boxes' });
-  solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#9a7748', y: 0.5, tag: 'boxes' });
-  detail('apartment-box-tape', 0.1, 0.02, 0.62, material('#d6c39a'), 8.8, 1.02, -2.4);
+  // Matte kraft cartons, separate sizes and recessed tape, using the same
+  // two box meshes plus tape and the original conservative collision footprint.
+  detail('apartment-box-kraft-bottom', 0.8, 0.5, 0.6, material('#ab8960', { roughness: 0.99 }), 8.8, 0.25, -2.4);
+  detail('apartment-box-kraft-top', 0.73, 0.5, 0.55, material('#b9976d', { roughness: 0.97 }), 8.82, 0.75, -2.41);
+  detail('apartment-box-tape', 0.065, 0.006, 0.547, material('#ded1a8', { roughness: 0.7 }), 8.7, 1.004, -2.41);
+  for (const y of [0, 0.5]) {
+    colliders.push({ minX: 8.8 - 0.4, maxX: 8.8 + 0.4, minZ: -2.4 - 0.3, maxZ: -2.4 + 0.3, y, top: y + 0.5, tag: 'boxes', maxY: y + 0.5 });
+  }
 }
 
 export function buildApartments({ settings = {} } = {}) {

@@ -119,6 +119,7 @@ import {
   signLease as apartmentSignLease,
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
+import { firstNightArrival } from './life/apartment-first-night.js';
 import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
@@ -546,10 +547,11 @@ function handleHomeAction(action, context = {}) {
       }
       // Opening 2B is also carrying the two boxes in; the move-in checklist then
       // has what it needs for the recording corner without a separate fetch trip.
-      if (!apartment.movedIn.includes('boxes')) {
-        applyApartmentMove('boxes');
-      }
-      RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. You put the boxes by the kitchen wall.', 4);
+      if (apartment.movedIn.includes('boxes')) return;
+      const before = RUNTIME.save;
+      const result = applyApartmentMove('boxes');
+      const arrival = firstNightArrival(before, result, context);
+      if (arrival) RUNTIME.hud?.showToast?.(arrival, 6.5);
       return;
     }
     if (['boxes', 'bed', 'kitchen'].includes(action)) {
