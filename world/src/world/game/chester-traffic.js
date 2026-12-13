@@ -33,6 +33,12 @@ function freeDistance(actor, blockers) {
   for (const other of blockers) {
     if (other.tag === actor.id || own.maxZ + 0.12 <= other.minZ || own.minZ - 0.12 >= other.maxZ) continue;
     if (actor.dir > 0 ? other.maxX <= own.minX : other.minX >= own.maxX) continue;
+    // A body clipping only our rear is already behind: moving forward
+    // strictly reduces this overlap. Yielding here would strand both cars.
+    const onlyRear = actor.dir > 0
+      ? other.minX <= own.minX && other.maxX < own.maxX
+      : other.maxX >= own.maxX && other.minX > own.minX;
+    if (onlyRear) continue;
     const leading = actor.dir > 0 ? other.minX - own.maxX : own.minX - other.maxX;
     if (leading < clearance) { clearance = leading; blockedBy = other.tag; }
   }
