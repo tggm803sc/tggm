@@ -84,6 +84,13 @@ async function liveScene(name) {
   check(await page.locator('.w-cinema:not([hidden])').count() === 0, name + ' has no visible movie');
   return state;
 }
+await liveScene('family-home');
+await page.waitForFunction(() => /get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || ''));
+await page.keyboard.down('e');
+try {
+  await page.waitForFunction(() => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('wake'));
+} finally { await page.keyboard.up('e'); }
+await page.waitForFunction(() => !window.__TGG_WORLD__.session.cinematicActive);
 const initial = await liveScene('family-home');
 await page.keyboard.down('w');
 // Poll for the displacement instead of assuming a wall-clock window: on a
@@ -103,7 +110,7 @@ try {
   moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
 } catch { /* fall through: the check below reports the unmoved position */ }
 await page.keyboard.up('w');
-check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement immediately');
+check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement after the player wakes');
 await shot('01-live-opening');
 
 // Explicit Studio previews still play, and skip returns control.

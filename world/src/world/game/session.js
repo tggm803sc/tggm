@@ -1,4 +1,5 @@
 import { createCoopGuests } from './coop-session.js';
+import { createTVArrowLatch, isTVArrow, tvInputEditor, tvKey, tvRemoteEnabled } from './tv-remote.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
@@ -465,6 +466,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  let freshWakeWaiting = false;
+  let freshWakeRising = false;
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -625,6 +628,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    if (freshWakeWaiting || freshWakeRising) {
+      if (freshWakeRising) cinematicPlayer?.skip();
+      releaseSleepingRig();
+      cinematicFrame = null;
+      cinematicShotKey = null;
+    }
+    freshWakeWaiting = false;
+    freshWakeRising = false;
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -3409,6 +3420,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let priority = -Infinity;
     for (const anchor of anchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
+      if (anchor.id === 'bed' && currentSceneId === 'scene-family-home' &&
+          save.world?.entry?.movingDay?.done?.includes('wake')) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
@@ -5352,14 +5365,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- input ---
 
+  const tvRemote = tvRemoteEnabled();
+  const tvDirections = tvRemote ? createTVArrowLatch() : null;
   function key(event, down) {
-    const code = event.key;
+    const tvAction = tvRemote && tvKey(event) === 'Enter';
+    const code = tvRemote ? (tvAction && !cinematicPlayer?.active ? 'e' : tvKey(event)) : event.key;
+    if (!code) return;
     // Release held controls even when an overlay consumes key events.
     if (!down) {
       keys.delete(code.toLowerCase());
-      if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
+      if (tvAction || ['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (furnitureBuild || (down && isTyping(event.target))) return;
+    if (furnitureBuild || (down && (isTyping(event.target)
+        || (tvRemote && (tvInputEditor(event.target) || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey))))) return;
+    if (down && tvRemote && code === 'Escape' && event.repeat) return;
+    if (down && tvAction && (hud.paused || hud.dialogueOpen || hud.state.completeOpen || sequencerOpen)) return;
+    if (down && tvAction && event.target?.closest?.('button:not(.w-prompt), a[href], [role="button"], [role="tab"]')) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -5382,6 +5403,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (down && (code === 'Escape' || code === 'Esc')) {
       if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
+      if (tvRemote) clearHeldInput();
       hud.setPaused(!hud.paused);
       event.preventDefault();
       return;
@@ -5408,9 +5430,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
-      if (down && (!furnitureSeat || !keyInteractHeld)) interactPressed = true;
+      if (tvAction) event.preventDefault();
+      if (down && (tvAction ? !event.repeat && !keyInteractHeld : !furnitureSeat || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
       return;
+    }
+    if (down && tvDirections && isTVArrow(code)) {
+      if (hud.paused || hud.dialogueOpen || hud.state.completeOpen || sequencerOpen || studioConsoleOpen || completed) return;
+      if (!keys.has(code.toLowerCase())) tvDirections.press(code);
     }
     if (down) keys.add(code.toLowerCase());
     else keys.delete(code.toLowerCase());
@@ -5442,10 +5469,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   listen(window, 'keydown', (event) => key(event, true));
   listen(window, 'keyup', (event) => key(event, false));
-  listen(window, 'blur', () => {
+  function clearHeldInput() {
     keys.clear();
     keyInteractHeld = false;
     interactHeld = false;
+    if (tvRemote) interactPressed = false;
+    tvDirections?.clear();
+  }
+  listen(window, 'blur', clearHeldInput);
+  if (tvRemote) listen(document, 'visibilitychange', () => {
+    if (document.hidden) clearHeldInput();
   });
   listen(engine.renderer.domElement, 'pointerdown', pointerDown);
   listen(engine.renderer.domElement, 'pointermove', pointerMove);
@@ -5457,10 +5490,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
-    if (keys.has('w') || keys.has('arrowup')) y += 1;
-    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
-    if (keys.has('d') || keys.has('arrowright')) x += 1;
+    const pulse = tvDirections?.consume();
+    if (keys.has('w') || keys.has('arrowup') || pulse?.has('arrowup')) y += 1;
+    if (keys.has('s') || keys.has('arrowdown') || pulse?.has('arrowdown')) y -= 1;
+    if (keys.has('a') || keys.has('arrowleft') || pulse?.has('arrowleft')) x -= 1;
+    if (keys.has('d') || keys.has('arrowright') || pulse?.has('arrowright')) x += 1;
     const touch = hud.touchState;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
@@ -6054,6 +6088,47 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
   }
 
+  // Only the new-career picker asks for this presentation. The walking
+  // capsule stays on its normal legal spawn, including while the visible
+  // actor rests on the mattress. A late licensed rig is fitted before render.
+  function frameFreshWake() {
+    if (!playerMesh) return;
+    const shot = CINEMATIC_SEQUENCES.awakening.shots[0];
+    if (sleepingRig?.mesh !== playerMesh) {
+      const { x, y, z, heading } = shot.stage;
+      playerMesh.position.set(x, y, z);
+      playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+      fitSleepingRig();
+    }
+    playerMesh.visible = true;
+    cinematicFrame = { ...shot.camera, key: 'fresh-wake-waiting', shake: 0 };
+  }
+
+  function beginFreshRise() {
+    freshWakeWaiting = false;
+    cinematicFrame = null;
+    cinematicShotKey = null;
+    releaseSleepingRig();
+    // Restore the same ordinary bedroom actor before the cinematic saves its
+    // restoration point. The player action, not camera playback, records wake.
+    standPlayer();
+    callbacks.onHomeAction?.('bed', { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
+    const skipMotion = reducedMotion || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (skipMotion) { updateCamera(1 / 60, true); return; }
+    const shot = CINEMATIC_SEQUENCES.awakening.shots.find(frame => frame.motion === 'bed-exit');
+    freshWakeRising = true;
+    // Use the same pose track without a stage instruction that relocates the
+    // on-foot solver. Saving at any moment retains the legal standing point.
+    cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
+    playCinematic({
+      id: 'fresh-wake-rise', kind: 'story', skippable: true,
+      shots: [{ duration: 1.6, camera: shot.camera, motion: shot.motion }],
+    }, { onEnd: () => {
+      freshWakeRising = false;
+      updateCamera(1 / 60, true);
+    } });
+  }
+
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
@@ -6231,7 +6306,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           // The procedural body has its own articulated sit/rise path. Keep
           // authored GLTF behavior unchanged until its real clip is accepted.
-          if (!playerFigure) fitSleepingRig();
+          if (freshWakeRising && sleepingRig?.mesh !== playerMesh) {
+            const { x, y, z, heading } = CINEMATIC_SEQUENCES.awakening.shots[0].stage;
+            playerMesh.position.set(x, y, z);
+            playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+          }
+          if (!playerFigure || freshWakeRising) fitSleepingRig();
           const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
           const pose = rig
             ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
@@ -6243,6 +6323,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           // Presentation only: keep collision state and saved progress outside
           // the animated bed. Restore the ordinary player state at cinematic end.
           playerMesh.position.set(pose.x, pose.y, pose.z);
+          if (freshWakeRising && playerFigure && sleepingRig) {
+            // The authored model's measured mattress contact is the start,
+            // not the fallback rig's pivot. Blend that offset out for rising.
+            const first = bedExitPose(0);
+            const fit = Math.max(0, 1 - progress / 0.48);
+            playerMesh.position.x += (sleepingRig.start.x - first.x) * fit;
+            playerMesh.position.y += (sleepingRig.start.y - first.y) * fit;
+            playerMesh.position.z += (sleepingRig.start.z - first.z) * fit;
+          }
           playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
         }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
@@ -7819,6 +7908,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     breathing = engineElapsed;
     const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    if (blocked || cinematicPlayer?.active || photoMode) tvDirections?.clear();
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -7839,7 +7929,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     if (cinematicPlayer?.active) {
       advanceCinematicTravel();
-      cinematicPlayer.update(delta);
+      cinematicPlayer.update(delta, freshWakeRising ? { maxStepSeconds: 0.18 } : undefined);
       cinematicExpressions.forEach((value, actor) => {
         const target = cinematicActor(actor);
         if (target?.mesh) setStudioExpression(target.mesh, value);
@@ -7872,6 +7962,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
       updateCamera(delta);
+      return;
+    }
+
+    if (freshWakeWaiting) {
+      inputVector(delta); // existing keyboard, ACT and gamepad edge handling
+      setPrompt('Press E to get out of bed');
+      if (interactPressed) {
+        interactPressed = false;
+        beginFreshRise();
+      } else {
+        frameFreshWake();
+        updateCamera(delta);
+      }
       return;
     }
 
@@ -8191,7 +8294,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false } = {}) {
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false, opening = false } = {}) {
     const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
@@ -8282,6 +8385,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The house is part of ordinary life, not a mission: no mission id, no
       // objective ring, no timer.
       loadScene('scene-family-home', null, { freeRoam: true, intro: false });
+      freshWakeWaiting = opening === true && save.world?.entry?.mode === 'new-life' &&
+        save.world.entry.stage === 'family-home' && !(save.world.entry.movingDay?.done || []).includes('wake');
+      if (freshWakeWaiting && (!approvedOnly || playerFigure)) frameFreshWake();
       updateCamera(1 / 60, true);
       hud.showTutorial(awaitingStarterGarageDeparture(save)
         ? 'Moving Day · get out of bed and pack · your car is in the family garage'

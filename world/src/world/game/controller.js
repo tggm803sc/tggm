@@ -24,15 +24,33 @@ export function connectedGamepad(nav = typeof navigator !== 'undefined' ? naviga
   catch { return null; }
 }
 
+// Set only by an explicitly enabled private game session. These samples never
+// generate OS keys, menu navigation, camera changes, or generic events.
+let pairedWorldSample=null;
+export function attachPairedWorldController(sample){
+  if(typeof sample!=='function')throw TypeError('A typed World sample is required');
+  const provider={sample};
+  pairedWorldSample=provider;
+  return ()=>{if(pairedWorldSample===provider)pairedWorldSample=null;};
+}
+function readPairedSample(){
+  try{return pairedWorldSample?.sample();}
+  catch{return null;}
+}
 export function gameplayPad(pad, deadzone = 0.16) {
   const axis = index => {
     const value = Number(pad?.axes?.[index]) || 0;
     return Math.abs(value) > deadzone ? Math.max(-1, Math.min(1, value)) : 0;
   };
   const trigger = index => Math.max(0, Math.min(1, Number(pad?.buttons?.[index]?.value) || (pad?.buttons?.[index]?.pressed ? 1 : 0)));
-  return { x: axis(0), y: -axis(1), lookX: axis(2), lookY: axis(3),
+  const remote=readPairedSample();
+  const x=axis(0), y=-axis(1);
+  const hasLocalWalk=Boolean(x||y);
+  const remoteX=remote?.direction==='east'?1:remote?.direction==='west'?-1:0;
+  const remoteY=remote?.direction==='north'?1:remote?.direction==='south'?-1:0;
+  return { x:hasLocalWalk?x:remoteX, y:hasLocalWalk?y:remoteY, lookX: axis(2), lookY: axis(3),
     accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
-    interact: Boolean(pad?.buttons?.[PAD.A]?.pressed),
+    interact: Boolean(pad?.buttons?.[PAD.A]?.pressed)||remote?.interact===true,
     sprint: Boolean(pad?.buttons?.[PAD.LS]?.pressed),
     handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
 }
