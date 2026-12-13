@@ -7906,7 +7906,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     if (cinematicPlayer?.active) {
       advanceCinematicTravel();
-      cinematicPlayer.update(delta);
+      cinematicPlayer.update(delta, freshWakeRising ? { maxStepSeconds: 0.18 } : undefined);
       cinematicExpressions.forEach((value, actor) => {
         const target = cinematicActor(actor);
         if (target?.mesh) setStudioExpression(target.mesh, value);

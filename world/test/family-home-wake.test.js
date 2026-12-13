@@ -133,6 +133,9 @@ test('fresh entry waits in bed until ACT, then skipping the rise restores normal
     assert.equal(session.debugPose().player.x, spawn.x, 'rise changes the rendered actor only');
     assert.equal(session.debugPose().player.z, spawn.z);
     assert.deepEqual(actions, ['bed']);
+    session.debugTick(1);
+    assert.ok(session.cinematicActive && session.debugBody().rx < -1,
+      'slow render tick must not skip the visible beginning of the rise');
     session.skipCinematic();
     body = session.debugBody();
     assert.ok(body.visible && !body.cinematic && Math.abs(body.rx) < 0.01 && Math.abs(body.y) < 0.01);

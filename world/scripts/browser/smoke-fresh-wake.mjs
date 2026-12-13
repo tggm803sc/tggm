@@ -58,13 +58,25 @@ try {
   } else {
     console.log('MOBILE_WAKE_PRE_ACT',JSON.stringify(initial));
     assert.ok(lying(initial),'fresh visible licensed player is horizontal on the real mattress');
-    await page.locator('.w-touch-btn.interact').tap();
-    await page.waitForFunction(() => {
-      const w=window.__TGG_WORLD__;
-      const b=w.session.debugBody();
-      return w.session.cinematicActive && b.rx > -1.47 && b.rx < -0.25;
+    await page.evaluate(() => {
+      const expires = performance.now() + 30000;
+      function observe() {
+        const w=window.__TGG_WORLD__;
+        if (w.session.cinematicActive) {
+          const body=w.session.debugBody();
+          if (body.rx > -1.47 && body.rx < -0.25) {
+            window.__wakeRiseSample = { body, pose:w.session.debugPose(),
+              wake:w.save.world.entry.movingDay.done.filter(id=>id==='wake').length };
+            return;
+          }
+        }
+        if (performance.now() < expires) requestAnimationFrame(observe);
+      }
+      requestAnimationFrame(observe);
     });
-    console.log('MOBILE_WAKE_RISE',JSON.stringify(await snap(page)));
+    await page.locator('.w-touch-btn.interact').tap();
+    await page.waitForFunction(() => Boolean(window.__wakeRiseSample));
+    console.log('MOBILE_WAKE_RISE',JSON.stringify(await page.evaluate(() => window.__wakeRiseSample)));
     // A compositor screenshot may land a frame later than the state sample.
     // Retain the continuous unseeked recording for exact visual rise stills.
     await page.waitForFunction(() => !window.__TGG_WORLD__.session.cinematicActive);
