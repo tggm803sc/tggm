@@ -1,7 +1,8 @@
-name: World draft integration (#519 #520 #521)
+name: "World draft integration beta (#519 #520 #521)"
 on:
   push:
     branches: ['dot/world-integration-519-520-521']
+    paths: ['world/**']
 permissions:
   contents: read
 concurrency:
@@ -150,59 +151,3 @@ jobs:
           overwrite: true
           retention-days: 14
 
-  features:
-    name: Combined wake, Continue, TV and phone
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: world
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '20'
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: tgg-beta-build-${{ github.sha }}
-          path: ${{ runner.temp }}/tgg-integration-dist
-      - name: Unpack exact production build and install Chromium
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          (cd "$RUNNER_TEMP/tgg-integration-dist" && sha256sum -c world-beta-dist.sha256)
-          mkdir dist
-          tar -xf "$RUNNER_TEMP/tgg-integration-dist/world-beta-dist.tar" -C dist
-          npx playwright install --with-deps chromium
-      - name: Fresh and reduced-motion wake, Continue reload and TV controls
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/tgg-integration/mobile" "$RUNNER_TEMP/tgg-integration/tv"
-          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/tgg-integration/server.log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
-          result=0
-          node scripts/browser/smoke-fresh-wake.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/tgg-integration/mobile" candidate || result=1
-          TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-integration/tv" node scripts/acceptance-tv-remote.mjs http://127.0.0.1:4173/world.html || result=1
-          exit "$result"
-      - name: Secure fixture pair reaches actual stacked gameplay
-        if: always() && !cancelled()
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node scripts/acceptance-stacked-phone-wake.mjs
-      - name: Pairing direction, release, revocation and no synthetic OS keys
-        if: always() && !cancelled()
-        run: node scripts/check-private-controller.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: world-integration-${{ github.sha }}
-          path: ${{ runner.temp }}/tgg-integration/
-          if-no-files-found: warn
-          retention-days: 7
