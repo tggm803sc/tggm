@@ -353,3 +353,10 @@ export function memoryPolicy({
     lever: textureOver ? 'textureTier' : geometryOver ? 'geometryDetail' : null,
   };
 }
+
+/** Only the I-77 mobile culling pilot applies the existing spent distance rung. */
+export function corridorDrawDistanceScale(sceneId, mobile, distanceScale = 1) {
+  return sceneId === 'scene-corridor' && mobile
+    ? Math.min(1, Math.max(0.6, Number(distanceScale) || 1))
+    : 1;
+}

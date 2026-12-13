@@ -170,6 +170,15 @@ async function captureCheckpoint(name) {
     audioProfile: window.__TGG_WORLD__.session.debugState?.weather?.ambience ?? null,
   }));
   const viewport = page.viewportSize();
+  const { cameraFar, roadDrawScale, adaptiveScale, drawDistance, stats } = sample.graphics;
+  if (name === 'i77-driving-stream-window' && stats.drawScale < 1) {
+    if (!(roadDrawScale < 1) || Math.abs(cameraFar - (drawDistance * adaptiveScale * roadDrawScale + 80)) > 0.02) {
+      throw new Error('I-77 mobile draw-distance rung did not reach the actual camera projection.');
+    }
+  }
+  if (name === 'charlotte-arrival' && (roadDrawScale !== 1 || Math.abs(cameraFar - (drawDistance * adaptiveScale + 80)) > 0.02)) {
+    throw new Error('I-77 draw-distance rung carried over to the apartment.');
+  }
   const screenshot = path.join(evidenceDir, `${name}.png`);
   await mkdir(evidenceDir, { recursive: true });
   await page.screenshot({ path: screenshot, fullPage: false });

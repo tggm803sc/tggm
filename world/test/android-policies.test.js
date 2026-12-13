@@ -141,3 +141,16 @@ test('memory ceilings name the lever that is over', () => {
   assert.equal(fine.lever, null);
   assert.equal(estimateTextureBytes(256), Math.round(256 * 256 * 4 * (4 / 3)));
 });
+
+test('a spent Android road-distance rung is actual I-77-only visibility, not a new profile default',async()=>{
+ const {corridorDrawDistanceScale,drawCallPolicy}=await import('../src/world/game/android-performance.js');
+ const mobile={mobile:true};
+ const below=drawCallPolicy({sceneId:'scene-corridor',profile:mobile,calls:170,spent:['shadowMapSize','post']});
+ const above=drawCallPolicy({sceneId:'scene-corridor',profile:mobile,calls:171,spent:['shadowMapSize','post']});
+ assert.equal(below.lever,null);
+ assert.equal(above.lever,'drawDistance');
+ assert.equal(corridorDrawDistanceScale('scene-corridor',true,below.distanceScale),1);
+ assert.equal(corridorDrawDistanceScale('scene-corridor',true,above.distanceScale),0.8);
+ assert.equal(corridorDrawDistanceScale('scene-corridor',false,above.distanceScale),1);
+ for(const scene of ['scene-family-home','scene-apartments','scene-neighborhood']) assert.equal(corridorDrawDistanceScale(scene,true,above.distanceScale),1);
+});
