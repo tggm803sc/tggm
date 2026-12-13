@@ -1233,9 +1233,12 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
     [street.x,street.z],[31,13.6],[24,15.15],
   ],{cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,waypointReach:0.38,precisionTouch:true});
   const turn=await waitForSeatedDriver('Chester Market driveway turn');
+  // Lead the tight Main Street turn before the driveway plane. Holding a
+  // slower steering line keeps the physical crossing centered and keeps the
+  // test from reaching the mouth still turning across it on a slow renderer.
   await followRoad('homeward:family-driveway-handoff',[
-    [turn.x,turn.z],[19.20,15.2],[16.60,14.78],[15.65,13.38],[12.85,12.2],[12.2,10.5],
-  ],{expectedHandoff:'scene-family-home',cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,
+    [turn.x,turn.z],[19.20,15.83],[15.83,14.85],[14.94,14.07],[12.89,12.41],[12.2,10.5],
+  ],{expectedHandoff:'scene-family-home',cruise:1.22,tolerance:0.85,minimumLookAhead:1.46,
     waypointReach:0.38,handoffOvershoot:0.5,precisionTouch:true,sampleEveryPaint:true});
   const apron=await waitForSeatedDriver('family driveway');
   await followRoad('homeward:family-garage-approach',[
