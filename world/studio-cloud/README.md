@@ -99,6 +99,17 @@ The local Ollama scope has one active model lease, a durable limit of 30 starts 
 
 Only `model-probe` is implemented. It does not inspect or modify repositories, run builds, create review branches or execute arbitrary commands.
 
+### Optional native Windows storage report
+
+Run `pwsh -NoProfile -File ./world/studio-cloud/Get-PhysicalSystemStorageReport.ps1`
+only when an operator asks for a read-only check directly on the Windows host.
+It reads fixed C: partition/disk metadata and prints one redacted JSON observation.
+A supported direct bus is only what Windows reported, not independent bare-metal
+attestation, write integrity, or a deployment or admission decision. File-backed,
+unrecognized, offline, denied, ambiguous, non-Windows and known hosted/container
+results are unknown. Do not supply container/guest results as native host proof.
+The script is not started by Studio Cloud and its result cannot enable the scheduler.
+
 ## Security and limits
 
 - Both containers: read-only root, non-root `1000:1000`, all capabilities dropped, `no-new-privileges`.
