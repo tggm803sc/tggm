@@ -1195,9 +1195,16 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   // West End north of 8th is physically blocked by the Studio Row frontage
   // (exact obstruction evidence: Actions artifact 16618762364). Do not
   // imply that road works or make the QA car pass through the building.
-  await followRoad('homeward:west-end-to-9th-street',[
-    [seated.x,seated.z],[Math.min(-49,seated.x-8),-17],[-87,-18],[-92,-12],[-92,58],[-86,64],[-55,64],
+  // Brake before the 9th Street bend: at full approach speed the touch
+  // sedan swung to z=71.50 (the kerb is z=72), beyond the lane check.
+  await followRoad('homeward:west-end-9th-approach',[
+    [seated.x,seated.z],[Math.min(-49,seated.x-8),-17],[-87,-18],[-92,-12],[-92,52],
   ],{cruise:9,tolerance:3.4});
+  await driveUntil('Space',(_,state)=>Math.abs(state.speed)<0.3,'homeward:west-end-9th-brake');
+  const corner=await waitForSeatedDriver('West End turn onto 9th Street');
+  await followRoad('homeward:west-end-to-9th-street',[
+    [corner.x,corner.z],[-91,56],[-89,60],[-85,63],[-78,64],[-55,64],
+  ],{cruise:4.4,tolerance:3.4,minimumLookAhead:2.2,sampleEveryPaint:true});
   const ninth=await waitForSeatedDriver('9th Street eastbound');
   await followRoad('homeward:9th-to-meridian-avenue',[
     [ninth.x,ninth.z],[-6,64],[0,58],[0,50],
