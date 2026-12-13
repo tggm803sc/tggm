@@ -137,7 +137,7 @@ export const MOVE_IN = Object.freeze([
  */
 export const UNIT_2B_DETAIL_ANCHORS = Object.freeze([
   { id: 'living', label: 'Living room', prompt: 'Sit down in the living room', x: 10.5, z: 4.2, radius: 1.8 },
-  { id: 'bathroom', label: 'Bathroom', prompt: 'Use the bathroom', x: 8.25, z: 0.35, radius: 1.6 },
+  { id: 'bathroom', label: 'Bathroom sink', prompt: 'Wash up at the sink', x: 8.25, z: 0.35, radius: 0.7 },
 ]);
 
 const round = (value) => Math.round(Number(value) || 0);
