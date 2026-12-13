@@ -746,7 +746,7 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4, waypointReach = 1.5, handoffOvershoot = 3, precisionTouch = false } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, minimumLookAhead = 4, waypointReach = 1.5, handoffOvershoot = 3, precisionTouch = false, sampleEveryPaint = false } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
@@ -818,7 +818,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         else held.delete('Space');
         await updateTouch();
       } else await applyRoadKeys(keys);
-      await nextPaint();
+      if (touch && sampleEveryPaint) await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      else await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
         nextLog = Date.now() + 15000;
@@ -1220,17 +1221,19 @@ async function returnFromPaidGig({ payout, paid, vaultParked }) {
   await southboundToChester();
 
   const street=await waitForSeatedDriver('Chester return');
-  // Arc along the physical westbound lane. Use true feathered touch and
-  // advance close waypoints late, rather than skipping steering targets.
+  // Stay in the westbound lane before turning; a wider arc sweeps the sedan's rear into the Market glazing.
+  await followRoad('homeward:chester-market-turn-approach',[
+    [street.x,street.z],[31,13.6],[24,15.15],
+  ],{cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,waypointReach:0.38,precisionTouch:true});
+  const turn=await waitForSeatedDriver('Chester Market driveway turn');
   await followRoad('homeward:family-driveway-handoff',[
-    [street.x,street.z],[31,14.2],[24,16],[19.75,16],[17.15,15.5],
-    [16.2,14.1],[13.4,12.2],[12.2,10.5],
+    [turn.x,turn.z],[19.20,15.2],[16.60,14.78],[15.65,13.38],[12.85,12.2],[12.2,10.5],
   ],{expectedHandoff:'scene-family-home',cruise:1.55,tolerance:0.85,minimumLookAhead:0.75,
-    waypointReach:0.38,handoffOvershoot:0.5,precisionTouch:true});
+    waypointReach:0.38,handoffOvershoot:0.5,precisionTouch:true,sampleEveryPaint:true});
   const apron=await waitForSeatedDriver('family driveway');
   await followRoad('homeward:family-garage-approach',[
     [apron.x,apron.z],[12.2,8.4],[12.2,1.34],
-  ],{cruise:2,tolerance:0.55,minimumLookAhead:1.3,precisionTouch:true});
+  ],{cruise:2,tolerance:0.55,minimumLookAhead:1.3,precisionTouch:true,sampleEveryPaint:true});
   await driveUntil('Space',(_,state)=>Math.abs(state.speed)<0.2,'homeward:family-garage-stopped');
   const bay=await drive();
   if (bay.x<GARAGE_BAY.minX || bay.x>GARAGE_BAY.maxX || bay.z<GARAGE_BAY.minZ || bay.z>GARAGE_BAY.maxZ) {
