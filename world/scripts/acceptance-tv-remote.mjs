@@ -93,6 +93,9 @@ try {
   await choose(fresh, /^start a new life/i);
   const characterName = fresh.getByLabel('Character name');
   await characterName.waitFor();
+  const stage = fresh.locator('.w-create-preview[data-preview-mode="static"]');
+  await stage.getByRole('img', { name: 'Avatar preview' }).waitFor();
+  assert.equal(await stage.locator('canvas').count(), 0, 'TV character stage must not allocate a WebGL canvas');
   // Deliberately establish editor focus with automation; arrows and Backspace
   // then run as genuine browser editing keys, not game movement/actions.
   await characterName.focus();
@@ -104,15 +107,20 @@ try {
   assert.equal(await characterName.inputValue(), 'Jordan');
   await characterName.blur();
   const menu = name => fresh.getByRole('button', { name }).first();
-  // Creator choice screens are unchanged; use existing buttons for setup to
-  // keep this gate scoped to initial TV focus and gameplay controls.
+  // Stage the first three choices; exercise the reported 04 → 05 boundary
+  // and Start Career with remote-equivalent D-pad and OK only.
   await menu(/^continue$/i).click();
   await fresh.locator('.w-card-choice').first().click();
   await menu(/^continue$/i).click();
   await menu(/^continue$/i).click();
-  await fresh.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).click();
-  await menu(/^continue$/i).click();
-  await menu(/^start career$/i).click();
+  await fresh.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).waitFor();
+  assert.equal(await stage.locator('canvas').count(), 0);
+  await choose(fresh, /Music Producer/i);
+  await choose(fresh, /^continue$/i);
+  await menu(/^start career$/i).waitFor();
+  assert.equal(await stage.locator('canvas').count(), 0);
+  await choose(fresh, /^start career$/i);
+  console.log('PASS TV static character stage, remote-only Career to Profile and Start Career');
   await fresh.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
   await fresh.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
   await started(fresh);
