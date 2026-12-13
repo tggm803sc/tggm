@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
-const [inputA, inputB, output] = process.argv.slice(2);
+const [inputA, inputB, output, readyA, readyB] = process.argv.slice(2);
 const root = new URL('../../public/tv-watch/', import.meta.url);
 const files = new Map();
 for (const [name,type] of [['index.html','text/html'],['watch.css','text/css'],['watch.js','text/javascript']]) {
@@ -21,7 +21,10 @@ const manifest = (sequence,title,file) => ({
   schema:1, status:'ready', verified:true, sequence, title, file,
   mediaSha256: file.slice(6,-4), sourceSha:'a'.repeat(40), publishedAt:Date.now()
 });
-let feed = manifest(1,'First verified fixture',a), polls = 0, requests = [];
+const [approvedA,approvedB]=await Promise.all([readyA,readyB].map(async path=>JSON.parse(await readFile(path,'utf8'))));
+assert.equal(approvedA.file,a);
+assert.equal(approvedB.file,b);
+let feed=approvedA, polls=0, requests=[];
 const server = createServer((req,res)=>{
   const path = new URL(req.url,'http://127.0.0.1').pathname;
   requests.push(path);
@@ -87,7 +90,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('#status').dataset.diagnostic==='invalid-metadata');
   assert.ok(!requests.some(path=>path==='/clip.mp4'));
 
-  feed=manifest(5,'Second verified fixture',b);
+  feed=approvedB;
   await playing(b);
   await page.screenshot({path:join(output,'02-next-playing.png')});
   assert.match(await page.locator('#status').textContent(),/Second verified/);
