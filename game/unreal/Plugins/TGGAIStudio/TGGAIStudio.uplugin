@@ -1,0 +1,18 @@
+{
+   "FileVersion": 3,
+   "Version": 1,
+   "VersionName": "1.0.0",
+   "FriendlyName": "TGG AI Studio",
+   "Description": "TGG AI Studio - Native Unreal Engine 5 editor plugin with TGG AI chat, Blueprint/C++ generation, and complete content creation pipeline",
+   "Category": "Tools",
+   "Tags": "",
+   "DependsOn": [
+      "Engine",
+      "EditorScriptingUtils",
+      "ToolMenus",
+      "UnrealEd"
+   ],
+   "Author": "TGG Productions",
+   "Copyrights": "TGG TRU GO GETTA PRODUCTIONS 2027",
+   "MarketplaceTerms": ""
+}
