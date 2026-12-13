@@ -99,6 +99,14 @@ The local Ollama scope has one active model lease, a durable limit of 30 starts 
 
 Only `model-probe` is implemented. It does not inspect or modify repositories, run builds, create review branches or execute arbitrary commands.
 
+Operator admission caps the number of queued plus leased records at 256 across
+job types. A distinct job that would exceed the cap receives HTTP 429; repeating
+an existing job ID remains idempotent and cannot overwrite its payload. Review
+and completed records are retained and do not consume admission slots. Existing
+records are never pruned to make room. This bounds pending admission, not
+historical storage; model probes independently retain their one-active lease
+and rolling start limit.
+
 ## Security and limits
 
 - Both containers: read-only root, non-root `1000:1000`, all capabilities dropped, `no-new-privileges`.

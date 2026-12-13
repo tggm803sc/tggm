@@ -33,7 +33,22 @@ export function createQueueStore(path){
     }finally{try{if(temp)await unlink(temp);}finally{await handle.close();await unlink(lock);}}
   }
   return {
-    seed(jobs){return transaction(s=>{const ids=new Set(s.jobs.map(j=>j.id));for(const j of jobs){if(!j.id||ids.has(j.id))continue;s.jobs.push({...j,status:'queued',attempt:0,logs:[]});ids.add(j.id);}return s.jobs.length;});},
+    seed(jobs,maxPending=Infinity){
+      return transaction(s=>{
+        const ids=new Set(s.jobs.map(j=>j.id));
+        const added=[];
+        for(const job of jobs){
+          if(!job.id||ids.has(job.id))continue;
+          ids.add(job.id);
+          added.push({...job,status:'queued',attempt:0,logs:[]});
+        }
+        if(added.length&&s.jobs.filter(job=>job.status==='queued'||job.status==='leased').length+added.length>maxPending){
+          throw Object.assign(Error('Pending job limit reached'),{status:429});
+        }
+        s.jobs.push(...added);
+        return {total:s.jobs.length,added:added.length};
+      },result=>result.added>0).then(result=>result.total);
+    },
     claim(worker,now=Date.now(),ttl=900000,eligible){return transaction(s=>{const r=claimJob(s.jobs,worker,now,ttl,eligible);s.jobs=r.jobs;return r.job;});},
     claimProbe(worker,now,ttl,startsPerMinute){
       return transaction(s=>{
