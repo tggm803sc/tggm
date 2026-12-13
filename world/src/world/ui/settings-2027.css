@@ -1015,7 +1015,7 @@
 
 @media (max-width: 760px) {
   .tgg-settings-root {
-    overflow-y: auto;
+    overflow: hidden;
   }
 
   .tgg-set-top {
@@ -1036,6 +1036,9 @@
 
   .tgg-set-body {
     display: block;
+    min-height: 0;
+    overflow-y: auto;
+    scroll-padding-top: 64px;
   }
 
   .tgg-set-rail {
@@ -1106,10 +1109,7 @@
   }
 
   .tgg-set-foot {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    position: relative;
     padding: 10px 14px max(10px, env(safe-area-inset-bottom));
   }
 

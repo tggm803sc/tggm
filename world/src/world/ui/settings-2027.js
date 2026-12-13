@@ -270,6 +270,7 @@ export function openSettings({ save = null, onChange, onClose } = {}) {
   function toggleRow({ id, label, note, value, fallback = true }) {
     const on = value === undefined ? currentBool(id, fallback) : !!value;
     const knob = h('span', { class: 'tgg-set-switch-track' }, h('i'));
+    const stateLabel = h('span', { class: 'tgg-set-switch-label', text: on ? 'ON' : 'OFF' });
     const button = h(
       'button',
       {
@@ -283,10 +284,11 @@ export function openSettings({ save = null, onChange, onClose } = {}) {
           const next = button.getAttribute('aria-checked') !== 'true';
           button.setAttribute('aria-checked', next ? 'true' : 'false');
           button.classList.toggle('is-on', next);
+          stateLabel.textContent = next ? 'ON' : 'OFF';
           emit(id, next);
         },
       },
-      h('span', { class: 'tgg-set-switch-label', text: on ? 'ON' : 'OFF' }),
+      stateLabel,
       knob,
     );
     return h(
