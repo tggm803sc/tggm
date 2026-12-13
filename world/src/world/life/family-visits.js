@@ -113,7 +113,7 @@ export function eatFamilyMeal(save, { day, at = Date.now() } = {}) {
 /** The west face of the family fridge opens onto this clear kitchen aisle. */
 export function canReachFamilyFridge(player, save) {
   return hasMoved(save) && readLife(save).apartment?.keys === true &&
-    Math.abs(player?.x - 7.5) <= 0.18 && Math.abs(player?.z - 1.9) <= 0.29;
+    player?.x >= 7.06 && player.x <= 7.68 && player.z >= 1.50 && player.z <= 2.32;
 }
 
 /** Mom's plate is shared with the kitchen table, never a second daily meal. */
