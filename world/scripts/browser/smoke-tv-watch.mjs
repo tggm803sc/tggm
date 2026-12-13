@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
-const [inputA, inputB, output, readyA, readyB] = process.argv.slice(2);
+const [inputA, inputB, output, readyA, readyB, frameFixture] = process.argv.slice(2);
 const root = new URL('../../public/tv-watch/', import.meta.url);
 const files = new Map();
 for (const [name,type] of [['index.html','text/html'],['watch.css','text/css'],['watch.js','text/javascript']]) {
@@ -24,10 +24,22 @@ const manifest = (sequence,title,file) => ({
 const [approvedA,approvedB]=await Promise.all([readyA,readyB].map(async path=>JSON.parse(await readFile(path,'utf8'))));
 assert.equal(approvedA.file,a);
 assert.equal(approvedB.file,b);
+const png = await readFile(frameFixture);
+const digest = createHash('sha256').update(png).digest('hex');
+const framePath = 'frames/'+digest+'.png';
+const brokenPath = 'frames/'+'d'.repeat(64)+'.png';
+files.set('/'+framePath, ['image/png', png]);
+files.set('/'+brokenPath, ['image/png', png]);
+const frame = (sequence, sha, file) => ({schema:1, sequence, sourceSha:'b'.repeat(40), capturedAt:Date.now(), imageSha256:sha, file});
+let frameFeed = frame(1,digest,framePath);
 let feed=approvedA, polls=0, requests=[];
 const server = createServer((req,res)=>{
   const path = new URL(req.url,'http://127.0.0.1').pathname;
   requests.push(path);
+  if (path === '/build-frame.json') {
+    res.setHeader('Content-Type','application/json');
+    return res.end(JSON.stringify(frameFeed));
+  }
   if (path === '/ready.json') {
     polls++;
     res.setHeader('Content-Type','application/json');
@@ -86,6 +98,11 @@ try {
     }));
     throw error;
   }
+  await page.waitForFunction(()=>document.querySelector('#build-status').dataset.diagnostic==='showing');
+  const still = await page.locator('#build-screen img').getAttribute('src');
+  assert.match(still,/^blob:/);
+  assert.ok((await page.locator('#build-screen').boundingBox()).x < (await page.locator('#screen').boundingBox()).x);
+  frameFeed=frame(2,'d'.repeat(64),brokenPath);
   await page.screenshot({path:join(output,'01-first-playing.png')});
   console.log('first decoded fixture visible');
 
@@ -115,6 +132,9 @@ try {
 
   feed=approvedB;
   await playing(b);
+  await page.waitForFunction(()=>document.querySelector('#build-status').dataset.diagnostic==='unavailable',{}, {timeout:16000});
+  assert.equal(await page.locator('#build-screen img').getAttribute('src'),still);
+  await playing(b);
   await page.screenshot({path:join(output,'02-next-playing.png')});
   assert.match(await page.locator('#status').textContent(),/Second verified/);
   assert.equal(await page.locator('video[data-active]').count(),1);
@@ -143,7 +163,7 @@ try {
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('canvas').count(),0);
   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
-  assert.ok(requests.every(p=>p==='/favicon.ico'||p==='/ready.json'||p==='/'+missing||files.has(p)));
+  assert.ok(requests.every(p=>p==='/favicon.ico'||p==='/ready.json'||p==='/build-frame.json'||p==='/'+missing||files.has(p)));
   console.log('visibility pauses polling and playback; resume retains B; no game or saves');
 } finally {
   await browser?.close();

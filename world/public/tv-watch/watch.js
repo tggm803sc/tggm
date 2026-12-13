@@ -169,4 +169,92 @@
     later(0);
   });
   later(0);
+
+  // Independent, bounded still-frame feed. It never controls verified playback.
+  const buildScreen = document.getElementById('build-screen');
+  const buildStandby = document.getElementById('build-standby');
+  const buildStatus = document.getElementById('build-status');
+  let frameTimer, frameRequest, shownFrame, shownUrl, frameSequence = 0, frameFailures = 0;
+  const frameLimit = 512 * 1024;
+  function laterFrame(delay = 10000) {
+    clearTimeout(frameTimer);
+    if (!document.hidden) frameTimer = setTimeout(checkFrame, delay);
+  }
+  async function readFrame(response) {
+    if (!response.ok || (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() !== 'image/png'
+        || Number(response.headers.get('content-length')) > frameLimit || !response.body?.getReader) throw Error('frame-unavailable');
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(frameLimit);
+    let size = 0;
+    try {
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        if (size + value.length > frameLimit) throw Error('frame-too-large');
+        bytes.set(value, size);
+        size += value.length;
+      }
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+    return bytes.subarray(0, size);
+  }
+  async function checkFrame() {
+    if (frameRequest || document.hidden) return;
+    const controller = new AbortController();
+    frameRequest = controller;
+    const clock = setTimeout(() => controller.abort(), 4000);
+    const options = {cache:'no-store', credentials:'omit', redirect:'error', signal:controller.signal};
+    let stagedUrl;
+    try {
+      const raw = await boundedJson(await fetch(new URL('build-frame.json', root).href, options), controller);
+      if (!raw || raw.schema !== 1 || !Number.isSafeInteger(raw.sequence) || raw.sequence < 1
+          || !/^[a-f0-9]{40}$/.test(raw.sourceSha || '') || typeof raw.sourceSha !== 'string'
+          || !/^[a-f0-9]{64}$/.test(raw.imageSha256 || '') || typeof raw.imageSha256 !== 'string'
+          || !Number.isSafeInteger(raw.capturedAt) || raw.capturedAt > Date.now() + 60000
+          || Date.now() - raw.capturedAt > maxAge
+          || raw.file !== 'frames/' + raw.imageSha256 + '.png') throw Error('invalid-frame');
+      if (raw.sequence <= frameSequence) { frameFailures = 0; return; }
+      const png = await readFrame(await fetch(new URL(raw.file, root).href, options));
+      if (png.length < 33 || ![137,80,78,71,13,10,26,10].every((v,i)=>png[i]===v)
+          || String.fromCharCode(...png.subarray(12,16)) !== 'IHDR') throw Error('invalid-png');
+      const header = new DataView(png.buffer, png.byteOffset, png.byteLength);
+      const w = header.getUint32(16), h = header.getUint32(20);
+      if (!w || !h || w > 960 || h > 540) throw Error('invalid-dimensions');
+      const actual = new Uint8Array(await crypto.subtle.digest('SHA-256', png));
+      if (Array.from(actual, b=>b.toString(16).padStart(2,'0')).join('') !== raw.imageSha256) throw Error('checksum');
+      stagedUrl = URL.createObjectURL(new Blob([png],{type:'image/png'}));
+      const image = new Image();
+      image.alt = 'Game screenshot from the build in progress';
+      image.src = stagedUrl;
+      await image.decode();
+      if (controller.signal.aborted || document.hidden) return;
+      if (shownFrame) shownFrame.replaceWith(image); else buildScreen.append(image);
+      if (shownUrl) URL.revokeObjectURL(shownUrl);
+      shownFrame = image;
+      shownUrl = stagedUrl;
+      stagedUrl = null;
+      frameSequence = raw.sequence;
+      frameFailures = 0;
+      buildStandby.hidden = true;
+      buildStatus.textContent = 'Capture · ' + raw.sourceSha.slice(0,7) + ' · ' + new Date(raw.capturedAt).toISOString().slice(11,16) + ' UTC';
+      buildStatus.dataset.diagnostic = 'showing';
+    } catch (_) {
+      if (!document.hidden) {
+        frameFailures = Math.min(frameFailures + 1, 3);
+        buildStatus.dataset.diagnostic = 'unavailable';
+        if (shownFrame) buildStatus.textContent = 'Last available capture · waiting for a new frame';
+      }
+    } finally {
+      clearTimeout(clock);
+      if (stagedUrl) URL.revokeObjectURL(stagedUrl);
+      frameRequest = null;
+      laterFrame(10000 * 2 ** frameFailures);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(frameTimer);
+    if (document.hidden) frameRequest?.abort(); else laterFrame(0);
+  });
+  laterFrame(0);
 })();

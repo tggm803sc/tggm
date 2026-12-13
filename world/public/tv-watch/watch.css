@@ -8,3 +8,14 @@ video[data-active] { opacity: 1; z-index: 1; }
 #standby { position: absolute; inset: 35% 1rem auto; text-align: center; }
 button { background: #22345b; border: 2px solid #8eafff; border-radius: .4rem; color: white; padding: .7em 1em; font: inherit; }
 button:focus { outline: 4px solid #fcd34d; outline-offset: 4px; }
+
+main { max-width: 1700px; }
+.watch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.15rem; }
+.watch-grid h2 { font-size: 1rem; letter-spacing: .045em; margin: 0 0 .55rem; }
+.watch-grid p { font-size: .95rem; color: #d4ddef; }
+.watch-grid .screen { height: auto; padding-top: 56.25%; border: 1px solid #536282; border-radius: .55rem; }
+.build-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#build-standby { position: absolute; inset: 32% 1rem auto; text-align: center; }
+.badge { display: inline-block; margin-right: .25rem; width: .5em; height: .5em; border-radius: 50%; background: #ffc674; }
+.badge.verified { background: #79dec6; }
+@media (max-width: 680px) { .watch-grid { grid-template-columns: 1fr; } }
