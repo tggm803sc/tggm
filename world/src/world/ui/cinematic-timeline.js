@@ -510,14 +510,19 @@ export function openTimelineEditor({
       return;
     }
     const source = getReviewSource();
-    const capture = startReviewTake(source?.canvas, { onRelease: source?.release });
+    recordBtn.disabled = true;
+    const capture = await startReviewTake(source);
+    if (!root.isConnected) {
+      if (capture.ok) capture.cancel();
+      return;
+    }
     if (!capture.ok) {
+      recordBtn.disabled = false;
       status.textContent = capture.reason;
       status.classList.add('is-error');
       return;
     }
     take = capture;
-    recordBtn.disabled = true;
     root.classList.add('is-previewing');
     const restore = () => root.classList.remove('is-previewing');
     try {
@@ -548,11 +553,15 @@ export function openTimelineEditor({
     player.playsInline = true;
     player.preload = 'metadata';
     player.setAttribute('aria-label', 'Recorded game preview');
+    player.addEventListener('error', () => {
+      status.classList.add('is-error');
+      status.textContent = 'This browser could not play the encoded preview.';
+    }, { once: true });
     const save = make('a', 'tgg-timeline-action is-save-take', 'Save take');
     save.href = takeUrl;
     save.download = 'tgg-review-take.' + (result.blob.type.startsWith('video/mp4') ? 'mp4' : 'webm');
     panel.append(player, save);
-    status.textContent = 'Review take ready. Nothing was uploaded, saved to your career or published.';
+    status.textContent = `${result.frames} game frames recorded. Nothing was uploaded, saved to your career or published.`;
   });
 
   exportBtn.addEventListener('click', () => {
