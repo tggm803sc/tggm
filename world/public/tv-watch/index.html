@@ -2,17 +2,29 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; media-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; media-src 'self'; img-src blob:; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
 <title>TGG World TV Watch</title>
 <link rel="stylesheet" href="watch.css">
 <main>
   <h1>TGG World TV Watch</h1>
-  <div class="screen" id="screen">
+  <div class="watch-grid">
+    <section aria-labelledby="build-title">
+      <h2 id="build-title"><span class="badge"></span> Build in progress</h2>
+      <div class="screen build-screen" id="build-screen">
+        <p id="build-standby">Waiting for a game capture.</p>
+      </div>
+      <p id="build-status" role="status">Build captures appear here. This is not a live stream.</p>
+    </section>
+    <section aria-labelledby="verified-title">
+      <h2 id="verified-title"><span class="badge verified"></span> Verified preview</h2>
+      <div class="screen" id="screen">
     <video id="clip-a" muted playsinline loop preload="none" aria-hidden="true"></video>
     <video id="clip-b" muted playsinline loop preload="none" aria-hidden="true"></video>
     <p id="standby">Waiting for a verified clip.</p>
   </div>
-  <p id="status" role="status">Checking for a clip…</p>
+      <p id="status" role="status">Checking for a clip…</p>
+    </section>
+  </div>
   <button type="button" id="retry">Play / Retry</button>
 </main>
 <script src="watch.js" defer></script>

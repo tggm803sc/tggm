@@ -31,6 +31,7 @@ jobs:
           for color in blue orange; do
             ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=$color:s=320x180:r=24:d=3" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/tv-watch/$color.mp4"
           done
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=teal:s=320x180:r=1" -frames:v 1 -threads 1 "$RUNNER_TEMP/tv-watch/frame.png"
           source_sha="$(git rev-parse HEAD)"
           reviewed_sha="$(sha256sum "$RUNNER_TEMP/tv-watch/blue.mp4" | cut -d' ' -f1)"
           node world/scripts/verify-tv-watch-clip.mjs "$RUNNER_TEMP/tv-watch/blue.mp4" "$source_sha" "$reviewed_sha" 1 'First verified fixture' > "$RUNNER_TEMP/tv-watch/approved-fixture-manifest.json"
@@ -46,7 +47,7 @@ jobs:
           rm "$RUNNER_TEMP/tv-watch/invalid.mp4"
           second_sha="$(sha256sum "$RUNNER_TEMP/tv-watch/orange.mp4" | cut -d' ' -f1)"
           node world/scripts/verify-tv-watch-clip.mjs "$RUNNER_TEMP/tv-watch/orange.mp4" "$source_sha" "$second_sha" 5 'Second verified fixture' > "$RUNNER_TEMP/tv-watch/approved-next-manifest.json"
-          node world/scripts/browser/smoke-tv-watch.mjs "$RUNNER_TEMP/tv-watch/blue.mp4" "$RUNNER_TEMP/tv-watch/orange.mp4" "$RUNNER_TEMP/tv-watch" "$RUNNER_TEMP/tv-watch/approved-fixture-manifest.json" "$RUNNER_TEMP/tv-watch/approved-next-manifest.json" | tee "$RUNNER_TEMP/tv-watch/trace.log"
+          node world/scripts/browser/smoke-tv-watch.mjs "$RUNNER_TEMP/tv-watch/blue.mp4" "$RUNNER_TEMP/tv-watch/orange.mp4" "$RUNNER_TEMP/tv-watch" "$RUNNER_TEMP/tv-watch/approved-fixture-manifest.json" "$RUNNER_TEMP/tv-watch/approved-next-manifest.json" "$RUNNER_TEMP/tv-watch/frame.png" | tee "$RUNNER_TEMP/tv-watch/trace.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
