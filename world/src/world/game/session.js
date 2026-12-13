@@ -31,7 +31,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
-import { connectedGamepad, gameplayPad } from './controller.js';
+import { connectedGamepad, createPairedWorldInputGate, gameplayPad } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
@@ -466,6 +466,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  const pairedWorldInputGate = createPairedWorldInputGate();
   let freshWakeWaiting = false;
   let freshWakeRising = false;
   let cinematicTravelRestore = null;
@@ -6044,6 +6045,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (node.isBone) bones.set(node.name.toLowerCase().replace(/^mixamorig[:_]?/, ''), node);
     });
     const rotations = new Map();
+    const authoredKnees = [];
     const procedural = playerFigure ? null : proceduralBedRig(playerMesh);
     // The fallback has actual hip/knee pivot groups, even without skin bones.
     // Save and restore their previous pose just like the authored bones.
@@ -6071,6 +6073,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
       align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,footDirection));
       align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,footDirection));
+      if (playerFigure && !bed) {
+        const thigh = find([side+'UpLeg','UpperLeg'+short]);
+        const shin = find([side+'Leg','LowerLeg'+short]);
+        const ankle = find([side+'Foot','Foot'+short]);
+        if (thigh && shin && ankle && rotations.has(shin)) {
+          // Convert avatar-right into each licensed bone's own axis; the GLTF
+          // knee orientations are not required to match the procedural rig.
+          const axis = new THREE.Vector3(1, 0, 0)
+            .applyQuaternion(playerMesh.getWorldQuaternion(new THREE.Quaternion()))
+            .applyQuaternion(shin.getWorldQuaternion(new THREE.Quaternion()).invert());
+          authoredKnees.push({ thigh, shin, ankle, axis, lying: shin.quaternion.clone() });
+        }
+      }
       align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,footDirection));
       align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,footDirection));
     }
@@ -6085,7 +6100,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y += (bed?.y ?? 0.79) - bounds.min.y;
       playerMesh.updateMatrixWorld(true);
     }
-    sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
+    sleepingRig = { mesh: playerMesh, rotations, procedural, authoredKnees, start: playerMesh.position.clone() };
+  }
+
+  const wakeKneePoint = new THREE.Vector3();
+  const wakeKneeBend = new THREE.Quaternion();
+  function animateAuthoredWakeKnees(t) {
+    const knees = sleepingRig?.authoredKnees;
+    if (!knees?.length) return;
+    // Reset from the fixed fitted pose to avoid frame-to-frame drift. The
+    // shin can tuck only after its knee clears the physical mattress end.
+    for (const knee of knees) knee.shin.quaternion.copy(knee.lying);
+    const u = Math.max(0, Math.min(1, (t - 0.28) / 0.56));
+    const bend = 0.99 * Math.sin(Math.PI * u) ** 2;
+    if (bend < 0.001) return;
+    for (const knee of knees) {
+      const z = knee.shin.getWorldPosition(wakeKneePoint).z;
+      const clearance = Math.max(0, Math.min(1, (z + 4.29) / 0.12));
+      knee.shin.quaternion.multiply(wakeKneeBend.setFromAxisAngle(knee.axis, bend * clearance));
+    }
   }
 
   // Only the new-career picker asks for this presentation. The walking
@@ -6333,6 +6366,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             playerMesh.position.z += (sleepingRig.start.z - first.z) * fit;
           }
           playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+          if (freshWakeRising && playerFigure) animateAuthoredWakeKnees(pose.t);
         }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.
@@ -7927,6 +7961,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         updateStudioFace(figure, { time, talking });
       }
     });
+    pairedWorldInputGate(blocked || cinematicPlayer?.active || photoMode);
     if (cinematicPlayer?.active) {
       advanceCinematicTravel();
       cinematicPlayer.update(delta, freshWakeRising ? { maxStepSeconds: 0.18 } : undefined);
@@ -9221,6 +9256,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
         rx: playerMesh.rotation.x, visible: playerMesh.visible && (!approvedOnly || !!playerFigure),
         cinematic: Boolean(cinematicPlayer?.active),
+        wakeKneeDegrees: (sleepingRig?.authoredKnees || []).map(({thigh, shin, ankle}) => {
+          const vertex = shin.getWorldPosition(new THREE.Vector3());
+          const upper = thigh.getWorldPosition(new THREE.Vector3()).sub(vertex);
+          const lower = ankle.getWorldPosition(new THREE.Vector3()).sub(vertex);
+          return Math.round(180 - THREE.MathUtils.radToDeg(upper.angleTo(lower)));
+        }),
         bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       };
     },

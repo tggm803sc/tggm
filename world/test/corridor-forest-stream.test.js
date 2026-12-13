@@ -73,3 +73,29 @@ test('terrain arrival re-seats resident geometry and teardown releases shared re
   stream.dispose();
   assert.equal(freed, 1);
 });
+
+test('mobile stream samples elevation once per emitted tree, including after terrain changes',()=>{
+  const root = new Group();
+  let terrain;
+  let queries = 0;
+  const terrainAt = y => ({heightAt: () => { queries++; return y; }});
+  const stream = createCorridorForestStream(root,{mobile:true,sampleTerrain:()=>terrain});
+  let baselineQueries=0, revisedQueries=0;
+  for (const [z,height] of [[18,3],[290,7],[518,11],[168,5]]) {
+    terrain=terrainAt(height);
+    queries=0;
+    stream.update({z});
+    const meshes=cells(root).flatMap(group=>group.children);
+    const trees=meshes.filter(mesh=>/-(wood|far)$/.test(mesh.name)).reduce((total,mesh)=>total+mesh.count,0);
+    const legacy=meshes.reduce((total,mesh)=>total+mesh.count,0);
+    assert.equal(queries,trees);
+    assert.ok(legacy>queries,'retained all trunks, crowns and silhouette instances');
+    for(const trunk of meshes.filter(mesh=>mesh.name.endsWith('-wood'))) {
+      const {y}=instancePosition(trunk);
+      assert.ok(y>height,'re-seated from current terrain revision');
+    }
+    baselineQueries+=legacy; revisedQueries+=queries;
+  }
+  console.log('i77-forest-elevation',JSON.stringify({case:'four mobile scenery mounts/reseats',baselineQueries,revisedQueries}));
+  stream.dispose();
+});
