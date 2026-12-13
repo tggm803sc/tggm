@@ -67,12 +67,35 @@ try{
  await btn('Request scene review').tap();
  const reviewResp = await reviewing;
  assert.equal(reviewResp.status(),200);
- const receipt=await reviewResp.json();
+ let receipt=await reviewResp.json();
  await page.getByText(/Before: 0\.5 · After: 0\.83/).waitFor();
  assert.equal((await data()).assets[0].version,1);
  assert.equal((await data()).assets[0].payload.transform.lift,.5);
  if (options.screenshot) { await btn('Approve and apply locally').scrollIntoViewIfNeeded(); await page.screenshot({path:options.screenshot,timeout:15000}); }
  console.log('Live local Django: matching before/after and unchanged prior to explicit approval.');
+ // Force only local browser persistence to fail; real server still grants one use.
+ await page.evaluate(() => {
+   const setItem = Storage.prototype.setItem;
+   window.restoreWorkshopTestWrites = () => { Storage.prototype.setItem = setItem; delete window.restoreWorkshopTestWrites; };
+   Storage.prototype.setItem = function(key,value) {
+     if (key === 'tgg:builder:library:v1') throw new DOMException('Fixture write failure','QuotaExceededError');
+     return setItem.call(this,key,value);
+   };
+ });
+ const blockedApproval=page.waitForResponse(r=>new URL(r.url()).pathname==='/builder-api/scene-approval');
+ await btn('Approve and apply locally').tap();
+ assert.equal((await blockedApproval).status(),200);
+ await page.getByText('Could not save to this browser. The previous library was kept.').waitFor();
+ assert.deepEqual((await data()).assets,[first]);
+ await page.evaluate(()=>window.restoreWorkshopTestWrites());
+ const retryReview=page.waitForResponse(r=>new URL(r.url()).pathname==='/builder-api/scene-review');
+ await btn('Request scene review').tap();
+ const freshResponse=await retryReview;
+ assert.equal(freshResponse.status(),200);
+ receipt=await freshResponse.json();
+ await page.getByText(/Before: 0\.5 · After: 0\.83/).waitFor();
+ console.log('FAILED WRITE guard kept v1 unchanged and required a fresh review.');
+
  const approving=page.waitForResponse(r=>new URL(r.url()).pathname==='/builder-api/scene-approval');
  await btn('Approve and apply locally').tap();
  const response=await approving;
