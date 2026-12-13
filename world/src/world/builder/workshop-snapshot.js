@@ -1,3 +1,4 @@
+import { BUILDER_SCHEMA_VERSION, LIBRARY_FORMAT, libraryToJSON } from './library.js';
 import { normaliseMaterial } from './materials.js';
 
 export const PRIMITIVES = Object.freeze([
@@ -19,4 +20,19 @@ export function readWorkshopSnapshot(payload) {
     mode: 'primitive', primitive: payload.primitive,
     transform: { scale, rotateY, lift }, material: normaliseMaterial(payload.material),
   };
+}
+
+/** Export only what AI Studio's read-only reviewer needs for this exact revision. */
+export function createWorkshopReviewLibrary(asset) {
+  const payload = readWorkshopSnapshot(asset?.payload);
+  if (!payload || typeof asset.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(asset.id) ||
+      !Number.isSafeInteger(asset.version) || asset.version < 1 || asset.version > 2147483647) return null;
+  // Keep the current record's identity and known procedural values. Do not copy
+  // history, real approval, provenance text, imported mesh bytes or other assets.
+  return libraryToJSON({
+    format: LIBRARY_FORMAT,
+    schemaVersion: BUILDER_SCHEMA_VERSION,
+    assets: [{ id: asset.id, name: asset.name, kind: asset.kind, version: asset.version,
+      approvedForWorld: false, payload, versions: [] }],
+  });
 }

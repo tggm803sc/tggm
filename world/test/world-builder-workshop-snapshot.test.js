@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addAsset, emptyLibrary, loadLibrary, makeRecord, persistLibrary } from '../src/world/builder/library.js';
-import { readWorkshopSnapshot } from '../src/world/builder/workshop-snapshot.js';
+import { createWorkshopReviewLibrary, readWorkshopSnapshot } from '../src/world/builder/workshop-snapshot.js';
 
 const payload = { mode: 'primitive', primitive: 'sphere',
   transform: { scale: 1.6, lift: 0.5, rotateY: 1.2 },
@@ -29,4 +29,25 @@ test('unsupported, out-of-range and malformed snapshots are not reopened as subs
     { ...payload, transform: { ...payload.transform, lift: '1' } }, { ...payload, material: [] }]) {
     assert.equal(readWorkshopSnapshot(data), null);
   }
+});
+
+
+test('review export shares just the saved primitive revision, without private notes/history or approval', () => {
+  const asset = { id: 'asset-prop-review', version: 4, name: 'Sphere', kind: 'prop',
+    approvedForWorld: true, versions: [{version: 3, note: 'private'}],
+    provenance: {creator: 'private'}, payload: {...payload, sourcePath: 'private'} };
+  const raw = createWorkshopReviewLibrary(asset);
+  const result = JSON.parse(raw);
+  assert.equal(result.format, 'tgg.world.builder.library.v1');
+  assert.equal(result.schemaVersion, 1);
+  assert.equal(result.assets.length, 1);
+  assert.equal(result.assets[0].id, asset.id);
+  assert.equal(result.assets[0].version, 4);
+  assert.equal(result.assets[0].approvedForWorld, false);
+  assert.deepEqual(result.assets[0].versions, []);
+  assert.deepEqual(result.assets[0].payload.transform, payload.transform);
+  assert.equal(result.assets[0].payload.material.baseColor, payload.material.baseColor);
+  assert.doesNotMatch(raw, /private/);
+  assert.equal(createWorkshopReviewLibrary({...asset, version: 0}), null);
+  assert.equal(createWorkshopReviewLibrary({...asset, id: '../path'}), null);
 });
