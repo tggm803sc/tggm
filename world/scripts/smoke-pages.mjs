@@ -94,3 +94,9 @@ if (failures.length) {
   process.exit(1);
 }
 console.log('PASS: the published site serves the pages and the built assets');
+
+// The App Check runner already has Chromium and uploads this evidence path.
+if (process.env.CI && process.env.TGG_WORLD_EVIDENCE && new URL(base).hostname === '127.0.0.1') {
+  const { verifyMarketKitchen } = await import('./qa-2b-market-kitchen.mjs');
+  await verifyMarketKitchen(`${base}/world.html`, `${process.env.TGG_WORLD_EVIDENCE}/market-kitchen`);
+}
