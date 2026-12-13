@@ -51,7 +51,7 @@ The exact seven approved starting directions are:
 | AS-STARTER | Chosen starter car | Preserve each car’s collision, seating and wheel pivots; compare matched quarter/driver images. |
 | AS-ROADS | Playable streets, I-77, wayfinding | Reuse route geometry and traffic/spawn boundaries; proof both directions, do not invent a shortcut. |
 | AS-721E | Courtyard, lease desk, office and corridors | Identify accessible entrances and phone legibility; existing door/lease logic remains authoritative. |
-| AS-2B | First apartment room kit | Reuse approved layout; test player-height view and matched roofless blockout. See first render packet. |
+| AS-2B | First apartment room kit | Reuse approved layout; test player-height view and matched roofless blockout. Proposed recording desk child asset: `NEW-2B-DESK-01`. See first render packet. |
 | AS-KEYS | Key and handoff prop | Visual insert only; leasing office grants real keys, prop does not write progression. |
 | AS-BUS | Bus, door mechanism and curb clearance | Approved route timing before final animation; blockout door and player clearance separately. |
 | AS-RETURN-STREET | Changed street and retained landmarks | Scout reusable storefront/curb kit; don’t assert a precise location or a change affecting continuity without approval. |
@@ -74,7 +74,7 @@ Use [first-night draft #558](https://github.com/tggm803sc/tggm/pull/558) and [ch
 | --- | --- | --- |
 | NL-04-S01 | Doorway wide: cartons, visible walk space, bed and desk direction. | Dimensioned plan plus doorway front/side views; reuse walls and playable door. Match an in-game eye-level still. |
 | NL-04-S02 | Player-height box insert: believable scale, matte kraft and weight. | Front/side/back views with one known scale reference, pivot at the usable contact point; preserve instance/collision count. Match quarter-view, and check the carried box doesn't obscure input prompts. |
-| NL-04-S03 | Two equal visual options: the bed to rest, or the gear corner to work. | Bed, recording desk and existing chairs as separate kit parts; mark reach and walking clearances. Match two angles and verify both routes, plus Continue. No UI or scene forces recording. |
+| NL-04-S03 | Two equal visual options: the bed to rest, or the gear corner to work. | Bed, prototype recording desk `NEW-2B-DESK-01` and existing chairs as separate kit parts; mark reach and walking clearances. Match two angles and verify both routes, plus Continue. No UI or scene forces recording. |
 
 Do not infer dimensions from a cinematic lens. Read authored distances first; design to the existing engine scale. For interchange, **1 glTF unit = 1 metre**; document any importer conversion and verify a 1 m reference plus player, car and doorway fit in the actual World build. Capture front, side, rear and three-quarter asset views when relevant, plus material, weather and collision callouts. Keep approved references and source/provenance linked to each asset ID.
 
