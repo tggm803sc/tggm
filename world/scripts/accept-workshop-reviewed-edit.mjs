@@ -39,7 +39,10 @@ const srv=await preview({plugins:[{name:'real-tgg-review-local-fixture',configur
    void transport(req,res,pathname);
  });
 }}],preview:{host:'127.0.0.1',port,strictPort:true}});
-const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browserEnv = {...process.env};
+delete browserEnv.TGG_SCENE_REVIEW_FIXTURE_TOKEN;
+delete browserEnv.TGG_API_TOKEN;
+const browser=await chromium.launch({env:browserEnv,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,acceptDownloads:true});
 await page.context().addCookies([{name:'fixture_operator',value:operator,url:origin,httpOnly:true,sameSite:'Strict'}]);
 page.setDefaultTimeout(35000);
