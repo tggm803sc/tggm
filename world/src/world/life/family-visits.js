@@ -110,6 +110,21 @@ export function eatFamilyMeal(save, { day, at = Date.now() } = {}) {
     });
 }
 
+/** The west face of the family fridge opens onto this clear kitchen aisle. */
+export function canReachFamilyFridge(player, save) {
+  return hasMoved(save) && readLife(save).apartment?.keys === true &&
+    Math.abs(player?.x - 7.5) <= 0.18 && Math.abs(player?.z - 1.9) <= 0.29;
+}
+
+/** Mom's plate is shared with the kitchen table, never a second daily meal. */
+export function eatFamilyFridgePlate(save, options) {
+  if (!hasMoved(save) || readLife(save).apartment?.keys !== true) return null;
+  const meal = eatFamilyMeal(save, options);
+  return !meal.already ? { ...meal, line: meal.visitCompleted
+    ? 'Mom left you a plate. Good to be home.'
+    : 'Mom left you a plate in the fridge.' } : meal;
+}
+
 export const FAMILY_TV = Object.freeze({ x: -4.58, z: 6.10, radius: 0.30, watchSeconds: 12 });
 
 export function canReachFamilyTv(player) {
