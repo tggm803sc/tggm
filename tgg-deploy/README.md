@@ -11,12 +11,22 @@ Run `npm run tgg:platform:start` from the TGG monorepo to start TGG Projects, TG
 - `npm run tgg:deploy:status`
 - `npm run tgg:deploy:serve` (loopback only by default, port 8788)
 - `npm run tgg:deploy:publish -- ./dist --project tgg-hub`
-- `npm run tgg:deploy:rollback`
+- `npm run tgg:deploy:rollback -- --project <project-id> [--release <id>]`
+- `node tgg-deploy/cli.mjs verify --project <project-id> [--release <id>]` checks stored release files against their SHA-256 digest. Omit the release ID to check the active release.
 - `npm run tgg:deploy:backup`, `npm run tgg:deploy:backup:verify`, `npm run tgg:deploy:restore`
 
 ## Build and deploy
 
 Register trusted local worktrees in `tgg-deploy/projects.json`, then run `npm run tgg:deploy:build -- tgg-os`. The runner executes only configured argument arrays (no shell), uses a minimal environment that does not forward GitHub or cloud tokens, confines project and artifact paths to `TGG_WORKSPACE_ROOT`, and publishes only after a successful build. The default TGG OS entry expects sibling checkouts under the workspace root (`tgg-os/` and `tggm/`). Install/build commands execute project code, so only enable repositories you trust.
+
+The `tgg-creative-universe` profile runs the `world/` browser suite, builds the production bundle, and publishes the creative portal and studios to their own release history. From the monorepo root, point the runner at this checkout:
+
+```sh
+TGG_WORKSPACE_ROOT="$PWD" npm run tgg:deploy:build -- tgg-creative-universe
+```
+
+The runner verifies each configured `requiredArtifacts` file before updating the active release. The portal is served at `/sites/tgg-creative-universe/`. This profile packages the browser product. The Android build has a separate toolchain and signing process.
+
 
 ## API and safety
 

@@ -274,8 +274,27 @@ function exteriorEnvironment(root, colliders) {
     add(`apartment-exterior-dumpster-lid-${name}`, 2.3, 0.12, 1.6, pbrMaterial('asphalt-faded'), x, 1.41, z);
     colliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 0.75, maxZ: z + 0.75, tag: 'prop', maxY: 1.5 });
   }
-  for (const x of [-17.2, -16.4]) {
-    add('apartment-exterior-bike-rack', 0.09, 0.9, 4.2, metal, x, 0.45, 19.6);
+  // Open U-shaped rails instead of two opaque strips that looked like a
+  // road barricade. Repeated steel tubing lands on the same service pad,
+  // within the existing whole-rack walk/drive guard.
+  const rackRail = new THREE.CurvePath();
+  const point = (x, y) => new THREE.Vector3(x, y, 0);
+  rackRail.add(new THREE.LineCurve3(point(-0.36, .056), point(-0.36, .60)));
+  rackRail.add(new THREE.QuadraticBezierCurve3(point(-0.36, .60), point(-0.36, .82), point(-0.17, .82)));
+  rackRail.add(new THREE.LineCurve3(point(-0.17, .82), point(0.17, .82)));
+  rackRail.add(new THREE.QuadraticBezierCurve3(point(0.17, .82), point(0.36, .82), point(0.36, .60)));
+  rackRail.add(new THREE.LineCurve3(point(0.36, .60), point(0.36, .056)));
+  const rails = new THREE.InstancedMesh(new THREE.TubeGeometry(rackRail, 18, .038, 6, false), metal, 4);
+  rails.name = 'apartment-exterior-bike-rack';
+  const rackZ = [18.13, 19.12, 20.11, 21.10];
+  const rackMatrix = new THREE.Matrix4();
+  rackZ.forEach((z, i) => rails.setMatrixAt(i, rackMatrix.makeTranslation(-16.8, 0, z)));
+  rails.computeBoundingSphere();
+  root.add(rails);
+  for (const z of rackZ) {
+    for (const x of [-17.16, -16.44]) {
+      add('apartment-exterior-bike-rack-foot', .16, .027, .14, cap, x, .0425, z);
+    }
   }
   colliders.push({ minX: -17.35, maxX: -16.25, minZ: 17.5, maxZ: 21.7, tag: 'prop', maxY: 0.95 });
   add('apartment-exterior-lamp-lot', 3.6, 0.14, 0.18, metal, 8, 4.2, 18.4);
@@ -302,6 +321,9 @@ function unitInterior(root, colliders) {
   const warmShade = pbrMaterial('warmShade', { roughness: 0.6 });
   const ink = material('#182128', { roughness: 0.72 });
   const satin = material('#f1e6d4', { roughness: 0.92 });
+  const mutedOlive = material('#687068', { roughness: 0.93 });
+  const acoustic = material('#394148', { roughness: 1 });
+  const warmEdge = material('#b08c63', { roughness: 0.78 });
   const detail = (name, w, h, d, mat, x, y, z, ry = 0) => {
     const mesh = box(w, h, d, mat, [x, y, z]);
     mesh.name = name;
@@ -366,8 +388,6 @@ function unitInterior(root, colliders) {
   const bedsideShade = detail('apartment-bedside-lamp-shade', 0.3, 0.26, 0.3, warmShade, 14.0, 0.95, 5.0);
   bedsideShade.material = new THREE.MeshStandardMaterial({ color: '#ffe6c2', emissive: '#ffb86b', emissiveIntensity: 0.7, roughness: 0.8 });
   detail('apartment-bedroom-mirror', 0.9, 1.1, 0.04, glass, 17.88, 1.55, 6.1, -Math.PI / 2);
-  detail('apartment-bedroom-curtain-left', 0.24, 1.2, 0.06, linen, 12.2, 1.55, 6.9);
-  detail('apartment-bedroom-curtain-right', 0.24, 1.2, 0.06, material('#e3ddd2', { roughness: 1 }), 13.4, 1.55, 6.9);
 
   // --- Living corner: sofa, table, media unit and a warm floor lamp. --------
   solid(root, colliders, { x: 8.6, z: 4.9, w: 2.5, d: 0.9, h: 0.48, color: '#43515b', tag: 'sofa' });
@@ -383,9 +403,19 @@ function unitInterior(root, colliders) {
   for (const z of [4.16, 5.04]) detail('apartment-television-foot-' + z, 0.24, 0.10, 0.09, ink, 6.40, 0.60, z);
   detail('apartment-television', 0.06, 0.74, 1.32, ink, 6.40, 1.02, 4.6);
   detail('apartment-television-screen', 0.012, 0.66, 1.20, new THREE.MeshBasicMaterial({ color: '#20323c' }), 6.437, 1.02, 4.6);
-  detail('apartment-floor-lamp-base', 0.34, 0.05, 0.34, steel, 11.0, 0.06, 6.75);
-  detail('apartment-floor-lamp-stem', 0.06, 1.45, 0.06, steel, 11.0, 0.78, 6.75);
-  detail('apartment-floor-lamp-shade', 0.46, 0.34, 0.46, warmShade, 11.0, 1.56, 6.75);
+  // An empty furnishing corner remains usable for every saved layout. Keep
+  // finishing beyond z=7.5, mount trim to the south wall and park the lamp
+  // beside it, not halfway across the player's seating camera.
+  detail('apartment-2b-nook-inset', 3.22, 0.86, 0.028, mutedOlive, 12.12, 0.47, 7.866);
+  detail('apartment-2b-nook-cap', 3.25, 0.042, 0.052, warmEdge, 12.12, 0.90, 7.854);
+  detail('apartment-2b-nook-skirting', 3.24, 0.088, 0.054, frame, 12.12, 0.084, 7.851);
+  detail('apartment-2b-nook-wall-print-frame', 0.51, 0.43, 0.044, frame, 12.05, 1.55, 7.855);
+  detail('apartment-2b-nook-wall-print', 0.438, 0.36, 0.013, satin, 12.05, 1.55, 7.828);
+  detail('apartment-2b-nook-wall-print-horizon', 0.438, 0.14, 0.005, mutedOlive, 12.05, 1.452, 7.820);
+  detail('apartment-2b-nook-wall-print-sun', 0.086, 0.085, 0.004, warmEdge, 12.13, 1.593, 7.817);
+  detail('apartment-floor-lamp-base', 0.28, 0.05, 0.28, steel, 10.70, 0.065, 7.68);
+  detail('apartment-floor-lamp-stem', 0.046, 1.36, 0.046, steel, 10.70, 0.768, 7.68);
+  detail('apartment-floor-lamp-shade', 0.32, 0.28, 0.32, warmShade, 10.70, 1.555, 7.68);
   plant('apartment-living-plant', 6.9, 6.9, 1.0);
 
   // --- Kitchen: counter on the partition, fridge and boxes off the hall ---
@@ -449,32 +479,49 @@ function unitInterior(root, colliders) {
   // --- Recording corner: desk, chair, monitors, interface and treatment. -----
   solid(root, colliders, { x: 14.8, z: -1.4, w: 2.2, d: 0.7, h: 0.76, color: '#2c2723', tag: 'studio-desk' });
   detail('apartment-studio-worktop', 2.25, 0.06, 0.74, oak, 14.8, 0.79, -1.4);
-  for (const dx of [-0.55, -0.2]) {
-    detail('apartment-studio-monitor', 0.55, 0.34, 0.14, material('#15171c', { roughness: 0.45 }), 14.8 + dx, 1.06, -1.6);
-    detail('apartment-studio-monitor-screen', 0.46, 0.26, 0.012, new THREE.MeshBasicMaterial({ color: '#7cf6c9' }), 14.8 + dx, 1.06, -1.52);
+  // The two separate displays have visible desk supports. A dark UI with a
+  // small signal accent keeps the screen from turning into a glowing slab.
+  const displayFace = new THREE.MeshBasicMaterial({ color: '#182731', toneMapped: false });
+  const meter = new THREE.MeshBasicMaterial({ color: '#77c5a9', toneMapped: false });
+  for (const [i, x] of [[0, 14.17], [1, 14.79]]) {
+    detail('apartment-studio-monitor-foot-' + i, 0.23, 0.025, 0.17, ink, x, 0.8325, -1.57);
+    detail('apartment-studio-monitor-neck-' + i, 0.047, 0.072, 0.052, ink, x, 0.876, -1.63);
+    detail('apartment-studio-monitor' + (i ? '-right' : ''), 0.54, 0.34, 0.086, ink, x, 1.082, -1.62);
+    detail('apartment-studio-monitor-screen' + (i ? '-right' : ''), 0.475, 0.278, 0.009, displayFace, x, 1.088, -1.572);
+    detail('apartment-studio-screen-track-' + i, 0.40, 0.027, 0.007, meter, x, 1.16, -1.565);
+    detail('apartment-studio-screen-meter-' + i, 0.22 + i * 0.07, 0.026, 0.007, meter, x - 0.074, 1.06, -1.565);
   }
-  detail('apartment-studio-interface', 0.34, 0.08, 0.26, material('#20242c'), 15.66, 0.86, -1.30);
-  detail('apartment-studio-headphone-stand', 0.035, 0.16, 0.06, ink, 15.50, 0.90, -1.63);
-  detail('apartment-studio-headphones', 0.18, 0.14, 0.06, steel, 15.50, 1.02, -1.63);
-  detail('apartment-studio-keyboard', 0.72, 0.04, 0.24, material('#15171c'), 14.2, 0.86, -1.22);
-  detail('apartment-studio-mic-boom', 0.04, 1.15, 0.04, steel, 13.55, 1.35, -1.25);
-  detail('apartment-studio-mic', 0.12, 0.24, 0.12, material('#2a2e34', { metalness: 0.5 }), 13.55, 1.92, -1.25);
+  detail('apartment-studio-interface', 0.34, 0.08, 0.26, ink, 15.66, 0.86, -1.30);
+  detail('apartment-studio-interface-indicator', 0.19, 0.013, 0.010, meter, 15.66, 0.867, -1.166);
+  detail('apartment-studio-headphone-stand', 0.05, 0.19, 0.055, ink, 15.51, 0.915, -1.58);
+  detail('apartment-studio-headphones', 0.17, 0.14, 0.08, acoustic, 15.51, 1.02, -1.58);
+  detail('apartment-studio-keyboard', 0.72, 0.035, 0.21, ink, 14.39, 0.8375, -1.19);
+  for (const z of [-1.13, -1.19, -1.25]) detail('apartment-studio-key-strip-'+z, 0.60, 0.005, 0.023, satin, 14.39, 0.858, z);
+  detail('apartment-studio-mic-foot', 0.16, 0.038, 0.13, ink, 13.77, 0.839, -1.40);
+  detail('apartment-studio-mic-boom', 0.031, 0.52, 0.036, steel, 13.77, 1.10, -1.40);
+  detail('apartment-studio-mic', 0.089, 0.15, 0.082, ink, 13.77, 1.368, -1.40);
+  detail('apartment-studio-pop-filter', 0.13, 0.13, 0.02, acoustic, 13.77, 1.366, -1.319);
   solid(root, colliders, { x: 13.45, z: -0.05, w: 0.55, d: 0.55, h: 0.47, color: '#2b2f38', tag: 'studio-chair' });
   detail('apartment-studio-chair-back', 0.55, 0.57, 0.12, frame, 13.45, 0.74, 0.16);
+  // The west divider is the only solid wall inside this open recording nook.
+  // Its east face is x=12.72, so treatment backs onto the wall, not mid-air.
   for (let i = 0; i < 3; i += 1) {
-    detail(`apartment-acoustic-panel-${i}`, 0.68, 0.82, 0.07, material('#3e4a50', { roughness: 1 }), 13.2 + i * 0.78, 1.72, -3.84);
+    detail(`apartment-acoustic-panel-${i}`, 0.06, 0.82, 0.54, acoustic, 12.75, 1.56, -3.55 + i * 0.59);
   }
-  detail('apartment-studio-panel-side', 0.07, 1.1, 1.6, material('#3e4a50', { roughness: 1 }), 12.72, 1.45, -2.9);
+  detail('apartment-studio-panel-side', 0.04, 0.035, 1.75, warmEdge, 12.738, 1.12, -2.96);
   detail('apartment-studio-rug', 2.7, 0.018, 2.1, material('#3d4248', { roughness: 1 }), 14.6, 0.04, -0.65);
-  detail('apartment-studio-lamp-base', 0.19, 0.045, 0.19, ink, 15.79, 0.842, -1.62);
-  detail('apartment-studio-lamp-stem', 0.035, 0.29, 0.035, steel, 15.79, 1.005, -1.62);
-  detail('apartment-studio-lamp', 0.24, 0.18, 0.23, warmShade, 15.79, 1.22, -1.62);
-  // The studio window belongs in the unit's south wall at z = 8. It used to
-  // float 0.6 m in front of the bath partition, so it was a framed pane in the
-  // middle of a room with nothing behind it.
+  detail('apartment-studio-lamp-base', 0.16, 0.045, 0.16, ink, 15.82, 0.8425, -1.62);
+  detail('apartment-studio-lamp-stem', 0.035, 0.29, 0.035, steel, 15.82, 1.01, -1.62);
+  detail('apartment-studio-lamp', 0.18, 0.17, 0.17, warmShade, 15.82, 1.225, -1.62);
+
+  // Actual south window, shared curtain rail: no panels inside the footprint
+  // of the living-room seat or on the path to the studio/bedroom.
   windowPane(root, 14.8, 1.7, 7.88, 2.4, 1.3, 'apartment-studio-window', -1);
-  detail('apartment-studio-curtain-left', 0.3, 1.75, 0.06, linen, 13.72, 1.5, 7.78);
-  detail('apartment-studio-curtain-right', 0.3, 1.75, 0.06, linen, 15.88, 1.5, 7.78);
+  detail('apartment-2b-south-window-rail', 2.83, 0.045, 0.044, steel, 14.8, 2.43, 7.775);
+  for (const [x, side] of [[13.55,'left'],[16.05,'right']]) {
+    detail('apartment-bedroom-curtain-' + side, 0.24, 1.67, 0.05, linen, x, 1.573, 7.775);
+    detail('apartment-studio-curtain-' + side, 0.10, 1.67, 0.056, satin, x + 0.065, 1.573, 7.741);
+  }
 
   // The boxes to unpack sit against the kitchen's west wall, not in the 1.2 m
   // unit doorway. The old x=6.4 / z=-1.2 stack narrowed that opening to 0.89 m
@@ -482,33 +529,6 @@ function unitInterior(root, colliders) {
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'boxes' });
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#9a7748', y: 0.5, tag: 'boxes' });
   detail('apartment-box-tape', 0.1, 0.02, 0.62, material('#d6c39a'), 8.8, 1.02, -2.4);
-
-  // Recording booth corner (unit 2B): acoustic foam on the walls, a microphone
-  // on a stand, a pop filter, a sound panel behind the mic, and a small crate
-  // of vinyl records. These share the entertainment PBR family so they cost one
-  // program each and read as a working corner, not a flat decal.
-  const foam = pbrMaterial('acoustic-foam');
-  const soundPanel = pbrMaterial('sound-panel');
-  const vinyl = pbrMaterial('vinyl-record');
-  const neonGlass = pbrMaterial('neon-glass');
-  const stageCurtain = pbrMaterial('stage-curtain');
-  // Acoustic foam panels on the unit's north wall behind the desk.
-  for (let i = 0; i < 4; i += 1) {
-    root.add(box(1.0, 1.0, 0.04, foam, [13.0 + i * 1.1, 1.6, -1.7]));
-  }
-  // Sound panel directly behind the microphone position.
-  root.add(box(1.1, 1.1, 0.06, soundPanel, [14.9, 1.55, -1.0]));
-  // Microphone on a stand at the desk.
-  root.add(box(0.05, 0.5, 0.05, material('#2a2a2a'), [14.9, 1.35, -0.9]));
-  root.add(box(0.06, 0.03, 0.12, neonGlass, [14.9, 1.6, -0.84]));
-  root.add(box(0.18, 0.12, 0.12, neonGlass, [14.92, 1.62, -0.82]));
-  // Pop filter.
-  root.add(box(0.14, 0.12, 0.02, material('#dfe6e9'), [14.88, 1.6, -0.88]));
-  // Crate of vinyl records beside the desk.
-  root.add(box(0.4, 0.3, 0.3, vinyl, [15.9, 0.18, -0.7]));
-  root.add(box(0.42, 0.02, 0.32, material('#2a2a2a'), [15.9, 0.35, -0.7]));
-  // Stage curtain over the booth corner's open side.
-  root.add(box(2.2, 2.2, 0.04, stageCurtain, [14.6, 1.4, -2.3]));
 }
 
 export function buildApartments({ settings = {} } = {}) {
@@ -544,7 +564,8 @@ export function buildApartments({ settings = {} } = {}) {
   floor(root, { x: 16, z: 2, w: 20, d: 12, color: '#765947', name: 'unit-2b', finish: 'oak-light', roughness: 0.56 });
   floor(root, { x: 4, z: 12, w: 12, d: 8, color: '#41454a', name: 'laundry' });
   floor(root, { x: 14, z: -12, w: 8, d: 4, color: '#3a3f43', name: 'stairs' });
-  floor(root, { x: 20, z: -1.5, w: 4, d: 13, color: '#3f322c', name: 'unit-hall' });
+  // Hall finish stops at the unit slab; coincident tops flicker on mobile.
+  floor(root, { x: 20, z: -6, w: 4, d: 4, color: '#3f322c', name: 'unit-hall' });
   grounds.push(
     { minX: -18, maxX: -2, minZ: -14, maxZ: -4, top: 0, y: 0, tag: 'lobby' },
     { minX: -2, maxX: 10, minZ: -14, maxZ: -8, top: 0, y: 0, tag: 'office' },
@@ -701,15 +722,24 @@ export function buildApartments({ settings = {} } = {}) {
   // and the building notice board by the stairwell door.
   root.add(box(1.1, 0.8, 0.05, material('#5a4632'), [17.0, 1.65, -7.86]));
   root.add(box(0.98, 0.68, 0.02, material('#e8dfc9'), [17.0, 1.65, -7.83]));
-  root.add(box(0.06, 0.5, 0.12, material('#8a8f96', { metalness: 0.4 }), [5.2, 1.5, -7.9]));
-  root.add(box(0.5, 0.05, 0.12, material('#8a8f96', { metalness: 0.4 }), [5.2, 1.76, -7.9]));
-  for (const [x, number] of [[0, '1A'], [3, '2A'], [15.4, '2B'], [17.2, '2C']]) {
+  fixture('hall-office-return-trim', 0.58, 0.075, 0.045, publicOak, 7.21, 1.72, -7.858);
+  for (const x of [7.04, 7.21, 7.38]) fixture('hall-wall-hook', 0.035, 0.085, 0.048, publicBrass, x, 1.70, -7.813);
+  for (const [x, number] of [[0, '1A'], [3, '2A'], [17.2, '2C']]) {
     root.add(box(1.0, 2.05, 0.08, material('#5a3f2c'), [x, 1.02, -7.9]));
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15),
       new THREE.MeshBasicMaterial({ map: typeof document !== 'undefined' ? signTexture(number, {background:'#29251e',color:'#f4e0a7',width:256,height:128}) : null, toneMapped:false }));
     plaque.name = 'apartment-door-number-'+number;
     plaque.position.set(x, 1.6, -7.84);
     root.add(plaque);
+  }
+  // Connect what the player reads in the hall with where they walk.
+  // All overhead signs hang above the standing capsule. Flush thresholds
+  // make the two open approaches readable without adding physics barriers.
+  for (const [x, label, id] of [[11.08, '2B · KITCHEN', 'kitchen'], [14.88, '2B · STUDIO', 'studio']]) {
+    fixture('hall-2b-' + id + '-threshold', 1.73, 0.008, 0.30, publicOak, x, 0.0445, -4.02);
+    fixture('hall-2b-' + id + '-valance', 1.68, 0.24, 0.105, publicOak, x, 2.58, -4.03);
+    publicSign(id === 'studio' ? 'apartment-door-number-2B' : 'apartment-2b-kitchen-approach',
+      label, '', x, 2.57, -4.088, 1.58, 0.18, Math.PI);
   }
   root.add(box(1.6, 2.2, 0.12, material('#8a9098', { metalness: 0.6 }), [-1.2, 1.1, -7.9]));
   ceilingLamp(root, 6, -5.4, '#ffe9c8', lights >= 4);

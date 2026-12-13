@@ -58,7 +58,9 @@ Current adapters:
 | `echo-simulated` | `text.generate` | `TGG_ENABLE_SIMULATED=1`. Output starts with `[SIMULATED]`. |
 | image / audio | — | No local runtime is bundled; endpoints answer `503 awaiting_infrastructure`. |
 
-Nothing downloads weights. Discovery scans configured directories and adoption is an explicit action.
+The Ollama runtime panel also reports loaded model memory and VRAM from Ollama when available. A missing usage report leaves the runtime readiness result intact.
+
+Nothing downloads weights. Discovery scans configured directories for local artifacts and checks SHA-256 when a registered artifact has the same size. This recognizes renamed copies and distinguishes different weights with the same name and size. Adoption is an explicit action.
 
 ## Registry
 
@@ -114,7 +116,7 @@ Promotion runs a health gate:
 3. a local runtime can serve that version,
 4. an inference smoke test for the built-in adapters.
 
-Passing promotes the version to `active` and stores the previous one for rollback. Failing records the attempt as `candidate` with status `pending-infrastructure` (or `failed` for a corrupt artifact) and **leaves the healthy active version in place**. A health check never promotes a candidate by itself.
+Passing promotes the version to `active` and stores the previous one for rollback. Failing records the attempt as `candidate` with status `pending-infrastructure` (or `failed` for a corrupt artifact) and **leaves the healthy active version in place**. Ollama versions need a mapping to an installed tag. A health check reports readiness for explicitly promoting a candidate. Rollback rechecks the previous artifact and runtime before switching. A failed rollback returns HTTP 409 with the health report and keeps the active and previous versions available for recovery.
 
 ## Integration contracts
 

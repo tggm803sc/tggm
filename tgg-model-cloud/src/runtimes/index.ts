@@ -83,19 +83,42 @@ export class RuntimeManager {
     return this.cache;
   }
 
+  async resourceDescriptors(force = false): Promise<RuntimeDescriptor[]> {
+    const descriptors = await this.descriptors(force);
+    if (!descriptors.some((entry) => entry.id === "ollama" && entry.status === "available")) return descriptors;
+    const loadedModels = await this.ollama.probeResources();
+    return descriptors.map((entry) => entry.id === "ollama"
+      ? { ...entry, detail: { ...entry.detail, loadedModels } }
+      : entry);
+  }
+
   async descriptor(id: string): Promise<RuntimeDescriptor | null> {
     return (await this.descriptors()).find((entry) => entry.id === id) ?? null;
   }
 
-  async runtimeStatusFor(version: VersionRecord): Promise<{ status: string; runtime: string | null; ready: boolean; reason: string }> {
-    const descriptors = await this.descriptors();
+  async runtimeStatusFor(version: VersionRecord, fresh = false): Promise<{ status: string; runtime: string | null; ready: boolean; reason: string }> {
     if (version.runtimeHint === "builtin-embedding") {
       return { status: "available", runtime: "builtin-embedding", ready: true, reason: "Served by the built-in lexical embedder." };
     }
     if (version.runtimeHint === "builtin-classifier") {
       return { status: "available", runtime: "builtin-classifier", ready: true, reason: "Served by the built-in classifier (needs a labeled dataset at call time)." };
     }
+    const descriptors = await this.descriptors(fresh);
     const match = descriptors.find((entry) => entry.id === (version.runtimeHint ?? ""));
+    if (match?.id === "ollama" && match.status === "available") {
+      const runtimeModel = version.runtimeModel;
+      const installed = runtimeModel && match.models?.some((model) => ollamaTag(model) === ollamaTag(runtimeModel));
+      if (!installed) {
+        return {
+          status: "awaiting-infrastructure",
+          runtime: match.id,
+          ready: false,
+          reason: runtimeModel
+            ? `Ollama model "${runtimeModel}" is not installed.`
+            : "Set runtimeModel to the installed Ollama tag for this version.",
+        };
+      }
+    }
     if (match) {
       return {
         status: match.status,
@@ -324,4 +347,9 @@ export function unavailableFromRuntime(error: RuntimeUnavailableError) {
     })),
     simulatedFallbackAvailable: false,
   });
+}
+
+function ollamaTag(model: string): string {
+  // An untagged reference uses latest. A colon in the registry host can be a port.
+  return model.slice(model.lastIndexOf("/") + 1).includes(":") ? model : `${model}:latest`;
 }

@@ -57,7 +57,8 @@ test('walking straight out of the front door lands in the Chester block', () => 
   const foot = session.debugFoot();
   assert.ok(foot.z > 8 && foot.z < 11, `spawned on the porch outside the house (${foot.z})`);
   assert.ok(Math.abs(foot.x) < 1.5, 'in front of the door, not across the block');
-  assert.ok(tutorials.some((line) => /driveway|drive/i.test(line)), 'the street says where the car is');
+  assert.ok(tutorials.some((line) => /still in the family garage/i.test(line)), 'the street says where the car really is');
+  assert.equal(session.debugVehicle().inScene,false,'a walk outside never duplicates the starter at the curb');
   assert.deepEqual(actions, ['leave'], 'walking out is the same event as pressing E at the door');
 });
 

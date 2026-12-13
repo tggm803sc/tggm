@@ -1,0 +1,213 @@
+{
+    "format": "tgg-world-save",
+    "version": 1,
+    "slots": [
+        {
+            "format": "tgg-world-save",
+            "version": 1,
+            "slot": "slot-1",
+            "profile": {
+                "id": "profile-a",
+                "name": "Garage Starter QA",
+                "avatar": {
+                    "name": "Garage Starter QA",
+                    "bodyType": "athletic",
+                    "skin": "umber",
+                    "hair": "fade",
+                    "hairColor": "black",
+                    "outfit": "street",
+                    "accessory": "none",
+                    "face": "oval",
+                    "eyes": "brown",
+                    "brow": "straight",
+                    "facialHair": "clean",
+                    "skinFinish": "satin",
+                    "castOutfit": "male-suit",
+                    "bodySource": "licensed",
+                    "identityId": "casual-man-cc0",
+                    "faceRig": {
+                        "jawWidth": 1,
+                        "cheek": 1,
+                        "foreheadWidth": 1,
+                        "foreheadHeight": 1,
+                        "chinWidth": 1,
+                        "chinHeight": 1,
+                        "eyeSpacing": 1,
+                        "eyeSize": 1,
+                        "eyeAngle": 1,
+                        "noseLength": 1,
+                        "noseWidth": 1,
+                        "noseBridgeWidth": 1,
+                        "noseTipWidth": 1,
+                        "noseTipHeight": 1,
+                        "nostrilWidth": 1,
+                        "mouthWidth": 1,
+                        "lipThickness": 1,
+                        "upperLipHeight": 1,
+                        "lowerLipHeight": 1,
+                        "smileWidth": 1,
+                        "earSize": 1,
+                        "earAngle": 1,
+                        "earProtrusion": 1,
+                        "hairline": 0
+                    },
+                    "faceExpression": "neutral",
+                    "heightScale": 1,
+                    "buildScale": 1,
+                    "accent": "#7cf6c9"
+                },
+                "backgroundId": "graft",
+                "careerId": "producer",
+                "careerLabel": "Music Producer",
+                "districtId": "harborline",
+                "cash": 1350,
+                "energy": 85,
+                "reputation": 6,
+                "xp": 0,
+                "skills": {
+                    "performance": 1,
+                    "writing": 1,
+                    "production": 3,
+                    "business": 1
+                },
+                "contacts": 2,
+                "vehicles": [],
+                "ownedProperty": null,
+                "releases": [],
+                "createdAt": 10,
+                "day": 1,
+                "hour": 23
+            },
+            "progress": {
+                "level": 1,
+                "xp": 0,
+                "missionsCompleted": [],
+                "missionsUnlocked": [
+                    "m1-01-deadline-gate-9"
+                ],
+                "districtsUnlocked": [
+                    "harborline"
+                ],
+                "chapterId": "ch1-arrival"
+            },
+            "world": {
+                "timeOfDay": "night",
+                "day": 1,
+                "hour": 23,
+                "weatherSeed": 17,
+                "venues": {},
+                "story": {
+                    "decisions": {},
+                    "flags": {}
+                },
+                "career": {
+                    "careerId": null,
+                    "xp": 0,
+                    "gigs": 0,
+                    "lastWorkDay": null,
+                    "sideDay": {},
+                    "history": []
+                },
+                "careers": {},
+                "bookings": {
+                    "day": 0,
+                    "offers": [],
+                    "history": []
+                },
+                "relationships": {},
+                "phone": {
+                    "threads": [],
+                    "calls": [],
+                    "alerts": [],
+                    "seeded": false,
+                    "nav": null,
+                    "lastReadAt": 0
+                },
+                "garage": {
+                    "vehicles": [
+                        {
+                            "id": "compact-sedan",
+                            "name": "Meridian Horizon",
+                            "plate": "TGG 14",
+                            "condition": 100,
+                            "fuel": 92,
+                            "paint": null
+                        }
+                    ],
+                    "activeVehicleId": "compact-sedan"
+                },
+                "entry": {
+                    "mode": "new-life",
+                    "stage": "family-home",
+                    "origin": {
+                        "country": "United States",
+                        "state": "South Carolina",
+                        "county": "Chester County",
+                        "hometown": "Chester",
+                        "neighborhood": "Downtown Chester",
+                        "destination": "Charlotte",
+                        "destinationState": "North Carolina",
+                        "background": "leaving-home",
+                        "careerId": "music-producer"
+                    },
+                    "vehicleId": "compact-sedan",
+                    "missionId": null,
+                    "suspendedMission": null,
+                    "starterGaragePending": true,
+                    "movingDay": {
+                        "done": [
+                            "ride",
+                            "wake",
+                            "dress",
+                            "pack",
+                            "gear",
+                            "phone",
+                            "family",
+                            "breakfast"
+                        ],
+                        "startedAt": 20
+                    },
+                    "startedAt": 20,
+                    "legacy": false
+                },
+                "position": {
+                    "version": 1,
+                    "sceneId": "scene-family-home",
+                    "mode": "foot",
+                    "player": {
+                        "x": 10.45,
+                        "y": 0,
+                        "z": 3.25,
+                        "heading": 1.5707963267948966
+                    },
+                    "vehicle": {
+                        "id": "compact-sedan",
+                        "x": 12.2,
+                        "z": 2.2,
+                        "heading": 0
+                    },
+                    "seatId": null
+                }
+            },
+            "session": null,
+            "releases": [],
+            "settings": {
+                "profile": "auto",
+                "displayProfile": "auto",
+                "uiScale": 0,
+                "weatherFx": true,
+                "reducedMotion": false,
+                "sound": true,
+                "subtitles": true,
+                "cameraShake": true,
+                "trafficLaws": true,
+                "lookSensitivity": 1,
+                "largeText": false
+            },
+            "createdAt": 20,
+            "modified": 1797095632649,
+            "playSeconds": 0,
+            "revision": 1
+        }
+    ]
+}

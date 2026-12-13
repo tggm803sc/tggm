@@ -1,0 +1,42 @@
+name: TGG first career gig acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-opening-career-acceptance.yml'
+      - 'world/src/world/opening-career.js'
+      - 'world/test/opening-career.test.js'
+      - 'world/scripts/check-opening-career.mjs'
+permissions:
+  contents: read
+jobs:
+  producer-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/opening-career.test.js test/world-story-journey.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Open the career lead, drive across the connector and complete the actual Vault pitch
+        run: |
+          set -euo pipefail
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/first-gig"
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          git rev-parse HEAD > "$TGG_EVIDENCE_DIR/checked-out-revision.txt"
+          npm run preview -- --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/check-opening-career.mjs http://127.0.0.1:4173/world.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-career-gig-evidence
+          path: ${{ runner.temp }}/first-gig/

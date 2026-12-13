@@ -81,7 +81,7 @@ export function createCareerSave({ profile, now = Date.now(), origin = ORIGIN_DE
         },
         // Where the player is and what they are doing. No mission: Gate 9 is a
         // chapter they can choose, not the place every new career begins.
-        entry: newLifeState({ origin, vehicleId, stage, at: now }),
+        entry: newLifeState({ origin, vehicleId, stage, starterGaragePending: true, at: now }),
       },
       session: null,
       releases: [],

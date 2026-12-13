@@ -39,6 +39,7 @@ test('real session accepts a street-to-bay park, normal exit, reload, and revers
   dom.window.__TGG_GEO__=false;
   const profile=createPlayerProfile({avatar:defaultAvatarConfig({name:'Garage QA'}),backgroundId:'graft',careerId:'producer'}).profile;
   const save=createCareerSave({profile}).save;
+  delete save.world.entry.starterGaragePending; // legacy on-street fixture
   const {session,prompts}=createHeadlessSession({dom,save});
   const ds=()=>session.debugDriveState();
   const until=(condition,limit=420)=>{

@@ -142,8 +142,11 @@ test('a quality id reaches the renderer instead of normalising to auto', () => {
 
 test('normal accelerator input leaves Chester even with the home destination selected', () => {
   const events = [];
+  const save = careerSave();
+  // Stage a player who has already driven the starter car out.
+  save.world.entry.starterGaragePending = false;
   const { session, hud } = createHeadlessSession({
-    dom, save: careerSave(),
+    dom, save,
     callbacks: { onHomeAction: (action, context) => events.push({ action, linkId: context.linkId }) },
   });
   try {

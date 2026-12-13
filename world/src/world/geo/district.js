@@ -52,6 +52,13 @@ export async function buildRealPlace(slug, {
   const data = dataset ? validateGeoDataset(dataset) : await loadGeoPlace(slug, { base });
   // Area kept clear of real footprints because authored geometry stands there.
   const clearings = layers.clearings || [];
+  const featureBand = layers.featureBand;
+  // A broad terrain radius can be useful without spilling decorative roads
+  // and buildings into a different district of a compressed route.
+  const withinBand = ({ minZ, maxZ }) => !featureBand ||
+    (minZ >= featureBand.minZ && maxZ <= featureBand.maxZ);
+  const intersectsRect = ({ minX, maxX, minZ, maxZ }, zone) =>
+    !zone.r && minX < zone.maxX && maxX > zone.minX && minZ < zone.maxZ && maxZ > zone.minZ;
   const inClearing = (x, z) => clearings.some(zone => (
     zone.r ? Math.hypot(x - zone.x, z - zone.z) < zone.r
       : x > zone.minX && x < zone.maxX && z > zone.minZ && z < zone.maxZ
@@ -84,7 +91,11 @@ export async function buildRealPlace(slug, {
   const sample = heightAt || (terrain ? terrain.heightAt : () => 0);
 
   if (wanted.streets) {
-    const streets = buildStreets(data, { transform, quality: preset, radius, heightAt: sample });
+    const streets = buildStreets(data, {
+      transform, quality: preset, radius, heightAt: sample,
+      ...(featureBand ? { allowSegment: bounds => withinBand(bounds) &&
+        !clearings.some(zone => intersectsRect(bounds, zone)) } : {}),
+    });
     root.add(streets.group);
     parts.push({ name: 'streets', stats: streets.stats });
     disposers.push(() => streets.dispose());
@@ -110,7 +121,8 @@ export async function buildRealPlace(slug, {
         const corners = [[b.minX,b.minZ],[b.minX,b.maxZ],[b.maxX,b.minZ],[b.maxX,b.maxZ]].map(([x,z]) => placeAt(transform,x,z));
         const minX = Math.min(...corners.map(q => q.x)), maxX = Math.max(...corners.map(q => q.x));
         const minZ = Math.min(...corners.map(q => q.z)), maxZ = Math.max(...corners.map(q => q.z));
-        if (clearings.some(zone => !zone.r && minX < zone.maxX && maxX > zone.minX && minZ < zone.maxZ && maxZ > zone.minZ)) return true;
+        const bounds = { minX, maxX, minZ, maxZ };
+        if (!withinBand(bounds) || clearings.some(zone => intersectsRect(bounds, zone))) return true;
         if (!wanted.residential) return false;
         const cx = layers.residentialCentre?.x ?? 0;
         const cz = layers.residentialCentre?.z ?? 0;

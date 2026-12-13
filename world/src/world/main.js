@@ -1,3 +1,6 @@
+import './game/coop-panel.css';
+import { mountCoopPanel } from './game/coop-session.js';
+import { awaitingStarterGarageDeparture, recordStarterGarageDeparture } from './entry.js';
 /**
  * TGG World — application bootstrap.
  *
@@ -285,7 +288,10 @@ function clearRoot() {
   root.innerHTML = '';
 }
 
+let disposeCoopPanel;
 function teardownGame() {
+  disposeCoopPanel?.();
+  disposeCoopPanel = null;
   if (RUNTIME.session) {
     try {
       RUNTIME.session.destroy();
@@ -378,6 +384,17 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+  if (action === 'garage-departure') {
+    const departed = recordStarterGarageDeparture(RUNTIME.save);
+    if (!departed.ok) return;
+    RUNTIME.save = departed.save;
+    persistSave();
+    RUNTIME.hud?.setSave?.(RUNTIME.save);
+    RUNTIME.session?.syncSave?.(RUNTIME.save);
+    if (departed.line) RUNTIME.hud?.showToast?.(departed.line, 3.6);
+    return;
+  }
+  if (action === 'leave' && awaitingStarterGarageDeparture(RUNTIME.save)) return;
   if (action === 'road-link') {
     const link = roadLinksFor(sceneId).find(row => row.id === context.linkId);
     if (!link) return;
@@ -2259,7 +2276,7 @@ function startGame(missionId, options = {}) {
       onWildTick: (payload) => handleWildTick(payload),
       onVehicle: ({ vehicleId, meters }) => {
         // Moving Day: the first metres on the road finish the chapter.
-        if (meters > 0) markMovingDay('leave');
+        if (meters > 0 && !awaitingStarterGarageDeparture(RUNTIME.save)) markMovingDay('leave');
         const next = burnFuel(RUNTIME.save, vehicleId, meters);
         if (!next) return null;
         RUNTIME.save = next;
@@ -2341,6 +2358,9 @@ function startGame(missionId, options = {}) {
     },
   });
   RUNTIME.session = session;
+  if (typeof __TGG_COOP__ !== 'undefined' && __TGG_COOP__) {
+    disposeCoopPanel = mountCoopPanel(document.querySelector('.w-game') || root, session);
+  }
 
   hud.bind({
     phoneAction: (action, payload) => session.phoneAction(action, payload),

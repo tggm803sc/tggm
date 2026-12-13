@@ -69,7 +69,7 @@ export async function createJob(input={}){
     progress:0,
     output:[],
     error:null,
-    engine:'tgg-creative-engine',
+    engine:input.provider_route==='tgg-local-concept-board-v1'?'tgg-local-concept-board-v1':'tgg-creative-engine',
     provider_route:input.provider_route?String(input.provider_route):'tgg-creative-engine',
     external_provider_required:false,
     created_at:new Date().toISOString(),

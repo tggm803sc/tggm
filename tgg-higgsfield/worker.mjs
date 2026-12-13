@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {ROUTE} from './live-generator.mjs';
 import {providerConfig,providerHealth,providerRequest} from './provider-router.mjs';
 const HIGGS=String(process.env.TGG_HIGGSFIELD_URL||'http://127.0.0.1:10040').replace(/\/$/,'');
 const INTERVAL=Math.max(1000,Number(process.env.TGG_HIGGSFIELD_WORKER_INTERVAL_MS||3000));
@@ -9,6 +10,7 @@ const ONCE=process.argv.includes('--once');
 async function request(base,pathname,options={}){
   const response=await fetch(base+pathname,{
     ...options,
+    redirect:'error',
     headers:{'content-type':'application/json',...(options.headers||{})},
     signal:AbortSignal.timeout(Number(process.env.TGG_CREATIVE_ENGINE_HTTP_TIMEOUT_MS||30000))
   });
@@ -122,6 +124,7 @@ async function followEngineJob(tggJobId,engineJobId){
 async function resumeRunningJobs(){
   const result=await request(HIGGS,'/v1/jobs?status=running&limit=100');
   for(const job of result.jobs||[]){
+    if(job.provider_route===ROUTE)continue;
     const engineJobId=String(job?.metadata?.engine_job_id||'').trim();
     if(!engineJobId)continue;
     try{await followEngineJob(job.id,engineJobId)}
@@ -134,6 +137,7 @@ async function resumeRunningJobs(){
 async function processQueued(){
   const result=await request(HIGGS,'/v1/jobs?status=queued&limit=20');
   for(const job of result.jobs||[]){
+    if(job.provider_route===ROUTE)continue;
     try{await startEngineJob(job)}
     catch(error){
       await patchJob(job.id,{
@@ -145,11 +149,29 @@ async function processQueued(){
   }
 }
 
+async function processLive(){
+  if(process.env.TGG_HIGGSFIELD_LIVE_GENERATOR!=='1')return false;
+  const parsed=new URL(HIGGS);
+  if(parsed.protocol!=='http:' || parsed.hostname!=='127.0.0.1' || parsed.username || parsed.password)throw Error('live_generator_requires_loopback');
+  let handled=false;
+  for(const status of ['running','queued']){
+    const {jobs}=await request(HIGGS,'/v1/jobs?status='+status+'&limit=500');
+    for(const job of jobs||[]){
+      if(job.provider_route!==ROUTE)continue;
+      await patchJob(job.id,{phase:'start'});
+      await patchJob(job.id,{phase:'render'});
+      handled=true;
+    }
+  }
+  return handled;
+}
+
 async function cycle(){
+  const live=await processLive();
   if(!(await engineHealth())){
     const cfg=providerConfig();
-    console.log(JSON.stringify({ok:false,service:'tgg-higgsfield-worker',provider_mode:cfg.mode,backend:cfg.backend_url,error:'provider_backend_offline'}));
-    return false;
+    console.log(JSON.stringify({ok:live,service:'tgg-higgsfield-worker',local_concept_board_processed:live,provider_mode:cfg.mode,provider_backend:'offline'}));
+    return live;
   }
   await resumeRunningJobs();
   await processQueued();

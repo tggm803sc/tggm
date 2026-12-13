@@ -383,3 +383,31 @@
     top: max(8px, env(safe-area-inset-top));
   }
 }
+
+
+/* The windshield-facing Horizon portrait mount cannot keep the physical
+   cluster in frame. These are its existing live values, not a second model. */
+.w-hud .w-portrait-horizon {
+  display: none;
+}
+@media (max-aspect-ratio: 39/50) {
+  .w-hud .w-portrait-horizon:not([hidden]) {
+    position: absolute;
+    top: max(116px, calc(env(safe-area-inset-top, 0px) + 107px));
+    left: max(12px, env(safe-area-inset-left, 0px));
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(173, 216, 203, .45);
+    background: #102321;
+    color: #f3faf6;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .w-hud .w-portrait-horizon span { display: flex; gap: 3px; align-items: baseline; }
+  .w-hud .w-portrait-horizon strong { font-size: .95rem; }
+  .w-hud .w-portrait-horizon small { font-size: .59rem; color: #cae1d5; }
+  .w-hud .w-portrait-horizon-gear[data-reverse="true"] { color: #ffc478; }
+}

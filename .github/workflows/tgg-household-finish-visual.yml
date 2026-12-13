@@ -1,0 +1,65 @@
+name: TGG Stackhouse cast visual visual proof
+on:
+  pull_request:
+    paths:
+      - world/src/world/game/household-visual-finish.js
+      - world/src/world/game/household-cast.js
+      - world/test/household-visual-finish.test.js
+      - world/scripts/capture-household-finish.mjs
+      - .github/workflows/tgg-household-finish-visual.yml
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Check loaded family rigs and offline fallback
+        working-directory: world
+        run: node --test test/world-family-sedan-fascia.test.js test/household-cast.test.js
+      - name: Build both matching candidates
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          BASEDIR="$RUNNER_TEMP/household-before"
+          git worktree add --detach "$BASEDIR" "$BASE_SHA"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          cmp "$BASEDIR/world/package-lock.json" world/package-lock.json
+          ln -s "$PWD/world/node_modules" "$BASEDIR/world/node_modules"
+          (cd "$BASEDIR/world" && npm run build)
+          (cd world && npm run build)
+          mkdir -p "$RUNNER_TEMP/household-evidence"
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/household-evidence/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Capture the same family poses in both production builds
+        working-directory: world
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4171 --bind 127.0.0.1 --directory "$RUNNER_TEMP/household-before/world/dist" > "$RUNNER_TEMP/household-evidence/before-server.log" 2>&1 &
+          before=$!
+          python3 -m http.server 4172 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/household-evidence/after-server.log" 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4171/world.html >/dev/null
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
+          node scripts/capture-household-finish.mjs http://127.0.0.1:4171/world.html before "$RUNNER_TEMP/household-evidence"
+          node scripts/capture-household-finish.mjs http://127.0.0.1:4172/world.html after "$RUNNER_TEMP/household-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: household-finish-comparison
+          path: ${{ runner.temp }}/household-evidence
+          if-no-files-found: error

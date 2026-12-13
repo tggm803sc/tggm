@@ -56,6 +56,30 @@ test('the garage mouth has no raised kerb or sidewalk in either scenery pass and
   assert.equal(home.doorExit.to, FAMILY_DRIVEWAY.street, 'porch foot handoff remains separate');
 });
 
+test('the garage hydrant is the same on both sides of the handoff and outside the driveway and walking margin', () => {
+  const gateEast = FAMILY_DRIVEWAY.x + FAMILY_DRIVEWAY.width / 2;
+  const instances = (root) => {
+    const mesh = root.getObjectByName('chester-hydrants');
+    assert.equal(mesh?.isInstancedMesh, true);
+    mesh.geometry.computeBoundingBox();
+    return Array.from({ length: mesh.count }, (_, i) => {
+      const matrix = new Matrix4();
+      mesh.getMatrixAt(i, matrix);
+      return mesh.geometry.boundingBox.clone().applyMatrix4(matrix.premultiply(mesh.matrixWorld));
+    });
+  };
+  const view = instances(threshold);
+  const town = instances(street.root);
+  assert.equal(view.length, 6, 'two three-part hydrants keep the same instanced budget');
+  assert.ok(view.every((box, i) => box.equals(town[i])), 'the hydrants do not pop across the driveway transition');
+  const north = view.filter(box => box.max.z < FAMILY_DRIVEWAY.z);
+  assert.equal(north.length, 3);
+  for (const box of north) {
+    assert.ok(box.min.x > gateEast + 1.4, 'leave the gate and pedestrian margin clear');
+    assert.ok(box.max.z < bounds(threshold, 'chester-pavement-main').min.z, 'keep the hydrant out of Main Street');
+  }
+});
+
 test('the regional dome follows weather and uses background depth, within a bounded mobile scenery budget', () => {
   let meshes = 0;
   threshold.traverse(node => {

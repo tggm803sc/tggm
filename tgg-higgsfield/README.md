@@ -70,3 +70,23 @@ Runtime endpoint:
 The profile is verified against the connected Higgsfield catalog and currently routes realistic character images, environment concepts, cinematic motion, multimodal video, GLB generation, remeshing, rigging, and animation.
 
 Generated assets remain project assets until Unreal import/build validation passes. The connected ChatGPT Higgsfield credentials are not exported to the deployed runtime.
+
+### Local Live Generator (procedural SVG lighting study)
+
+This optional screen is intended for the studio computer, not a public or
+proxied endpoint. It requires no paid provider, model weights, or creative
+engine. With TGG Projects bound to loopback and running, set
+`TGG_HIGGSFIELD_HOST=127.0.0.1` and
+`TGG_HIGGSFIELD_LIVE_GENERATOR=1` when launching
+`npm run tgg:higgsfield`. Start the existing worker with
+`TGG_HIGGSFIELD_LIVE_GENERATOR=1` and the same loopback
+`TGG_HIGGSFIELD_URL`. Run one worker against that local store. Open
+`http://127.0.0.1:10040/live-generator`, enter a TGG Projects ID and a brief,
+and generate a board. Words such as “rain,” “night,” “warm,” and “city” change
+its materials, colors, and silhouette. This is a procedural concept sheet,
+not general-purpose generative AI. It saves the original SVG and SHA-256 on
+a Projects record marked pending review; nothing is published or approved.
+If saving to Projects fails, there is no completed download.
+
+`node scripts/test-tgg-live-generator.mjs` exercises the actual server,
+worker, original SVG, Projects storage, and failure path without network models.

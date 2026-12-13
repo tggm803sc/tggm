@@ -60,6 +60,17 @@ function runStep(command, cwd, timeoutMs, environmentAllowlist = []) {
   });
 }
 
+function requiredArtifactPaths(artifact, entries = []) {
+  if (!Array.isArray(entries)) throw new Error('Project requiredArtifacts must be an array');
+  return entries.map((entry) => {
+    if (typeof entry !== 'string' || !entry || entry.split('/').some((segment) => !segment || segment === '.' || segment === '..') ||
+        entry.includes('\\') || entry.includes(':') || path.isAbsolute(entry)) {
+      throw new Error('Project requiredArtifacts must contain relative artifact file paths');
+    }
+    return path.join(artifact, entry);
+  });
+}
+
 export async function buildProject({ projectId, workspaceRoot = process.env.TGG_WORKSPACE_ROOT || path.resolve(process.cwd(), '..'), configPath = path.join(process.cwd(), 'tgg-deploy', 'projects.json'), projectsConfig, runtime } = {}) {
   if (!runtime) throw new Error('A TGG Deploy runtime is required');
   if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(projectId || '')) throw new Error('Invalid project id');
@@ -75,12 +86,22 @@ export async function buildProject({ projectId, workspaceRoot = process.env.TGG_
   const timeoutMs = Math.min(Math.max(Number(project.timeoutMs || 900000), 1000), 3600000);
   const environmentAllowlist = project.environmentAllowlist || [];
   if (!Array.isArray(environmentAllowlist) || environmentAllowlist.some((key) => typeof key !== 'string' || !/^[A-Z0-9_]+$/.test(key))) throw new Error('Project environmentAllowlist must contain valid environment variable names');
+  const required = requiredArtifactPaths(artifact, project.requiredArtifacts);
   const steps = [];
   if (project.installCommand) steps.push(await runStep(project.installCommand, cwd, timeoutMs, environmentAllowlist));
   if (project.testCommand) steps.push(await runStep(project.testCommand, cwd, timeoutMs, environmentAllowlist));
   steps.push(await runStep(project.buildCommand, cwd, timeoutMs, environmentAllowlist));
   const artifactStat = await fs.stat(artifact);
   if (!artifactStat.isDirectory()) throw new Error('Configured build artifact directory does not exist');
+  for (const file of required) {
+    const entry = await fs.lstat(file).catch((error) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+      throw error;
+    });
+    if (!entry?.isFile() || entry.size === 0) {
+      throw new Error('Required build artifact is missing, empty or not a file: ' + path.relative(artifact, file));
+    }
+  }
   const result = await runtime.deploy({ artifactPath: artifact, project: projectId, expectedSha256: project.expectedSha256 });
   return { ok: true, project: projectId, buildSteps: steps.map((s) => ({ command: s.command, exitCode: s.exitCode })), deployment: result.release };
 }

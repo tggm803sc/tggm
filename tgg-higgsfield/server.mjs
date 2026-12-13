@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {ROUTE, validateBrief, renderBoard} from './live-generator.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,6 +13,27 @@ const TGG_PROJECTS_URL=String(process.env.TGG_PROJECTS_URL||'http://127.0.0.1:10
 const PRESETS_FILE=path.join(ROOT,'presets.json');
 const PROVIDER_CATALOG_FILE=path.join(ROOT,'provider-catalog.json');
 const GAME_ASSET_PROFILE_FILE=path.join(ROOT,'game-asset-profile.json');
+
+const liveEnabled=HOST==='127.0.0.1' && process.env.TGG_HIGGSFIELD_LIVE_GENERATOR==='1';
+function liveRequest(req){
+  return liveEnabled && ['127.0.0.1:'+PORT,'localhost:'+PORT].includes(req.headers.host) &&
+    (!req.headers.origin || req.headers.origin==='http://'+req.headers.host);
+}
+function liveStatus(job){
+  const asset=job.metadata?.live_asset_id||null;
+  return {id:job.id,status:job.status,progress:job.progress,assetId:asset,review:'pending',publication:'not_published',
+    error:job.status==='failed'?'Generation or TGG Projects save failed. Try again when the local services are healthy.':null};
+}
+async function liveBrief(req){
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) throw new Error('json_required');
+  const chunks=[]; let size=0;
+  for await (const c of req) {
+    size+=c.length;
+    if (size>4096) throw new Error('concept_request_too_large');
+    chunks.push(c);
+  }
+  return validateBrief(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+}
 
 async function loadPresetCatalog(){
   return JSON.parse(await fs.readFile(PRESETS_FILE,'utf8'));
@@ -150,7 +172,7 @@ async function saveCompletedAsset(job){
     source_service:'tgg-higgsfield',
     source_id:job.id,
     title:'TGG Higgsfield '+job.mode+' output',
-    status:'saved',
+    status:job.provider_route===ROUTE?'pending-review':'saved',
     outputs:Array.isArray(job.output)?job.output:[],
     metadata:{
       preset:job.preset,
@@ -158,7 +180,7 @@ async function saveCompletedAsset(job){
       render_spec:job.render_spec||{},
       reference_assets:job.reference_assets||[],
       recipe:job.recipe||null,
-      prompt:job.prompt,
+      ...(job.provider_route===ROUTE?{generation:ROUTE,review:'pending',publication:'not_published'}:{prompt:job.prompt}),
       negative_prompt:job.negative_prompt,
       source_repo:job.source_repo,
       source_branch:job.source_branch,
@@ -177,6 +199,35 @@ await init();
 http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
+    if(url.pathname==='/live-generator' || url.pathname.startsWith('/live-generator/')){
+      if(!liveRequest(req))return send(res,404,{ok:false,error:'not_found'});
+      if(req.method==='GET'&&['/live-generator','/live-generator/client.js'].includes(url.pathname)){
+        const js=url.pathname.endsWith('.js');
+        res.writeHead(200,{
+          'content-type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8',
+          'cache-control':'no-store','x-content-type-options':'nosniff',
+          'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        });
+        return res.end(await fs.readFile(path.join(ROOT,js?'live-generator-client.js':'live-generator.html')));
+      }
+      if(req.method==='POST'&&url.pathname==='/live-generator/jobs'){
+        const fields=await liveBrief(req);
+        const job=await createJob({...fields,mode:'image',preset:'tgg-local-lighting-study',provider_route:ROUTE});
+        await saveJobEvent(job,'queued');
+        return send(res,202,{ok:true,job:liveStatus(job)});
+      }
+      const match=url.pathname.match(/^\/live-generator\/jobs\/(tgg-hf-[\w-]+)(\/board.svg)?$/);
+      if(req.method==='GET'&&match){
+        const job=await getJob(match[1]);
+        if(job.provider_route!==ROUTE)return send(res,404,{ok:false,error:'not_found'});
+        if(!match[2])return send(res,200,{ok:true,job:liveStatus(job)});
+        if(job.status!=='completed'||!job.metadata?.live_asset_id)return send(res,404,{ok:false,error:'not_found'});
+        res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'no-store',
+          'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"});
+        return res.end(Buffer.from(job.output[0].dataBase64,'base64'));
+      }
+      return send(res,404,{ok:false,error:'not_found'});
+    }
     if(req.method==='GET'&&url.pathname==='/health'){
       const engine=await creativeEngineHealth();
       return send(res,200,{
@@ -200,11 +251,13 @@ http.createServer(async(req,res)=>{
     if(req.method==='GET'&&url.pathname==='/v1/provider/game-assets')return send(res,200,{ok:true,...await loadGameAssetProfile()});
     if(req.method==='GET'&&url.pathname==='/.well-known/tgg-higgsfield.json')return send(res,200,higgsfieldAppManifest());
     if(req.method==='GET'&&url.pathname==='/openapi.json')return send(res,200,JSON.parse(await fs.readFile(path.join(ROOT,'openapi.json'),'utf8')));
-    if(req.method==='GET'&&url.pathname==='/v1/jobs')return send(res,200,{ok:true,jobs:await listJobs({
-      status:url.searchParams.get('status')||null,
-      project_id:url.searchParams.get('project_id')||null,
-      limit:url.searchParams.get('limit')||100
-    })});
+    if(req.method==='GET'&&url.pathname==='/v1/jobs'){
+      const jobs=await listJobs({
+        status:url.searchParams.get('status')||null,project_id:url.searchParams.get('project_id')||null,
+        limit:url.searchParams.get('limit')||100
+      });
+      return send(res,200,{ok:true,jobs:liveRequest(req)?jobs:jobs.filter(job=>job.provider_route!==ROUTE)});
+    }
     if(req.method==='POST'&&url.pathname==='/v1/jobs'){
       const input=await body(req);
       const preset=await resolvePreset(input.preset,input.mode);
@@ -243,9 +296,34 @@ http.createServer(async(req,res)=>{
       return send(res,202,{ok:true,job,project_saved:Boolean(checkpoint||event),snapshot:checkpoint?.snapshot||null,event:event?.event||null});
     }
     const m=url.pathname.match(/^\/v1\/jobs\/([^/]+)$/);
-    if(req.method==='GET'&&m)return send(res,200,{ok:true,job:await getJob(decodeURIComponent(m[1]))});
+    if(req.method==='GET'&&m){
+      const job=await getJob(decodeURIComponent(m[1]));
+      if(job.provider_route===ROUTE&&!liveRequest(req))return send(res,404,{ok:false,error:'not_found'});
+      return send(res,200,{ok:true,job});
+    }
     if(req.method==='PATCH'&&m){
-      const job=await updateJob(decodeURIComponent(m[1]),await body(req));
+      const id=decodeURIComponent(m[1]);
+      const current=await getJob(id);
+      if(current.provider_route===ROUTE){
+        if(!liveRequest(req))return send(res,404,{ok:false,error:'not_found'});
+        const request=await body(req);
+        let next;
+        if(request.phase==='start' && ['queued','running'].includes(current.status)){
+          next=await updateJob(id,{status:'running',progress:35});
+        }else if(request.phase==='render' && current.status==='running'){
+          const output=[renderBoard(current.prompt)];
+          const saved=await saveCompletedAsset({...current,status:'completed',output,completed_at:new Date().toISOString()});
+          const assetId=saved?.asset?.id;
+          if(!assetId){
+            next=await updateJob(id,{status:'failed',error:'tgg_projects_asset_not_saved'});
+          }else{
+            next=await updateJob(id,{status:'completed',progress:100,output,metadata:{live_asset_id:assetId}});
+          }
+        }else throw new Error('invalid_live_phase');
+        await saveJobEvent(next,next.status,{metadata:{asset_id:next.metadata?.live_asset_id||null}});
+        return send(res,200,{ok:true,job:liveStatus(next)});
+      }
+      const job=await updateJob(id,await body(req));
       const checkpoint=await checkpointJob(job,job.status);
       const asset=await saveCompletedAsset(job);
       const event=await saveJobEvent(job,job.status,{metadata:{asset_id:asset?.asset?.id||null}});
@@ -261,6 +339,7 @@ http.createServer(async(req,res)=>{
     const action=url.pathname.match(/^\/v1\/jobs\/([^/]+)\/(cancel|retry)$/);
     if(req.method==='POST'&&action){
       const id=decodeURIComponent(action[1]);
+      if((await getJob(id)).provider_route===ROUTE)return send(res,404,{ok:false,error:'not_found'});
       if(action[2]==='cancel'){
         const job=await cancelJob(id);
         const checkpoint=await checkpointJob(job,'cancelled');

@@ -1,0 +1,43 @@
+name: TGG opening audio browser smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - world/src/world/ambience.js
+      - world/src/world/game/audio.js
+      - world/scripts/acceptance-opening-audio.mjs
+      - .github/workflows/tgg-world-opening-audio.yml
+permissions:
+  contents: read
+jobs:
+  opening-audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Check opening profiles with the real game audio graph
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/acceptance-opening-audio.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/opening-audio"
+          git rev-parse HEAD > "$RUNNER_TEMP/opening-audio/revision.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-opening-audio-proof
+          path: ${{ runner.temp }}/opening-audio/
+          if-no-files-found: warn
+          retention-days: 14

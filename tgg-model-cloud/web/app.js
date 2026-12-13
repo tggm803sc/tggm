@@ -302,6 +302,17 @@ function kpi(label, value, foot = "") {
 
 function runtimeRow(runtime) {
   const toneName = tone(runtime.status);
+  const loadedModels = runtime.detail?.loadedModels;
+  let resources = "";
+  if (runtime.id === "ollama" && runtime.status === "available") {
+    const measured = (value) => value === null ? "unknown" : fmtBytes(value);
+    const label = Array.isArray(loadedModels)
+      ? loadedModels.length
+        ? loadedModels.slice(0, 6).map((model) => `${esc(model.name)} · ${esc(measured(model.memoryBytes))} loaded · ${esc(measured(model.vramBytes))} VRAM`).join(" · ")
+        : "No models loaded"
+      : "Runtime memory usage unavailable";
+    resources = `<div class="runtime-reason">${label}</div>`;
+  }
   return `<div class="runtime-row">
     <div class="runtime-body">
       <div class="runtime-head">
@@ -312,6 +323,7 @@ function runtimeRow(runtime) {
         </div>
       </div>
       <div class="runtime-reason">${esc(runtime.reason)}</div>
+      ${resources}
       ${runtime.models?.length ? `<div class="mini-meta">${runtime.models.slice(0, 6).map((model) => `<span class="badge violet">${esc(model)}</span>`).join("")}${runtime.models.length > 6 ? `<span class="badge">+${runtime.models.length - 6}</span>` : ""}</div>` : ""}
       ${runtime.install?.steps ? `<details class="panel" style="margin-top:8px"><summary>Install locally</summary><div class="panel-body small muted"><ol>${runtime.install.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol><a href="${esc(runtime.install.docs)}" target="_blank" rel="noreferrer">${esc(runtime.install.docs)}</a></div></details>` : ""}
     </div>
@@ -875,7 +887,7 @@ async function handleAction(action, element) {
         host.innerHTML = result.files.length === 0
           ? `<div class="callout" style="margin:8px 0">No local model files found in ${result.roots.map((root) => `<code>${esc(root)}</code>`).join(", ")}. Nothing is downloaded automatically.</div>`
           : `<div class="callout ok" style="margin:8px 0"><strong>${result.files.length} local artifact(s)</strong><div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>File</th><th>Format</th><th>Size</th><th>Status</th></tr></thead><tbody>
-              ${result.files.map((file) => `<tr><td class="mono small truncate">${esc(file.path)}</td><td>${esc(file.format)}</td><td class="mono">${fmtBytes(file.sizeBytes)}</td><td>${file.alreadyRegistered ? badge(`${file.registeredModel}@${file.registeredVersion}`, "available") : badge("available to adopt")}</td></tr>`).join("")}
+              ${result.files.map((file) => `<tr><td class="mono small truncate">${esc(file.path)}</td><td>${esc(file.format)}</td><td class="mono">${fmtBytes(file.sizeBytes)}</td><td>${file.alreadyRegistered ? badge(`${file.registeredModel}@${file.registeredVersion}`, "available") : badge(file.registrationCheck === "unverified" ? "checksum unavailable" : "available to adopt")}</td></tr>`).join("")}
             </tbody></table></div></div>`;
       }
       toast(`${result.files.length} local artifact(s) found`);
