@@ -2,6 +2,7 @@
  * uses actual controls for the gate, parking, normal exit and reverse trip.
  * TGG_GARAGE_BASELINE=1 instead captures #400’s staged garage for comparison.
  */
+import { garageInput } from './garage-approach.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -110,20 +111,24 @@ try {
     const until=Date.now()+90000;
     try {
       while (Date.now()<until) {
-        const d=await drive();
-        if (!entered && (await pose()).scene==='scene-family-home') {
+        const {d,scene}=await query(()=>{
+          const session=window.__TGG_WORLD__.session;
+          return {d:session.debugDriveState(),scene:session.debugPose().scene};
+        });
+        if (!entered && scene==='scene-family-home') {
           assert(d.canDrive && d.speed>0 && d.x>12 && d.x<12.5);
           entered=true;
         }
-        if (entered && d.z<=(familyVisit?familyStop:4.05)) break;
+        const input=touch ? null : garageInput(d);
+        if (entered && (touch ? d.z<=(familyVisit?familyStop:4.05) : input==='brake')) break;
         // Feather accelerator through the two narrow doors; a wide-open
         // analog stick coasts too deep before a rendered brake frame.
-        const want=d.speed<3.1;
+        const want=touch ? d.speed<3.1 : input==='accelerate';
         if (want!==heldForward) {
           await controls[want?'down':'up']('w');
           heldForward=want;
         }
-        await page.waitForTimeout(50);
+        await page.waitForTimeout(!touch && entered ? 16 : 50);
       }
     } finally {if (heldForward) await controls.up('w');}
     assert(entered,'the real driveway crossing never fired');

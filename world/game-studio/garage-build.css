@@ -1,0 +1,9 @@
+.garage-build form { display: grid; gap: .7rem; }
+.garage-build textarea { box-sizing: border-box; inline-size: 100%; max-inline-size: 52rem; min-block-size: 6rem; font: inherit; resize: vertical; }
+.garage-build-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.garage-build .button { min-block-size: 44px; }
+.garage-build [hidden] { display: none !important; }
+.garage-build [role="status"] { min-block-size: 1.4em; overflow-wrap: anywhere; }
+@media (max-width: 460px) {
+  .garage-build-actions > button { flex: 1 1 100%; }
+}

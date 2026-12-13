@@ -21,7 +21,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
 import { addCinematicPasses } from './cinematic-post.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
-import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy } from './android-performance.js';
+import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy, usesReducedNightEnvironment } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const MOBILE_NIGHT_HDR = HDR_ASSET('sky_night_512.hdr');
@@ -416,7 +416,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   async function applyEnvironment(mode) {
     if (environmentDisposed) return;
     const key = HDR_SOURCES[mode] ? mode : 'night';
-    const mobileNight = key === 'night' && settings.mobile && settings.id === 'mobile-low';
+    const mobileNight = usesReducedNightEnvironment(key, settings);
     const sourceUrl = mobileNight ? MOBILE_NIGHT_HDR : HDR_SOURCES[key];
     if (environmentRequest === sourceUrl || !settings.environmentSize) return;
     environmentMode = key;

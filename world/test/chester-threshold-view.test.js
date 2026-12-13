@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Box3, Color, Matrix4, MeshStandardMaterial, Texture } from 'three';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { resolveSceneSky } from '../src/world/game/sky-presentation.js';
 import { FAMILY_DRIVEWAY, crossFamilyDriveway } from '../src/world/game/family-driveway-link.js';
 
 import { bindTravelRoadTextures } from '../src/world/game/travel-road-surface.js';
@@ -137,4 +138,17 @@ test('the real south T-junction leaves all Stackhouse room floors and doorways a
     assert.ok(b.max.x <= -9.3 || b.min.x >= 9.3 || b.min.z >= 7.3 || b.max.z <= -7.3,
       'no raised sidewalk through the bedroom, hall, kitchen or front wall');
   }
+});
+
+test('Stackhouse sky is drawn at far depth after opaque rooms, before glass', () => {
+  const sky = resolveSceneSky(home.root, null);
+  assert.equal(sky, threshold.getObjectByName('sky-dome'));
+  assert.equal(sky.material.depthTest, true);
+  assert.equal(sky.material.depthWrite, false);
+  assert.equal(sky.material.transparent, false, 'keep sky ahead of windows in the transparent queue');
+  assert.ok(sky.renderOrder > 0, 'walls write depth before sky fragments are submitted');
+  const streetSky = resolveSceneSky(street.root, sky);
+  assert.notEqual(streetSky, sky);
+  assert.equal(streetSky.material.depthTest, false);
+  assert.equal(streetSky.renderOrder, -1000, 'street scene keeps its established presentation path');
 });

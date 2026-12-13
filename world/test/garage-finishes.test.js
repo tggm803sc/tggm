@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ClampToEdgeWrapping, SRGBColorSpace } from 'three';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../src/world/reality/garage-finishes.js';
-import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { HOME_GARAGE_BAY, buildFamilyHome } from '../src/world/game/family-home.js';
 
 const room = {minX:9,maxX:14.65,minZ:-2.6,maxZ:5.6};
 const at = ({ image }, u, v) => {
@@ -38,4 +38,22 @@ test('the Mobile Low house keeps the garage surfaces and its original playable c
   assert.deepEqual(home.garage.starterPark,{x:12.2,z:2.2,heading:0});
   assert.deepEqual(home.colliders.find(box=>box.tag==='garage-workbench'),
     {minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench'});
+});
+
+
+test('garage paint is baked into the original albedo and leaves the clear bay tangible', () => {
+  const painted=garageConcrete(room,HOME_GARAGE_BAY);
+  const unpainted=garageConcrete(room);
+  const u=x=>(x-room.minX)/(room.maxX-room.minX);
+  const v=z=>(room.maxZ-z)/(room.maxZ-room.minZ);
+  assert.equal(painted.map.image.data.byteLength,unpainted.map.image.data.byteLength);
+  assert.ok(at(painted.map,u(HOME_GARAGE_BAY.minX),v(2.7)) >
+    at(unpainted.map,u(HOME_GARAGE_BAY.minX),v(2.7))+45,'paint has an opaque core for mobile mips without a second material');
+  assert.equal(at(painted.map,u(12.5),v(2.8)),at(unpainted.map,u(12.5),v(2.8)),'centre stays poured slab');
+  const home=buildFamilyHome({settings:{mobile:true,detail:'low',dynamicLights:0}});
+  const panels=home.root.getObjectByName('garage-overhead-sectional-panels');
+  assert.ok(panels.isInstancedMesh);
+  assert.equal(panels.material.map,null,'sectional surface has no new texture');
+  assert.ok(Math.abs(home.doors.find(door=>door.id==='chester-garage-overhead').width-3.2)<1e-8);
+  assert.equal(home.garage.lights,0);
 });
