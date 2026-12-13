@@ -161,6 +161,25 @@ async function run() {
   await page.waitForTimeout(200);
   check(await editor.count() === 0, 'the Studio closes');
   await shot('06-closed');
+
+  // 8. Author a real camera frame and capture the same rendered preview.
+  await openStudio();
+  await page.getByRole('button', { name: 'Frame shot 1 from game' }).click();
+  check(/uses the current game camera/.test(await status.textContent()), 'the shot references the live game camera');
+  await page.getByRole('button', { name: 'Copy JSON' }).click();
+  const frame = JSON.parse(await page.locator('.tgg-timeline-export').inputValue()).shots[0].story;
+  check(frame?.pos?.length === 3 && frame?.target?.length === 3 && Number.isFinite(frame?.fov), 'the actual camera pose exports as editable shot data');
+  await page.getByRole('button', { name: 'Record review take' }).click();
+  const recorded = page.getByLabel('Recorded game preview');
+  await recorded.waitFor({ timeout: 34_000 });
+  await page.waitForFunction(() => {
+    const video = document.querySelector('.tgg-timeline-review-video');
+    return video?.videoWidth > 0 && video?.videoHeight > 0;
+  });
+  check((await recorded.getAttribute('src')).startsWith('blob:'), 'the rendered preview is a playable local blob');
+  check(/^tgg-review-take\.(webm|mp4)$/.test(await page.getByRole('link', { name: 'Save take' }).getAttribute('download')), 'local export identifies the recorded format');
+  await shot('07-review-take');
+  await headerClose.click();
 }
 
 try {

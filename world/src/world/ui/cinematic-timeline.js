@@ -22,6 +22,7 @@ import {
   sequenceToTimeline,
   toSequenceSource,
 } from './cinematic-authoring.js';
+import { REVIEW_TAKE_MS, startReviewTake } from './cinematic-review-take.js';
 
 export const TIMELINE_VERSION = 1;
 export const MIN_HOLD = 600;
@@ -56,13 +57,14 @@ export function normalizeShot(shot = {}, index = 0) {
   };
 }
 
-export function createTimeline({ id = 'cinematic', title = 'Cinematic', kind = 'scene', shots = [] } = {}) {
+export function createTimeline({ id = 'cinematic', title = 'Cinematic', kind = 'scene', shots = [], meta } = {}) {
   return {
     version: TIMELINE_VERSION,
     id: String(id),
     title: String(title),
     kind: String(kind),
-    shots: shots.map((shot, index) => normalizeShot(shot, index)),
+    shots: shots.map((shot, index) => ({ ...normalizeShot(shot, index), ...(shot.story ? { story: shot.story } : {}) })),
+    ...(meta ? { meta } : {}),
   };
 }
 
@@ -111,6 +113,23 @@ export function updateShot(timeline, index, patch = {}) {
       return shot.story === undefined ? next : { ...next, story: shot.story };
     }),
   };
+}
+
+/** Author an absolute, locked camera frame from the live session, not a fake thumbnail. */
+export function frameShotFromPose(timeline, index, pose) {
+  const vec = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+  if (!timeline?.shots?.[index] || !vec(pose?.pos) || !vec(pose?.target) ||
+      !Number.isFinite(pose.fov) || pose.fov < 1 || pose.fov > 179 ||
+      pose.pos.every((axis, i) => axis === pose.target[i])) return null;
+  const shots = [...timeline.shots];
+  const shot = shots[index];
+  const story = { ...shot.story, pos: [...pose.pos], target: [...pose.target], fov: pose.fov };
+  // Reframing explicitly replaces both ends of the old move. Keep dialogue,
+  // cues, and other non-camera fields untouched.
+  delete story.relative;
+  delete story.cameraEnd;
+  shots[index] = { ...shot, camera: { from: 'static', to: 'static', move: 'static' }, story };
+  return { ...timeline, shots };
 }
 
 export function moveShot(timeline, from, to) {
@@ -191,6 +210,8 @@ const make = (tag, className, text) => {
 export function openTimelineEditor({
   timeline,
   onPreview = null,
+  getCameraPose = null,
+  getReviewCanvas = null,
   onClose = null,
   onSaved = null,
   sequences = null,
@@ -200,6 +221,11 @@ export function openTimelineEditor({
   document.querySelector('.tgg-timeline')?.remove();
   let working = createTimeline(timeline || starterTimeline());
   let workingSource = null;
+  let take = null, takeUrl = null;
+  const clearTakeUrl = () => {
+    if (takeUrl) URL.revokeObjectURL(takeUrl);
+    takeUrl = null;
+  };
   const previouslyFocused = document.activeElement;
 
   const root = make('div', 'tgg-timeline');
@@ -229,7 +255,12 @@ export function openTimelineEditor({
   codeBtn.title = 'Export as the literal for cinematic-sequences.js';
   const closeBtn = make('button', 'tgg-timeline-action is-close', 'Close');
   closeBtn.type = 'button';
-  actions.append(previewBtn, importBtn, exportBtn, codeBtn, closeBtn);
+  actions.append(previewBtn);
+  const recordBtn = make('button', 'tgg-timeline-action', 'Record review take');
+  recordBtn.type = 'button';
+  recordBtn.title = 'Record up to 30 seconds of the game picture only; no microphone or desktop capture';
+  if (onPreview && getReviewCanvas) actions.append(recordBtn);
+  actions.append(importBtn, exportBtn, codeBtn, closeBtn);
   head.append(heading, actions);
 
   // Real story sequences open read-only-in-shape but fully editable: their
@@ -283,6 +314,7 @@ export function openTimelineEditor({
   };
 
   const showPanel = (title, text, actions = []) => {
+    clearTakeUrl();
     panel.replaceChildren(make('h2', 'tgg-timeline-panel-title', title));
     if (text != null) {
       const area = make('textarea', 'tgg-timeline-export');
@@ -310,6 +342,7 @@ export function openTimelineEditor({
   const hidePanel = () => {
     panel.hidden = true;
     panel.replaceChildren();
+    clearTakeUrl();
   };
 
   // The clipboard is a convenience, not the export: a browser without it (or
@@ -323,8 +356,9 @@ export function openTimelineEditor({
   const close = () => {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keydown', anchorKeys, true);
+    take?.cancel();
     root.remove();
-    panel.replaceChildren();
+    hidePanel();
     if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
       try {
         previouslyFocused.focus({ preventScroll: true });
@@ -420,6 +454,24 @@ export function openTimelineEditor({
         }, true),
       );
 
+      if (getCameraPose) {
+        const frameBtn = make('button', 'tgg-timeline-tool is-framing', 'Frame');
+        frameBtn.type = 'button';
+        frameBtn.title = 'Replace this shot’s camera move with a locked frame from your current game view';
+        frameBtn.setAttribute('aria-label', `Frame shot ${index + 1} from game`);
+        frameBtn.addEventListener('click', () => {
+          const framed = frameShotFromPose(working, index, getCameraPose());
+          status.classList.toggle('is-error', !framed);
+          if (!framed) {
+            status.textContent = 'No live camera frame is available.';
+            return;
+          }
+          working = framed;
+          frameBtn.dataset.framed = 'true';
+          status.textContent = `Shot ${index + 1} now uses the current game camera.`;
+        });
+        tools.prepend(frameBtn);
+      }
       row.append(fields, tools);
       list.append(row);
     });
@@ -447,6 +499,58 @@ export function openTimelineEditor({
       status.textContent = `Preview unavailable: ${result?.reason || 'no player'}`;
       status.classList.add('is-error');
     }
+  });
+
+  recordBtn.addEventListener('click', async () => {
+    if (take) return;
+    const ms = timelineDuration(working);
+    if (!ms || ms > REVIEW_TAKE_MS) {
+      status.textContent = 'Use a timeline between one shot and 30 seconds for a review take.';
+      status.classList.add('is-error');
+      return;
+    }
+    const capture = startReviewTake(getReviewCanvas());
+    if (!capture.ok) {
+      status.textContent = capture.reason;
+      status.classList.add('is-error');
+      return;
+    }
+    take = capture;
+    recordBtn.disabled = true;
+    root.classList.add('is-previewing');
+    const restore = () => root.classList.remove('is-previewing');
+    try {
+      const playback = onPreview(working, { onEnd: () => { restore(); capture.finish(); } });
+      if (!playback || playback.ok === false) {
+        restore();
+        capture.cancel('The game could not play this timeline.');
+      }
+    } catch {
+      restore();
+      capture.cancel('The game could not play this timeline.');
+    }
+    const result = await capture.done;
+    take = null;
+    recordBtn.disabled = false;
+    if (!root.isConnected) return;
+    status.classList.toggle('is-error', !result.ok);
+    if (!result.ok) {
+      status.textContent = result.reason;
+      return;
+    }
+    showPanel('Review take · game picture only', null, [['Close', hidePanel]]);
+    takeUrl = URL.createObjectURL(result.blob);
+    const player = make('video', 'tgg-timeline-review-video');
+    player.src = takeUrl;
+    player.controls = true;
+    player.playsInline = true;
+    player.preload = 'metadata';
+    player.setAttribute('aria-label', 'Recorded game preview');
+    const save = make('a', 'tgg-timeline-action is-save-take', 'Save take');
+    save.href = takeUrl;
+    save.download = 'tgg-review-take.' + (result.blob.type.startsWith('video/mp4') ? 'mp4' : 'webm');
+    panel.append(player, save);
+    status.textContent = 'Review take ready. Nothing was uploaded, saved to your career or published.';
   });
 
   exportBtn.addEventListener('click', () => {

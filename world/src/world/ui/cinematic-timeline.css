@@ -315,3 +315,8 @@
     scroll-behavior: auto;
   }
 }
+
+.tgg-timeline-tool.is-framing { width: auto; min-width: 52px; padding: 0 7px; color: #ffe1a6; font-size: 11px; }
+.tgg-timeline-tool.is-framing[data-framed] { border-color: #d8a850; background: #d8a85020; }
+.tgg-timeline-review-video { display: block; width: min(100%, 760px); max-height: 46vh; margin: 8px 0; background: #080a0f; border-radius: 8px; }
+.tgg-timeline-action.is-save-take { display: inline-flex; text-decoration: none; align-items: center; }
