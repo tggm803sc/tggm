@@ -6,6 +6,11 @@ on:
   pull_request:
     paths: ['world/**', '.github/workflows/tgg-live-preview.yml']
   workflow_dispatch:
+# Only supersede an older draft preview for the same PR. Main and manual
+# runs retain independent artifact receipts and never cancel each other.
+concurrency:
+  group: tgg-live-preview-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -17,10 +22,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm run build
+          # Only npm's content cache, keyed to the actual World lockfile.
+          # Nothing restores node_modules, dist, saves or credentials.
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install exact World dependencies
+        id: install
+        run: |
+          started=$SECONDS
+          npm ci
+          echo "seconds=$((SECONDS - started))" >> "$GITHUB_OUTPUT"
+      - name: Build the exact preview
+        id: build
+        run: |
+          started=$SECONDS
+          npm run build
+          echo "seconds=$((SECONDS - started))" >> "$GITHUB_OUTPUT"
       - name: Verify preview entrypoints and stamp build
         run: |
           test -f dist/world.html
@@ -33,3 +53,16 @@ jobs:
           path: world/dist
           if-no-files-found: error
           retention-days: 7
+      - name: Report preview timing
+        if: always()
+        env:
+          CACHE_HIT: ${{ steps.node.outputs.cache-hit }}
+          INSTALL_SECONDS: ${{ steps.install.outputs.seconds }}
+          BUILD_SECONDS: ${{ steps.build.outputs.seconds }}
+        run: |
+          {
+            echo '## World preview timing'
+            printf ' - npm cache hit: %s\n' "${CACHE_HIT:-unknown}"
+            printf ' - Lockfile install: %s seconds\n' "${INSTALL_SECONDS:-not available}"
+            printf ' - Exact build: %s seconds\n' "${BUILD_SECONDS:-not available}"
+          } >> "$GITHUB_STEP_SUMMARY"
