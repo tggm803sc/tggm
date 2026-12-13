@@ -40,6 +40,8 @@ const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+const returnAfterNight = process.env.TGG_FIRST_NIGHT_RETURN === '1';
+if (returnAfterNight && (!chapterOne || firstCareer)) throw new Error('The first-night return needs the normal opening chapter route.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -921,7 +923,8 @@ async function reloadChapterApartment() {
     const world = window.__TGG_WORLD__, save = world.save;
     const a = save.world.life?.apartment || {};
     return { cash:save.profile.cash, profileId:save.profile.id ?? save.profile.name,
-      keys:a.keys, lease:a.lease?.number, studio:a.studio, furniture:a.furnitureRoom?.items,
+      keys:a.keys, lease:a.lease?.number, studio:a.studio, movedIn:a.movedIn, furniture:a.furnitureRoom?.items,
+      firstNightClosed:save.world.entry?.movingDay?.firstNightClosed === true,
       position:world.session.debugPose().player };
   });
   const before = await getState();
@@ -1090,6 +1093,19 @@ async function apartmentAndStudio() {
   const boxed = await apartment();
   record('apartment:boxes', { movedIn: boxed?.movedIn || [] });
   if (!boxed?.movedIn?.includes('boxes')) fail('apartment:boxes', 'boxes were not carried in');
+  const toast = page.locator('.w-toast');
+  const arrival = await toast.textContent();
+  if (!/^First night in 2B[.]/.test(arrival || '') || !/bed|bedroom/i.test(arrival) || !/recording corner/.test(arrival)) {
+    throw new Error('The first 2B door beat did not offer the two existing physical activities: '+arrival);
+  }
+  await toast.waitFor({ state: 'hidden', timeout: 12000 });
+  await interact(/open the door to 2b/i, 'unit revisit');
+  if (await toast.isVisible() && /^First night in 2B[.]/.test(await toast.textContent() || '')) {
+    throw new Error('The first arrival replayed at an already opened door.');
+  }
+  const revisited = await apartment();
+  if (JSON.stringify(boxed) !== JSON.stringify(revisited)) throw new Error('Reopening the door changed the apartment save.');
+  record('first-night:arrival-once', { freeChoice: true, saveUnchangedOnRevisit: true });
 
   if (chapterOne) await furnishChapterApartment();
 
@@ -1112,7 +1128,20 @@ async function apartmentAndStudio() {
   if (!studio?.studio) fail('apartment:studio', 'recording corner did not set up');
 
   await captureCheckpoint('apartment-2b');
-  if (chapterOne) await reloadChapterApartment();
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugState?.weather?.ambience === '721-east-unit-2b',
+    null, { timeout: 12000 });
+  record('first-night:window-room-tone', { authoredRoom: '721-east-unit-2b' });
+  if (chapterOne && !returnAfterNight) {
+    await reloadChapterApartment();
+    const toast = page.locator('.w-toast:not(.hidden)');
+    if (await toast.count() && /^First night in 2B[.]/.test(await toast.textContent() || '')) throw new Error('Continue replayed the first arrival.');
+  } else if (!chapterOne) {
+    await interact(/open your recording corner/i, 'physical first-night console');
+    await page.locator('.w-console').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByRole('button',{name:'Leave the console',exact:true}).click();
+    await page.locator('.w-console').waitFor({ state: 'hidden' });
+    record('first-night:physical-console', { opened: true, closed: true, noRecordingRequested: true });
+  }
   await controls.press('p');
   await page.waitForTimeout(800);
   const records = page.locator('.w-phone button').filter({ hasText: /Records/i }).first();
@@ -1140,6 +1169,52 @@ async function apartmentAndStudio() {
   record('screenshot', { path: shot });
 }
 
+async function closeNightAndReturnToChester() {
+  const console = page.locator('.w-console');
+  await chapterButton(console.getByRole('button',{name:'Leave the console',exact:true}));
+  await console.waitFor({state:'hidden'});
+  const snapshot = () => page.evaluate(() => {
+    const save=window.__TGG_WORLD__.save;
+    return {cash:save.profile.cash, garageVehicle:save.world.garage?.activeVehicleId || save.world.entry.vehicleId,
+      apartment:save.world.life.apartment, closed:save.world.entry.movingDay.firstNightClosed === true};
+  });
+  const before = await snapshot();
+  if (before.closed) throw new Error('The studio or elapsed time closed Moving Day without the player.');
+  for (const [x,z,label,tolerance] of [
+    [16.4,-0.4,'leave the recording corner',.36],
+    [16.62,-2.5,'first night closing point',.29],
+  ]) await walkTo(x,z,{label,tolerance,timeout:35000});
+  await interact(/finish moving day for tonight/i,'explicit first-night finish');
+  await page.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.firstNightClosed === true);
+  const after = await snapshot();
+  if (JSON.stringify({...before,closed:true}) !== JSON.stringify(after)) {
+    throw new Error('Ending Moving Day changed the car, lease, wallet or move-in progress.');
+  }
+  await captureCheckpoint('first-night-closed');
+  await reloadChapterApartment();
+  if (JSON.stringify(after)!==JSON.stringify(await snapshot())) throw new Error('Continue changed the final 2B state.');
+  await page.waitForFunction(() => !/finish moving day for tonight/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  record('first-night:closed-and-reloaded',{ explicit:true, noFee:true, sameVehicle:after.garageVehicle });
+  // Backtrack the exact lobby and parking waypoints that the same run used
+  // on arrival. Never place or turn the car through a QA hook.
+  for (const [x,z,label] of [
+    [14.8,-3.2,'2B exit opening'], [15.4,-6.8,'2B door'], [5.9,-6,'hall'],
+    [5.9,-9.2,'north office'], [7.6,-9.2,'office east end'], [7.6,-12,'office east'],
+    [4.4,-12,'office aisle'], [-1.2,-12.1,'office west'], [-4,-12,'office door'],
+    [-12,-8,'lobby'], [-12,-2.2,'front entrance'], [-12,4,'front path'],
+    [-10,10,'courtyard'], [-10,16,'courtyard south'], [-10,22,'parking exit'], [-6,24,'parking west'],
+  ]) await walkTo(x,z,{label,tolerance:.45,timeout:40000});
+  const parked = await drive();
+  // The preceding Meridian round trip left the car pointing west in this lot.
+  const approach = vaultCurbWaypoints(parked, (await pose()).player, {x:parked.x-2.5,z:parked.z});
+  for (const [x,z] of approach) await walkTo(x,z,{label:'return car clearance',tolerance:.38,timeout:35000});
+  await walkTo(parked.x-2.5,parked.z,{label:'return car approach',tolerance:.5,timeout:35000});
+  await richburgAndChesterReturn();
+  const returned = await snapshot();
+  if (JSON.stringify(after) !== JSON.stringify(returned)) throw new Error('The Chester return changed the closed chapter, car, lease or wallet.');
+  record('first-night:physical-return-to-chester',{...returned,closed:true});
+}
+
 try {
   if (garageSave) {
     await page.goto(base,{waitUntil:'domcontentloaded'});
@@ -1154,10 +1229,11 @@ try {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
-    if (!chapterOne) await visitMainCity();
+    if (!chapterOne || returnAfterNight) await visitMainCity();
     if (richburgReturn) await richburgAndChesterReturn();
     else await apartmentAndStudio();
     if (firstCareer) await firstPaidProducerGig();
+    if (returnAfterNight) await closeNightAndReturnToChester();
   }
 
   const save = JSON.parse(await saveJson());
@@ -1174,7 +1250,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : returnAfterNight ? 'fresh-bedroom-2b-first-night-continue-southbound-chester' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
