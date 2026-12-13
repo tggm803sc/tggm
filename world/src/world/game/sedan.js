@@ -21,6 +21,7 @@ import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting
 import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-finish.js';
 import { updateVehicleMotion } from './vehicle-motion.js';
 import { buildHorizonRear } from './horizon-rear.js';
+import { buildHorizonFront } from './horizon-front.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -74,7 +75,7 @@ function batchFixedSiblings(parent, materials, keep = null) {
   }
 }
 
-export function makeSedan(variant = config, { batchHorizon = true } = {}) {
+export function makeSedan(variant = config, { batchHorizon = true, legacyHorizonFront = false } = {}) {
   const horizon = variant.id === VEHICLE_TYPES.FAMILY_SEDAN;
   const batch = horizon && batchHorizon;
   const group = new THREE.Group();
@@ -248,29 +249,33 @@ export function makeSedan(variant = config, { batchHorizon = true } = {}) {
       group.add(well);
     });
   });
-  group.add(box(0.96, 0.2, 0.07, dark, [0, 0.67, 2.4]));
-  for (let bar = 0; bar < 4; bar += 1) {
-    group.add(box(0.9, 0.012, 0.02, trim, [0, 0.6 + bar * 0.045, 2.44]));
-  }
-  group.add(box(1.24, 0.14, 0.06, dark, [0, 0.47, 2.41]));
-  group.add(box(1.74, 0.05, 0.16, dark, [0, 0.31, 2.38]));
   if (!horizon) group.add(box(1.76, 0.05, 0.16, dark, [0, 0.31, -2.38]));
-  const badge = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 20), trim);
-  badge.position.set(0, 0.67, 2.445);
-  group.add(badge);
-
   const headMat = new THREE.MeshBasicMaterial({ color: '#eaf7ff', toneMapped: false });
   const tailMat = new THREE.MeshBasicMaterial({ color: '#c4242c', toneMapped: false });
-  const headlightLamps = [];
-  [-0.64, 0.64].forEach((x) => {
-    const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.07, 0.05, 2, 0.02), headMat);
-    lamp.position.set(x, 0.82, 2.405);
-    group.add(lamp);
-    headlightLamps.push(lamp);
-    // A daytime running-light wash: small, additive and round, so it reads as a
-    // lit lens rather than a white rectangle on the nose.
-    group.add(lampHalo({ color: '#eaf7ff', width: 0.9, height: 0.42, opacity: 0.36, x, y: 0.82, z: 2.44 }));
-  });
+  let headlightLamps;
+  if (horizon && !legacyHorizonFront) {
+    headlightLamps = buildHorizonFront(group, { paint, dark, trim, headMat });
+  } else {
+    headlightLamps = [];
+    group.add(box(0.96, 0.2, 0.07, dark, [0, 0.67, 2.4]));
+    for (let bar = 0; bar < 4; bar += 1) {
+      group.add(box(0.9, 0.012, 0.02, trim, [0, 0.6 + bar * 0.045, 2.44]));
+    }
+    group.add(box(1.24, 0.14, 0.06, dark, [0, 0.47, 2.41]));
+    group.add(box(1.74, 0.05, 0.16, dark, [0, 0.31, 2.38]));
+    const badge = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 20), trim);
+    badge.position.set(0, 0.67, 2.445);
+    group.add(badge);
+    [-0.64, 0.64].forEach((x) => {
+      const lamp = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.07, 0.05, 2, 0.02), headMat);
+      lamp.position.set(x, 0.82, 2.405);
+      group.add(lamp);
+      headlightLamps.push(lamp);
+      // A daytime running-light wash: small, additive and round, so it reads as a
+      // lit lens rather than a white rectangle on the nose.
+      group.add(lampHalo({ color: '#eaf7ff', width: 0.9, height: 0.42, opacity: 0.36, x, y: 0.82, z: 2.44 }));
+    });
+  }
   const reverseMat = new THREE.MeshBasicMaterial({ color: '#2b3038', toneMapped: false });
   let brakeLights;
   let reverseLamps;
