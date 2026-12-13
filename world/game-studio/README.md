@@ -36,3 +36,30 @@ Open `index.html` from the Vite-served world app at `/game-studio/index.html`. R
 node --test game-studio/test/*.test.mjs
 npm run build
 ```
+
+
+### Private Builder scene authority (not deployed)
+
+The legacy Builder server provides no authenticated operator sessions or
+server-owned Workshop scene library and therefore returns 503 for the fixed
+scene review and approval actions. For an explicitly deployed authenticated
+host, the adapter needs:
+
+- An already-verified per-request host session with an opaque server-owned
+  session id, current active and revocation state, verified subject, and
+  finite expiration. It cannot read actor or scope claims supplied by the
+  browser. A separate server allowlist supplies the exact scene permissions.
+- A server-owned scene resolver with a verified owner, current revision, and
+  immutable library snapshot. The browser payload does not establish ownership
+  or baseline. Review sends only the server baseline with the user's proposed
+  edits.
+- A fixed local AI Studio port and server-only capability token. The in-memory
+  approval binding is limited in size and time, bound to the exact user, login
+  session, asset, revision and both digests, and consumed before forwarding.
+  A restart intentionally requires a fresh review.
+
+The existing Cloudflare Access identity belongs to the artifact relay, not these
+routes. The Steam player sign-in and FLOW operator allowlist are not permission
+to modify Workshop scenes. Do not reuse another application's identity audience
+or trust an arbitrary forwarded role. This seam does not add a login, move
+browser scene data server-side, write a scene or grant production deployment.
