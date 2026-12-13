@@ -1,0 +1,94 @@
+name: Richburg driver-view proof for draft 532
+on:
+  push:
+    branches: ['dot/qa-richburg-driver-view-532']
+    paths:
+      - '.github/workflows/qa-richburg-driver-view-532.yml'
+      - 'docs/qa/richburg-532/capture.mjs'
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: 1448cabb965465f5f1d860c89258fa1c40b6d108
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qa
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: game
+          ref: 1448cabb965465f5f1d860c89258fa1c40b6d108
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify exact #420 artifact and install browser only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: game/world
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$GITHUB_REPOSITORY" = 'tggm803sc/tggm'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16677981151/zip" > "$RUNNER_TEMP/build.zip"
+          echo "2268e7d3eeeea298df3d27076e60bfb3bbefa0e183c1d6004bfd89c6bc4e37d8  $RUNNER_TEMP/build.zip" | sha256sum -c
+          mkdir "$RUNNER_TEMP/build"
+          unzip -q "$RUNNER_TEMP/build.zip" -d "$RUNNER_TEMP/build"
+          (cd "$RUNNER_TEMP/build" && sha256sum -c world-beta-dist.sha256)
+          mkdir dist
+          tar -xf "$RUNNER_TEMP/build/world-beta-dist.tar" -C dist
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Capture the real cockpit at both Richburg ramp mouths
+        working-directory: game/world
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/richburg"
+          cp "$GITHUB_WORKSPACE/qa/docs/qa/richburg-532/capture.mjs" scripts/qa-richburg-532.mjs
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/preview.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/qa-richburg-532.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/richburg"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: richburg-532-cockpit
+          path: ${{ runner.temp }}/richburg/
+          if-no-files-found: warn
+          retention-days: 14
+  record:
+    needs: capture
+    if: github.repository == 'tggm803sc/tggm' && github.ref == 'refs/heads/dot/qa-richburg-driver-view-532'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'dot/qa-richburg-driver-view-532'
+      - uses: actions/download-artifact@v4
+        with:
+          name: richburg-532-cockpit
+          path: docs/qa/richburg-532/results
+      - name: Commit only screenshots and capture receipt to the QA branch
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = 'dot/qa-richburg-driver-view-532'
+          test -f docs/qa/richburg-532/results/frames.json
+          git add -- docs/qa/richburg-532/results/*.png docs/qa/richburg-532/results/frames.json docs/qa/richburg-532/results/README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --cached --quiet; then
+            git commit -m "Record #532 cockpit QA on verified #420 build"
+            git push origin 'HEAD:refs/heads/dot/qa-richburg-driver-view-532'
+          fi
+          printf 'Driver-view evidence: [%s](https://github.com/%s/tree/%s/docs/qa/richburg-532/results)\n' 'Open on GitHub' "$GITHUB_REPOSITORY" 'dot/qa-richburg-driver-view-532' >> "$GITHUB_STEP_SUMMARY"
