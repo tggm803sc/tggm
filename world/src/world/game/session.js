@@ -465,6 +465,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  let freshWakeWaiting = false;
+  let freshWakeRising = false;
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -625,6 +627,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    if (freshWakeWaiting || freshWakeRising) {
+      if (freshWakeRising) cinematicPlayer?.skip();
+      releaseSleepingRig();
+      cinematicFrame = null;
+      cinematicShotKey = null;
+    }
+    freshWakeWaiting = false;
+    freshWakeRising = false;
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -6054,6 +6064,44 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
   }
 
+  // Only the new-career picker asks for this presentation. The walking
+  // capsule stays on its normal legal spawn, including while the visible
+  // actor rests on the mattress. A late licensed rig is fitted before render.
+  function frameFreshWake() {
+    if (!playerMesh) return;
+    const shot = CINEMATIC_SEQUENCES.awakening.shots[0];
+    if (sleepingRig?.mesh !== playerMesh) {
+      const { x, y, z, heading } = shot.stage;
+      playerMesh.position.set(x, y, z);
+      playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+      fitSleepingRig();
+    }
+    playerMesh.visible = true;
+    cinematicFrame = { ...shot.camera, key: 'fresh-wake-waiting', shake: 0 };
+  }
+
+  function beginFreshRise() {
+    freshWakeWaiting = false;
+    cinematicFrame = null;
+    cinematicShotKey = null;
+    releaseSleepingRig();
+    // Restore the same ordinary bedroom actor before the cinematic saves its
+    // restoration point. The player action, not camera playback, records wake.
+    standPlayer();
+    callbacks.onHomeAction?.('bed', { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
+    const skipMotion = reducedMotion || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (skipMotion) { updateCamera(1 / 60, true); return; }
+    const shot = CINEMATIC_SEQUENCES.awakening.shots.find(frame => frame.motion === 'bed-exit');
+    freshWakeRising = true;
+    playCinematic({
+      id: 'fresh-wake-rise', kind: 'story', skippable: true,
+      shots: [{ duration: 1.6, camera: shot.camera, stage: shot.stage, motion: shot.motion }],
+    }, { onEnd: () => {
+      freshWakeRising = false;
+      updateCamera(1 / 60, true);
+    } });
+  }
+
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
@@ -6231,7 +6279,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           // The procedural body has its own articulated sit/rise path. Keep
           // authored GLTF behavior unchanged until its real clip is accepted.
-          if (!playerFigure) fitSleepingRig();
+          if (freshWakeRising && sleepingRig?.mesh !== playerMesh) {
+            const { x, y, z, heading } = CINEMATIC_SEQUENCES.awakening.shots[0].stage;
+            playerMesh.position.set(x, y, z);
+            playerMesh.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+          }
+          if (!playerFigure || freshWakeRising) fitSleepingRig();
           const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
           const pose = rig
             ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
@@ -6243,6 +6296,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           // Presentation only: keep collision state and saved progress outside
           // the animated bed. Restore the ordinary player state at cinematic end.
           playerMesh.position.set(pose.x, pose.y, pose.z);
+          if (freshWakeRising && playerFigure && sleepingRig) {
+            // The authored model's measured mattress contact is the start,
+            // not the fallback rig's pivot. Blend that offset out for rising.
+            const first = bedExitPose(0);
+            const fit = Math.max(0, 1 - progress / 0.48);
+            playerMesh.position.x += (sleepingRig.start.x - first.x) * fit;
+            playerMesh.position.y += (sleepingRig.start.y - first.y) * fit;
+            playerMesh.position.z += (sleepingRig.start.z - first.z) * fit;
+          }
           playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
         }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
@@ -7875,6 +7937,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
 
+    if (freshWakeWaiting) {
+      inputVector(delta); // existing keyboard, ACT and gamepad edge handling
+      setPrompt('Press E to get out of bed');
+      if (interactPressed) {
+        interactPressed = false;
+        beginFreshRise();
+      } else {
+        frameFreshWake();
+        updateCamera(delta);
+      }
+      return;
+    }
+
     elapsed += delta;
     // One in-game hour every 24 seconds, so schedules visibly change.
     const previousHour = cityHour;
@@ -8191,7 +8266,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false } = {}) {
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false, opening = false } = {}) {
     const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
@@ -8282,6 +8357,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The house is part of ordinary life, not a mission: no mission id, no
       // objective ring, no timer.
       loadScene('scene-family-home', null, { freeRoam: true, intro: false });
+      freshWakeWaiting = opening === true && save.world?.entry?.mode === 'new-life' &&
+        save.world.entry.stage === 'family-home' && !(save.world.entry.movingDay?.done || []).includes('wake');
+      if (freshWakeWaiting && (!approvedOnly || playerFigure)) frameFreshWake();
       updateCamera(1 / 60, true);
       hud.showTutorial(awaitingStarterGarageDeparture(save)
         ? 'Moving Day · get out of bed and pack · your car is in the family garage'
