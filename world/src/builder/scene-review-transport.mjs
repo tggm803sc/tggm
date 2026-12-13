@@ -99,7 +99,7 @@ async function responseJson(response){
 
 // A host auth callback must validate its existing session and return a server-owned
 // userId plus scopes. Never use an incoming role/identity header as the principal.
-export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudioToken,authenticateBuilder,resolveOwnedScene}={}){
+export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudioToken,authenticateBuilder,resolveOwnedScene,recordAuthorizedApproval}={}){
   const origin=fixedOrigin(builderOrigin);
   const port=Number(aiStudioPort);
   const configured=origin&&typeof authenticateBuilder==='function'&&typeof resolveOwnedScene==='function'&&
@@ -152,7 +152,7 @@ export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudio
     let scene,ownershipTimer;
     try{
       scene=await Promise.race([
-        resolveOwnedScene({userId:principal.userId,assetId:proposal.assetId,expectedVersion:proposal.expectedVersion,action:route.scope}),
+        resolveOwnedScene({request:req,userId:principal.userId,sessionId:principal.sessionId,assetId:proposal.assetId,expectedVersion:proposal.expectedVersion,action:route.scope}),
         new Promise((_,reject)=>{ownershipTimer=setTimeout(()=>reject(fail(503)),2500);}),
       ]);
     }catch{decline(res,503,'scene_ownership_unavailable');return true;}
@@ -200,6 +200,18 @@ export function createBuilderSceneTransport({builderOrigin,aiStudioPort,aiStudio
           baseProjectionSha256:receipt.baseProjectionSha256,candidateProjectionSha256:receipt.candidateProjectionSha256,
           expiresAt:issuedAt+reviewTtlMs,
         });
+      }
+      if(!review&&typeof recordAuthorizedApproval==='function'){
+        const signal=AbortSignal.timeout(2500);
+        let timeoutListener;
+        try{
+          const result=await Promise.race([
+            recordAuthorizedApproval({request:req,principal,receipt,signal}),
+            new Promise((_,reject)=>{timeoutListener=()=>reject(fail(503));signal.addEventListener('abort',timeoutListener,{once:true});}),
+          ]);
+          if(!result){decline(res,503,'scene_approval_not_recorded');return true;}
+        }catch{decline(res,503,'scene_approval_not_recorded');return true;}
+        finally{if(timeoutListener)signal.removeEventListener('abort',timeoutListener);}
       }
       json(res,200,receipt);return true;
     }catch{decline(res,502,'scene_upstream_unavailable');return true;}

@@ -63,3 +63,29 @@ routes. The Steam player sign-in and FLOW operator allowlist are not permission
 to modify Workshop scenes. Do not reuse another application's identity audience
 or trust an arbitrary forwarded role. This seam does not add a login, move
 browser scene data server-side, write a scene or grant production deployment.
+
+
+### Private Workshop host composition (explicit opt-in, Node 24)
+
+`createPrivateWorkshopHost` in `world/src/builder/private-workshop-host.mjs`
+links the fixed private review transport to the SQLite Workshop repository.
+The host must provide verified, revocation-aware session lookup, a server-side
+authorization map, a pre-provisioned private SQLite location, and an existing
+local AI Studio capability. Startup refuses missing authority. None of these
+dependencies are injected into the legacy Builder.
+
+Review substitutes the current owner's authoritative database revision. Approval
+records only validated replies from the fixed, authenticated loopback AI Studio
+route; it still reports `filesChanged:false`. An expiring in-memory entry binds
+that response to the exact subject, login session, asset and revision. A separate
+trusted in-process `applyApproved` call reauthenticates, redeems this entry once,
+and runs the existing atomic guarded version update. Its write is not exposed by
+either browser route. Operator provisioning and undo are separate internal
+rights. Restart intentionally discards unused grants; committed revisions and undo
+history remain. Pasted receipt JSON and client identity are not accepted.
+
+The only new runtime dependency is Node 24's opt-in built-in SQLite; existing
+default Node 20 workflows and servers do not load it. The focused test uses
+real loopback HTTP and a disposable SQLite file with isolated authority fixtures.
+A deployed identity provider, real host configuration and approval service
+deployment still require independent runtime acceptance.
