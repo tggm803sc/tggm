@@ -7,7 +7,7 @@ Install Node 20+ and Android platform-tools on a trusted PC/Linux host. Connect 
 The host binds to loopback only. Do not expose ADB or this API publicly. A key grants full access to all available devices; single trusted operator only. Use dedicated test devices, never personal accounts. Session expiry releases the logical lease, not the device or app. No billing or paid API dependency; hardware, electricity and network may cost money.
 
 ## API
-Bearer authentication for /v1/devices (GET), /v1/sessions (GET/POST), /v1/sessions/:id (DELETE), and POST /v1/sessions/:id/screenshot, tap, open-url, back. Create accepts optional deviceId. Screenshot returns PNG bytes. Tap accepts integer x/y. Open-url accepts simple HTTP(S) URLs without query or fragment. Sessions expire after two minutes idle. ADB commands have a 20-second timeout.
+Bearer authentication for /v1/devices (GET), /v1/sessions (GET/POST), /v1/sessions/:id (DELETE), and POST /v1/sessions/:id/screenshot, tap, open-url, back. Create accepts optional deviceId. Screenshot returns PNG bytes. Tap accepts integer x/y. Open-url accepts simple HTTP(S) URLs without query or fragment. Sessions expire after two minutes idle and always within ten minutes of creation. Successful actions cannot extend that deadline. In-flight work keeps its exclusive lease until it settles, but results that arrive after expiry are discarded. ADB commands have a 20-second timeout.
 
 ## Next milestones
 1. Real hardware acceptance and Android emulator lifecycle provisioning with SDK avdmanager/emulator.
