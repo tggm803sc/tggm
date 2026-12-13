@@ -58,7 +58,7 @@ import {
   worldHandoff,
 } from '../builder/library.js';
 import { MATERIAL_PRESETS, describeMaterial, materialFromPreset, normaliseMaterial, validateMaterial } from '../builder/materials.js';
-import { PRIMITIVES, readWorkshopSnapshot } from '../builder/workshop-snapshot.js';
+import { PRIMITIVES, createWorkshopReviewLibrary, readWorkshopSnapshot } from '../builder/workshop-snapshot.js';
 import { checkGlb } from '../builder/gltf.js';
 import { buildApprovedBuilderPackage } from '../builder/world-package.js';
 
@@ -958,6 +958,19 @@ export function openWorldBuilder({
     render();
   }
 
+  function downloadReviewLibrary(asset) {
+    if (asset.id !== currentRecordId) return;
+    const json = createWorkshopReviewLibrary(asset);
+    if (!json) return;
+    const url = URL.createObjectURL(new Blob([json], {type: 'application/json'}));
+    objectUrls.push(url);
+    const link = h('a', {href:url, download:`${asset.id}-v${asset.version}-review.json`});
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    status.textContent = `Exported saved revision ${asset.id} v${asset.version} for preview-only review. Unsaved edits and other assets were not included.`;
+  }
+
   function renderLibrary() {
     const assets = listAssets(library, {});
     panel.innerHTML = '';
@@ -1033,6 +1046,11 @@ export function openWorldBuilder({
                     h('button', {
                       class: 'w-btn tiny', type: 'button', text: 'Open in Workshop', disabled: !canOpen,
                       onclick: () => reopenWorkshopAsset(asset),
+                    }),
+                    h('button', {
+                      class: 'w-btn tiny', type: 'button', text: 'Export selected review JSON',
+                      disabled: !canOpen || asset.id !== currentRecordId,
+                      onclick: () => downloadReviewLibrary(asset),
                     }),
                     h('button', {
                       class: 'w-btn tiny',
