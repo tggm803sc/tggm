@@ -1,3 +1,4 @@
+import { observeFirstSceneRender, startHandoffPhase } from '../device-lab/handoff-phases.js';
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
@@ -1237,8 +1238,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
-    clearScene();
+  let tracingChesterHandoff = false;
+
+  function loadScene(sceneId, missionId, options) {
+    const done = tracingChesterHandoff ? startHandoffPhase('load-scene') : null;
+    try {
+      return loadSceneBody(sceneId, missionId, options);
+    } finally {
+      done?.();
+    }
+  }
+
+  function loadSceneBody(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
+    const disposed = tracingChesterHandoff ? startHandoffPhase('dispose-previous-scene') : null;
+    try { clearScene(); } finally { disposed?.(); }
     frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
@@ -1278,7 +1291,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cameraDistance = engine.profile === 'pc' ? 9.6 : 7.2;
     }
 
-    attachScene(sceneId);
+    const attached = tracingChesterHandoff ? startHandoffPhase('attach-corridor-scene') : null;
+    try { attachScene(sceneId); } finally { attached?.(); }
     // The mission is known before the room is populated: a booked room staffs
     // the mission's host, not its usual one.
     mission = freeRoam ? FREE_ROAM_MISSION : missionById(missionId);
@@ -1871,7 +1885,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
     } else if (sceneId === 'scene-corridor') {
-      sceneInfo = buildCorridor({ settings: engine.settings });
+      const built = tracingChesterHandoff ? startHandoffPhase('build-corridor') : null;
+      try { sceneInfo = buildCorridor({ settings: engine.settings }); } finally { built?.(); }
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
@@ -3673,7 +3688,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * of town instead (`seat: false`) is stood on the SC-9 shoulder with the car
    * waiting in the near lane, so the exit works on foot too.
    */
-  function enterCorridorFromNeighborhood({ seat = true } = {}) {
+  function enterCorridorFromNeighborhood(options = {}) {
+    const done = startHandoffPhase('chester-to-i77');
+    if (!done) return enterCorridorFromNeighborhoodBody(options);
+    tracingChesterHandoff = true;
+    observeFirstSceneRender(engine.scene);
+    try {
+      return enterCorridorFromNeighborhoodBody(options);
+    } finally {
+      tracingChesterHandoff = false;
+      done();
+    }
+  }
+
+  function enterCorridorFromNeighborhoodBody({ seat = true } = {}) {
     const arrivingSpeed = Math.min(18, Math.max(4, vanState.speed));
     if (seat) callbacks.onHomeAction?.('road-link', { save, sceneId: currentSceneId, linkId: 'chester-i77' });
     loadScene('scene-corridor', null, { freeRoam: true, intro: false });

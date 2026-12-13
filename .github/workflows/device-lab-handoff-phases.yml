@@ -1,0 +1,27 @@
+name: Device Lab handoff phase contracts
+on:
+  push:
+    branches: [dot/device-lab-i77-handoff-phases]
+  pull_request:
+    paths:
+      - 'world/src/world/device-lab/**'
+      - 'world/test/device-lab-*.test.js'
+      - '.github/workflows/device-lab-handoff-phases.yml'
+permissions:
+  contents: read
+jobs:
+  handoff-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check runtime integration and phase contracts
+        run: |
+          node --check world/src/world/game/session.js
+          node --check world/src/world/geo/district.js
+          node --check world/src/world/device-lab/frame-capture.js
+          node --test world/test/device-lab-frame-capture.test.js world/test/device-lab-handoff-phases.test.js

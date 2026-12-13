@@ -1,3 +1,4 @@
+import { startHandoffPhase } from '../device-lab/handoff-phases.js';
 /**
  * Assemble a real place into one scene-space fabric.
  *
@@ -239,6 +240,8 @@ export function attachRealPlace(root, slug, { residency = null, ...options } = {
   function mount() {
     const request = ++generation;
     loading = true;
+    const loaded = slug === 'i77' || slug === 'rock-hill' || slug === 'fort-mill'
+      ? startHandoffPhase('attach-real-place:' + slug) : null;
     handle.promise = buildRealPlace(slug, options).then((place) => {
       if (disposed || request !== generation) {
         place.dispose();
@@ -248,6 +251,7 @@ export function attachRealPlace(root, slug, { residency = null, ...options } = {
       handle.place = place;
       handle.ready = true;
       root.add(place.root);
+      loaded?.();
       if (typeof window !== 'undefined') {
         const report = window.__TGG_GEO_REPORT__ || (window.__TGG_GEO_REPORT__ = []);
         report.push({ slug, ok: true, stats: place.stats, parts: place.parts.map(p => ({ name: p.name, ...p.stats })) });
