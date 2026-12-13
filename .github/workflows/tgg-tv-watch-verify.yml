@@ -1,0 +1,29 @@
+name: TGG TV Watch Verify
+on:
+  pull_request:
+    paths:
+      - 'tgg-tv-watch/**'
+      - '.github/workflows/tgg-tv-watch-verify.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependencies
+        run: |
+          npm --prefix world ci --no-audit --no-fund
+          npm --prefix world exec -- playwright install --with-deps chromium
+          command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Verify the watch draft with disposable media
+        run: |
+          (cd tgg-tv-watch && node checks/verify-clip.mjs)
+          bash tgg-tv-watch/checks/verify-all.sh "$GITHUB_WORKSPACE/world"
