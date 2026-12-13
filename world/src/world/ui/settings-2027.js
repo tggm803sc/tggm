@@ -465,8 +465,14 @@ export function openSettings({ save = null, onChange, onClose } = {}) {
         toggleRow({
           id: 'weatherFx',
           label: 'Weather effects',
-          note: 'Rain, haze and lightning over the district.',
+          note: 'Show precipitation, haze and lightning over the district.',
           value: currentBool('weatherFx'),
+        }),
+        toggleRow({
+          id: 'allowSnow',
+          label: 'Experimental snow',
+          note: 'Allow occasional snow in the normal forecast. Off keeps the original weather.',
+          value: settings.allowSnow === true,
         }),
         toggleRow({
           id: 'cameraShake',
