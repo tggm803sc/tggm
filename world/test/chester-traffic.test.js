@@ -24,6 +24,24 @@ test('moving Chester traffic stops before a parked or angled car and resumes whe
   assert.ok(bus.x < stopped - 1, 'bus does not stay locked to an abandoned blocker');
 });
 
+test('a westbound car clears a rear-only pinch without advancing into a front blocker', () => {
+  // Captured by the 100 ms family-driveway replay, with the real sedan's
+  // yaw-projected footprint. The Market wall at its rear prevents the
+  // sedan pulling aside until the saloon moves away from its nose.
+  const actors = createChesterTrafficState();
+  const saloon = actors.find(actor => actor.kind === 'saloon');
+  Object.assign(saloon, { x: 17.96455309, speed: 0 });
+  const car = { x: 19.89, z: 16.56, heading: -2.15, halfWidth: 0.921, halfLength: 2.441 };
+  const start = saloon.x;
+  for (let i = 0; i < 20; i++) advanceChesterTraffic(actors, 0.1, { vehicle: car });
+  assert.ok(saloon.x < start - 1, 'moving forward separates the existing rear-only overlap');
+  const blocker = { x: saloon.x - 3, z: saloon.z, heading: Math.PI / 2, halfWidth: 0.921, halfLength: 2.441 };
+  const stopped = saloon.x;
+  for (let i = 0; i < 20; i++) advanceChesterTraffic(actors, 0.1, { vehicle: blocker });
+  assert.equal(saloon.x, stopped, 'a frontal overlap remains blocked');
+  assert.equal(saloon.reason, 'player-car');
+});
+
 test('foot crossing stops the westbound bus; without a blocker it physically dwells at Main & 7th', () => {
   const actors = createChesterTrafficState();
   const bus = actors.find(actor => actor.kind === 'bus');
