@@ -32,7 +32,7 @@ Companion to the [official Story Bible](TGG-WORLD-STORY-BIBLE.md) and [150-idea 
 | 20 | Give the first evening an ending. | Cinematics / story | Proposed | No complete evidence logged. |
 | 21 | One lane layout, many users. | Roads / QA | Proposed | No complete evidence logged. |
 | 22 | Calm the Interstate split. | Roads / QA | In development | [#432](https://github.com/tggm803sc/tggm/pull/432) fixes Chester markings; regional lane splits still pending. |
-| 23 | Fix the Richburg branch seam. | Roads / QA | Proposed | Remaining Richburg service stripe is not part of traffic #439. |
+| 23 | Fix the Richburg branch seam. | Roads / QA | Live | [#557](https://github.com/tggm803sc/tggm/pull/557) removes Richburg southbound service-ramp paint from the active lane while retaining the service-road markings. Geometry regressions cover both mouths; [moving driver-view captures](https://github.com/tggm803sc/tggm/actions/runs/49177234892) had staged starts and normal keyboard driving. [GitHub Pages public smoke](https://github.com/tggm803sc/tggm/actions/runs/49178970149/job/151287754401) verified build `167cbaa`. This is not physical-device or continuous-flicker certification. |
 | 24 | Tell drivers twice, differently. | Roads / QA | In development | [#434](https://github.com/tggm803sc/tggm/pull/434) both signs spaced and visible; rain and headlights not certified. |
 | 25 | Finish the shoulders. | Roads / QA | Proposed | No complete evidence logged. |
 | 26 | Make bridges join real roads. | Roads / QA | Proposed | No complete evidence logged. |
