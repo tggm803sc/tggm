@@ -37,6 +37,16 @@ function readPairedSample(){
   try{return pairedWorldSample?.sample();}
   catch{return null;}
 }
+// Keep this gate local to each World session. A paired phone action received
+// during a locked frame (or between lock exit and the first active frame)
+// must not activate the next scene's prompt. Direct gamepad state is untouched.
+export function createPairedWorldInputGate(){
+  let lockedLastFrame=false;
+  return locked=>{
+    if(locked||lockedLastFrame)readPairedSample();
+    lockedLastFrame=Boolean(locked);
+  };
+}
 export function gameplayPad(pad, deadzone = 0.16) {
   const axis = index => {
     const value = Number(pad?.axes?.[index]) || 0;
