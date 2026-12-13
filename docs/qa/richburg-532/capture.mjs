@@ -43,7 +43,13 @@ try {
     if(!camera)throw new Error('Could not select the cockpit.');
   });
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugDriveState().canDrive,null,{timeout:60000});
-  await page.waitForFunction(()=>['i77','rock-hill','fort-mill'].every(slug=>window.__TGG_GEO_REPORT__?.some(entry=>entry.slug===slug&&entry.ok)),null,{timeout:65000});
+  // These service ramps are authored in the corridor scene. Distant streamed
+  // districts are not needed to judge the paint on either ramp.
+  await page.waitForFunction(()=>{
+    const s=window.__TGG_WORLD__?.session;
+    const scene=s?.debugScene();
+    return scene?.sceneId==='scene-corridor' && scene.meshes>100;
+  },null,{timeout:35000});
   const cases=[
     ['01-entry-cockpit-glance',{x:27.6,z:462,heading:Math.PI},'Cockpit glance at the entry seam','cockpit',-0.78,0.04],
     ['02-entry-hood-boundary',{x:27.6,z:463,heading:Math.PI},'Unobstructed hood view of the entry and through lane','hood',-0.25,0.02],
