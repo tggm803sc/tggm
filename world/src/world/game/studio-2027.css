@@ -816,3 +816,15 @@
   outline: 2px solid #e8c078;
   outline-offset: -2px;
 }
+
+.w-console-waveform {
+  position: relative;
+}
+.w-console-wave-playhead {
+  position: absolute;
+  inset-block: 0;
+  left: clamp(0px, var(--studio-playhead, 0%), calc(100% - 1px));
+  width: 1px;
+  background: #f4e6c8;
+  pointer-events: none;
+}
