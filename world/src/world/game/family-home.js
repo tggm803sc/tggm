@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
@@ -725,20 +726,28 @@ function garage(root, colliders, withPracticals) {
   // Reuse the top handle and seam, but move them with a shallow steel tray.
   // Reserve the furthest open edge in the chest collider. It does not touch
   // the parked-car rectangle, and the switch is operated from clear floor.
-  const drawer = new THREE.Group();
-  drawer.name = 'garage-top-tool-drawer';
   const face = box(1.10,0.13,0.024,enamel,[13.705,0.73,-1.747]);
-  const seam = box(1.12,0.017,0.012,steel,[13.705,0.72,-1.769]);
-  const handle = box(0.59,0.027,0.021,concrete,[13.705,0.79,-1.775]);
+  const seam = box(1.12,0.017,0.012,steel,[13.705,0.72,-1.735]);
+  const handle = box(0.59,0.027,0.021,concrete,[13.705,0.79,-1.721]);
   const tray = box(1.08,0.055,0.40,steel,[13.705,0.65,-1.954]);
   const divider = box(0.03,0.07,0.36,timber,[13.76,0.705,-1.95]);
   const tools = box(0.28,0.047,0.075,marker,[13.44,0.702,-1.84]);
-  const content = [tray, divider, tools];
-  for (const piece of [face, seam, handle, ...content]) {
-    piece.userData.dynamic = true;
-    drawer.add(piece);
-  }
-  content.forEach(piece => { piece.visible = false; });
+  // Bake one moving draw with the existing prop colours. In the closed pose
+  // the solid chest itself hides the recessed tray and its contents.
+  const drawerParts = [face, seam, handle, tray, divider, tools].map(piece => {
+    const geometry = piece.geometry.clone().translate(piece.position.x, piece.position.y, piece.position.z);
+    const count = geometry.getAttribute('position').count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) piece.material.color.toArray(colors, i * 3);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geometry;
+  });
+  const drawer = new THREE.Mesh(mergeGeometries(drawerParts), new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.58, metalness: 0.21,
+  }));
+  drawerParts.forEach(part => part.dispose());
+  drawer.name = 'garage-top-tool-drawer';
+  drawer.userData.dynamic = true;
   root.add(drawer);
   let drawerOpen = false;
   const garageDrawer = {
@@ -750,7 +759,6 @@ function garage(root, colliders, withPracticals) {
       const step = reducedMotion ? 0.38 : Math.max(0, Number(delta) || 0) * 0.93;
       const left = goal - drawer.position.z;
       drawer.position.z += Math.sign(left) * Math.min(Math.abs(left), step);
-      for (const piece of content) piece.visible = drawer.position.z > 0.001;
     },
   };
   root.add(box(1.19,0.035,0.64,steel,[13.705,0.948,-2.069]));
