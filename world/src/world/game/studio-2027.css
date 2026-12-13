@@ -789,3 +789,30 @@
     flex: 1 1 100%;
   }
 }
+
+.w-console-timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: #ddd7ca;
+}
+.w-console-timeline-row .w-console-timeline {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: #e8c078;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.w-console-timeline-row .w-console-timeline:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.w-console-timeline-row .w-console-timeline:focus-visible {
+  outline: 2px solid #e8c078;
+  outline-offset: -2px;
+}

@@ -12,6 +12,7 @@
  * the take you keep.
  */
 import { h } from '../../ui/dom.js';
+import { studioSourcePosition, studioTrackOffset } from './studio-transport.js';
 import {
   AUDIO_ACCEPT,
   CHAIN_PRESETS,
@@ -182,6 +183,19 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     });
 
     // ------------------------------------------------------------- lanes ---
+    const timeline = h('input', {
+      class: 'w-console-timeline', type: 'range', min: '0', max: '1000', step: '1', value: '0',
+      disabled: true, 'aria-label': 'Playback position', 'aria-valuetext': 'No audio loaded',
+      oninput: () => {
+        state.seekPreview = Number(timeline.value) / 1000 * duration();
+        paintPosition(state.seekPreview);
+      },
+      onchange: () => seekTransport(Number(timeline.value) / 1000 * duration()),
+      onpointercancel: () => {
+        state.seekPreview = null;
+        paintPosition(state.offset);
+      },
+    });
     const beatCanvas = h('canvas', { class: 'w-console-lane-canvas', 'aria-label': 'Beat waveform' });
     const vocalCanvas = h('canvas', { class: 'w-console-lane-canvas', 'aria-label': 'Vocal waveform' });
     const beatLine = h('span', { class: 'w-console-lane-sub', text: 'No beat loaded' });
@@ -255,7 +269,10 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       loop: false,
       recording: false,
       startedAt: 0,
+      startOffset: 0,
+      startRate: 1,
       offset: 0,
+      seekPreview: null,
       raf: 0,
       meterRaf: 0,
       saving: false,
@@ -376,27 +393,59 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       if (!ensureAudio()) return;
       stopTransport(true);
       const startAt = ctx.currentTime + 0.06;
-      const offset = Math.min(state.offset, Math.max(0, duration() - 0.01));
-      state.startedAt = startAt - offset;
-      if (state.beat) {
-        beatSource = ctx.createBufferSource();
-        beatSource.buffer = state.beat.buffer;
-        beatSource.loop = state.loop;
-        beatSource.playbackRate.value = tuningRatio(state.tuningId);
-        beatSource.connect(graph.beatBus);
-        beatSource.start(startAt, offset);
+      const offset = state.offset >= duration() ? 0 : state.offset;
+      const rate = tuningRatio(state.tuningId);
+      state.startedAt = startAt;
+      state.startOffset = offset;
+      state.startRate = rate;
+
+      function startLane(lane, bus) {
+        if (!lane) return null;
+        const cue = studioTrackOffset(offset, lane.buffer.duration, state.loop);
+        if (cue === null) return null;
+        const source = ctx.createBufferSource();
+        source.buffer = lane.buffer;
+        source.loop = state.loop;
+        source.playbackRate.value = rate;
+        source.connect(bus);
+        source.start(startAt, cue);
+        return source;
       }
-      if (state.vocal) {
-        vocalSource = ctx.createBufferSource();
-        vocalSource.buffer = state.vocal.buffer;
-        vocalSource.loop = state.loop;
-        vocalSource.playbackRate.value = tuningRatio(state.tuningId);
-        vocalSource.connect(graph.bus);
-        vocalSource.start(startAt, Math.min(offset, Math.max(0, state.vocal.buffer.duration - 0.01)));
-      }
+
+      beatSource = startLane(state.beat, graph.beatBus);
+      vocalSource = startLane(state.vocal, graph.bus);
       state.playing = true;
       playBtn.textContent = '■ Stop';
       tick();
+    }
+
+    function paintPosition(seconds) {
+      const total = duration();
+      timeline.disabled = !total;
+      const ratio = total ? Math.max(0, Math.min(1, seconds / total)) : 0;
+      if (state.seekPreview === null) timeline.value = String(Math.round(ratio * 1000));
+      const position = formatClock(seconds);
+      const label = total ? position + ' of ' + formatClock(total) : 'No audio loaded';
+      if (clock.textContent !== position) clock.textContent = position;
+      if (timeline.getAttribute('aria-valuetext') !== label) timeline.setAttribute('aria-valuetext', label);
+      paintAll(ratio);
+    }
+
+    function readPosition(loop = state.loop) {
+      return studioSourcePosition({
+        now: ctx.currentTime, startAt: state.startedAt, offset: state.startOffset,
+        rate: state.startRate, length: duration(), loop,
+      });
+    }
+
+    function seekTransport(seconds) {
+      state.seekPreview = null;
+      state.offset = seconds;
+      if (state.playing && seconds < duration()) playTransport();
+      else {
+        if (state.playing) stopTransport(true);
+        paintPosition(seconds);
+      }
     }
 
     function stopTransport(keepOffset = false) {
@@ -418,41 +467,37 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         vocalSource.disconnect();
         vocalSource = null;
       }
-      if (state.playing) {
-        state.offset = keepOffset ? state.offset : 0;
-      }
+      if (!keepOffset) state.offset = 0;
+      state.seekPreview = null;
       state.playing = false;
       playBtn.textContent = '▶ Play';
       if (state.raf) cancelAnimationFrame(state.raf);
       state.raf = 0;
-      if (!keepOffset) {
-        clock.textContent = formatClock(0);
-        paintAll(0);
-      }
+      if (!keepOffset) paintPosition(0);
     }
 
     function tick() {
       if (!state.playing) return;
-      const elapsed = Math.max(0, ctx.currentTime - state.startedAt);
-      const total = duration() || 1;
-      const played = state.loop ? (elapsed % total) / total : Math.min(1, elapsed / total);
-      state.offset = state.loop ? elapsed % total : Math.min(elapsed, total);
-      clock.textContent = formatClock(state.offset);
-      paintAll(played);
-      if (!state.loop && elapsed >= total) {
-        stopTransport();
-        state.offset = 0;
+      state.offset = readPosition();
+      if (!state.loop && state.offset >= duration()) {
+        const preview = state.seekPreview;
+        stopTransport(true);
+        state.seekPreview = preview;
+        paintPosition(preview ?? state.offset);
         return;
       }
+      if (state.seekPreview === null) paintPosition(state.offset);
       state.raf = requestAnimationFrame(tick);
     }
 
     function toggleLoop() {
+      if (state.playing) state.offset = readPosition();
       state.loop = !state.loop;
       loopBtn.textContent = state.loop ? 'Loop on' : 'Loop off';
       loopBtn.setAttribute('aria-pressed', String(state.loop));
-      if (beatSource) beatSource.loop = state.loop;
-      if (vocalSource) vocalSource.loop = state.loop;
+      // Re-cue both sources at the currently audible position; simply
+      // toggling .loop on an ended source cannot bring that lane back.
+      if (state.playing) playTransport();
     }
 
     function paintAll(playedRatio) {
@@ -479,6 +524,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
           const data = buffer.getChannelData(channel);
           for (let index = 0; index < data.length; index += 1) mono[index] += data[index] / buffer.numberOfChannels;
         }
+        stopTransport();
         state.beat = {
           name: file.name,
           buffer,
@@ -491,7 +537,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
           sampleRate: buffer.sampleRate,
           channels: buffer.numberOfChannels,
         });
-        paintAll(0);
+        paintPosition(0);
         status.textContent = 'Beat loaded. Press play, or record over it.';
         bounceBtn.disabled = false;
         // A beat-only session is still a session: it can be named and kept.
@@ -746,9 +792,10 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
 
     /** Put a decoded take in the lane and let it be bounced and kept. */
     function applyTake(take) {
+      stopTransport();
       state.vocal = take;
       vocalLine.textContent = `Vocal take · ${formatClock(take.buffer.duration)} · ${state.presetId} chain`;
-      paintAll(0);
+      paintPosition(0);
       bounceBtn.disabled = false;
       releaseBtn.disabled = false;
     }
@@ -821,6 +868,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     function setTuning(id) {
       const next = tuningById(id);
       if (state.tuningId === next.id) return;
+      if (state.playing) state.offset = readPosition();
       state.tuningId = next.id;
       paintTuning();
       // A running transport keeps its offset and adopts the new pitch, so the
@@ -1241,6 +1289,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
             h('div', { class: 'w-console-title' }, titleInput, closeBtn),
           ),
           h('div', { class: 'w-console-transport' }, playBtn, clock, loopBtn, h('label', { class: 'w-console-bpm-label' }, h('span', { text: 'BPM' }), bpmInput), tuningRow),
+          h('label', { class: 'w-console-timeline-row' }, h('span', { text: 'Timeline' }), timeline),
         ),
         h(
           'div',
@@ -1319,7 +1368,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
 
     bounceBtn.disabled = true;
     releaseBtn.disabled = true;
-    paintAll(0);
+    paintPosition(0);
     paintTuning();
     paintSessionSelect();
     // The console is a modal in its own layer: a cutscene, the Atlas or the
