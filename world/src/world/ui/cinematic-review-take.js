@@ -2,14 +2,43 @@
 export const REVIEW_TAKE_MS = 30_000;
 export const REVIEW_TAKE_BYTES = 20 * 1024 * 1024;
 const MIME_TYPES = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+/** Sample the already-rendered picture before WebGL may discard its buffer.
+ * Use a small 2D canvas with ordinary paint-driven frames for MediaRecorder.
+ * No second renderer, no preserveDrawingBuffer on normal game frames.
+ */
+export function createCinematicReviewSource(engine, doc = globalThis.document) {
+  if (!doc?.createElement || typeof engine?.observeRenderedFrames !== 'function') return null;
+  const surface = engine.renderer?.domElement;
+  if (!surface?.width || !surface?.height) return null;
+  const canvas = doc.createElement('canvas');
+  if (typeof canvas.captureStream !== 'function') return null;
+  const scale = Math.min(1, 854 / surface.width, 480 / surface.height);
+  const even = (size) => Math.max(2, Math.floor(size * scale / 2) * 2);
+  canvas.width = even(surface.width);
+  canvas.height = even(surface.height);
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) return null;
+  let last = -Infinity;
+  const unsubscribe = engine.observeRenderedFrames((frame, time) => {
+    if (time - last < 1000 / 15) return;
+    last = time;
+    ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+  });
+  return { canvas, release: unsubscribe };
+}
+
 const unsupported = () => ({ ok: false, reason: 'This browser cannot record a game take. You can still preview your timeline.' });
 
 export function startReviewTake(canvas, {
   Recorder = globalThis.MediaRecorder,
   schedule = globalThis.setTimeout,
   unschedule = globalThis.clearTimeout,
+  onRelease = null,
 } = {}) {
-  if (typeof canvas?.captureStream !== 'function' || typeof Recorder !== 'function') return unsupported();
+  if (typeof canvas?.captureStream !== 'function' || typeof Recorder !== 'function') {
+    onRelease?.();
+    return unsupported();
+  }
   let stream = null, recorder = null, timer = null, stopTimer = null, resolve;
   let ended = false, stopping = false, bad = '';
   const done = new Promise((settle) => { resolve = settle; });
@@ -19,6 +48,7 @@ export function startReviewTake(canvas, {
     if (timer != null) unschedule(timer);
     if (stopTimer != null) unschedule(stopTimer);
     stream?.getTracks().forEach((track) => track.stop());
+    onRelease?.();
   }
   function settle() {
     if (ended) return;

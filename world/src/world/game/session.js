@@ -59,6 +59,7 @@ import { openingCareerGig } from '../opening-career.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
 import { createDistrictCast } from './district-cast.js';
 import { previewTimelineThrough } from '../ui/cinematic-timeline.js';
+import { createCinematicReviewSource } from '../ui/cinematic-review-take.js';
 import { crowdProfileForQuality, drawnTier, tierName } from './pedestrian-population.js';
 import { mountStudioShowcase } from './studio-showcase.js';
 import {
@@ -8412,6 +8413,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     photoCanvas() {
       return engine.renderer.domElement;
     },
+    cinematicReviewSource: () => createCinematicReviewSource(engine),
     get photoMode() {
       return photoMode;
     },

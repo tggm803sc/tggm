@@ -171,12 +171,26 @@ async function run() {
   check(frame?.pos?.length === 3 && frame?.target?.length === 3 && Number.isFinite(frame?.fov), 'the actual camera pose exports as editable shot data');
   await page.getByRole('button', { name: 'Record review take' }).click();
   const recorded = page.getByLabel('Recorded game preview');
-  await recorded.waitFor({ timeout: 34_000 });
+  await page.waitForFunction(() => Boolean(
+    document.querySelector('.tgg-timeline-review-video, .tgg-timeline-status.is-error'),
+  ), null, { timeout: 34_000 });
+  if (!await recorded.count()) throw Error('Review take failed: ' + await status.textContent());
+  await recorded.evaluate((video) => video.play());
   await page.waitForFunction(() => {
     const video = document.querySelector('.tgg-timeline-review-video');
-    return video?.videoWidth > 0 && video?.videoHeight > 0;
+    return video?.videoWidth > 0 && video?.videoHeight > 0 && video.currentTime > 0.15;
   });
-  check((await recorded.getAttribute('src')).startsWith('blob:'), 'the rendered preview is a playable local blob');
+  const nonblank = await recorded.evaluate((video) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16; canvas.height = 9;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    video.pause();
+    const rgb = Array.from(ctx.getImageData(0, 0, canvas.width, canvas.height).data)
+      .filter((_, index) => index % 4 !== 3);
+    return Math.max(...rgb) - Math.min(...rgb) > 10;
+  });
+  check(nonblank && (await recorded.getAttribute('src')).startsWith('blob:'), 'the local take plays a decoded, nonblank game frame');
   check(/^tgg-review-take\.(webm|mp4)$/.test(await page.getByRole('link', { name: 'Save take' }).getAttribute('download')), 'local export identifies the recorded format');
   await shot('07-review-take');
   await headerClose.click();

@@ -211,7 +211,7 @@ export function openTimelineEditor({
   timeline,
   onPreview = null,
   getCameraPose = null,
-  getReviewCanvas = null,
+  getReviewSource = null,
   onClose = null,
   onSaved = null,
   sequences = null,
@@ -259,7 +259,7 @@ export function openTimelineEditor({
   const recordBtn = make('button', 'tgg-timeline-action', 'Record review take');
   recordBtn.type = 'button';
   recordBtn.title = 'Record up to 30 seconds of the game picture only; no microphone or desktop capture';
-  if (onPreview && getReviewCanvas) actions.append(recordBtn);
+  if (onPreview && getReviewSource) actions.append(recordBtn);
   actions.append(importBtn, exportBtn, codeBtn, closeBtn);
   head.append(heading, actions);
 
@@ -509,7 +509,8 @@ export function openTimelineEditor({
       status.classList.add('is-error');
       return;
     }
-    const capture = startReviewTake(getReviewCanvas());
+    const source = getReviewSource();
+    const capture = startReviewTake(source?.canvas, { onRelease: source?.release });
     if (!capture.ok) {
       status.textContent = capture.reason;
       status.classList.add('is-error');
@@ -541,6 +542,7 @@ export function openTimelineEditor({
     showPanel('Review take · game picture only', null, [['Close', hidePanel]]);
     takeUrl = URL.createObjectURL(result.blob);
     const player = make('video', 'tgg-timeline-review-video');
+    player.muted = true;
     player.src = takeUrl;
     player.controls = true;
     player.playsInline = true;

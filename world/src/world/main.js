@@ -2474,7 +2474,7 @@ function startGame(missionId, options = {}) {
       },
       onPreview: previewTimelineInWorld,
       getCameraPose: () => session.cameraPose(),
-      getReviewCanvas: () => session.photoCanvas(),
+      getReviewSource: () => session.cinematicReviewSource(),
       onSaved: () => hud.showToast?.('Timeline ready to copy.', 2),
     });
   }

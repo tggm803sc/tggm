@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createTimeline, frameShotFromPose, updateShot } from '../src/world/ui/cinematic-timeline.js';
 import { parsePasted, previewSequenceFrom, timelineToSequence } from '../src/world/ui/cinematic-authoring.js';
-import { startReviewTake } from '../src/world/ui/cinematic-review-take.js';
+import { createCinematicReviewSource, startReviewTake } from '../src/world/ui/cinematic-review-take.js';
 
 test('live frame preserves dialogue, cancels the old move, and reaches preview and source export', () => {
   const timeline = createTimeline({ shots: [
@@ -80,4 +80,35 @@ test('failed preview cancels the take, clears its deadline, and never exposes a 
   assert.deepEqual(await take.done, {ok:false,reason:'No playable timeline.'});
   assert.equal(fixture.values().stopped, 1);
   assert.equal(fixture.timers.size, 0);
+});
+
+test('review source taps real rendered frames, throttles, scales, and unsubscribes', () => {
+  const draws = [];
+  const canvas = { captureStream() {}, getContext() { return { drawImage: (...args) => draws.push(args) }; } };
+  let listener = null;
+  const sourceFrame = { width: 1920, height: 1080 };
+  const engine = { renderer: { domElement: sourceFrame }, observeRenderedFrames(fn) {
+    listener = fn;
+    return () => { listener = null; };
+  } };
+  const source = createCinematicReviewSource(engine, { createElement: () => canvas });
+  assert.equal(source.canvas, canvas);
+  assert.ok(canvas.width <= 854 && canvas.height <= 480);
+  assert.equal(draws.length, 0);
+  listener(sourceFrame, 0);
+  listener(sourceFrame, 24);
+  listener(sourceFrame, 90);
+  assert.deepEqual(draws, [
+    [sourceFrame, 0, 0, canvas.width, canvas.height],
+    [sourceFrame, 0, 0, canvas.width, canvas.height],
+  ]);
+  source.release();
+  assert.equal(listener, null);
+});
+
+test('unsupported MediaRecorder releases the frame tap instead of retaining a render observer', () => {
+  let released = 0;
+  const result = startReviewTake({ captureStream() {} }, { Recorder: null, onRelease: () => released++ });
+  assert.equal(result.ok, false);
+  assert.equal(released, 1);
 });
