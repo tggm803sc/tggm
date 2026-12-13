@@ -1,0 +1,67 @@
+name: Verify marked garage return on exact Horizon build
+on:
+  pull_request:
+    branches: [dot/world-horizon-sculpted-front]
+    paths:
+      - world/scripts/accept-family-garage.mjs
+      - .github/workflows/tgg-horizon-marked-garage-proof.yml
+permissions:
+  actions: read
+  contents: read
+jobs:
+  marked-only:
+    if: github.repository == 'tggm803sc/tggm' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/qa-horizon-marked-garage-park'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      BUILD_ARTIFACT: '16701327045'
+      FAILED_RUN: '49174086700'
+      ARCHIVE_SHA: '2b76b84460d229da83b87d873217362fc18ed5d29e8644f41ff3ebc12ea91a70'
+      BASE_HEAD: '24ff542047bc5d087fecd1d14350abd5d31a31b8'
+      ORIGINAL_TESTED_MERGE: '0198e7aa6095ff6a53d16e918e01734f0b918b90'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Restore and verify the exact already-built failed-route candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/horizon-garage-input"
+          mkdir -p "$staging"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$BUILD_ARTIFACT" |
+            jq -e --arg name "tgg-beta-build-$ORIGINAL_TESTED_MERGE" --arg sha "sha256:$ARCHIVE_SHA" --argjson run "$FAILED_RUN" --arg head "$BASE_HEAD" '.name==$name and .digest==$sha and .expired==false and .size_in_bytes<52428800 and .workflow_run.id==$run and .workflow_run.head_sha==$head'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$BUILD_ARTIFACT/zip" > "$staging/world.zip"
+          printf '%s  %s\n' "$ARCHIVE_SHA" "$staging/world.zip" | sha256sum -c -
+          cd "$staging"
+          unzip -q world.zip world-beta-dist.tar world-beta-dist.sha256
+          sha256sum -c world-beta-dist.sha256
+          mkdir -p "$GITHUB_WORKSPACE/world/dist"
+          tar -xf world-beta-dist.tar -C "$GITHUB_WORKSPACE/world/dist"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Run only the previously failed marked touch parking route
+        working-directory: world
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/horizon-marked-garage"
+          mkdir -p "$out"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$out/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_FAMILY_VISIT_STOP=marked TGG_EVIDENCE_DIR="$out" \
+            node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$out/route.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-horizon-marked-garage-recheck
+          path: ${{ runner.temp }}/horizon-marked-garage/
+          if-no-files-found: warn
+          retention-days: 7
