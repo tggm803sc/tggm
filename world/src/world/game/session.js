@@ -11,7 +11,7 @@ import { createHouseholdVisual } from './household-cast.js';
  */
 import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
-import { createWeatherFx } from './weather-fx.js';
+import { createWeatherFx, createSnowFx } from './weather-fx.js';
 import { sceneRainAmount } from './weather-exclusion.js';
 import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
@@ -338,6 +338,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     timeOfDay: save?.settings?.timeOfDay || 'night',
     onFrame: (frame) => tick(frame),
   });
+  let snowFx = null; // Default and legacy saves pay no snow setup cost.
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
   /**
    * Boot milestones. The overlay is painted by `world.html` before this module
@@ -592,7 +593,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   setTimeout(() => {
     restoreWorldLibrary().catch((error) => console.warn('[TGG World] world asset restore', error));
   }, 0);
-  let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+  let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0, allowSnow: save?.settings?.allowSnow === true });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   // Hysteresis state for the rain overlay: it goes off above one frame time
   // and only comes back well below it, so a phone near the line does not
@@ -1216,7 +1217,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Wet asphalt is darker, smoother and more reflective. */
   function applyRoadWetness(wetness) {
-    applyRoadPbr(roadMaterials, wetness);
+    applyRoadPbr(roadMaterials, wetness, weatherFxEnabled ? weather.snow : 0);
   }
 
   /**
@@ -1225,7 +1226,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * and when the player changes time or graphics settings.
    */
   function refreshWeather({ announce = false } = {}) {
-    const next = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+    const next = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0, allowSnow: save?.settings?.allowSnow === true });
     const previous = weather;
     weather = next;
     engine.applyWeather?.(next);
@@ -8091,6 +8092,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       visible: weatherOverlayVisible,
     });
     weatherOverlayVisible = overlay.visible;
+    const outdoorSnow = overlay.visible
+      ? sceneRainAmount(currentSceneId, sceneInfo, weather.snow, weatherFxEnabled) : 0;
+    if (outdoorSnow > 0.02 && !snowFx) snowFx = createSnowFx({ scene: engine.scene, profile: engine.profile });
+    snowFx?.update({
+      snow: outdoorSnow,
+      exclusions: sceneInfo?.weatherExclusions || [],
+      wind: weather.wind,
+      center: mode === 'vehicle' ? vanState : player,
+      delta,
+      enabled: weatherFxEnabled && overlay.visible,
+      profile: engine.profile,
+    });
     weatherFx.update({
       rain: overlay.visible ? sceneRainAmount(currentSceneId, sceneInfo, weather.rain, weatherFxEnabled) : 0,
       exclusions: sceneInfo?.weatherExclusions || [],
@@ -8333,6 +8346,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.stopScore?.();
     audio.stopEngine();
     audio.stopAmbience();
+    snowFx?.dispose();
     weatherFx.dispose();
     for (const id of placedAssets.keys()) releasePlacement(id);
     clearScene();
@@ -8456,6 +8470,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       weatherFxEnabled = !!enabled;
       syncStreetLife();
       refreshWeather();
+      snowFx?.update({ enabled: false });
       weatherFx.update({ rain: 0, enabled: weatherFxEnabled, profile: engine.profile });
       hud.showToast(weatherFxEnabled ? 'Weather effects on.' : 'Weather effects off.', 2.6);
       return weatherFxEnabled;
@@ -8758,7 +8773,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Re-seat the session's copy after a gameplay action replaced the save. */
     syncSave(next) {
       if (!next) return save;
+      const snowChanged = (save?.settings?.allowSnow === true) !== (next.settings?.allowSnow === true);
       save = next;
+      if (snowChanged) {
+        if (save.settings?.allowSnow !== true) {
+          snowFx?.dispose();
+          snowFx = null;
+        }
+        refreshWeather();
+      }
       if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
       hud.setSave?.(save);
       return save;
@@ -10294,6 +10317,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           summary: weatherSummary(weather),
           effects: weatherFxEnabled,
           drops: weatherFx.count,
+          snow: weather.snow,
+          flakes: snowFx?.count ?? 0,
+          snowVisible: snowFx?.visible ?? false,
           visible: weatherFx.visible,
           roadRoughness: roadMaterials[0]?.roughness ?? null,
           ambience: audio.ambienceKey || null,

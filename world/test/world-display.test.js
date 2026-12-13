@@ -35,5 +35,6 @@ test('new careers persist display defaults without changing existing settings', 
   assert.equal(created.save.settings.displayProfile, 'auto');
   assert.equal(created.save.settings.uiScale, 0);
   assert.equal(created.save.settings.weatherFx, true);
+  assert.equal(created.save.settings.allowSnow, false);
   assert.equal(created.save.settings.profile, 'auto');
 });

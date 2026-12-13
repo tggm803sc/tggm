@@ -90,6 +90,7 @@ export function createCareerSave({ profile, now = Date.now(), origin = ORIGIN_DE
         displayProfile: 'auto',
         uiScale: 0,
         weatherFx: true,
+        allowSnow: false,
         reducedMotion: false,
         sound: true,
         subtitles: true,
