@@ -23,7 +23,7 @@ import { createTree, createGrassClump, createBush } from './vegetation.js';
 import { batchStaticScene } from './static-batch.js';
 import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corridor-restroom.js';
 
-import { planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
+import { clipCorridorPaintOutsideX, planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
 
 const LENGTH = 900;
 
@@ -378,11 +378,17 @@ export function buildCorridor({ settings = {} } = {}) {
       root.add(deck);
       serviceRoads.push({ from, to, width: 8.2, label });
       for (const side of [-1, 1]) {
-        paintBox(root, {
+        const paint = {
           x: x + Math.cos(rotation) * side * 3.7,
           z: z - Math.sin(rotation) * side * 3.7,
           w: 0.22, d: d - 1.5, y: 0.092, color: side === 1 ? LANE_YELLOW : LANE_WHITE, rotation,
-        });
+        };
+        // The southbound Richburg entrance and return share the through lane
+        // briefly. Trim the visual stripe, not the deck or drivable surface.
+        const visible = tag === 'richburg-south-ramp'
+          ? clipCorridorPaintOutsideX(paint, SOUTH.maxX)
+          : paint;
+        if (visible) paintBox(root, visible);
       }
       // Small footprint strips approximate the diagonal deck for ground queries.
       const slices = Math.ceil(d / 3);
