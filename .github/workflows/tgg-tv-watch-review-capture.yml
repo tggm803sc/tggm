@@ -1,0 +1,51 @@
+name: TV Watch review capture
+on:
+  pull_request:
+    branches: [dot/world-tv-watch-verified-clips]
+    paths:
+      - 'world/scripts/prepare-tv-watch-recap.py'
+      - '.github/workflows/tgg-tv-watch-review-capture.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tgg-tv-watch-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  staged-capture:
+    if: github.repository == 'tggm803sc/tggm' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      SOURCE_RUN: '49168670674'
+      SOURCE_ARTIFACT: '16699153311'
+      SOURCE_HEAD: '815f7a89c9556a654b7fb6b72ac2625feb9172a6'
+      TESTED_BUILD: '86e2256c2cde2f66c9f7284c9ea81a1bb3c7ffb8'
+      ARCHIVE_SHA: '32f87bdf7109e4ead41951245a6269cec9133d951e6e815837dde1dff25a6fdd'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reuse the pinned successful GitHub capture, without rebuilding the game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > "$RUNNER_TEMP/source-run.json"
+          jq -e --arg sha "$SOURCE_HEAD" '.name=="TGG World Extended Beta" and .status=="completed" and .conclusion=="success" and .head_sha==$sha' "$RUNNER_TEMP/source-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT" > "$RUNNER_TEMP/source-artifact.json"
+          jq -e --arg sha "sha256:$ARCHIVE_SHA" --arg name "tgg-beta-shard-$TESTED_BUILD-keyboard" --argjson run "$SOURCE_RUN" '.name==$name and .digest==$sha and (.workflow_run.id//0)==$run and .expired==false and .size_in_bytes<=8388608' "$RUNNER_TEMP/source-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT/zip" > "$RUNNER_TEMP/capture.zip"
+      - name: Install the existing free runner media tools
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
+      - name: Prepare but do not approve or publish the recap
+        run: |
+          python3 world/scripts/prepare-tv-watch-recap.py --archive "$RUNNER_TEMP/capture.zip" --sha256 "$ARCHIVE_SHA" --head "$SOURCE_HEAD" --build "$TESTED_BUILD" --run "$SOURCE_RUN" --artifact "$SOURCE_ARTIFACT" --out "$RUNNER_TEMP/recap-review"
+          jq -e '.ready==false and .status=="needs-review"' "$RUNNER_TEMP/recap-review/candidate.json"
+          if python3 world/scripts/prepare-tv-watch-recap.py --archive "$RUNNER_TEMP/capture.zip" --sha256 "$(printf '%064d' 0)" --head "$SOURCE_HEAD" --build "$TESTED_BUILD" --run "$SOURCE_RUN" --artifact "$SOURCE_ARTIFACT" --out "$RUNNER_TEMP/bad-checksum"; then exit 1; fi
+          test ! -e "$RUNNER_TEMP/recap-review/ready.json"
+          test ! -e "$RUNNER_TEMP/bad-checksum"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgg-tv-watch-recap-review-only
+          path: ${{ runner.temp }}/recap-review
+          retention-days: 7
+          if-no-files-found: error
