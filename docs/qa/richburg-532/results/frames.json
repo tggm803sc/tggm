@@ -1,0 +1,374 @@
+{
+  "source": "1448cabb965465f5f1d860c89258fa1c40b6d108",
+  "artifact": 16677981151,
+  "staged": true,
+  "camera": "cockpit",
+  "viewport": {
+    "width": 1200,
+    "height": 760
+  },
+  "errors": [],
+  "blockedOffOrigin": [],
+  "receipt": [
+    {
+      "id": "01-entry-approach",
+      "description": "Southbound through-lane view of the entry at z=454",
+      "requested": {
+        "x": 27.6,
+        "z": 471,
+        "heading": 3.141592653589793
+      },
+      "frame": {
+        "mode": "cockpit",
+        "info": {
+          "mode": "cockpit",
+          "label": "Cockpit",
+          "short": "COCKPIT",
+          "active": true,
+          "transition": 1,
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "garageMount": null
+          }
+        },
+        "speed": 0,
+        "van": {
+          "x": 27.6,
+          "z": 471,
+          "heading": 3.14
+        },
+        "camera": {
+          "x": 27.98,
+          "y": 1.13,
+          "z": 470.74
+        },
+        "target": {
+          "x": 27.98,
+          "y": 0.94,
+          "z": 466.74
+        },
+        "boom": 4,
+        "fov": 70,
+        "near": 0.03,
+        "inside": null
+      },
+      "weather": {
+        "id": "overcast",
+        "label": "Overcast",
+        "rain": 0,
+        "wetness": 0.14,
+        "fog": 1.12,
+        "wind": 0.45,
+        "summary": "Overcast · roads 14% wet",
+        "effects": true,
+        "drops": 0,
+        "visible": false,
+        "roadRoughness": 0.8732,
+        "ambience": "i77-open-road",
+        "rainAmbience": 0
+      }
+    },
+    {
+      "id": "02-entry-close",
+      "description": "Close view of the entry seam",
+      "requested": {
+        "x": 27.6,
+        "z": 460,
+        "heading": 3.141592653589793
+      },
+      "frame": {
+        "mode": "cockpit",
+        "info": {
+          "mode": "cockpit",
+          "label": "Cockpit",
+          "short": "COCKPIT",
+          "active": true,
+          "transition": 1,
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "garageMount": null
+          }
+        },
+        "speed": 0,
+        "van": {
+          "x": 27.6,
+          "z": 460,
+          "heading": 3.14
+        },
+        "camera": {
+          "x": 27.98,
+          "y": 1.13,
+          "z": 459.74
+        },
+        "target": {
+          "x": 27.98,
+          "y": 0.94,
+          "z": 455.74
+        },
+        "boom": 4,
+        "fov": 70,
+        "near": 0.03,
+        "inside": null
+      },
+      "weather": {
+        "id": "overcast",
+        "label": "Overcast",
+        "rain": 0,
+        "wetness": 0.14,
+        "fog": 1.12,
+        "wind": 0.45,
+        "summary": "Overcast · roads 14% wet",
+        "effects": true,
+        "drops": 0,
+        "visible": false,
+        "roadRoughness": 0.8732,
+        "ambience": "i77-open-road",
+        "rainAmbience": 0
+      }
+    },
+    {
+      "id": "03-service-after-entry",
+      "description": "Service-road stripe beyond the entry",
+      "requested": {
+        "x": 33.5,
+        "z": 443,
+        "heading": 2.7893539569267416
+      },
+      "frame": {
+        "mode": "cockpit",
+        "info": {
+          "mode": "cockpit",
+          "label": "Cockpit",
+          "short": "COCKPIT",
+          "active": true,
+          "transition": 1,
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "garageMount": null
+          }
+        },
+        "speed": 0,
+        "van": {
+          "x": 33.5,
+          "z": 443,
+          "heading": 2.79
+        },
+        "camera": {
+          "x": 33.95,
+          "y": 1.13,
+          "z": 442.89
+        },
+        "target": {
+          "x": 35.33,
+          "y": 0.94,
+          "z": 439.13
+        },
+        "boom": 4,
+        "fov": 70,
+        "near": 0.03,
+        "inside": null
+      },
+      "weather": {
+        "id": "overcast",
+        "label": "Overcast",
+        "rain": 0,
+        "wetness": 0.13,
+        "fog": 1.12,
+        "wind": 0.45,
+        "summary": "Overcast · roads 13% wet",
+        "effects": true,
+        "drops": 0,
+        "visible": false,
+        "roadRoughness": 0.8794,
+        "ambience": "i77-open-road",
+        "rainAmbience": 0
+      }
+    },
+    {
+      "id": "04-rejoin-service",
+      "description": "Service-road view toward the return at z=227",
+      "requested": {
+        "x": 36.4,
+        "z": 248,
+        "heading": -2.821421876709898
+      },
+      "frame": {
+        "mode": "cockpit",
+        "info": {
+          "mode": "cockpit",
+          "label": "Cockpit",
+          "short": "COCKPIT",
+          "active": true,
+          "transition": 1,
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "garageMount": null
+          }
+        },
+        "speed": 0,
+        "van": {
+          "x": 36.4,
+          "z": 248,
+          "heading": -2.82
+        },
+        "camera": {
+          "x": 36.68,
+          "y": 1.13,
+          "z": 247.63
+        },
+        "target": {
+          "x": 35.42,
+          "y": 0.94,
+          "z": 243.84
+        },
+        "boom": 4,
+        "fov": 70,
+        "near": 0.03,
+        "inside": null
+      },
+      "weather": {
+        "id": "overcast",
+        "label": "Overcast",
+        "rain": 0,
+        "wetness": 0.13,
+        "fog": 1.12,
+        "wind": 0.45,
+        "summary": "Overcast · roads 13% wet",
+        "effects": true,
+        "drops": 0,
+        "visible": false,
+        "roadRoughness": 0.8794,
+        "ambience": "i77-open-road",
+        "rainAmbience": 0
+      }
+    },
+    {
+      "id": "05-rejoin-through-lane",
+      "description": "Through-lane view of the rejoin at z=227",
+      "requested": {
+        "x": 27.6,
+        "z": 242,
+        "heading": 3.141592653589793
+      },
+      "frame": {
+        "mode": "cockpit",
+        "info": {
+          "mode": "cockpit",
+          "label": "Cockpit",
+          "short": "COCKPIT",
+          "active": true,
+          "transition": 1,
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "garageMount": null
+          }
+        },
+        "speed": 0,
+        "van": {
+          "x": 27.6,
+          "z": 242,
+          "heading": 3.14
+        },
+        "camera": {
+          "x": 27.98,
+          "y": 1.13,
+          "z": 241.74
+        },
+        "target": {
+          "x": 27.98,
+          "y": 0.94,
+          "z": 237.74
+        },
+        "boom": 4,
+        "fov": 70,
+        "near": 0.03,
+        "inside": null
+      },
+      "weather": {
+        "id": "overcast",
+        "label": "Overcast",
+        "rain": 0,
+        "wetness": 0.13,
+        "fog": 1.12,
+        "wind": 0.45,
+        "summary": "Overcast · roads 13% wet",
+        "effects": true,
+        "drops": 0,
+        "visible": false,
+        "roadRoughness": 0.8794,
+        "ambience": "i77-open-road",
+        "rainAmbience": 0
+      }
+    },
+    {
+      "id": "06-rejoin-close",
+      "description": "Close view of the return seam",
+      "requested": {
+        "x": 27.6,
+        "z": 234,
+        "heading": 3.141592653589793
+      },
+      "frame": {
+        "mode": "cockpit",
+        "info": {
+          "mode": "cockpit",
+          "label": "Cockpit",
+          "short": "COCKPIT",
+          "active": true,
+          "transition": 1,
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "garageMount": null
+          }
+        },
+        "speed": 0,
+        "van": {
+          "x": 27.6,
+          "z": 234,
+          "heading": 3.14
+        },
+        "camera": {
+          "x": 27.98,
+          "y": 1.13,
+          "z": 233.74
+        },
+        "target": {
+          "x": 27.98,
+          "y": 0.94,
+          "z": 229.74
+        },
+        "boom": 4,
+        "fov": 70,
+        "near": 0.03,
+        "inside": null
+      },
+      "weather": {
+        "id": "overcast",
+        "label": "Overcast",
+        "rain": 0,
+        "wetness": 0.13,
+        "fog": 1.12,
+        "wind": 0.45,
+        "summary": "Overcast · roads 13% wet",
+        "effects": true,
+        "drops": 0,
+        "visible": false,
+        "roadRoughness": 0.8794,
+        "ambience": "i77-open-road",
+        "rainAmbience": 0
+      }
+    }
+  ]
+}
