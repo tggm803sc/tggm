@@ -1,5 +1,6 @@
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
+import { assistantHint } from './assistant-hint.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
 /**
@@ -4356,6 +4357,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : null;
     const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
     const careerLoop = careerLoopView(save, { hour: cityHour, day: cityDay });
+    const nextStory = !run || completed ? storyOffer(save) : null;
+    const map = { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget, journey: journeyPhoneView() };
     hud.setPhoneData({
       hour: cityHour,
       day: cityDay,
@@ -4375,8 +4378,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
-      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget, journey: journeyPhoneView() },
+      missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory },
+      map,
+      assistant: assistantHint({ save, sceneId: currentSceneId, active: completed ? null : active, nextStory, map }),
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
