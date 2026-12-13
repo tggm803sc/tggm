@@ -31,7 +31,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
-import { connectedGamepad, gameplayPad } from './controller.js';
+import { connectedGamepad, createPairedWorldInputGate, gameplayPad } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
@@ -466,6 +466,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  const pairedWorldInputGate = createPairedWorldInputGate();
   let freshWakeWaiting = false;
   let freshWakeRising = false;
   let cinematicTravelRestore = null;
@@ -7919,6 +7920,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         updateStudioFace(figure, { time, talking });
       }
     });
+    pairedWorldInputGate(blocked || cinematicPlayer?.active || photoMode);
     if (cinematicPlayer?.active) {
       advanceCinematicTravel();
       cinematicPlayer.update(delta, freshWakeRising ? { maxStepSeconds: 0.18 } : undefined);
