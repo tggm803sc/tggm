@@ -9,9 +9,9 @@ export async function verifyMarketKitchen(url, out) {
  assert.equal(location.hostname,'127.0.0.1','Use only the isolated local CI preview, never production');
  await mkdir(out,{recursive:true});
  const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- try {
  let page;
  let phase='initial setup';
+ try {
  const errors=[];
  let save=collectKeys(signLease(createCareerSave({profile:{id:'kitchen-market-qa',name:'Market QA',cash:4000,careerId:'producer'},stage:'first-apartment'}).save,{unitId:'2b',day:1}).save).save;
  // Staged testing clock/lease only. The initial kitchen and grocery inventory are empty.
