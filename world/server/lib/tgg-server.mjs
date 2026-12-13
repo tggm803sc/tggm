@@ -29,6 +29,7 @@ import {
 } from './backup.mjs';
 import { createAuth } from './auth.mjs';
 import { createLocalCoopBoundary } from './local-coop-boundary.mjs';
+import { createPrivateControllerRelay } from './private-controller-relay.mjs';
 import { DeploymentEngine } from './deploy.mjs';
 import { deployZip, inspectDeploymentZip, ZIP_LIMITS } from './deploy-zip.mjs';
 import { LocalStorage, normalizeStorageKey } from './storage.mjs';
@@ -337,6 +338,7 @@ export async function createTggServer({
   controlOrigin = null,
   appOrigin = null,
   localCoopPreview = null,
+  privateControllerPreview = null,
 } = {}) {
   if (!adminToken) throw new Error('createTggServer needs an adminToken.');
   const strictControlHost = normalizeHostValue(controlHost, 'controlHost');
@@ -355,6 +357,9 @@ export async function createTggServer({
   }
   const coop = createLocalCoopBoundary({
     bind: host, port, appOrigin: strictAppOrigin, controlOrigin: strictControlOrigin, handler: localCoopPreview,
+  });
+  const privateController = createPrivateControllerRelay({
+    appOrigin:strictAppOrigin,authenticate:privateControllerPreview?.authenticate,
   });
   await fs.mkdir(dataDir, { recursive: true });
   const storage = await new LocalStorage({ dataDir, quotaBytes }).init();
@@ -804,6 +809,7 @@ export async function createTggServer({
     }
 
     if (coop && await coop(req, res, pathname)) return;
+    if (await privateController(req, res, pathname)) return;
 
     // Application hosting, with the deployment first and storage as fallback.
     const hosted = /^\/apps\/([a-z0-9][a-z0-9-]{1,63})(\/.*)?$/.exec(pathname);
