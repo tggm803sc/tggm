@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+      artifact-url: ${{ steps.candidate.outputs.artifact-url }}
     name: Build exact beta candidate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -29,13 +32,20 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Package the exact production bytes for both shards
+        id: package
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for file in world.html universe.html game-studio/index.html; do
+            test -s "dist/$file"
+          done
           tar -cf "$RUNNER_TEMP/world-beta-dist.tar" -C dist .
           cd "$RUNNER_TEMP"
           sha256sum world-beta-dist.tar > world-beta-dist.sha256
+          read -r digest _ < world-beta-dist.sha256
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        id: candidate
         with:
           name: tgg-beta-build-${{ github.sha }}
           path: |
@@ -43,7 +53,7 @@ jobs:
             ${{ runner.temp }}/world-beta-dist.sha256
           if-no-files-found: error
           overwrite: true
-          retention-days: 1
+          retention-days: 7
 
   shards:
     name: Beta routes (${{ matrix.input }})
@@ -132,6 +142,7 @@ jobs:
           path: ${{ runner.temp }}/tgg-beta-shards
           merge-multiple: false
       - name: Collect both shards and require all four routes to pass
+        id: verify
         env:
           BUILD: ${{ needs.build.result }}
           ROUTES: ${{ needs.shards.result }}
@@ -145,6 +156,7 @@ jobs:
           fi
           exit "$result"
       - name: Collect beta evidence even when gameplay fails
+        id: evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -153,3 +165,35 @@ jobs:
           if-no-files-found: warn
           overwrite: true
           retention-days: 14
+      - name: Report the exact candidate and next release step
+        if: always()
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BUILD: ${{ needs.build.result }}
+          ROUTES: ${{ needs.shards.result }}
+          VERIFY: ${{ steps.verify.outcome }}
+          EVIDENCE: ${{ steps.evidence.outcome }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+          CANDIDATE_URL: ${{ needs.build.outputs.artifact-url }}
+          EVIDENCE_URL: ${{ steps.evidence.outputs.artifact-url }}
+        run: |
+          {
+            echo '## TGG World release candidate'
+            printf '\n| Check | Result |\n| --- | --- |\n'
+            printf '| Build once and package | %s |\n' "$BUILD"
+            printf '| Keyboard and emulated touch routes | %s |\n' "$ROUTES"
+            printf '| All four route results present and passing | %s |\n' "${VERIFY:-not-run}"
+            printf '| Evidence upload | %s |\n' "${EVIDENCE:-not-run}"
+            printf '\n- Tested commit: `%s`\n' "$GITHUB_SHA"
+            if [[ -n "$PR_HEAD" ]]; then printf -- '- PR head: `%s`\n- PR base: `%s`\n' "$PR_HEAD" "$PR_BASE"; fi
+            if [[ -n "$SHA256" ]]; then printf -- '- Candidate archive SHA-256: `%s`\n' "$SHA256"; fi
+            if [[ -n "$CANDIDATE_URL" ]]; then printf -- '- [Exact tested archive, not a playable URL](%s)\n' "$CANDIDATE_URL"; fi
+            if [[ -n "$EVIDENCE_URL" ]]; then printf -- '- [Route evidence and logs](%s)\n' "$EVIDENCE_URL"; fi
+            if [[ "$BUILD" == success && "$ROUTES" == success && "$VERIFY" == success && "$EVIDENCE" == success ]]; then
+              echo 'Extended Beta passed. Verify the remaining required PR checks and owner approval for this exact revision before merging.'
+            else
+              echo 'Extended Beta is not release-ready. See the failed, skipped or missing entries above.'
+            fi
+            echo 'This job never merges or publishes. After an approved merge, verify the Pages deployment, public build stamp and smoke result separately. Physical Samsung, Android and TV Watch acceptance are not established here.'
+          } >> "$GITHUB_STEP_SUMMARY"
