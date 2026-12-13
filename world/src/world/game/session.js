@@ -3419,6 +3419,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let priority = -Infinity;
     for (const anchor of anchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
+      if (anchor.id === 'bed' && currentSceneId === 'scene-family-home' &&
+          save.world?.entry?.movingDay?.done?.includes('wake')) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {

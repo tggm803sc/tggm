@@ -38,14 +38,14 @@ async function fresh(page) {
   await prompt(page);
 }
 
-async function mobile(reducedMotion='no-preference') {
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion});
+async function mobile(reducedMotion='no-preference', record = false) {
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion,...(record ? {recordVideo:{dir:join(out,'raw'),size:{width:390,height:844}}} : {})});
   page.setDefaultTimeout(65000);
   return page;
 }
 
 try {
-  const page=await mobile();
+  const page=await mobile('no-preference', mode === 'candidate');
   const errors=[];
   page.on('pageerror',error => errors.push(error.message));
   await fresh(page);
@@ -65,8 +65,10 @@ try {
       return w.session.cinematicActive && b.rx > -1.47 && b.rx < -0.25;
     });
     console.log('MOBILE_WAKE_RISE',JSON.stringify(await snap(page)));
-    await page.screenshot({path:join(out,'02-act-rising.png')});
+    // A compositor screenshot may land a frame later than the state sample.
+    // Retain the continuous unseeked recording for exact visual rise stills.
     await page.waitForFunction(() => !window.__TGG_WORLD__.session.cinematicActive);
+    await page.waitForFunction(() => !/get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || ''));
     const after=await snap(page);
     await page.screenshot({path:join(out,'03-after-act-standing.png')});
     assert.ok(standing(after));
@@ -81,7 +83,10 @@ try {
     assert.deepEqual(errors,[]);
     await page.screenshot({path:join(out,'04-continue-standing.png')});
     console.log('MOBILE_WAKE_AFTER',JSON.stringify({after,resumed,actualFresh:true,actualAct:true,stagedCamera:false}));
+    const video=page.video();
     await page.close();
+    await video.saveAs(join(out,'02-actual-rise.webm'));
+    await video.delete();
 
     const reduced=await mobile('reduce');
     await fresh(reduced);
