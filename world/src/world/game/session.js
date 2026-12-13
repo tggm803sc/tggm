@@ -6093,9 +6093,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (skipMotion) { updateCamera(1 / 60, true); return; }
     const shot = CINEMATIC_SEQUENCES.awakening.shots.find(frame => frame.motion === 'bed-exit');
     freshWakeRising = true;
+    // Use the same pose track without a stage instruction that relocates the
+    // on-foot solver. Saving at any moment retains the legal standing point.
+    cinematicRestore = { x: player.x, z: player.z, heading: player.heading };
     playCinematic({
       id: 'fresh-wake-rise', kind: 'story', skippable: true,
-      shots: [{ duration: 1.6, camera: shot.camera, stage: shot.stage, motion: shot.motion }],
+      shots: [{ duration: 1.6, camera: shot.camera, motion: shot.motion }],
     }, { onEnd: () => {
       freshWakeRising = false;
       updateCamera(1 / 60, true);

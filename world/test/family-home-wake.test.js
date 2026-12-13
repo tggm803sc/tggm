@@ -130,6 +130,8 @@ test('fresh entry waits in bed until ACT, then skipping the rise restores normal
     session.tapInteract();
     session.debugTick(1 / 60);
     assert.equal(session.cinematicActive, true);
+    assert.equal(session.debugPose().player.x, spawn.x, 'rise changes the rendered actor only');
+    assert.equal(session.debugPose().player.z, spawn.z);
     assert.deepEqual(actions, ['bed']);
     session.skipCinematic();
     body = session.debugBody();
