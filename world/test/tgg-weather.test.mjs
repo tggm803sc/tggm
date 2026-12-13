@@ -55,3 +55,19 @@ test('Mobile Low applies both particle budgets during profile changes',async()=>
    assert.equal(fx.update({profile,snow:1}).count,count);
  fx.dispose();
 });
+
+test('saved Performance display uses the Mobile Low precipitation budgets',async()=>{
+ const {engineProfileFor}=await import('../src/world/display.js');
+ const {rainParticleCount,snowParticleCount}=await import('../src/world/weather.js');
+ const profile=engineProfileFor('performance');
+ assert.equal(profile,'performance');
+ for(const p of [profile,{id:profile}]){
+   assert.deepEqual([rainParticleCount(p,1),snowParticleCount(p,1)],[360,240]);
+   assert.equal(snowParticleCount(p,.7),170);
+ }
+ assert.deepEqual([rainParticleCount('pc-high',1),snowParticleCount('pc-high',1)],[1100,700]);
+ const scene=new Scene(),fx=createSnowFx({scene,profile:'pc-high'});
+ for(const [id,count] of [['pc-high',700],[profile,240],['pc-high',700]])
+   assert.equal(fx.update({profile:id,snow:1}).count,count);
+ fx.dispose();
+});

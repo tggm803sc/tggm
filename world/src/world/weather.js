@@ -199,12 +199,18 @@ export function weatherAt({ day = 1, hour = 0, seed = 0, allowSnow = false } = {
   return state;
 }
 
+// The saved Performance display alias uses the Mobile Low render settings.
+function usesMobilePrecipitationBudget(profile) {
+  const id = profile?.id ?? profile;
+  return id === 'performance' || (typeof id === 'string' && /^mobile(?:-|$)/.test(id));
+}
+
 /** Rain drawn as line streaks, capped by the render profile. */
 export function rainParticleCount(profile = 'pc', rain = 0, enabled = true) {
   if (!enabled) return 0;
   const amount = clamp(Number(rain) || 0, 0, 1);
   if (amount <= 0.02) return 0;
-  const mobile = /^mobile(?:-|$)/.test(profile?.id ?? profile);
+  const mobile = usesMobilePrecipitationBudget(profile);
   const maximum = mobile ? 360 : 1100;
   return Math.round((maximum * amount) / 10) * 10;
 }
@@ -214,7 +220,7 @@ export function snowParticleCount(profile = 'pc', snow = 0, enabled = true) {
   if (!enabled) return 0;
   const amount = clamp(Number(snow) || 0, 0, 1);
   if (amount <= 0.02) return 0;
-  const mobile = /^mobile(?:-|$)/.test(profile?.id ?? profile);
+  const mobile = usesMobilePrecipitationBudget(profile);
   const maximum = mobile ? 240 : 700;
   return Math.round((maximum * amount) / 10) * 10;
 }
