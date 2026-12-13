@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - world/src/world/game/horizon-rear.js
+      - world/src/world/game/horizon-front.js
       - world/src/world/game/sedan.js
       - world/test/world-family-sedan-fascia.test.js
       - world/scripts/capture-horizon-rear.mjs

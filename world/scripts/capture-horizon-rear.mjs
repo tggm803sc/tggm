@@ -39,6 +39,8 @@ try {
     return s.sceneName === 'corridor' && s.debugDriveState().canDrive;
   });
   const shots = [
+    { name: 'front-quarter', x: 12.38, y: 1.43, z: 197.35, tx: 9.8, ty: 0.74, tz: 194.02 },
+    { name: 'front-on', x: 9.8, y: 1.16, z: 197.31, tx: 9.8, ty: 0.73, tz: 194.02 },
     { name: 'rear-quarter', x: 12.25, y: 1.52, z: 186.4, tx: 9.8, ty: 0.85, tz: 190.37 },
     { name: 'rear-on', x: 9.8, y: 1.32, z: 186.5, tx: 9.8, ty: 0.8, tz: 190.37 },
   ];

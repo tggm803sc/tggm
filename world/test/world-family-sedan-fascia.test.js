@@ -1,6 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { makeSedan } from '../src/world/game/sedan.js';
 import { buildVehicle } from '../src/world/game/vehicle-factory.js';
 import { vehicleConfig } from '../src/world/game/vehicle-config.js';
 import { updateVehicleLighting } from '../src/world/game/vehicle-lighting.js';
@@ -47,4 +48,35 @@ test('sculpted fascia clears the existing rear and side envelope, with no change
   updateVehicleLighting(family, { brake: 1, reverse: true });
   assert.notDeepEqual(brakeMaterial.color.toArray(), rest);
   assert.ok(reverseMaterial.color.toArray().every(channel => channel > 1));
+});
+
+function meshBudget(root) {
+  const out = { meshes: 0, triangles: 0, lights: 0 };
+  root.traverse((object) => {
+    if (object.isLight) out.lights++;
+    if (!object.isMesh) return;
+    out.meshes++;
+    out.triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+  });
+  return out;
+}
+
+test('Horizon front has angled lens pairs and no extra rendered geometry budget or lights', () => {
+  const cfg = vehicleConfig('family-sedan');
+  const prior = makeSedan(cfg, {legacyHorizonFront:true});
+  const modern = makeSedan(cfg);
+  const before = meshBudget(prior), after = meshBudget(modern);
+  assert.ok(after.meshes <= before.meshes, JSON.stringify({before,after}));
+  assert.ok(after.triangles <= before.triangles, JSON.stringify({before,after}));
+  assert.equal(after.lights, before.lights);
+  const lamps = modern.userData.lights.headlightLamps;
+  assert.equal(lamps.length, 2);
+  modern.updateMatrixWorld(true);
+  const boxes = lamps.map((lamp) => new THREE.Box3().setFromObject(lamp));
+  assert.ok(boxes[0].min.x > 0.4 && boxes[1].max.x < -0.4);
+  assert.ok(boxes.every((box) => box.min.z > 2.4 && box.max.z < 2.46));
+  const old = makeSedan(vehicleConfig('compact-sedan'));
+  assert.ok(!old.getObjectByName('horizon-daylight-1'));
+  assert.deepEqual(modern.userData.driverSeat, prior.userData.driverSeat);
+  assert.deepEqual(modern.userData.lights.headlight.target.position.toArray(), prior.userData.lights.headlight.target.position.toArray());
 });
