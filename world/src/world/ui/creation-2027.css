@@ -266,6 +266,15 @@
   touch-action: pan-y;
 }
 
+.w-create-preview[data-preview-mode="static"] > .w-avatar-svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding-block: clamp(26px, 7%, 56px);
+}
+
 .w-create-preview canvas:active {
   cursor: grabbing;
 }
