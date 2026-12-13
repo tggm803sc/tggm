@@ -31,7 +31,7 @@ export const SCENE_GATES = Object.freeze({
   'scene-corridor': Object.freeze({
     outbound: Object.freeze({ axis: 'z', sense: 'gte', at: 908, scene: 'scene-apartments', label: '721 East Apartments' }),
     // Southbound is the return trip: the same corridor, the other direction.
-    inbound: Object.freeze({ axis: 'z', sense: 'lte', at: 12, scene: 'scene-neighborhood', label: 'Chester' }),
+    inbound: Object.freeze({ axis: 'z', sense: 'lte', at: TOWN_EXIT.returnGateZ, scene: 'scene-neighborhood', label: 'Chester' }),
   }),
 });
 

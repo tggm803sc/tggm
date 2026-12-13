@@ -19,6 +19,7 @@ import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
+import { TOWN_EXIT } from '../life/neighborhood.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
@@ -3727,7 +3728,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function enterNeighborhoodFromCorridor(hop = {}) {
     // The corridor's own return contract: the car comes home on Main Street,
     // not in the driveway, and the player starts beside it.
-    const home = sceneInfo?.returnExit?.spawn || { x: 44, z: 12, heading: -Math.PI / 2 };
+    const home = sceneInfo?.returnExit?.spawn || TOWN_EXIT.returnSpawn;
     // A trip west from the interstate continues to the actual home, not merely
     // the town boundary. Don't replace a different destination the driver picked.
     if (!pinnedJourney) pinnedJourney = 'chester';

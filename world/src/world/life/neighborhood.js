@@ -88,6 +88,8 @@ export const NEIGHBOURS = Object.freeze([
  * `triggerX` is where the block ends and the corridor scene takes over; it sits
  * inside `bounds.maxX` so a car or a walker can actually reach it.
  */
+export const CHESTER_MAIN_WEST_LANE_Z = 14.35;
+
 export const TOWN_EXIT = Object.freeze({
   road: 'SC-9',
   from: { x: 62, z: 12 },
@@ -98,9 +100,12 @@ export const TOWN_EXIT = Object.freeze({
   // corridor scene actually plays.
   triggerX: 55,
   signX: 39,
-  // West of the outbound gate, so coming home does not immediately re-cross it
-  // and bounce the car back onto the interstate.
-  returnSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
+  // The inbound threshold belongs to the corridor, not the Chester spawn.
+  returnGateZ: 12,
+  // West of the outbound gate and behind the departing 77X, in its lane.
+  // Spawning at the centerline beside the coach can squeeze a turning car
+  // toward oncoming traffic before the driver can straighten out.
+  returnSpawn: { x: 52, z: CHESTER_MAIN_WEST_LANE_Z, heading: -Math.PI / 2 },
 });
 
 export const TRAFFIC = Object.freeze([
