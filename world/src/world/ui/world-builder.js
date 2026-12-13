@@ -59,6 +59,8 @@ import {
 } from '../builder/library.js';
 import { MATERIAL_PRESETS, describeMaterial, materialFromPreset, normaliseMaterial, validateMaterial } from '../builder/materials.js';
 import { PRIMITIVES, createWorkshopReviewLibrary, readWorkshopSnapshot } from '../builder/workshop-snapshot.js';
+import { APPROVAL_ROUTE, REVIEW_ROUTE, REVIEW_FIELDS, approvalRequest, applyWorkshopApproval,
+  prepareWorkshopReview, undoWorkshopApproval, verifyWorkshopReview, workshopReviewIsCurrent } from '../builder/workshop-review.js';
 import { checkGlb } from '../builder/gltf.js';
 import { buildApprovedBuilderPackage } from '../builder/world-package.js';
 
@@ -156,6 +158,12 @@ export function openWorldBuilder({
   let transform = { scale: 1, rotateY: 0, lift: 0 };
   let currentRecordId = null;
   let workshopDirty = false;
+  let reviewField = 'transform.lift';
+  let reviewValue = '';
+  let reviewDraft = null;
+  let undoReview = null;
+  let reviewBusy = false;
+
   let sourceLabel = 'New scene';
   let sceneMode = 'primitive';
   let disposed = false;
@@ -351,6 +359,7 @@ export function openWorldBuilder({
   }
 
   function activeDraftChanged({ replace = false } = {}) {
+    reviewDraft = null;
     if (replace) currentRecordId = null;
     workshopDirty = true;
     exportReport = null;
@@ -971,6 +980,81 @@ export function openWorldBuilder({
     status.textContent = `Exported saved revision ${asset.id} v${asset.version} for preview-only review. Unsaved edits and other assets were not included.`;
   }
 
+  async function postWorkshopReview(route, data) {
+    const response = await fetch(route, {
+      method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10000),
+      headers: {'Content-Type':'application/json'}, body: JSON.stringify(data),
+    });
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+      throw new Error('Authenticated AI Studio review is unavailable or refused this request.');
+    }
+    return response.json();
+  }
+
+  function renderWorkshopReview(asset) {
+    const ready = asset && readWorkshopSnapshot(asset.payload) && !workshopDirty;
+    if (!ready) return h('p',{class:'w-fineprint',text:'Open a saved procedural scene without unsaved changes to request AI Studio review.'});
+    const pending = reviewDraft?.spec.proposal.assetId === asset.id &&
+      reviewDraft.spec.proposal.expectedVersion === asset.version ? reviewDraft : null;
+    const undo = undoReview?.assetId === asset.id && undoReview.appliedVersion === asset.version ? undoReview : null;
+    const invalidate = () => { reviewDraft = null; panel.querySelector('[data-review-preview]')?.remove(); };
+    const finish = () => { reviewBusy = false; if (!disposed) render(); };
+    return h('section',{class:'w-builder-block','aria-label':'AI Studio scene review'},
+      h('span',{class:'w-label',text:'AI Studio review · saved revision only'}),
+      h('p',{class:'w-fineprint',text:'Review does not change the scene or approve World delivery. Apply saves a new local version and keeps the previous one.'}),
+      h('label',{class:'w-builder-field'},h('span',{text:'Field to review'}),
+        h('select',{'aria-label':'Field to review',disabled:reviewBusy,onchange:e=>{reviewField=e.target.value;reviewValue='';invalidate();render();}},
+          Object.keys(REVIEW_FIELDS).map(field=>h('option',{value:field,selected:field===reviewField,text:field})))),
+      h('label',{class:'w-builder-field'},h('span',{text:'Proposed value'}),
+        h('input',{'aria-label':'Proposed value',type:'text',maxLength:40,value:reviewValue,disabled:reviewBusy,
+          oninput:e=>{reviewValue=e.target.value;invalidate();}})),
+      h('button',{class:'w-btn',type:'button',text:'Request scene review',disabled:reviewBusy,onclick:async()=>{
+        reviewBusy=true;invalidate();render();
+        try{
+          const candidate=reviewValue.trim();
+          if (!candidate) throw new Error('Enter a proposed value first.');
+          const spec=prepareWorkshopReview(asset,reviewField,REVIEW_FIELDS[reviewField]===null?candidate:Number(candidate));
+          if (!workshopReviewIsCurrent(loadLibrary(storage),spec)) throw new Error('The saved scene changed. Reopen it first.');
+          const review=verifyWorkshopReview(await postWorkshopReview(REVIEW_ROUTE,{library:spec.library,proposal:spec.proposal}),spec);
+          if (currentRecordId!==asset.id||workshopDirty||!workshopReviewIsCurrent(loadLibrary(storage),spec)) throw new Error('The saved scene changed. Request a fresh review.');
+          reviewDraft={spec,review};
+          status.textContent='Preview ready. Nothing has been applied.';
+        }catch(e){status.textContent=e.message;}
+        finally{finish();}
+      }}),
+      pending?h('div',{'role':'status','data-review-preview':''},
+        h('p',{text:`Before: ${pending.spec.expected.before} · After: ${pending.spec.expected.after} · ${pending.spec.expected.field}. Approval expires and can be used only once.`}),
+        h('button',{class:'w-btn primary',type:'button',text:'Approve and apply locally',disabled:reviewBusy,onclick:async()=>{
+          reviewBusy=true;invalidate();render();
+          try{
+            const {spec,review}=pending;
+            if (currentRecordId!==asset.id||workshopDirty||!workshopReviewIsCurrent(loadLibrary(storage),spec)) throw new Error('The saved scene changed. Request a fresh review.');
+            const approval=await postWorkshopReview(APPROVAL_ROUTE,approvalRequest(review));
+            if (currentRecordId!==asset.id||workshopDirty) throw new Error('Workshop changed. Nothing was applied.');
+            const current=loadLibrary(storage);
+            const saved=getAsset(current,asset.id);
+            const next=applyWorkshopApproval(current,spec,review,approval);
+            if (!persistWorkshopLibrary(next)) return;
+            const applied=getAsset(next,asset.id);
+            undoReview={assetId:asset.id,appliedVersion:applied.version,priorPayload:saved.payload,appliedSnapshot:createWorkshopReviewLibrary(applied)};
+            reopenWorkshopAsset(applied);
+            status.textContent=`Approved change applied locally in v${applied.version}. Previous revision kept.`;
+          }catch(e){status.textContent=e.message;}
+          finally{finish();}
+        }})):null,
+      undo?h('button',{class:'w-btn',type:'button',text:'Undo applied review',disabled:reviewBusy,onclick:()=>{
+        try{
+          const next=undoWorkshopApproval(loadLibrary(storage),undo);
+          if (!persistWorkshopLibrary(next)) return;
+          undoReview=null;
+          const restored=getAsset(next,asset.id);
+          reopenWorkshopAsset(restored);
+          status.textContent=`Previous scene restored as v${restored.version}. Both revisions kept.`;
+        }catch(e){status.textContent=e.message;render();}
+      }}):null);
+  }
+
   function renderLibrary() {
     const assets = listAssets(library, {});
     panel.innerHTML = '';
@@ -1136,6 +1220,7 @@ export function openWorldBuilder({
         h('p', { class: 'w-fineprint', text: 'Records are versioned and stored on this device. Nothing is written into a career save from here.' }),
       ),
     );
+    panel.appendChild(renderWorkshopReview(getAsset(library, currentRecordId)));
   }
 
   function renderExport() {
