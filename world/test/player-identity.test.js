@@ -45,6 +45,18 @@ test('the mobile body derives from the original rig and preserves its animation 
   assert.ok(variant.images.every(({ mimeType }) => mimeType === 'image/webp'));
   assert.equal(triangles, PLAYER_IDENTITY_MOBILE.triangles);
   assert.equal(mobile.length, PLAYER_IDENTITY_MOBILE.bytes);
+  assert.ok(mobile.length <= 2_782_656, 'surface refinement fits the previous phone download');
+  assert.ok(triangles <= 39_080, 'surface refinement must not grow the triangle budget');
+  const { NORMAL } = variant.meshes[0].primitives[0].attributes;
+  const normal = variant.accessors[NORMAL];
+  assert.ok(normal.count <= 39_000, 'compaction must remove duplicated full vertices');
+  const view = variant.bufferViews[normal.bufferView];
+  const start = 28 + mobile.readUInt32LE(12) + (view.byteOffset ?? 0) + (normal.byteOffset ?? 0);
+  for (let vertex = 0; vertex < normal.count; vertex += 47) {
+    const at = start + vertex * (view.byteStride ?? 12);
+    const length = Math.hypot(...[0, 4, 8].map(offset => mobile.readFloatLE(at + offset)));
+    assert.ok(Math.abs(length - 1) < 1e-4, 'each transferred normal is unit length');
+  }
   assert.equal(createHash('sha256').update(mobile).digest('hex'), PLAYER_IDENTITY_MOBILE.sha256);
 });
 

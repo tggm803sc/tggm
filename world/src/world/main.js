@@ -101,6 +101,7 @@ import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
+import { washUpAtApartmentSink } from './life/apartment-wash-up.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
@@ -568,6 +569,24 @@ function handleHomeAction(action, context = {}) {
         RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
       }
       if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
+      return;
+    }
+    if (action === 'bathroom') {
+      const previous = RUNTIME.save;
+      const result = washUpAtApartmentSink(previous, { day: context.day ?? RUNTIME.session?.clock?.()?.day });
+      if (!result.ok || result.already) {
+        RUNTIME.hud?.showToast?.(result.reason || result.line, 3);
+        return;
+      }
+      RUNTIME.save = result.save;
+      if (!persistSave()?.ok) {
+        RUNTIME.save = previous;
+        RUNTIME.hud?.showToast?.('Could not save your wash-up. Try again in a moment.', 4);
+        return;
+      }
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+      RUNTIME.hud?.showToast?.(result.line, 4);
       return;
     }
     if (action === 'laundry') {

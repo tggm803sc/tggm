@@ -102,7 +102,7 @@ function floorSlab(room, y = 0, wood = null) {
     new THREE.PlaneGeometry(width, depth),
     wood && !['bathroom', 'utility', 'garage'].includes(room.id)
       ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.49 })
-      : room.id === 'garage' ? garageConcrete(room)
+      : room.id === 'garage' ? garageConcrete(room, HOME_GARAGE_BAY)
         : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
   // Bake metre-scaled UVs into geometry; all rooms share a single texture.
@@ -620,9 +620,11 @@ function garagePegboardTexture() {
     const hole = dx * dx + dy * dy <= 2;
     const grain = Math.sin(x * 0.17 + y) * 4 + Math.cos(y * 0.53) * 3;
     const i = (y * w + x) * 4;
-    pixels[i] = hole ? 47 : 171 + grain;
-    pixels[i + 1] = hole ? 31 : 123 + grain;
-    pixels[i + 2] = hole ? 23 : 79 + grain;
+    const spill = 15 * Math.exp(-(((x - 63) / 54) ** 2 + ((y - 49) / 31) ** 2));
+    const edges = 8 * (Math.abs(x - 64) / 64) ** 2;
+    pixels[i] = hole ? 45 : 158 + grain + spill - edges;
+    pixels[i + 1] = hole ? 35 : 112 + grain + spill * 0.72 - edges;
+    pixels[i + 2] = hole ? 29 : 77 + grain + spill * 0.41 - edges;
     pixels[i + 3] = 255;
   }
   const texture = new THREE.DataTexture(pixels, w, h);
@@ -650,6 +652,15 @@ function garage(root, colliders, withPracticals) {
     [(opening.minX + opening.maxX) / 2, (opening.height + CEILING) / 2, opening.sillZ]));
   root.add(box(5.55, 0.16, 8.5, ceilingMat, [11.925, CEILING + 0.08, 1.5]));
   const overhead = buildOverheadPanels();
+  // Existing sectional geometry and shadow flags; powdered steel, not shiny
+  // grey plastic. Use the existing instance tint, no extra panel material.
+  overhead.mesh.material.roughness = 0.66;
+  overhead.mesh.material.metalness = 0.14;
+  const panelTints = ['#6d7679','#788181','#788181','#737c7d','#697276','#616a70'];
+  for (let i = 0; i < overhead.mesh.count; ++i) {
+    overhead.mesh.setColorAt(i, new THREE.Color(panelTints[Math.min(i,panelTints.length-1)]));
+  }
+  overhead.mesh.instanceColor.needsUpdate = true;
   root.add(overhead.mesh);
   const exteriorDoors = [{
     id: 'chester-garage-overhead', kind: 'overhead', group: overhead.mesh,
@@ -671,11 +682,8 @@ function garage(root, colliders, withPracticals) {
   for (const x of [GARAGE_DRIVE.gate.minX, GARAGE_DRIVE.gate.maxX]) {
     root.add(box(0.16,1.05,0.16,timber,[x,0.52,gateZ]));
   }
-  // Marks are flat and add no obstacle to the bay or door approach.
-  const b = HOME_GARAGE_BAY;
-  for (const x of [b.minX,b.maxX]) root.add(box(0.048,0.008,b.maxZ-b.minZ,marker,[x,0.006,(b.minZ+b.maxZ)/2]));
-  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.minZ]));
-  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.maxZ]));
+  // Bay markings now live in the existing concrete albedo; no decal meshes
+  // or changes to the physical parking rectangle.
   colliders.push({ minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench' });
   root.add(box(2.25,0.085,0.74,garageWorkbenchTop(),[11.375,0.89,-2.03]));
   for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {
@@ -716,7 +724,7 @@ function garage(root, colliders, withPracticals) {
     root.add(box(0.13,0.05,0.009,marker,[x,0.36,-1.806]));
   }
   colliders.push({ minX:13.10,maxX:14.31,minZ:-2.40,maxZ:-1.73,tag:'garage-tool-chest' });
-  const enamel = material('#9a4937',{ roughness:0.45,metalness:0.28 });
+  const enamel = material('#973f35',{ roughness:0.55,metalness:0.19 });
   root.add(box(1.21,0.93,0.66,enamel,[13.705,0.465,-2.07]));
   for (const y of [0.18,0.36,0.54,0.72]) {
     root.add(box(1.12,0.017,0.012,steel,[13.705,y,-1.735]));

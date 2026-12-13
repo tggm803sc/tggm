@@ -11,7 +11,7 @@ import { createHouseholdVisual } from './household-cast.js';
  */
 import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
-import { createWeatherFx } from './weather-fx.js';
+import { createWeatherFx, createSnowFx } from './weather-fx.js';
 import { sceneRainAmount } from './weather-exclusion.js';
 import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
@@ -158,6 +158,8 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { createFurnitureFootPlant } from './furniture-foot-plant.js';
+import { calibratedWalkRate, createPlayerWalkContact } from './player-walk-contact.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
@@ -338,6 +340,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     timeOfDay: save?.settings?.timeOfDay || 'night',
     onFrame: (frame) => tick(frame),
   });
+  let snowFx = null; // Default and legacy saves pay no snow setup cost.
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
   /**
    * Boot milestones. The overlay is painted by `world.html` before this module
@@ -361,6 +364,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigure = null;
   let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
   let playerFootStride = INITIAL_FOOT_STRIDE;
+  let playerWalkContact = null;
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
@@ -592,7 +596,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   setTimeout(() => {
     restoreWorldLibrary().catch((error) => console.warn('[TGG World] world asset restore', error));
   }, 0);
-  let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+  let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0, allowSnow: save?.settings?.allowSnow === true });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
   // Hysteresis state for the rain overlay: it goes off above one frame time
   // and only comes back well below it, so a phone near the line does not
@@ -922,6 +926,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footCameraSide = 0;
     footBodyHidden = false;
     playerFootStride = INITIAL_FOOT_STRIDE;
+    playerWalkContact = null;
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
@@ -970,6 +975,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         engine.disposeScene(playerMesh);
         playerFigure = figure;
         playerMesh = figure.lod;
+        playerWalkContact = approvedOnly ? createPlayerWalkContact(playerMesh, figure.model) : null;
         addFaceFill(playerMesh);
         playerMesh.position.set(player.x, 0, player.z);
         playerMesh.rotation.y = player.heading;
@@ -1216,7 +1222,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Wet asphalt is darker, smoother and more reflective. */
   function applyRoadWetness(wetness) {
-    applyRoadPbr(roadMaterials, wetness);
+    applyRoadPbr(roadMaterials, wetness, weatherFxEnabled ? weather.snow : 0);
   }
 
   /**
@@ -1225,7 +1231,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * and when the player changes time or graphics settings.
    */
   function refreshWeather({ announce = false } = {}) {
-    const next = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+    const next = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0, allowSnow: save?.settings?.allowSnow === true });
     const previous = weather;
     weather = next;
     engine.applyWeather?.(next);
@@ -5559,7 +5565,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Capture the arms too: the seated pose rests forearms on the thighs, and
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
-    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
+    const footPlant = playerFigure && createFurnitureFootPlant({
+      root: playerMesh, model: playerFigure.model, seat, floorY: player.y || 0,
+    });
+    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY, footPlant,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
     if (seat.kind === 'sleep') {
@@ -5619,8 +5628,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
       playerFigure.mixer.update(delta);
+      furnitureRig.footPlant?.moveBody(playerMesh.position, pose.weight);
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+      furnitureRig.footPlant?.apply(pose.weight);
     } else {
       // One pose owns every joint: hips/knees fold to the seat and the arms
       // settle toward the thighs by the same weight, instead of bent legs
@@ -5741,8 +5752,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       playerFootStride = gait;
       if (gait.role !== playerFigure.role) playerFigure.setRole(gait.role, { fade: 0.22 });
-      playerFigure.action?.setEffectiveTimeScale(gait.rate);
+      const walk = playerWalkContact && gait.role === 'walk' && footLastTick?.grounded;
+      if (walk) playerMesh.rotation.y = playerWalkContact.face(player.heading, delta);
+      else playerWalkContact?.reset();
+      playerFigure.action?.setEffectiveTimeScale(walk ? calibratedWalkRate(gaitSpeed, gait.direction) : gait.rate);
       playerFigure.mixer.update(delta);
+      if (walk && playerFigure.action) {
+        const action = playerFigure.action;
+        playerWalkContact.apply({
+          phase: action.time / action.getClip().duration,
+          speed: gaitSpeed, direction: gait.direction, grounded: true, floorY: player.y,
+        });
+      }
     } else {
       animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, delta, talking: false });
       updateStudioFace(playerMesh, {
@@ -8091,6 +8112,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       visible: weatherOverlayVisible,
     });
     weatherOverlayVisible = overlay.visible;
+    const outdoorSnow = overlay.visible
+      ? sceneRainAmount(currentSceneId, sceneInfo, weather.snow, weatherFxEnabled) : 0;
+    if (outdoorSnow > 0.02 && !snowFx) snowFx = createSnowFx({ scene: engine.scene, profile: engine.profile });
+    snowFx?.update({
+      snow: outdoorSnow,
+      exclusions: sceneInfo?.weatherExclusions || [],
+      wind: weather.wind,
+      center: mode === 'vehicle' ? vanState : player,
+      delta,
+      enabled: weatherFxEnabled && overlay.visible,
+      profile: engine.profile,
+    });
     weatherFx.update({
       rain: overlay.visible ? sceneRainAmount(currentSceneId, sceneInfo, weather.rain, weatherFxEnabled) : 0,
       exclusions: sceneInfo?.weatherExclusions || [],
@@ -8333,6 +8366,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     audio.stopScore?.();
     audio.stopEngine();
     audio.stopAmbience();
+    snowFx?.dispose();
     weatherFx.dispose();
     for (const id of placedAssets.keys()) releasePlacement(id);
     clearScene();
@@ -8456,6 +8490,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       weatherFxEnabled = !!enabled;
       syncStreetLife();
       refreshWeather();
+      snowFx?.update({ enabled: false });
       weatherFx.update({ rain: 0, enabled: weatherFxEnabled, profile: engine.profile });
       hud.showToast(weatherFxEnabled ? 'Weather effects on.' : 'Weather effects off.', 2.6);
       return weatherFxEnabled;
@@ -8758,7 +8793,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Re-seat the session's copy after a gameplay action replaced the save. */
     syncSave(next) {
       if (!next) return save;
+      const snowChanged = (save?.settings?.allowSnow === true) !== (next.settings?.allowSnow === true);
       save = next;
+      if (snowChanged) {
+        if (save.settings?.allowSnow !== true) {
+          snowFx?.dispose();
+          snowFx = null;
+        }
+        refreshWeather();
+      }
       if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
       hud.setSave?.(save);
       return save;
@@ -10251,6 +10294,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         body: playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026',
         bodyRole: playerFigure?.role || null,
         strideRate: mode === 'foot' && playerFigure ? playerFootStride.rate : null,
+        gaitContact: mode === 'foot' && !furnitureSeat && playerFigure?.role === 'walk' ? playerWalkContact?.state() || null : null,
         bodyVisible: !!playerMesh?.visible && (!approvedOnly || !!playerFigure),
         seated: playerSeated,
         seat: playerSeatId,
@@ -10294,6 +10338,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           summary: weatherSummary(weather),
           effects: weatherFxEnabled,
           drops: weatherFx.count,
+          snow: weather.snow,
+          flakes: snowFx?.count ?? 0,
+          snowVisible: snowFx?.visible ?? false,
           visible: weatherFx.visible,
           roadRoughness: roadMaterials[0]?.roughness ?? null,
           ambience: audio.ambienceKey || null,

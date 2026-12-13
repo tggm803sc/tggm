@@ -694,7 +694,7 @@ export function buildChesterThresholdView({ settings = {} } = {}) {
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
   // Batch shared setbacks and hardware separately from named match points.
   batchStaticScene(root, { protectMaterials: [roadMat] });
-  root.add(buildRegionalSky());
+  root.add(buildRegionalSky({ opaqueOcclusion: true }));
   return { root, roads: [roadMat] };
 }
 
