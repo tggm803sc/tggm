@@ -873,9 +873,12 @@ async function useApartmentSofa() {
     await interact(new RegExp('sit on the '+side+' sofa cushion','i'),side+' sofa sit');
     await page.waitForFunction(({x,z})=>{
       const body=window.__TGG_WORLD__.session.debugBody();
+      const {camera,framing}=window.__TGG_WORLD__.session.debugPose();
       return body?.visible && Math.hypot(body.x-x,body.z-z)<0.18 &&
+        Math.hypot(camera.x-10.45,camera.y-2.12,camera.z-3.05)<0.24 && !framing.collision?.collided &&
         /stand up/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
     },{x:cushionX,z:4.9},{timeout:15000});
+    record('chapter:sofa-'+side+'-camera',await pose());
     await captureCheckpoint('chapter-2b-sofa-'+side);
     await interact(/stand up/i,side+' sofa stand');
     await page.waitForFunction(({x,z})=>{
