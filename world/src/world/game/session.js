@@ -158,6 +158,7 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { createFurnitureFootPlant } from './furniture-foot-plant.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
@@ -5559,7 +5560,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Capture the arms too: the seated pose rests forearms on the thighs, and
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
-    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
+    // Compare the existing #427 plant on 2B's cushions only. Keep all other
+    // avatar, bed, chair, car and walking behavior on this draft's base.
+    const footPlant = playerFigure && seat.id.startsWith('2b-sofa-')
+      ? createFurnitureFootPlant({ root: playerMesh, model: playerFigure.model, seat, floorY: player.y || 0 })
+      : null;
+    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY, footPlant,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
     if (seat.kind === 'sleep') {
@@ -5619,8 +5625,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
       playerFigure.mixer.update(delta);
+      furnitureRig.footPlant?.moveBody(playerMesh.position, pose.weight);
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+      furnitureRig.footPlant?.apply(pose.weight);
     } else {
       // One pose owns every joint: hips/knees fold to the seat and the arms
       // settle toward the thighs by the same weight, instead of bent legs
