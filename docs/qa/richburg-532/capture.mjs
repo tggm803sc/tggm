@@ -8,7 +8,7 @@ assert.ok(dir && new URL(entry).hostname === '127.0.0.1','loopback only');
 await mkdir(dir,{recursive:true});
 const browser = await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 try {
-  const page = await browser.newPage({viewport:{width:1200,height:760},serviceWorkers:'block',reducedMotion:'reduce'});
+  const page = await browser.newPage({viewport:{width:1060,height:680},serviceWorkers:'block',reducedMotion:'reduce'});
   const blocked = new Set(), errors = [];
   await page.route('**/*',route=>{
     const url = new URL(route.request().url());
@@ -45,24 +45,29 @@ try {
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugDriveState().canDrive,null,{timeout:60000});
   await page.waitForFunction(()=>['i77','rock-hill','fort-mill'].every(slug=>window.__TGG_GEO_REPORT__?.some(entry=>entry.slug===slug&&entry.ok)),null,{timeout:65000});
   const cases=[
-    ['01-entry-approach',{x:27.6,z:471,heading:Math.PI},'Southbound through-lane view of the entry at z=454'],
-    ['02-entry-close',{x:27.6,z:460,heading:Math.PI},'Close view of the entry seam'],
-    ['03-service-after-entry',{x:33.5,z:443,heading:Math.atan2(13.6,-37)},'Service-road stripe beyond the entry'],
-    ['04-rejoin-service',{x:36.4,z:248,heading:Math.atan2(-12.6,-38)},'Service-road view toward the return at z=227'],
-    ['05-rejoin-through-lane',{x:27.6,z:242,heading:Math.PI},'Through-lane view of the rejoin at z=227'],
-    ['06-rejoin-close',{x:27.6,z:234,heading:Math.PI},'Close view of the return seam'],
+    ['01-entry-cockpit-glance',{x:27.6,z:462,heading:Math.PI},'Cockpit glance at the entry seam','cockpit',-0.78,0.04],
+    ['02-entry-hood-boundary',{x:27.6,z:463,heading:Math.PI},'Unobstructed hood view of the entry and through lane','hood',-0.25,0.02],
+    ['03-entry-service-continuity',{x:34.9,z:439,heading:Math.atan2(13.6,-37)},'Hood view along service paint after entry','hood',0,0.02],
+    ['04-return-service-continuity',{x:41,z:262,heading:Math.atan2(-12.6,-38)},'Hood view along service paint to the return seam','hood',0,0.02],
+    ['05-return-hood-boundary',{x:27.6,z:235,heading:Math.PI},'Unobstructed hood view of the rejoin and through lane','hood',-0.27,0.02],
+    ['06-return-cockpit-glance',{x:27.6,z:236,heading:Math.PI},'Cockpit glance at the rejoin seam','cockpit',-0.85,0.04],
   ];
   const receipt=[];
   const animationFrames=()=>page.evaluate(()=>new Promise(resolve=>{let i=0;const step=()=>++i>=5?resolve():requestAnimationFrame(step);requestAnimationFrame(step)}));
-  for(const [id,pose,description] of cases){
-    await page.evaluate(pose=>window.__TGG_WORLD__.session.debugDrive(pose),pose);
+  for(const [id,pose,description,mode,yaw,pitch] of cases){
+    await page.evaluate(({pose,mode,yaw,pitch})=>{
+      const s=window.__TGG_WORLD__.session;
+      s.debugDrive(pose);
+      s.debugSetVehicleCamera(mode);
+      s.debugCamera({yaw,pitch});
+    },{pose,mode,yaw,pitch});
     await animationFrames();
     const shot=await page.evaluate(()=>{
       const s=window.__TGG_WORLD__.session;
       return {state:s.debugPose(),drive:s.debugDriveState(),frame:s.debugVehicleCameraFrame(),weather:s.debugState?.weather};
     });
     assert.equal(shot.state.scene,'scene-corridor');
-    assert.equal(shot.frame.mode,'cockpit');
+    assert.equal(shot.frame.mode,mode);
     assert.equal(shot.drive.canDrive,true);
     assert.ok(Math.abs(shot.frame.van.x-pose.x)<0.5 && Math.abs(shot.frame.van.z-pose.z)<0.5,'staged pose stayed in place');
     assert.equal(shot.frame.inside,null,'camera must not be inside a building collider');
@@ -71,14 +76,14 @@ try {
     console.log('CAPTURE',id,JSON.stringify(shot.frame));
   }
   await writeFile(path.join(dir,'frames.json'),JSON.stringify({
-    source:process.env.SOURCE_SHA,artifact:16677981151,staged:true,camera:'cockpit',
+    source:process.env.SOURCE_SHA,artifact:16677981151,staged:true,camera:'cockpit-glance and hood',
     viewport:page.viewportSize(),errors,blockedOffOrigin:[...blocked],receipt
   },null,2)+'\n');
   await writeFile(path.join(dir,'README.md'),[
-    '# Richburg southbound ramp driver-view frames',
+    '# Richburg southbound ramp detail views',
     '',
     'Exact tested merge `1448cabb965465f5f1d860c89258fa1c40b6d108`, reusing [Extended Beta #420](https://github.com/tggm803sc/tggm/actions/runs/49117758271) build.',
-    'Actual game cockpit, staged disposable positions, hosted Chromium. No public preview or physical-device test. These are visual-review inputs, not a claim of a continuous drive.',
+    'Actual game cockpit glance and unobstructed hood views, staged disposable positions, hosted Chromium. No public preview or physical-device test. These are visual-review inputs, not a claim of a continuous drive.',
     '',
     ...cases.flatMap(([id,,description])=>['## '+description,'','!['+description+']('+id+'.png)','']),
     '[Camera coordinates and capture conditions](frames.json).',''

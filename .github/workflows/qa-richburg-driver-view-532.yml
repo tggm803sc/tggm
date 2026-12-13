@@ -46,7 +46,7 @@ jobs:
           tar -xf "$RUNNER_TEMP/build/world-beta-dist.tar" -C dist
           npm ci
           npx playwright install --with-deps chromium
-      - name: Capture the real cockpit at both Richburg ramp mouths
+      - name: Capture supplemental cockpit-glance and hood detail
         working-directory: game/world
         run: |
           set -euo pipefail
@@ -78,17 +78,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: richburg-532-cockpit
-          path: docs/qa/richburg-532/results
+          path: docs/qa/richburg-532/detail
       - name: Commit only screenshots and capture receipt to the QA branch
         run: |
           set -euo pipefail
           test "$(git branch --show-current)" = 'dot/qa-richburg-driver-view-532'
-          test -f docs/qa/richburg-532/results/frames.json
-          git add -- docs/qa/richburg-532/results/*.png docs/qa/richburg-532/results/frames.json docs/qa/richburg-532/results/README.md
+          test -f docs/qa/richburg-532/detail/frames.json
+          git add -- docs/qa/richburg-532/detail/*.png docs/qa/richburg-532/detail/frames.json docs/qa/richburg-532/detail/README.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if ! git diff --cached --quiet; then
-            git commit -m "Record #532 cockpit QA on verified #420 build"
+            git commit -m "Record #532 ramp detail views on verified #420 build"
             git push origin 'HEAD:refs/heads/dot/qa-richburg-driver-view-532'
           fi
-          printf 'Driver-view evidence: [%s](https://github.com/%s/tree/%s/docs/qa/richburg-532/results)\n' 'Open on GitHub' "$GITHUB_REPOSITORY" 'dot/qa-richburg-driver-view-532' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Driver-view evidence: [%s](https://github.com/%s/tree/%s/docs/qa/richburg-532/detail)\n' 'Open on GitHub' "$GITHUB_REPOSITORY" 'dot/qa-richburg-driver-view-532' >> "$GITHUB_STEP_SUMMARY"
