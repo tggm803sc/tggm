@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {collectWorldPreview} from './world-preview.mjs';
+import {collectWorldPreview,WORLD_PR} from './world-preview.mjs';
 import {TRACKS,REPOSITORY,getTrack} from './registry.mjs';
 import {buildSnapshot,planTask,renderDashboard} from './bridge.mjs';
 
@@ -60,8 +60,10 @@ const markdown=snapshot=>{
   for(const x of snapshot.handoffs)rows.push('- '+x.from+' → '+x.to+': '+x.kind);
   rows.push('','## TGG World preview','');
   const preview=snapshot.worldPreview;
-  rows.push('- Moving Day #561: '+preview.status+(preview.head?' (`'+preview.head+'`)':'')+'.');
+  rows.push('- Moving Day #'+preview.pr+': '+preview.status+(preview.head?' (`'+preview.head+'`)':'')+'.');
   if(preview.artifactUrl)rows.push('- [Download the exact draft preview]('+preview.artifactUrl+'). Not a public game link.');
+  const qa=preview.openingChapterQa;
+  rows.push('- Opening Chapter QA: '+(qa?.runUrl?'['+qa.status+']('+qa.runUrl+')':'unavailable')+'.');
   rows.push('','## Blockers','');
   for(const t of snapshot.tracks)rows.push('- '+t.name+': '+t.ownerGate);
   return rows.join('\n')+'\n';
@@ -72,7 +74,7 @@ async function main(){
   const evidence=[];
   for(const track of TRACKS)evidence.push(await trackEvidence(track));
   const snapshot=buildSnapshot(evidence,new Date().toISOString());
-  snapshot.worldPreview=await collectWorldPreview(readGithub).catch(()=>({status:'unavailable'}));
+  snapshot.worldPreview=await collectWorldPreview(readGithub).catch(()=>({pr:WORLD_PR,status:'unavailable'}));
   const plans=[
     planTask({operation:'status'}),
     planTask({operation:'review-report',prNumber:getTrack('tv').pr}),

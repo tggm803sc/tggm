@@ -132,10 +132,15 @@ export function renderDashboard(snapshot){
   const preview=snapshot.worldPreview;
   const prefix='https://github.com/'+REPOSITORY;
   const safeArtifact=/^https:\/\/github\.com\/tggm803sc\/tggm\/actions\/runs\/[1-9][0-9]*\/artifacts\/[1-9][0-9]*$/;
+  const safeRun=/^https:\/\/github\.com\/tggm803sc\/tggm\/actions\/runs\/[1-9][0-9]*$/;
+  const qa=preview?.openingChapterQa;
+  const qaStatus=escapeHtml(qa?.status||'unavailable');
+  const qaLine=safeRun.test(qa?.runUrl||'')?'<a href="'+escapeHtml(qa.runUrl)+'">'+qaStatus+'</a>':qaStatus;
   const previewCard=preview?'<article><h2>TGG World · Moving Day preview</h2>'+
     '<p class="status">'+escapeHtml(preview.status)+'</p>'+
     '<p class="small">PR head: '+escapeHtml(preview.head||'unavailable')+'</p>'+
-    '<p><a href="'+prefix+'/pull/561">Open draft PR #561</a></p>'+
+    (Number.isSafeInteger(preview.pr)?'<p><a href="'+prefix+'/pull/'+preview.pr+'">Open draft PR #'+preview.pr+'</a></p>':'')+
+    '<p>Opening Chapter QA: '+qaLine+'</p>'+
     (safeArtifact.test(preview.artifactUrl||'')?'<p><a href="'+escapeHtml(preview.artifactUrl)+
       '">Download exact draft build</a></p>':'')+
     '<p>This is a draft build. Gameplay checks and publication approval are separate.</p></article>':'';
