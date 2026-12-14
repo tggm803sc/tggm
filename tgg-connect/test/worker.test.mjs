@@ -55,14 +55,14 @@ test('TGG CONNECT worker claims and completes an allowlisted artifact verificati
     await fs.writeFile(artifact,Buffer.from('worker verifies this exact TGG artifact'));
     const transfer=await uploadFile({baseUrl:url,token:master,filePath:artifact,projectId:'tgg-connect-test',source:'test',destination:'worker'});
     const taskId=crypto.randomUUID();
+    const taskInput={
+      schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),
+      requested_by:'worker-test',project_id:'tgg-connect-test',operation:'artifact.verify',
+      target_adapter:'tgg-relay',inputs:{transfer_id:transfer.id},
+      approval:{required:false,policy:'non-mutating-verification'},idempotency_key:'worker-verify-'+transfer.id
+    };
     const created=await api(url,master,'/v1/tasks',{
-      method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({
-        schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),
-        requested_by:'worker-test',project_id:'tgg-connect-test',operation:'artifact.verify',
-        target_adapter:'tgg-relay',inputs:{transfer_id:transfer.id},
-        approval:{required:false,policy:'non-mutating-verification'},idempotency_key:'worker-verify-'+transfer.id
-      })
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(taskInput)
     });
     assert.equal(created.task.status,'queued');
     // Fill the worker's entire polling window with newer, ineligible tasks.
@@ -72,7 +72,7 @@ test('TGG CONNECT worker claims and completes an allowlisted artifact verificati
       await api(url,master,'/v1/tasks',{
         method:'POST',headers:{'content-type':'application/json'},
         body:JSON.stringify({
-          ...created.task,
+          ...taskInput,
           task_id:crypto.randomUUID(),
           created_at:new Date(Date.parse(created.task.created_at)+index+1).toISOString(),
           project_id:otherProject?'other-project':created.task.project_id,
