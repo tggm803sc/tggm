@@ -1305,7 +1305,38 @@ async function closeNightAndReturnToChester() {
 
 async function returnToFamilyDoorAfterContinue() {
   const directions = /Tap ACT for family door directions/i;
+  const porchVisual = process.env.TGG_FAMILY_PORCH_VISUAL;
+  let canonicalPorch;
+  async function inspectRenderedPorch(label, side, expectedScene) {
+    if (!porchVisual) return;
+    const inspected = await page.evaluate(() => {
+      const session=window.__TGG_WORLD__.session;
+      const scene=session.debugScene();
+      const player=session.debugPose().player;
+      session.debugObserve({x:0.15,y:2.85,z:14.35,tx:0,ty:1.55,tz:8.4});
+      return {scene:scene.sceneId, player, porches:scene.stackhousePorches ?? null};
+    });
+    try {
+      if (inspected.scene !== expectedScene) throw new Error(label+' '+side+' wrong render scene: '+inspected.scene);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await captureCheckpoint(label+'-porch-'+side);
+    } finally {
+      await page.evaluate(() => window.__TGG_WORLD__.session.debugObserve());
+    }
+    if (porchVisual === 'candidate') {
+      if (inspected.porches?.length !== 1 || inspected.porches[0].length !== 3 ||
+          !inspected.porches[0].some(part=>part.name==='family-frontage-batched' && part.vertices > 1000)) {
+        throw new Error('Canonical visible porch missing or duplicated: '+JSON.stringify(inspected));
+      }
+      canonicalPorch ??= inspected.porches[0];
+      if (!isDeepStrictEqual(canonicalPorch, inspected.porches[0])) {
+        throw new Error('Porch geometry/material/world alignment changed at the seam: '+JSON.stringify(inspected));
+      }
+    }
+    record('family-door:matched-porch-render',{label,side,...inspected});
+  }
   async function traceWalking(label, targets, expected) {
+    await inspectRenderedPorch(label,'before',expected==='scene-neighborhood'?'scene-family-home':'scene-neighborhood');
     await page.evaluate(() => {
       const trace=[];
       window.__stackhouseProofTrace=trace;
@@ -1337,6 +1368,7 @@ async function returnToFamilyDoorAfterContinue() {
       if(seams.length!==1 || seams[0].to!==expected) throw new Error(label+' did not cross exactly once: '+JSON.stringify(seams));
       record('family-door:continuous-crossing',{label,...seams[0],heldTouch:true});
     }
+    await inspectRenderedPorch(label,'after',expected);
   }
   const snapshot = () => page.evaluate(() => {
     const {save,session} = window.__TGG_WORLD__;
