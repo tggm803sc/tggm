@@ -3,7 +3,7 @@
  * node scripts/check-player-identity-release.mjs http://127.0.0.1:4173 [evidence-dir]
  */
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
@@ -65,10 +65,23 @@ async function checkGameAssets(page) {
   assert.notEqual(measured,workshop,'preview must replace the Workshop mesh counts');
   assert.equal(await builder.getByRole('button',{name:/save current scene|approve for world|export glb/i}).count(),0);
   await page.screenshot({path:path.join(evidenceDir,'builder-meridian-horizon.png'),timeout:15000});
+  await builder.getByRole('button',{name:'Preview Family Bedroom Studio',exact:true}).tap();
+  await builder.locator('[data-game-preview="family-bedroom-studio"]').waitFor();
+  const intensity=builder.getByRole('slider',{name:'Bedside light'});
+  await intensity.focus();
+  await intensity.press('End');
+  const [revisionDownload]=await Promise.all([
+    page.waitForEvent('download'),
+    builder.getByRole('button',{name:'Export bedroom revision JSON'}).tap(),
+  ]);
+  const revision=JSON.parse(await readFile(await revisionDownload.path(),'utf8'));
+  assert.equal(revision.schema,'tgg.family-bedroom-study.v1');
+  assert.equal(revision.intensity,6);
+  await page.screenshot({path:path.join(evidenceDir,'builder-family-bedroom-study.png'),timeout:15000});
   await builder.getByRole('tab',{name:/Workshop/}).tap();
   assert.equal(await stats.innerText(),workshop,'leaving restores the editable Workshop subject');
   assert.equal(await saved(),before,'asset review must not write the career save');
-  return {asset:'Meridian Horizon',stats:measured,workshopRestored:true,careerUnchanged:true};
+  return {asset:'Meridian Horizon',stats:measured,bedroomRevision:revision,workshopRestored:true,careerUnchanged:true};
 }
 
 async function readState(page) {
