@@ -253,9 +253,9 @@
             <div>
               <form class="tgg-image-maker-controls">
                 <label>Find furniture<input id="furniture-image-filter" type="search" placeholder="Sofa, desk, planter…" /></label>
-                <label>Catalog item<select id="furniture-image-item"></select></label>
-                <label>View<select id="furniture-image-view"><option value="product">Three-quarter</option><option value="front">Front</option><option value="top">Overhead</option></select></label>
-                <label>Output style<select id="furniture-image-style"><option value="catalog">Transparent catalog</option><option value="blueprint">Blueprint</option></select></label>
+                <label><span id="furniture-image-item-label">Catalog item</span><select id="furniture-image-item" aria-labelledby="furniture-image-item-label"></select></label>
+                <label><span id="furniture-image-view-label">View</span><select id="furniture-image-view" aria-labelledby="furniture-image-view-label"><option value="product">Three-quarter</option><option value="front">Front</option><option value="top">Overhead</option></select></label>
+                <label><span id="furniture-image-style-label">Output style</span><select id="furniture-image-style" aria-labelledby="furniture-image-style-label"><option value="catalog">Transparent catalog</option><option value="blueprint">Blueprint</option></select></label>
                 <button class="b-btn" type="submit" id="furniture-image-generate">Generate image</button>
               </form>
               <div class="tgg-image-maker-buttons">
