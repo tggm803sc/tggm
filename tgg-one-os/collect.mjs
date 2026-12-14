@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {collectWorldPreview,WORLD_PR} from './world-preview.mjs';
 import {TRACKS,REPOSITORY,getTrack} from './registry.mjs';
 import {buildSnapshot,planTask,renderDashboard} from './bridge.mjs';
 
@@ -57,6 +58,16 @@ const markdown=snapshot=>{
     '**No merges, production services, local relays, hardware tests, PR comments or GitHub dispatch were performed.**',
     '','## Connected evidence and handoff contracts','');
   for(const x of snapshot.handoffs)rows.push('- '+x.from+' → '+x.to+': '+x.kind);
+  rows.push('','## TGG World preview','');
+  const preview=snapshot.worldPreview;
+  rows.push('- Moving Day #'+preview.pr+': '+preview.status+(preview.head?' (`'+preview.head+'`)':'')+'.');
+  if(preview.artifactUrl)rows.push('- [Download the exact draft preview]('+preview.artifactUrl+'). Not a public game link.');
+  const qa=preview.openingChapterQa;
+  rows.push('- Opening Chapter QA: '+(qa?.runUrl?'['+qa.status+']('+qa.runUrl+')':'unavailable')+'.');
+  const beta=preview.extendedBeta;
+  rows.push('- World Extended Beta: '+(beta?.runUrl?'['+beta.status+']('+beta.runUrl+')':'unavailable')+'.');
+  if(beta?.sharedBuild)rows.push('- Keyboard and touch passed on one checksum-verified build.');
+  if(beta?.evidenceUrl)rows.push('- [Download Extended Beta evidence]('+beta.evidenceUrl+').');
   rows.push('','## Blockers','');
   for(const t of snapshot.tracks)rows.push('- '+t.name+': '+t.ownerGate);
   return rows.join('\n')+'\n';
@@ -67,6 +78,7 @@ async function main(){
   const evidence=[];
   for(const track of TRACKS)evidence.push(await trackEvidence(track));
   const snapshot=buildSnapshot(evidence,new Date().toISOString());
+  snapshot.worldPreview=await collectWorldPreview(readGithub).catch(()=>({pr:WORLD_PR,status:'unavailable'}));
   const plans=[
     planTask({operation:'status'}),
     planTask({operation:'review-report',prNumber:getTrack('tv').pr}),
@@ -84,6 +96,7 @@ async function main(){
   if(process.env.GITHUB_STEP_SUMMARY)
     await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,markdown(snapshot));
   process.stdout.write(JSON.stringify(snapshot.summary)+'\n');
+  process.stdout.write('World preview evidence '+JSON.stringify(snapshot.worldPreview)+'\n');
   if(snapshot.tracks.some(x=>x.status==='drift'||x.status==='contract-missing'))
     process.exitCode=2;
 }
