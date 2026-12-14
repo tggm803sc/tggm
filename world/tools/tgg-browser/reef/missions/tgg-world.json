@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "TGG Reef — TGG World public portal snapshot",
+  "origin": "https://tggm803sc.github.io",
+  "steps": [
+    {
+      "action": "goto",
+      "path": "https://tggm803sc.github.io/tggm/world/world.html"
+    },
+    {
+      "action": "wait",
+      "selector": "body"
+    },
+    {
+      "action": "extract",
+      "key": "page-title",
+      "selector": "title"
+    },
+    {
+      "action": "links",
+      "key": "same-origin-links",
+      "selector": "a[href]"
+    },
+    {
+      "action": "screenshot",
+      "name": "tgg-world-public"
+    }
+  ]
+}
