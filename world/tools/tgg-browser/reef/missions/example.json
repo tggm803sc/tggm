@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "name": "TGG Reef — public website browser smoke",
+  "origin": "https://example.com",
+  "steps": [
+    {
+      "action": "goto",
+      "path": "https://example.com/"
+    },
+    {
+      "action": "wait",
+      "selector": "h1"
+    },
+    {
+      "action": "assertText",
+      "selector": "h1",
+      "contains": "Example Domain"
+    },
+    {
+      "action": "extract",
+      "key": "heading",
+      "selector": "h1"
+    },
+    {
+      "action": "links",
+      "key": "same-origin-links",
+      "selector": "a[href]"
+    },
+    {
+      "action": "screenshot",
+      "name": "public-example"
+    }
+  ]
+}
