@@ -121,3 +121,10 @@ test('workflow review remains owner-gated after inert examples are excluded',()=
   assert.match(markdown,/Classified inert examples/);
   assert.match(markdown,/INFORMATIONAL|informational/i);
 });
+
+test('arrow-function regex rule definitions do not self-trigger shell findings',()=>{
+  const line=String.raw`    x=>/\\b(?:curl|wget)\\b.*\\|\\s*(?:sh|bash)\\b/.test(x)||`;
+  const r=run(f('tgg-review/engine.mjs','@@ -0,0 +1 @@\\n+'+line+'\\n'));
+  assert.equal(r.findings.length,0);
+  assert.ok(r.excludedCandidates.some(x=>x.rule==='remote-shell-pipe'));
+});
