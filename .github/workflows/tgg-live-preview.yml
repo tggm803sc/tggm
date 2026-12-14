@@ -34,6 +34,7 @@ jobs:
           node scripts/accept-beta-live-editor.mjs http://127.0.0.1:4190/game-studio/index.html
           node scripts/accept-beta-preview-update.mjs http://127.0.0.1:4190
           node scripts/accept-tgg-asset-lab.mjs http://127.0.0.1:4190/game-studio/index.html
+          node scripts/accept-tgg-creative-canvas.mjs http://127.0.0.1:4190/game-studio/index.html
       - name: Verify preview entrypoints and stamp build
         run: |
           test -f dist/world.html

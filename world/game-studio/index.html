@@ -11,6 +11,7 @@
   </div>
   <div class="studio-hero-tools"><span class="pill">PRIVATE WORKSPACE</span><div class="top-actions"><button id="import" class="button secondary" type="button">Import production pack</button><input id="production-pack-file" type="file" accept="application/json,.json" hidden><button id="export" class="button secondary">Export production pack</button></div></div>
 </header>
+<section id="project-handoff" class="panel" hidden aria-labelledby="project-handoff-title"><h2 id="project-handoff-title">Creative Canvas brief</h2><p id="project-handoff-context"></p><ol id="project-handoff-steps"></ol><p>Planning notes, not test results. This won’t start the game or change a save.</p><a class="button secondary" href="../game-studio-tools/creative-canvas.html">Return to Creative Canvas</a></section>
 <section id="shared-test-room" data-beta-room class="panel"></section>
 <section id="asset-lab" data-tgg-asset-lab class="panel"></section>
 <section class="panel" id="production-tools" aria-labelledby="production-workspaces">
@@ -25,6 +26,8 @@
   </nav>
   <h3 id="workspace-category-1">Design, art & film</h3>
   <nav class="actions" aria-labelledby="workspace-category-1">
+    <a class="button secondary" href="../game-studio-tools/creative-canvas.html" target="_blank" rel="noopener">Creative Canvas</a>
+    <a class="button secondary" href="../game-studio-tools/guide-studio.html" target="_blank" rel="noopener">Guide Studio</a>
     <a class="button secondary" href="#asset-lab">TGG 3D Asset Lab</a>
     <a class="button secondary" href="../graphics.html" target="_blank" rel="noopener">Graphics Studio</a>
     <a class="button secondary" href="../animators-supervisor/index.html" target="_blank" rel="noopener">Animation Supervisor</a>
@@ -73,4 +76,19 @@
 <dialog id="concept-dialog"><form id="concept-form" method="dialog"><div class="dialog-head"><h2>New game concept brief</h2><button type="button" class="close" data-close="concept-dialog">×</button></div><div class="form-grid"><label>Concept title<input name="title" required maxlength="100"></label><label>Design category<select name="category"><option>World / district</option><option>Level / mission</option><option>Character</option><option>Vehicle</option><option>Prop / equipment</option><option>Creature</option><option>Gameplay system</option><option>UI / UX</option><option>Environment / biome</option><option>VFX / lighting</option><option>Audio identity</option></select></label><label>Target platform<input name="platform" value="PC + Android"></label><label>Art direction<input name="artDirection" placeholder="Original TGG visual language"></label><label class="wide">Player fantasy / design purpose<textarea name="purpose" required rows="2"></textarea></label><label class="wide">Visual and functional description<textarea name="description" required rows="4"></textarea></label><label class="wide">Gameplay / interaction notes<textarea name="interaction" rows="2"></textarea></label></div><div class="dialog-actions"><button type="button" class="button secondary" data-close="concept-dialog">Cancel</button><button class="button primary" type="submit">Save concept</button></div></form></dialog>
 <dialog id="risk-dialog"><form id="risk-form" method="dialog"><div class="dialog-head"><h2>Log production risk</h2><button type="button" class="close" data-close="risk-dialog">×</button></div><div class="form-grid"><label>Risk title<input name="title" required maxlength="120"></label><label>Category<select name="category"><option>Scope</option><option>Schedule</option><option>Technical</option><option>Content / rights</option><option>Performance</option><option>Security / privacy</option><option>Platform / certification</option><option>Live operations</option></select></label><label>Probability (1–5)<input name="probability" type="number" min="1" max="5" value="3"></label><label>Impact (1–5)<input name="impact" type="number" min="1" max="5" value="3"></label><label>Owner<input name="owner" placeholder="Unassigned"></label><label>Status<select name="status"><option>Open</option><option>Mitigating</option><option>Accepted</option><option>Closed</option></select></label><label class="wide">Mitigation plan<textarea name="mitigation" required rows="3"></textarea></label></div><div class="dialog-actions"><button type="button" class="button secondary" data-close="risk-dialog">Cancel</button><button class="button primary" type="submit">Save risk</button></div></form></dialog>
 <dialog id="level-dialog"><form id="level-form" method="dialog"><div class="dialog-head"><h2>New level / mission blueprint</h2><button type="button" class="close" data-close="level-dialog">×</button></div><div class="form-grid"><label>Sequence title<input name="title" required maxlength="100"></label><label>Experience type<select name="type"><option>Open-world activity</option><option>Story mission</option><option>Dungeon / interior</option><option>Traversal / vehicle</option><option>Social / venue</option><option>Boss / set piece</option><option>Tutorial</option></select></label><label>Player goal<input name="goal" required maxlength="180"></label><label>Primary location<input name="location" required maxlength="120"></label><label class="wide">Beat / encounter flow<textarea name="beats" required rows="4" placeholder="1. Establish goal&#10;2. Player discovers route&#10;3. Challenge / choice&#10;4. Payoff and reward"></textarea></label><label class="wide">Success and failure conditions<textarea name="validation" rows="2"></textarea></label></div><div class="dialog-actions"><button type="button" class="button secondary" data-close="level-dialog">Cancel</button><button class="button primary" type="submit">Save blueprint</button></div></form></dialog>
-<script type="module" src="./src/app.js"></script></body></html>
+<script>
+try {
+ const key='tgg-studio-2027:project-handoff:v1', p=JSON.parse(sessionStorage.getItem(key));
+ if(p?.schema===1&&['test','edit','asset'].includes(p.target)&&p.expires>Date.now()&&Array.isArray(p.steps)&&p.steps.length>0&&p.steps.length<=60){
+  const handoff=document.getElementById('project-handoff');
+  const destination=document.getElementById({test:'shared-test-room',edit:'concepts',asset:'asset-lab'}[p.target]);
+  document.getElementById('project-handoff-context').textContent=String(p.title||'').slice(0,100)+' / '+String(p.node||'').slice(0,120);
+  for(const s of p.steps){
+    const row=document.createElement('li');row.textContent=String(s?.title||'').slice(0,120)+(s?.notes?' — '+String(s.notes).slice(0,1600):'');
+    document.getElementById('project-handoff-steps').append(row);
+  }
+  sessionStorage.removeItem(key);destination?.before(handoff);handoff.hidden=false;
+  if(location.hash){requestAnimationFrame(()=>handoff.scrollIntoView({block:'start'}))}
+ }
+} catch {}
+</script><script type="module" src="./src/app.js"></script></body></html>
