@@ -46,7 +46,7 @@ export function buildHillStorefront({ variant = 'red', x = 0, z = 0, heading = 0
 export function buildHillStorefrontStudy() {
   const scene = new THREE.Group();
   // Illustrative only: not real parcels or a reconstruction of The Hill plaza.
-  scene.add(buildHillStorefront({variant:'red',x:-6.2,heading:-0.12}),
-    buildHillStorefront({variant:'tan'}), buildHillStorefront({variant:'brown',x:6.2,heading:0.12}));
+  scene.add(buildHillStorefront({variant:'red',x:-6.65,heading:-0.12}),
+    buildHillStorefront({variant:'tan'}), buildHillStorefront({variant:'brown',x:6.65,heading:0.12}));
   return scene;
 }
