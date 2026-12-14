@@ -226,7 +226,8 @@ test('unrelated green GitHub workflow on the same SHA and branch cannot attest a
   assert.equal(acceptedClaim.status,200);
   const completed=await api(base,token,'/v1/tasks/'+acceptedId+'/status',{
     status:'succeeded',claim_id:acceptedClaim.data.task.claim_id,
-    evidence:[{source:'worker',sha256:'a'.repeat(64)}]});
+    outputs:{imported:true,commit:'a'.repeat(40),target_branch:'freebuff/isolated'},
+    evidence:[{type:'git.branch.imported',commit:'a'.repeat(40),sha256:'a'.repeat(64)}]});
   assert.equal(completed.status,200);
   assert.equal(completed.data.task.status,'succeeded');
   assert.equal(completed.data.task.evidence.some(x=>x.source==='server-github-actions-api'),true);
@@ -260,4 +261,30 @@ test('all classified code mutations require master approval even when operation 
     assert.equal(response.status,403);
     assert.equal(response.data.error,'approval_required_by_policy');
   }
+});
+
+test('git.bundle.import cannot succeed with green CI for a different imported commit',async t=>{
+  const commit='a'.repeat(40),branch='freebuff/actual-output-check';
+  const {base,token}=await fixture(t,{githubRuns:{'44':{
+    id:44,repository:{full_name:'tggm803sc/tggm'},head_sha:commit,head_branch:branch,
+    workflow_id:441423100,path:'.github/workflows/tgg-connect.yml',
+    status:'completed',conclusion:'success',event:'pull_request'
+  }}});
+  const submitted=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:branch,commit_sha:commit,workflow_run_id:'44'},true));
+  assert.equal(submitted.status,201);
+  const id=submitted.data.task.task_id;
+  assert.equal((await api(base,token,'/v1/tasks/'+id+'/approve',{})).status,200);
+  const claimed=await api(base,token,'/v1/tasks/'+id+'/claim',{adapter_id:'freebuff'});
+  assert.equal(claimed.status,200);
+  const mismatch='b'.repeat(40);
+  const denied=await api(base,token,'/v1/tasks/'+id+'/status',{
+    status:'succeeded',claim_id:claimed.data.task.claim_id,
+    outputs:{imported:true,commit:mismatch,target_branch:branch},
+    evidence:[{type:'git.branch.imported',commit:mismatch,sha256:'a'.repeat(64)}]
+  });
+  assert.equal(denied.status,409);
+  assert.equal(denied.data.error,'github_evidence_unverified');
+  assert.equal(denied.data.task.status,'blocked');
+  assert.equal(denied.data.task.evidence.some(x=>x.source==='server-github-actions-api'),false);
 });
