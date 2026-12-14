@@ -20,3 +20,12 @@ export function crossStackhouseWalk(sceneId, from, to, mode = 'foot') {
   // Never construct a prefab spawn, round the coordinates, or turn the actor.
   return leaving ? street : home;
 }
+
+/** Both regions use one short porch view near the outer walk. */
+export function stackhousePorchCameraWeight(scene, x, z) {
+  const {home,street,outerZ}=STACKHOUSE_FRONT;
+  if ((scene!==home && scene!==street) || !Number.isFinite(x) || !Number.isFinite(z)) return 0;
+  const edge=Math.max(Math.max(0,Math.abs(x)-1.7),Math.max(0,Math.abs(z-outerZ)-.55));
+  const u=Math.min(1,edge/1.65);
+  return 1-u*u*(3-2*u);
+}

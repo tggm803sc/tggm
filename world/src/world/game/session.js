@@ -146,6 +146,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
+import { nearbyFamilyDoorCue } from '../ui/hud-context.js';
 import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
@@ -168,7 +169,7 @@ import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
-import { crossStackhouseWalk, STACKHOUSE_FRONT } from './stackhouse-threshold.js';
+import { crossStackhouseWalk, STACKHOUSE_FRONT, stackhousePorchCameraWeight } from './stackhouse-threshold.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
@@ -3475,6 +3476,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
     }
+    if (!currentMissionId && currentSceneId === STACKHOUSE_FRONT.street &&
+        Math.abs(player.x) <= STACKHOUSE_FRONT.halfWalk - STACKHOUSE_FRONT.radius &&
+        player.z >= STACKHOUSE_FRONT.outerZ && player.z <= STACKHOUSE_FRONT.outerZ + 1.7) {
+      setPrompt('Press E for family door directions');
+      if (interactPressed) {
+        interactPressed = false;
+        hud.showToast('Walk up the front path, across the porch and through the door.',3.6);
+      }
+      return;
+    }
     if (!near) {
       const local = familyLastMile();
       if (local?.phase === 'side-door' || local?.phase === 'street-foot') {
@@ -3493,9 +3504,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         return;
       }
+      if (currentSceneId === STACKHOUSE_FRONT.street && !currentMissionId) {
+        const cue = nearbyFamilyDoorCue(player, anchors.find(anchor => anchor.id === 'home-door'));
+        if (cue) { setPrompt(cue); return; }
+      }
       setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
         ? 'Your car is in the garage · take the side door from the kitchen'
         : 'WASD to walk · E to interact · P for the phone');
+      return;
+    }
+    if (near.id === 'door' && currentSceneId === STACKHOUSE_FRONT.home) {
+      setPrompt('Walk through the front door and across the porch.');
+      interactPressed = false;
+      return;
+    }
+    if (near.id === 'home-door' && currentSceneId === STACKHOUSE_FRONT.street) {
+      setPrompt('Walk along the front path toward the porch.');
+      interactPressed = false;
       return;
     }
     const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
@@ -3503,14 +3528,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
-    if (near.id === 'door' && currentSceneId === STACKHOUSE_FRONT.home) {
-      hud.showToast('Walk through the front door and across the porch.', 3);
-      return;
-    }
-    if (near.id === 'home-door' && currentSceneId === STACKHOUSE_FRONT.street) {
-      hud.showToast('Follow the front walk toward the porch.', 3);
-      return;
-    }
     callbacks.onHomeAction?.(near.id, {
       save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
       ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
@@ -6779,7 +6796,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    const snap = immediate || sideJump;
+    // A lateral approach can leave the street boom pointing west, while the
+    // house instantly selects an eye fallback against its porch. Blend both
+    // regions into the same short, under-roof camera *before* the seam.
+    const porchWeight = stackhousePorchCameraWeight(currentSceneId,player.x,player.z);
+    if (porchWeight > 0) {
+      solved.lerp(new THREE.Vector3(player.x + .82,(player.y || 0) + 1.86,player.z + 2.65),porchWeight);
+      aim.lerp(new THREE.Vector3(player.x,(player.y || 0) + 1.18,player.z - .3),porchWeight);
+    }
+    const snap = immediate || (sideJump && porchWeight===0);
     const smooth = snap ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
@@ -6791,8 +6816,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // body, and reveals again after it has moved clear, rather than blinking
     // at the instant the desired camera tier changes.
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
-    if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
-    if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
+    const hideWithBoom = solvedRig.hideBody && porchWeight < .5;
+    if (hideWithBoom && separation < 0.42) footBodyHidden = true;
+    if (!hideWithBoom && (separation > 0.60 || immediate)) footBodyHidden = false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
