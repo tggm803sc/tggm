@@ -1,0 +1,87 @@
+name: TGG Stackhouse solid porch touch
+on:
+  pull_request:
+    branches: [dot/stackhouse-readable-follow-628]
+    paths:
+      - '.github/workflows/tgg-stackhouse-solid-porch.yml'
+      - 'world/src/world/game/stackhouse-porch-foot.js'
+      - 'world/scripts/acceptance-continuous.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: stackhouse-solid-porch-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Run walking, legacy checkpoints and camera contracts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$BASE_SHA" = "c7e86605e07384cb420497c25dc905e6a1b1b88f"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          git worktree add --detach "$RUNNER_TEMP/solid-base" "$BASE_SHA"
+          cmp world/package-lock.json "$RUNNER_TEMP/solid-base/world/package-lock.json"
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/solid-base/world/node_modules"
+          (cd world && node --test test/stackhouse-porch-foot.test.js test/stackhouse-follow-camera.test.js test/foot-camera.test.js test/world-family-frontage.test.js test/stackhouse-threshold.test.js && npm run build)
+          (cd "$RUNNER_TEMP/solid-base/world" && npm run build)
+          mkdir -p "$RUNNER_TEMP/solid-proof"/{baseline,candidate}
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/solid-proof/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Test the tangible porch pieces with held touch from each side
+        working-directory: world
+        env:
+          TGG_INPUT: touch
+          TGG_OPENING_CHAPTER: '1'
+          TGG_FAMILY_DOOR_CONTINUE: '1'
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/solid-proof/candidate/server.log" 2>&1 &
+          candidate=$!
+          (cd "$RUNNER_TEMP/solid-base/world" && exec node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4174) > "$RUNNER_TEMP/solid-proof/baseline/server.log" 2>&1 &
+          baseline=$!
+          trap 'kill "$candidate" "$baseline" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4174/world.html -o /dev/null
+          result=0
+          TGG_PORCH_SUPPORT_PROOF=baseline TGG_FAMILY_PORCH_VISUAL=baseline TGG_FAMILY_CAMERA_VISUAL=baseline TGG_EVIDENCE_DIR="$RUNNER_TEMP/solid-proof/baseline" node scripts/acceptance-continuous.mjs http://127.0.0.1:4174/world.html 2>&1 | tee "$RUNNER_TEMP/solid-proof/baseline/run.log" || result=1
+          TGG_PORCH_SUPPORT_PROOF=candidate TGG_FAMILY_PORCH_VISUAL=candidate TGG_FAMILY_CAMERA_VISUAL=candidate TGG_EVIDENCE_DIR="$RUNNER_TEMP/solid-proof/candidate" node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$RUNNER_TEMP/solid-proof/candidate/run.log" || result=1
+          exit "$result"
+      - name: Recheck visible porch and camera continuity
+        run: |
+          node --input-type=module - "$RUNNER_TEMP/solid-proof" <<'CHECK'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const dir=process.argv[2];
+          const read=side=>JSON.parse(readFileSync(dir+'/'+side+'/camera-summary.json','utf8'));
+          const a=read('baseline'), b=read('candidate');
+          for(const label of ['bedroom-hall','living-porch']){
+            const x=a[label], y=b[label];
+            console.log(label,JSON.stringify({baseline:x,candidate:y}));
+            assert.ok(y.audited>=10);
+            assert.equal(y.clips,0);
+            assert.ok(y.framedPct>=.77 && y.p10Boom>=.86);
+            assert.ok(y.cameraP95Mps<=Math.max(7,x.cameraP95Mps*1.22));
+          }
+          CHECK
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stackhouse-solid-porch-evidence
+          path: ${{ runner.temp }}/solid-proof
+          if-no-files-found: warn
