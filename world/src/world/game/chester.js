@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
+import { stackhousePorchFootFixtures } from './stackhouse-porch-foot.js';
 import { buildStackhousePorch, buildStackhouseFrontDoor } from './family-frontage.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
@@ -838,6 +839,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     root,
     roads: [roadMat],
     colliders,
+    footFixtures: stackhousePorchFootFixtures(),
     npcs,
     geo,
     spawn: { x: -1.4, z: 10.4, heading: Math.PI },

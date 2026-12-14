@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material } from './meshes.js';
+import { STACKHOUSE_PORCH_SUPPORTS } from './stackhouse-porch-foot.js';
 import { buildPassageDoor } from './door-system.js';
 import { SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 
@@ -83,11 +84,12 @@ export function buildFamilyFrontage() {
   part(6,.035,.035,0,.082,9.39,'#a19a87');
   part(6,.025,.035,0,.025,9.84,'#8e8676');
 
-  for(const x of [-2.6,2.6]){
-    part(.32,.17,.31,x,.205,9.2,STONE[1]);
-    part(.23,.12,.23,x,.35,9.2,TRIM);
-    part(.16,2.08,.16,x,1.47,9.2,TRIM);
-    part(.23,.10,.23,x,2.48,9.2,TRIM);
+  const support=STACKHOUSE_PORCH_SUPPORTS;
+  for(const x of support.x){
+    part(support.w,.17,support.d,x,.205,support.z,STONE[1]);
+    part(.23,.12,.23,x,.35,support.z,TRIM);
+    part(.16,2.08,.16,x,1.47,support.z,TRIM);
+    part(.23,.10,.23,x,2.48,support.z,TRIM);
   }
   part(6.02,.18,2.25,0,2.58,8.37,TRIM);
   const run=3.15, rise=.91, span=Math.hypot(run,rise);

@@ -60,7 +60,7 @@ const storageState = garageSave ? { cookies: [], origins: [{
 }] } : undefined;
 const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch });
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
-const cdp = await page.context().newCDPSession(page);
+let cdp = await page.context().newCDPSession(page);
 const held = new Set();
 let previousPoints = [];
 let walkStick = null;
@@ -132,7 +132,7 @@ const scene = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose()
 const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
 const nextPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-async function walkToTouch(x, z, { tolerance, timeout, name }) {
+async function walkToTouch(x, z, { tolerance, timeout, name, seamSpeed }) {
   const deadline = Date.now() + timeout;
   // Send a real analog gesture and recompute its world direction each frame.
   // Near a doorway use a gentle deflection, not racing pulses and blind turns.
@@ -147,7 +147,10 @@ async function walkToTouch(x, z, { tolerance, timeout, name }) {
         return { ok: true, ...now.player, distance };
       }
       const heading = now.player.yaw + now.player.orbitYaw;
-      const strength = Math.min(0.95, Math.max(0.37, distance * 0.52));
+      // Under a slow hosted rAF, leave a normal analog margin around the
+      // narrow receipt window without weakening any seam assertion.
+      const cap = seamSpeed && Math.abs(now.player.z-10.85)<0.85 ? 0.68 : 0.95;
+      const strength = Math.min(cap, Math.max(0.37, distance * 0.52));
       walkStick = {
         x: (-dx * Math.cos(heading) + dz * Math.sin(heading)) * strength / distance,
         y: -(dx * Math.sin(heading) + dz * Math.cos(heading)) * strength / distance,
@@ -189,10 +192,10 @@ async function skipCinematic(checkpoint) {
   record('cinematic:skip', { checkpoint });
 }
 
-async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {}) {
+async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '', seamSpeed = false } = {}) {
   const start = Date.now();
   const name = label || `${x},${z}`;
-  if (touch) return walkToTouch(x, z, { tolerance, timeout, name });
+  if (touch) return walkToTouch(x, z, { tolerance, timeout, name, seamSpeed });
   let left = false;
   let right = false;
   let walking = false;
@@ -1306,6 +1309,100 @@ async function closeNightAndReturnToChester() {
 async function returnToFamilyDoorAfterContinue() {
   const directions = /Tap ACT for family door directions/i;
   const porchVisual = process.env.TGG_FAMILY_PORCH_VISUAL;
+  const supportProof = process.env.TGG_PORCH_SUPPORT_PROOF;
+  async function probeSupport(x, side, expectedScene) {
+    const north=side==='north', startZ=north?8.29:10.15, sign=north?1:-1;
+    await walkTo(x,startZ,{label:'approach solid porch support '+x+' '+side,tolerance:.12,timeout:45000});
+    const before=await pose();
+    const heading=before.player.yaw+before.player.orbitYaw;
+    const samples=[];
+    try {
+      walkStick={x:sign*Math.sin(heading)*.67,y:-sign*Math.cos(heading)*.67};
+      await updateTouch();
+      for(let i=0;i<32;i++){
+        await nextPaint();
+        const p=await pose();
+        samples.push(p.player);
+        if((p.player.z-9.2)*sign>.35) break;
+      }
+    } finally {walkStick=null;await updateTouch();}
+    const after=await pose();
+    const farthest=Math.max(...samples.map(p=>(p.z-9.2)*sign));
+    const moved=sign*(after.player.z-before.player.z);
+    if(after.scene!==expectedScene || moved<.12 || samples.some(p=>Math.abs(p.x-x)>.29)) {
+      throw new Error('Support probe did not aim straight at the fixture: '+JSON.stringify({x,side,before,after,moved}));
+    }
+    if(supportProof==='candidate' && (farthest>-.55 || moved>.58)) {
+      throw new Error('Walked into or through the solid porch support: '+JSON.stringify({x,side,before,after,farthest,moved}));
+    }
+    if(supportProof==='baseline' && farthest<.35) throw new Error('Baseline did not reproduce walk-through: '+JSON.stringify({x,side,before,after,farthest,moved}));
+    record('family-door:porch-support-held-touch',{build:supportProof,x,side,scene:after.scene,farthest,moved});
+  }
+  async function verifyLegacySupportSave(snapshot,resume) {
+    if(supportProof!=='candidate') return;
+    await chapterButton(page.getByRole('button',{name:'Pause',exact:true}));
+    await chapterButton(page.getByRole('button',{name:/Save career/i}));
+    await page.getByText('Career saved.',{exact:true}).waitFor();
+    const expected=await snapshot();
+    const seed=await page.evaluate(() => {
+      const key='tgg-world:saves:v1';
+      const record=JSON.parse(localStorage.getItem(key));
+      const slot=record.slots.find(row=>row.slot==='slot-1');
+      slot.world.position={version:1,sceneId:'scene-family-home',mode:'foot',
+        player:{x:2.6,y:.12,z:9.2,heading:.37},seatId:null,vehicle:null};
+      return JSON.stringify(record);
+    });
+    // Seed before app initialization so the live game cannot overwrite the
+    // synthetic old position with its ordinary outdoor autosave before reload.
+    await page.addInitScript(saved=>{
+      if (sessionStorage.getItem('porch-legacy-seeded')) return;
+      sessionStorage.setItem('porch-legacy-seeded','1');
+      localStorage.setItem('tgg-world:saves:v1',saved);
+    },seed);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await resume.waitFor();
+    const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('tgg-world:saves:v1')||'{}')
+      .slots?.find(row=>row.slot==='slot-1')?.world.position);
+    if(stored?.sceneId!=='scene-family-home' || stored.player.x!==2.6 || stored.player.z!==9.2) {
+      throw new Error('Old-format fixture was not in the selected slot before Continue: '+JSON.stringify(stored));
+    }
+    await chapterButton(resume);
+    try {
+      await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:30000});
+    } catch (error) {
+      record('family-door:legacy-support-continue-failure',await page.evaluate(()=>({
+        pose:window.__TGG_WORLD__?.session?.debugPose?.(), actual:window.__TGG_WORLD__?.save?.world?.position,
+        entry:window.__TGG_WORLD__?.save?.world?.entry?.stage,
+      })));
+      throw error;
+    }
+    const fixed=await snapshot();
+    const moved=Math.hypot(fixed.pos.x-2.6,fixed.pos.z-9.2);
+    if(moved<.53 || moved>.70 || Math.abs(fixed.pos.heading-.37)>.04 || fixed.sleeping) {
+      throw new Error('Old support-overlap save did not Continue onto the nearest porch floor: '+JSON.stringify({fixed,moved}));
+    }
+    assertFirstNightState('legacy porch support save resolution',expected.stable,fixed.stable);
+    // After a second document reload, wait for the real joystick rather
+    // than dispatching a moved touch while the loading/menu layer owns it.
+    await page.waitForFunction(()=>{
+      const stick=document.querySelector('.w-stick');
+      if(!stick) return false;
+      const r=stick.getBoundingClientRect();
+      return r.width>0 && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.w-stick')===stick;
+    },null,{timeout:30000});
+    await cdp.detach();
+    cdp=await page.context().newCDPSession(page);
+    const rect=await page.locator('.w-stick').boundingBox();
+    const center={id:1,x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[center]});
+    previousPoints=[center];
+    await nextPaint();
+    await walkTo(0,8.28,{label:'leave corrected old save pose on foot',tolerance:.22,timeout:45000});
+    record('family-door:legacy-support-save',{fixed:fixed.pos,offset:moved,walked:true});
+    // Leave the additional legacy subcase at the same Chester end state the
+    // enclosing ordinary route expects, using held touch rather than a warp.
+    await traceWalking('legacy-support-outbound',[[0,11.65,'walk out of the recovered porch save']],'scene-neighborhood');
+  }
   const cameraVisual = process.env.TGG_FAMILY_CAMERA_VISUAL;
   const cameraProof = {};
   async function sampleFollow(label, exercise) {
@@ -1395,7 +1492,7 @@ async function returnToFamilyDoorAfterContinue() {
     });
     try {
       const walking = async()=>{
-        for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000});
+        for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000,seamSpeed:Boolean(supportProof)});
       };
       if (label==='second-outbound') await sampleFollow('living-porch',walking);
       else await walking();
@@ -1447,7 +1544,22 @@ async function returnToFamilyDoorAfterContinue() {
   await page.getByText('Walk through the front door and across the porch.',{exact:true}).waitFor();
   await walkTo(0,8.3,{label:'walk through the front leaf onto the real porch',tolerance:.22,timeout:45000});
   if ((await scene())!=='scene-family-home') throw new Error('Porch must remain part of the house.');
+  if(supportProof) {
+    for(const x of [-2.6,2.6]) {
+      await walkTo(0,8.29,{label:'clear center landing',tolerance:.12,timeout:45000});
+      await probeSupport(x,'north','scene-family-home');
+      await walkTo(0,8.29,{label:'clear side support',tolerance:.12,timeout:45000});
+      await walkTo(0,10.15,{label:'cross the intentional center step opening',tolerance:.12,timeout:45000});
+      await probeSupport(x,'south','scene-family-home');
+    }
+    await walkTo(0,8.3,{label:'return to normal center route',tolerance:.18,timeout:45000});
+  }
   await traceWalking('first-outbound',[[0,11.65,'hold touch outside across the outer seam']],'scene-neighborhood');
+  if(supportProof) {
+    await walkTo(2.6,11.65,{label:'use the street-side porch edge',tolerance:.15,timeout:45000});
+    await probeSupport(2.6,'south','scene-neighborhood');
+    await walkTo(2.6,11.65,{label:'clear street-side support',tolerance:.15,timeout:45000});
+  }
   await walkTo(4.7,11.65,{label:'outside the door directions range',tolerance:.22,timeout:45000});
   if(directions.test(await prompt())) throw new Error('Street checkpoint is still in the doorway approach.');
   await chapterButton(page.getByRole('button',{name:'Pause',exact:true}));
@@ -1500,6 +1612,7 @@ async function returnToFamilyDoorAfterContinue() {
   const again=await snapshot();
   assertFirstNightState('leave again after reentry',resumed.stable,again.stable);
   record('family-door:normal-touch-round-trip',{scene:again.scene,continuedAtSavedPosition:true,directionsActDidNotMove:true,reenteredLivingRoomByHeldTouch:true,leftAgain:true});
+  await verifyLegacySupportSave(snapshot,resume);
   if(cameraVisual) await writeFile(path.join(evidenceDir,'camera-summary.json'),JSON.stringify(cameraProof,null,2)+'\n');
 }
 
