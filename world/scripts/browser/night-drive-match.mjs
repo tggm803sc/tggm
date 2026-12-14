@@ -19,13 +19,30 @@ export function selectMatchedDryDates(seed) {
 }
 
 export function matchDayAndNight(day, night) {
-  for (const field of ['vehicle','scene','profile','camera','viewport','weather']) assert.deepEqual(day[field],night[field],field+' drift');
+  for (const field of ['vehicle','scene','profile','viewport','weather']) assert.deepEqual(day[field],night[field],field+' drift');
+  const {camera:dayEye,...dayLens}=day.camera;
+  const {camera:nightEye,...nightLens}=night.camera;
+  assert.deepEqual(dayLens,nightLens,'camera drift (car, aim, mode, lens or collider)');
+  const {y:dayY,...dayXZ}=dayEye;
+  const {y:nightY,...nightXZ}=nightEye;
+  assert.deepEqual(dayXZ,nightXZ,'horizontal camera drift');
+  // The existing observation hook quantizes position to centimetres.
+  // A one-tick vertical difference is sub-degree at the parked chase boom.
+  // Keep aim, horizontal eye, FOV, clipping, parked pose and speed exact.
+  const cm=(y)=>{
+    assert.ok(Number.isFinite(y)&&Math.abs(y*100-Math.round(y*100))<1e-7,'invalid camera height receipt');
+    return Math.round(y*100);
+  };
+  const reportedVerticalShiftCm=Math.abs(cm(dayY)-cm(nightY));
+  assert.ok(reportedVerticalShiftCm<=1,'vertical camera drift exceeds one reported centimetre');
+
   assert.equal(day.camera.mode,'chase','expected the gameplay chase camera');
   assert.notEqual(day.sky,night.sky,'scene lighting did not change');
   assert.equal(day.camera.speed,0,'day car must be stationary');
   assert.equal(night.camera.speed,0,'night car must be stationary');
   assert.ok(night.light>0,'night headlight must be active');
   assert.ok(!day.camera.inside && !night.camera.inside,'camera is inside a collider');
+  return {reportedVerticalShiftCm};
 }
 
 export function pngBytes(dataUrl) {

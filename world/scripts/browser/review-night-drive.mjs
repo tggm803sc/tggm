@@ -82,7 +82,7 @@ try {
       pair[period]={...fields,file,sha256:createHash('sha256').update(data).digest('hex'),
         actualWidth:data.readUInt32BE(16),actualHeight:data.readUInt32BE(20)};
     }
-    matchDayAndNight(pair.day,pair.night);
+    pair.match=matchDayAndNight(pair.day,pair.night);
     assert.equal(pair.day.actualWidth,pair.night.actualWidth);
     assert.equal(pair.day.actualHeight,pair.night.actualHeight);
     assert.notEqual(pair.day.sha256,pair.night.sha256);
@@ -110,10 +110,10 @@ try {
   const json={tested:process.env.GITHUB_SHA??null,scope:'staged matched frames then normal night driving',
     browser:'Chromium software WebGL (not a physical device)',dates,records,normalKeyboardSample:{start,finish}};
   await writeFile(join(out,'night-drive.json'),JSON.stringify(json,null,2)+'\n',{flag:'wx'});
-  const images=records.map(r=>'<h2>'+r.name+'</h2><div class="pair">'+['day','night'].map(p=>{
+  const images=records.map(r=>'<h2>'+r.name+'</h2><p>Reported vertical camera difference: '+r.match.reportedVerticalShiftCm+' cm.</p><div class="pair">'+['day','night'].map(p=>{
     const f=r[p];
     return '<figure><img src="'+encoded.get(f.file)+'" alt="Original chase view: '+p+'"><figcaption>'+p+' · '+f.hour+'h · headlight '+f.light+' cd</figcaption></figure>';
   }).join('')+'</div>').join('');
-  await writeFile(join(out,'night-drive-review.html'),'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>TGG Night Drive Camera</title><style>body{background:#101720;color:#ecf2fc;margin:1.3rem;font:16px system-ui}figure{margin:0}img{width:100%;display:block}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}figcaption{padding:.5rem}@media(max-width:600px){.pair{grid-template-columns:1fr}}</style><h1>TGG Night Drive Camera</h1><p>Staged software-rendered World frames at matched positions. Compare lane visibility and beam falloff visually; candela is emitter intensity, not road illuminance.</p>'+images+'</html>',{flag:'wx'});
-  console.log('NIGHT DRIVE CAMERA',JSON.stringify({pairs:records.length,profile,match:'chase + camera + stage + weather + viewport',nightHeadlights:records.map(r=>r.night.light),motionMetres:Math.round((start.z-finish.drive.z)*10)/10}));
+  await writeFile(join(out,'night-drive-review.html'),'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>TGG Night Drive Camera</title><style>body{background:#101720;color:#ecf2fc;margin:1.3rem;font:16px system-ui}figure{margin:0}img{width:100%;display:block}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}figcaption{padding:.5rem}@media(max-width:600px){.pair{grid-template-columns:1fr}}</style><h1>TGG Night Drive Camera</h1><p>Staged software-rendered World frames at matched road positions. Camera aim and lens match; vertical eye height must be within one reported centimetre. Compare lane visibility and beam falloff visually; candela is emitter intensity, not road illuminance.</p>'+images+'</html>',{flag:'wx'});
+  console.log('NIGHT DRIVE CAMERA',JSON.stringify({pairs:records.length,profile,match:'chase + exact aim/horizontal/pose + weather + viewport',reportedVerticalShiftCm:records.map(r=>r.match.reportedVerticalShiftCm),nightHeadlights:records.map(r=>r.night.light),motionMetres:Math.round((start.z-finish.drive.z)*10)/10}));
 }finally{await browser.close();}
