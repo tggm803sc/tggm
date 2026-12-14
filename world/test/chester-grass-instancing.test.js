@@ -77,6 +77,7 @@ test('Chester grass batching never touches other scenery or dynamic actors',()=>
   const traffic=new THREE.Mesh(new THREE.BoxGeometry(2,1,4),new THREE.MeshStandardMaterial());
   traffic.userData.dynamic=true;
   root.add(traffic);
+  root.updateMatrixWorld(true);
   const first=traffic.matrixWorld.clone();
   const result=batchChesterGrassBlades(root);
   assert.equal(result.applied,true);
