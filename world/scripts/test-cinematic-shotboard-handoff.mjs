@@ -54,6 +54,7 @@ try {
   await game.getByRole('button', { name: /^continue$/i }).first().click();
   await game.getByRole('button', { name: /^continue$/i }).first().click();
   await game.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).click();
+  await game.getByRole('button', { name: /^continue$/i }).first().click();
   await game.getByRole('button', { name: /^start career$/i }).first().click();
   await game.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
   await game.locator('.w-menu-entry:not(.is-disabled)').first().click();
