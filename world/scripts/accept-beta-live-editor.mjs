@@ -45,7 +45,22 @@ try {
     await page.getByText(message, {exact:true}).waitFor();
   }
   await page.getByText('Building & road layout', {exact:true}).click();
-  await page.getByRole('button', {name:'Drag storefront onto the map'}).dragTo(page.getByRole('group',{name:'Studio Builder placement map'}));
+  const tile = page.getByRole('button', {name:'Drag storefront onto the map'});
+  const placementMap = page.getByRole('group',{name:'Studio Builder placement map'});
+  // Keep the source and destination in the same viewport throughout a native
+  // HTML drag. Chromium can require a second move inside the drop target.
+  await placementMap.scrollIntoViewIfNeeded();
+  const source = await tile.boundingBox();
+  const target = await placementMap.boundingBox();
+  assert.ok(source && target, 'visible storefront tile and placement map');
+  const dx = target.x + target.width * .5;
+  const dy = target.y + target.height * .4;
+  assert.ok(source.y + source.height / 2 >= 0 && dy < 820, 'drag path fits the test viewport');
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dx - 8, dy, {steps:12});
+  await page.mouse.move(dx, dy, {steps:3});
+  await page.mouse.up();
   await page.getByText('Building placed in preview.', {exact:true}).waitFor();
   await page.locator('[data-model-marker]:visible').waitFor();
   await page.getByRole('button', {name:'Place or move building'}).click();
@@ -75,7 +90,6 @@ try {
   assert.equal(after.pos.scene,'scene-corridor');
   assert.deepEqual(after,before);
   const approval = page.getByRole('checkbox', { name:'Auto-approve game control for this room' });
-  const roomStatus = page.locator('[data-beta-status]');
   const stop = page.getByRole('button', { name:'Take back controls' });
   assert.equal(await approval.isChecked(), false);
   await page.getByText(/^Your controls · scene-corridor/).waitFor();
