@@ -166,3 +166,12 @@ test('inert rule regexes, closed strings and comments do not masquerade as execu
   assert.equal(r.findings.filter(x=>x.rule==='tls-verification-disabled').length,0);
   assert.equal(r.findings.filter(x=>x.rule==='shell-execution-review').length,1);
 });
+
+test('fix preview never reproduces original inline comments or potential secrets',()=>{
+  const source='permissions: write-all # API_KEY_SUPER_SECRET_EXAMPLE_1234567890\n';
+  const f={rule:'workflow-write-all',path:'.github/workflows/owner.yml',line:1};
+  const result=previewSafeFix({finding:f,content:source,headSha:head});
+  assert.equal(result.proposedSingleLine,'permissions: read-all');
+  assert.ok(!JSON.stringify(result).includes('API_KEY_SUPER_SECRET_EXAMPLE'));
+  assert.equal(result.changesApplied,0);
+});
