@@ -14,7 +14,7 @@ TGG CONNECT is the integration and transfer layer for the TGG ecosystem. It exte
 Node.js 20 or newer is recommended. The relay intentionally binds to loopback by default and refuses to start without a secret.
 
 ```bash
-export TGG_CONNECT_TOKEN="$(openssl rand -hex 32)"
+export TGG_CONNECT_TOKEN="$(node tgg-connect/master-token.mjs)"
 export TGG_CONNECT_DATA="$HOME/.tgg/connect"
 node tgg-connect/server.mjs
 ```
@@ -143,3 +143,7 @@ It is deliberately verification-only: it does not edit files, merge pull
 requests, deploy a site, access repository secrets, or start a production
 worker. GitHub Actions availability and usage remain subject to the
 repository/account plan and current usage limits.
+
+### Master token migration and Safe Recovery hardening
+
+Generate a new operator token in a trusted local terminal using `node tgg-connect/master-token.mjs`. Do not log, paste into GitHub, or commit real tokens. TGG CONNECT now requires the generated `tgm_` canonical form. A previously installed 32+-character token may be used only during an explicitly approved migration session by setting `TGG_CONNECT_LEGACY_TOKEN_MIGRATION=1`. That setting emits a startup warning and must be removed after rotation. A valid-looking format alone cannot prove randomness; generate the token with the provided cryptographic helper. During Safe Recovery Mode the listener is loopback-only. Even outside Safe Recovery, non-loopback binding requires explicit `TGG_CONNECT_ALLOW_NON_LOOPBACK=1` and a separate security review; browser Origin must equal its local request origin. Task approval is master-only, and GitHub-mutating tasks require assigned branches plus independent GitHub workflow verification before success.
