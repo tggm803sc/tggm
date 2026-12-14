@@ -1,0 +1,8 @@
+.caption-credits-dialog{max-width:min(42rem,calc(100vw - 2rem));max-height:85vh;overflow:auto;border:1px solid var(--border,#45526a);border-radius:12px;padding:1rem;color:var(--text,#eee);background:var(--panel,#141c2a)}
+.caption-credits-dialog::backdrop{background:#070a12b3}
+.caption-credits-dialog header,.caption-credits-dialog li{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem}
+.caption-credits-dialog section{margin-top:1rem;border-top:1px solid var(--border,#45526a)}
+.caption-credits-dialog form{display:grid;gap:.6rem}
+.caption-credits-dialog .input,.caption-credits-dialog .select{width:100%;box-sizing:border-box}
+.caption-credits-dialog li{margin-block:.4rem;overflow-wrap:anywhere}
+.caption-credits-dialog [role=status]{min-height:1.5em}
