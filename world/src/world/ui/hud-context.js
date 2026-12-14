@@ -21,8 +21,9 @@ export function tutorialForControls(text, touch) {
     .replace(/\bP for the phone\b/g, 'Tap the phone button');
 }
 
-/** Adapt only the vehicle-exit affordance; do not rewrite story copy. */
+/** Adapt only the vehicle-entry and exit labels; do not rewrite story copy. */
 export function promptForControls(text, touch) {
   if (!touch || typeof text !== 'string') return text;
-  return text.replace(/(^|·\s*)(?:press\s+)?e\s+to\s+get out(?=\s*(?:·|$))/i, '$1Tap ACT to get out');
+  return text.replace(/(^|·\s*)(?:press\s+)?e\s+to\s+(get out|get (?:back )?in your car)(?=\s*(?:·|$))/i,
+    (_match, prefix, action) => prefix + 'Tap ACT to ' + action.toLowerCase());
 }
