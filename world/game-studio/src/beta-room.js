@@ -65,7 +65,8 @@ export function mountBetaRoom() {
   autoGrant.checked = false;
   const status = host.querySelector('[data-beta-status]');
   const live = host.querySelector('[data-live-vehicle]');
-  let liveExpiry;
+  const GAME_FEED_TIMEOUT_MS = 3500;
+  let sceneExpiry;
   const guides = host.querySelector('[data-exit-guides]');
   const guideResult = host.querySelector('[data-guide-result]');
   const buttons = [...host.querySelectorAll('[data-key]')];
@@ -80,6 +81,9 @@ export function mountBetaRoom() {
     read: () => ({ open:!room.hidden, armed, unsaved, parkedSince, lastSceneAt }),
     post, status:host.querySelector('[data-preview-updater]'), toggle:host.querySelector('[data-preview-auto]'),
   });
+  const feedFresh = () => lastSceneAt != null &&
+    Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
+  const canDrive = () => armed && feedFresh();
   const update = () => {
     grant.disabled = !ready || requested;
     autoGrant.disabled = !ready;
@@ -90,11 +94,11 @@ export function mountBetaRoom() {
     for (const b of driveButtons) b.disabled = !armed || !vehicle;
     if (!armed) {
       clearInterval(rpt); rpt = null;
-      clearTimeout(liveExpiry); live.hidden = true; live.textContent = '';
+      live.hidden = true; live.textContent = '';
     }
   };
   const arm = () => {
-    if (!ready || !token || requested || document.hidden || room.hidden) return;
+    if (!ready || !token || requested || !feedFresh()) return;
     requested = true;
     post('grant');
     update();
@@ -105,7 +109,15 @@ export function mountBetaRoom() {
     if (token) post('revoke');
     update();
   };
+  const loseFeed = () => {
+    clearTimeout(sceneExpiry);
+    lastSceneAt = null; parkedSince = null; ready = false;
+    disarm();
+    if (!room.hidden) status.textContent = 'Game feed paused · waiting to reconnect';
+  };
   open.onclick = () => {
+    clearTimeout(sceneExpiry);
+    lastSceneAt = null; parkedSince = null;
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
     ready = false; armed = false; requested = false; vehicle = false; autoGrant.checked = false;
     const url = new URL('../world.html', location.href);
@@ -130,6 +142,7 @@ export function mountBetaRoom() {
   };
   stop.onclick = () => disarm(true);
   host.querySelector('[data-beta-close]').onclick = () => {
+    clearTimeout(sceneExpiry);
     disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();
   };
@@ -137,8 +150,17 @@ export function mountBetaRoom() {
     const m = e.data;
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
-    ready = true;
-    armed = requested && !document.hidden && !room.hidden && m.armed === true;
+    if (document.hidden || room.hidden) return;
+    if (m.kind === 'scene') {
+      clearTimeout(sceneExpiry);
+      const now = Date.now();
+      const fresh = lastSceneAt != null && now - lastSceneAt < GAME_FEED_TIMEOUT_MS;
+      parkedSince = m.updateParked === true && !requested && !m.armed ? (fresh && parkedSince != null ? parkedSince : now) : null;
+      lastSceneAt = now;
+      ready = true;
+      sceneExpiry = setTimeout(loseFeed, GAME_FEED_TIMEOUT_MS);
+    }
+    armed = requested && feedFresh() && m.armed === true;
     if (m.kind === 'update-checkpoint') { updateAck(m); return; }
     if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }
     if (m.kind === 'corridor-look' || m.kind === 'exit-guide-contrast') unsaved = true;
@@ -148,10 +170,6 @@ export function mountBetaRoom() {
     })[m.target] || '';
     if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
     if (m.kind === 'scene') {
-      const now = Date.now();
-      const fresh = lastSceneAt != null && now - lastSceneAt < 2500;
-      parkedSince = m.updateParked === true && !armed ? (fresh && parkedSince != null ? parkedSince : now) : null;
-      lastSceneAt = now;
       vehicle = m.mode === 'vehicle';
       if (currentScene !== m.scene) { currentScene = m.scene; if (m.scene !== 'scene-corridor') layout.resetRoom(); }
       guides.hidden = m.scene !== 'scene-corridor';
@@ -160,12 +178,11 @@ export function mountBetaRoom() {
     update();
     if (m.kind === 'scene') {
       if (autoGrant.checked) arm();
-      clearTimeout(liveExpiry);
       const v = m.vehicle;
       if (armed && vehicle && v && [v.x, v.z, v.heading, v.speed].every(Number.isFinite)) {
         live.hidden = false;
         live.textContent = `Live truck · x ${v.x} · z ${v.z} · heading ${v.heading}° · speed ${v.speed} m/s`;
-        liveExpiry = setTimeout(() => { live.textContent = 'Game feed paused — no recent truck update.'; }, 2500);
+        // A stale game feed revokes control, not just the truck label.
       } else {
         live.hidden = true;
         live.textContent = '';
@@ -176,21 +193,21 @@ export function mountBetaRoom() {
   for (const button of buttons) {
     function stopRepeat() { clearInterval(rpt); rpt = null; }
     button.addEventListener('pointerdown', e => {
-      if (!armed || button.dataset.key === 'e') return;
+      if (!canDrive() || button.dataset.key === 'e') return;
       button.setPointerCapture(e.pointerId);
-      stopRepeat(); const send = () => post('pulse', button.dataset.key);
+      stopRepeat(); const send = () => { if (canDrive()) post('pulse', button.dataset.key); };
       send(); rpt = setInterval(send, 125);
     });
     for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event, stopRepeat);
     button.addEventListener('click', e => {
-      if (armed && (e.detail === 0 || button.dataset.key === 'e')) post('pulse', button.dataset.key);
+      if (canDrive() && (e.detail === 0 || button.dataset.key === 'e')) post('pulse', button.dataset.key);
     });
   }
   for (const button of driveButtons) button.onclick = () => {
-    if (armed && vehicle) post('drive', button.dataset.drive);
+    if (canDrive() && vehicle) post('drive', button.dataset.drive);
   };
-  window.addEventListener('pagehide', () => disarm(true));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) disarm(); });
+  window.addEventListener('pagehide', () => { clearTimeout(sceneExpiry); disarm(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) loseFeed(); });
   update();
   if (autoResume) {
     const cleaned = new URL(location.href);
