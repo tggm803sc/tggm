@@ -258,8 +258,10 @@ async function runCase(name, mode) {
 const writeReport = () => writeFile(path.join(evidenceDir, 'player-identity-release.json'), JSON.stringify(report, null, 2) + '\n');
 try {
   await runCase('phone-default-player', 'normal');
-  await runCase('phone-mobile-asset-outage', 'alternate');
-  await runCase('phone-both-assets-outage', 'both-down');
+  if (process.env.TGG_QA_BUILDER_ONLY !== '1') {
+    await runCase('phone-mobile-asset-outage', 'alternate');
+    await runCase('phone-both-assets-outage', 'both-down');
+  }
 } finally {
   await browser.close();
   await writeReport();
