@@ -42,6 +42,10 @@ const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 const returnAfterNight = process.env.TGG_FIRST_NIGHT_RETURN === '1';
+const chesterPerformance = process.env.TGG_CHESTER_PERF === '1';
+if (chesterPerformance && (!returnAfterNight || !touch)) {
+  throw new Error('TGG_CHESTER_PERF needs the first-night return with real touch controls.');
+}
 if (returnAfterNight && (!chapterOne || firstCareer)) throw new Error('The first-night return needs the normal opening chapter route.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
@@ -177,6 +181,100 @@ async function captureCheckpoint(name) {
   await mkdir(evidenceDir, { recursive: true });
   await page.screenshot({ path: screenshot, fullPage: false });
   record(`evidence:${name}`, { sample, viewport, screenshot });
+}
+
+
+/**
+ * QA-only steady-state window. Count actual rendered game frames rather than
+ * animation callbacks or a tiny scene-transition screenshot. Never move the
+ * player, change graphics quality, or mutate a save through these probes.
+ */
+async function captureChesterPerformance(label, expectedScene) {
+  if (!chesterPerformance) return;
+  const before = await page.evaluate(() => {
+    const app = window.__TGG_WORLD__;
+    return {
+      pose: app.session.debugPose(),
+      mount: app.session.debugSceneMount(),
+      renderer: app.graphics()?.renderer ?? null,
+    };
+  });
+  if (before.pose.scene !== expectedScene) {
+    throw new Error('Chester perf ' + label + ' started in wrong scene: ' + before.pose.scene);
+  }
+  await page.evaluate(() => window.__TGG_WORLD__.session.debugResetFrames());
+  const started = Date.now();
+  let frames = 0;
+  const timeoutMs = 8 * 60 * 1000;
+  while (Date.now() - started < timeoutMs) {
+    const sample = await page.evaluate(() => ({
+      scene: window.__TGG_WORLD__.session.debugPose().scene,
+      frames: window.__TGG_WORLD__.session.debugFrameStats().frames,
+    }));
+    if (sample.scene !== expectedScene) throw new Error('Chester perf ' + label + ' changed scene');
+    frames = sample.frames;
+    if (frames >= 240) break;
+    await page.waitForTimeout(1200);
+  }
+  const measured = await page.evaluate(() => {
+    const app = window.__TGG_WORLD__;
+    const intervalsMs = app.session.debugFrameIntervals();
+    const sorted = [...intervalsMs].sort((a,b) => a-b);
+    const percentile = p => sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(p / 100 * sorted.length) - 1)] : null;
+    const meanMs = intervalsMs.length ? intervalsMs.reduce((a,b) => a+b, 0) / intervalsMs.length : null;
+    const graphics = app.graphics();
+    return {
+      frames: intervalsMs.length,
+      p50Ms: percentile(50),
+      p95Ms: percentile(95),
+      meanMs,
+      observedFps: meanMs ? 1000 / meanMs : null,
+      intervalsMs,
+      scene: app.session.debugPose().scene,
+      position: app.session.debugPose().player,
+      mode: app.session.debugPose().mode,
+      sceneBuildAttach: app.session.debugSceneMount(),
+      graphics: {
+        renderer: graphics?.renderer ?? null,
+        profile: graphics?.profile ?? null,
+        pixelRatio: graphics?.pixelRatio ?? null,
+        renderScale: graphics?.renderScale ?? null,
+        stats: graphics?.stats ?? null,
+      },
+      renderBudget: app.session.debugRenderBudget(),
+      renderAudit: app.session.debugRenderAudit(),
+    };
+  });
+  const result = {
+    label,
+    expectedScene,
+    expectedFrames: 240,
+    complete: measured.frames === 240 && measured.scene === expectedScene,
+    elapsedWallMs: Date.now() - started,
+    firstObservedPosition: before.pose.player,
+    sceneMountAtStart: before.mount,
+    rendererAtStart: before.renderer,
+    ...measured,
+  };
+  await mkdir(evidenceDir, { recursive:true });
+  await writeFile(path.join(evidenceDir, 'chester-perf-' + label + '.json'), JSON.stringify(result,null,2) + '\n');
+  record('chester:perf-' + label, {
+    frames:result.frames,
+    elapsedWallMs:result.elapsedWallMs,
+    observedFps:result.observedFps,
+    p50Ms:result.p50Ms,
+    p95Ms:result.p95Ms,
+    position:result.position,
+    sceneBuildAttach:result.sceneBuildAttach,
+    renderer:result.graphics.renderer,
+    stats:result.graphics.stats,
+    adaptiveScale:result.renderBudget.adaptiveScale,
+    mergeCandidates:result.renderBudget.mergeCandidates,
+    complete:result.complete,
+  });
+  if (!result.complete) {
+    throw new Error('Chester perf ' + label + ' collected ' + result.frames + '/240 rendered frames in ' + result.elapsedWallMs + ' ms');
+  }
 }
 
 async function skipCinematic(checkpoint) {
@@ -865,6 +963,11 @@ async function richburgAndChesterReturn({ walletCheckpoint = null } = {}) {
   await followRoad('richburg:south-rejoined', [[stopped.x, stopped.z], [57, 307], [53, 286], [42, 265], [29.4, 227]], { cruise: 7 });
   await followRoad('chester:exit-78-ramp', [[29.4, 227], [25, 190], [25, 130], [2, 58], [0, 22]], { cruise: 8 });
   await followRoad('chester:return-handoff', [[0, 22], [0, 5]], { expectedHandoff: 'scene-neighborhood', cruise: 5.5 });
+  // Stabilize the car through its real brake before a stationary 240-frame probe.
+  if (chesterPerformance) {
+    await driveUntil('Space', (_, state) => Math.abs(state.speed) <= .3, 'chester:perf-stop-after-handoff');
+    await captureChesterPerformance('handoff', 'scene-neighborhood');
+  }
   const returned = await drive();
   if ((await scene()) !== 'scene-neighborhood' || returned.x > 52 || Math.abs(returned.z - 12) > 4.6) {
     throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
@@ -1219,6 +1322,7 @@ async function enterFamilyHouseFromMainStreet() {
   if (parked.x < -.5 || parked.x > 8 || Math.abs(parked.z - 12) > 1.65) {
     throw new Error('The car did not stop in the family frontage lane: ' + JSON.stringify(parked));
   }
+  await captureChesterPerformance('family-frontage', 'scene-neighborhood');
   await interact(/e to get out/i, 'step out at family frontage');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
   const leavingCar = (await pose()).player;
@@ -1238,6 +1342,7 @@ async function enterFamilyHouseFromMainStreet() {
   if (Math.abs(inside.player.x)>1.3 || inside.player.z>6.5 || inside.player.z<4.2 || inside.mode!=='foot') {
     throw new Error('The family front door did not land in the living room: '+JSON.stringify(inside));
   }
+  await captureChesterPerformance('living-room', 'scene-family-home');
   await captureCheckpoint('chester-family-living-room');
   record('chester:walked-into-family-home',{floor:'living room',normalControls:true});
 }
