@@ -74,6 +74,25 @@ try {
   const after = await game.locator('body').evaluate(() => ({url:location.href, pos:window.__TGG_WORLD__.session.betaReadout(), save:localStorage.getItem('tgg-world:saves:v1')}));
   assert.equal(after.pos.scene,'scene-corridor');
   assert.deepEqual(after,before);
+  const approval = page.getByRole('checkbox', { name:'Auto-approve game control for this room' });
+  const roomStatus = page.locator('[data-beta-status]');
+  const stop = page.getByRole('button', { name:'Take back controls' });
+  assert.equal(await approval.isChecked(), false);
+  await page.getByText(/^Your controls · scene-corridor/).waitFor();
+  await approval.check();
+  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await stop.click();
+  assert.equal(await approval.isChecked(), false);
+  // A new heartbeat from the actual game must not silently re-arm after stop.
+  await page.getByText(/^Your controls · scene-corridor/).waitFor();
+  assert.equal(await stop.isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
+  await approval.check();
+  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await page.getByRole('button', { name:'End test session' }).click();
+  assert.equal(await page.locator('[data-beta-auto-grant]').evaluate(x => x.checked), false);
+  assert.equal(await page.getByRole('button', { name:'Open disposable game' }).isEnabled(), true);
+  console.log('PASS: game-only auto-approval is opt-in and clears on Take Back or End Test Session.');
   assert.deepEqual(errors,[]);
   console.log('PASS: real embedded game acknowledged all live editor tools, reset, and layout-version restore; scene, URL and live-save sentinel unchanged.');
 } finally { await browser.close(); }
