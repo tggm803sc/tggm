@@ -7,6 +7,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {generateMasterToken} from '../master-token.mjs';
 import {uploadFile,downloadTransfer,getTransfer} from '../client.mjs';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -29,10 +30,10 @@ async function waitFor(url,child){
 test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact and gates tasks',async()=>{
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-test-'));
   const port=await freePort();
-  const token='tgg-connect-test-token-'.padEnd(48,'x');
+  const token=generateMasterToken();
   const baseUrl='http://127.0.0.1:'+port;
   const child=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
-    env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:token,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'1',TGG_CONNECT_DATA:path.join(temp,'relay-data')},
+    env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:path.join(temp,'relay-data')},
     stdio:['ignore','pipe','pipe']
   });
   let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
