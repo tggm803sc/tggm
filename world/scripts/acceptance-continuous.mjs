@@ -1225,7 +1225,12 @@ async function enterFamilyHouseFromMainStreet() {
   for (const [x,z] of vaultCurbWaypoints(parked, leavingCar, goal)) {
     await walkTo(x,z,{label:'Chester walk around the parked car',tolerance:.38,timeout:35000});
   }
-  await walkTo(0,9,{label:'family front path',tolerance:.45,timeout:35000});
+  // Step toward the house before walking parallel to Main Street. The old
+  // z=9 waypoint runs along the eastbound traffic lane's collision envelope.
+  const frontageZ = 8;
+  const curb = (await pose()).player;
+  await walkTo(curb.x,frontageZ,{label:'clear the eastbound lane',tolerance:.16,timeout:35000});
+  await walkTo(goal.x,frontageZ,{label:'family front path',tolerance:.16,timeout:35000});
   await walkTo(goal.x,goal.z,{label:'family front door',tolerance:.55,timeout:35000});
   await interact(/go back into the house/i, 'use the real family front door');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene === 'scene-family-home');
