@@ -58,8 +58,10 @@ jobs:
           trap 'kill "$candidate" "$baseline" 2>/dev/null || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4174/world.html -o /dev/null
-          TGG_FAMILY_PORCH_VISUAL=baseline TGG_EVIDENCE_DIR="$RUNNER_TEMP/porch-proof/baseline" node scripts/acceptance-continuous.mjs http://127.0.0.1:4174/world.html 2>&1 | tee "$RUNNER_TEMP/porch-proof/baseline/run.log"
-          TGG_FAMILY_PORCH_VISUAL=candidate TGG_EVIDENCE_DIR="$RUNNER_TEMP/porch-proof/candidate" node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$RUNNER_TEMP/porch-proof/candidate/run.log"
+          result=0
+          TGG_FAMILY_PORCH_VISUAL=baseline TGG_EVIDENCE_DIR="$RUNNER_TEMP/porch-proof/baseline" node scripts/acceptance-continuous.mjs http://127.0.0.1:4174/world.html 2>&1 | tee "$RUNNER_TEMP/porch-proof/baseline/run.log" || result=1
+          TGG_FAMILY_PORCH_VISUAL=candidate TGG_EVIDENCE_DIR="$RUNNER_TEMP/porch-proof/candidate" node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$RUNNER_TEMP/porch-proof/candidate/run.log" || result=1
+          exit "$result"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
