@@ -19,7 +19,7 @@ The catalog in this release is an explicit snapshot of existing capabilities. It
 
 1. Overview and production queue.
 2. Shot tracking for dialogue, locomotion, interaction, performance, cinematic, vehicle and mocap work.
-3. Existing animation clip catalog.
+3. Existing animation clip catalog and a local Motion Take Library.
 4. Rig/retarget profile visibility.
 5. Eight review gates: identity/rig integrity, timing/silhouette, contacts, continuity, retarget compatibility, runtime evidence, PC/Android performance, provenance.
 6. JSON report export and local browser persistence.
@@ -33,7 +33,7 @@ A shot cannot be approved until every review gate is true and four evidence refe
 - **TGG FLOW:** durable shot/task workflow, assignment, checkpoints, retries, review events and approvals. Connector remains unconfigured until a real TGG FLOW API/worker contract is available.
 - **TGG World browser:** read-only clip catalog and preview adapter using the existing timeline/player.
 - **Unreal:** separate native adapter for Sequencer/Animation Blueprint/retarget validation. No Unreal plugin is claimed in this MVP.
-- **Motion capture:** consume real take metadata and baked clip exports from existing TGG Motion Capture; do not create a second mocap implementation.
+- **Motion take handoff:** in the existing Animation Timeline, open **Motion take receipt** on an already-baked camera or imported-video take and copy the small JSON. In Animators Supervisor, paste it under **Motion Take Library** and optionally link it to the chosen review shot. The receipt keeps a clip ID, source category, TGG rig profile, timing and skeletal track/key counts, not the original filename, actor label, footage, keyframes or facial data. This neither opens a camera nor starts capture, and does not independently certify playback, rig fit or approval. Actual motion files continue to live in the original project; no secondary capture implementation.
 - **Graphics/VFX:** synchronize character, camera, effects and audio cues at shot level.
 - **PC and Android:** validate frame pacing and asset budgets against real target runtimes before delivery.
 

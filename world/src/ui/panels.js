@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { app, commit, emit, on, setSelection } from '../core/state.js';
 import { view, frameObject } from '../core/scene.js';
 import { addAudioCue } from '../anim/audio-cues.js';
+import { motionTakeReceipt } from '../anim/motion-take-receipt.mjs';
 import {
   alignSelection,
   applyModifier,
@@ -1695,6 +1696,28 @@ let rulerEl = null;
 let refreshQueued = false;
 const collapsedGroups = new Set();
 
+function showMotionTakeReceipt(clip) {
+  try {
+    const receipt = JSON.stringify(motionTakeReceipt(clip), null, 2);
+    const input = h('textarea', { class: 'input mono', readonly: true, rows: 12, 'aria-label': 'Motion take metadata JSON' });
+    input.value = receipt;
+    const dialog = h('dialog', { 'aria-label': 'Motion take receipt' },
+      h('h3', { text: 'Motion take receipt' }),
+      h('p', { text: 'Select and copy the metadata to the Motion Take Library in Animators Supervisor. No footage, names, facial data or keyframes are included.' }),
+      input,
+      h('div', { class: 'dialog-actions' },
+        btn('Select receipt', () => { input.focus(); input.select(); }),
+        btn('Close', () => dialog.close())));
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    input.focus();
+    input.select();
+  } catch (error) {
+    toast(error.message, 'info');
+  }
+}
+
 export function renderTimeline(container) {
   container.innerHTML = '';
   container.classList.add('timeline');
@@ -1808,6 +1831,12 @@ export function renderTimeline(container) {
               toast(result.message, result.ok ? 'success' : 'error', 2600);
               if (result.ok) renderTimeline(container);
             }, { icon: '⇋', title: 'Copy left bone keys onto the right bones, and right onto left' }),
+            ...(['mocap', 'imported-video'].includes(clip.source) ? [
+              btn('Motion take receipt', () => showMotionTakeReceipt(player.clip), {
+                icon: '▤',
+                title: 'Show metadata only for Animators Supervisor; no footage or keyframes',
+              }),
+            ] : []),
             btn('Marker', () => {
               const result = addMarker();
               toast(result.message, result.ok ? 'success' : 'error', 1800);
