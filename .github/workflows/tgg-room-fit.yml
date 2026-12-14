@@ -1,0 +1,36 @@
+name: TGG Room Fit
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/life/room-fit.mjs'
+      - 'world/scripts/room-fit.mjs'
+      - 'world/test/room-fit.test.js'
+      - '.github/workflows/tgg-room-fit.yml'
+permissions:
+  contents: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --prefix world
+      - run: node --test world/test/room-fit.test.js
+      - name: Survey four owned-catalog furniture shapes in the authored 2B geometry
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-room-fit"
+          node world/scripts/room-fit.mjs > "$RUNNER_TEMP/tgg-room-fit/report.json"
+          jq -r '.footprintSuggestions[] | "- " + .label + ": " + (.fitCount|tostring) + " fitting positions of " + (.checked|tostring)' "$RUNNER_TEMP/tgg-room-fit/report.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgg-room-fit-audit
+          path: ${{ runner.temp }}/tgg-room-fit/report.json
+          retention-days: 7
