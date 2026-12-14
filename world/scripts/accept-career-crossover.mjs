@@ -22,7 +22,7 @@ try {
   await next();
   await page.getByRole('button', { name: /^start career$/i }).first().click();
   await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
-  await page.waitForFunction(() => !!window.__TGG_WORLD__, null, { timeout: 90000 });
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene === 'scene-family-home', null, { timeout:90000 });
   const snapshot = () => page.evaluate(() => {
     const { profile, world, progress } = window.__TGG_WORLD__.save;
     return { cash: profile.cash, career: world.career, bank: world.careers, story: world.story, completed: progress.missionsCompleted };
@@ -30,8 +30,15 @@ try {
   const before = await snapshot();
   await page.getByRole('button', { name: /^Phone(?:,|$)/ }).tap();
   const phone = page.getByRole('dialog', { name: 'Phone', exact: true });
-  const jobs = phone.getByRole('tab', { name: /\bJobs$/ });
-  await jobs.tap();
+  // The rail is deliberately hidden on the launcher. The Work group contains
+  // the player-facing Jobs tile (the dock repeats it and badges may add a suffix).
+  const openJobs = async () => {
+    await phone.getByRole('button', { name: 'Phone home', exact: true }).tap();
+    await phone.getByRole('group', { name: 'Work apps', exact: true })
+      .getByRole('button', { name: /^Jobs(?:,|$)/i }).tap();
+    await phone.locator('.w-phone-appbar-title').filter({ hasText: /^Jobs$/i }).waitFor();
+  };
+  await openJobs();
   const board = phone.getByRole('region', { name: 'Career Crossover Board' });
   const producer = board.locator('[data-career-chapter="m4-22-producer-room"]');
   await producer.getByText(/Current · \d+\/120 career XP/).waitFor();
@@ -43,12 +50,24 @@ try {
   await page.screenshot({ path: join(out, 'career-crossover-phone.png'), timeout: 10000 });
   await board.getByRole('button', { name: 'Open Missions', exact: true }).tap();
   await phone.locator('.w-phone-appbar-title').filter({ hasText: /^Missions$/i }).waitFor();
-  await jobs.tap();
+  await openJobs();
   assert.equal(await board.count(), 1);
   assert.deepEqual(await snapshot(), before);
   const receipt = { phoneJobs: true, roles: 7, sharedFinale: true, allLockedForNewCareer: true, missionsLink: true, noCareerOrStoryWrite: true };
   await writeFile(join(out, 'career-crossover.json'), JSON.stringify(receipt, null, 2) + '\n');
   console.log('Career Crossover Board', JSON.stringify(receipt));
+} catch (error) {
+  await page.screenshot({ path: join(out, 'career-crossover-failure.png'), timeout: 5000 }).catch(() => {});
+  const diagnostics = await page.evaluate(() => {
+    const phone = document.querySelector('.w-phone');
+    return {
+      phoneVisible: Boolean(phone && !phone.hidden),
+      launcher: Boolean(phone?.querySelector('.w-phone-shell.is-home')),
+      app: phone?.querySelector('.w-phone-appbar-title')?.textContent ?? null,
+    };
+  }).catch(() => null);
+  console.error('Career Crossover browser failure', JSON.stringify(diagnostics));
+  throw error;
 } finally {
   await browser.close();
 }
