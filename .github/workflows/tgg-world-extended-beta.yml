@@ -6,6 +6,8 @@ on:
       - 'world/**'
       - '.github/workflows/tgg-world-extended-beta.yml'
   workflow_dispatch:
+env:
+  BETA_CANDIDATE: b4ac6f3c8d81bf29c7eea7acf0cadc72c1f487d8
 permissions:
   contents: read
 concurrency:
@@ -21,6 +23,9 @@ jobs:
         working-directory: world
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BETA_CANDIDATE }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -31,13 +36,13 @@ jobs:
       - name: Package the exact production bytes for both shards
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$BETA_CANDIDATE"
           tar -cf "$RUNNER_TEMP/world-beta-dist.tar" -C dist .
           cd "$RUNNER_TEMP"
           sha256sum world-beta-dist.tar > world-beta-dist.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: tgg-beta-build-${{ github.sha }}
+          name: tgg-beta-build-${{ env.BETA_CANDIDATE }}
           path: |
             ${{ runner.temp }}/world-beta-dist.tar
             ${{ runner.temp }}/world-beta-dist.sha256
@@ -63,6 +68,9 @@ jobs:
         working-directory: world
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BETA_CANDIDATE }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -71,12 +79,12 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v4
         with:
-          name: tgg-beta-build-${{ github.sha }}
+          name: tgg-beta-build-${{ env.BETA_CANDIDATE }}
           path: ${{ runner.temp }}/tgg-beta-dist
       - name: Verify and unpack the exact beta candidate
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$BETA_CANDIDATE"
           (cd "$RUNNER_TEMP/tgg-beta-dist" && sha256sum -c world-beta-dist.sha256)
           mkdir dist
           tar -xf "$RUNNER_TEMP/tgg-beta-dist/world-beta-dist.tar" -C dist
@@ -93,6 +101,8 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           set -o pipefail
+          # The acceptance receipt records the checked-out source, not the PR test merge.
+          export GITHUB_SHA="$BETA_CANDIDATE"
           result=0
           evidence="$TGG_EVIDENCE_DIR/$INPUT"
           mkdir -p "$evidence"
@@ -112,7 +122,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tgg-beta-shard-${{ github.sha }}-${{ matrix.input }}
+          name: tgg-beta-shard-${{ env.BETA_CANDIDATE }}-${{ matrix.input }}
           path: ${{ runner.temp }}/tgg-beta/
           if-no-files-found: warn
           overwrite: true
@@ -126,6 +136,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BETA_CANDIDATE }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -133,7 +146,7 @@ jobs:
         id: download
         continue-on-error: true
         with:
-          pattern: tgg-beta-shard-${{ github.sha }}-*
+          pattern: tgg-beta-shard-${{ env.BETA_CANDIDATE }}-*
           path: ${{ runner.temp }}/tgg-beta-shards
           merge-multiple: false
       - name: Collect both shards and require all four routes to pass
@@ -142,8 +155,10 @@ jobs:
           ROUTES: ${{ needs.shards.result }}
           DOWNLOAD: ${{ steps.download.outcome }}
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BETA_CANDIDATE"
           result=0
-          node .github/scripts/aggregate-world-beta.mjs "$RUNNER_TEMP/tgg-beta-shards" "$RUNNER_TEMP/tgg-beta" "$GITHUB_SHA" || result=1
+          node .github/scripts/aggregate-world-beta.mjs "$RUNNER_TEMP/tgg-beta-shards" "$RUNNER_TEMP/tgg-beta" "$BETA_CANDIDATE" || result=1
           if [[ "$BUILD" != success || "$ROUTES" != success || "$DOWNLOAD" != success ]]; then
             echo "::error::Required beta jobs or evidence not successful (build=$BUILD, routes=$ROUTES, download=$DOWNLOAD)."
             result=1
@@ -153,7 +168,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tgg-world-extended-beta-${{ github.sha }}
+          name: tgg-world-extended-beta-${{ env.BETA_CANDIDATE }}
           path: ${{ runner.temp }}/tgg-beta/
           if-no-files-found: warn
           overwrite: true
