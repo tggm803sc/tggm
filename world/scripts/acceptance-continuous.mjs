@@ -91,6 +91,19 @@ if (actualAndroid) {
 }
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
+// Chrome Android supplied its own real viewport/touch stack. A DevTools-
+// attached existing tab has no Playwright desktop emulation flag, so use
+// the same real touch-event protocol for single taps as the held stick.
+async function routeTap(locator) {
+  if (!actualAndroid) return locator.tap();
+  await locator.waitFor({state:'visible'});
+  await locator.scrollIntoViewIfNeeded();
+  const box=await locator.boundingBox();
+  if (!box || box.width<=0 || box.height<=0) throw new Error('Missing visible Android touch target');
+  const point={id:1,x:box.x+box.width/2,y:box.y+box.height/2};
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+}
 const held = new Set();
 let previousPoints = [];
 let walkStick = null;
@@ -124,11 +137,11 @@ const controls = touch ? {
   async down(key) { held.add(key); await updateTouch(); },
   async up(key) { held.delete(key); await updateTouch(); },
   async press(key) {
-    if (key === 'e') { await page.locator('.w-touch-btn.interact').tap(); return; }
-    if (key === 'c') { await page.locator('.w-touch-btn.camera').tap(); return; }
+    if (key === 'e') { await routeTap(page.locator('.w-touch-btn.interact')); return; }
+    if (key === 'c') { await routeTap(page.locator('.w-touch-btn.camera')); return; }
     if (key === 'p') {
       const close = page.getByRole('button', { name: 'Close phone' });
-      await (await close.isVisible() ? close : page.getByRole('button', { name: /^Phone(?:,|$)/ })).tap();
+      await routeTap(await close.isVisible() ? close : page.getByRole('button', { name: /^Phone(?:,|$)/ }));
     }
   },
 } : page.keyboard;
@@ -356,7 +369,7 @@ async function interact(expected, label) {
 
 async function createLife() {
   if (!actualAndroid) await page.goto(base, { waitUntil: 'domcontentloaded' });
-  const press = (target, options) => actualAndroid ? target.tap(options) : target.click(options);
+  const press = (target, options) => actualAndroid ? routeTap(target) : target.click(options);
   if(actualAndroid) console.log('ACTUAL_ANDROID_CREATION_BEGIN native browse tab, normal touchscreen');
   await press(page.getByRole('button', { name: /^start a new life/i }).first());
   await page.getByLabel('Character name').first().fill('Route QA');
@@ -908,7 +921,7 @@ async function richburgAndChesterReturn({ walletCheckpoint = null } = {}) {
 }
 
 async function chapterButton(locator) {
-  if (touch) await locator.tap();
+  if (touch) await routeTap(locator);
   else await locator.click();
 }
 
