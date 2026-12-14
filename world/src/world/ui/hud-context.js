@@ -20,3 +20,10 @@ export function tutorialForControls(text, touch) {
     .replace(/\bE to\b/g, 'Tap ACT to')
     .replace(/\bP for the phone\b/g, 'Tap the phone button');
 }
+
+/** Adapt only the vehicle-entry and exit labels; do not rewrite story copy. */
+export function promptForControls(text, touch) {
+  if (!touch || typeof text !== 'string') return text;
+  return text.replace(/(^|·\s*)(?:press\s+)?e\s+to\s+(get out|get (?:back )?in your car)(?=\s*(?:·|$))/i,
+    (_match, prefix, action) => prefix + 'Tap ACT to ' + action.toLowerCase());
+}
