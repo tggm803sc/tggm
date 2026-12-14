@@ -1,4 +1,22 @@
 import assert from 'node:assert/strict';
+import { weatherAt } from '../../src/world/weather.js';
+
+// World weather is scheduled in time blocks. Match separate disposable dates
+// rather than pretending a daytime and nighttime block always share weather.
+export function selectMatchedDryDates(seed) {
+  const seen = {day:new Map(),night:new Map()};
+  for (let date=1;date<=120;date++) {
+    for (const [period,hour] of [['day',13],['night',22]]) {
+      const v=weatherAt({day:date,hour,seed});
+      if (v.rain!==0) continue;
+      const key=JSON.stringify({id:v.id,rain:v.rain,wetness:v.wetness});
+      const other=period==='day'?'night':'day';
+      if (seen[other].has(key)) return {[period]: date,[other]:seen[other].get(key)};
+      if (!seen[period].has(key)) seen[period].set(key,date);
+    }
+  }
+  throw new Error('No comparable dry day and night dates in the disposable weather seed');
+}
 
 export function matchDayAndNight(day, night) {
   for (const field of ['vehicle','scene','profile','camera','viewport','weather']) assert.deepEqual(day[field],night[field],field+' drift');
