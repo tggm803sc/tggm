@@ -258,3 +258,15 @@ test('the drive home stays on route all the way down the Exit 78 ramp', () => {
   assert.match(home.instruction, /Chester in \d+ m/);
   assert.doesNotMatch(home.instruction, /Exit 82|Rock Hill|Fort Mill|state line/);
 });
+
+test('Exit 82 advance and ramp boards identify the verified streets and stay readable', () => {
+  const a = corridor.root.getObjectByName('corridor-sign-exit-82-advance');
+  const b = corridor.root.getObjectByName('corridor-sign-exit-82-rock-hill');
+  for (const board of [a, b]) {
+    assert.match(board.userData.tggSignText, /82 A–C/);
+    assert.match(board.userData.tggSignText, /US 21 Cherry Rd/);
+    assert.match(board.userData.tggSignText, /SC 161 Celanese Rd/);
+    assert.equal(board.material[4].fog, false);
+  }
+  assert.ok(a.position.z < b.position.z && b.position.z < 480);
+});

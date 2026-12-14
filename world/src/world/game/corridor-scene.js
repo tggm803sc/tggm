@@ -155,8 +155,9 @@ function insideReturnLane(x, z, margin = 4.5, box = null) {
 const TURNAROUND = { from: { x: 7, z: 860 }, to: { x: 25, z: 860 }, width: 36, label: 'Chester return turnaround' };
 const MEDIAN_SEGMENTS = [[140, 842], [878, LENGTH]];
 
-function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rotation = 0 } = {}) {
+function signBoard(root, label, { x, y, z, w = 5.6, h = 2.1, bg = '#1d5a38', rotation = 0, guideFace = false } = {}) {
   const front = readableSignMaterial(label, { bg });
+  if (guideFace) front.fog = false;
   const edge = material('#5b6166', { metalness: 0.4, roughness: 0.6 });
   // BoxGeometry has independently oriented UVs on its two z faces.
   // Keep the face visible from either approach without a coplanar back panel.
@@ -361,7 +362,12 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Two paved, marked ramp mouths and a through aisle connect the fuel stop
   // directly to northbound traffic, without opening the median or crossing southbound.
-  signBoard(root, 'EXIT 82\nRock Hill · Fuel →', { x: -4, y: 4.1, z: 465, w: 6.5, h: 2.3, rotation: Math.PI }).name = 'corridor-sign-exit-82-rock-hill';
+  // Real route identities (SCDOT), mapped to the existing compressed service ramp.
+  // The advance and ramp boards share the same face; they do not imply that the
+  // three real ramp paths have already been recreated.
+  const rockHillGuide = 'EXIT 82 A–C\nUS 21 Cherry Rd\nSC 161 Celanese Rd';
+  signBoard(root, rockHillGuide, { x: -4, y: 4.6, z: 405, w: 8, h: 3.5, rotation: Math.PI, guideFace: true }).name = 'corridor-sign-exit-82-advance';
+  signBoard(root, rockHillGuide, { x: -4, y: 4.6, z: 465, w: 8, h: 3.5, rotation: Math.PI, guideFace: true }).name = 'corridor-sign-exit-82-rock-hill';
   signBoard(root, 'I-77 NORTH\nCharlotte ↑', { x: -29, y: 3.6, z: 626, w: 5.6, h: 2.0 });
   const serviceRoads = [];
   const addServiceRoute = (points, name, label, tag) => {
@@ -726,11 +732,15 @@ export function buildCorridor({ settings = {} } = {}) {
   const vergeTrees = [];
   const vergeZ = [120, 190, 260, 330, 400, 470, 540, 610, 680, 750, 820, 890];
   const vergeX = [-85, 115];
-  for (const z of vergeZ) {
-    for (const x of vergeX) {
-      const kind = z % 3 === 0 ? 'pine' : 'oak';
-      const season = z % 4 === 0 ? 'autumn' : 'summer';
-      const tree = createTree({ x, z, kind, season, height: 4 + (z % 7), trunkRadius: 0.22 });
+  for (const [i, baseZ] of vergeZ.entries()) {
+    for (const [side, baseX] of vergeX.entries()) {
+      // Break mirrored spacing without adding a single tree or moving one toward traffic.
+      const pattern = (i * 7 + side * 13) % 17;
+      const z = baseZ + pattern - 8;
+      const x = baseX + Math.sign(baseX) * (pattern % 7);
+      const kind = pattern % 3 === 0 ? 'pine' : 'oak';
+      const season = pattern % 5 === 0 ? 'autumn' : 'summer';
+      const tree = createTree({ x, z, kind, season, height: 4.3 + pattern * 0.24, trunkRadius: 0.22 });
       tree.position.y = 0;
       root.add(tree);
       vergeTrees.push(tree);
