@@ -62,11 +62,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$TGG_EVIDENCE_DIR"
+          ulimit -c 0
+          emulator -version | head -n 1 > "$TGG_EVIDENCE_DIR/emulator-version.txt"
           adb start-server
-          emulator -avd tgg-android -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect > "$TGG_EVIDENCE_DIR/emulator.log" 2>&1 &
+          emulator -avd tgg-android -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swangle -feature -Vulkan -cores 2 -memory 3072 > "$TGG_EVIDENCE_DIR/emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup() {
             timeout 8 adb -s emulator-5554 exec-out screencap -p > "$TGG_EVIDENCE_DIR/android-device-final.png" 2>/dev/null || true
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -60 "$TGG_EVIDENCE_DIR/emulator.log"; fi
             kill "$emulator_pid" "${server_pid:-}" 2>/dev/null || true
           }
           trap cleanup EXIT

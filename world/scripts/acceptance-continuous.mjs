@@ -355,18 +355,20 @@ async function interact(expected, label) {
 }
 
 async function createLife() {
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /^start a new life/i }).first().click();
+  if (!actualAndroid) await page.goto(base, { waitUntil: 'domcontentloaded' });
+  const press = (target, options) => actualAndroid ? target.tap(options) : target.click(options);
+  if(actualAndroid) console.log('ACTUAL_ANDROID_CREATION_BEGIN native browse tab, normal touchscreen');
+  await press(page.getByRole('button', { name: /^start a new life/i }).first());
   await page.getByLabel('Character name').first().fill('Route QA');
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^start career$/i }).first().click();
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.locator('.w-card-choice').first());
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.locator('.w-card-choice').filter({ hasText: 'Music Producer' }));
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.getByRole('button', { name: /^start career$/i }).first());
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
+  await press(page.locator('.w-menu-entry:not(.is-disabled)').first(), { noWaitAfter: true });
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
   await page.waitForTimeout(2000);
   const start = await pose();
