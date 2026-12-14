@@ -58,6 +58,9 @@ const ROOF_SHINGLE = pbrMaterial('asphalt', { color: 0x393b40, roughness: 0.96, 
 const TRIM_PAINT = pbrMaterial('plaster-rough', { color: 0xe9e3d3, roughness: 0.88, metalness: 0.0 });
 const KERB_STONE = pbrMaterial('curb', { roughness: 0.94, metalness: 0.0 });
 const ROAD_PAINT = new THREE.MeshBasicMaterial({ color: '#ded5bb', toneMapped: false });
+const STREET_PAINT = new THREE.MeshBasicMaterial({ color: '#b8b3a6', toneMapped: false });
+const streetPaintPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const MARKET_CANOPY = pbrMaterial('fabric', { color: 0x405849, roughness: 0.92, metalness: 0.0 });
 const HEDGE_LEAF = pbrMaterial('grass', { color: 0x39522f, roughness: 1.0, metalness: 0.0 });
 const HYDRANT_RED = pbrMaterial('brick-painted', { color: 0x9d2f28, roughness: 0.7, metalness: 0.1 });
 const BIN_GREEN = pbrMaterial('steel-dark', { color: 0x2f4038, roughness: 0.75, metalness: 0.2 });
@@ -326,7 +329,7 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
     root.add(floor);
   }
   slab(root, { x:doorX, z:17.12, w:2.2, d:0.88, y:0.065, color:'#958d7a', name:'chester-market-entry-apron' });
-  prop('roof', w + 0.30, 0.18, d + 0.34, STORE_TRIM, cx, 3.20, cz);
+  prop('roof', w + 0.30, 0.18, d + 0.34, warm, cx, 3.20, cz);
   if (!facadeOnly) prop('ceiling', w - 0.24, 0.10, d - 0.24, warm, cx, 3.04, cz);
   solidMarket('wall-west', 0.23, 3.11, d, green, minX + 0.115, cz);
   solidMarket('wall-east', 0.23, 3.11, d, green, maxX - 0.115, cz);
@@ -343,14 +346,18 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
     .map(x => ({ x, y: 1.48, z: minZ + 0.09, w: 0.074, h: 1.65, d: 0.12 }));
   root.add(instancedBoxes(darkSteel, mullions, 'chester-market-window-frames'));
   prop('door-header', 1.80, 0.85, 0.23, green, doorX, 2.675, minZ + 0.115);
-  prop('awning', w + 0.12, 0.22, 1.65, STORE_AWNING, cx, 2.58, minZ - 0.64).rotation.x = -0.10;
+  // Use the existing canopy draw with a thin sloping skin, not a suspended block.
+  prop('awning', w + 0.12, 0.082, 1.65, MARKET_CANOPY, cx, 2.58, minZ - 0.64).rotation.x = -0.10;
   plaque(root, row.id, row.label.toUpperCase(), { x:cx, y:2.91, z:minZ - 0.08, w:w - 0.56, h:0.47, rotation:Math.PI, bg:'#234b36' });
   plaque(root, 'market-hours', 'OPEN 7 AM – 9 PM', { x:17.45, y:1.60, z:minZ - 0.02, w:0.61, h:0.17, rotation:Math.PI, bg:'#234b36' });
   const trim = [];
   for (const [x, width] of [[(minX + left) / 2, left - minX - 0.46], [(right + maxX) / 2, maxX - right - 0.35]]) {
-    for (const y of [0.76, 2.23]) trim.push({ x, y, z: minZ - 0.02, w: width, h: 0.075, d: 0.09 });
+    trim.push({ x, y: 0.725, z: minZ - 0.065, w: width, h: 0.061, d: 0.19 });
+    trim.push({ x, y: 2.23, z: minZ - 0.02, w: width, h: 0.055, d: 0.09 });
+    trim.push({ x, y: 0.14, z: minZ - 0.014, w: width, h: 0.085, d: 0.052 });
   }
-  trim.push({ x: cx, y: 3.095, z: minZ - 0.065, w: w + 0.14, h: 0.06, d: 0.15 });
+  trim.push({ x: cx, y: 3.265, z: minZ - 0.176, w: w + 0.31, h: 0.045, d: 0.055 });
+  trim.push({ x: cx, y: 2.491, z: minZ - 1.465, w: w + 0.12, h: 0.109, d: 0.054 });
   root.add(instancedBoxes(darkSteel, trim, 'chester-market-storefront-trim'));
 
   if (facadeOnly) {
@@ -492,18 +499,18 @@ function streetDressing(root) {
       Math.max(edge, edge + side * 0.36), 0.35, extra);
     for (const [from, to] of spans) {
       kerbs.push({ x: (from + to) / 2, y: 0.1, z: edge + side * 0.17, w: to - from, h: 0.2, d: 0.34 });
-      edges.push({ x: (from + to) / 2, y: 0.075, z: edge - side * 0.42, w: to - from, h: 0.02, d: 0.12 });
+      edges.push({ x: (from + to) / 2, y: 0.064, z: edge - side * 0.42, w: to - from, h: 0.02, d: 0.12 });
     }
   }
   root.add(instancedBoxes(KERB_STONE, kerbs, 'chester-main-kerbs'));
-  root.add(instancedBoxes(ROAD_PAINT, edges, 'chester-main-edge-lines'));
+  root.add(instancedBoxes(STREET_PAINT, edges, 'chester-main-edge-lines', streetPaintPlane));
 
   // Cross Main beside the through-junction, not down the middle of East 7th.
   const stripes = [];
   for (let i = -3; i <= 3; i += 1) {
-    stripes.push({ x: 7 + i * 0.73, y: 0.091, z: main.from.z, w: 0.42, h: 0.02, d: main.width - 0.85 });
+    stripes.push({ x: 7 + i * 0.73, y: 0.067, z: main.from.z, w: 0.42, h: 0.02, d: main.width - 0.85 });
   }
-  root.add(instancedBoxes(ROAD_PAINT, stripes, 'chester-crosswalk'));
+  root.add(instancedBoxes(STREET_PAINT, stripes, 'chester-crosswalk', streetPaintPlane));
 
   // Street lamps: five posts on the north kerb, two on the south, each arm over
   // the road with an emissive head. Two instanced meshes, six heads.
@@ -604,7 +611,7 @@ function buildStreetSurfaces(root, roadMat) {
       const z = street.from.z + (street.to.z - street.from.z) * t;
       const along = horizontal ? x : z;
       if (!markingSpans.some(([a, b]) => along - 1.25 >= a && along + 1.25 <= b)) continue;
-      centreMarks.push({ x, y: 0.075, z, w: horizontal ? 2.4 : 0.14, h: 0.02, d: horizontal ? 0.14 : 2.4 });
+      centreMarks.push({ x, y: 0.064, z, w: horizontal ? 2.4 : 0.14, h: 0.02, d: horizontal ? 0.14 : 2.4 });
     }
     for (const side of [-1, 1]) {
       const across = axis + side * (street.width / 2 + 1.2);
@@ -618,7 +625,7 @@ function buildStreetSurfaces(root, roadMat) {
     }
   }
   root.add(instancedBoxes(STREET_SLAB, sidewalkPieces, 'chester-cut-sidewalks'));
-  root.add(instancedBoxes(ROAD_PAINT, centreMarks, 'chester-centre-lines'));
+  root.add(instancedBoxes(STREET_PAINT, centreMarks, 'chester-centre-lines', streetPaintPlane));
 }
 
 function buildStreetGround(root) {
