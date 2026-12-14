@@ -1,0 +1,135 @@
+name: TGG Moving Day on Android OS
+on:
+  pull_request:
+    branches: [dot/world-combined-family-door]
+    paths: ['.github/workflows/tgg-moving-day-android-emulator.yml','world/scripts/acceptance-continuous.mjs']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: moving-day-real-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    defaults:
+      run:
+        working-directory: world
+    env:
+      TGG_ANDROID_OS: '1'
+      TGG_OPENING_CHAPTER: '1'
+      TGG_FAMILY_DOOR_CONTINUE: '1'
+      TGG_INPUT: touch
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Select disposable evidence directory
+        run: echo "TGG_EVIDENCE_DIR=$RUNNER_TEMP/tgg-android-evidence" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Fetch and verify the frozen #623 game ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$TGG_EVIDENCE_DIR" "$RUNNER_TEMP/tgg-android-build"
+          test "$GITHUB_REPOSITORY" = tggm803sc/tggm
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/16722738699/zip" > "$RUNNER_TEMP/candidate.zip"
+          echo "e0bd11c8b2c53d808a128e92ae083fd4cb429796121fef73648a4570e3fc87c6  $RUNNER_TEMP/candidate.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/candidate.zip" -d "$RUNNER_TEMP/tgg-android-build"
+          test "$(find "$RUNNER_TEMP/tgg-android-build" -type f -name world.html | wc -l)" -eq 1
+          echo "TGG_STATIC_ROOT=$(dirname "$(find "$RUNNER_TEMP/tgg-android-build" -type f -name world.html -print -quit)")" >> "$GITHUB_ENV"
+          printf '%s\n' 'source=f09d2252f6c379f380f8a70178e8c9dec3d8611f' 'tested-merge=7e0f49edb33bd1a07cb7065bfc2d1da026a91184' 'artifact=16722738699' 'sha256=e0bd11c8b2c53d808a128e92ae083fd4cb429796121fef73648a4570e3fc87c6' > "$TGG_EVIDENCE_DIR/build-origin.txt"
+      - name: Install disposable Android and verify KVM access
+        run: |
+          set -euo pipefail
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          image="system-images;android-35;google_apis_playstore;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "$image"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tgg-android -k "$image"
+      - name: Boot Android and exercise the game in its Chrome browser
+        run: |
+          set -euo pipefail
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          ulimit -c 0
+          grep '^Pkg.Revision' "$ANDROID_HOME/emulator/source.properties" > "$TGG_EVIDENCE_DIR/emulator-version.txt" || true
+          adb start-server
+          emulator -avd tgg-android -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swangle -feature -Vulkan -cores 2 -memory 3072 > "$TGG_EVIDENCE_DIR/emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            timeout 8 adb -s emulator-5554 exec-out screencap -p > "$TGG_EVIDENCE_DIR/android-device-final.png" 2>/dev/null || true
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -60 "$TGG_EVIDENCE_DIR/emulator.log"; fi
+            kill "$emulator_pid" "${server_pid:-}" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          deadline=$((SECONDS+220))
+          until timeout 6 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+            if ! kill -0 "$emulator_pid" || (( SECONDS > deadline )); then tail -60 "$TGG_EVIDENCE_DIR/emulator.log"; exit 1; fi
+            sleep 2
+          done
+          { adb shell getprop ro.build.version.release; adb shell getprop ro.build.version.sdk; adb shell getprop ro.kernel.qemu; adb shell pm path com.android.chrome; adb shell dumpsys package com.android.chrome | grep -m1 versionName; } | tee "$TGG_EVIDENCE_DIR/android-os.txt"
+          adb shell settings put global stay_on_while_plugged_in 3
+          adb shell wm size 600x1080
+          adb shell wm density 240
+          adb shell input keyevent 82
+          python3 -m http.server --bind 127.0.0.1 --directory "$TGG_STATIC_ROOT" 4173 > "$TGG_EVIDENCE_DIR/http.log" 2>&1 &
+          server_pid=$!
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          adb reverse tcp:4173 tcp:4173
+          adb forward tcp:9223 localabstract:chrome_devtools_remote
+          timeout 100s python3 scripts/open-actual-android-chrome.py http://127.0.0.1:4173/world.html "$TGG_EVIDENCE_DIR"
+          timeout 300s node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/route.log"
+      - name: Make the TGG Android verification receipt
+        if: always()
+        run: node scripts/make-moving-day-android-receipt.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moving-day-actual-android-os
+          path: ${{ runner.temp }}/tgg-android-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+
+  verify-evidence:
+    if: always()
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove missing, wrong-run, wrong-build and corrupted evidence are rejected
+        run: node --test test/moving-day-android-verifier.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: moving-day-actual-android-os
+          path: ${{ runner.temp }}/tgg-independent-evidence
+      - name: Match the observed evidence to this run and the approved exact game
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-independent-evidence
+          TGG_EXPECT_RUN: ${{ github.run_id }}
+          TGG_EXPECT_ATTEMPT: ${{ github.run_attempt }}
+          TGG_EXPECT_WORKFLOW_SHA: ${{ github.sha }}
+          TGG_EXPECT_SOURCE: f09d2252f6c379f380f8a70178e8c9dec3d8611f
+          TGG_EXPECT_MERGE: 7e0f49edb33bd1a07cb7065bfc2d1da026a91184
+          TGG_EXPECT_ARCHIVE: '16722738699'
+          TGG_EXPECT_DIGEST: e0bd11c8b2c53d808a128e92ae083fd4cb429796121fef73648a4570e3fc87c6
+        run: node scripts/verify-moving-day-android-evidence.mjs

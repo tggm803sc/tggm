@@ -22,15 +22,12 @@ import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
-const browser = await chromium.launch({
-  ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-});
 // 640x400 keeps the software renderer above the movement-integration floor.
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
@@ -52,15 +49,61 @@ if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
 if (streetRevealCheck && (!garageStartOnly || !['play','skip','reduced'].includes(streetRevealCheck))) {
   throw new Error('TGG_STREET_REVEAL requires garage-start mode and play, skip or reduced.');
 }
-const width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
-const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
+let width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
+let height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
 const storageState = garageSave ? { cookies: [], origins: [{
   origin: new URL(base).origin,
   localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
 }] } : undefined;
-const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch });
+const actualAndroid = process.env.TGG_ANDROID_OS === '1';
+let browser, page;
+const deviceScreenshot = name => execFileSync('adb',['-s','emulator-5554','exec-out','screencap','-p'],{timeout:10000,maxBuffer:8*1024*1024});
+if (actualAndroid) {
+  if (!resumeFamilyDoor || !touch || storageState) throw new Error('Android OS mode only accepts the fresh family route.');
+  const endpoint='http://127.0.0.1:9223';
+  browser=await chromium.connectOverCDP(endpoint,{timeout:18000});
+  const context=browser.contexts()[0];
+  if(!context) throw new Error('Android Chrome did not expose a browser context.');
+  page=context.pages().find(p=>p.url().startsWith(base)) || context.pages()[0];
+  if(!page) throw new Error('Android Chrome did not expose the intent-launched tab.');
+  if(!page.url().startsWith(base)) await page.goto(base,{waitUntil:'domcontentloaded',timeout:20000});
+  const browserIdentity=await page.evaluate(() => ({
+    ua:navigator.userAgent, platform:navigator.userAgentData?.platform || navigator.platform,
+    width:innerWidth, height:innerHeight, dpr:devicePixelRatio, touch:navigator.maxTouchPoints,
+  }));
+  if (!/Android/i.test(browserIdentity.ua+' '+browserIdentity.platform) || !browserIdentity.touch) {
+    throw new Error('Browser is not Android on the emulator: '+JSON.stringify(browserIdentity));
+  }
+  width=browserIdentity.width; height=browserIdentity.height;
+  await page.getByRole('button',{name:/^start a new life/i}).first().waitFor({state:'visible',timeout:45000});
+  await mkdir(evidenceDir,{recursive:true});
+  await writeFile(path.join(evidenceDir,'android-browser-launch.json'),JSON.stringify({
+    ...browserIdentity, device:'disposable API35 host emulator', serial:'emulator-5554', menuReady:true, routeComplete:false,
+  },null,2)+'\n');
+  await writeFile(path.join(evidenceDir,'android-os-game-menu.png'),deviceScreenshot());
+  console.log('ACTUAL_ANDROID_GAME_MENU',JSON.stringify(browserIdentity));
+} else {
+  browser = await chromium.launch({
+    ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
+    args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'],
+  });
+  page = await browser.newPage({storageState,viewport:{width,height},hasTouch:touch,isMobile:touch});
+}
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
+// Chrome Android supplied its own real viewport/touch stack. A DevTools-
+// attached existing tab has no Playwright desktop emulation flag, so use
+// the same real touch-event protocol for single taps as the held stick.
+async function routeTap(locator) {
+  if (!actualAndroid) return locator.tap();
+  await locator.waitFor({state:'visible'});
+  await locator.scrollIntoViewIfNeeded();
+  const box=await locator.boundingBox();
+  if (!box || box.width<=0 || box.height<=0) throw new Error('Missing visible Android touch target');
+  const point={id:1,x:box.x+box.width/2,y:box.y+box.height/2};
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+}
 const held = new Set();
 let previousPoints = [];
 let walkStick = null;
@@ -94,11 +137,11 @@ const controls = touch ? {
   async down(key) { held.add(key); await updateTouch(); },
   async up(key) { held.delete(key); await updateTouch(); },
   async press(key) {
-    if (key === 'e') { await page.locator('.w-touch-btn.interact').tap(); return; }
-    if (key === 'c') { await page.locator('.w-touch-btn.camera').tap(); return; }
+    if (key === 'e') { await routeTap(page.locator('.w-touch-btn.interact')); return; }
+    if (key === 'c') { await routeTap(page.locator('.w-touch-btn.camera')); return; }
     if (key === 'p') {
       const close = page.getByRole('button', { name: 'Close phone' });
-      await (await close.isVisible() ? close : page.getByRole('button', { name: /^Phone(?:,|$)/ })).tap();
+      await routeTap(await close.isVisible() ? close : page.getByRole('button', { name: /^Phone(?:,|$)/ }));
     }
   },
 } : page.keyboard;
@@ -325,18 +368,20 @@ async function interact(expected, label) {
 }
 
 async function createLife() {
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /^start a new life/i }).first().click();
+  if (!actualAndroid) await page.goto(base, { waitUntil: 'domcontentloaded' });
+  const press = (target, options) => actualAndroid ? routeTap(target) : target.click(options);
+  if(actualAndroid) console.log('ACTUAL_ANDROID_CREATION_BEGIN native browse tab, normal touchscreen');
+  await press(page.getByRole('button', { name: /^start a new life/i }).first());
   await page.getByLabel('Character name').first().fill('Route QA');
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^start career$/i }).first().click();
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.locator('.w-card-choice').first());
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.locator('.w-card-choice').filter({ hasText: 'Music Producer' }));
+  await press(page.getByRole('button', { name: /^continue$/i }).first());
+  await press(page.getByRole('button', { name: /^start career$/i }).first());
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
+  await press(page.locator('.w-menu-entry:not(.is-disabled)').first(), { noWaitAfter: true });
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
   await page.waitForTimeout(2000);
   const start = await pose();
@@ -876,7 +921,7 @@ async function richburgAndChesterReturn({ walletCheckpoint = null } = {}) {
 }
 
 async function chapterButton(locator) {
-  if (touch) await locator.tap();
+  if (touch) await routeTap(locator);
   else await locator.click();
 }
 
@@ -1342,10 +1387,15 @@ async function returnToFamilyDoorAfterContinue() {
     const {save,session} = window.__TGG_WORLD__;
     const {profile,world,progress} = save;
     const body=session.debugBody();
+    const rawApartment=world.life?.apartment;
     return {scene:session.debugPose().scene, pos:session.debugPose().player, sleeping:body?.openingBed,
+      apartmentStorage:rawApartment===undefined ? 'absent' : rawApartment===null ? 'null' : 'object',
       stable:{slot:save.slot,profileId:profile.id,cash:profile.cash,entry:world.entry,
         ownedCar:world.garage?.activeVehicleId,garage:world.garage,
-        story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment}};
+        // The authored defaultLife apartment is null. On the first need tick
+        // the save writer may materialize that existing empty representation.
+        // Compare every stored field strictly as soon as it is a real object.
+        story:world.story,missions:progress.missionsCompleted,apartment:rawApartment ?? null}};
   });
   await interact(/get out of bed/i,'wake');
   for (const [x,z,label,tolerance] of [
@@ -1404,6 +1454,7 @@ async function returnToFamilyDoorAfterContinue() {
   const inside=await snapshot();
   if (Math.abs(inside.pos.x)>1.3 || inside.pos.z<4.8 || inside.pos.z>6.3 || inside.sleeping) throw new Error('Touch walking did not enter the real living room: '+JSON.stringify(inside));
   assertFirstNightState('reenter family living room',resumed.stable,inside.stable);
+  record('family-door:apartment-storage',{before:resumed.apartmentStorage,after:inside.apartmentStorage});
   await captureCheckpoint('family-door-reentered');
   await traceWalking('second-outbound',[[0,11.65,'hold touch through front door and across porch again']],'scene-neighborhood');
   const again=await snapshot();
@@ -1455,7 +1506,8 @@ try {
     base,
     normalControlsOnly: true,
     input: touch ? 'touch' : 'keyboard',
-    rendererMode: 'Chromium SwiftShader software rendering',
+    rendererMode: actualAndroid ? 'Chrome inside real emulated Android OS' : 'Chromium SwiftShader software rendering',
+    actualAndroidOS: actualAndroid,
     debugTeleportUsed: false,
     failures,
     steps,
@@ -1467,6 +1519,7 @@ try {
   await writeFile(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
   console.log('EVIDENCE', evidencePath);
   console.log('RESULT', evidence.passed ? 'PASS' : 'FAIL', `${steps.length} steps`, `${failures.length} failures`);
+  if (actualAndroid && evidence.passed) await writeFile(path.join(evidenceDir,'android-os-route-complete.png'),deviceScreenshot());
   if (!evidence.passed) process.exitCode = 1;
 } catch (error) {
   fail('run', error.stack || error.message);
