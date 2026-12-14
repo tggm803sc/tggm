@@ -29,7 +29,7 @@ export async function main(){
       diffFiles:creative.diffs.length,ownerApproved:false,
       canExecute:false,
     }));
-    if(!creative.chester.headExact||creative.chester.conclusion!=='failure'
+    if(!creative.chester.headExact||!creative.chester.verifiedBenchmarkFailure
       ||!creative.chester.artifactId)throw Error('chester_644_unverified');
     if(!creative.higgsfield.headExact||creative.higgsfield.status!=='hosted-verified-preview-only'
       ||!creative.higgsfield.artifactId)throw Error('higgsfield_645_unverified');
