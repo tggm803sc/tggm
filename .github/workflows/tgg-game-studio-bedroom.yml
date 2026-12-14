@@ -1,0 +1,44 @@
+name: TGG Game Studio bedroom study
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/builder/bedroom-studio.js'
+      - 'world/src/world/ui/world-builder.js'
+      - 'world/src/world/game/family-home.js'
+      - 'world/scripts/check-player-identity-release.mjs'
+      - 'world/test/bedroom-studio.test.js'
+      - '.github/workflows/tgg-game-studio-bedroom.yml'
+permissions:
+  contents: read
+jobs:
+  bedroom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test test/bedroom-studio.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Open the built game and exercise the actual Builder
+        env:
+          TGG_QA_BUILDER_ONLY: '1'
+        run: |
+          npm run preview -- --host 127.0.0.1 > "$RUNNER_TEMP/tgg-bedroom-preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/world.html >/dev/null
+          node scripts/check-player-identity-release.mjs http://127.0.0.1:3000 "$RUNNER_TEMP/tgg-bedroom-proof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-bedroom-builder-proof
+          path: |
+            ${{ runner.temp }}/tgg-bedroom-proof
+            ${{ runner.temp }}/tgg-bedroom-preview.log

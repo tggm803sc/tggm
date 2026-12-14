@@ -58,9 +58,19 @@ import {
   worldHandoff,
 } from '../builder/library.js';
 import { MATERIAL_PRESETS, describeMaterial, materialFromPreset, normaliseMaterial, validateMaterial } from '../builder/materials.js';
+import { applyBedroomRevision, bedroomRevision } from '../builder/bedroom-studio.js';
 import { GAME_ASSETS } from '../builder/game-assets.js';
 import { checkGlb } from '../builder/gltf.js';
 import { buildApprovedBuilderPackage } from '../builder/world-package.js';
+
+const BEDROOM_STUDIO = {
+  id: 'family-bedroom-studio', title: 'Family Bedroom Studio',
+  kind: 'Editable room study', source: 'TGG World family bedroom furnishings',
+  async create() {
+    const { buildFamilyBedroomStudioPreview } = await import('../game/family-home.js');
+    return { object: buildFamilyBedroomStudioPreview(), sharedMaterials: true };
+  },
+};
 
 const TABS = [
   { id: 'capture', label: 'Capture', icon: '📷' },
@@ -1151,6 +1161,7 @@ export function openWorldBuilder({
     for(const geometry of geometries)geometry.dispose();
     // District rack finishes are shared by the real world and must not be disposed here.
     if(!preview.sharedMaterials)for(const mat of materials)mat.dispose();
+    preview.object.getObjectByName('studio-bedside-shade')?.userData.studioMaterial?.dispose();
   }
 
   async function previewGameAsset(entry) {
@@ -1183,15 +1194,46 @@ export function openWorldBuilder({
     }
   }
 
+  function renderBedroomStudio(preview) {
+    let state = preview.revision ?? bedroomRevision();
+    const change = (patch) => {
+      state = bedroomRevision({ ...state, ...patch });
+      applyBedroomRevision(preview.object, state);
+      preview.revision = state;
+    };
+    return h('section', { class: 'w-builder-block', 'aria-label': 'Family Bedroom Studio controls' },
+      h('p', { class: 'w-fineprint', text: 'Edit an isolated model of the real family bedroom furnishings. This is a turntable, not the playable house. Nothing changes your career.' }),
+      range('Lamp shift', state.lampX, -0.04, 0.04, 0.01, (lampX) => change({ lampX }), ' m'),
+      range('Bedside light', state.intensity, 0, 6, 0.25, (intensity) => change({ intensity })),
+      h('label', { text: 'Shade finish ' }, h('input', {
+        type: 'color', value: state.color, 'aria-label': 'Shade finish',
+        oninput: (event) => change({ color: event.currentTarget.value }),
+      })),
+      h('button', { class: 'w-btn', type: 'button', text: 'Reset study', onclick: () => { change(bedroomRevision()); render(); } }),
+      h('button', { class: 'w-btn', type: 'button', text: 'Export bedroom revision JSON', onclick: () => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2) + '\n'], { type: 'application/json' }));
+        objectUrls.push(url);
+        const a = h('a', { href: url, download: 'tgg-family-bedroom-revision.json' });
+        a.click();
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+          const i = objectUrls.indexOf(url);
+          if (i !== -1) objectUrls.splice(i, 1);
+        }, 1000);
+      } }),
+    );
+  }
+
   function renderGameAssets() {
     panel.innerHTML='';
     panel.append(h('section',{class:'w-builder-block','aria-label':'Shipped game assets'},
       h('span',{class:'w-label',text:'Shipped game assets'}),
-      h('p',{class:'w-fineprint',text:'Read-only. Preview meshes already used in TGG World without importing, editing or saving them.'}),
-      ...GAME_ASSETS.map(entry=>h('div',{class:'w-builder-block'},
+      h('p',{class:'w-fineprint',text:'Preview shipped meshes or open a draft room study. The playable World remains untouched.'}),
+      ...[BEDROOM_STUDIO, ...GAME_ASSETS].map(entry=>h('div',{class:'w-builder-block'},
         h('strong',{text:entry.title}),
         h('p',{class:'w-fineprint',text:entry.kind+' · '+entry.source}),
         h('button',{class:'w-btn',type:'button',text:'Preview '+entry.title,disabled:!turntable||gameAssetLoading===entry.id,onclick:()=>previewGameAsset(entry)}))),
+      gameAsset?.entry === BEDROOM_STUDIO ? renderBedroomStudio(gameAsset) : null,
       !turntable?h('p',{class:'w-fineprint',text:'Asset information is available, but this device cannot open the 3D viewport.'}):null,
       h('p',{role:'status',text:gameAssetLoading?'Loading game geometry…':gameAssetMessage}),
       gameAsset?h('p',{class:'w-fineprint','data-game-preview':gameAsset.entry.id,text:'Viewing '+gameAsset.entry.title+' · sizes fitted to viewport; counts are measured from its mesh.'}):null

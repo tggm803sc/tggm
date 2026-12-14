@@ -264,13 +264,16 @@ function bedroom(root, colliders, withLight) {
   // Nightstand and lamp.
   solid(root, colliders, { x: -7.6, z: -5.9, w: 0.5, d: 0.45, h: 0.55, color: '#3d2c24', tag: 'nightstand' });
   const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.26, 24), pbrMaterial('warmShade'));
+  lampShade.name = 'studio-bedside-shade';
   lampShade.position.set(-7.6, 0.87, -5.9);
   root.add(lampShade);
   const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 12), pbrMaterial('brass'));
+  lampStem.name = 'studio-bedside-stem';
   lampStem.position.set(-7.6, 0.65, -5.9);
   root.add(lampStem);
   if (withLight) {
     const bedside = new THREE.PointLight('#ffd0a0', 3, 3.5, 2);
+    bedside.name = 'studio-bedside-light';
     bedside.position.set(-7.6, 0.88, -5.9);
     root.add(bedside);
   }
@@ -312,6 +315,14 @@ function bedroom(root, colliders, withLight) {
   roofArt(root, -3.19, 1.8, -1.65, -1);
   windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2);
   ceilingLamp(root, -6, -3.4, withLight);
+}
+
+// An isolated Builder viewport reuses the actual shipped bedroom furnishings.
+// It opts into lights but never mounts a game session or returns live colliders.
+export function buildFamilyBedroomStudioPreview() {
+  const room = new THREE.Group();
+  bedroom(room, [], true);
+  return room;
 }
 
 function roofArt(root, x, y, z, face = 1) {
