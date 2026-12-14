@@ -33,3 +33,14 @@ test('touch vehicle exit names the visible ACT control and keyboard still names 
   for (const cue of ['Press E to get out of bed', 'Hold E to load crate 808', 'Park at Chester · 32 m'])
     assert.equal(promptForControls(cue, true), cue);
 });
+
+test('touch car entry and re-entry name ACT without changing other prompts', () => {
+  const plain = 'Press E to get in your car';
+  const extra = 'Press E to get in your car · pull out onto Main Street';
+  assert.equal(promptForControls(plain, true), 'Tap ACT to get in your car');
+  assert.equal(promptForControls(extra, true), 'Tap ACT to get in your car · pull out onto Main Street');
+  assert.equal(promptForControls(plain, false), plain);
+  assert.equal(promptForControls('Find the parking bay · E to get back in your car', true),
+    'Find the parking bay · Tap ACT to get back in your car');
+  assert.equal(promptForControls('Press E to get in the elevator', true), 'Press E to get in the elevator');
+});
