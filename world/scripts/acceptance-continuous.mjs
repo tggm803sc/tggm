@@ -60,7 +60,7 @@ const storageState = garageSave ? { cookies: [], origins: [{
 }] } : undefined;
 const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch });
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
-const cdp = await page.context().newCDPSession(page);
+let cdp = await page.context().newCDPSession(page);
 const held = new Set();
 let previousPoints = [];
 let walkStick = null;
@@ -1382,6 +1382,21 @@ async function returnToFamilyDoorAfterContinue() {
       throw new Error('Old support-overlap save did not Continue onto the nearest porch floor: '+JSON.stringify({fixed,moved}));
     }
     assertFirstNightState('legacy porch support save resolution',expected.stable,fixed.stable);
+    // After a second document reload, wait for the real joystick rather
+    // than dispatching a moved touch while the loading/menu layer owns it.
+    await page.waitForFunction(()=>{
+      const stick=document.querySelector('.w-stick');
+      if(!stick) return false;
+      const r=stick.getBoundingClientRect();
+      return r.width>0 && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.w-stick')===stick;
+    },null,{timeout:30000});
+    await cdp.detach();
+    cdp=await page.context().newCDPSession(page);
+    const rect=await page.locator('.w-stick').boundingBox();
+    const center={id:1,x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[center]});
+    previousPoints=[center];
+    await nextPaint();
     await walkTo(0,8.28,{label:'leave corrected old save pose on foot',tolerance:.22,timeout:45000});
     record('family-door:legacy-support-save',{fixed:fixed.pos,offset:moved,walked:true});
     // Leave the additional legacy subcase at the same Chester end state the
