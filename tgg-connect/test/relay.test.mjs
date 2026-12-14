@@ -132,9 +132,16 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     const approvedTask=(await approved.json()).task;
     assert.equal(approvedTask.status,'queued');
     assert.equal(approvedTask.approval.approved_by,'tgg-connect','approval provenance is the authenticated master adapter');
+    const verifier=await fetch(baseUrl+'/v1/adapters',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({schema:'tgg.connect.adapter.v1',adapter_id:'fixture-verifier',display_name:'Fixture Verifier',
+        version:'1.0.0',runtime:'node',capabilities:['artifact.verify'],auth_modes:['tgg-connect-token'],
+        scopes:['artifact:*'],limits:{}}),
+    });
+    assert.equal(verifier.status,201);
     const routeConflict=await fetch(baseUrl+'/v1/tasks',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({...taskInput,task_id:crypto.randomUUID(),target_adapter:'freebuff'}),
+      body:JSON.stringify({...taskInput,task_id:crypto.randomUUID(),target_adapter:'fixture-verifier'}),
     });
     assert.equal(routeConflict.status,409,'same key cannot silently switch target adapter');
     assert.equal((await routeConflict.json()).error,'task_idempotency_conflict');
