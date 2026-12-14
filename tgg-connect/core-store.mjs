@@ -108,7 +108,8 @@ async function createTaskUnlocked(input){
   }
   if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');
   const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(input.operation);
-  if(sensitive&&!input.approval.required)throw new Error('approval_required_by_policy');
+  if((sensitive||isCodeMutation(input.operation))&&!input.approval.required)
+    throw new Error('approval_required_by_policy');
   const credentialRefs=Array.isArray(input.credential_refs)?input.credential_refs:[];
   if(credentialRefs.some(ref=>typeof ref!=='string'||! /^(secret|oauth):\/\/[A-Za-z0-9._/-]{1,220}$/.test(ref)))throw new Error('invalid_credential_reference');
   const inspect=(value)=>{if(Array.isArray(value)){for(const item of value)inspect(item);return;}if(value&&typeof value==='object'){for(const [key,item] of Object.entries(value)){if(/^(authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|password|private[_-]?key)$/i.test(key))throw new Error('secret_values_must_use_credential_refs');inspect(item);}}};
