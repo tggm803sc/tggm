@@ -14,6 +14,7 @@ on:
       - main
       - dot/world-android-exit-prompt # Test the stacked bedroom wake draft without merging its base.
       - dot/world-android-new-life-bed-wake # Verify the combined private build without merging.
+      - dot/world-private-wake-chester # Test the stacked bedroom finish with its wake-up sequence.
   push:
     branches:
       - main
