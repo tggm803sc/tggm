@@ -27,8 +27,10 @@ try {
   await page.locator('.w-menu-entry:not(.is-disabled)').filter({ hasText: 'Meridian Horizon' }).first().click();
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__?.session));
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugState.sceneId === 'scene-family-home');
-  const wake = page.locator('.w-prompt-label').getByText(/get out of bed/i);
-  if (await wake.count()) await page.locator('.w-touch-btn.interact').tap();
+  if (await page.evaluate(() => Boolean(window.__TGG_WORLD__.session.debugBody()?.openingBed))) {
+    await page.locator('.w-touch-btn.interact').tap();
+    await page.waitForFunction(() => !window.__TGG_WORLD__.session.debugBody()?.openingBed);
+  }
   const pose = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose());
   // Isolated fixture start; every plotted point after this is actual held touch.
   await page.evaluate(() => window.__TGG_WORLD__.session.debugTeleport(0, 5.8, 0));
