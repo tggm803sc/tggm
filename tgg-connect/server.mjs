@@ -108,6 +108,37 @@ function withinRateLimit(req){
   if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
   return state.count<=RATE_LIMIT;
 }
+const CODE_MUTATIONS=new Set(['git.push','git.bundle.import','git.pull-request','git.pull-request.create','git.pull-request.update']);
+const isCodeMutation=operation=>CODE_MUTATIONS.has(operation);
+async function verifyGithubWorkflow(task,evidence){
+  const commit=String(task.inputs?.commit_sha||'');
+  const run=String(task.inputs?.workflow_run_id||'');
+  const workflow=String(task.inputs?.workflow_id||'');
+  const branch=String(task.inputs?.target_branch||task.inputs?.branch||'');
+  if(!/^[a-f0-9]{40}$/i.test(commit)||!/^[1-9][0-9]{0,17}$/.test(run)
+    ||!/^[A-Za-z0-9_.-]{1,100}$/.test(workflow)||!branch){
+    throw new Error('github_evidence_identifiers_required');
+  }
+  if(!Array.isArray(evidence)||!evidence.length)throw new Error('success_evidence_required');
+  // Fixed GitHub API origin, never a URL supplied by a worker.
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),5000);
+  try{
+    const headers={'accept':'application/vnd.github+json','user-agent':'tgg-connect-verifier'};
+    if(process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN)headers.authorization='Bearer '+process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
+    const response=await fetch('https://api.github.com/repos/tggm803sc/tggm/actions/runs/'+run,{headers,signal:controller.signal,redirect:'error'});
+    if(!response.ok)throw new Error('github_evidence_lookup_failed');
+    const data=await response.json();
+    if(data.repository?.full_name!=='tggm803sc/tggm'||data.head_sha!==commit
+      ||data.head_branch!==branch||data.status!=='completed'||data.conclusion!=='success'
+      ||String(data.workflow_id)!==workflow||data.event!=='pull_request'){
+      throw new Error('github_evidence_mismatch');
+    }
+    return {source:'server-github-actions-api',verification_id:task.task_id,
+      repository:'tggm803sc/tggm',head_sha:commit,workflow_id:workflow,
+      workflow_run_id:Number(run),conclusion:'success',verified_at:new Date().toISOString()};
+  }finally{clearTimeout(timeout);}
+}
 function requireMaster(principal){
   if(principal?.kind!=='master')throw new Error('master_credential_required');
 }
@@ -230,7 +261,20 @@ async function route(req,res){
     if(req.method==='POST'&&action==='status'){
       requireScope(principal,'tasks:write',task.project_id);
       if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
+      const input=await readJson(req);
+      // Verification metadata is never accepted from an adapter or caller.
+      if(Array.isArray(input.evidence))input.evidence=input.evidence.filter(item=>item?.source!=='server-github-actions-api');
+      if(input.status==='succeeded'&&isCodeMutation(task.operation)){
+        try{
+          const attestation=await verifyGithubWorkflow(task,input.evidence);
+          input.evidence=[...(input.evidence||[]),attestation];
+        }catch(error){
+          // Failing closed releases the claim, but does not mark a code task successful.
+          const blocked=await transitionTask(taskId,{status:'blocked',claim_id:input.claim_id,error:'github_evidence_unverified'});
+          return json(res,409,{ok:false,error:'github_evidence_unverified',task:blocked});
+        }
+      }
+      return json(res,200,{ok:true,task:await transitionTask(taskId,input)});
     }
   }
 
