@@ -9,7 +9,7 @@ const WINDOWS_POLICY_ACL=String.raw`
 $ErrorActionPreference = 'Stop'
 $sidType = [System.Security.Principal.SecurityIdentifier]
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$acl = Get-Acl -LiteralPath $env:TGG_CONNECT_ACL_POLICY_PATH
+$acl = [System.IO.File]::GetAccessControl($env:TGG_CONNECT_ACL_POLICY_PATH)
 if (-not $acl.AreAccessRulesProtected -or $acl.GetOwner($sidType).Value -ne $owner) {
   throw 'The policy must have a protected ACL owned by the relay identity.'
 }
