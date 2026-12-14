@@ -168,6 +168,7 @@ import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
+import { crossStackhouseWalk, STACKHOUSE_FRONT } from './stackhouse-threshold.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
@@ -627,7 +628,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- scene ---
 
-  function clearScene() {
+  function clearScene({ keepWalker = false } = {}) {
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -657,7 +658,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The van is attached to the scene root, not to sceneInfo.root. Detach the
     // player first (it may be a child of the van while driving), then remove and
     // dispose the van itself or the old vehicle survives every scene swap.
-    releasePlayerMesh();
+    if (!keepWalker) releasePlayerMesh();
     if (vanMesh) {
       vanMesh.parent?.remove(vanMesh);
       engine.disposeScene(vanMesh);
@@ -673,8 +674,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // clearScene has no frame delta (it runs from loadScene and from teardown),
     // so settle the lens here instead of reaching for a variable that only
     // exists inside the frame loop.
-    easeCameraFov(1, true);
-    applyCameraNear();
+    if (!keepWalker) {
+      easeCameraFov(1, true);
+      applyCameraNear();
+    }
     hud.setVehicleCamera?.({ active: false, mode: 'chase', label: 'Chase', short: 'CHASE' });
   }
 
@@ -1247,8 +1250,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
-  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
-    clearScene();
+  function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null, keepWalker = false } = {}) {
+    const walking = keepWalker ? { footState, footLastTick } : null;
+    clearScene({ keepWalker });
     openingBed = null;
     frameSamples.length = 0;
     completed = false;
@@ -1279,9 +1283,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.applyHour?.(cityHour);
     syncStreetLife();
     const framing = defaultFraming(sceneId);
-    orbitYaw = framing.yaw;
-    orbitPitch = framing.pitch;
-    cameraDistance = framing.distance;
+    if (!walking) {
+      orbitYaw = framing.yaw;
+      orbitPitch = framing.pitch;
+      cameraDistance = framing.distance;
+    }
     if (freeRoam && sceneId === 'scene-district') {
       // Open on the gateway vista so the detailed street frontage is the first
       // thing the player sees; mission framing is unchanged.
@@ -1311,10 +1317,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       spawnVan(sceneInfo.vanSpawn);
     }
 
-    spawnPlayer(
-      save.profile.avatar,
-      spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null),
-    );
+    if (walking) {
+      footState = walking.footState;
+      footLastTick = walking.footLastTick;
+    } else {
+      spawnPlayer(
+        save.profile.avatar,
+        spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null),
+      );
+    }
     if (restored) {
       player.y = restored.player.y;
       footState = { x:player.x, y:player.y, z:player.z, vy:0, grounded:true };
@@ -3492,9 +3503,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
-    if (near.id === 'door') {
-      callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
-      leaveHome();
+    if (near.id === 'door' && currentSceneId === STACKHOUSE_FRONT.home) {
+      hud.showToast('Walk through the front door and across the porch.', 3);
+      return;
+    }
+    if (near.id === 'home-door' && currentSceneId === STACKHOUSE_FRONT.street) {
+      hud.showToast('Follow the front walk toward the porch.', 3);
       return;
     }
     callbacks.onHomeAction?.(near.id, {
@@ -3662,23 +3676,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.renderer.domElement.focus?.();
   }
 
-  /** Step out of the house into the Chester block, with the car in the drive. */
-  function leaveHome() {
-    // Read the exit before loading: `loadScene` replaces `sceneInfo`. The spawn
-    // is the front walk outside the door, clear of the porch overhang, so the
-    // street is what the player sees rather than the inside of a shell.
-    const exit = sceneInfo?.doorExit;
-    loadScene(exit?.to || 'scene-neighborhood', null, {
-      freeRoam: true,
-      intro: false,
-      spawn: exit?.spawn || { x: 0, z: 10.8, heading: -Math.PI / 2 },
-    });
-    updateCamera(1 / 60, true);
-    hud.showTutorial(awaitingStarterGarageDeparture(save)
-      ? 'Main Street · your car is still in the family garage · go back through the front door'
-      : exit?.label || 'Moving Day · your car is in the driveway · drive toward Charlotte', 7);
-    engine.renderer.domElement.focus?.();
-    return { left: true, scene: currentSceneId };
+  /** The front door and porch are one scene. The outer path changes the
+   * street simulation without replacing the walker or snapping its camera. */
+  function crossStackhouseFrontWalk(from, to) {
+    if (currentMissionId || !to.grounded || !playerMesh) return false;
+    const destination = crossStackhouseWalk(currentSceneId, from, to, mode);
+    if (!destination) return false;
+    const leaving = destination === STACKHOUSE_FRONT.street;
+    const parked = vanMesh && !(leaving && awaitingStarterGarageDeparture(save))
+      ? { x:vanState.x, z:vanState.z, heading:vanState.heading } : null;
+    if (leaving) callbacks.onHomeAction?.('leave', { save, sceneId:currentSceneId });
+    loadScene(destination, null, { freeRoam:true, intro:false, keepWalker:true, vehicleSpawn:parked });
+    hud.showTutorial(leaving ? (awaitingStarterGarageDeparture(save)
+      ? 'Main Street · your car is in the family garage'
+      : 'Main Street · your car is in the driveway · drive toward Charlotte')
+      : 'Walk up the porch and through the front door.', 5);
+    return true;
   }
 
   /**
@@ -5528,7 +5541,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function doorwayCrossed() {
     const exit = sceneInfo?.doorExit;
-    if (!exit || mode !== 'foot') return false;
+    if (!exit || mode !== 'foot' || currentSceneId === STACKHOUSE_FRONT.home) return false;
     if (currentMissionId) return false;
     if (!crossedDoorExit(exit, player, mode)) return false;
     leaveThroughDoor(exit);
@@ -5740,6 +5753,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       tick.x = Math.min(Math.max(tick.x, bounds.minX), bounds.maxX);
       tick.z = Math.min(Math.max(tick.z, bounds.minZ), bounds.maxZ);
     }
+    const priorFootState = footState;
     player.x = tick.x;
     player.y = tick.y;
     player.z = tick.z;
@@ -5747,7 +5761,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footLastTick = tick;
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
-    if (doorwayCrossed()) return;
+    if (!crossStackhouseFrontWalk(priorFootState, tick) && doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
     const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
@@ -6759,7 +6773,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
     // the room renders as a bright empty plane. The rooftop terrace is above
     // the ceiling, so the clamp only applies while the feet are indoors.
-    const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
+    const onFamilyPorch = currentSceneId === STACKHOUSE_FRONT.home && player.z > STACKHOUSE_FRONT.doorZ;
+    const ceiling = localCameraRoom?.ceiling ?? (onFamilyPorch ? null : sceneInfo?.ceiling);
     if (Number.isFinite(ceiling) && (player.y || 0) < ceiling - 0.6) {
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
