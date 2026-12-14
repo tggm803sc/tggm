@@ -157,6 +157,84 @@ test('Reject symlinked parent directory components on POSIX',
       /unsafe_workflow_policy_file/);
   });
 
+test('POSIX policy containing directory rejects group/world write bits, including sticky',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-parent-mode-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const file=path.join(temp,'policy.json');
+    await fs.writeFile(file,'{}',{mode:0o600});
+    assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
+    for(const unsafeMode of [0o770,0o707,0o1777]){
+      await fs.chmod(temp,unsafeMode);
+      await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/,
+        'unsafe immediate directory mode '+unsafeMode.toString(8)+' must be rejected');
+    }
+    await fs.chmod(temp,0o700);
+    assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
+  });
+
+test('POSIX policy rejects a group/world-writable ancestor even if its private child is safe',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-ancestor-mode-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const privateDir=path.join(temp,'private');
+    await fs.mkdir(privateDir,{mode:0o700});
+    const file=path.join(privateDir,'policy.json');
+    await fs.writeFile(file,'{}',{mode:0o600});
+    assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
+    await fs.chmod(temp,0o777);
+    await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    await fs.chmod(temp,0o700);
+    assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
+  });
+
+test('POSIX policy rejects a directory owned by an untrusted uid',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-ancestor-owner-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const privateDir=path.join(temp,'private');
+    await fs.mkdir(privateDir,{mode:0o700});
+    const file=path.join(privateDir,'policy.json');
+    await fs.writeFile(file,'{}',{mode:0o600});
+    const lstat=fs.lstat;
+    let modified=false;
+    fs.lstat=async function(candidate,...args){
+      const stat=await lstat.call(fs,candidate,...args);
+      if(candidate===privateDir){
+        assert.equal(typeof stat.uid,'bigint');
+        stat.uid=BigInt(process.geteuid())+1n;
+        modified=true;
+      }
+      return stat;
+    };
+    try{
+      await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    }finally{fs.lstat=lstat;}
+    assert.equal(modified,true,'test injected a foreign parent owner');
+  });
+
+test('POSIX policy refuses a parent permission change after opening its checked file',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-parent-race-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const file=path.join(temp,'policy.json');
+    await fs.writeFile(file,'{}',{mode:0o600});
+    const open=fs.open;
+    let changed=false;
+    fs.open=async function(candidate,...args){
+      const handle=await open.call(fs,candidate,...args);
+      if(candidate===file&&!changed){
+        await fs.chmod(temp,0o777);
+        changed=true;
+      }
+      return handle;
+    };
+    try{
+      await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    }finally{fs.open=open;}
+    assert.equal(changed,true,'fixture changed parent permissions after the open');
+  });
+
 test('Windows loads an owner-only policy and rejects inherited or shared access',
   {skip:process.platform!=='win32'}, async t => {
     const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-connect-policy-'));
