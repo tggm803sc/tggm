@@ -9199,6 +9199,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugRenderBudget() {
       return engine.renderBudget().report();
     },
+    /** QA-only provenance of Chester's decorative grass-instancing contract. */
+    debugChesterGrassBatch() {
+      return sceneInfo?.root?.userData?.chesterGrassBatch || null;
+    },
     /** QA hook: every door the loaded scene knows about, with its leaf state. */
     debugDoorStates() {
       const list = interiorDoors.map((door) => {

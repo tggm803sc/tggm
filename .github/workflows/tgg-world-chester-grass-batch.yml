@@ -1,0 +1,109 @@
+name: TGG World Chester grass instancing proof
+on:
+  pull_request:
+    branches: [codex/world-chester-240-frame-telemetry-20261214]
+    paths:
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/game/chester-grass-instancing.js'
+      - 'world/src/world/game/session.js'
+      - 'world/scripts/acceptance-continuous.mjs'
+      - 'world/scripts/compare-chester-grass-evidence.mjs'
+      - 'world/test/chester-grass-instancing.test.js'
+      - '.github/workflows/tgg-world-chester-grass-batch.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tgg-chester-grass-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-transform-proof:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'codex/world-chester-grass-instancing-20261214'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - name: Syntax and static geometry/transform equivalence
+        run: |
+          node --check src/world/game/chester-grass-instancing.js
+          node --check src/world/game/chester.js
+          node --check src/world/game/session.js
+          node --check scripts/acceptance-continuous.mjs
+          node --check scripts/compare-chester-grass-evidence.mjs
+          node --test test/chester-grass-instancing.test.js test/render-budget.test.js
+      - run: npm run build
+
+  chester-240-frame-before-after:
+    needs: static-transform-proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Retrieve unmodified 240-frame baseline from PR 630
+        uses: actions/download-artifact@v4
+        with:
+          name: tgg-chester-240-frame-dbed03544c11db0e0fbe13ad71b87b33aa262e16
+          run-id: 49232148285
+          repository: tggm803sc/tggm
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/chester-baseline
+      - name: Normal-touch route with 240 frames per checkpoint
+        env:
+          TGG_OPENING_CHAPTER: '1'
+          TGG_FIRST_NIGHT_RETURN: '1'
+          TGG_CHESTER_PERF: '1'
+          TGG_INPUT: touch
+          TGG_BUILD_REF: ${{ github.event.pull_request.head.sha }}
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/chester-candidate
+        run: |
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          set -o pipefail
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - name: Compare baseline draw calls, 240-frame pacing and visual screenshots
+        env:
+          TGG_BUILD_REF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node scripts/compare-chester-grass-evidence.mjs \
+            "${{ runner.temp }}/chester-baseline" \
+            "${{ runner.temp }}/chester-candidate" \
+            "${{ runner.temp }}/chester-comparison"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-chester-grass-before-after-${{ github.event.pull_request.head.sha }}
+          path: |
+            ${{ runner.temp }}/chester-candidate/
+            ${{ runner.temp }}/chester-comparison/
+          retention-days: 14
+          if-no-files-found: warn
