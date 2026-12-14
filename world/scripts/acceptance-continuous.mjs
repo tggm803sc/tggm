@@ -1384,6 +1384,9 @@ async function returnToFamilyDoorAfterContinue() {
     assertFirstNightState('legacy porch support save resolution',expected.stable,fixed.stable);
     await walkTo(0,8.28,{label:'leave corrected old save pose on foot',tolerance:.22,timeout:45000});
     record('family-door:legacy-support-save',{fixed:fixed.pos,offset:moved,walked:true});
+    // Leave the additional legacy subcase at the same Chester end state the
+    // enclosing ordinary route expects, using held touch rather than a warp.
+    await traceWalking('legacy-support-outbound',[[0,11.65,'walk out of the recovered porch save']],'scene-neighborhood');
   }
   const cameraVisual = process.env.TGG_FAMILY_CAMERA_VISUAL;
   const cameraProof = {};
