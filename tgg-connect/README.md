@@ -63,6 +63,26 @@ after approval. The PR and run must be created in a later UTC second than
 approval because GitHub timestamps have only second precision. The worker's
 run ID and PR number are lookup hints, not evidence.
 
+### Optional isolated private sandbox
+
+Without `sandbox_target` the verifier continues to read `tggm803sc/tggm`.
+For an explicitly approved private proof only, the relay operator may add a
+single top-level `sandbox_target: {repository, repository_id}` alongside the
+operation entries in the same protected workflow policy JSON. Use the exact
+GitHub owner/repository name and independently verified positive numeric
+repository ID. No fallback to the public repository is allowed in that relay
+configuration. Repository choice is not accepted from task input. The target
+is part of the task's policy snapshot, so an existing public task must not be
+reused as a sandbox task (or vice versa).
+
+The verifier reads the repository resource first and requires the pinned ID
+and GitHub's explicit private visibility. Run, head repository, both PR sides,
+run-to-PR link, artifact repository IDs, and commit-pinned file routes stay in
+that same repository. API reads are pinned to GitHub's origin and do not follow
+redirects. An unavailable, renamed, recreated, nonprivate, or mismatched sandbox
+blocks proof. Configuration by itself does not activate a worker, create a
+repository, or establish a real private acceptance pass.
+
 The exact run must publish one unexpired artifact named
 `tgg-connect-<task UUID>-<commit SHA>`, no larger than 1 MiB, with the independently
 reviewed archive SHA-256. The relay also checks GitHub's PR file list contains
