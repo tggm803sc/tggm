@@ -20,6 +20,7 @@ import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
+import { stackhousePorchFootFixtures } from './stackhouse-porch-foot.js';
 import { buildStackhousePorch, buildStackhouseFrontDoor } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
@@ -1111,6 +1112,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     root,
     roads: streetView.roads,
     colliders,
+    footFixtures: stackhousePorchFootFixtures(),
     batching,
     doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors, ...roomDoors],
     npcs,
