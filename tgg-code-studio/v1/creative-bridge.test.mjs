@@ -17,7 +17,11 @@ function incoming(){
         additions:40,deletions:0,patch:'@@ -0,0 +1 @@\n+const yes = true;'},
       {filename:'tgg-connect/workflow-policy.mjs',status:'modified',patch:'@@ -0,0 +1 @@\n+secret'},
     ],
-    chesterRun:{head_sha:PROVENANCE.chester.sha,status:'completed',conclusion:'failure'},
+    chesterRun:{head_sha:PROVENANCE.chester.sha,status:'in_progress',conclusion:null},
+    chesterJobs:{jobs:[
+      {name:'matched-chester-benchmark',status:'completed',conclusion:'failure'},
+      {name:'unmodified-normal-touch-functional',status:'in_progress',conclusion:null},
+    ]},
     chesterArtifacts:{artifacts:[{id:PROVENANCE.chester.artifact,expired:false}]},
     higgsfieldPr:{state:'open',draft:true,head:{sha:PROVENANCE.higgsfield.sha}},
     higgsfieldRun:{head_sha:PROVENANCE.higgsfield.sha,status:'completed',conclusion:'success'},
@@ -40,7 +44,10 @@ function existingStudio(){
 test('Read-only bridge verifies exact heads, failed Chester and keyless Higgsfield success',()=>{
   const data=summarizeCreativeEvidence(incoming());
   assert.equal(data.chester.headExact,true);
-  assert.equal(data.chester.conclusion,'failure');
+  assert.equal(data.chester.conclusion,null);
+  assert.equal(data.chester.matchedJobConclusion,'failure');
+  assert.equal(data.chester.normalTouchStatus,'in_progress');
+  assert.equal(data.chester.verifiedBenchmarkFailure,true);
   assert.equal(data.chester.measured.handoff.saved,11);
   assert.equal(data.chester.measured.frontage.saved,47);
   assert.equal(data.chester.measured.strictPass,false);
