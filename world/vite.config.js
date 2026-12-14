@@ -102,6 +102,8 @@ export default defineConfig({
         main: 'index.html',
         universe: 'universe.html',
         world: 'world.html',
+        // Disposable QA-only scene. No game save/session or public navigation.
+        chesterPerf: 'chester-perf.html',
         realCity: 'real-city.html',
         play: 'play.html',
         specialists: 'specialists.html',

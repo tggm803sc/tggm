@@ -709,7 +709,7 @@ function buildFamilyStreetMouth(root) {
   root.add(box(0.12,1.0,0.12, HOUSE_COLUMN, [garageMouth.x+1.9,0.5,9.02]));
 }
 
-export function buildNeighbourhood({ settings = {} } = {}) {
+export function buildNeighbourhood({ settings = {}, benchmarkGrassToggle = false } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-neighborhood';
   const colliders = [];
@@ -847,7 +847,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
 
   // Instance only the 18 decorative grass clumps (216 cylinder blades).
   // Existing vegetation placement, traffic, collision and save state remain unchanged.
-  root.userData.chesterGrassBatch = batchChesterGrassBlades(root);
+  root.userData.chesterGrassBatch = batchChesterGrassBlades(root,{
+    // Explicit QA-only parameter. The real game never enables this mode.
+    retainSource: benchmarkGrassToggle===true,
+  });
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
 
