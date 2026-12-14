@@ -1,0 +1,41 @@
+name: TGG Android Game Maker
+on:
+  pull_request:
+    paths:
+      - world/builder.html
+      - world/game-studio/index.html
+      - world/src/builder/android-game-maker.js
+      - world/src/builder/main.js
+      - world/test/android-game-maker.test.js
+      - world/scripts/check-android-game-maker.mjs
+      - .github/workflows/tgg-android-game-maker.yml
+permissions:
+  contents: read
+jobs:
+  target-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test test/android-game-maker.test.js
+      - run: npm run build
+      - run: npx playwright install chromium
+      - name: Verify the actual phone and desktop builder route without an executor
+        run: |
+          set -e
+          npm run preview -- --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/game-maker-server.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/builder.html -o /dev/null
+          node scripts/check-android-game-maker.mjs
