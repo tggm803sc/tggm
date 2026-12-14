@@ -28,11 +28,19 @@ try {
   await restored.getByLabel('Restore JSON board').setInputFiles(await download.path());
   await restored.getByText('Board restored. Reattach any local media as needed.',{exact:true}).waitFor();
   assert.equal(await restored.locator('article').last().getByLabel('Title',{exact:true}).inputValue(),'Test shot');
-  const [guide]=await Promise.all([canvas.waitForEvent('popup'),canvas.getByRole('link',{name:'Open Guide Studio',exact:true}).tap()]);
-  await guide.getByRole('button',{name:'Load Moving Day example',exact:true}).tap();
-  const [g]=await Promise.all([guide.waitForEvent('download'),guide.getByRole('button',{name:'Download HTML guide',exact:true}).tap()]);
-  assert.match(await readFile(await g.path(),'utf8'),/Walk through the front door/);
-  console.log('PASS: phone-sized touch from Game Studio to connected board export and restore, then Guide Studio HTML export.');
+  await canvas.getByRole('button',{name:'Bring brief to Test Room',exact:true}).first().tap();
+  await canvas.getByRole('heading',{name:'Creative Canvas brief',exact:true}).waitFor();
+  await canvas.getByText('Moving Day → First Payday / Move in, get paid at The Vault, come home',{exact:true}).waitFor();
+  await canvas.getByRole('link',{name:'Return to Creative Canvas',exact:true}).tap();
+  await canvas.getByRole('button',{name:'Send steps to Guide Studio',exact:true}).tap();
+  await canvas.getByRole('button',{name:'Import project steps',exact:true}).tap();
+  const [g]=await Promise.all([canvas.waitForEvent('download'),canvas.getByRole('button',{name:'Download HTML guide',exact:true}).tap()]);
+  const guide=await readFile(await g.path(),'utf8');
+  assert.match(guide,/One apartment, one paycheck, one upgrade/);
+  assert.match(guide,/Move in, get paid at The Vault, come home/);
+  assert.doesNotMatch(guide,/Test shot/);
+  assert.equal(await canvas.evaluate(()=>sessionStorage.getItem('tgg-studio-2027:project-handoff:v1')),null);
+  console.log('PASS: Studio project flows from connected board to Test Room brief and Guide Studio export by touch.');
 } finally {
   await browser.close();
 }
