@@ -1,0 +1,42 @@
+name: TGG Code Studio Handoff Dispatch Request
+on:
+  pull_request:
+    branches: [star/tgg-code-studio-handoff-inbox]
+    paths:
+      - 'tgg-code-studio/v1/*handoff*.mjs'
+      - 'tgg-code-studio/v1/dispatch-request*.mjs'
+      - '.github/workflows/tgg-code-studio-handoff-dispatch-request.yml'
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: tgg-code-studio-handoff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  handoff-inbox:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'star/tgg-handoff-dispatch-request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tgg-code-studio/v1/review.test.mjs tgg-code-studio/v1/creative-bridge.test.mjs tgg-code-studio/v1/handoff-inbox.test.mjs tgg-code-studio/v1/dispatch-request.test.mjs
+      - run: node tgg-code-studio/v1/run-handoff.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TGG_CODE_STUDIO_OUTPUT: ${{ runner.temp }}/tgg-code-studio-handoff
+      - name: Verify the real hosted request remained blocked
+        run: |
+          node --input-type=module -e "import assert from 'node:assert/strict';import{readFileSync}from'node:fs';const p=process.argv[1];const s=JSON.parse(readFileSync(p+'/dispatch-status.json','utf8'));assert.ok(s.request,'exact live Moving Day hosted evidence required');assert.equal(s.approval,'not granted');assert.equal(s.dispatch,'blocked');assert.equal(s.request.dispatch,'not dispatched');assert.match(readFileSync(p+'/index.html','utf8'),/Download request for owner review/);console.log('EXACT_LIVE_RECEIPT_REQUEST_EXPORTED_NO_DISPATCH',s.request.requestDigest)" "$RUNNER_TEMP/tgg-code-studio-handoff"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-code-studio-handoff-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/tgg-code-studio-handoff/
+          retention-days: 7
