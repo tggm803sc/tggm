@@ -1,13 +1,13 @@
 const ENTRY = '/beta-driving-f76e1b6/game-studio/index.html';
-const SAFE_PATH = /^\/beta-[a-z0-9-]{2,90}\/game-studio\/index\.html$/;
+const SAFE_PATH = /^\/(?:beta-[a-z0-9-]{2,90}|studio-2027-[0-9a-f]{7}(?:-\d{14})?)\/game-studio\/index\.html$/;
 const READY_WAIT = 12_000;
 const POLL = 15_000;
 export const isLocalPreview = name => ['127.0.0.1','localhost','[::1]'].includes(name);
 
 export function previewCandidate(html, currentPath) {
   const match = typeof html === 'string' && html.length < 4096
-    ? /<script>location\.replace\('([^']+)'\)<\/script>/.exec(html) : null;
-  const path = match?.[1];
+    ? /<script>location\.replace\((['"])([^'"\r\n]+)\1\)<\/script>/.exec(html) : null;
+  const path = match?.[2];
   return path && SAFE_PATH.test(path) && path !== ENTRY && path !== currentPath ? path : null;
 }
 
