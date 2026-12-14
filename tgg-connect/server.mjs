@@ -13,7 +13,8 @@ const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
 const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'');
 const SAFE_RECOVERY_MODE=process.env.TGG_SAFE_RECOVERY_MODE!=='false';
-const ALLOW_REMOTE_BIND=process.env.TGG_CONNECT_ALLOW_NON_LOOPBACK==='1';
+const CONTAINER_BRIDGE=process.env.TGG_CONNECT_CONTAINER_BRIDGE==='1'&&HOST==='0.0.0.0';
+const ALLOW_REMOTE_BIND=process.env.TGG_CONNECT_ALLOW_NON_LOOPBACK==='1'||CONTAINER_BRIDGE;
 const DATA=path.resolve(process.env.TGG_CONNECT_DATA||path.join(process.env.HOME||process.cwd(),'.tgg','connect'));
 const SOURCE_URL=String(process.env.TGG_SOURCE_URL||'http://127.0.0.1:10030').replace(/\/$/,'');
 const PROJECTS_URL=String(process.env.TGG_PROJECTS_URL||'http://127.0.0.1:10020').replace(/\/$/,'');
@@ -39,7 +40,8 @@ if(TOKEN_MODE==='legacy-migration'){
   process.stderr.write('TGG CONNECT WARNING: legacy master token migration is enabled; rotate privately to a generated tgm_ token.\n');
 }
 const ALLOWED_HOSTS=new Set(['127.0.0.1:'+PORT,'localhost:'+PORT,'[::1]:'+PORT]);
-if(!LOOPBACK_BINDS.has(HOST))ALLOWED_HOSTS.add(HOST.toLowerCase()+':'+PORT);
+if(CONTAINER_BRIDGE)ALLOWED_HOSTS.add('tgg-connect:'+PORT);
+else if(!LOOPBACK_BINDS.has(HOST))ALLOWED_HOSTS.add(HOST.toLowerCase()+':'+PORT);
 await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
 const OPERATION_WORKFLOW_POLICY=await loadOperationWorkflowPolicy(process.env.TGG_CONNECT_WORKFLOW_POLICY_FILE);
