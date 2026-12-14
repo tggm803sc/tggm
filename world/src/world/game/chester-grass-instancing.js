@@ -84,8 +84,30 @@ export function batchChesterGrassBlades(root,{retainSource=false}={}) {
   // Production owns and disposes the old geometry, unchanged.
   // QA retains the 216 blades in the SAME scene to compare true A/B rendering.
   if(retainSource===true){
+    // QA-only: use the exact same 216 already-authored instance matrices,
+    // but partition them into 18 spatially independent culling units.
+    // No code in the production path ever allocates these extra batches.
+    const perClumpBatches=[];
+    const transform=new THREE.Matrix4();
+    for(let clumpIndex=0;clumpIndex<CLUMPS;clumpIndex++){
+      const part=new THREE.InstancedMesh(geo,material,BLADES_PER_CLUMP);
+      part.name='chester-qa-grass-clump-'+String(clumpIndex).padStart(2,'0');
+      part.castShadow=batch.castShadow;
+      part.receiveShadow=batch.receiveShadow;
+      part.frustumCulled=true;
+      for(let j=0;j<BLADES_PER_CLUMP;j++){
+        batch.getMatrixAt(clumpIndex*BLADES_PER_CLUMP+j,transform);
+        part.setMatrixAt(j,transform);
+      }
+      part.instanceMatrix.needsUpdate=true;
+      part.computeBoundingSphere();
+      part.visible=false;
+      root.add(part);
+      perClumpBatches.push(part);
+    }
     root.userData.chesterGrassBenchmark={
       blades:blades.map(({blade})=>blade),batch,count:blades.length,
+      perClumpBatches,
     };
     setChesterGrassBenchmarkMode(root,'0');
   }else{
@@ -103,14 +125,20 @@ export function batchChesterGrassBlades(root,{retainSource=false}={}) {
 
 /** QA-only A/B switch; real production scenes cannot invoke this. */
 export function setChesterGrassBenchmarkMode(root,mode){
-  if(mode!=='0'&&mode!=='1')throw Error('chester_benchmark_invalid_toggle');
+  if(mode!=='0'&&mode!=='1'&&mode!=='2')throw Error('chester_benchmark_invalid_toggle');
   const fixture=root?.userData?.chesterGrassBenchmark;
   if(!fixture||fixture.count!==216||fixture.blades.length!==216||
     !fixture.batch?.isInstancedMesh||fixture.batch.count!==216)
     throw Error('chester_benchmark_missing_same_scene_source');
+  const parts=fixture.perClumpBatches;
+  if(!Array.isArray(parts)||parts.length!==CLUMPS||
+    parts.some(part=>!part.isInstancedMesh||part.count!==BLADES_PER_CLUMP))
+    throw Error('chester_benchmark_per_clump_fixture_missing');
   fixture.batch.visible=mode==='1';
   for(const blade of fixture.blades)blade.visible=mode==='0';
+  for(const part of parts)part.visible=mode==='2';
   fixture.mode=mode;
   return {mode,sourceBlades:fixture.count,instanceCount:fixture.batch.count,
+    perClumpBatches:parts.length,perClumpInstances:BLADES_PER_CLUMP,
     sameScene:true,trafficMutation:false,saveMutation:false};
 }
