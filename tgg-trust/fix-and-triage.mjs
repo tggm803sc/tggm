@@ -21,7 +21,8 @@ export function previewSafeFix({finding,content,headSha}={}){
     schema:'tgg.fix.preview.v1',status:'PENDING_OWNER_REVIEW',
     rule:finding.rule,path:finding.path,line:finding.line,
     sourceHeadSha:headSha,originalLineSha256:hash(before),
-    proposedSingleLine:replace.trim(),
+    // Never include an original inline comment (which might contain a token).
+    proposedSingleLine:'permissions: read-all',
     diff:'@@ -'+finding.line+',1 +'+finding.line+',1 @@\n- permissions: write-all\n+ permissions: read-all\n',
     warning:'A read-only workflow permission may break required write operations. Review job-specific permissions and CI before any manual application.',
     changesApplied:0,branchCreated:false,ownerApproved:false,
