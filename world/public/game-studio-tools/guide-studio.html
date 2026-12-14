@@ -6,7 +6,7 @@
 </style></head>
 <body><main><a style="color:#f2c785" href="./creative-canvas.html">Back to Creative Canvas</a><header><span class="kicker">TGG OS / OFFLINE TOOLS</span><h1>Guide Studio</h1><p>Turn your steps and screenshots into a walkthrough. Nothing uploads. Drafts reset when you close the page; export before leaving.</p></header>
 <label>Guide title<input id="name" maxlength="160" placeholder="Name your walkthrough"></label>
-<div class="actions"><button id="add" type="button">Add a step</button><button id="sample" type="button">Load Moving Day example</button></div>
+<div class="actions"><button id="add" type="button">Add a step</button><button id="sample" type="button">Load Moving Day example</button><button id="project" type="button" hidden>Import project steps</button></div>
 <div id="steps"></div>
 <div class="actions"><button id="html" type="button">Download HTML guide</button><button id="md" type="button">Download text (Markdown)</button></div>
 <p id="status" role="status"></p></main>
@@ -56,6 +56,18 @@ entries.forEach((s,i)=>{
 function download(format){if(!entries.length){say('Add a step before exporting.');return}const data=exportGuide($('name').value,entries,format);
 const url=URL.createObjectURL(new Blob([data],{type:format==='md'?'text/markdown;charset=utf-8':'text/html;charset=utf-8'}));const a=make('a',{href:url,download:'tgg-walkthrough.'+format});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);say(format==='md'?'Text guide downloaded.':'HTML guide downloaded with reviewed screenshots only.')}
 $('add').onclick=()=>add();$('sample').onclick=()=>{if(entries.length){say('Start with an empty guide to load the example.');return}$('name').value='Save and Continue in TGG World';add('Save your career','Use a disposable test career. Save outside the family house.');add('Reload and choose Continue','Check that you are back in the same outdoor spot.');add('Walk through the front door','Use normal movement. Check that the porch is still visible when you walk back outside.');say('Sample loaded. No game or save was opened.')};
+try {
+  const raw=sessionStorage.getItem('tgg-studio-2027:project-handoff:v1'), pack=JSON.parse(raw);
+  if(pack?.schema===1&&pack.target==='guide'&&pack.expires>Date.now()&&Array.isArray(pack.steps)&&pack.steps.length>0&&pack.steps.length<=60&&pack.steps.every(x=>typeof x.title==='string'&&typeof x.notes==='string')){
+    $('project').hidden=false;
+    $('project').onclick=()=>{
+      if(entries.length&&!confirm('Replace this guide with the project steps?'))return;
+      try {sessionStorage.removeItem('tgg-studio-2027:project-handoff:v1')}catch{say('Could not import the project in this browser.');return}
+      entries.splice(0,entries.length,...pack.steps.map(x=>({title:x.title.slice(0,160),body:x.notes.slice(0,1800),image:'',reviewed:false,revision:0})));
+      $('name').value=String(pack.title||'TGG project').slice(0,160);$('project').hidden=true;render();say('Project steps imported. Add screenshots before exporting.');
+    };
+  }
+} catch {}
 $('html').onclick=()=>download('html');$('md').onclick=()=>download('md');
 
 </script></body></html>
