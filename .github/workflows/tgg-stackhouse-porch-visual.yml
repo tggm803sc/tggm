@@ -1,0 +1,68 @@
+name: TGG Stackhouse matched porch visual
+on:
+  pull_request:
+    branches: [dot/world-combined-family-door]
+    paths:
+      - '.github/workflows/tgg-stackhouse-porch-visual.yml'
+      - 'world/src/world/game/family-frontage.js'
+      - 'world/scripts/acceptance-continuous.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: stackhouse-matched-porch-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Build exact #623 and candidate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$BASE_SHA" = "f09d2252f6c379f380f8a70178e8c9dec3d8611f"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          git worktree add --detach "$RUNNER_TEMP/porch-base" "$BASE_SHA"
+          cmp world/package-lock.json "$RUNNER_TEMP/porch-base/world/package-lock.json"
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/porch-base/world/node_modules"
+          (cd world && node --test test/world-family-frontage.test.js test/stackhouse-threshold.test.js test/world-hud-context.test.js && npm run build)
+          (cd "$RUNNER_TEMP/porch-base/world" && npm run build)
+          mkdir -p "$RUNNER_TEMP/porch-proof"/{baseline,candidate}
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/porch-proof/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Compare the real portal through three household crossings
+        working-directory: world
+        env:
+          TGG_INPUT: touch
+          TGG_OPENING_CHAPTER: '1'
+          TGG_FAMILY_DOOR_CONTINUE: '1'
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/porch-proof/candidate/server.log" 2>&1 &
+          candidate=$!
+          (cd "$RUNNER_TEMP/porch-base/world" && exec node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4174) > "$RUNNER_TEMP/porch-proof/baseline/server.log" 2>&1 &
+          baseline=$!
+          trap 'kill "$candidate" "$baseline" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4174/world.html -o /dev/null
+          TGG_FAMILY_PORCH_VISUAL=baseline TGG_EVIDENCE_DIR="$RUNNER_TEMP/porch-proof/baseline" node scripts/acceptance-continuous.mjs http://127.0.0.1:4174/world.html 2>&1 | tee "$RUNNER_TEMP/porch-proof/baseline/run.log"
+          TGG_FAMILY_PORCH_VISUAL=candidate TGG_EVIDENCE_DIR="$RUNNER_TEMP/porch-proof/candidate" node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$RUNNER_TEMP/porch-proof/candidate/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stackhouse-matched-porch-evidence
+          path: ${{ runner.temp }}/porch-proof
+          if-no-files-found: warn
