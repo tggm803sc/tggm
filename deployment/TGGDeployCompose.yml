@@ -127,6 +127,8 @@ services:
       NODE_ENV: production
       TGG_CONNECT_HOST: 0.0.0.0
       TGG_CONNECT_CONTAINER_BRIDGE: "1"
+      # Explicit second approval after Safe Recovery exit; defaults to deny.
+      TGG_CONNECT_ALLOW_NON_LOOPBACK: "${TGG_CONNECT_ALLOW_NON_LOOPBACK:-0}"
       TGG_SAFE_RECOVERY_MODE: "${TGG_SAFE_RECOVERY_MODE:-true}"
       TGG_CONNECT_PORT: "10050"
       TGG_CONNECT_DATA: /var/lib/tgg-connect
