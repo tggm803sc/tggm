@@ -11,6 +11,7 @@ import { h } from '../../ui/dom.js';
 import { VEHICLE_CATALOG } from '../entry.js';
 import { vehicleConfig } from '../game/vehicle-config.js';
 import { createShowroomPreview } from './showroom-preview.js';
+import { createVehicleStanceLab } from './vehicle-stance-lab.js';
 import { createHoverGate } from './hover-freshness.js';
 import './showroom-2027.css';
 
@@ -67,6 +68,29 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
   const moneyChip = h('span', { class: 'sr-cash' }, h('em', { text: 'CASH' }), h('b', { text: money(cash) }));
   const back = h('button', { class: 'sr-back', type: 'button', text: 'Back', onclick: onCancel });
 
+  const stanceButton = h('button', {
+    class: 'sr-inspect-button sr-stance-trigger', type: 'button', text: 'Stance Lab',
+    'aria-controls': 'sr-stance-panel', 'aria-expanded': 'false',
+    onclick: () => stance.panel.hidden ? showStance() : hideStance(),
+  });
+  const stance = createVehicleStanceLab({ paints: PAINTS, onPaint: applyPaint, onClose: hideStance });
+  function showStance() {
+    screen.classList.add('has-stance-lab');
+    stanceButton.setAttribute('aria-expanded', 'true');
+    stance.open();
+  }
+  function hideStance() {
+    screen.classList.remove('has-stance-lab');
+    stanceButton.setAttribute('aria-expanded', 'false');
+    stance.hide();
+    stanceButton.focus();
+  }
+  stance.panel.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    hideStance();
+  });
+
   const header = h(
     'header',
     { class: 'sr-top' },
@@ -78,7 +102,7 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
       h('span', { class: 'sr-brand-name' }, 'VEHICLE STUDIO'),
       h('span', { class: 'sr-brand-year', text: '2027' }),
     ),
-    h('div', { class: 'sr-top-right' }, moneyChip, back),
+    h('div', { class: 'sr-top-right' }, moneyChip, stanceButton, back),
   );
 
   const specClass = h('b', { text: '—' });
@@ -289,7 +313,7 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
     // across screens; a fresh mount starts closed.
     if (!pointerIsFresh()) hover.reset();
     if (preview.id !== catalog[index].id) preview.show(catalog[index].id);
-    preview.setPaint(paintFor(catalog[index]));
+    paintAndSyncStance(catalog[index]);
     renderSpecs(index);
     updateSelection();
     if (scroll) {
@@ -311,7 +335,13 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
-    preview.setPaint(paintFor(catalog[state.index]));
+    paintAndSyncStance(catalog[state.index]);
+  }
+
+  function paintAndSyncStance(vehicle) {
+    const color = paintFor(vehicle);
+    preview.setPaint(color);
+    stance.setVehicle({id:vehicle.id, name:vehicle.name, paintId:state.paint, color});
   }
 
   // Observation hook: the selector, the panel and the stage are three surfaces
@@ -329,7 +359,7 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
   };
 
   const initial = Math.max(0, catalog.findIndex((vehicle) => vehicle.id === activeId));
-  screen.append(canvasHost, h('div', { class: 'sr-vignette', 'aria-hidden': 'true' }), header, copy, dock);
+  screen.append(canvasHost, h('div', { class: 'sr-vignette', 'aria-hidden': 'true' }), header, copy, stance.panel, dock);
   root.appendChild(screen);
   previewVehicle(initial, { scroll: false });
 
