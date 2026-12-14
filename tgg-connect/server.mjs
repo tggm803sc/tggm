@@ -7,6 +7,7 @@ import {pipeline} from 'node:stream/promises';
 import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask,isCodeMutation} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 import {requireMasterToken} from './master-token.mjs';
+import {loadOperationWorkflowPolicy,requireTaskWorkflowPolicy,attestGithubRun} from './workflow-policy.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
@@ -41,7 +42,8 @@ const ALLOWED_HOSTS=new Set(['127.0.0.1:'+PORT,'localhost:'+PORT,'[::1]:'+PORT])
 if(!LOOPBACK_BINDS.has(HOST))ALLOWED_HOSTS.add(HOST.toLowerCase()+':'+PORT);
 await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
-await initCoreStore(DATA);
+const OPERATION_WORKFLOW_POLICY=await loadOperationWorkflowPolicy(process.env.TGG_CONNECT_WORKFLOW_POLICY_FILE);
+await initCoreStore(DATA,OPERATION_WORKFLOW_POLICY);
 await initCredentialStore(DATA);
 
 const json=(res,status,data,headers={})=>{
@@ -109,19 +111,14 @@ function withinRateLimit(req){
   return state.count<=RATE_LIMIT;
 }
 async function verifyGithubWorkflow(task,evidence){
+  const policy=requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
   const commit=String(task.inputs?.commit_sha||'');
   const run=String(task.inputs?.workflow_run_id||'');
-  const workflow=String(task.inputs?.expected_workflow_id||'');
-  const expectedEvent=String(task.inputs?.expected_event||'');
-  if(task.inputs?.workflow_id!==undefined&&String(task.inputs.workflow_id)!==workflow)
-    throw new Error('github_evidence_workflow_mismatch');
   const branch=String(task.inputs?.target_branch||task.inputs?.branch||'');
-  if(!/^[a-f0-9]{40}$/i.test(commit)||!/^[1-9][0-9]{0,17}$/.test(run)
-    ||!/^[1-9][0-9]{0,17}$/.test(workflow)||expectedEvent!=='pull_request'||!branch){
+  if(!/^[a-f0-9]{40}$/i.test(commit)||!/^[1-9][0-9]{0,17}$/.test(run)||!branch)
     throw new Error('github_evidence_identifiers_required');
-  }
   if(!Array.isArray(evidence)||!evidence.length)throw new Error('success_evidence_required');
-  // Fixed GitHub API origin, never a URL supplied by a worker.
+  // Fetch only from GitHub's fixed origin; expected workflow comes exclusively from relay policy.
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),5000);
   try{
@@ -129,15 +126,7 @@ async function verifyGithubWorkflow(task,evidence){
     if(process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN)headers.authorization='Bearer '+process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
     const response=await fetch('https://api.github.com/repos/tggm803sc/tggm/actions/runs/'+run,{headers,signal:controller.signal,redirect:'error'});
     if(!response.ok)throw new Error('github_evidence_lookup_failed');
-    const data=await response.json();
-    if(data.repository?.full_name!=='tggm803sc/tggm'||data.head_sha!==commit
-      ||data.head_branch!==branch||data.status!=='completed'||data.conclusion!=='success'
-      ||String(data.workflow_id)!==workflow||data.event!==expectedEvent){
-      throw new Error('github_evidence_mismatch');
-    }
-    return {source:'server-github-actions-api',verification_id:task.task_id,
-      repository:'tggm803sc/tggm',head_sha:commit,workflow_id:workflow,
-      workflow_run_id:Number(run),conclusion:'success',verified_at:new Date().toISOString()};
+    return attestGithubRun(task,policy,await response.json());
   }finally{clearTimeout(timeout);}
 }
 function requireMaster(principal){
@@ -372,7 +361,7 @@ const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
     if(!res.headersSent){
       const message=String(error.message||error);
-      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|host_header_forbidden|origin_header_forbidden|branch_ownership_violation|unclassified_repository_operation|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values|expected_github_workflow_policy_required|reserved_verification_field/.test(message)?400:500;
+      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|host_header_forbidden|origin_header_forbidden|branch_ownership_violation|unclassified_repository_operation|workflow_policy_violation|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values|expected_github_workflow_policy_required|reserved_verification_field/.test(message)?400:500;
       json(res,status,{ok:false,error:message});
     }else res.destroy(error);
   });
