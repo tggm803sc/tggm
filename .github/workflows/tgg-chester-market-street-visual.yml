@@ -66,10 +66,24 @@ jobs:
             const a = before.frames[i], b = after.frames[i];
             assert.equal(a.name, b.name);
             assert.deepEqual(a.actual, b.actual);
-            assert.ok(b.draws <= a.draws + 2, `${a.name}: excessive submitted draw calls`);
+            const summarize = frame => {
+              assert.equal(frame.trials.length, 2);
+              const samples = frame.trials.flat();
+              assert.equal(samples.length, 8);
+              const config = samples[0].config;
+              for (const sample of samples) assert.deepEqual(sample.config, config, 'graphics changed within sample; not comparable');
+              const max = Math.max(...samples.map(sample => sample.draws));
+              const sorted = samples.map(sample => sample.draws).sort((x,y)=>x-y);
+              return {config, median:(sorted[3]+sorted[4])/2, max, draws:sorted,
+                triangles:samples.map(sample=>sample.triangles)};
+            };
+            const base = summarize(a), next = summarize(b);
+            assert.deepEqual(next.config, base.config, 'matched mobile graphics configuration is required');
+            console.log(`${a.name}: ${JSON.stringify(base)} -> ${JSON.stringify(next)}`);
+            assert.ok(next.median <= base.median + 2, `${a.name}: excessive median submitted draw calls`);
+            assert.ok(next.max <= base.max + 2, `${a.name}: excessive peak submitted draw calls`);
             assert.notDeepEqual(readFileSync(join(dir, 'before-' + a.name + '.png')),
               readFileSync(join(dir, 'after-' + b.name + '.png')), 'visual change expected');
-            console.log(`${a.name}: ${a.draws} -> ${b.draws} draws; triangles ${a.triangles} -> ${b.triangles}`);
           }
           CHECK
       - uses: actions/upload-artifact@v4
