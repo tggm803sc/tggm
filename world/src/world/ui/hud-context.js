@@ -21,9 +21,17 @@ export function tutorialForControls(text, touch) {
     .replace(/\bP for the phone\b/g, 'Tap the phone button');
 }
 
-/** Adapt only the vehicle-entry and exit labels; do not rewrite story copy. */
+/** Adapt the existing vehicle and family-door actions; do not rewrite story copy. */
 export function promptForControls(text, touch) {
   if (!touch || typeof text !== 'string') return text;
-  return text.replace(/(^|·\s*)(?:press\s+)?e\s+to\s+(get out|get (?:back )?in your car)(?=\s*(?:·|$))/i,
+  return text.replace(/(^|·\s*)(?:press\s+)?e\s+to\s+(get out|get (?:back )?in your car|go back into the house|open the front door)(?=\s*(?:·|$))/i,
     (_match, prefix, action) => prefix + 'Tap ACT to ' + action.toLowerCase());
+}
+
+/** Nearby direction on Chester's foot apron; never presents a remote ACT. */
+export function nearbyFamilyDoorCue(player, marker) {
+  if (marker?.id !== 'home-door') return null;
+  const metres = Math.hypot(player?.x - marker.x, player?.z - marker.z);
+  if (!Number.isFinite(metres) || metres <= marker.radius || metres > 32) return null;
+  return `Walk to the Stackhouse family front door · ${Math.ceil(metres)} m · north side of Main Street`;
 }
