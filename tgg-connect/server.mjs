@@ -140,6 +140,8 @@ async function verifyGithubOutcome(task,outputs){
     return attestGithubDraftArtifact(task,verified,ids,artifacts,files,content);
   }finally{clearTimeout(timeout);}
 }
+// Only the successful claimant receives the live lease ticket.
+function taskView(task){return {...task,claim_id:null};}
 function requireMaster(principal){
   if(principal?.kind!=='master')throw new Error('master_credential_required');
 }
@@ -223,13 +225,13 @@ async function route(req,res){
     requireScope(principal,'tasks:read');
     const all=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'));
     const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
-    return json(res,200,{ok:true,tasks});
+    return json(res,200,{ok:true,tasks:tasks.map(taskView)});
   }
   if(req.method==='POST'&&url.pathname==='/v1/tasks'){
     const input=await readJson(req);
     requireScope(principal,'tasks:write',input.project_id);
     if(principal.kind!=='master'&&input.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
-    return json(res,201,{ok:true,task:await createTask(input)});
+    return json(res,201,{ok:true,task:taskView(await createTask(input))});
   }
   const taskParts=url.pathname.split('/').filter(Boolean);
   if(taskParts[0]==='v1'&&taskParts[1]==='tasks'&&ID.test(taskParts[2]||'')){
@@ -238,7 +240,7 @@ async function route(req,res){
     if(req.method==='GET'&&!action){
       requireScope(principal,'tasks:read',task.project_id);
       if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task});
+      return json(res,200,{ok:true,task:taskView(task)});
     }
     if(req.method==='POST'&&action==='claim'){
       const input=await readJson(req);
@@ -252,12 +254,12 @@ async function route(req,res){
       requireScope(principal,'tasks:write',task.project_id);
       const adapterId=principal.kind==='master'?String(input.adapter_id||task.target_adapter):principal.adapter_id;
       if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task:await heartbeatTask(taskId,adapterId,input.claim_id)});
+      return json(res,200,{ok:true,task:taskView(await heartbeatTask(taskId,adapterId,input.claim_id))});
     }
     if(req.method==='POST'&&action==='approve'){
       requireMaster(principal);
       const input=await readJson(req);
-      return json(res,200,{ok:true,task:await approveTask(taskId,principal.id)});
+      return json(res,200,{ok:true,task:taskView(await approveTask(taskId,principal.id))});
     }
     if(req.method==='POST'&&action==='status'){
       requireScope(principal,'tasks:write',task.project_id);
@@ -273,10 +275,10 @@ async function route(req,res){
         }catch(error){
           // Failing closed releases the claim, but does not mark a code task successful.
           const blocked=await transitionTask(taskId,{status:'blocked',claim_id:input.claim_id,error:'github_evidence_unverified'});
-          return json(res,409,{ok:false,error:'github_evidence_unverified',task:blocked});
+          return json(res,409,{ok:false,error:'github_evidence_unverified',task:taskView(blocked)});
         }
       }
-      return json(res,200,{ok:true,task:await transitionTask(taskId,input)});
+      return json(res,200,{ok:true,task:taskView(await transitionTask(taskId,input))});
     }
   }
 
