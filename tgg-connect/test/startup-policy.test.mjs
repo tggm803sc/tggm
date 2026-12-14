@@ -39,6 +39,7 @@ test('Compose preserves recovery by default and allows only the internal bridge 
     assert.equal(service.environment.TGG_SAFE_RECOVERY_MODE, 'true');
     assert.equal(service.environment.TGG_CONNECT_HOST, '0.0.0.0');
     assert.equal(service.environment.TGG_CONNECT_CONTAINER_BRIDGE, '1');
+    assert.equal(service.environment.TGG_CONNECT_ALLOW_NON_LOOPBACK, '0');
     assert.equal(service.ports.length, 1);
     assert.equal(service.ports[0].host_ip, '127.0.0.1');
     assert.equal(service.ports[0].target, 10050);
@@ -53,9 +54,13 @@ test('Compose preserves recovery by default and allows only the internal bridge 
     delete env.TGG_CONNECT_WORKFLOW_POLICY_FILE;
     await assert.rejects(execFileAsync(process.execPath, [serverFile], {env,timeout:5000}),
       /non_loopback_bind_forbidden/);
+    // Recovery exit alone must not turn a bridge flag into wildcard-bind permission.
+    await assert.rejects(execFileAsync(process.execPath, [serverFile], {
+      env:{...env,TGG_SAFE_RECOVERY_MODE:'false'},timeout:5000,
+    }),/non_loopback_bind_forbidden/);
 
     const child = spawn(process.execPath, [serverFile], {
-      env:{...env,TGG_SAFE_RECOVERY_MODE:'false'},
+      env:{...env,TGG_SAFE_RECOVERY_MODE:'false',TGG_CONNECT_ALLOW_NON_LOOPBACK:'1'},
       stdio:['ignore','ignore','pipe'],
     });
     const exited = new Promise(resolve => child.once('exit', resolve));
@@ -76,30 +81,87 @@ test('Compose preserves recovery by default and allows only the internal bridge 
     assert.fail('container bridge did not start: '+errors);
 });
 
+test('Wildcard bridge flag still requires explicit non-loopback opt-in on every OS', async t => {
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-bind-'));
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+  const env={...process.env,TGG_CONNECT_HOST:'0.0.0.0',TGG_CONNECT_PORT:String(await availablePort()),
+    TGG_CONNECT_CONTAINER_BRIDGE:'1',TGG_CONNECT_ALLOW_NON_LOOPBACK:'0',
+    TGG_SAFE_RECOVERY_MODE:'false',TGG_CONNECT_TOKEN:generateMasterToken(),TGG_CONNECT_DATA:temp};
+  delete env.TGG_CONNECT_WORKFLOW_POLICY_FILE;
+  await assert.rejects(execFileAsync(process.execPath,[serverFile],{env,timeout:5000}),
+    /non_loopback_bind_forbidden/);
+});
+
+test('Policy loader rejects path replacement between lstat and opening the file', async t => {
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-swap-'));
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+  const file=path.join(temp,'policy.json');
+  const replacement=path.join(temp,'replacement.json');
+  await fs.writeFile(file,'{}',{mode:0o600});
+  await fs.writeFile(replacement,'[]',{mode:0o600});
+  const originalOpen=fs.open;
+  let swapped=false;
+  fs.open=async function(openPath,...args){
+    if(openPath===file&&!swapped){
+      swapped=true;
+      await fs.unlink(file);
+      await fs.rename(replacement,file);
+    }
+    return originalOpen.call(fs,openPath,...args);
+  };
+  try{
+    await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+  }finally{fs.open=originalOpen;}
+  assert.equal(swapped,true);
+});
+
 test('Windows loads an owner-only policy and rejects inherited or shared access',
   {skip:process.platform!=='win32'}, async t => {
     const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-connect-policy-'));
     t.after(() => fs.rm(temp, {recursive:true,force:true}));
-    const file = path.join(temp,'workflow policy.json');
+    const privateDir=path.join(temp,'private');
+    await fs.mkdir(privateDir);
+    const file = path.join(privateDir,'workflow policy.json');
     await fs.writeFile(file,'{}');
     await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
     const powershell = path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
-    const setAccess = shared => execFileAsync(powershell, ['-NoLogo','-NoProfile','-NonInteractive','-Command',String.raw`
+    const setAccess = ({sharedFile=false,sharedDirectory=false,inheritedDirectory=false}={}) => execFileAsync(powershell, ['-NoLogo','-NoProfile','-NonInteractive','-Command',String.raw`
 $ErrorActionPreference = 'Stop'
 $file = $env:TGG_CONNECT_TEST_POLICY_PATH
+$directory = [System.IO.Path]::GetDirectoryName($file)
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$dirAcl = New-Object System.Security.AccessControl.DirectorySecurity
+$dirAcl.SetOwner($owner)
+$dirAcl.SetAccessRuleProtection($true,$false)
+$dirAcl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($owner,'FullControl','ContainerInherit, ObjectInherit','None','Allow'))
+if ($env:TGG_CONNECT_TEST_SHARED_DIRECTORY -eq '1') {
+  $everyone = [System.Security.Principal.SecurityIdentifier]::new('S-1-1-0')
+  $dirAcl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($everyone,'Modify','Allow'))
+}
+[System.IO.Directory]::SetAccessControl($directory,$dirAcl)
+if ($env:TGG_CONNECT_TEST_INHERITED_DIRECTORY -eq '1') {
+  $dirAcl.SetAccessRuleProtection($false,$true)
+  [System.IO.Directory]::SetAccessControl($directory,$dirAcl)
+}
 $acl = New-Object System.Security.AccessControl.FileSecurity
 $acl.SetOwner($owner)
 $acl.SetAccessRuleProtection($true,$false)
 $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($owner,'FullControl','Allow'))
-if ($env:TGG_CONNECT_TEST_SHARED -eq '1') {
+if ($env:TGG_CONNECT_TEST_SHARED_FILE -eq '1') {
   $other = [System.Security.Principal.SecurityIdentifier]::new('S-1-1-0')
   $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($other,'Read','Allow'))
 }
 [System.IO.File]::SetAccessControl($file,$acl)
-`],{env:{...process.env,TGG_CONNECT_TEST_POLICY_PATH:file,TGG_CONNECT_TEST_SHARED:shared?'1':'0'},timeout:10000});
-    await setAccess(false);
+`],{env:{...process.env,TGG_CONNECT_TEST_POLICY_PATH:file,
+      TGG_CONNECT_TEST_SHARED_FILE:sharedFile?'1':'0',
+      TGG_CONNECT_TEST_SHARED_DIRECTORY:sharedDirectory?'1':'0',
+      TGG_CONNECT_TEST_INHERITED_DIRECTORY:inheritedDirectory?'1':'0'},timeout:10000});
+    await setAccess();
     assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
-    await setAccess(true);
+    await setAccess({sharedFile:true});
+    await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    await setAccess({sharedDirectory:true});
+    await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    await setAccess({inheritedDirectory:true});
     await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
 });
