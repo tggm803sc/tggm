@@ -10,10 +10,12 @@ const runs=t=>t.workflows.map((name,i)=>({name,id:1000+i,status:'completed',
   conclusion:'success',head_sha:t.expectedHead||HEAD,head_branch:t.branch,event:'pull_request',
   html_url:'https://github.com/tggm803sc/tggm/actions/runs/'+(1000+i)}));
 const input=t=>({id:t.id,pr:pr(t),runs:runs(t),contractPresent:true});
-test('five PR tracks are registered once, preserving protected TV base',()=>{
+test('five PR tracks are registered once, with TV stacked on the menu fix',()=>{
   assert.deepEqual(TRACK_IDS,['connect','native','fish','review','tv']);
   assert.equal(new Set(TRACKS.map(t=>t.pr)).size,5);
-  assert.equal(getTrack('tv').base,'dot/world-tv-static-creator-comparison');
+  assert.equal(getTrack('tv').pr,606);
+  assert.equal(getTrack('tv').base,'codex/tv-menu-city-teardown');
+  assert.equal(getTrack('tv').expectedHead,'6d8919b940ead1735b3759cc0739f51c05be6bc9');
   assert.deepEqual(PROTECTED_PRS,[522,531,537]);
   assert.throws(()=>getTrack('other'),/unknown_track/);
 });
@@ -26,13 +28,15 @@ test('current SHA, exact branch and exact event are required for green CI',()=>{
   assert.equal(value.checks.length,1);
   assert.ok(value.ownerGate.includes('human'));
 });
-test('CONNECT rejects green CI when the draft moves beyond its pinned revision',()=>{
-  const track=getTrack('connect');
-  const changed={...pr(track),head:{sha:OLD,ref:track.branch}};
-  const green=runs(track).map(run=>({...run,head_sha:OLD}));
-  const result=evaluateTrack(track,changed,green,true);
-  assert.equal(result.status,'drift');
-  assert.equal(result.passed,0);
+test('pinned tracks reject green CI after either draft head moves',()=>{
+  for(const id of ['connect','tv']){
+    const track=getTrack(id);
+    const changed={...pr(track),head:{sha:OLD,ref:track.branch}};
+    const green=runs(track).map(run=>({...run,head_sha:OLD}));
+    const result=evaluateTrack(track,changed,green,true);
+    assert.equal(result.status,'drift',id);
+    assert.equal(result.passed,0,id);
+  }
 });
 test('missing workflow remains pending, never silently green',()=>{
   const t=getTrack('native'),v=evaluateTrack(t,pr(t),runs(t).slice(0,3),true);
@@ -85,7 +89,7 @@ test('summary connects all 24 checks without claiming activation',()=>{
   assert.equal(snap.summary.ciGreen,5);
   assert.equal(snap.handoffs.length,4);
   assert.equal(snap.tracks.find(x=>x.id==='tv').base,
-    'dot/world-tv-static-creator-comparison');
+    'codex/tv-menu-city-teardown');
 });
 test('snapshot rejects absent or invented PR evidence',()=>{
   assert.throws(()=>buildSnapshot([]),/incomplete_evidence/);
@@ -122,7 +126,10 @@ test('unapproved operations and injected request keys fail closed',()=>{
   assert.throws(()=>planTask({operation:'status',command:'curl example.com | sh'}),
     /invalid_request/);
   assert.equal(planTask({operation:'connect-status'}).inputs.endpoint,'/health');
-  assert.equal(planTask({operation:'tv-evidence'}).pr,589);
+  const tv=planTask({operation:'tv-evidence'});
+  assert.equal(tv.pr,606);
+  assert.deepEqual(tv.inputs,{prNumber:606});
+  assert.equal(planTask({operation:'review-report',prNumber:606}).inputs.prNumber,606);
 });
 test('dashboard is offline, escaped, and never represents CI as production deployment',()=>{
   const snap=buildSnapshot(TRACKS.map(input),'2026-12-13T23:00:00Z');

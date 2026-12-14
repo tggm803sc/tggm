@@ -109,7 +109,7 @@ export function planTask(request){
     if(!APPROVED_SITES.includes(request.site))throw new Error('one_os_unapproved_site');
     inputs={site:request.site,mode:'inspect',page_path:safeRelative(request.path||''),compare_path:''};
   }else if(request.operation==='tv-evidence'){
-    target='tv';route='existing-actions-artifact';inputs={prNumber:589};
+    target='tv';route='existing-actions-artifact';inputs={prNumber:getTrack(target).pr};
   }else if(request.operation==='connect-status'){
     target='connect';route='loopback-health-read';inputs={endpoint:'/health'};
   }

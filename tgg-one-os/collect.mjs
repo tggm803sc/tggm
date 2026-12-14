@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {TRACKS,REPOSITORY} from './registry.mjs';
+import {TRACKS,REPOSITORY,getTrack} from './registry.mjs';
 import {buildSnapshot,planTask,renderDashboard} from './bridge.mjs';
 
 function getOutput(argv){
@@ -69,7 +69,7 @@ async function main(){
   const snapshot=buildSnapshot(evidence,new Date().toISOString());
   const plans=[
     planTask({operation:'status'}),
-    planTask({operation:'review-report',prNumber:589}),
+    planTask({operation:'review-report',prNumber:getTrack('tv').pr}),
     planTask({operation:'fish-inspect',site:'example',path:''}),
     planTask({operation:'connect-status'}),
     planTask({operation:'tv-evidence'})

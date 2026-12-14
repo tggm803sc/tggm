@@ -53,14 +53,15 @@ export const TRACKS=Object.freeze([
     launch:'owner-gated'
   }),
   Object.freeze({
-    id:'tv',pr:589,branch:'freebuff/tv-bedroom-lifecycle',
-    base:'dot/world-tv-static-creator-comparison',
-    name:'TGG TV Lifecycle Diagnostics',owner:'Freebuff',
+    id:'tv',pr:606,branch:'codex/tv-world-context-teardown',
+    base:'codex/tv-menu-city-teardown',
+    expectedHead:'6d8919b940ead1735b3759cc0739f51c05be6bc9',
+    name:'TGG TV Renderer Lifecycle',owner:'Freebuff',
     contract:'world/scripts/acceptance-tv-remote.mjs',
     workflows:['TGG World TV Creator Comparison','TGG Live Preview',
       'TGG Server Verification','TGG World Pages'],
-    gate:'Protected PR #537 base, renderer teardown audit, and owner-gated Samsung hardware test.',
-    integration:'Disposable browser telemetry only; no renderer disposal or save writes.',
+    gate:'Draft stack #606 → #604 → #589 → #537. Native Samsung browser and remote acceptance require owner authorization.',
+    integration:'Hosted Chromium evidence for menu and World context release and replacement-session controls.',
     launch:'owner-gated'
   })
 ]);

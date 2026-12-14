@@ -10,13 +10,13 @@ This branch connects the **five draft PR tracks** through a single GitHub-backed
 | [#592](https://github.com/tggm803sc/tggm/pull/592) | TGG Native Coding Agents | Issue-to-bounded-fix **preview** routing | Actions-created PR permission; separate owner activation |
 | [#594](https://github.com/tggm803sc/tggm/pull/594) | TGG Fish Browser | Approved public-site **inspection** plan and evidence | Owner privacy review; workflow activation |
 | [#595](https://github.com/tggm803sc/tggm/pull/595) | TGG Review Suite | GitHub PR risk, governance and verification evidence | Human finding review and owner activation |
-| [#589](https://github.com/tggm803sc/tggm/pull/589) | Freebuff World TV | Read-only browser lifecycle telemetry | **PR #537-dependent base**, teardown diagnostics and hardware authorization |
+| [#606](https://github.com/tggm803sc/tggm/pull/606) | TGG TV Renderer Lifecycle | Hosted Chromium context release and replacement-session controls | Native Samsung browser and remote acceptance |
 
 ## Integration that actually works now
 
 1. GitHub Actions on this PR runs the **ONE TGG OS Integration** safety suite.
 2. With GitHub's short-lived read-only token, the collector reads the five *current* PR heads, exact-head GitHub Actions workflow runs, and source contract files from GitHub. **The collector never uses a previously green SHA to clear a new commit.**
-3. It checks that each PR is still an open draft with the intended branch and base. For CONNECT, it also requires the pinned combined revision `b6d16b6505df602110e55b304f8c8b15724dd330`. Freebuff's #589 specifically retains the protected #537-related base, not `main`.
+3. It checks that each PR is still an open draft with the intended branch and base. For CONNECT, it also requires the pinned combined revision `b6d16b6505df602110e55b304f8c8b15724dd330`. For TV, it requires `6d8919b940ead1735b3759cc0739f51c05be6bc9` on #606, which is stacked on #604 over #589 and protected #537.
 4. It writes one `snapshot.json`, readable `summary.md`, offline `dashboard.html`, and `handoff-plans.json` as a seven-day GitHub Actions artifact.
 5. Each route is **typed, read-only and preview-only**. It supplies the exact workflow filename and safe input schema for native-patch preview or public Fish inspection, and links other results via GitHub—not through a second, unauthorized task database.
 
@@ -26,7 +26,7 @@ These connections are **evidence and workflow contracts**, not live service-to-s
 
 ```sh
 node tgg-one-os/plan.mjs --operation status
-node tgg-one-os/plan.mjs --operation review-report --pr 589
+node tgg-one-os/plan.mjs --operation review-report --pr 606
 node tgg-one-os/plan.mjs --operation native-preview --issue 600 --agent scout
 node tgg-one-os/plan.mjs --operation fish-inspect --site mdn --path JavaScript
 node tgg-one-os/plan.mjs --operation tv-evidence
