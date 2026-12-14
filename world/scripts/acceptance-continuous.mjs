@@ -1331,9 +1331,21 @@ async function returnToFamilyDoorAfterContinue() {
   await chapterButton(page.getByRole('button',{name:/Save career/i}));
   await page.getByText('Career saved.',{exact:true}).waitFor();
   const outside = await snapshot();
+  const durable = () => page.evaluate(() => {
+    const slot=JSON.parse(localStorage.getItem('tgg-world:saves:v1')||'{}').slots?.find(row=>row.slot==='slot-1');
+    return slot ? {id:slot.profile.id,position:slot.world.position} : null;
+  });
+  const stored = await durable();
+  if (stored?.id!==outside.stable.profileId || stored.position?.sceneId!=='scene-neighborhood' ||
+      Math.hypot(stored.position.player.x-outside.pos.x,stored.position.player.z-outside.pos.z)>.4) {
+    throw new Error('Save Career did not store this exact outdoor checkpoint: '+JSON.stringify({stored,outside:outside.pos}));
+  }
   await captureCheckpoint('family-door-outside-saved');
   await page.reload({waitUntil:'domcontentloaded'});
-  await chapterButton(page.getByRole('button',{name:/^Continue(?:\\s|$)/i}).first());
+  if (!isDeepStrictEqual(await durable(),stored)) throw new Error('The outdoor save slot changed during reload.');
+  const resume=page.getByRole('navigation',{name:'Main menu',exact:true})
+    .locator('button').filter({has:page.getByText('Continue',{exact:true})});
+  await chapterButton(resume);
   await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene==='scene-neighborhood',null,{timeout:60000});
   const resumed = await snapshot();
   const gap=Math.hypot(outside.pos.x-resumed.pos.x,outside.pos.z-resumed.pos.z);
