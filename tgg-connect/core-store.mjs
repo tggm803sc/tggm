@@ -20,7 +20,13 @@ const BRANCH_PREFIXES=Object.freeze({freebuff:'freebuff/',kilo:'kilo/',star:'sta
 export function enforceBranchOwnership(input){
   if(!isCodeMutation(input.operation))return;
   const prefix=BRANCH_PREFIXES[input.target_adapter];
-  const branch=input.inputs?.target_branch||input.inputs?.branch;
+  const targetBranch=input.inputs?.target_branch;
+  const declaredBranch=input.inputs?.branch;
+  // Multiple branch selectors must never disagree: downstream adapters may
+  // interpret "branch" even when the relay verified "target_branch".
+  if(targetBranch!==undefined&&declaredBranch!==undefined&&targetBranch!==declaredBranch)
+    throw new Error('branch_ownership_violation');
+  const branch=targetBranch??declaredBranch;
   if(!prefix||typeof branch!=='string'||!/^[-a-z0-9_./]+$/i.test(branch)
     ||branch.includes('..')||branch.startsWith('/')||branch.endsWith('/')
     ||!branch.startsWith(prefix)||!branch.slice(prefix.length)
