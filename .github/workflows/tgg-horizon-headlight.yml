@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ad057692aef53569bef354e1524b98ab53c74531
+          ref: ce201aa9677eea6d6d0bd002f5f52d9d64c6804e
           path: pinned-night-review
           persist-credentials: false
       - uses: actions/setup-node@v4
