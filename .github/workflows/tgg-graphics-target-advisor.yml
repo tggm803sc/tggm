@@ -1,0 +1,47 @@
+name: TGG Graphics Studio target advisor
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/src/graphics-app.js'
+      - 'world/src/graphics/target-advisor.js'
+      - 'world/test/graphics-target-advisor.test.js'
+      - 'world/scripts/check-graphics-target-advisor.mjs'
+      - '.github/workflows/tgg-graphics-target-advisor.yml'
+permissions:
+  contents: read
+jobs:
+  device-targets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: node --test test/graphics-target-advisor.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Compare and preview actual GLB on emulated phone and desktop
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/graphics-advisor
+        run: |
+          set -euo pipefail
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/graphics.html -o /dev/null
+          node scripts/check-graphics-target-advisor.mjs http://127.0.0.1:4173
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: graphics-advisor-device-evidence
+          path: ${{ runner.temp }}/graphics-advisor/
+          retention-days: 14
