@@ -16,6 +16,7 @@ import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
 import { batchStaticScene } from './static-batch.js';
+import { chesterSidewalkFinish } from './chester-sidewalk-finish.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { attachRealPlace } from '../geo/district.js';
@@ -608,7 +609,7 @@ function highwaySign(root, x, lines) {
 
 // Kept in the same world coordinates in both scenes. The house shows the
 // next street before the simulation hands off, not a floating image or portal.
-function buildStreetSurfaces(root, roadMat) {
+function buildStreetSurfaces(root, roadMat, settings) {
   const sidewalkPieces = [];
   const centreMarks = [];
   for (const street of STREETS) {
@@ -638,11 +639,14 @@ function buildStreetSurfaces(root, roadMat) {
       for (const [from, to] of spans) {
         const along = (from + to) / 2;
         sidewalkPieces.push({ x: horizontal ? along : across, y: 0.06, z: horizontal ? across : along,
-          w: horizontal ? to - from : 2.4, h: 0.12, d: horizontal ? 2.4 : to - from });
+          w: horizontal ? to - from : 2.4, h: 0.12, d: horizontal ? 2.4 : to - from,
+          sidewalkAxis: horizontal ? 0 : 1 });
       }
     }
   }
-  root.add(instancedBoxes(STREET_SLAB, sidewalkPieces, 'chester-cut-sidewalks'));
+  // Keep the unchanged desktop material; this targeted visual reads on phone.
+  const finish = settings.mobile === true ? chesterSidewalkFinish(unitBox, sidewalkPieces.map(piece=>piece.sidewalkAxis)) : null;
+  root.add(instancedBoxes(finish?.material || STREET_SLAB, sidewalkPieces, 'chester-cut-sidewalks', finish?.geometry || unitBox));
   root.add(instancedBoxes(STREET_PAINT, centreMarks, 'chester-centre-lines', streetPaintPlane));
 }
 
@@ -695,7 +699,7 @@ export function buildChesterThresholdView({ settings = {} } = {}) {
   root.name = 'chester-threshold-preview';
   const roadMat = bindTravelRoadTextures(travelRoadMaterial(settings));
   buildStreetGround(root);
-  buildStreetSurfaces(root, roadMat);
+  buildStreetSurfaces(root, roadMat, settings);
   buildFamilyStreetMouth(root);
   streetDressing(root);
   // Opposite landmarks use the actual facade/world coordinates; no off-map
@@ -740,7 +744,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const roadMat = bindTravelRoadTextures(travelRoadMaterial(settings));
 
   buildStreetGround(root);
-  buildStreetSurfaces(root, roadMat);
+  buildStreetSurfaces(root, roadMat, settings);
   root.add(buildRegionalSky());
   buildFamilyStreetMouth(root);
 
