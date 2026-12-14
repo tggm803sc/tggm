@@ -1,0 +1,158 @@
+name: TGG Chester sidewalk material visual proof
+on:
+  pull_request:
+    paths:
+      - world/src/world/game/chester-sidewalk-finish.js
+      - world/test/chester-sidewalk-finish.test.js
+      - world/scripts/capture-chester-sidewalk-material.mjs
+      - .github/workflows/tgg-chester-sidewalk-material-visual.yml
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - run: node --test test/chester-sidewalk-finish.test.js
+        working-directory: world
+      - name: Build both matching candidates
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          BASEDIR="$RUNNER_TEMP/chester-street-before"
+          git worktree add --detach "$BASEDIR" "$BASE_SHA"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          cmp "$BASEDIR/world/package-lock.json" world/package-lock.json
+          ln -s "$PWD/world/node_modules" "$BASEDIR/world/node_modules"
+          (cd "$BASEDIR/world" && npm run build)
+          (cd world && npm run build)
+          mkdir -p "$RUNNER_TEMP/chester-street-evidence"
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/chester-street-evidence/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Capture the same facade poses in both production builds
+        working-directory: world
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4171 --bind 127.0.0.1 --directory "$RUNNER_TEMP/chester-street-before/world/dist" > "$RUNNER_TEMP/chester-street-evidence/before-server.log" 2>&1 &
+          before=$!
+          python3 -m http.server 4172 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/chester-street-evidence/after-server.log" 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4171/world.html >/dev/null
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
+          node scripts/capture-chester-sidewalk-material.mjs http://127.0.0.1:4171/world.html before "$RUNNER_TEMP/chester-street-evidence"
+          node scripts/capture-chester-sidewalk-material.mjs http://127.0.0.1:4172/world.html after "$RUNNER_TEMP/chester-street-evidence"
+          node --input-type=module - "$RUNNER_TEMP/chester-street-evidence" <<'CHECK'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const dir = process.argv[2];
+          const load = label => JSON.parse(readFileSync(join(dir, label + '.json'), 'utf8'));
+          const before = load('before');
+          const after = load('after');
+          assert.deepEqual(after.footprint, before.footprint);
+          assert.deepEqual(after.viewport, before.viewport);
+          for (let i = 0; i < before.frames.length; i++) {
+            const a = before.frames[i], b = after.frames[i];
+            assert.equal(a.name, b.name);
+            assert.deepEqual(a.actual, b.actual);
+            assert.deepEqual(a.surface.point, b.surface.point);
+            assert.equal(a.surface.map, null);
+            assert.equal(b.surface.map, '64x64');
+            const summarize = frame => {
+              assert.equal(frame.trials.length, 2);
+              const groups = new Map();
+              for (const [repeat, samples] of frame.trials.entries()) {
+                assert.equal(samples.length, 4);
+                for (const sample of samples) {
+                  const key = JSON.stringify(sample.config);
+                  const group = groups.get(key) ?? { config:sample.config, repeats:new Set(), draws:[], triangles:[], textures:[] };
+                  group.repeats.add(repeat);
+                  group.draws.push(sample.draws);
+                  group.triangles.push(sample.triangles);
+                  group.textures.push(sample.textures);
+                  groups.set(key, group);
+                }
+              }
+              return groups;
+            };
+            const baselines = summarize(a), candidates = summarize(b);
+            const median = values => {
+              const ordered = [...values].sort((x,y)=>x-y);
+              return (ordered[Math.floor((ordered.length-1)/2)]+ordered[Math.floor(ordered.length/2)])/2;
+            };
+            const matched = [...baselines].filter(([key]) => candidates.has(key));
+            const repeatsCovered = groups => new Set(groups.flatMap(group=>[...group.repeats])).size;
+            assert.ok(matched.length && repeatsCovered(matched.map(([,group])=>group)) === 2 &&
+              repeatsCovered(matched.map(([key])=>candidates.get(key))) === 2,
+              `${a.name}: exact matching render configurations did not cover both repeats on each build`);
+            for (const [key, base] of matched) {
+              const next = candidates.get(key);
+              console.log(`${a.name} [${key}]: draws ${base.draws} -> ${next.draws}; triangles ${base.triangles} -> ${next.triangles}`);
+              assert.ok(median(next.draws) <= median(base.draws), `${a.name}: excessive matched median draws`);
+              assert.ok(Math.max(...next.draws) <= Math.max(...base.draws), `${a.name}: additional draw calls`);
+              assert.ok(Math.max(...next.triangles) <= Math.max(...base.triangles), `${a.name}: additional triangles`);
+              console.log(`${a.name}: textures ${base.textures} -> ${next.textures}`);
+              assert.ok(Math.max(...next.textures) <= Math.max(...base.textures) + 1, `${a.name}: expected at most one added tiny texture`);
+            }
+            // Don't hide a higher candidate peak by leaving it unmatched.
+            const candidatePeak = Math.max(...b.trials.flat().map(sample=>sample.draws));
+            const basePeak = Math.max(...matched.flatMap(([,group])=>group.draws));
+            assert.ok(candidatePeak <= basePeak, `${a.name}: excessive peak including unmatched samples`);
+            assert.notDeepEqual(readFileSync(join(dir, 'before-' + a.name + '.png')),
+              readFileSync(join(dir, 'after-' + b.name + '.png')), 'visual change expected');
+          }
+          // The ladder ordinal can change without affecting rendered settings
+          // (e.g., pressure already supplied the same resolution; AO is off).
+          const effective = ({qualityStep, ...settings}) => settings;
+          const stats = walk => {
+            assert.ok(walk?.samples?.length >= 20, 'walk frame timing missing or incomplete');
+            assert.ok(Math.abs(walk.initial.x-13) <= 0.50 && Math.abs(walk.initial.z-6.3) <= 0.20, 'unexpected sidewalk start');
+            assert.ok(walk.end.x >= 17 && walk.end.x <= 17.55 && Math.abs(walk.end.z-6.3) <= 0.30, 'sidewalk route did not finish as staged');
+            assert.ok(walk.elapsedMs >= 600 && walk.elapsedMs <= 18000, 'invalid measured movement elapsed time');
+            for (const sample of walk.samples) {
+              assert.ok(Number.isFinite(sample.ms) && sample.ms>0 && sample.ms<3000, 'invalid renderer gap');
+              assert.ok(sample.scene === 'scene-neighborhood' && sample.mode === 'foot' &&
+                sample.x>=12.85 && sample.x<=17.55 && Math.abs(sample.z-6.3)<=0.30, 'walk left the expected sidewalk');
+              assert.ok(sample.config.profile === 'mobile-low', 'not Mobile Low');
+              assert.deepEqual(effective(sample.config), effective(walk.initial.config), 'effective rendering changed during the timed route');
+            }
+            const sorted = walk.samples.map(sample=>sample.ms).sort((a,b)=>a-b);
+            const at = q => sorted[Math.ceil(sorted.length*q)-1];
+            const longCount = sorted.filter(ms=>ms>75).length;
+            return {count:sorted.length,p50:at(0.5),p95:at(0.95),longCount,longShare:longCount/sorted.length,
+              elapsed:walk.elapsedMs, start:[walk.initial.x,walk.initial.z], end:[walk.end.x,walk.end.z], qualitySteps:[...new Set(walk.samples.map(sample=>sample.config.qualityStep))],config:effective(walk.initial.config)};
+          };
+          assert.equal(before.walking?.length, 2, 'two baseline walks required');
+          assert.equal(after.walking?.length, 2, 'two candidate walks required');
+          for (const [i, pair] of before.walking.map((walk,i)=>[walk,after.walking[i]]).entries()) {
+            const a=stats(pair[0]), b=stats(pair[1]);
+            console.log(`walking trial ${i+1} (long frame >75ms): ${JSON.stringify(a)} -> ${JSON.stringify(b)}`);
+            assert.deepEqual(a.config, b.config, 'unmatched walking graphics configuration');
+            assert.ok(Math.abs(a.start[0]-b.start[0])<=0.35 && Math.abs(a.end[0]-b.end[0])<=0.35 &&
+              Math.abs(a.start[1]-b.start[1])<=0.25 && Math.abs(a.end[1]-b.end[1])<=0.25, 'walking paths differ');
+            // Fixed noise allowances for software Chromium, not phone FPS.
+            assert.ok(b.p50 <= a.p50*1.20+5, 'walking median regression');
+            assert.ok(b.p95 <= a.p95*1.30+10, 'walking tail regression');
+            assert.ok(b.longShare <= a.longShare+0.12, 'walking long-frame share regression');
+          }
+          CHECK
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-sidewalk-material-comparison
+          path: ${{ runner.temp }}/chester-street-evidence
+          if-no-files-found: error
