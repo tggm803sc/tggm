@@ -128,6 +128,16 @@ function escapeHtml(value){
 }
 export function renderDashboard(snapshot){
   if(snapshot?.schema!=='tgg.one-os.integration.v1')throw new Error('one_os_invalid_dashboard_data');
+  const preview=snapshot.worldPreview;
+  const prefix='https://github.com/'+REPOSITORY;
+  const safeArtifact=/^https:\/\/github\.com\/tggm803sc\/tggm\/actions\/runs\/[1-9][0-9]*\/artifacts\/[1-9][0-9]*$/;
+  const previewCard=preview?'<article><h2>TGG World · Moving Day preview</h2>'+
+    '<p class="status">'+escapeHtml(preview.status)+'</p>'+
+    '<p class="small">PR head: '+escapeHtml(preview.head||'unavailable')+'</p>'+
+    '<p><a href="'+prefix+'/pull/561">Open draft PR #561</a></p>'+
+    (safeArtifact.test(preview.artifactUrl||'')?'<p><a href="'+escapeHtml(preview.artifactUrl)+
+      '">Download exact draft build</a></p>':'')+
+    '<p>This is a draft build. Gameplay checks and publication approval are separate.</p></article>':'';
   const cards=snapshot.tracks.map(t=>{
     const url='https://github.com/'+REPOSITORY+'/pull/'+t.pr;
     const color=t.status==='ci-green'?'#116b4c':t.status==='failing'?'#b42318':'#946200';
@@ -150,7 +160,7 @@ export function renderDashboard(snapshot){
     '<header><h1>ONE TGG OS · Integration Hub</h1><p>Read-only GitHub evidence · '+escapeHtml(snapshot.asOf)+'</p>'+
     '<p>'+snapshot.summary.passed+'/'+snapshot.summary.total+' CI checks passed, '+
     snapshot.summary.pending+' pending, '+snapshot.summary.failed+' failed. <strong>No services activated.</strong></p></header>'+
-    '<main>'+cards+'</main><footer><p>Protected: PRs #522, #531, #537; main, live saves, and The-Studio.</p>'+
+    '<main>'+previewCard+cards+'</main><footer><p>Protected: PRs #522, #531, #537; main, live saves, and The-Studio.</p>'+
     '<p>Each PR requires separate owner authorization. CI green does not authorize merging or deployment.</p></footer>'+
     '</body></html>\n';
 }
