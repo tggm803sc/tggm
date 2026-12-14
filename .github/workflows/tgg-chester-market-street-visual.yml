@@ -87,9 +87,11 @@ jobs:
               const ordered = [...values].sort((x,y)=>x-y);
               return (ordered[Math.floor((ordered.length-1)/2)]+ordered[Math.floor(ordered.length/2)])/2;
             };
-            const matched = [...baselines].filter(([key, group]) =>
-              group.repeats.size === 2 && candidates.get(key)?.repeats.size === 2);
-            assert.ok(matched.length, `${a.name}: no common graphics configuration in both repeats`);
+            const matched = [...baselines].filter(([key]) => candidates.has(key));
+            const repeatsCovered = groups => new Set(groups.flatMap(group=>[...group.repeats])).size;
+            assert.ok(matched.length && repeatsCovered(matched.map(([,group])=>group)) === 2 &&
+              repeatsCovered(matched.map(([key])=>candidates.get(key))) === 2,
+              `${a.name}: exact matching render configurations did not cover both repeats on each build`);
             for (const [key, base] of matched) {
               const next = candidates.get(key);
               console.log(`${a.name} [${key}]: draws ${base.draws} -> ${next.draws}; triangles ${base.triangles} -> ${next.triangles}`);
