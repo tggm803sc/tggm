@@ -103,6 +103,32 @@ try {
   assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
   await approval.check();
   await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  const toggleSceneFeed = async blocked => page.evaluate(blocked => {
+    if (!window.__tggQABlockScene) {
+      window.__tggQABlockScene = event => {
+        const frame = document.querySelector('.beta-game iframe');
+        if (window.__tggQASceneBlocked && event.source === frame?.contentWindow && event.origin === location.origin && event.data?.kind === 'scene') {
+          event.stopImmediatePropagation();
+        }
+      };
+      window.addEventListener('message',window.__tggQABlockScene,true);
+    }
+    window.__tggQASceneBlocked = blocked;
+  },blocked);
+  await toggleSceneFeed(true);
+  await page.getByText('Game feed paused · waiting to reconnect', {exact:true}).waitFor();
+  assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
+  await toggleSceneFeed(false);
+  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await toggleSceneFeed(true);
+  await page.getByText('Game feed paused · waiting to reconnect', {exact:true}).waitFor();
+  await stop.click();
+  await toggleSceneFeed(false);
+  await page.getByText(/^Your controls · scene-corridor/).waitFor();
+  assert.equal(await approval.isChecked(), false);
+  assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
+  assert.equal(await game.locator('body').evaluate(() => location.href),before.url);
+  console.log('PASS: missed game updates revoke driving; auto-approval reconnects without reload, but Take Back stays in effect.');
   await page.getByRole('button', { name:'End test session' }).click();
   assert.equal(await page.locator('[data-beta-auto-grant]').evaluate(x => x.checked), false);
   assert.equal(await page.getByRole('button', { name:'Open disposable game' }).isEnabled(), true);
