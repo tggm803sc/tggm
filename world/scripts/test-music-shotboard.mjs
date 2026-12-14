@@ -39,13 +39,16 @@ try {
     await board.getByRole('button', { name: 'Add planned shot' }).click();
     const current = board.locator('#music-shot-list article').filter({ hasText: 'Unit 2B camera reference' });
     assert.equal(await current.getByRole('button', { name: 'Approve this take' }).isDisabled(), true);
-    await current.getByLabel('Local draft take').setInputFiles(video);
+    // The file input and the preview video are separate accessible controls.
+    const input = current.getByLabel('Local draft take', { exact: true });
+    const preview = current.getByLabel('Local draft take preview', { exact: true });
+    assert.equal(await input.getAttribute('type'), 'file');
+    assert.equal(await preview.count(), 1);
+    await input.setInputFiles(video);
     await current.getByText('Take is playable.', { exact: false }).waitFor();
     await current.getByRole('button', { name: 'Review trim' }).click();
-    await page.waitForFunction(() => {
-      const v = document.querySelector('#music-shot-list video');
-      return v.paused && v.currentTime >= .75;
-    });
+    const videoHandle = await preview.elementHandle();
+    await page.waitForFunction((v) => v.paused && v.currentTime >= .75 && v.currentTime < v.duration - .5, videoHandle);
     await current.getByRole('button', { name: 'Approve this take' }).click();
 
     await board.getByLabel('Shot name', { exact: true }).fill('Pending take');
