@@ -169,7 +169,7 @@ import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
-import { crossStackhouseWalk, STACKHOUSE_FRONT } from './stackhouse-threshold.js';
+import { crossStackhouseWalk, STACKHOUSE_FRONT, stackhousePorchCameraWeight } from './stackhouse-threshold.js';
 import {
   MOUNT_RETRY_AFTER,
   mountFailureMessage,
@@ -6796,7 +6796,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    const snap = immediate || sideJump;
+    // A lateral approach can leave the street boom pointing west, while the
+    // house instantly selects an eye fallback against its porch. Blend both
+    // regions into the same short, under-roof camera *before* the seam.
+    const porchWeight = stackhousePorchCameraWeight(currentSceneId,player.x,player.z);
+    if (porchWeight > 0) {
+      solved.lerp(new THREE.Vector3(player.x + .82,(player.y || 0) + 1.86,player.z + 2.65),porchWeight);
+      aim.lerp(new THREE.Vector3(player.x,(player.y || 0) + 1.18,player.z - .3),porchWeight);
+    }
+    const snap = immediate || (sideJump && porchWeight===0);
     const smooth = snap ? 1 : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
@@ -6808,8 +6816,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // body, and reveals again after it has moved clear, rather than blinking
     // at the instant the desired camera tier changes.
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
-    if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
-    if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
+    const hideWithBoom = solvedRig.hideBody && porchWeight < .5;
+    if (hideWithBoom && separation < 0.42) footBodyHidden = true;
+    if (!hideWithBoom && (separation > 0.60 || immediate)) footBodyHidden = false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);

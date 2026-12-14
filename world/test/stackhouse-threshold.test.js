@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crossStackhouseWalk, STACKHOUSE_FRONT as front } from '../src/world/game/stackhouse-threshold.js';
+import { crossStackhouseWalk, STACKHOUSE_FRONT as front, stackhousePorchCameraWeight } from '../src/world/game/stackhouse-threshold.js';
 
 test('walking through the physical front door and onto the porch keeps the region', () => {
   assert.equal(crossStackhouseWalk(front.home, {x:0.2,z:7}, {x:0.2,z:7.4}), null);
@@ -19,4 +19,15 @@ test('cars, stationary samples and capsules outside the paved walk do not cross'
   assert.equal(crossStackhouseWalk(front.home,a,b,'vehicle'),null);
   assert.equal(crossStackhouseWalk(front.home,a,a),null);
   assert.equal(crossStackhouseWalk(front.home,{x:1.8,z:10.8},{x:1.8,z:10.9}),null);
+});
+
+test('the porch camera blend is identical on both sides of the scene seam and fades outside the path', () => {
+  for(const z of [10.56,10.85,10.98,11.26]) {
+    assert.equal(stackhousePorchCameraWeight(front.home,.1,z),1);
+    assert.equal(stackhousePorchCameraWeight(front.street,.1,z),1);
+  }
+  const blend=stackhousePorchCameraWeight(front.street,0,12.1);
+  assert(blend>0 && blend<1);
+  assert.equal(stackhousePorchCameraWeight(front.home,5,10.85),0);
+  assert.equal(stackhousePorchCameraWeight('scene-apartments',0,10.85),0);
 });
