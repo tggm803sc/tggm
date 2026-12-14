@@ -12,7 +12,7 @@ export const AGENTS=Object.freeze({
 const FIX_KINDS=new Set(['replace-exact','ensure-final-newline','trim-trailing-whitespace']);
 const MAX_BODY=16_384,MAX_FILE=512*1024;
 const normalize=value=>{
-  if(typeof value!=='string'||!value||value.includes('\\')||value.includes('\\0')||value.startsWith('/'))
+  if(typeof value!=='string'||!value||value.includes('\\')||value.includes('\0')||value.startsWith('/'))
     throw new Error('invalid_path');
   const parts=value.split('/');
   if(parts.some(x=>!x||x==='.'||x==='..'||x.startsWith('.')))throw new Error('invalid_path');
@@ -20,7 +20,7 @@ const normalize=value=>{
 };
 export function parseFix(body){
   if(typeof body!=='string'||body.length>MAX_BODY)throw new Error('invalid_issue_body');
-  const matches=[...body.matchAll(/<!--\\s*tgg-fix:v1\\s*([\\s\\S]*?)\\s*-->/g)];
+  const matches=[...body.matchAll(/<!--\s*tgg-fix:v1\s*([\s\S]*?)\s*-->/g)];
   if(matches.length!==1)throw new Error('single_tgg_fix_block_required');
   let spec;
   try{spec=JSON.parse(matches[0][1]);}catch{throw new Error('invalid_fix_json');}
@@ -38,7 +38,7 @@ export function validateFix(spec,agent){
   if(spec.kind==='replace-exact'){
     if(typeof spec.find!=='string'||!spec.find||spec.find.length>4000
       ||typeof spec.replace!=='string'||spec.replace.length>4000)throw new Error('invalid_exact_replacement');
-    if(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]/.test(spec.find+spec.replace))throw new Error('control_characters_forbidden');
+    if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(spec.find+spec.replace))throw new Error('control_characters_forbidden');
   }else if(spec.find!==undefined||spec.replace!==undefined)throw new Error('unexpected_fix_fields');
   return file;
 }
@@ -52,8 +52,8 @@ export function applyFix(text,spec){
     return revised;
   }
   const revised=spec.kind==='ensure-final-newline'
-    ?text.replace(/\\n*$/,'')+'\\n'
-    :text.replace(/[ \\t]+(?=\\r?$)/gm,'');
+    ?text.replace(/\n*$/,'')+'\n'
+    :text.replace(/[ \t]+(?=\r?$)/gm,'');
   if(revised===text)throw new Error('no_change');
   return revised;
 }
@@ -80,8 +80,8 @@ async function main(){
   if(!options['--agent']||!options['--issue-file'])throw new Error('agent_and_issue_required');
   const body=await fs.readFile(options['--issue-file'],'utf8');
   const result=await preparePatch({repoRoot:options['--repo-root']||process.cwd(),agent:options['--agent'],issueBody:body,write:command==='apply'});
-  process.stdout.write(JSON.stringify(result)+'\\n');
+  process.stdout.write(JSON.stringify(result)+'\n');
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+path.resolve(process.argv[1])).href){
-  main().catch(error=>{process.stderr.write('TGG agent blocked: '+error.message+'\\n');process.exitCode=1;});
+  main().catch(error=>{process.stderr.write('TGG agent blocked: '+error.message+'\n');process.exitCode=1;});
 }
