@@ -36,7 +36,7 @@ export function batchChesterGrassBlades(root) {
       const geo = blade.geometry;
       const spec = geo?.parameters;
       if (!blade.isMesh || blade.isInstancedMesh || blade.children.length > 0 ||
-          blade.userData?.dynamic || !geo?.isCylinderGeometry ||
+          blade.userData?.dynamic || geo?.type !== 'CylinderGeometry' ||
           !Number.isFinite(spec?.height) || spec.height <= 0 ||
           spec.radiusTop !== TOP || spec.radiusBottom !== BOTTOM ||
           spec.radialSegments !== SEGMENTS || spec.heightSegments !== 1 ||
