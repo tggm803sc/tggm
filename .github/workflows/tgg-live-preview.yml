@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Check corridor graphics, driving and save isolation together
-        run: node --test test/{world-studio-row,world-build-kits,world-furniture-room,world-tgg-appliance-generator,beta-preview-update,corridor-traffic-appearance,beta-corridor-layout,beta-layout-versions,beta-room,beta-autosave,corridor,geo-guidance,world-vehicle-camera,tgg-weather-graphics,tgg-graphics-supervisor,digital-mindset}.test.js
+        run: node --test test/{world-midtown-facade,world-studio-row,world-build-kits,world-furniture-room,world-tgg-appliance-generator,beta-preview-update,corridor-traffic-appearance,beta-corridor-layout,beta-layout-versions,beta-room,beta-autosave,corridor,geo-guidance,world-vehicle-camera,tgg-weather-graphics,tgg-graphics-supervisor,digital-mindset}.test.js
       - run: npm run build
       - name: Install Chromium for private Live Editor proof
         run: npx playwright install --with-deps chromium

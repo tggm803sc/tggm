@@ -52,6 +52,21 @@ function tileRect(index, cols, rows) {
   };
 }
 
+/** Different frontage rhythms for the blocks visible from Meridian's entrance.
+ * Values are normalized within an existing atlas tile; no extra draw calls. */
+export function planMidtownWindow(building, row, col) {
+  const seed = hash(building.x * 3.1 + building.z * 1.7 + row * 12.7 + col * 5.3);
+  if (building.z > -44) return {seed, width:.6, height:.56, offset:.2, top:.16, lit:seed>.52, glow:.55+seed*.45};
+  const older = ['brick','warehouse'].includes(building.style);
+  const ribbon = ['glass','radio'].includes(building.style);
+  const pier = older && col % 4 === 3;
+  const width = pier ? .38 : ribbon ? .83 : .60 + (col % 3 === 1 ? -.10 : .05);
+  const height = older ? (row === 0 ? .44 : .60) : ribbon ? .41 : .52;
+  const occupancy = older ? .78 : ribbon ? .84 : .70;
+  const lit = seed > occupancy + (row % 3 === 0 ? .045 : -.035);
+  return {seed,width,height,offset:(1-width)/2,top:older ? .19 : .24,lit,glow:.25+seed*.28};
+}
+
 function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
   const scale = size / 512;
@@ -139,12 +154,12 @@ function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
     ctx.fillRect(0, rowTop + floorHeight * 0.94, size, floorHeight * 0.06);
     ctx.globalAlpha = 1;
     for (let col = 0; col < columns; col += 1) {
-      const seed = hash(building.x * 3.1 + building.z * 1.7 + row * 12.7 + col * 5.3);
-      const lit = seed > 0.52;
-      const x = col * columnWidth + columnWidth * 0.2;
-      const y = rowTop + floorHeight * 0.16;
-      const w = columnWidth * 0.6;
-      const h = floorHeight * 0.56;
+      const window = planMidtownWindow(building, row, col);
+      const { seed, lit } = window;
+      const x = col * columnWidth + columnWidth * window.offset;
+      const y = rowTop + floorHeight * window.top;
+      const w = columnWidth * window.width;
+      const h = floorHeight * window.height;
 
       // Recessed frame around each window, then glazing with a vertical
       // reflection gradient so panes read as glass rather than paint.
@@ -155,7 +170,7 @@ function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
       const glass = ctx.createLinearGradient(x, y, x, y + h);
       if (lit) {
         glass.addColorStop(0, palette.lit);
-        glass.addColorStop(0.55, palette.lit);
+        glass.addColorStop(0.55, building.z <= -44 ? '#9e846b' : palette.lit);
         glass.addColorStop(1, '#2a1d12');
       } else {
         glass.addColorStop(0, '#7d95a8');
@@ -171,7 +186,7 @@ function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
       // lit panes are copied, so the glow map is mostly black and costs one
       // extra texture for the whole atlas instead of one per building.
       if (lit && emissive) {
-        emissive.globalAlpha = 0.55 + seed * 0.45;
+        emissive.globalAlpha = window.glow;
         emissive.fillStyle = palette.lit;
         emissive.fillRect(x, y, w, h);
         emissive.globalAlpha = 1;
