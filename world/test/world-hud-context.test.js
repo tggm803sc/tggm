@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hudIsFreeRoam, promptKind, tutorialForControls } from '../src/world/ui/hud-context.js';
+import { hudIsFreeRoam, promptForControls, promptKind, tutorialForControls } from '../src/world/ui/hud-context.js';
 
 test('route and onboarding cues do not display a false interaction affordance', () => {
   for (const cue of ['I-77 South / Chester · 32 m · straight ahead', 'WASD to walk · E to interact · P for the phone', 'Find Zara under the marquee']) {
@@ -23,4 +23,13 @@ test('touch tutorial names its actual controls without changing desktop wording'
   const tip = 'Moving Day · WASD to walk · E to interact · P for the phone';
   assert.equal(tutorialForControls(tip, true), 'Moving Day · Use the stick to walk · Tap ACT to interact · Tap the phone button');
   assert.equal(tutorialForControls(tip, false), tip);
+});
+
+test('touch vehicle exit names the visible ACT control and keyboard still names E', () => {
+  assert.equal(promptForControls('Press E to get out', true), 'Tap ACT to get out');
+  assert.equal(promptForControls('Press E to get out', false), 'Press E to get out');
+  assert.equal(promptForControls('I-77 South / Chester · 32 m · E to get out', true),
+    'I-77 South / Chester · 32 m · Tap ACT to get out');
+  for (const cue of ['Press E to get out of bed', 'Hold E to load crate 808', 'Park at Chester · 32 m'])
+    assert.equal(promptForControls(cue, true), cue);
 });
