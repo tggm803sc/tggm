@@ -1,0 +1,32 @@
+name: TGG Music Video Shotboard
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-music-video-shotboard.yml'
+      - 'world/film-studio/concept-designer.html'
+      - 'world/film-studio/digital-production.html'
+      - 'world/film-studio/src/music-shotboard*'
+      - 'world/film-studio/test/music-shotboard.test.js'
+      - 'world/src/world/game/cinematic-sequences.js'
+      - 'world/scripts/test-music-shotboard.mjs'
+permissions:
+  contents: read
+jobs:
+  editorial-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test film-studio/test/music-shotboard.test.js
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: node scripts/test-music-shotboard.mjs
