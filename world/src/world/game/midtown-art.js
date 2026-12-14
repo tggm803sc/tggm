@@ -523,6 +523,26 @@ function drawInterior(ctx, building, palette, size = 256) {
   ctx.restore();
 }
 
+// A small visual-only relief kit for the first drivable Midtown blocks.
+export function planMidtownShopRelief(building) {
+  if (!building?.storefront || building.custom || building.style === 'lot' ||
+      ![building.x,building.z,building.w,building.d].every(Number.isFinite) ||
+      building.w < 5 || building.d < 2 || building.z < -165 || building.z > -44) return [];
+  const span = Math.min(11, building.w * .82);
+  const front = building.z + building.d / 2;
+  const venue = building.style === 'venue';
+  const canopyDepth = venue ? 1.02 : .62;
+  const part=(x,y,width,height,depth,tone)=>({x:building.x+x,y,z:front+depth/2+.034,width,height,depth,tone});
+  return [
+    part(-span*.48,2.20,.22,3.6,.20,0),
+    part(span*.48,2.20,.22,3.6,.20,0),
+    part(0,2.10,.13,3.2,.13,1),
+    part(0,.64,span,.18,.27,0),
+    part(0,3.86,span,.25,.23,1),
+    part(0,4.24,span,.16,canopyDepth,1),
+  ];
+}
+
 /** Merge the lit shop interiors into one atlas-backed mesh. */
 export function buildShopfrontBatch(buildings = []) {
   const cols = 8;
@@ -537,6 +557,7 @@ export function buildShopfrontBatch(buildings = []) {
   texture.anisotropy = 4;
   const geometries = [];
   let slot = 0;
+  let reliefStores = 0;
 
   buildings.forEach((building) => {
     if (building.custom || !building.storefront || building.style === 'lot' || slot >= cols * rows) return;
@@ -548,6 +569,22 @@ export function buildShopfrontBatch(buildings = []) {
     ctx.translate(col * tile, row * tile);
     drawInterior(ctx, building, palette, tile);
     ctx.restore();
+    const relief = reliefStores < 12 ? planMidtownShopRelief(building) : [];
+    if (relief.length) {
+      reliefStores += 1;
+      for (const [i,color] of [palette.wall,palette.trim].entries()) {
+        ctx.fillStyle = color;
+        ctx.fillRect(col * tile + 2 + i * 10, row * tile + 2, 8, 8);
+      }
+      for (const part of relief) {
+        const box = new THREE.BoxGeometry(part.width,part.height,part.depth);
+        const u = (col*tile + 6 + part.tone*10)/canvas.width;
+        const v = 1 - (row*tile + 6)/canvas.height;
+        for (let i=0;i<box.attributes.uv.count;i++) box.attributes.uv.setXY(i,u,v);
+        box.translate(part.x,part.y,part.z);
+        geometries.push(box);
+      }
+    }
     slot += 1;
 
     const width = building.w * 0.94;
