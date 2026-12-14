@@ -19,6 +19,7 @@ export function mountBetaRoom() {
       <p role="status" data-beta-status>Waiting for the game…</p>
       <p data-live-vehicle aria-label="Live vehicle readout" hidden></p>
       <button type="button" class="button primary" data-beta-grant>Hand over game controls</button>
+      <label><input type="checkbox" data-beta-auto-grant> Auto-approve game control for this room</label>
       <button type="button" class="button secondary" data-beta-stop>Take back controls</button>
       <button type="button" class="button secondary" data-beta-close>End test session</button>
       <div class="beta-pad" aria-label="Game controls">
@@ -60,6 +61,8 @@ export function mountBetaRoom() {
   const open = host.querySelector('[data-open-room]');
   const grant = host.querySelector('[data-beta-grant]');
   const stop = host.querySelector('[data-beta-stop]');
+  const autoGrant = host.querySelector('[data-beta-auto-grant]');
+  autoGrant.checked = false;
   const status = host.querySelector('[data-beta-status]');
   const live = host.querySelector('[data-live-vehicle]');
   let liveExpiry;
@@ -68,7 +71,7 @@ export function mountBetaRoom() {
   const buttons = [...host.querySelectorAll('[data-key]')];
   const vehiclePad = host.querySelector('[aria-label="Vehicle controls"]');
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
-  let token = '', armed = false, ready = false, vehicle = false, rpt;
+  let token = '', armed = false, requested = false, ready = false, vehicle = false, rpt;
   const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
   let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
@@ -78,8 +81,10 @@ export function mountBetaRoom() {
     post, status:host.querySelector('[data-preview-updater]'), toggle:host.querySelector('[data-preview-auto]'),
   });
   const update = () => {
-    grant.disabled = !ready || armed;
-    stop.disabled = !armed;
+    grant.disabled = !ready || requested;
+    autoGrant.disabled = !ready;
+    stop.disabled = !armed && !requested && !autoGrant.checked;
+    if (!armed && !requested && ready) status.textContent = 'Your controls';
     for (const b of buttons) b.disabled = !armed;
     vehiclePad.hidden = !vehicle;
     for (const b of driveButtons) b.disabled = !armed || !vehicle;
@@ -88,10 +93,21 @@ export function mountBetaRoom() {
       clearTimeout(liveExpiry); live.hidden = true; live.textContent = '';
     }
   };
-  const disarm = () => { armed = false; post('revoke'); update(); };
+  const arm = () => {
+    if (!ready || !token || requested || document.hidden || room.hidden) return;
+    requested = true;
+    post('grant');
+    update();
+  };
+  const disarm = (clearApproval = false) => {
+    if (clearApproval) autoGrant.checked = false;
+    requested = false; armed = false;
+    if (token) post('revoke');
+    update();
+  };
   open.onclick = () => {
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
-    ready = false; armed = false; vehicle = false;
+    ready = false; armed = false; requested = false; vehicle = false; autoGrant.checked = false;
     const url = new URL('../world.html', location.href);
     url.searchParams.set('mission-preview', 'digital-mindset');
     url.searchParams.set('beta-room', token);
@@ -107,20 +123,22 @@ export function mountBetaRoom() {
     const [target, variant] = button.dataset.look.split(':');
     post('corridor-look', { target, variant });
   };
-  grant.onclick = () => {
-    if (!ready) return;
-    post('grant');
+  grant.onclick = arm;
+  autoGrant.onchange = () => {
+    if (autoGrant.checked) arm();
+    else disarm(true);
   };
-  stop.onclick = disarm;
+  stop.onclick = () => disarm(true);
   host.querySelector('[data-beta-close]').onclick = () => {
-    disarm(); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
+    disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();
   };
   window.addEventListener('message', e => {
     const m = e.data;
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
-    ready = true; armed = m.armed === true;
+    ready = true;
+    armed = requested && !document.hidden && !room.hidden && m.armed === true;
     if (m.kind === 'update-checkpoint') { updateAck(m); return; }
     if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }
     if (m.kind === 'corridor-look' || m.kind === 'exit-guide-contrast') unsaved = true;
@@ -141,6 +159,7 @@ export function mountBetaRoom() {
     }
     update();
     if (m.kind === 'scene') {
+      if (autoGrant.checked) arm();
       clearTimeout(liveExpiry);
       const v = m.vehicle;
       if (armed && vehicle && v && [v.x, v.z, v.heading, v.speed].every(Number.isFinite)) {
@@ -170,7 +189,7 @@ export function mountBetaRoom() {
   for (const button of driveButtons) button.onclick = () => {
     if (armed && vehicle) post('drive', button.dataset.drive);
   };
-  window.addEventListener('pagehide', disarm);
+  window.addEventListener('pagehide', () => disarm(true));
   document.addEventListener('visibilitychange', () => { if (document.hidden) disarm(); });
   update();
   if (autoResume) {
