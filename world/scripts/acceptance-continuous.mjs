@@ -1387,10 +1387,15 @@ async function returnToFamilyDoorAfterContinue() {
     const {save,session} = window.__TGG_WORLD__;
     const {profile,world,progress} = save;
     const body=session.debugBody();
+    const rawApartment=world.life?.apartment;
     return {scene:session.debugPose().scene, pos:session.debugPose().player, sleeping:body?.openingBed,
+      apartmentStorage:rawApartment===undefined ? 'absent' : rawApartment===null ? 'null' : 'object',
       stable:{slot:save.slot,profileId:profile.id,cash:profile.cash,entry:world.entry,
         ownedCar:world.garage?.activeVehicleId,garage:world.garage,
-        story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment}};
+        // The authored defaultLife apartment is null. On the first need tick
+        // the save writer may materialize that existing empty representation.
+        // Compare every stored field strictly as soon as it is a real object.
+        story:world.story,missions:progress.missionsCompleted,apartment:rawApartment ?? null}};
   });
   await interact(/get out of bed/i,'wake');
   for (const [x,z,label,tolerance] of [
@@ -1449,6 +1454,7 @@ async function returnToFamilyDoorAfterContinue() {
   const inside=await snapshot();
   if (Math.abs(inside.pos.x)>1.3 || inside.pos.z<4.8 || inside.pos.z>6.3 || inside.sleeping) throw new Error('Touch walking did not enter the real living room: '+JSON.stringify(inside));
   assertFirstNightState('reenter family living room',resumed.stable,inside.stable);
+  record('family-door:apartment-storage',{before:resumed.apartmentStorage,after:inside.apartmentStorage});
   await captureCheckpoint('family-door-reentered');
   await traceWalking('second-outbound',[[0,11.65,'hold touch through front door and across porch again']],'scene-neighborhood');
   const again=await snapshot();
