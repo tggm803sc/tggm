@@ -1,0 +1,173 @@
+name: TGG AI Live Test four-lane grid
+on:
+  pull_request:
+    branches: [dot/tgg-ai-live-test-moving-day]
+    paths:
+      - '.github/workflows/tgg-ai-live-test-grid.yml'
+      - 'world/scripts/live-test/grid*.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-live-grid-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  EXPECTED_GAME_SHA: c7e86605e07384cb420497c25dc905e6a1b1b88f
+  EXPECTED_TOOL_SHA: ${{ github.event.pull_request.head.sha }}
+  LIVE_RUN: ${{ github.run_id }}
+  LIVE_ATTEMPT: ${{ github.run_attempt }}
+
+jobs:
+  build-once:
+    if: github.repository == 'tggm803sc/tggm' && github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/tgg-ai-live-test-grid'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c7e86605e07384cb420497c25dc905e6a1b1b88f
+          path: pinned-game
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the pinned candidate exactly once
+        id: pack
+        working-directory: pinned-game/world
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_GAME_SHA"
+          npm ci
+          npm run build
+          mkdir -p "$RUNNER_TEMP/tgg-grid-build"
+          LC_ALL=C tar --sort=name -czf "$RUNNER_TEMP/tgg-grid-build/world.tar.gz" -C dist .
+          export LIVE_BUILD_SHA256="$(sha256sum "$RUNNER_TEMP/tgg-grid-build/world.tar.gz" | cut -d' ' -f1)"
+          echo "digest=$LIVE_BUILD_SHA256" >> "$GITHUB_OUTPUT"
+          node ../../world/scripts/live-test/evidence.mjs origin "$RUNNER_TEMP/tgg-grid-build"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgg-grid-one-build-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-grid-build/
+          if-no-files-found: error
+          retention-days: 14
+
+  lane:
+    needs: build-once
+    name: Live Test / ${{ matrix.recipe }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        recipe: [touch, keyboard, collision, visuals]
+    env:
+      LIVE_BUILD_SHA256: ${{ needs.build-once.outputs.digest }}
+      LIVE_LANE: ${{ matrix.recipe }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c7e86605e07384cb420497c25dc905e6a1b1b88f
+          path: pinned-game
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: tgg-grid-one-build-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-grid-build
+      - name: Require the same build before installing browser tools
+        working-directory: pinned-game/world
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_GAME_SHA"
+          node ../../world/scripts/live-test/grid.mjs build "$RUNNER_TEMP/tgg-grid-build"
+          test ! -e dist
+          mkdir dist
+          tar -xzf "$RUNNER_TEMP/tgg-grid-build/world.tar.gz" -C dist
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Run the fixed named recipe against loopback
+        id: gameplay
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-grid-lane
+        working-directory: pinned-game/world
+        run: |
+          set -euo pipefail
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          unset GITHUB_SHA TGG_GARAGE_SAVE TGG_GARAGE_START_ONLY TGG_FIRST_CAREER TGG_FIRST_NIGHT_RETURN TGG_RETURN_RICHBURG TGG_STREET_REVEAL TGG_CHROME TGG_VIEWPORT_WIDTH TGG_VIEWPORT_HEIGHT TGG_FAMILY_PORCH_VISUAL TGG_FAMILY_CAMERA_VISUAL TGG_PORCH_SUPPORT_PROOF TGG_OPENING_CHAPTER TGG_FAMILY_DOOR_CONTINUE TGG_INPUT
+          export TGG_BUILD_REF="$EXPECTED_GAME_SHA"
+          harness=scripts/acceptance-continuous.mjs
+          case "$LIVE_LANE" in
+            touch) export TGG_INPUT=touch TGG_OPENING_CHAPTER=1 TGG_FAMILY_DOOR_CONTINUE=1;;
+            keyboard) export TGG_INPUT=keyboard TGG_GARAGE_START_ONLY=1;;
+            collision)
+              export TGG_INPUT=touch TGG_OPENING_CHAPTER=1 TGG_FAMILY_DOOR_CONTINUE=1
+              harness=scripts/acceptance-grid-collision.mjs
+              node ../../world/scripts/live-test/grid-instrument.mjs scripts/acceptance-continuous.mjs "$harness"
+              ;;
+            visuals) export TGG_INPUT=touch TGG_OPENING_CHAPTER=1 TGG_FAMILY_DOOR_CONTINUE=1 TGG_FAMILY_PORCH_VISUAL=candidate TGG_FAMILY_CAMERA_VISUAL=candidate;;
+            *) exit 3;;
+          esac
+          node --input-type=module - <<'BROWSER' > "$TGG_EVIDENCE_DIR/browser.txt"
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+          try { console.log('Chromium '+browser.version()); } finally { await browser.close(); }
+          BROWSER
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node "$harness" http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - name: Emit lane receipt even after failure
+        if: always()
+        env:
+          LIVE_GAME_OUTCOME: ${{ steps.gameplay.outcome }}
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-grid-lane
+        run: node world/scripts/live-test/grid.mjs make "$TGG_EVIDENCE_DIR"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-grid-${{ matrix.recipe }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-grid-lane/
+          if-no-files-found: error
+          retention-days: 14
+
+  verify-grid:
+    needs: [build-once, lane]
+    if: always() && needs.build-once.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      LIVE_BUILD_SHA256: ${{ needs.build-once.outputs.digest }}
+      LIVE_UPSTREAM_BUILD: ${{ needs.build-once.result }}
+      LIVE_UPSTREAM_LANES: ${{ needs.lane.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exercise the verifier rejection cases without calling the game or network
+        run: node --test world/scripts/live-test/evidence.test.mjs world/scripts/live-test/grid.test.mjs
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: tgg-grid-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-grid-download
+      - name: Require all four independent lanes and the same-run build
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_TOOL_SHA"
+          node world/scripts/live-test/grid.mjs verify "$RUNNER_TEMP/tgg-grid-download"
