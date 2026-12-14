@@ -43,6 +43,7 @@ const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 const returnAfterNight = process.env.TGG_FIRST_NIGHT_RETURN === '1';
 const resumeFamilyDoor = process.env.TGG_FAMILY_DOOR_CONTINUE === '1';
+const checkFamilyDoorHint = process.env.TGG_FAMILY_DOOR_HINT === '1';
 if (resumeFamilyDoor && (!chapterOne || !touch || garageSave || firstCareer || returnAfterNight)) throw new Error('The family door replay needs isolated normal opening touch.');
 if (returnAfterNight && (!chapterOne || firstCareer)) throw new Error('The first-night return needs the normal opening chapter route.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
@@ -1351,10 +1352,19 @@ async function returnToFamilyDoorAfterContinue() {
   const gap=Math.hypot(outside.pos.x-resumed.pos.x,outside.pos.z-resumed.pos.z);
   assertFirstNightState('resume outside family house',outside.stable,resumed.stable);
   if (gap>.4 || resumed.sleeping || nearDoor.test(await prompt())) throw new Error('Continue did not restore the same walking position outside: '+JSON.stringify({gap,resumed}));
+  if (checkFamilyDoorHint) {
+    const hint=page.locator('.w-prompt[data-kind="guide"] .w-prompt-label');
+    await hint.filter({hasText:/Walk to the Stackhouse family front door.*north side of Main Street/i}).waitFor();
+    record('family-door:outside-guide',{hint:await hint.textContent()});
+  }
   record('family-door:continued-outside',{position:resumed.pos,gap,awayFromDoor:true});
   await walkTo(0,7.8,{label:'walk back to the physical family door',tolerance:.22,timeout:35000});
   const act=page.locator('.w-touch-btn.interact');
   await act.waitFor({state:'visible'});
+  if(checkFamilyDoorHint) {
+    await page.getByText('Tap ACT to go back into the house',{exact:true}).waitFor();
+    record('family-door:touch-act-copy',{label:await prompt()});
+  }
   await captureCheckpoint('family-door-visible-act');
   await interact(nearDoor,'ACT at the physical family front door');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene==='scene-family-home');

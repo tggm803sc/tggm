@@ -2,7 +2,7 @@ name: TGG World Opening Chapter QA
 
 on:
   pull_request:
-    branches: [main, dot/world-private-bedroom-finishes]
+    branches: [main, dot/world-private-bedroom-finishes, dot/world-family-door-after-continue]
     paths:
       - 'world/scripts/acceptance-continuous.mjs'
       - 'world/src/world/game/apartment-scene.js'
@@ -36,14 +36,16 @@ jobs:
       - name: Fresh save, furnish and resume by emulated touch
         env:
           TGG_OPENING_CHAPTER: '1'
-          TGG_FAMILY_DOOR_CONTINUE: ${{ github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/world-family-door-after-continue' && '1' || '0' }}
+          TGG_FAMILY_DOOR_CONTINUE: ${{ github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'dot/world-family-door-after-continue' || github.head_ref == 'dot/world-android-family-door-guide') && '1' || '0' }}
           TGG_FIRST_NIGHT_RETURN: ${{ github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/world-close-moving-day-2b' && '1' || '0' }}
+          TGG_FAMILY_DOOR_HINT: ${{ github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/world-android-family-door-guide' && '1' || '0' }}
           TGG_INPUT: touch
           # Require the paid-career path only on the official combined candidate.
           TGG_FIRST_CAREER: ${{ ((github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'dot/moving-day-opening-production' || github.head_ref == 'dot/moving-day-opening-quality' || github.head_ref == 'dot/721-east-arrival-production')) || (github.event_name == 'workflow_dispatch' && github.repository == 'tggm803sc/tggm' && (github.ref_name == 'dot/moving-day-opening-production' || github.ref_name == 'dot/moving-day-opening-quality' || github.ref_name == 'dot/721-east-arrival-production'))) && '1' || '0' }}
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-opening-chapter
         run: |
           mkdir -p "$TGG_EVIDENCE_DIR"
+          if [ "$TGG_FAMILY_DOOR_HINT" = 1 ]; then node --test test/world-hud-context.test.js; fi
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT

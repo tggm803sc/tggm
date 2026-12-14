@@ -146,6 +146,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
+import { nearbyFamilyDoorCue } from '../ui/hud-context.js';
 import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
@@ -3481,6 +3482,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           enterVehicle('driver');
         }
         return;
+      }
+      if (currentSceneId === 'scene-neighborhood' && !currentMissionId) {
+        const door = anchors.find(anchor => anchor.id === 'home-door');
+        const cue = nearbyFamilyDoorCue(player, door);
+        if (cue) { setPrompt(cue); return; }
       }
       setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
         ? 'Your car is in the garage · take the side door from the kitchen'
