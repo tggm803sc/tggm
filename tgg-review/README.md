@@ -25,6 +25,10 @@ The new workflow **TGG PR Review Suite** runs on GitHub pull requests targeting 
 
 The review generates a short **GitHub Actions step summary**, plus redacted `review.json` and `review.md` evidence, uploaded as a seven-day `tgg-pr-review-evidence` artifact. The report contains file paths, line numbers, stable finding rule IDs, remediation guidance, and suggested checks. It **never emits raw source lines or suspect credential values** in the report.
 
+The rule engine classifies matches inside fully closed JavaScript/TypeScript string or regex literals as **informational observations**, separate from the actionable findings and P0–P3 triage score. It does **not** blanket-exclude test files: executable `eval(...)`, TLS bypasses, credential assignments and shell execution in test code are still reported. An Actions-workflow change always retains an owner-review risk floor (P2), even when all other matches are inert examples. Both JSON and Markdown preserve the classified observations and their paths and line numbers, without writing raw source contents.
+
+The classifier is deliberately conservative: incomplete/multiline syntax and interpolated templates are **not** automatically classified as inert. These are heuristics, not a JavaScript AST or proof of safety. The classification can be fooled by unusual syntax and requires human review.
+
 The rules flag possible problems for human review. A green review job is **not** proof that the PR is secure, safe, compliant or functionally correct. Large or unsafe diffs fail closed for explicit manual inspection. Reviewer CI does not approve, patch, push, merge, deploy, or interact with live saves or protected branches.
 
 The workflow only starts reviewing all main-bound PRs **after an independently approved merge of this draft onto main**. No permission is granted to create PR comments or commit suggested fixes. Protected PRs #522, #531 and #537 are outside this feature, as are active draft PRs #588, #589, #592, #594 and The-Studio Safe Recovery Mode.
@@ -47,6 +51,6 @@ node --check tgg-review/cli.mjs
 node --test tgg-review/engine.test.mjs
 ~~~
 
-The tests check path traversal refusal, diff line locations, risky additions, excluded removed lines, sensitive-change governance, per-area test suggestions, partial-review honesty, and that suspected secret values are never reproduced.
+The tests check path traversal refusal, diff line locations, risky additions, excluded removed lines, sensitive-change governance, per-area test suggestions, partial-review honesty, and that suspected secret values are never reproduced. The expanded cases also exercise inert regex definitions, negative test fixture strings, actual executable unsafe operations inside tests, shell commands passed to execution APIs, and governance priority floors.
 
 **TGG FIRST. FREE FIRST. GITHUB FIRST. ONE TGG OS.**
