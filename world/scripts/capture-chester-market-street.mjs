@@ -30,6 +30,7 @@ try {
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugState.sceneId === 'scene-family-home');
   const footprint = await page.evaluate(() => {
     const { session } = window.__TGG_WORLD__;
+    session.applyDisplayProfile('mobile-low', { silent: true });
     session.enterScene('scene-neighborhood', { spawn: { x: 12, z: 8, heading: 0 } });
     session.debugSetHour(11);
     const pose = session.debugPose();
@@ -42,17 +43,55 @@ try {
   ];
   const frames = [];
   for (const { name, ...pose } of shots) {
-    const actual = await page.evaluate((pose) => window.__TGG_WORLD__.session.debugObserve(pose), pose);
-    await page.evaluate(() => new Promise(resolve => {
-      let count = 0; const step = () => ++count === 5 ? resolve() : requestAnimationFrame(step);
-      requestAnimationFrame(step);
-    }));
-    const state = await page.evaluate(() => window.__TGG_WORLD__.session.debugState);
-    assert.equal(state.sceneId, 'scene-neighborhood');
-    assert.ok(state.perf.drawCalls > 10, 'capture has no rendered world');
+    const trials = [];
+    let actual;
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const trial = await page.evaluate((pose) => {
+        const { session, graphics } = window.__TGG_WORLD__;
+        // Rebuild the same disposable scene so both passes start with the
+        // same traffic, culling and adaptive-budget history.
+        session.applyDisplayProfile('mobile-low', { silent: true });
+        session.enterScene('scene-neighborhood', { spawn: { x: 12, z: 8, heading: 0 } });
+        session.debugSetHour(11);
+        const actual = session.debugObserve(pose);
+        return new Promise((resolve, reject) => {
+          let previous = session.debugFrameStats().frames;
+          let warmup = 2, callbacks = 0;
+          const samples = [];
+          const step = () => {
+            if (++callbacks > 180) return reject(new Error('No new rendered frames at this pose'));
+            const rendered = session.debugFrameStats().frames;
+            if (rendered > previous) {
+              previous = rendered;
+              if (warmup) warmup--;
+              else {
+                const g = graphics();
+                const { profile, renderer, webgl, pixelRatio, shadows, shadowMapSize, drawDistance,
+                  post, ambientOcclusion, qualityStep, qualityLever } = g;
+                samples.push({
+                  rendered, scene: session.debugPose().scene, draws:g.render.calls, triangles:g.render.triangles,
+                  config:{profile,renderer,webgl,pixelRatio,shadows,shadowMapSize,drawDistance,post,ambientOcclusion,qualityStep,qualityLever},
+                });
+                if (samples.length === 4) return resolve({ actual, samples });
+              }
+            }
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        });
+      }, pose);
+      actual ??= trial.actual;
+      assert.deepEqual(trial.actual, actual);
+      for (const sample of trial.samples) {
+        assert.equal(sample.scene, 'scene-neighborhood');
+        assert.equal(sample.config.profile, 'mobile-low');
+        assert.ok(sample.draws > 10, 'capture has no rendered world');
+      }
+      trials.push(trial.samples);
+    }
     const path = join(out, prefix + '-' + name + '.png');
     await page.screenshot({ path, timeout: 60000, scale: 'css' });
-    frames.push({ name, actual, draws: state.perf.drawCalls, triangles: state.perf.triangles ?? null });
+    frames.push({ name, actual, trials });
   }
   assert.deepEqual(errors, []);
   await writeFile(join(out, prefix + '.json'), JSON.stringify({ staged: true, input: 'emulated touch, Chromium SwiftShader', footprint, viewport: page.viewportSize(), frames }, null, 2));
