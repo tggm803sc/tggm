@@ -12,6 +12,8 @@ $sidType = [System.Security.Principal.SecurityIdentifier]
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $admin = 'S-1-5-32-544'
 $system = 'S-1-5-18'
+# Windows owns OS volume roots through NT SERVICE\\TrustedInstaller on hosted runners.
+$trustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 $policyPath = [System.IO.Path]::GetFullPath($env:TGG_CONNECT_ACL_POLICY_PATH)
 if (([System.IO.File]::GetAttributes($policyPath) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
   throw 'Policy file must not be a reparse point.'
@@ -55,11 +57,11 @@ while ($directory) {
       throw 'The containing directory must have a protected owner-only ACL.'
     }
   } else {
-    if ($dirOwner -notin @($owner, $admin, $system)) {
+    if ($dirOwner -notin @($owner, $admin, $system, $trustedInstaller)) {
       throw 'An ancestor directory has an untrusted owner.'
     }
     foreach ($rule in $dirAllows) {
-      if ($rule.IdentityReference.Value -notin @($owner, $admin, $system) -and
+      if ($rule.IdentityReference.Value -notin @($owner, $admin, $system, $trustedInstaller) -and
           ([int]$rule.FileSystemRights -band $danger) -ne 0) {
         throw 'An ancestor directory grants write/delete privileges to a non-owner.'
       }
