@@ -17,7 +17,7 @@ const TOP = 0.012;
 const BOTTOM = 0.006;
 const SEGMENTS = 4;
 
-export function batchChesterGrassBlades(root) {
+export function batchChesterGrassBlades(root,{retainSource=false}={}) {
   if (!root?.isObject3D) return { applied:false, reason:'invalid-scene-root' };
   const clumps = [];
   root.traverse(node => {
@@ -81,15 +81,36 @@ export function batchChesterGrassBlades(root) {
   batch.computeBoundingSphere();
   root.add(batch);
 
-  // No collision or lifecycle information is stored on the decorative blades.
-  // Keep the empty grass-clump parent markers for debugging; free only their
-  // unique geometry. The shared PBR material stays owned by the scene.
-  for (const {blade} of blades) {
-    blade.parent.remove(blade);
-    blade.geometry.dispose();
+  // Production owns and disposes the old geometry, unchanged.
+  // QA retains the 216 blades in the SAME scene to compare true A/B rendering.
+  if(retainSource===true){
+    root.userData.chesterGrassBenchmark={
+      blades:blades.map(({blade})=>blade),batch,count:blades.length,
+    };
+    setChesterGrassBenchmarkMode(root,'0');
+  }else{
+    for(const {blade} of blades){
+      blade.parent.remove(blade);
+      blade.geometry.dispose();
+    }
   }
   return {
     applied:true, clumps:clumps.length, blades:blades.length,
     drawCallsAvoided:blades.length-1, instancedDraws:1,
+    ...(retainSource===true?{benchmarkOnly:true}:{}),
   };
+}
+
+/** QA-only A/B switch; real production scenes cannot invoke this. */
+export function setChesterGrassBenchmarkMode(root,mode){
+  if(mode!=='0'&&mode!=='1')throw Error('chester_benchmark_invalid_toggle');
+  const fixture=root?.userData?.chesterGrassBenchmark;
+  if(!fixture||fixture.count!==216||fixture.blades.length!==216||
+    !fixture.batch?.isInstancedMesh||fixture.batch.count!==216)
+    throw Error('chester_benchmark_missing_same_scene_source');
+  fixture.batch.visible=mode==='1';
+  for(const blade of fixture.blades)blade.visible=mode==='0';
+  fixture.mode=mode;
+  return {mode,sourceBlades:fixture.count,instanceCount:fixture.batch.count,
+    sameScene:true,trafficMutation:false,saveMutation:false};
 }
