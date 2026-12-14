@@ -1,3 +1,4 @@
+import { startPreviewAutosave } from './game/beta-autosave.js';
 import { installBetaRoom } from './game/beta-room-bridge.js';
 import { mountMindset } from './game/digital-mindset-panel.js';
 import { advanceMindset } from './digital-mindset.js';
@@ -296,7 +297,9 @@ function clearRoot() {
 let disposeCoopPanel;
 let disposeMindset;
 let disposeBetaRoom;
+let disposePreviewAutosave;
 function teardownGame() {
+  disposePreviewAutosave?.(); disposePreviewAutosave = null;
   disposeBetaRoom?.(); disposeBetaRoom = null;
   disposeMindset?.();
   disposeMindset = null;
@@ -2450,6 +2453,9 @@ function startGame(missionId, options = {}) {
   else session.start(missionId, options);
   disposeBetaRoom = installBetaRoom(session);
   if (mindsetPreview) {
+    disposePreviewAutosave = startPreviewAutosave(() => {
+      if (RUNTIME.session === session) persistSave();
+    });
     disposeMindset = mountMindset({
       root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
       route: () => session.pinDigitalMindsetStudio(),

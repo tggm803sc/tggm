@@ -22,7 +22,7 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-key=" ">Brake</button>
         <button type="button" class="button secondary" data-key="e">Interact</button>
       </div>
-      <p class="note">Handoff lasts five minutes. You can still use your own keyboard in the game. End the room to discard its session.</p>
+      <p class="note">Handoff lasts five minutes. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
     </div>
   </div>`;
   const room = host.querySelector('.beta-game');
@@ -48,7 +48,7 @@ export function mountBetaRoom() {
     url.searchParams.set('mission-preview', 'digital-mindset');
     url.searchParams.set('beta-room', token);
     frame.src = url.href;
-    status.textContent = 'Create a new career in the game to start the handoff.';
+    status.textContent = 'Start or continue your separate test career to enable handoff.';
     room.hidden = false; open.disabled = true; update();
   };
   grant.onclick = () => {

@@ -35,9 +35,10 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), false);
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1')), null);
+  assert.ok(await page.evaluate(() => Boolean(localStorage.getItem('tgg-world:qa:beta-room:saves:v1'))));
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await page.getByRole('button', { name: 'End test session' }).click();
   assert.equal(await page.locator('.beta-game').isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('PASS: actual embedded World; in-memory career; grant, revoke and end; canonical career untouched');
+  console.log('PASS: actual embedded World; separate career; grant, revoke and end; canonical career untouched');
 } finally { await browser.close(); }
