@@ -34,6 +34,16 @@ test('Chester replaces exactly 18 x 12 unchanged grass blades with one instance 
   assert.equal(oldVertices,3456);
   const beforeGroups=root.children.filter(g=>g.name==='grass-clump');
   const result=batchChesterGrassBlades(root);
+  if(!result.applied){
+    const blade=originals[0];
+    console.error('CHESTER_GRASS_DIAGNOSTIC',JSON.stringify({
+      result,geometryType:blade.geometry?.type,isCylinderGeometry:blade.geometry?.isCylinderGeometry,
+      parameters:blade.geometry?.parameters,materialType:blade.material?.type,
+      transparent:blade.material?.transparent,castShadow:blade.castShadow,
+      receiveShadow:blade.receiveShadow,renderOrder:blade.renderOrder,
+      visible:blade.visible,childCount:blade.children.length,groupChildren:root.children[0]?.children?.length,
+    }));
+  }
   assert.deepEqual(result,{applied:true,clumps:18,blades:216,drawCallsAvoided:215,instancedDraws:1});
   const batch=root.getObjectByName('chester-instanced-grass-blades');
   assert.ok(batch?.isInstancedMesh);
