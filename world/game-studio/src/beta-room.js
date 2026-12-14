@@ -38,9 +38,12 @@ export function mountBetaRoom() {
           <button type="button" class="button secondary" data-look="trees:tall">Taller roadside pines</button>
           <button type="button" class="button secondary" data-look="lamps:white">Cooler streetlamps</button>
           <button type="button" class="button secondary" data-look="store:brick">Brick-colored store</button>
+          <button type="button" class="button secondary" data-look="traffic:free-flow">Free-flow traffic</button>
+          <button type="button" class="button secondary" data-look="traffic:busy">Busy traffic</button>
+          <button type="button" class="button secondary" data-look="traffic:original">Original traffic</button>
           <button type="button" class="button secondary" data-look="reset:default">Reset live edits</button>
         </div>
-        <p class="note">Visual comparisons only. No changes to routes, collision, or your saved game.</p>
+        <p class="note">Private previews only. Traffic presets change NPC pace and following distance, not the road layout or your saved game.</p>
         <p role="status" data-guide-result></p>
         <div data-layout-panel></div>
       </div>
@@ -109,7 +112,7 @@ export function mountBetaRoom() {
     if (m.kind === 'corridor-layout') layout.acknowledge(m.layout);
     if (m.kind === 'corridor-look') guideResult.textContent = ({
       trees: 'Roadside pines changed live.', lamps: 'Streetlamps changed live.',
-      store: 'Store facade changed live.', reset: 'Original graphics restored.',
+      traffic: ({'free-flow':'Free-flow traffic applied.',busy:'Busy traffic applied.',original:'Original traffic restored.'})[m.variant], store: 'Store facade changed live.', reset: 'Original graphics restored.',
     })[m.target] || '';
     if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
     if (m.kind === 'scene') {

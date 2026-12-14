@@ -1,4 +1,4 @@
-import { corridorTrafficClearance, corridorTrafficYield } from './corridor-traffic-clearance.js';
+import { corridorTrafficClearance, corridorTrafficYield, corridorFlowSpeed, corridorLeadGap } from './corridor-traffic-clearance.js';
 /**
  * I-77 North, Chester → Charlotte: a manually drivable corridor.
  *
@@ -248,15 +248,39 @@ function trafficCar(color, truck = false) {
   return group;
 }
 
+// Small, repeating color/grain swatch: no remote image or additional draw call.
+function corridorTurf() {
+  const size = 64, rgb = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
+    const stripe = Math.sin(y * Math.PI / 8) * .045;
+    const noise = ((Math.imul(x + 1, 124229) ^ Math.imul(y + 1, 42269)) & 31) / 31;
+    const tint = .85 + .23 * noise + stripe;
+    rgb.set([Math.round(91 * tint), Math.round(111 * tint), Math.round(70 * tint), 255], (y * size + x) * 4);
+  }
+  const map = new THREE.DataTexture(rgb, size, size);
+  map.name = 'i77-procedural-turf';
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(48, 144);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return material('#e0e3d8', { roughness: 1, map });
+}
+
 export function buildCorridor({ settings = {} } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-corridor';
   const colliders = [];
   const grounds = [];
   const traffic = [];
+  let trafficFlow = 'original';
 
   // Land either side of the road.
-  root.add(box(320, 0.1, LENGTH + 240, material('#40503a', { roughness: 1 }), [10, -0.07, LENGTH / 2]));
+  const turf = box(320, .1, LENGTH + 240, corridorTurf(), [10, -.07, LENGTH / 2]);
+  turf.name = 'i77-textured-turf';
+  root.add(turf);
   grounds.push({ minX: -150, maxX: 170, minZ: -40, maxZ: LENGTH + 80, top: 0, y: 0, tag: 'verge' });
 
   const roadMat = travelRoadMaterial(settings);
@@ -283,7 +307,11 @@ export function buildCorridor({ settings = {} } = {}) {
   grounds.push({ minX: SOUTH.minX - 1.6, maxX: SOUTH.maxX + 1.6, minZ: 74, maxZ: LENGTH, top: 0.07, y: 0.07, tag: 'i77-south' });
 
   const laneMarkings = corridorMarkings();
-  for (const mark of laneMarkings) paintSegment(root, mark);
+  for (const mark of laneMarkings) {
+    const color = /-edge-white$/.test(mark.kind) ? '#f5f2e6'
+      : /-edge-yellow$/.test(mark.kind) ? '#f4c661' : mark.color;
+    paintSegment(root, { ...mark, color });
+  }
 
   // Open only the northbound outside shoulder where the access roads meet it.
   guardRail(root, -0.9, 78, 217);
@@ -295,7 +323,7 @@ export function buildCorridor({ settings = {} } = {}) {
   guardRail(root, 32.9, 270, 425);
   guardRail(root, 32.9, 464, LENGTH);
   // Reflect delineators with one instanced, fog-aware draw, not extra lights.
-  const studs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.032, 0.32), paintMaterial('#dfd9c1'), 108);
+  const studs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.032, 0.32), paintMaterial('#f1ebdb'), 108);
   const studMatrix = new THREE.Matrix4();
   let stud = 0;
   const edgeStripes = laneMarkings.filter(mark => /^i77-\w+-edge-(?:white|yellow)$/.test(mark.kind));
@@ -631,13 +659,13 @@ export function buildCorridor({ settings = {} } = {}) {
     const spots = [];
     for (let i = 0; i < 44; i += 1) {
       const side = i % 2 === 0 ? -1 : 1;
-      const z = 34 + Math.floor(i / 2) * 44;
+      const z = 34 + Math.floor(i / 2) * 44 + ((i * 17) % 13) - 6;
       const jitter = ((i * 37) % 11) - 5;
       const x = side < 0 ? -22 - (i % 4) * 3.5 + jitter * 0.6 : 38 + (i % 4) * 3.5 + jitter * 0.6;
       if (side < 0 && ((z > 230 && z < 445) || (z > 450 && z < 760))) continue; // service-ramp corridors
       if (side > 0 && z > 220 && z < 465) continue; // southbound ramps and visitor plaza
       if (z > 880) continue;                        // Charlotte gate
-      spots.push({ x, z, scale: 0.8 + ((i * 13) % 7) * 0.08 });
+      spots.push({ x, z, scale: 0.77 + ((i * 13) % 7) * 0.1, variant: i % 4 });
     }
     if (spots.length) {
       const trunks = new THREE.InstancedMesh(
@@ -647,16 +675,20 @@ export function buildCorridor({ settings = {} } = {}) {
       );
       const crowns = new THREE.InstancedMesh(
         new THREE.ConeGeometry(2.1, 5.4, 7),
-        material('#2f4a30', { roughness: 1 }),
+        material('#ffffff', { roughness: 1 }),
         spots.length,
       );
       const matrix = new THREE.Matrix4();
       spots.forEach((spot, index) => {
         trunks.setMatrixAt(index, matrix.makeScale(spot.scale, spot.scale, spot.scale).setPosition(spot.x, 1.6 * spot.scale, spot.z));
-        crowns.setMatrixAt(index, matrix.makeScale(spot.scale, spot.scale, spot.scale).setPosition(spot.x, 5.6 * spot.scale, spot.z));
+        const width = [1.1, .86, .96, .79][spot.variant];
+        crowns.setMatrixAt(index, matrix.makeScale(spot.scale * width, spot.scale, spot.scale * width).setPosition(spot.x, 5.6 * spot.scale, spot.z));
+        crowns.setColorAt(index, new THREE.Color(['#344f33', '#45603b', '#3b5337', '#526541'][spot.variant]));
+
       });
       trunks.name = 'i77-verge-trunks';
       crowns.name = 'i77-verge-crowns';
+      crowns.instanceColor.needsUpdate = true;
       trunks.computeBoundingSphere();
       crowns.computeBoundingSphere();
       root.add(trunks, crowns);
@@ -800,6 +832,8 @@ export function buildCorridor({ settings = {} } = {}) {
       mesh: car,
       x,
       z,
+      authoredSpeed: truck ? 15 + (i % 3) : 21 + (i % 4) * 2,
+      speedVariation: i % 3,
       speed: truck ? 15 + (i % 3) : 21 + (i % 4) * 2,
       baseSpeed: truck ? 15 + (i % 3) : 21 + (i % 4) * 2,
       direction: northbound ? 1 : -1,
@@ -949,6 +983,12 @@ export function buildCorridor({ settings = {} } = {}) {
       }
       return true;
     }
+    if (target === 'traffic') {
+      if (!['original', 'free-flow', 'busy'].includes(variant)) return false;
+      trafficFlow = variant;
+      for (const car of traffic) car.baseSpeed = corridorFlowSpeed(variant, car);
+      return true;
+    }
     if (target === 'store') {
       if (variant !== 'default' && variant !== 'brick') return false;
       if (variant === 'brick') storeFacade.material.color.set('#9d6248');
@@ -956,7 +996,7 @@ export function buildCorridor({ settings = {} } = {}) {
       return true;
     }
     if (target === 'reset' && variant === 'default') {
-      for (const [key, value] of [['signs','clear'],['trees','default'],['lamps','default'],['store','default']]) setCorridorLook(key,value);
+      for (const [key, value] of [['signs','clear'],['trees','default'],['lamps','default'],['store','default'],['traffic','original']]) setCorridorLook(key,value);
       return true;
     }
     return false;
@@ -1022,9 +1062,12 @@ export function buildCorridor({ settings = {} } = {}) {
           car.collider.minX = car.x - car.halfWidth;
           car.collider.maxX = car.x + car.halfWidth;
         }
-        car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
+        const lead = trafficFlow === 'original' ? Infinity : corridorLeadGap(car, traffic);
+        const following = trafficFlow === 'busy' ? 1.7 : 1.2;
+        const targetSpeed = Math.min(yieldToPlayer.speed, lead / following);
+        car.speed += (targetSpeed - car.speed) * Math.min(1, delta * 2.6);
         const intended = car.speed * delta;
-        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
+        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle), lead);
         car.z += travel * car.direction;
         if (travel < intended && delta > 0) car.speed = travel / delta;
         if (car.direction > 0 && car.z > LENGTH + 20) {

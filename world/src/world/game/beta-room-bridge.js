@@ -8,7 +8,7 @@ const driveKeys = new Map([
 ]);
 const lookChoices = new Map([
   ['signs', ['clear', 'haze']], ['trees', ['default', 'tall']],
-  ['lamps', ['default', 'white']], ['store', ['default', 'brick']], ['reset', ['default']],
+  ['lamps', ['default', 'white']], ['traffic', ['original', 'free-flow', 'busy']], ['store', ['default', 'brick']], ['reset', ['default']],
 ]);
 const actions = new Set(['w', 'a', 's', 'd', ' ', 'e']);
 export const validBetaId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);

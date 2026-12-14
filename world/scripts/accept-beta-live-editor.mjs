@@ -36,6 +36,9 @@ try {
     ['Taller roadside pines', 'Roadside pines changed live.'],
     ['Cooler streetlamps', 'Streetlamps changed live.'],
     ['Brick-colored store', 'Store facade changed live.'],
+    ['Free-flow traffic', 'Free-flow traffic applied.'],
+    ['Busy traffic', 'Busy traffic applied.'],
+    ['Original traffic', 'Original traffic restored.'],
     ['Reset live edits', 'Original graphics restored.'],
   ]) {
     await page.getByRole('button', {name:button}).click();

@@ -306,3 +306,29 @@ test('live editor restores foliage, lamp finish and facade without modifying the
   assert.equal(JSON.stringify(corridor.map.roads), roads);
   assert.equal(JSON.stringify(corridor.colliders), bounds);
 });
+
+test('corridor refresh reuses verge geometry and gives the existing crown batch varied colors', () => {
+  const turf = corridor.root.getObjectByName('i77-textured-turf');
+  const crowns = corridor.root.getObjectByName('i77-verge-crowns');
+  assert.equal(turf.material.map.name, 'i77-procedural-turf');
+  assert.deepEqual([turf.material.map.image.width, turf.material.map.image.height], [64,64]);
+  assert.equal(turf.geometry.parameters.width, 320);
+  assert.equal(crowns.isInstancedMesh, true);
+  assert.equal(crowns.instanceColor.count, crowns.count);
+  assert.ok(new Set(crowns.instanceColor.array).size > 4);
+});
+
+test('private traffic presets change pace without replacing colliders or affecting route geometry', () => {
+  const authored = corridor.traffic.map(car => car.authoredSpeed);
+  const objects = [...corridor.colliders];
+  const roads = JSON.stringify(corridor.map.roads);
+  assert.equal(corridor.setCorridorLook('traffic', 'free-flow'), true);
+  const free = corridor.traffic.map(car => car.baseSpeed);
+  assert.equal(corridor.setCorridorLook('traffic', 'busy'), true);
+  assert.ok(corridor.traffic.every((car, i) => car.baseSpeed < free[i]));
+  assert.equal(corridor.setCorridorLook('traffic', 'warp'), false);
+  assert.equal(corridor.setCorridorLook('reset', 'default'), true);
+  assert.deepEqual(corridor.traffic.map(car => car.baseSpeed), authored);
+  assert.ok(corridor.colliders.every((x,i)=> x === objects[i]));
+  assert.equal(JSON.stringify(corridor.map.roads), roads);
+});
