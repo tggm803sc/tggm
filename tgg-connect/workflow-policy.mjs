@@ -6,7 +6,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 
 const execFileAsync=promisify(execFile);
-const WINDOWS_POLICY_ACL=String.raw\`
+const WINDOWS_POLICY_ACL=String.raw`
 $ErrorActionPreference = 'Stop'
 $sidType = [System.Security.Principal.SecurityIdentifier]
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -71,7 +71,7 @@ while ($directory) {
   $directory = $next
   $depth++
 }
-\`;
+`;
 
 async function assertWindowsPolicyAcl(file){
   const root=process.env.SystemRoot;
