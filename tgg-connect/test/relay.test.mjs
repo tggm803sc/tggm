@@ -165,6 +165,36 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     });
     assert.equal(succeeded.status,200);
     assert.equal((await succeeded.json()).task.status,'succeeded');
+    // The newest global items are not this worker's work. Its visible page must still fill.
+    const workerCredential=await fetch(baseUrl+'/v1/credentials',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({adapter_id:'tgg-relay',scopes:['tasks:read'],projects:['tgg-connect-test']})
+    });
+    assert.equal(workerCredential.status,201);
+    const workerToken=(await workerCredential.json()).token;
+    const queue=async(offset,target_adapter,project_id)=>{
+      const response=await fetch(baseUrl+'/v1/tasks',{
+        method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+        body:JSON.stringify({...taskInput,task_id:crypto.randomUUID(),created_at:new Date(Date.parse(taskInput.created_at)+offset).toISOString(),
+          project_id,target_adapter,approval:{required:false,policy:'test-scope'},idempotency_key:'scope-'+offset})
+      });
+      assert.equal(response.status,201);
+      return (await response.json()).task.task_id;
+    };
+    const assignedOlder=await queue(1000,'tgg-relay','tgg-connect-test');
+    const assignedNewer=await queue(2000,'tgg-relay','tgg-connect-test');
+    await queue(3000,'freebuff','tgg-connect-test');
+    const newestGlobal=await queue(4000,'tgg-relay','other-project');
+    const list=async(token,query)=>{
+      const response=await fetch(baseUrl+'/v1/tasks?'+query,{headers:{authorization:'Bearer '+token}});
+      assert.equal(response.status,200);
+      return (await response.json()).tasks.map(task=>task.task_id);
+    };
+    assert.deepEqual(await list(workerToken,'status=queued&limit=1'),[assignedNewer]);
+    assert.deepEqual(await list(workerToken,'status=queued&limit=2'),[assignedNewer,assignedOlder]);
+    assert.deepEqual(await list(workerToken,'status=succeeded&limit=1'),[taskId]);
+    assert.deepEqual(await list(token,'status=queued&limit=1'),[newestGlobal]);
+
     const denied=await fetch(baseUrl+'/v1/adapters');
     assert.equal(denied.status,401);
   }finally{
