@@ -693,9 +693,10 @@ async function driveToCharlotte() {
   if (parked.scene !== 'scene-apartments') fail('apartments:parked', `expected apartments, got ${parked.scene}`);
 }
 
-async function driveUntil(key, predicate, checkpoint) {
+async function driveUntil(key, predicate, checkpoint, { speedCap = null } = {}) {
   const deadline = Date.now() + 60000;
-  await controls.down(key);
+  const limited = key === 'w' && speedCap !== null;
+  if (!limited) await controls.down(key);
   try {
     while (Date.now() < deadline) {
       const [currentScene, state] = await Promise.all([scene(), drive()]);
@@ -703,10 +704,15 @@ async function driveUntil(key, predicate, checkpoint) {
         record(checkpoint, { scene: currentScene, vehicle: state });
         return;
       }
+      // On the opening return, use the actual accelerator/brake rather than
+      // holding full throttle across the speed-enforced Charlotte connector.
+      if (limited) await applyRoadKeys(new Set(state.speed > speedCap + .6
+        ? ['Space'] : state.speed < speedCap - .6 ? ['w'] : []));
       await page.waitForTimeout(100);
     }
   } finally {
-    await controls.up(key);
+    if (limited) await applyRoadKeys(new Set());
+    else await controls.up(key);
   }
   throw new Error(`${checkpoint} stalled in ${await scene()}: ${JSON.stringify(await drive())}`);
 }
@@ -829,17 +835,21 @@ async function waitForSeatedDriver(label) {
   throw new Error(label + ' failed to seat the driver: ' + JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
 }
 
-async function richburgAndChesterReturn() {
+async function richburgAndChesterReturn({ walletCheckpoint = null } = {}) {
   // visitMainCity ends on foot beside the same west-facing parked car.
   await interact(/get in your car/i, 'return to Chester car');
   await waitForSeatedDriver('return to Chester car');
-  await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
+  await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered', {
+    speedCap: walletCheckpoint ? 10 : null,
+  });
+  await walletCheckpoint?.('entered I-77 southbound');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const started = await drive();
   if (started.z < 825 || Math.cos(started.heading) > -0.8) {
     throw new Error('The 721 East west exit did not enter the southbound carriageway: ' + JSON.stringify(started));
   }
-  await followRoad('richburg:south-exit-approach', [[started.x, started.z], [25.4, 545], [29.4, 510], [29.4, 454]], { cruise: 15 });
+  await followRoad('richburg:south-exit-approach', [[started.x, started.z], [25.4, 545], [29.4, 510], [29.4, 454]], { cruise: walletCheckpoint ? 12.5 : 15 });
+  await walletCheckpoint?.('Richburg southbound ramp approach');
   await followRoad('richburg:south-arrived', [[29.4, 454], [43, 417], [57, 366], [57, 326]], { cruise: 7 });
   await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'richburg:south-stopped');
   const stopped = await drive();
@@ -847,6 +857,7 @@ async function richburgAndChesterReturn() {
     throw new Error('Not stopped in the southbound facilities aisle: ' + JSON.stringify(stopped));
   }
   await captureCheckpoint('richburg-southbound');
+  await walletCheckpoint?.('Richburg southbound facilities');
   await followRoad('richburg:south-rejoined', [[stopped.x, stopped.z], [57, 307], [53, 286], [42, 265], [29.4, 227]], { cruise: 7 });
   await followRoad('chester:exit-78-ramp', [[29.4, 227], [25, 190], [25, 130], [2, 58], [0, 22]], { cruise: 8 });
   await followRoad('chester:return-handoff', [[0, 22], [0, 5]], { expectedHandoff: 'scene-neighborhood', cruise: 5.5 });
@@ -855,6 +866,7 @@ async function richburgAndChesterReturn() {
     throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
   }
   await captureCheckpoint('chester-return');
+  await walletCheckpoint?.('Chester Main Street handoff');
 }
 
 async function chapterButton(locator) {
@@ -1229,6 +1241,10 @@ async function closeNightAndReturnToChester() {
     const save=window.__TGG_WORLD__.save;
     return {
       cash:save.profile.cash,
+      // Durable ledger: the real traffic-law callback writes a fine alert
+      // when it charges $25 speeding / $50 red light. Ignore other new alerts.
+      fines:(save.world.phone?.alerts || []).filter(row=>row.kind==='fine')
+        .map(({id,title,body})=>({id,title,body})),
       garageVehicle:save.world.garage?.activeVehicleId || save.world.entry.vehicleId,
       apartment:save.world.life.apartment,
       closed:save.world.entry.movingDay.firstNightClosed === true,
@@ -1264,7 +1280,14 @@ async function closeNightAndReturnToChester() {
   const approach = vaultCurbWaypoints(parked, (await pose()).player, {x:parked.x-2.5,z:parked.z});
   for (const [x,z] of approach) await walkTo(x,z,{label:'return car clearance',tolerance:.38,timeout:35000});
   await walkTo(parked.x-2.5,parked.z,{label:'return car approach',tolerance:.5,timeout:35000});
-  await richburgAndChesterReturn();
+  const walletCheckpoint = async checkpoint => {
+    const {cash,fines} = await snapshot();
+    const prior = new Set(afterContinue.fines.map(row=>row.id));
+    record('first-night:road-wallet', {checkpoint,cash,startingCash:afterContinue.cash,
+      newFines:fines.filter(row=>!prior.has(row.id)),vehicle:await drive()});
+  };
+  await walletCheckpoint('721 East before boarding');
+  await richburgAndChesterReturn({walletCheckpoint});
   const returned = await snapshot();
   assertFirstNightState('Chester Main Street arrival',afterContinue,returned);
   record('first-night:physical-return-to-chester',{cash:returned.cash,vehicle:returned.garageVehicle,lease:returned.apartment?.lease?.unitId,closed:returned.closed});
