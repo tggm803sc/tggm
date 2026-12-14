@@ -28,6 +28,47 @@ Defaults:
 
 Set `TGG_CONNECT_HOST=127.0.0.1` explicitly for local use. The launcher-generated token is the local master credential. Create separate scoped adapter credentials for FreeBuff, Kilo and other workers; the relay stores only token hashes and checks project scope on every task and artifact operation. Do not expose the relay publicly until TGG Edge TLS, rate limits and the public identity gateway are enabled.
 
+## Server-owned GitHub workflow success policy (issue #591)
+
+Repository-mutating CONNECT tasks are **disabled by default**. To authorize a specific
+operation on a private relay, an operator must supply an absolute path via
+`TGG_CONNECT_WORKFLOW_POLICY_FILE` to a relay-owned, regular JSON file (0600 on
+Linux). No policy file means no code mutation task can be created; malformed or
+insecure policy files fail relay startup. No GitHub verification token is required
+for the hosted regression fixtures.
+
+The immutable in-memory `OPERATION_WORKFLOW_POLICY` is loaded at startup,
+never from an adapter or task. A policy document can contain only known mutating
+operation names, with pinned GitHub workflow **ID**, workflow file **path**, and
+`pull_request` event. An example for one approved operation (not an activation
+instruction):
+
+```json
+{
+  "git.bundle.import": {
+    "workflow_id": 441423100,
+    "path": ".github/workflows/tgg-connect.yml",
+    "event": "pull_request"
+  }
+}
+```
+
+The operator must independently verify that the chosen workflow genuinely tests
+the intended operation before enabling it. Other mutating operations remain blocked
+unless each is explicitly configured. Task callers may supply the observed run ID,
+head commit and isolated target branch, but may not supply or override expected
+workflow fields. The server saves a policy snapshot when creating a task; approvals,
+claims and successful transitions require that snapshot to match current policy.
+Existing tasks without snapshots cannot be approved or claimed. Completion verifies
+the GitHub run's exact repository, commit, branch, workflow ID, file path, event and
+`completed/success` state against server policy. A green, unrelated workflow cannot
+attest a code task. These admission and verification checks do not authorize a merge
+or deployment.
+
+The `tgg-connect/test/security-hardening.test.mjs` suite uses a disposable loopback
+relay and synthetic GitHub workflow metadata. Test fixtures do not call or authenticate
+to the real GitHub verifier.
+
 ## Transfer flow
 
 1. The sender calls `POST /v1/transfers` with filename, byte size, SHA-256 and source/destination labels.
