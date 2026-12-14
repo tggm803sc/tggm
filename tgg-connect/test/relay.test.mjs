@@ -32,7 +32,7 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
   const token='tgg-connect-test-token-'.padEnd(48,'x');
   const baseUrl='http://127.0.0.1:'+port;
   const child=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
-    env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:path.join(temp,'relay-data')},
+    env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:token,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'1',TGG_CONNECT_DATA:path.join(temp,'relay-data')},
     stdio:['ignore','pipe','pipe']
   });
   let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
