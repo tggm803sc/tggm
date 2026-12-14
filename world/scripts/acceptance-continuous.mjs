@@ -1225,7 +1225,18 @@ async function enterFamilyHouseFromMainStreet() {
   for (const [x,z] of vaultCurbWaypoints(parked, leavingCar, goal)) {
     await walkTo(x,z,{label:'Chester walk around the parked car',tolerance:.38,timeout:35000});
   }
-  await walkTo(0,9,{label:'family front path',tolerance:.45,timeout:35000});
+  // z=9 is still the eastbound lane: its 9.55 center and 0.94 m
+  // vehicle half-width reach z=8.61 before the player's 0.42 m radius.
+  // Cross once on the rear-car clearance line, then walk along the actual
+  // porch/apron between the house collider (ends at z=7) and that lane.
+  const trafficSide = (await pose()).player;
+  await walkTo(trafficSide.x,7.8,{label:'cross Main Street to the family apron',tolerance:.19,timeout:35000});
+  await walkTo(0,7.8,{label:'walk west on the family apron',tolerance:.19,timeout:35000});
+  const apron = (await pose()).player;
+  if (apron.z < 7.45 || apron.z > 8.15 || Math.abs(apron.x) > .45) {
+    throw new Error('Player did not reach the safe family apron: '+JSON.stringify(apron));
+  }
+  record('chester:family-apron-on-foot',{...apron,normalControls:true});
   await walkTo(goal.x,goal.z,{label:'family front door',tolerance:.55,timeout:35000});
   await interact(/go back into the house/i, 'use the real family front door');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene === 'scene-family-home');
