@@ -115,7 +115,7 @@ export async function getTask(id){
   try{return JSON.parse(await fs.readFile(path.join(TASKS,id+'.json'),'utf8'));}
   catch(e){if(e.code==='ENOENT')throw new Error('task_not_found');throw e;}
 }
-export async function listTasks(limit=50,status=null){
+export async function listTasks(limit=50,status=null,canRead=()=>true){
   const requested=limit===null||limit===undefined?50:Number(limit);
   const count=Math.max(1,Math.min(100,Number.isFinite(requested)?requested:50));
   const names=(await fs.readdir(TASKS)).filter(name=>name.endsWith('.json'));
@@ -130,7 +130,7 @@ export async function listTasks(limit=50,status=null){
       }
       return current;
     });
-    if(!status||task.status===status)items.push(task);
+    if((!status||task.status===status)&&canRead(task))items.push(task);
   }
   return items.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,count);
 }
