@@ -1,0 +1,136 @@
+name: TGG AI Live Test
+on:
+  pull_request:
+    branches: [dot/stackhouse-readable-follow-628]
+    paths:
+      - '.github/workflows/tgg-ai-live-test.yml'
+      - 'world/scripts/live-test/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-ai-live-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  EXPECTED_GAME_SHA: c7e86605e07384cb420497c25dc905e6a1b1b88f
+  EXPECTED_TOOL_SHA: ${{ github.event.pull_request.head.sha }}
+  LIVE_RUN: ${{ github.run_id }}
+  LIVE_ATTEMPT: ${{ github.run_attempt }}
+
+jobs:
+  run-game:
+    if: github.repository == 'tggm803sc/tggm' && github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/tgg-ai-live-test-moving-day'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c7e86605e07384cb420497c25dc905e6a1b1b88f
+          path: pinned-game
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compile the exact game into a checksummed bundle
+        id: pack
+        working-directory: pinned-game/world
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_GAME_SHA"
+          npm ci
+          npm run build
+          mkdir -p "$RUNNER_TEMP/tgg-live-evidence" "$RUNNER_TEMP/tgg-live-build"
+          LC_ALL=C tar --sort=name -czf "$RUNNER_TEMP/tgg-live-build/world.tar.gz" -C dist .
+          export LIVE_BUILD_SHA256="$(sha256sum "$RUNNER_TEMP/tgg-live-build/world.tar.gz" | cut -d' ' -f1)"
+          echo "digest=$LIVE_BUILD_SHA256" >> "$GITHUB_OUTPUT"
+          node ../../world/scripts/live-test/evidence.mjs origin "$RUNNER_TEMP/tgg-live-build"
+          # Test the archived bytes, not a different dev build or public site.
+          mv dist "$RUNNER_TEMP/original-dist"
+          mkdir dist
+          tar -xzf "$RUNNER_TEMP/tgg-live-build/world.tar.gz" -C dist
+      - name: Install the pinned Playwright browser
+        working-directory: pinned-game/world
+        run: npx playwright install --with-deps chromium
+      - name: Play the fixed Moving Day touch route
+        id: gameplay
+        working-directory: pinned-game/world
+        env:
+          TGG_OPENING_CHAPTER: '1'
+          TGG_FAMILY_DOOR_CONTINUE: '1'
+          TGG_INPUT: touch
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-live-evidence
+        run: |
+          set -euo pipefail
+          # The harness supports other recipes, but this job never accepts user inputs.
+          unset GITHUB_SHA TGG_GARAGE_SAVE TGG_GARAGE_START_ONLY TGG_FIRST_CAREER TGG_FIRST_NIGHT_RETURN TGG_RETURN_RICHBURG TGG_STREET_REVEAL TGG_CHROME TGG_VIEWPORT_WIDTH TGG_VIEWPORT_HEIGHT TGG_FAMILY_PORCH_VISUAL TGG_FAMILY_CAMERA_VISUAL
+          export TGG_BUILD_REF="$EXPECTED_GAME_SHA"
+          node --input-type=module - <<'BROWSER' > "$TGG_EVIDENCE_DIR/browser.txt"
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+          try { console.log('Chromium '+browser.version()); } finally { await browser.close(); }
+          BROWSER
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - name: Make the evidence even when the game stops early
+        if: always()
+        env:
+          LIVE_GAME_OUTCOME: ${{ steps.gameplay.outcome }}
+          LIVE_BUILD_SHA256: ${{ steps.pack.outputs.digest }}
+        run: node world/scripts/live-test/evidence.mjs make "$RUNNER_TEMP/tgg-live-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-ai-live-test-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-live-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.pack.outcome == 'success'
+        with:
+          name: tgg-ai-live-test-exact-build-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-live-build/
+          if-no-files-found: error
+          retention-days: 14
+
+  verify-evidence:
+    needs: run-game
+    if: always() && needs.run-game.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Independently test the verifier with local synthetic fixtures
+        run: node --test world/scripts/live-test/evidence.test.mjs
+      - uses: actions/download-artifact@v4
+        id: route
+        continue-on-error: true
+        with:
+          name: tgg-ai-live-test-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-live-downloaded-evidence
+      - uses: actions/download-artifact@v4
+        id: build
+        continue-on-error: true
+        with:
+          name: tgg-ai-live-test-exact-build-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tgg-live-downloaded-build
+      - name: Require actual same-run evidence, matched to the build
+        env:
+          LIVE_BUILD_SHA256: ${{ needs.run-game.outputs.digest }}
+          LIVE_UPSTREAM: ${{ needs.run-game.result }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_TOOL_SHA"
+          node world/scripts/live-test/evidence.mjs verify "$RUNNER_TEMP/tgg-live-downloaded-evidence" "$RUNNER_TEMP/tgg-live-downloaded-build"
