@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {CODE_MUTATION_OPERATIONS,requireTaskWorkflowPolicy} from './workflow-policy.mjs';
+import {CODE_MUTATION_OPERATIONS,requireTaskWorkflowPolicy,approvedDraftChange} from './workflow-policy.mjs';
 
 const ID=/^[a-z][a-z0-9._-]{1,79}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -112,6 +112,7 @@ async function createTaskUnlocked(input){
       .some(key=>Object.hasOwn(input.inputs,key)))throw new Error('workflow_policy_violation');
     if(!OPERATION_WORKFLOW_POLICY[input.operation])throw new Error('workflow_policy_violation');
   }
+  if(input.operation==='git.pull-request.create'&&input.approval?.required===true)approvedDraftChange(input.inputs);
   if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');
   const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(input.operation);
   if((sensitive||isCodeMutation(input.operation))&&!input.approval.required)
@@ -228,7 +229,10 @@ export async function transitionTask(id,input){
   if(task.status==='running'&&Date.parse(task.lease_expires_at)<=Date.now())throw new Error('task_lease_expired');
   if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
   if(next==='succeeded'&&isCodeMutation(task.operation))requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
-  if(next==='succeeded'&&isCodeMutation(task.operation)&&!input.evidence.some(item=>item?.source==='server-github-actions-api'&&item?.verification_id===task.task_id&&item?.conclusion==='success'))throw new Error('unverified_github_workflow_evidence');
+  if(next==='succeeded'&&isCodeMutation(task.operation)&&!input.evidence.some(item=>
+    item?.source==='server-github-actions-api'&&item?.verification_id===task.task_id&&item?.conclusion==='success'
+    &&item?.operation===task.operation&&item?.outcome==='draft_pull_request'
+    &&Number.isSafeInteger(item?.artifact_id)&&typeof item?.changed_file_sha256==='string'))throw new Error('unverified_github_workflow_evidence');
   // Do not let workers insert synthetic server verification values anywhere in results.
   const reserved=/^(verified_|server_|github_run_)/i;
   const rejectReserved=(value)=>{
