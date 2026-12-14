@@ -115,6 +115,48 @@ test('Policy loader rejects path replacement between lstat and opening the file'
   assert.equal(swapped,true);
 });
 
+test('Reject post-open policy-path replacement after a completed read on POSIX',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-postread-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const file=path.join(temp,'policy.json');
+    const replacement=path.join(temp,'replacement.json');
+    await fs.writeFile(file,'{}',{mode:0o600});
+    await fs.writeFile(replacement,'{}',{mode:0o600});
+    const originalOpen=fs.open;
+    let replaced=false;
+    fs.open=async function(target,...args){
+      const handle=await originalOpen.call(fs,target,...args);
+      if(target===file){
+        const originalRead=handle.readFile.bind(handle);
+        handle.readFile=async (...options)=>{
+          const text=await originalRead(...options);
+          await fs.rename(replacement,file); // open handle still refers to original file
+          replaced=true;
+          return text;
+        };
+      }
+      return handle;
+    };
+    try{
+      await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    }finally{fs.open=originalOpen;}
+    assert.equal(replaced,true,'the target path was replaced after reading the original handle');
+  });
+
+test('Reject symlinked parent directory components on POSIX',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-symlink-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const real=path.join(temp,'private');
+    const alias=path.join(temp,'alias');
+    await fs.mkdir(real,{mode:0o700});
+    await fs.writeFile(path.join(real,'policy.json'),'{}',{mode:0o600});
+    await fs.symlink(real,alias,'dir');
+    await assert.rejects(loadOperationWorkflowPolicy(path.join(alias,'policy.json')),
+      /unsafe_workflow_policy_file/);
+  });
+
 test('Windows loads an owner-only policy and rejects inherited or shared access',
   {skip:process.platform!=='win32'}, async t => {
     const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-connect-policy-'));
@@ -125,7 +167,7 @@ test('Windows loads an owner-only policy and rejects inherited or shared access'
     await fs.writeFile(file,'{}');
     await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
     const powershell = path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
-    const setAccess = ({sharedFile=false,sharedDirectory=false,inheritedDirectory=false}={}) => execFileAsync(powershell, ['-NoLogo','-NoProfile','-NonInteractive','-Command',String.raw`
+    const setAccess = ({sharedFile=false,sharedDirectory=false,inheritedDirectory=false,unsafeAncestor=false}={}) => execFileAsync(powershell, ['-NoLogo','-NoProfile','-NonInteractive','-Command',String.raw`
 $ErrorActionPreference = 'Stop'
 $file = $env:TGG_CONNECT_TEST_POLICY_PATH
 $directory = [System.IO.Path]::GetDirectoryName($file)
@@ -152,10 +194,20 @@ if ($env:TGG_CONNECT_TEST_SHARED_FILE -eq '1') {
   $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($other,'Read','Allow'))
 }
 [System.IO.File]::SetAccessControl($file,$acl)
+if ($env:TGG_CONNECT_TEST_UNSAFE_ANCESTOR -eq '1') {
+  $ancestor = [System.IO.Path]::GetDirectoryName($directory)
+  $ancestorAcl = [System.IO.Directory]::GetAccessControl($ancestor)
+  $other = [System.Security.Principal.SecurityIdentifier]::new('S-1-1-0')
+  $badRights = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+    [System.Security.AccessControl.FileSystemRights]::ChangePermissions
+  $ancestorAcl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($other,$badRights,'Allow'))
+  [System.IO.Directory]::SetAccessControl($ancestor,$ancestorAcl)
+}
 `],{env:{...process.env,TGG_CONNECT_TEST_POLICY_PATH:file,
       TGG_CONNECT_TEST_SHARED_FILE:sharedFile?'1':'0',
       TGG_CONNECT_TEST_SHARED_DIRECTORY:sharedDirectory?'1':'0',
-      TGG_CONNECT_TEST_INHERITED_DIRECTORY:inheritedDirectory?'1':'0'},timeout:10000});
+      TGG_CONNECT_TEST_INHERITED_DIRECTORY:inheritedDirectory?'1':'0',
+      TGG_CONNECT_TEST_UNSAFE_ANCESTOR:unsafeAncestor?'1':'0'},timeout:10000});
     await setAccess();
     try{
       assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
@@ -177,10 +229,54 @@ if ($env:TGG_CONNECT_TEST_SHARED_FILE -eq '1') {
       }
       throw error;
     }
+    // A junction aliases an otherwise valid owner-only directory and must be
+    // rejected as a reparse-point path component, not due to a weak file ACL.
+    await t.test('reject Windows junction/reparse-point parent directory', async () => {
+      const junction=path.join(temp,'junction');
+      await fs.symlink(privateDir,junction,'junction');
+      await assert.rejects(loadOperationWorkflowPolicy(path.join(junction,'workflow policy.json')),
+        /unsafe_workflow_policy_file/);
+    });
+    // Windows can retain a read-open file handle, so emulate the post-read
+    // pathname replacement through an alternate 64-bit inode reported by
+    // the final lstat. The loader must still reject the stale path identity.
+    await t.test('reject simulated post-read Windows pathname replacement', async () => {
+      const originalOpen=fs.open;
+      const originalLstat=fs.lstat;
+      let afterRead=false;
+      fs.open=async function(target,...args){
+        const handle=await originalOpen.call(fs,target,...args);
+        if(target===file){
+          const read=handle.readFile.bind(handle);
+          handle.readFile=async (...options)=>{
+            const result=await read(...options);
+            afterRead=true;
+            return result;
+          };
+        }
+        return handle;
+      };
+      fs.lstat=async function(target,...args){
+        const stat=await originalLstat.call(fs,target,...args);
+        if(target===file&&afterRead){
+          assert.equal(typeof stat.ino,'bigint');
+          stat.ino+=(2n**53n)+1n;
+        }
+        return stat;
+      };
+      try{
+        await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+      }finally{fs.open=originalOpen;fs.lstat=originalLstat;}
+      assert.equal(afterRead,true,'valid-ACL file was read before identity swap was detected');
+    });
     await setAccess({sharedFile:true});
     await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
     await setAccess({sharedDirectory:true});
     await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
     await setAccess({inheritedDirectory:true});
     await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    await t.test('reject non-owner ancestor delete and ACL-change grants', async () => {
+      await setAccess({unsafeAncestor:true}); // resets file/containing directory first
+      await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    });
 });
