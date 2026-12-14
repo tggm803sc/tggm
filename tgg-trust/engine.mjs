@@ -31,15 +31,51 @@ function issue(rule,severity,category,file,line,why,action,confidence='heuristic
     evidence:'bounded static source signal; source values intentionally omitted',
     verifiedExploit:false,ownerApproved:false};
 }
-// Mask fully closed inert JavaScript/TypeScript strings, comments and regexes.
-// Ambiguous syntax and template interpolations fail OPEN to human review.
+// Mask fully closed inert JS/TS string literals, comments and regular expressions.
+// Ambiguous multiline syntax and interpolated templates remain reviewable.
 function executableJsSourceLine(line){
   const out=Array.from(line),n=line.length;
   const blank=(a,b)=>{for(let k=a;k<b;k++)out[k]=' ';};
   for(let i=0;i<n;){
     const ch=line[i];
     if(ch==="'"||ch==='"'||ch===String.fromCharCode(96)){
-      if(ch===String.fromCharCode(96)&&line.slice(i).includes('
+      let j=i+1,escaped=false;
+      for(;j<n;j++){
+        if(escaped){escaped=false;continue;}
+        if(line[j]===String.fromCharCode(92)){escaped=true;continue;}
+        if(line[j]===ch)break;
+      }
+      if(j===n){i++;continue;}
+      if(ch===String.fromCharCode(96)&&line.slice(i,j+1).includes(String.fromCharCode(36,123))){i++;continue;}
+      blank(i,j+1);i=j+1;continue;
+    }
+    if(ch==='/'&&line[i+1]==='/'){blank(i,n);break;}
+    if(ch==='/'&&line[i+1]==='*'){
+      const stop=line.indexOf('*/',i+2);
+      if(stop<0){i++;continue;}
+      blank(i,stop+2);i=stop+2;continue;
+    }
+    if(ch==='/'){
+      const preceding=out.slice(0,i).join('').trimEnd().at(-1)||'';
+      if('=(,:!{[>?'.includes(preceding)){
+        let j=i+1,escaped=false,inClass=false;
+        for(;j<n;j++){
+          const x=line[j];
+          if(escaped){escaped=false;continue;}
+          if(x===String.fromCharCode(92)){escaped=true;continue;}
+          if(x==='['){inClass=true;continue;}
+          if(x===']'){inClass=false;continue;}
+          if(x==='/'&&!inClass)break;
+        }
+        if(j<n){j++;while(j<n&&/[a-z]/i.test(line[j]))j++;
+          blank(i,j);i=j;continue;}
+      }
+    }
+    i++;
+  }
+  return out.join('');
+}
+function detectLines(file,content){
   const findings=[],lines=content.split('\n'),workflow=/^\.github\/workflows\/[^/]+\.ya?ml$/i.test(file);
   const compose=/(?:^|\/)(?:compose|docker-compose)(?:\.[\w-]+)?\.ya?ml$/i.test(file);
   const docker=/(?:^|\/)(?:Dockerfile|Containerfile)(?:\.[^/]*)?$/i.test(file);
