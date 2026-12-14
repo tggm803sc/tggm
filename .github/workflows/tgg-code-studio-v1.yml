@@ -1,0 +1,54 @@
+name: TGG Code Studio V1 offline review workspace
+
+on:
+  pull_request:
+    branches:
+      - codex/tgg-autopilot-v1-control-tower-20261214
+    paths:
+      - 'tgg-code-studio/**'
+      - '.github/workflows/tgg-code-studio-v1.yml'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: tgg-code-studio-v1-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  code-studio-review-only:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'codex/tgg-code-studio-review-workspace-20261214'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Syntax check
+        run: |
+          node --check tgg-code-studio/v1/review.mjs
+          node --check tgg-code-studio/v1/collect.mjs
+          node --check tgg-code-studio/v1/workspace.mjs
+          node --check tgg-code-studio/v1/run.mjs
+      - name: Regress TGG Autopilot and Code Studio boundaries
+        run: |
+          node --test tgg-autopilot/v1/control-tower.test.mjs tgg-code-studio/v1/review.test.mjs
+      - name: Collect real read-only GitHub receipts and create offline workspace
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TGG_CODE_STUDIO_OUTPUT: ${{ runner.temp }}/tgg-code-studio-v1
+        run: node tgg-code-studio/v1/run.mjs
+      - name: Upload review-only HTML and exact-head JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-code-studio-v1-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/tgg-code-studio-v1/
+          retention-days: 7
+          if-no-files-found: warn
