@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {constants as fsConstants} from 'node:fs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 
@@ -9,13 +10,65 @@ const WINDOWS_POLICY_ACL=String.raw`
 $ErrorActionPreference = 'Stop'
 $sidType = [System.Security.Principal.SecurityIdentifier]
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$acl = [System.IO.File]::GetAccessControl($env:TGG_CONNECT_ACL_POLICY_PATH)
+$admin = 'S-1-5-32-544'
+$system = 'S-1-5-18'
+# Windows owns OS volume roots through NT SERVICE\\TrustedInstaller on hosted runners.
+$trustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+$policyPath = [System.IO.Path]::GetFullPath($env:TGG_CONNECT_ACL_POLICY_PATH)
+if (([System.IO.File]::GetAttributes($policyPath) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+  throw 'Policy file must not be a reparse point.'
+}
+$acl = [System.IO.File]::GetAccessControl($policyPath)
 if (-not $acl.AreAccessRulesProtected -or $acl.GetOwner($sidType).Value -ne $owner) {
-  throw 'The policy must have a protected ACL owned by the relay identity.'
+  throw 'Policy must have a protected ACL owned by the running relay identity.'
 }
 $allows = @($acl.GetAccessRules($true, $true, $sidType) | Where-Object { $_.AccessControlType -eq 'Allow' })
 if ($allows.Count -eq 0 -or @($allows | Where-Object { $_.IdentityReference.Value -ne $owner }).Count -gt 0) {
-  throw 'The policy ACL must grant access only to the relay identity.'
+  throw 'Policy ACL must grant access only to the relay identity.'
+}
+# The immediate policy directory must also be owner-controlled and protected.
+# Ancestors may permit creating unrelated siblings (Windows volume roots do).
+# Reject non-owner rights to delete a path component, delete a child, change its
+# ACL or take ownership; the immediate private directory is stricter (owner-only).
+$danger = [int](
+  [System.Security.AccessControl.FileSystemRights]::Delete -bor
+  [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+  [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+  [System.Security.AccessControl.FileSystemRights]::TakeOwnership
+)
+$directory = [System.IO.Path]::GetDirectoryName($policyPath)
+$volumeRoot = [System.IO.Path]::GetPathRoot($policyPath)
+$depth = 0
+while ($directory) {
+  if (([System.IO.File]::GetAttributes($directory) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw 'Policy directory chain must not contain reparse points.'
+  }
+  $dirAcl = [System.IO.Directory]::GetAccessControl($directory)
+  $dirOwner = $dirAcl.GetOwner($sidType).Value
+  $dirAllows = @($dirAcl.GetAccessRules($true, $true, $sidType) |
+    Where-Object { $_.AccessControlType -eq 'Allow' -and
+      ($_.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 })
+  if ($depth -eq 0) {
+    if (-not $dirAcl.AreAccessRulesProtected -or $dirOwner -ne $owner -or $dirAllows.Count -eq 0 -or
+      @($dirAllows | Where-Object { $_.IdentityReference.Value -ne $owner }).Count -gt 0) {
+      throw 'The containing directory must have a protected owner-only ACL.'
+    }
+  } else {
+    if ($dirOwner -notin @($owner, $admin, $system, $trustedInstaller)) {
+      throw 'An ancestor directory has an untrusted owner.'
+    }
+    foreach ($rule in $dirAllows) {
+      if ($rule.IdentityReference.Value -notin @($owner, $admin, $system, $trustedInstaller) -and
+          ([int]$rule.FileSystemRights -band $danger) -ne 0) {
+        throw 'An ancestor directory grants write/delete privileges to a non-owner.'
+      }
+    }
+  }
+  if ($directory.TrimEnd('\') -eq $volumeRoot.TrimEnd('\')) { break }
+  $next = [System.IO.Path]::GetDirectoryName($directory.TrimEnd('\'))
+  if (-not $next -or $next -eq $directory) { throw 'Invalid policy directory chain.' }
+  $directory = $next
+  $depth++
 }
 `;
 
@@ -84,15 +137,39 @@ function validateEntry(operation,value){
   return Object.freeze({workflow_id:String(value.workflow_id),path:value.path,event:'pull_request',
     ...(operation===DRAFT_CREATE?{base_branch:value.base_branch,draft_author:value.draft_author.toLowerCase()}:{})});
 }
+function samePolicyIdentity(before,after){
+  return before.isFile()&&after.isFile()&&!before.isSymbolicLink()&&!after.isSymbolicLink()
+    &&before.dev===after.dev&&before.ino===after.ino
+    &&before.size===after.size&&before.mtimeMs===after.mtimeMs
+    &&before.ctimeMs===after.ctimeMs&&before.birthtimeMs===after.birthtimeMs;
+}
+
 export async function loadOperationWorkflowPolicy(file){
   // No private policy means no repository mutation is admitted.
   if(!file)return Object.freeze(Object.create(null));
   if(!path.isAbsolute(file))throw new Error('invalid_workflow_policy_path');
-  const stat=await fs.lstat(file);
-  if(!stat.isFile()||stat.isSymbolicLink()||stat.size>16*1024
-    ||(process.platform!=='win32'&&(stat.mode&0o077)!==0))throw new Error('unsafe_workflow_policy_file');
-  if(process.platform==='win32')await assertWindowsPolicyAcl(file);
-  const parsed=JSON.parse(await fs.readFile(file,'utf8'));
+  const before=await fs.lstat(file);
+  if(!before.isFile()||before.isSymbolicLink()||before.size>16*1024
+    ||(process.platform!=='win32'&&(before.mode&0o077)!==0)
+    ||(process.platform==='win32'&&before.ino===0))throw new Error('unsafe_workflow_policy_file');
+  // Read from the same opened handle that was identity-checked. The O_NOFOLLOW
+  // flag is available on POSIX; Windows reparse points are rejected by the ACL
+  // helper as well. Recheck both handle and pathname after validation and read.
+  const flags=fsConstants.O_RDONLY | (process.platform==='win32'?0:(fsConstants.O_NOFOLLOW||0));
+  const handle=await fs.open(file,flags);
+  let policyText;
+  try{
+    if(!samePolicyIdentity(before,await handle.stat()))throw new Error('unsafe_workflow_policy_file');
+    if(process.platform==='win32')await assertWindowsPolicyAcl(file);
+    if(!samePolicyIdentity(before,await fs.lstat(file))
+      ||!samePolicyIdentity(before,await handle.stat()))throw new Error('unsafe_workflow_policy_file');
+    policyText=await handle.readFile({encoding:'utf8'});
+    if(!samePolicyIdentity(before,await handle.stat())
+      ||!samePolicyIdentity(before,await fs.lstat(file)))throw new Error('unsafe_workflow_policy_file');
+  }finally{
+    await handle.close();
+  }
+  const parsed=JSON.parse(policyText);
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('invalid_workflow_policy');
   const policy=Object.create(null);
   const sandbox=Object.hasOwn(parsed,'sandbox_target')?sandboxPolicy(parsed.sandbox_target):null;
