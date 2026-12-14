@@ -195,6 +195,7 @@ async function captureChesterPerformance(label, expectedScene) {
     const app = window.__TGG_WORLD__;
     return {
       pose: app.session.debugPose(),
+      vehicle: app.session.debugDriveState(),
       mount: app.session.debugSceneMount(),
       renderer: app.graphics()?.renderer ?? null,
     };
@@ -232,8 +233,15 @@ async function captureChesterPerformance(label, expectedScene) {
       intervalsMs,
       scene: app.session.debugPose().scene,
       position: app.session.debugPose().player,
+      playerPosition: app.session.debugPose().player,
+      vehiclePosition: (() => {
+        const drive = app.session.debugDriveState();
+        return { x:drive.x, z:drive.z, heading:drive.heading, speed:drive.speed,
+          active:drive.mode==='vehicle' };
+      })(),
       mode: app.session.debugPose().mode,
       sceneBuildAttach: app.session.debugSceneMount(),
+      chesterGrassBatch: app.session.debugChesterGrassBatch(),
       graphics: {
         renderer: graphics?.renderer ?? null,
         profile: graphics?.profile ?? null,
@@ -252,11 +260,16 @@ async function captureChesterPerformance(label, expectedScene) {
     complete: measured.frames === 240 && measured.scene === expectedScene,
     elapsedWallMs: Date.now() - started,
     firstObservedPosition: before.pose.player,
+    firstObservedVehiclePosition: before.vehicle,
     sceneMountAtStart: before.mount,
     rendererAtStart: before.renderer,
     ...measured,
   };
   await mkdir(evidenceDir, { recursive:true });
+  // Exact-checkpoint image for visual regression. Graphics profile unchanged.
+  const screenshot=path.join(evidenceDir,'chester-perf-' + label + '.png');
+  await page.screenshot({path:screenshot,fullPage:false});
+  result.screenshot=path.basename(screenshot);
   await writeFile(path.join(evidenceDir, 'chester-perf-' + label + '.json'), JSON.stringify(result,null,2) + '\n');
   record('chester:perf-' + label, {
     frames:result.frames,
@@ -264,8 +277,10 @@ async function captureChesterPerformance(label, expectedScene) {
     observedFps:result.observedFps,
     p50Ms:result.p50Ms,
     p95Ms:result.p95Ms,
-    position:result.position,
+    playerPosition:result.playerPosition,
+    vehiclePosition:result.vehiclePosition,
     sceneBuildAttach:result.sceneBuildAttach,
+    chesterGrassBatch:result.chesterGrassBatch,
     renderer:result.graphics.renderer,
     stats:result.graphics.stats,
     adaptiveScale:result.renderBudget.adaptiveScale,
