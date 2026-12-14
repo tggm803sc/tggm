@@ -110,7 +110,7 @@ function withinRateLimit(req){
   if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
   return state.count<=RATE_LIMIT;
 }
-async function verifyGithubWorkflow(task,evidence){
+async function verifyGithubWorkflow(task,evidence,outputs){
   const policy=requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
   const commit=String(task.inputs?.commit_sha||'');
   const run=String(task.inputs?.workflow_run_id||'');
@@ -118,6 +118,15 @@ async function verifyGithubWorkflow(task,evidence){
   if(!/^[a-f0-9]{40}$/i.test(commit)||!/^[1-9][0-9]{0,17}$/.test(run)||!branch)
     throw new Error('github_evidence_identifiers_required');
   if(!Array.isArray(evidence)||!evidence.length)throw new Error('success_evidence_required');
+  // The local bundle-import worker reports the actual imported commit/branch.
+  // A successful workflow on the declared SHA must never attest a different
+  // commit imported by the worker on this same task.
+  if(task.operation==='git.bundle.import'){
+    if(outputs?.imported!==true||outputs?.commit!==commit||
+      outputs?.target_branch!==branch||
+      !evidence.some(item=>item?.type==='git.branch.imported'&&item.commit===commit))
+      throw new Error('github_evidence_output_mismatch');
+  }
   // Fetch only from GitHub's fixed origin; expected workflow comes exclusively from relay policy.
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),5000);
@@ -256,7 +265,7 @@ async function route(req,res){
       if(Array.isArray(input.evidence))input.evidence=input.evidence.filter(item=>item?.source!=='server-github-actions-api');
       if(input.status==='succeeded'&&isCodeMutation(task.operation)){
         try{
-          const attestation=await verifyGithubWorkflow(task,input.evidence);
+          const attestation=await verifyGithubWorkflow(task,input.evidence,input.outputs);
           input.evidence=[...(input.evidence||[]),attestation];
         }catch(error){
           // Failing closed releases the claim, but does not mark a code task successful.
