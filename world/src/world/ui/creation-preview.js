@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadPlayableFigure } from '../game/identity-library.js';
+import { boundedCreatorPreview, CREATOR_FIGURE_WAIT_MS } from './creation-preview-budget.js';
 
-export function createCreationPreview(host, announce) {
+export function createCreationPreview(host, announce, onUnavailable = () => {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   } catch {
     announce('3D preview requires WebGL. You can still save your character.');
-    return { update() {}, frame() {}, turn() {}, dispose() {} };
+    return null;
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -49,7 +50,8 @@ export function createCreationPreview(host, announce) {
   let close = false;
   let heightMeters = 1.8;
   let drag = null;
-  let revision = 0;
+  let request = null;
+  let pendingAvatar = null;
   let disposed = false;
   let releaseFigure = () => {};
 
@@ -86,33 +88,54 @@ export function createCreationPreview(host, announce) {
   canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('lostpointercapture', endDrag);
 
+  async function pumpFigure() {
+    if (disposed || request || !pendingAvatar) return;
+    const avatar = pendingAvatar;
+    pendingAvatar = null;
+    announce('Loading 3D avatar…');
+    const ticket = boundedCreatorPreview(
+      () => loadPlayableFigure({ avatar, mobile: !!window.matchMedia?.('(pointer: coarse)').matches }),
+      CREATOR_FIGURE_WAIT_MS,
+      figure => figure.dispose(),
+    );
+    request = ticket;
+    const result = await ticket.promise;
+    request = null;
+    if (disposed || result.status === 'cancelled') {
+      result.value?.dispose();
+      return;
+    }
+    if (result.status !== 'ready') {
+      const message = result.status === 'timeout'
+        ? '3D preview took too long. You can still finish your profile.'
+        : 'The approved 3D model could not load. You can still finish your profile.';
+      announce(message);
+      onUnavailable(message);
+      return;
+    }
+    const figure = result.value;
+    if (pendingAvatar) {
+      figure.dispose();
+      void pumpFigure();
+      return;
+    }
+    releaseFigure();
+    turntable.clear();
+    turntable.add(figure.model);
+    figure.mixer?.update(0.1);
+    figure.model.traverse((node) => { if (node.isMesh) node.castShadow = true; });
+    const measuredHeight = new THREE.Box3().setFromObject(figure.model).getSize(new THREE.Vector3()).y;
+    heightMeters = THREE.MathUtils.clamp(measuredHeight || 1.8, 1.35, 2.25);
+    releaseFigure = () => figure.dispose();
+    announce('');
+    draw();
+  }
+
   return {
-    async update(avatar) {
-      const request = ++revision;
-      announce('Loading 3D avatar…');
-      let figure;
-      try {
-        figure = await loadPlayableFigure({ avatar, mobile: !!window.matchMedia?.('(pointer: coarse)').matches });
-      } catch {
-        if (request === revision && !disposed) {
-          announce('The approved 3D model could not load. You can still finish your profile.');
-        }
-        return;
-      }
-      if (request !== revision || disposed) {
-        figure.dispose();
-        return;
-      }
-      releaseFigure();
-      turntable.clear();
-      turntable.add(figure.model);
-      figure.mixer?.update(0.1);
-      figure.model.traverse((node) => { if (node.isMesh) node.castShadow = true; });
-      const measuredHeight = new THREE.Box3().setFromObject(figure.model).getSize(new THREE.Vector3()).y;
-      heightMeters = THREE.MathUtils.clamp(measuredHeight || 1.8, 1.35, 2.25);
-      releaseFigure = () => figure.dispose();
-      announce('');
-      draw();
+    update(avatar) {
+      if (disposed) return;
+      pendingAvatar = avatar;
+      void pumpFigure();
     },
     frame(value) {
       close = value;
@@ -125,6 +148,8 @@ export function createCreationPreview(host, announce) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      pendingAvatar = null;
+      request?.cancel();
       observer.disconnect();
       releaseFigure();
       floor.geometry.dispose();
@@ -133,6 +158,7 @@ export function createCreationPreview(host, announce) {
       key.shadow.map?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
+      canvas.remove();
     },
   };
 }

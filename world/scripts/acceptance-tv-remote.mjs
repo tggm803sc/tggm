@@ -4,7 +4,9 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const url = new URL(process.argv[2] || 'http://127.0.0.1:4173/world.html');
+assert.equal(url.hostname, '127.0.0.1', 'disposable loopback preview only');
 url.searchParams.set('controls', 'tv');
+const tizenLike = 'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 Chromium/120.0 Safari/537.36';
 const output = process.env.TGG_EVIDENCE_DIR || '/tmp/tgg-tv-remote';
 await mkdir(output, { recursive: true });
 const fixtures = await readFile(new URL('../test/fixtures/garage-before-load.json', import.meta.url), 'utf8');
@@ -87,14 +89,34 @@ async function started(page) {
 }
 
 try {
-  const fresh = await pageFor({ reducedMotion: 'no-preference' });
-  await fresh.goto(url.href, { waitUntil: 'domcontentloaded' });
+  const fresh = await pageFor({ reducedMotion: 'no-preference', userAgent: tizenLike });
+  const auto = new URL(url.href);
+  auto.searchParams.delete('controls');
+  await fresh.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    window.__creatorBudget = { active: false, gl: 0 };
+    HTMLCanvasElement.prototype.getContext = function(type, ...options) {
+      if (window.__creatorBudget.active && /^(?:webgl2?|experimental-webgl)$/i.test(type)) window.__creatorBudget.gl++;
+      return original.call(this, type, ...options);
+    };
+  });
+  await fresh.goto(auto.href, { waitUntil: 'domcontentloaded' });
   await fresh.getByRole('button', { name: /^start a new life/i }).first().waitFor();
+  const creatorAssets = [];
+  const inspect = request => {
+    const path = new URL(request.url()).pathname;
+    if (/creation-preview[-.][^/]*\.js$|\.(?:glb|gltf|ktx2)$/i.test(path)) creatorAssets.push(path);
+  };
+  fresh.on('request', inspect);
+  await fresh.evaluate(() => { window.__creatorBudget.active = true; });
+  assert.equal(await fresh.locator('html').getAttribute('data-tgg-controls'), 'tv', 'Tizen-like detection without an override');
   await choose(fresh, /^start a new life/i);
   const characterName = fresh.getByLabel('Character name');
   await characterName.waitFor();
   const stage = fresh.locator('.w-create-preview[data-preview-mode="static"]');
   await stage.getByRole('img', { name: 'Avatar preview' }).waitFor();
+  assert.equal(await stage.locator('filter').count(), 0, 'TV SVG uses no blur filter');
+  await fresh.evaluate(() => { window.__tvOriginalPortrait = document.querySelector('.w-avatar-svg'); });
   assert.equal(await stage.locator('canvas').count(), 0, 'TV character stage must not allocate a WebGL canvas');
   // Deliberately establish editor focus with automation; arrows and Backspace
   // then run as genuine browser editing keys, not game movement/actions.
@@ -116,11 +138,25 @@ try {
   await fresh.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).waitFor();
   assert.equal(await stage.locator('canvas').count(), 0);
   await choose(fresh, /Music Producer/i);
+  async function assertVisibleControl(control) {
+    const box = await control.boundingBox();
+    const size = fresh.viewportSize();
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height,
+      'TV action must stay on screen');
+  }
+  await assertVisibleControl(menu(/^continue$/i));
   await choose(fresh, /^continue$/i);
   await menu(/^start career$/i).waitFor();
+  await assertVisibleControl(menu(/^start career$/i));
+  assert.equal(await fresh.evaluate(() => window.__tvOriginalPortrait === document.querySelector('.w-avatar-svg')), true,
+    'Career and Profile must reuse the unchanged portrait');
+  assert.deepEqual(creatorAssets, [], 'no 3D preview chunk or model request before entering gameplay');
+  assert.equal(await fresh.evaluate(() => window.__creatorBudget.gl), 0, 'no attempted TV WebGL context');
+  fresh.off('request', inspect);
+  await fresh.evaluate(() => { window.__creatorBudget.active = false; delete window.__tvOriginalPortrait; });
   assert.equal(await stage.locator('canvas').count(), 0);
   await choose(fresh, /^start career$/i);
-  console.log('PASS TV static character stage, remote-only Career to Profile and Start Career');
+  console.log('PASS auto-detected TV static portrait, zero preview/model requests and WebGL contexts, visible controls, remote-only Career to Profile and Start Career');
   await fresh.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
   await fresh.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
   await started(fresh);
@@ -220,8 +256,27 @@ try {
   await garage.locator('.w-pause:not([hidden])').waitFor();
   await back(garage);
   await garage.locator('.w-pause').waitFor({state:'hidden'});
-  assert.deepEqual(errors, []);
   console.log('PASS garage fixture Continue, OK load, OK driver seat, legacy D-pad held throttle, standard release, Back pause/resume');
+
+  const unavailable = await pageFor({ userAgent: tizenLike });
+  const keyboard = new URL(url.href);
+  keyboard.searchParams.set('controls', 'keyboard');
+  let blockedOptional = 0;
+  await unavailable.route(/\/assets\/creation-preview-[^/]+\.js$/, route => {
+    blockedOptional++;
+    return route.abort('failed');
+  });
+  await unavailable.goto(keyboard.href, { waitUntil: 'domcontentloaded' });
+  assert.notEqual(await unavailable.locator('html').getAttribute('data-tgg-controls'), 'tv');
+  await unavailable.getByRole('button', { name: /^start a new life/i }).first().click();
+  await unavailable.getByText('3D preview is unavailable. You can still finish your profile.', { exact: true }).waitFor();
+  assert.equal(blockedOptional,1,'override requested only one optional renderer module');
+  await unavailable.locator('.w-create-preview[data-preview-mode="illustrated"] svg').waitFor();
+  await unavailable.getByRole('button', { name: /^continue$/i }).first().click();
+  await unavailable.locator('.w-create-2027[data-step="background"]').waitFor();
+  await unavailable.close();
+  assert.deepEqual(errors, []);
+  console.log('PASS explicit keyboard override: failed optional renderer leaves portrait and Continue working');
 } finally {
   await browser.close();
 }

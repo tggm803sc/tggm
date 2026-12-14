@@ -38,7 +38,7 @@ function accessoryShape(id, accent) {
   return '';
 }
 
-export function avatarSvg(avatar) {
+export function avatarSvg(avatar, { flat = false } = {}) {
   const p = resolveAvatarPalette(avatar);
   const skin = p.skin.color;
   const top = p.outfit.top;
@@ -53,10 +53,10 @@ export function avatarSvg(avatar) {
       <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#1b2230"/><stop offset="1" stop-color="#0a0d12"/>
       </linearGradient>
-      <filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>
+      ${flat ? '' : '<filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>'}
     </defs>
     <rect width="240" height="400" fill="url(#floor)"/>
-    <ellipse cx="120" cy="352" rx="66" ry="12" fill="#000" opacity="0.45" filter="url(#soft)"/>
+    <ellipse cx="120" cy="352" rx="66" ry="12" fill="#000" opacity="0.45"${flat ? '' : ' filter="url(#soft)"'}/>
     <g stroke="none">
       <rect x="${120 - hipWidth / 2}" y="212" width="${hipWidth}" height="70" rx="8" fill="${bottom}"/>
       <rect x="${120 - hipWidth / 2 + 2}" y="272" width="${hipWidth / 2 - 4}" height="62" rx="8" fill="${bottom}"/>
