@@ -283,7 +283,12 @@ function persistProject() {
   return result;
 }
 
+let disposeMenu;
+
 function clearRoot() {
+  const cleanup = disposeMenu;
+  disposeMenu = null;
+  cleanup?.();
   menuScore.stop();
   teardownGame();
   root.querySelectorAll('.w-fullscreen-btn').forEach((button) => button.destroy?.());
@@ -1094,7 +1099,7 @@ function showMenu() {
   applyAccessibility();
   applyDisplaySettings();
   const save = RUNTIME.save;
-  mountMenu(root, {
+  disposeMenu = mountMenu(root, {
     save,
     project: RUNTIME.project,
     recovery: save ? recoveryState(save) : null,

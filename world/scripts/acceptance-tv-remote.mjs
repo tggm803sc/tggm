@@ -125,6 +125,7 @@ const resourceSnapshot=page=>page.evaluate(()=>{
         origins.set(key,(origins.get(key)||0)+1);
       }
       return {index,id:canvas.id||null,role:canvas.dataset?.tggRole||null,
+        menuCity:canvas.classList.contains('tgg-city-canvas'),
         createdAt,framebufferAttachedTextures:[...framebufferTextures].filter(texture=>allocations.has(texture)).length,
         textureOriginGroups:[...origins].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([site,count])=>({site,count})),
         label:canvas.getAttribute('aria-label')||null,attached:document.contains(canvas),
@@ -218,6 +219,22 @@ async function holdUntil(page, key, predicate, arg) {
   finally { await page.keyboard.up(key); }
 }
 
+async function waitForMenuCity(page) {
+  await page.waitForFunction(() => window.__TGG_TV_RESOURCE_AUDIT__?.contextRecords.some(
+    ({canvas,gl}) => canvas.classList.contains('tgg-city-canvas') && canvas.isConnected && !gl.isContextLost()
+  ));
+}
+
+async function verifyMenuCityReleased(page, transition) {
+  await page.waitForFunction(() => {
+    const menus = window.__TGG_TV_RESOURCE_AUDIT__?.contextRecords.filter(
+      ({canvas}) => canvas.classList.contains('tgg-city-canvas')
+    );
+    return menus?.length > 0 && menus.every(({canvas,gl}) => !canvas.isConnected && gl.isContextLost());
+  });
+  console.log('PASS menu-city context released after '+transition);
+}
+
 async function started(page) {
   await page.waitForFunction(() => window.__TGG_WORLD__?.session.debugPose().scene === 'scene-family-home');
   assert.equal(await page.locator('html').getAttribute('data-tgg-controls'), 'tv');
@@ -227,7 +244,9 @@ try {
   const fresh = await pageFor({ reducedMotion: 'no-preference' });
   await fresh.goto(url.href, { waitUntil: 'domcontentloaded' });
   await fresh.getByRole('button', { name: /^start a new life/i }).first().waitFor();
+  await waitForMenuCity(fresh);
   await choose(fresh, /^start a new life/i);
+  await verifyMenuCityReleased(fresh, 'New Life');
   const characterName = fresh.getByLabel('Character name');
   await characterName.waitFor();
   const stage = fresh.locator('.w-create-preview[data-preview-mode="static"]');
@@ -329,8 +348,10 @@ try {
   const savedAt = await wakeSnapshot(fresh);
   await fresh.reload({ waitUntil: 'domcontentloaded' });
   await fresh.getByRole('button', { name: /^continue\b/i }).first().waitFor();
+  await waitForMenuCity(fresh);
   await choose(fresh, /^continue\b/i);
   await started(fresh);
+  await verifyMenuCityReleased(fresh, 'Continue');
   await waitUpright(fresh);
   const continued = await wakeSnapshot(fresh);
   assert.equal(continued.wakes, 1);
@@ -384,6 +405,13 @@ try {
   await fresh.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.done?.includes('wake'));
   await waitUpright(fresh);
   const secondWake=await resourceSnapshot(fresh);
+  // Gameplay renderer teardown has its own follow-up. Identify it by canvas
+  // ownership because the TV adaptive resolution can change its dimensions.
+  const detachedWorld = secondWake.canvases.filter(canvas =>
+    !canvas.attached && !canvas.contextLost && canvas.label==='TGG World play area'
+  ).map(canvas=>({index:canvas.index,backing:[canvas.drawingBufferWidth,canvas.drawingBufferHeight],
+    textures:canvas.trackedTextures}));
+  console.log('TV DETACHED WORLD CONTEXTS '+JSON.stringify(detachedWorld));
   console.log('TV REPEAT CYCLE second-after-wake '+JSON.stringify(summarizeWake(secondWake)));
   const secondWakePose=await wakeSnapshot(fresh);
   assert.equal(secondWakePose.wakes,1,'second disposable new life completes the real bed exit exactly once');

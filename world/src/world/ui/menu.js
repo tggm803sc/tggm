@@ -499,16 +499,21 @@ export function mountMenu(root, {
   // and the browser is idle, so the title, the save summary and the first
   // button are interactive before the backdrop costs a frame. The CSS gradient
   // underneath is the fallback and is visible immediately.
+  let disposeCity;
+  let disposed = false;
   const startCity = () => {
+    if (disposed || !screen.isConnected) return;
     import('./menu-city.js')
       .then(({ mountCityBackdrop }) => {
-        if (!screen.isConnected) return;
-        mountCityBackdrop(cityHost);
+        if (disposed || !screen.isConnected) return;
+        disposeCity = mountCityBackdrop(cityHost);
       })
       .catch((error) => console.warn('[world] menu backdrop unavailable', error));
   };
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(startCity, { timeout: 1400 });
-  else setTimeout(startCity, 280);
+  const useIdleCallback = typeof requestIdleCallback === 'function';
+  const scheduledCity = useIdleCallback
+    ? requestIdleCallback(startCity, { timeout: 1400 })
+    : setTimeout(startCity, 280);
 
   /* ------------------------------------------------------- game controls */
 
@@ -542,4 +547,14 @@ export function mountMenu(root, {
   document.addEventListener('keydown', onKeyDown);
   // Keyboard navigation begins on the appropriate playable action.
   (nav.querySelector('.is-primary') || nav.querySelector('.tgg-nav-item'))?.focus?.();
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    if (useIdleCallback) globalThis.cancelIdleCallback?.(scheduledCity);
+    else clearTimeout(scheduledCity);
+    document.removeEventListener('keydown', onKeyDown);
+    disposeCity?.();
+    disposeCity = null;
+  };
 }

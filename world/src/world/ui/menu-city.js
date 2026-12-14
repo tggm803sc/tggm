@@ -72,6 +72,7 @@ export function mountCityBackdrop(host) {
       powerPreference: mobile ? 'low-power' : 'high-performance',
     });
   } catch {
+    canvas.remove();
     host.classList.add('is-flat');
     return () => {};
   }
@@ -246,6 +247,9 @@ export function mountCityBackdrop(host) {
     for (const sprite of [crownGold, crownBlue, horizon]) sprite.material.map.dispose();
     for (const instances of [dashes, city, backs]) instances.dispose();
     renderer.dispose();
+    // The backdrop owns its context exclusively and never reuses it.
+    renderer.forceContextLoss();
+    canvas.remove();
     host.classList.add('is-flat');
   }
 
