@@ -35,6 +35,8 @@ jobs:
           node --check tgg-higgsfield/keyless-v1/export.mjs
           node --check tgg-higgsfield/keyless-v1/keyless.test.mjs
           node --check world/scripts/verify-tgg-higgsfield-keyless.mjs
+      - name: Install existing TGG World authored-storyboard dependency
+        run: npm ci --prefix world
       - name: Run authored-storyboard and anti-unsafe-input tests
         run: node --test tgg-higgsfield/keyless-v1/keyless.test.mjs
       - name: Export keyless storyboard, camera paths, SVG stills and offline HTML
@@ -44,8 +46,6 @@ jobs:
           TGG_HIGGSFIELD_SCENE_ID: sc-air-01
           TGG_BUILD_REF: ${{ github.event.pull_request.head.sha }}
         run: node tgg-higgsfield/keyless-v1/export.mjs
-      - name: Install only the existing World browser test dependency
-        run: npm ci --prefix world
       - name: Install disposable Chromium on hosted runner
         working-directory: world
         run: npx playwright install --with-deps chromium
