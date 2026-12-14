@@ -1358,8 +1358,15 @@ async function returnToFamilyDoorAfterContinue() {
         if(moved>=.48) throw new Error(label+' moved too far for one frame: '+JSON.stringify({a,b,moved}));
         if(a.scene===b.scene) continue;
         const camera=Math.hypot(a.camera.x-b.camera.x,a.camera.y-b.camera.y,a.camera.z-b.camera.z);
-        if(Math.abs(b.player.z-10.85)>.30 || b.player.speed<=0 || camera>=1.25 ||
-            Math.abs(norm(b.player.yaw-a.player.yaw))>=.04) {
+        const leaving=a.scene==='scene-family-home';
+        const brackets=leaving ? a.player.z<=10.85 && b.player.z>=10.85
+          : a.player.z>=10.85 && b.player.z<=10.85;
+        // The baseline control may sample a full touch frame on either side
+        // of the line. Require the directional segment to cross the exact
+        // seam within the unchanged movement cap; keep the candidate's
+        // original post-sample distance gate as well.
+        if(!brackets || (porchVisual!=='baseline' && Math.abs(b.player.z-10.85)>.30) ||
+            b.player.speed<=0 || camera>=1.25 || Math.abs(norm(b.player.yaw-a.player.yaw))>=.04) {
           throw new Error(label+' did not preserve a held touch step at the seam: '+JSON.stringify({a,b,moved,camera}));
         }
         seams.push({from:a.scene,to:b.scene,z:b.player.z,moved,camera});
