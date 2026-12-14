@@ -42,6 +42,8 @@ const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 const returnAfterNight = process.env.TGG_FIRST_NIGHT_RETURN === '1';
+const resumeFamilyDoor = process.env.TGG_FAMILY_DOOR_CONTINUE === '1';
+if (resumeFamilyDoor && (!chapterOne || !touch || garageSave || firstCareer || returnAfterNight)) throw new Error('The family door replay needs isolated normal opening touch.');
 if (returnAfterNight && (!chapterOne || firstCareer)) throw new Error('The first-night return needs the normal opening chapter route.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
@@ -1301,8 +1303,66 @@ async function closeNightAndReturnToChester() {
   record('first-night:physical-return-to-family-home',{cash:inHouse.cash,vehicle:inHouse.garageVehicle,lease:inHouse.apartment?.lease?.unitId,closed:inHouse.closed});
 }
 
+async function returnToFamilyDoorAfterContinue() {
+  const nearDoor = /go back into the house/i;
+  const snapshot = () => page.evaluate(() => {
+    const {save,session} = window.__TGG_WORLD__;
+    const {profile,world,progress} = save;
+    const body=session.debugBody();
+    return {scene:session.debugPose().scene, pos:session.debugPose().player, sleeping:body?.openingBed,
+      stable:{slot:save.slot,profileId:profile.id,cash:profile.cash,entry:world.entry,
+        ownedCar:world.garage?.activeVehicleId,garage:world.garage,
+        story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment}};
+  });
+  await interact(/get out of bed/i,'wake');
+  for (const [x,z,label,tolerance] of [
+    [-1.5,-3.0,'bedroom doorway',.56],[-1.5,-1.0,'hall',.5],[-1.6,1.5,'hall south',.5],
+    [-1.6,2.8,'living opening',.45],[-1.6,4.2,'living',.45],[0.2,5.9,'front room',.45],
+    [0,6.4,'inside front door',.4],
+  ]) await walkTo(x,z,{label,tolerance,timeout:35000});
+  await interact(/open the front door/i,'first outbound front door');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene==='scene-neighborhood');
+  // Cross the near lane once, then walk along the north apron far enough
+  // to lose the door prompt. Reload from there, not from the entrance.
+  await walkTo(0,7.8,{label:'cross to the north apron',tolerance:.20,timeout:35000});
+  await walkTo(4.7,7.8,{label:'leave the front door interaction radius',tolerance:.22,timeout:35000});
+  if (nearDoor.test(await prompt())) throw new Error('Street checkpoint is still in the front-door interaction radius.');
+  await chapterButton(page.getByRole('button',{name:'Pause',exact:true}));
+  await chapterButton(page.getByRole('button',{name:/Save career/i}));
+  await page.getByText('Career saved.',{exact:true}).waitFor();
+  const outside = await snapshot();
+  await captureCheckpoint('family-door-outside-saved');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await chapterButton(page.getByRole('button',{name:/^Continue(?:\\s|$)/i}).first());
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene==='scene-neighborhood',null,{timeout:60000});
+  const resumed = await snapshot();
+  const gap=Math.hypot(outside.pos.x-resumed.pos.x,outside.pos.z-resumed.pos.z);
+  assertFirstNightState('resume outside family house',outside.stable,resumed.stable);
+  if (gap>.4 || resumed.sleeping || nearDoor.test(await prompt())) throw new Error('Continue did not restore the same walking position outside: '+JSON.stringify({gap,resumed}));
+  record('family-door:continued-outside',{position:resumed.pos,gap,awayFromDoor:true});
+  await walkTo(0,7.8,{label:'walk back to the physical family door',tolerance:.22,timeout:35000});
+  const act=page.locator('.w-touch-btn.interact');
+  await act.waitFor({state:'visible'});
+  await captureCheckpoint('family-door-visible-act');
+  await interact(nearDoor,'ACT at the physical family front door');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene==='scene-family-home');
+  const inside=await snapshot();
+  if (Math.abs(inside.pos.x)>1.3 || inside.pos.z<4.8 || inside.pos.z>6.3 || inside.sleeping) throw new Error('ACT did not enter the real living room: '+JSON.stringify(inside));
+  assertFirstNightState('reenter family living room',resumed.stable,inside.stable);
+  await captureCheckpoint('family-door-reentered');
+  await walkTo(0,6.4,{label:'walk back to the inside door',tolerance:.32,timeout:35000});
+  await interact(/open the front door/i,'second outbound front door');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene==='scene-neighborhood');
+  const again=await snapshot();
+  assertFirstNightState('leave again after reentry',resumed.stable,again.stable);
+  record('family-door:normal-touch-round-trip',{scene:again.scene,continuedAtSavedPosition:true,visibleAct:true,reenteredLivingRoom:true,leftAgain:true});
+}
+
 try {
-  if (garageSave) {
+  if (resumeFamilyDoor) {
+    await createLife();
+    await returnToFamilyDoorAfterContinue();
+  } else if (garageSave) {
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await resumeGarage();
     await garageDeparture();
@@ -1311,7 +1371,7 @@ try {
     await movingDay();
   }
   if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly) {
+  if (!garageStartOnly && !resumeFamilyDoor) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1336,7 +1396,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : returnAfterNight ? 'fresh-bedroom-2b-first-night-continue-southbound-chester' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: resumeFamilyDoor ? 'family-door-normal-touch-save-continue-round-trip' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : returnAfterNight ? 'fresh-bedroom-2b-first-night-continue-southbound-chester' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,

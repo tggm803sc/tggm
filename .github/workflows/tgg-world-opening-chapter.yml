@@ -2,7 +2,7 @@ name: TGG World Opening Chapter QA
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dot/world-private-bedroom-finishes]
     paths:
       - 'world/scripts/acceptance-continuous.mjs'
       - 'world/src/world/game/apartment-scene.js'
@@ -36,6 +36,7 @@ jobs:
       - name: Fresh save, furnish and resume by emulated touch
         env:
           TGG_OPENING_CHAPTER: '1'
+          TGG_FAMILY_DOOR_CONTINUE: ${{ github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/world-family-door-after-continue' && '1' || '0' }}
           TGG_FIRST_NIGHT_RETURN: ${{ github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/world-close-moving-day-2b' && '1' || '0' }}
           TGG_INPUT: touch
           # Require the paid-career path only on the official combined candidate.
