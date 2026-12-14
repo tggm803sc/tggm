@@ -115,6 +115,9 @@ jobs:
             assert.notDeepEqual(readFileSync(join(dir, 'before-' + a.name + '.png')),
               readFileSync(join(dir, 'after-' + b.name + '.png')), 'visual change expected');
           }
+          // The ladder ordinal can change without affecting rendered settings
+          // (e.g., pressure already supplied the same resolution; AO is off).
+          const effective = ({qualityStep, ...settings}) => settings;
           const stats = walk => {
             assert.ok(walk?.samples?.length >= 20, 'walk frame timing missing or incomplete');
             assert.ok(Math.abs(walk.initial.x-13) <= 0.50 && Math.abs(walk.initial.z-6.3) <= 0.20, 'unexpected sidewalk start');
@@ -125,13 +128,13 @@ jobs:
               assert.ok(sample.scene === 'scene-neighborhood' && sample.mode === 'foot' &&
                 sample.x>=12.85 && sample.x<=17.55 && Math.abs(sample.z-6.3)<=0.30, 'walk left the expected sidewalk');
               assert.ok(sample.config.profile === 'mobile-low', 'not Mobile Low');
-              assert.deepEqual(sample.config, walk.initial.config, 'adaptive rendering changed during the timed route');
+              assert.deepEqual(effective(sample.config), effective(walk.initial.config), 'effective rendering changed during the timed route');
             }
             const sorted = walk.samples.map(sample=>sample.ms).sort((a,b)=>a-b);
             const at = q => sorted[Math.ceil(sorted.length*q)-1];
             const longCount = sorted.filter(ms=>ms>75).length;
             return {count:sorted.length,p50:at(0.5),p95:at(0.95),longCount,longShare:longCount/sorted.length,
-              elapsed:walk.elapsedMs, start:[walk.initial.x,walk.initial.z], end:[walk.end.x,walk.end.z], config:walk.initial.config};
+              elapsed:walk.elapsedMs, start:[walk.initial.x,walk.initial.z], end:[walk.end.x,walk.end.z], qualitySteps:[...new Set(walk.samples.map(sample=>sample.config.qualityStep))],config:effective(walk.initial.config)};
           };
           assert.equal(before.walking?.length, 2, 'two baseline walks required');
           assert.equal(after.walking?.length, 2, 'two candidate walks required');
