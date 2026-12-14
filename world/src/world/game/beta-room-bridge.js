@@ -12,6 +12,7 @@ export function betaCommand(event, { parent, origin, token }) {
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if (p.kind === 'exit-guide-contrast' && typeof p.key === 'boolean') return { kind: p.kind, key: p.key };
   if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key };
   if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key };
   return null;
@@ -45,6 +46,12 @@ export function installBetaRoom(session) {
     if (cmd.kind === 'grant') {
       revoke(); armed = true;
       emit({ kind: 'state', armed: true });
+      return;
+    }
+    if (cmd.kind === 'exit-guide-contrast') {
+      if (!document.hidden && session.betaSetExitGuideContrast?.(cmd.key)) {
+        emit({ kind: 'exit-guide-contrast', enabled: cmd.key, armed });
+      }
       return;
     }
     if (!armed || document.hidden || document.querySelector('dialog[open]')) return;

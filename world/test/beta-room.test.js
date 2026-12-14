@@ -74,3 +74,9 @@ test('live truck readout only includes finite game coordinates, heading and spee
   assert.equal(liveVehicleReadout({ x: NaN, z: 17, heading: 0, speed: 0 }), null);
   assert.equal(liveVehicleReadout(null), null);
 });
+
+test('graphics bridge accepts only boolean Exit 82 contrast from the room', () => {
+  assert.deepEqual(betaCommand(event({ kind: 'exit-guide-contrast', key: false }), host), { kind: 'exit-guide-contrast', key: false });
+  assert.equal(betaCommand(event({ kind: 'exit-guide-contrast', key: 'false' }), host), null);
+  assert.equal(betaCommand(event({ kind: 'exit-guide-contrast', key: true }, { source: {} }), host), null);
+});

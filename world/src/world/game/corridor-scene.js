@@ -908,6 +908,19 @@ export function buildCorridor({ settings = {} } = {}) {
   return {
     root,
     batching,
+    setExitGuideContrast(enabled) {
+      if (typeof enabled !== 'boolean') return false;
+      const faces = ['advance', 'rock-hill'].map(id =>
+        root.getObjectByName('corridor-sign-exit-82-' + id)?.material?.[4]);
+      if (faces.some(face => !face)) return false;
+      for (const face of new Set(faces)) {
+        if (face.fog !== !enabled) {
+          face.fog = !enabled;
+          face.needsUpdate = true;
+        }
+      }
+      return true;
+    },
     roads: [roadMat],
     colliders,
     npcs,

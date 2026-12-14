@@ -270,3 +270,18 @@ test('Exit 82 advance and ramp boards identify the verified streets and stay rea
   }
   assert.ok(a.position.z < b.position.z && b.position.z < 480);
 });
+
+test('live exit contrast changes only the two sign faces on the existing scene', () => {
+  const a = corridor.root.getObjectByName('corridor-sign-exit-82-advance');
+  const b = corridor.root.getObjectByName('corridor-sign-exit-82-rock-hill');
+  const original = a.material[4];
+  assert.equal(corridor.setExitGuideContrast(false), true);
+  assert.equal(original.fog, true);
+  assert.equal(b.material[4].fog, true);
+  assert.equal(corridor.setExitGuideContrast('true'), false);
+  assert.equal(original.fog, true);
+  assert.equal(corridor.setExitGuideContrast(true), true);
+  assert.equal(a.material[4], original);
+  assert.equal(original.fog, false);
+  assert.equal(b.material[4].fog, false);
+});

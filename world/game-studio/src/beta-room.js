@@ -29,6 +29,12 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-drive="wd">Drive right</button>
         <button type="button" class="button secondary" data-drive="s">Back up</button>
       </div>
+      <div data-exit-guides hidden>
+        <p><strong>Live graphics · Exit 82 signs</strong></p>
+        <button type="button" class="button secondary" data-guide-fog>Compare with haze</button>
+        <button type="button" class="button secondary" data-guide-clear>Show clearer signs</button>
+        <p role="status" data-guide-result></p>
+      </div>
       <p class="note">No countdown while the test room is visible. Take back controls or end the session anytime. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
     </div>
   </div>`;
@@ -40,6 +46,8 @@ export function mountBetaRoom() {
   const status = host.querySelector('[data-beta-status]');
   const live = host.querySelector('[data-live-vehicle]');
   let liveExpiry;
+  const guides = host.querySelector('[data-exit-guides]');
+  const guideResult = host.querySelector('[data-guide-result]');
   const buttons = [...host.querySelectorAll('[data-key]')];
   const vehiclePad = host.querySelector('[aria-label="Vehicle controls"]');
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
@@ -67,6 +75,8 @@ export function mountBetaRoom() {
     status.textContent = 'Start or continue your separate test career to enable handoff.';
     room.hidden = false; open.disabled = true; update();
   };
+  host.querySelector('[data-guide-fog]').onclick = () => post('exit-guide-contrast', false);
+  host.querySelector('[data-guide-clear]').onclick = () => post('exit-guide-contrast', true);
   grant.onclick = () => {
     if (!ready) return;
     post('grant');
@@ -81,7 +91,12 @@ export function mountBetaRoom() {
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
     ready = true; armed = m.armed === true;
-    if (m.kind === 'scene') vehicle = m.mode === 'vehicle';
+    if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
+    if (m.kind === 'scene') {
+      vehicle = m.mode === 'vehicle';
+      guides.hidden = m.scene !== 'scene-corridor';
+      if (guides.hidden) guideResult.textContent = '';
+    }
     update();
     if (m.kind === 'scene') {
       clearTimeout(liveExpiry);

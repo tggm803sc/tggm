@@ -8382,6 +8382,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const publicApi = {
     betaReadout: () => ({ scene: currentSceneId || 'Starting', mode,
       vehicle: mode === 'vehicle' ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null }),
+    betaSetExitGuideContrast(enabled) {
+      return currentSceneId === 'scene-corridor' && sceneInfo?.setExitGuideContrast?.(enabled) === true;
+    },
     betaMove(input, ms) {
       if (!['w', 'a', 's', 'd', ' '].includes(input) || !Number.isFinite(ms) ||
         ms < 1 || ms > 900 || currentMissionId || hud.phoneOpen || hud.dialogueOpen) return () => {};
