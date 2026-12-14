@@ -130,7 +130,10 @@ function house(root, colliders, row) {
   const d = row.d;
   const h = 2.9;
   const hd = d / 2;
-  const frontZ = row.z + hd;
+  // South-side homes face north toward Main, not into their backyards.
+  // This changes the visible elevation only; road and plot geometry stay fixed.
+  const frontDirection = !player && row.z > STREETS[0].from.z ? -1 : 1;
+  const front = (depth = 0) => row.z + frontDirection * (hd + depth);
 
   // Walls. The body keeps the exact footprint the collider and the map use.
   const body = box(w, h, d, HOUSE_WALL.clone(), [row.x, h / 2, row.z]);
@@ -144,7 +147,7 @@ function house(root, colliders, row) {
   const bands = [];
   for (let i = 0; i < 9; i += 1) {
     const y = 0.3 + i * ((h - 0.42) / 8);
-    bands.push({ x: row.x, y, z: frontZ + 0.025, w: w + 0.05, h: 0.045, d: 0.05 });
+    bands.push({ x: row.x, y, z: front(0.025), w: w + 0.05, h: 0.045, d: 0.05 });
     for (const side of [-1, 1]) {
       bands.push({ x: row.x + side * (w / 2 + 0.025), y, z: row.z, w: 0.05, h: 0.045, d: d + 0.05 });
     }
@@ -157,7 +160,9 @@ function house(root, colliders, row) {
   const overhang = 0.5;
   const sideOver = 0.45;
   const run = hd + overhang;
-  const rise = Math.min(2.35, run * 0.55);
+  // The two visible south-side houses have distinct roof profiles.
+  const gableRise = row.id === 'doyle' ? 1.62 : row.id === 'okafor' ? 2.02 : 2.35;
+  const rise = Math.min(gableRise, run * 0.55);
   const pitch = Math.atan2(rise, run);
   const slope = Math.hypot(run, rise);
   const ridgeY = h + rise;
@@ -193,22 +198,35 @@ function house(root, colliders, row) {
   const windowX = [-w * 0.28, w * 0.28];
   for (const offset of windowX) {
     const wx = row.x + offset;
-    trim.push({ x: wx, y: 1.75, z: frontZ + 0.04, w: 1.46, h: 1.3, d: 0.08 });
-    trim.push({ x: wx, y: 1.75, z: frontZ + 0.09, w: 0.05, h: 1.12, d: 0.05 });
-    trim.push({ x: wx, y: 1.75, z: frontZ + 0.09, w: 1.3, h: 0.05, d: 0.05 });
-    trim.push({ x: wx, y: 1.06, z: frontZ + 0.12, w: 1.64, h: 0.1, d: 0.2 });
+    trim.push({ x: wx, y: 1.75, z: front(0.04), w: 1.46, h: 1.3, d: 0.08 });
+    trim.push({ x: wx, y: 1.75, z: front(0.09), w: 0.05, h: 1.12, d: 0.05 });
+    trim.push({ x: wx, y: 1.75, z: front(0.09), w: 1.3, h: 0.05, d: 0.05 });
+    trim.push({ x: wx, y: 1.06, z: front(0.12), w: 1.64, h: 0.1, d: 0.2 });
     for (const side of [-1, 1]) {
-      trim.push({ x: wx + side * 0.87, y: 1.75, z: frontZ + 0.07, w: 0.34, h: 1.22, d: 0.05 });
+      trim.push({ x: wx + side * 0.87, y: 1.75, z: front(0.07), w: 0.34, h: 1.22, d: 0.05 });
     }
-    glass.push({ x: wx, y: 1.75, z: frontZ + 0.065, w: 1.24, h: 1.1, d: 0.03 });
+    glass.push({ x: wx, y: 1.75, z: front(0.065), w: 1.24, h: 1.1, d: 0.03 });
   }
 
   // Door and its frame and step, centred on the street face.
-  trim.push({ x: row.x, y: 1.12, z: frontZ + 0.05, w: 1.28, h: 2.2, d: 0.07 });
-  root.add(box(1.0, 2.08, 0.09, HOUSE_DOOR, [row.x, 1.04, frontZ + 0.08]));
-  root.add(box(0.06, 0.06, 0.05, BRASS_POLISHED, [row.x + 0.38, 1.02, frontZ + 0.14]));
-  trim.push({ x: row.x, y: 0.08, z: frontZ + 0.28, w: 1.7, h: 0.16, d: 0.55 });
+  trim.push({ x: row.x, y: 1.12, z: front(0.05), w: 1.28, h: 2.2, d: 0.07 });
+  const entrance = box(1.0, 2.08, 0.09, HOUSE_DOOR, [row.x, 1.04, front(0.08)]);
+  entrance.name = `chester-home-door-${row.id}`;
+  root.add(entrance);
+  root.add(box(0.06, 0.06, 0.05, BRASS_POLISHED, [row.x + 0.38, 1.02, front(0.14)]));
+  trim.push({ x: row.x, y: 0.08, z: front(0.28), w: 1.7, h: 0.16, d: 0.55 });
 
+  // Capped entrance and low masonry skirt give the now-visible elevation
+  // some depth. They reuse the same batched trim, without adding draw calls.
+  if (frontDirection < 0) {
+    trim.push({ x: row.x, y: 2.38, z: front(0.35), w: 2.50, h: 0.105, d: 0.74, rx: -0.12 });
+    trim.push({ x: row.x, y: 2.31, z: front(0.67), w: 2.54, h: 0.11, d: 0.075 });
+    for (const sign of [-1, 1]) {
+      const width = w/2 - 0.91;
+      trim.push({ x: row.x + sign * (0.91 + width / 2), y: 0.14, z: front(0.024),
+        w: width, h: 0.22, d: 0.065 });
+    }
+  }
   // Corner boards and fascia at both eaves.
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
@@ -219,15 +237,15 @@ function house(root, colliders, row) {
   root.add(instancedBoxes(TRIM_PAINT, trim, `chester-trim-${row.id}`));
   root.add(instancedBoxes(HOUSE_WINDOW, glass, `chester-glazing-${row.id}`));
 
-  plaque(root, row.id, row.label, { x: row.x, y: 2.65, z: frontZ + 0.14, w: Math.min(3.2, w * 0.42), h: 0.44 });
+  plaque(root, row.id, row.label, { x: row.x, y: 2.65, z: front(0.14), w: Math.min(3.2, w * 0.42), h: 0.44, rotation: frontDirection < 0 ? Math.PI : 0 });
 
   if (row.porch) {
-    root.add(box(w + 1.2, 0.14, 2.2, HOUSE_PORCH, [row.x, 0.07, frontZ + 1.15]));
+    root.add(box(w + 1.2, 0.14, 2.2, HOUSE_PORCH, [row.x, 0.07, front(1.15)]));
     for (const side of [-1, 1]) {
-      root.add(box(0.16, 2.3, 0.16, HOUSE_COLUMN, [row.x + side * (w / 2 - 0.3), 1.15, frontZ + 2.1]));
+      root.add(box(0.16, 2.3, 0.16, HOUSE_COLUMN, [row.x + side * (w / 2 - 0.3), 1.15, front(2.1)]));
     }
-    root.add(box(w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, frontZ + 1.2]));
-    const porchLamp = box(0.38, 0.14, 0.38, LAMP_GLOW, [row.x, 2.25, frontZ + 1.1]);
+    root.add(box(w + 1.2, 0.16, 2.4, HOUSE_PORCH, [row.x, 2.4, front(1.2)]));
+    const porchLamp = box(0.38, 0.14, 0.38, LAMP_GLOW, [row.x, 2.25, front(1.1)]);
     porchLamp.name = 'chester-porch-fixture-' + row.id;
     root.add(porchLamp);
   }
@@ -238,23 +256,23 @@ function house(root, colliders, row) {
     root.add(box(0.72, rise + 1.5, 0.72, CHIMNEY_BRICK, [row.x + w * 0.3, h + rise * 0.4, row.z - hd * 0.3]));
     root.add(box(0.86, 0.14, 0.86, HOUSE_PORCH, [row.x + w * 0.3, h + rise * 0.9, row.z - hd * 0.3]));
     slab(root, { x: row.x + w / 2 + 1.0, z: row.z + 1.2, w: 1.3, d: d + 1.4, color: '#8d8a80', y: 0.035 });
-    root.add(box(0.1, 1.05, 0.1, HOUSE_COLUMN, [row.x + w / 2 + 1.0, 0.52, frontZ + 1.6]));
-    const mailbox = box(0.42, 0.3, 0.34, MAILBOX_STEEL, [row.x + w / 2 + 1.0, 1.12, frontZ + 1.6]);
+    root.add(box(0.1, 1.05, 0.1, HOUSE_COLUMN, [row.x + w / 2 + 1.0, 0.52, front(1.6)]));
+    const mailbox = box(0.42, 0.3, 0.34, MAILBOX_STEEL, [row.x + w / 2 + 1.0, 1.12, front(1.6)]);
     mailbox.name = 'chester-mailbox-home';
     root.add(mailbox);
     for (const side of [-1, 1]) {
-      root.add(box(0.52, 0.44, 0.52, pbrMaterial('terracotta', { roughness: 0.9 }), [row.x + side * 1.15, 0.22, frontZ + 2.35]));
-      root.add(box(0.42, 0.3, 0.42, HEDGE_LEAF, [row.x + side * 1.15, 0.56, frontZ + 2.35]));
+      root.add(box(0.52, 0.44, 0.52, pbrMaterial('terracotta', { roughness: 0.9 }), [row.x + side * 1.15, 0.22, front(2.35)]));
+      root.add(box(0.42, 0.3, 0.42, HEDGE_LEAF, [row.x + side * 1.15, 0.56, front(2.35)]));
     }
-    root.add(box(1.9, 0.1, 0.48, HOUSE_COLUMN, [row.x - 5.4, 0.48, frontZ + 1.3]));
-    root.add(box(1.9, 0.5, 0.12, HOUSE_COLUMN, [row.x - 5.4, 0.72, frontZ + 1.52]));
+    root.add(box(1.9, 0.1, 0.48, HOUSE_COLUMN, [row.x - 5.4, 0.48, front(1.3)]));
+    root.add(box(1.9, 0.5, 0.12, HOUSE_COLUMN, [row.x - 5.4, 0.72, front(1.52)]));
     for (const side of [-1, 1]) {
-      root.add(box(0.1, 0.48, 0.42, HOUSE_COLUMN, [row.x - 5.4 + side * 0.82, 0.24, frontZ + 1.3]));
+      root.add(box(0.1, 0.48, 0.42, HOUSE_COLUMN, [row.x - 5.4 + side * 0.82, 0.24, front(1.3)]));
     }
     const pickets = [];
     for (const side of [-1, 1]) {
       const fenceX = row.x + side * (w / 2 + 2.1);
-      for (let z = row.z - hd; z <= frontZ + 0.2; z += 0.34) {
+      for (let z = row.z - hd; z <= front(0.2); z += 0.34) {
         const gate = Math.abs(z - (row.z - 1.5)) < 0.75;
         if (!gate) pickets.push({ x: fenceX, y: 0.46, z, w: 0.09, h: 0.92, d: 0.05 });
       }
