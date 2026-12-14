@@ -111,7 +111,7 @@ export function reviewStudioPacket(evidence,files){
     connectivity:{
       studio:'offline_safe_recovery',
       ollama:{status:'not_connected',loopbackOnly:true,modelAssumption:'unverified'},
-      connect:{status:'not_connected',urlExample:'http://127.0.0.1:10050',
+      connect:{status:'not_connected',loopbackOnly:true,
         credentialPolicy:'dedicated-scoped-adapter-credential-server-side-only; never master token in UI'},
     },
     approval:{
