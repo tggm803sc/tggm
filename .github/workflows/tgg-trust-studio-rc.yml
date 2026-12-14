@@ -23,7 +23,6 @@ jobs:
     env:
       TGG_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       TGG_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      TGG_TRUST_OUTPUT_ROOT: ${{ runner.temp }}
     steps:
       - name: Checkout exact isolated release-candidate commit (no persisted credential)
         uses: actions/checkout@v4
@@ -50,6 +49,8 @@ jobs:
           set -euo pipefail
           node tgg-review/cli.mjs --base "$TGG_BASE_SHA" --head "$TGG_HEAD_SHA" --out "$RUNNER_TEMP/tgg-trust-diff"
       - name: Scan tracked source without executing project code and create offline security dashboard
+        env:
+          TGG_TRUST_OUTPUT_ROOT: ${{ runner.temp }}
         run: |
           set -euo pipefail
           node tgg-trust/cli.mjs --head "$TGG_HEAD_SHA" \
