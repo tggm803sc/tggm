@@ -1,3 +1,4 @@
+import { installBetaRoom } from './game/beta-room-bridge.js';
 import { mountMindset } from './game/digital-mindset-panel.js';
 import { advanceMindset } from './digital-mindset.js';
 const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
@@ -294,7 +295,9 @@ function clearRoot() {
 
 let disposeCoopPanel;
 let disposeMindset;
+let disposeBetaRoom;
 function teardownGame() {
+  disposeBetaRoom?.(); disposeBetaRoom = null;
   disposeMindset?.();
   disposeMindset = null;
   disposeCoopPanel?.();
@@ -2445,10 +2448,11 @@ function startGame(missionId, options = {}) {
 
   if (checkpoint) session.restoreWorldPosition(checkpoint);
   else session.start(missionId, options);
+  disposeBetaRoom = installBetaRoom(session);
   if (mindsetPreview) {
     disposeMindset = mountMindset({
       root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
-      route: () => session.navigateTo(session.digitalMindsetContext().inDistrict ? 'venue:studio-808' : 'journey:meridian'),
+      route: () => session.pinDigitalMindsetStudio(),
       transition: (action) => {
         const previous = RUNTIME.save;
         const next = advanceMindset(previous, action, session.digitalMindsetContext());

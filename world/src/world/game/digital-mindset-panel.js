@@ -54,7 +54,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
       });
     }
     if (run.step === 'drive') {
-      make('p', 'Drive to Studio 808. Park, walk inside, and head to the desk.');
+      make('p', 'Take SC‑9 to I‑77 North. At 721 East, stay in the car and take the east exit to Main City / Meridian. Park at Studio 808 and walk inside.');
       if (here.atDesk) button('Sit at the desk', () => act('arrive'));
       else button('Pin Studio 808', () => { panel.close(); route(); });
     }

@@ -55,3 +55,11 @@ nav.actions { display: flex; flex-wrap: wrap; }
   .topbar { padding: 8px 0 18px; }
   .top-actions { justify-content: flex-start; }
 }
+
+.beta-game{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,250px);gap:14px;margin-top:16px}
+.beta-game[hidden]{display:none}
+.beta-game iframe{width:100%;height:clamp(380px,64vh,720px);border:1px solid var(--line);background:#080b11;border-radius:12px}
+.beta-controls .button{margin-bottom:7px}
+.beta-pad{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.beta-pad button{touch-action:none;user-select:none}
+@media(max-width:900px){.beta-game{grid-template-columns:1fr}.beta-game iframe{height:min(55vh,520px)}}

@@ -1,3 +1,4 @@
+import { validBetaId } from './game/beta-room-bridge.js';
 /**
  * TGG World persistent career saves.
  *
@@ -24,7 +25,11 @@ function memoryStore() {
   };
 }
 
+const betaStorage = typeof location !== 'undefined' && typeof window !== 'undefined' &&
+  window.parent !== window && validBetaId(new URLSearchParams(location.search).get('beta-room'))
+  ? memoryStore() : null;
 export function defaultStorage() {
+  if (betaStorage) return betaStorage;
   try {
     if (typeof localStorage !== 'undefined' && localStorage) {
       const probe = 'tgg-world:probe';

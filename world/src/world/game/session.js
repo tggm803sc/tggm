@@ -405,6 +405,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
+  let pinStudioAfterTransfer = false;
   let pinnedOpeningVenue = null; // transient final marker beyond the Meridian road leg
   let familyWelcomeShown = false;
   let guidance = null;
@@ -3698,6 +3699,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
+    if (link.to === 'scene-district' && pinStudioAfterTransfer) {
+      pinStudioAfterTransfer = false;
+      navigateTo('venue:studio-808');
+    }
     if (link.to === 'scene-district' && pinnedOpeningVenue) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       const target = pinnedOpeningVenue;
@@ -4442,6 +4447,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       driving: mode === 'vehicle' });
   }
 
+  function pinDigitalMindsetStudio() {
+    if (currentSceneId === 'scene-district') return navigateTo('venue:studio-808');
+    const ready = navigateTo('journey:meridian');
+    pinStudioAfterTransfer = Boolean(ready);
+    if (ready && currentSceneId === 'scene-apartments') {
+      hud.showToast('Studio 808 · take the east exit to Main City / Meridian.', 5);
+    }
+    return ready;
+  }
   function navigateTo(pointId) {
     if (typeof pointId === 'string' && pointId.startsWith('opening-gig:')) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
@@ -4457,6 +4471,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // A manual destination or clear action replaces the previous gig route.
     pinnedOpeningVenue = null;
+    pinStudioAfterTransfer = false;
     // A destination is a journey, not a marker: it swaps which gates the drive
     // passes through and rebuilds the route for the whole chain of scenes.
     if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
@@ -5453,14 +5468,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   listen(engine.renderer.domElement, 'pointercancel', pointerUp);
   listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
 
+  const betaKeys = new Set();
   function inputVector(delta = 0) {
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
-    if (keys.has('w') || keys.has('arrowup')) y += 1;
-    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
-    if (keys.has('d') || keys.has('arrowright')) x += 1;
+    if (betaKeys.has('w') || keys.has('w') || keys.has('arrowup')) y += 1;
+    if (betaKeys.has('s') || keys.has('s') || keys.has('arrowdown')) y -= 1;
+    if (betaKeys.has('a') || keys.has('a') || keys.has('arrowleft')) x -= 1;
+    if (betaKeys.has('d') || keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
@@ -5779,7 +5795,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const fromX = vanState.x;
     const fromZ = vanState.z;
     const input = inputVector(delta);
-    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
+    const handbrake = betaKeys.has(' ') || keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
@@ -8361,6 +8377,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The one public surface the host calls. It is named so the Studio's preview
   // can hand it to its own player instead of a second overlay.
   const publicApi = {
+    betaReadout: () => ({ scene: currentSceneId || 'Starting', mode }),
+    betaMove(input, ms) {
+      if (!['w', 'a', 's', 'd', ' '].includes(input) || !Number.isFinite(ms) ||
+        ms < 1 || ms > 220 || currentMissionId || hud.phoneOpen || hud.dialogueOpen) return () => {};
+      betaKeys.add(input);
+      const release = () => { betaKeys.delete(input); clearTimeout(timer); };
+      const timer = setTimeout(release, ms);
+      return release;
+    },
     start,
     restart,
     worldPosition,
@@ -8386,6 +8411,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         && distance(player, sceneInfo.venue.activity) <= sceneInfo.venue.activity.radius,
     }),
     navigateTo,
+    pinDigitalMindsetStudio,
     tapInteract,
     syncPhone,
     /** Register the one listener the host uses to score a scene transition. */
