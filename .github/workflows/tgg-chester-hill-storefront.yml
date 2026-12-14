@@ -1,0 +1,24 @@
+name: TGG Chester storefront study
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/builder/**'
+      - 'world/test/chester-hill-storefront.test.js'
+      - '.github/workflows/tgg-chester-hill-storefront.yml'
+permissions:
+  contents: read
+jobs:
+  storefront:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test test/chester-hill-storefront.test.js
+      - run: npm run build
