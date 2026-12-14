@@ -57,6 +57,22 @@
               <div><span class="b-eyebrow">01 / PROJECT BRIEF</span><h2>What are we building?</h2></div>
               <span class="b-badge" id="form-mode-badge">NEW</span>
             </div>
+            <section class="b-field" aria-labelledby="game-maker-title" style="padding:12px;border:1px solid var(--line);border-radius:10px">
+              <h3 id="game-maker-title" style="margin:0 0 5px">TGG Game Maker</h3>
+              <p style="margin:0 0 8px">Choose what the game should run on. The phone or computer you are using does not lock the target.</p>
+              <div class="b-segments" id="game-maker-targets" role="group" aria-label="Game Maker target">
+                <button type="button" data-maker-target="android" aria-pressed="false" style="min-height:44px">Android phone</button>
+                <button type="button" data-maker-target="desktop" aria-pressed="false" style="min-height:44px">Desktop PC</button>
+              </div>
+              <p id="game-maker-summary" aria-live="polite">Pick a target to load a 3D game preset. Nothing builds until you press Build Project.</p>
+              <button type="button" class="b-btn" id="game-maker-export" disabled style="min-height:44px">Save target brief</button>
+              <nav aria-label="TGG game making tools" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <a class="b-btn" href="./graphics.html">Graphics Studio</a>
+                <a class="b-btn" href="./game-studio/index.html">Game Studio</a>
+                <a class="b-btn" href="./animators-supervisor/index.html">Animation</a>
+                <a class="b-btn" href="./world.html">Play TGG World</a>
+              </nav>
+            </section>
             <textarea id="brief" name="brief" rows="4" maxlength="1600" placeholder="A time-responsive 4D city at night: explore streets, change signal rings, watch weather and traffic react, with touch controls for phones and a quality selector for desktop." required>A time-responsive 4D city at night with explorable streets, glowing signal rings, changing weather, moving traffic, reactive lighting, spatial audio and touch controls.</textarea>
 
             <div class="b-field">
