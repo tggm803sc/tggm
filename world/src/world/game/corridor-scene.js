@@ -226,11 +226,11 @@ function guardRail(root, x, fromZ, toZ, color = '#9aa1a6') {
   return beam;
 }
 
-function lightPole(root, x, z, side = 1) {
+function lightPole(root, x, z, side = 1, lampMaterial) {
   root.add(box(0.16, 9.2, 0.16, material('#6f767c', { metalness: 0.4 }), [x, 4.6, z]));
   const arm = box(2.6, 0.14, 0.14, material('#6f767c', { metalness: 0.4 }), [x + side * 1.3, 9.1, z]);
   root.add(arm);
-  root.add(box(0.7, 0.12, 0.34, material('#f3e2b6', { roughness: 0.4 }), [x + side * 2.5, 9.02, z]));
+  root.add(box(0.7, 0.12, 0.34, lampMaterial, [x + side * 2.5, 9.02, z]));
 }
 
 function trafficCar(color, truck = false) {
@@ -339,11 +339,13 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(4.2, 0.05, 16, material('#3f4740', { roughness: 1 }), [16, 0.03, 132]));
 
   // Street lights every 70 m.
+  const lampMaterial = material('#f3e2b6', { roughness: 0.4, emissiveIntensity: 0 });
+  lampMaterial.name = 'i77-lamp-fixture';
   for (let z = 140; z < LENGTH; z += 70) {
-    if (z < 217 || (z > 266 && z < 408) || (z > 510 && z < 691) || z > 760) lightPole(root, -1.5, z, 1);
+    if (z < 217 || (z > 266 && z < 408) || (z > 510 && z < 691) || z > 760) lightPole(root, -1.5, z, 1, lampMaterial);
     const southLampZ = z + 30;
     if (southLampZ < 217 || (southLampZ > 270 && southLampZ < 425) || southLampZ > 464) {
-      lightPole(root, 33.6, southLampZ, -1);
+      lightPole(root, 33.6, southLampZ, -1, lampMaterial);
     }
   }
 
@@ -513,7 +515,9 @@ export function buildCorridor({ settings = {} } = {}) {
     root.add(box(0.7, 1.8, 0.7, material('#c4c9cb', { roughness: 0.5 }), [x, 0.9, 602]));
     root.add(box(0.42, 0.7, 0.2, material('#1d2328'), [x, 1.35, 602.4]));
   }
-  root.add(box(13, 4.2, 9, material('#d7d0bf', { roughness: 0.85 }), [-62, 2.1, 606]));
+  const storeFacade = box(13, 4.2, 9, material('#d7d0bf', { roughness: 0.85 }), [-62, 2.1, 606]);
+  storeFacade.name = 'i77-fuel-store-facade';
+  root.add(storeFacade);
   root.add(box(11, 1.1, 0.14, material('#20323a', { metalness: 0.3, roughness: 0.2 }), [-62, 2.5, 601.4]));
   root.add(box(1.4, 2.4, 0.14, material('#404a50'), [-58, 1.2, 601.4]));
   signBoard(root, 'FUEL & GO\nRock Hill', { x: -48, y: 5.0, z: 596, w: 7.2, h: 1.6, bg: '#7c2f24' });
@@ -729,7 +733,6 @@ export function buildCorridor({ settings = {} } = {}) {
   // interstate reads as a real highway cutting through countryside, not a
   // floating road on empty green. Placed off the carriageway and clear of
   // the drive-home ramp and every landmark.
-  const vergeTrees = [];
   const vergeZ = [120, 190, 260, 330, 400, 470, 540, 610, 680, 750, 820, 890];
   const vergeX = [-85, 115];
   for (const [i, baseZ] of vergeZ.entries()) {
@@ -743,7 +746,6 @@ export function buildCorridor({ settings = {} } = {}) {
       const tree = createTree({ x, z, kind, season, height: 4.3 + pattern * 0.24, trunkRadius: 0.22 });
       tree.position.y = 0;
       root.add(tree);
-      vergeTrees.push(tree);
       // Grass clump beside each tree.
       root.add(createGrassClump({ x: x + (x < 0 ? -2.5 : 2.5), z, radius: 0.6 }));
     }
@@ -905,22 +907,65 @@ export function buildCorridor({ settings = {} } = {}) {
   // through its own handle and the wetness test counts its meshes.
   const batching = batchStaticScene(root, { protectMaterials: [roadMat] });
 
+  const setExitGuideContrast = (enabled) => {
+    if (typeof enabled !== 'boolean') return false;
+    const faces = ['advance', 'rock-hill'].map(id =>
+      root.getObjectByName('corridor-sign-exit-82-' + id)?.material?.[4]);
+    if (faces.some(face => !face)) return false;
+    for (const face of new Set(faces)) {
+      if (face.fog !== !enabled) {
+        face.fog = !enabled;
+        face.needsUpdate = true;
+      }
+    }
+    return true;
+  };
+  const baselineLamp = lampMaterial.color.clone();
+  const baselineLampEmission = lampMaterial.emissive.clone();
+  const baselineLampIntensity = lampMaterial.emissiveIntensity;
+  const baselineStore = storeFacade.material.color.clone();
+  const setCorridorLook = (target, variant) => {
+    if (target === 'signs') {
+      if (variant === 'clear' || variant === 'haze') return setExitGuideContrast(variant === 'clear');
+      return false;
+    }
+    if (target === 'trees') {
+      if (variant !== 'default' && variant !== 'tall') return false;
+      const trees = ['i77-verge-trunks', 'i77-verge-crowns'].map(name => root.getObjectByName(name));
+      if (trees.some(tree => !tree)) return false;
+      for (const tree of trees) tree.scale.y = variant === 'tall' ? 1.22 : 1;
+      return true;
+    }
+    if (target === 'lamps') {
+      if (variant !== 'default' && variant !== 'white') return false;
+      if (variant === 'white') {
+        lampMaterial.color.set('#eef5ff');
+        lampMaterial.emissive.set('#9bb6e4');
+        lampMaterial.emissiveIntensity = 0.45;
+      } else {
+        lampMaterial.color.copy(baselineLamp);
+        lampMaterial.emissive.copy(baselineLampEmission);
+        lampMaterial.emissiveIntensity = baselineLampIntensity;
+      }
+      return true;
+    }
+    if (target === 'store') {
+      if (variant !== 'default' && variant !== 'brick') return false;
+      if (variant === 'brick') storeFacade.material.color.set('#9d6248');
+      else storeFacade.material.color.copy(baselineStore);
+      return true;
+    }
+    if (target === 'reset' && variant === 'default') {
+      for (const [key, value] of [['signs','clear'],['trees','default'],['lamps','default'],['store','default']]) setCorridorLook(key,value);
+      return true;
+    }
+    return false;
+  };
   return {
     root,
     batching,
-    setExitGuideContrast(enabled) {
-      if (typeof enabled !== 'boolean') return false;
-      const faces = ['advance', 'rock-hill'].map(id =>
-        root.getObjectByName('corridor-sign-exit-82-' + id)?.material?.[4]);
-      if (faces.some(face => !face)) return false;
-      for (const face of new Set(faces)) {
-        if (face.fog !== !enabled) {
-          face.fog = !enabled;
-          face.needsUpdate = true;
-        }
-      }
-      return true;
-    },
+    setExitGuideContrast,
+    setCorridorLook,
     roads: [roadMat],
     colliders,
     npcs,

@@ -8385,6 +8385,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     betaSetExitGuideContrast(enabled) {
       return currentSceneId === 'scene-corridor' && sceneInfo?.setExitGuideContrast?.(enabled) === true;
     },
+    betaSetCorridorLook(target, variant) {
+      return currentSceneId === 'scene-corridor' && sceneInfo?.setCorridorLook?.(target, variant) === true;
+    },
     betaMove(input, ms) {
       if (!['w', 'a', 's', 'd', ' '].includes(input) || !Number.isFinite(ms) ||
         ms < 1 || ms > 900 || currentMissionId || hud.phoneOpen || hud.dialogueOpen) return () => {};

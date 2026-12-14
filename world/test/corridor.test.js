@@ -285,3 +285,24 @@ test('live exit contrast changes only the two sign faces on the existing scene',
   assert.equal(original.fog, false);
   assert.equal(b.material[4].fog, false);
 });
+
+test('live editor restores foliage, lamp finish and facade without modifying the road', () => {
+  const tree = corridor.root.getObjectByName('i77-verge-crowns');
+  const trunk = corridor.root.getObjectByName('i77-verge-trunks');
+  const store = corridor.root.getObjectByName('i77-fuel-store-facade');
+  const lamp = corridor.root.getObjectByName('static-batches').children.find(obj => obj.material?.name === 'i77-lamp-fixture')?.material;
+  const before = [tree.scale.y, trunk.scale.y, store.material.color.getHex(), lamp.emissive.getHex()];
+  const roads = JSON.stringify(corridor.map.roads);
+  const bounds = JSON.stringify(corridor.colliders);
+  for (const [target, variant] of [['trees','tall'],['store','brick'],['lamps','white']]) assert.equal(corridor.setCorridorLook(target, variant), true);
+  assert.equal(tree.scale.y, 1.22);
+  assert.equal(trunk.scale.y, 1.22);
+  assert.equal(store.material.color.getHexString(), '9d6248');
+  assert.equal(lamp.emissive.getHexString(), '9bb6e4');
+  assert.equal(corridor.setCorridorLook('trees', 999), false);
+  assert.equal(corridor.setCorridorLook('road', 'new'), false);
+  assert.equal(corridor.setCorridorLook('reset', 'default'), true);
+  assert.deepEqual([tree.scale.y, trunk.scale.y, store.material.color.getHex(), lamp.emissive.getHex()], before);
+  assert.equal(JSON.stringify(corridor.map.roads), roads);
+  assert.equal(JSON.stringify(corridor.colliders), bounds);
+});

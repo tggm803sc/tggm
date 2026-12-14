@@ -30,9 +30,16 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-drive="s">Back up</button>
       </div>
       <div data-exit-guides hidden>
-        <p><strong>Live graphics · Exit 82 signs</strong></p>
+        <p><strong>Live Editor · I-77</strong></p>
         <button type="button" class="button secondary" data-guide-fog>Compare with haze</button>
         <button type="button" class="button secondary" data-guide-clear>Show clearer signs</button>
+        <div class="beta-pad" aria-label="Live visual comparisons">
+          <button type="button" class="button secondary" data-look="trees:tall">Taller roadside pines</button>
+          <button type="button" class="button secondary" data-look="lamps:white">Cooler streetlamps</button>
+          <button type="button" class="button secondary" data-look="store:brick">Brick-colored store</button>
+          <button type="button" class="button secondary" data-look="reset:default">Reset live edits</button>
+        </div>
+        <p class="note">Visual comparisons only. No changes to routes, collision, or your saved game.</p>
         <p role="status" data-guide-result></p>
       </div>
       <p class="note">No countdown while the test room is visible. Take back controls or end the session anytime. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
@@ -77,6 +84,10 @@ export function mountBetaRoom() {
   };
   host.querySelector('[data-guide-fog]').onclick = () => post('exit-guide-contrast', false);
   host.querySelector('[data-guide-clear]').onclick = () => post('exit-guide-contrast', true);
+  for (const button of guides.querySelectorAll('[data-look]')) button.onclick = () => {
+    const [target, variant] = button.dataset.look.split(':');
+    post('corridor-look', { target, variant });
+  };
   grant.onclick = () => {
     if (!ready) return;
     post('grant');
@@ -91,6 +102,10 @@ export function mountBetaRoom() {
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
     ready = true; armed = m.armed === true;
+    if (m.kind === 'corridor-look') guideResult.textContent = ({
+      trees: 'Roadside pines changed live.', lamps: 'Streetlamps changed live.',
+      store: 'Store facade changed live.', reset: 'Original graphics restored.',
+    })[m.target] || '';
     if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
     if (m.kind === 'scene') {
       vehicle = m.mode === 'vehicle';

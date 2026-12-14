@@ -80,3 +80,11 @@ test('graphics bridge accepts only boolean Exit 82 contrast from the room', () =
   assert.equal(betaCommand(event({ kind: 'exit-guide-contrast', key: 'false' }), host), null);
   assert.equal(betaCommand(event({ kind: 'exit-guide-contrast', key: true }, { source: {} }), host), null);
 });
+
+test('live editor only accepts game-scoped corridor presets', () => {
+  const message = (target, variant) => event({ kind: 'corridor-look', key: { target, variant } });
+  assert.deepEqual(betaCommand(message('trees','tall'), host), { kind: 'corridor-look', target: 'trees', variant: 'tall' });
+  assert.equal(betaCommand(message('roads','move'), host), null);
+  assert.equal(betaCommand(message('lamps',1000), host), null);
+  assert.equal(betaCommand({...message('store','brick'), origin:'https://outside.example'}, host), null);
+});

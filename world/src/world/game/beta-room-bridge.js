@@ -4,6 +4,10 @@ export const DRIVE_PULSE_MS = 900;
 const driveKeys = new Map([
   ['w', ['w']], ['wa', ['w', 'a']], ['wd', ['w', 'd']], ['s', ['s']],
 ]);
+const lookChoices = new Map([
+  ['signs', ['clear', 'haze']], ['trees', ['default', 'tall']],
+  ['lamps', ['default', 'white']], ['store', ['default', 'brick']], ['reset', ['default']],
+]);
 const actions = new Set(['w', 'a', 's', 'd', ' ', 'e']);
 export const validBetaId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
@@ -12,6 +16,7 @@ export function betaCommand(event, { parent, origin, token }) {
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if (p.kind === 'corridor-look' && lookChoices.get(p.key?.target)?.includes(p.key?.variant)) return { kind: p.kind, target: p.key.target, variant: p.key.variant };
   if (p.kind === 'exit-guide-contrast' && typeof p.key === 'boolean') return { kind: p.kind, key: p.key };
   if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key };
   if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key };
@@ -46,6 +51,12 @@ export function installBetaRoom(session) {
     if (cmd.kind === 'grant') {
       revoke(); armed = true;
       emit({ kind: 'state', armed: true });
+      return;
+    }
+    if (cmd.kind === 'corridor-look') {
+      if (!document.hidden && session.betaSetCorridorLook?.(cmd.target, cmd.variant)) {
+        emit({ kind: 'corridor-look', target: cmd.target, variant: cmd.variant, armed });
+      }
       return;
     }
     if (cmd.kind === 'exit-guide-contrast') {
