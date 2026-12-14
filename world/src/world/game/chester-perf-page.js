@@ -11,7 +11,7 @@ import {setChesterGrassBenchmarkMode} from './chester-grass-instancing.js';
 
 const query=new URLSearchParams(location.search);
 const initial=query.get('tggChesterGrassBatch')??'0';
-if(initial!=='0'&&initial!=='1')throw Error('invalid_chester_perf_query_toggle');
+if(initial!=='0'&&initial!=='1'&&initial!=='2')throw Error('invalid_chester_perf_query_toggle');
 
 const checkpoints=Object.freeze({
   handoff:Object.freeze({x:42.88,z:12.01,heading:Math.PI/2}),
@@ -113,8 +113,15 @@ const grassFrustumCensus=()=>{
   const projection=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   const frustum=new THREE.Frustum().setFromProjectionMatrix(projection);
   const inside=source.filter(blade=>frustum.intersectsObject(blade)).length;
+  const parts=world.root.userData.chesterGrassBenchmark.perClumpBatches;
+  if(!Array.isArray(parts)||parts.length!==18)
+    throw Error('qa_per_clump_batches_not_created');
+  const visibleClumps=parts.filter(part=>frustum.intersectsObject(part)).length;
   return {sourceTotal:source.length,sourceInFrustum:inside,
-    sourceOutOfFrustum:source.length-inside,method:'THREE.Frustum.intersectsObject',
+    sourceOutOfFrustum:source.length-inside,
+    perClumpTotal:parts.length,perClumpInFrustum:visibleClumps,
+    perClumpOutOfFrustum:parts.length-visibleClumps,
+    method:'THREE.Frustum.intersectsObject',
     note:'geometric camera frustum only; no occlusion or per-pixel visibility claim'};
 };
 function verifyStable(before){
@@ -161,6 +168,8 @@ async function capture240(buildSha) {
     return {
       schema:1,source:'real-three-webgl-renderer',mode:before.mode,
       tggChesterGrassBatch:before.mode,checkpoint:before.checkpoint,
+      grassStrategy:before.mode==='0'?'original-source':
+        before.mode==='1'?'single-global-batch':'eighteen-local-batches',
       sessionId,sceneIdentity,buildSha:buildSha.toLowerCase(),
       camera:before.camera,vehicle:before.vehicle,
       trafficFrozen:true,trafficFingerprint:trafficSnapshot,

@@ -1,0 +1,94 @@
+name: TGG World Chester local-clump three-way evidence
+
+on:
+  pull_request:
+    branches:
+      - codex/world-chester-grass-overview-20261214
+    paths:
+      - 'world/src/world/game/chester-grass-instancing.js'
+      - 'world/src/world/game/chester-perf-page.js'
+      - 'world/scripts/chester-per-clump-strategy.mjs'
+      - 'world/scripts/acceptance-chester-per-clump.mjs'
+      - 'world/test/chester-per-clump-strategy.test.js'
+      - '.github/workflows/tgg-world-chester-per-clump.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-chester-per-clump-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  structural-and-guardrails:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'codex/world-chester-per-clump-ab-20261214'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - name: Syntax, production batching and strict original 215 draw gate
+        run: |
+          node --check src/world/game/chester-grass-instancing.js
+          node --check src/world/game/chester-perf-page.js
+          node --check scripts/chester-per-clump-strategy.mjs
+          node --check scripts/acceptance-chester-per-clump.mjs
+          node --test test/chester-grass-instancing.test.js test/chester-matched-ab.test.js test/chester-grass-overview.test.js test/chester-per-clump-strategy.test.js test/render-budget.test.js
+      - name: Confirm real World and disposable QA fixture build
+        run: |
+          npm run build
+          test -s dist/world.html
+          test -s dist/chester-perf.html
+
+  matched-three-way-browser:
+    needs: structural-and-guardrails
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Capture 3 strategies x 240 frames x 2 realistic Chester driving checkpoints
+        timeout-minutes: 22
+        env:
+          TGG_BUILD_REF: ${{ github.event.pull_request.head.sha }}
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/chester-per-clump
+        run: |
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused http://127.0.0.1:4173/chester-perf.html -o /dev/null
+          set -o pipefail
+          node scripts/acceptance-chester-per-clump.mjs http://127.0.0.1:4173/chester-perf.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - name: Always upload all six frame captures, four PNG diffs and comparison receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-chester-three-way-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/chester-per-clump/
+          retention-days: 14
+          if-no-files-found: warn
