@@ -57,6 +57,7 @@ import { careerIdentity } from '../career-identity.js';
 import { careerLoopView } from '../career-loops.js';
 import { openingCareerGig } from '../opening-career.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
+import { careerCrossoverBoard } from '../career-crossover.js';
 import { createDistrictCast } from './district-cast.js';
 import { previewTimelineThrough } from '../ui/cinematic-timeline.js';
 import { crowdProfileForQuality, drawnTier, tierName } from './pedestrian-population.js';
@@ -4356,6 +4357,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : null;
     const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
     const careerLoop = careerLoopView(save, { hour: cityHour, day: cityDay });
+    const roster = careerRoster(save);
     hud.setPhoneData({
       hour: cityHour,
       day: cityDay,
@@ -4370,7 +4372,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         career: careerCard(save, { hour: cityHour, day: cityDay }),
         loop: careerLoop,
         firstGig: openingCareerGig(save, { hour: cityHour, day: cityDay, loop: careerLoop }),
-        roster: careerRoster(save),
+        roster,
+        crossover: careerCrossoverBoard(save, roster),
       },
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),

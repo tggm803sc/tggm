@@ -1045,6 +1045,34 @@ function renderJobs({ data, act, nav }) {
       ),
     );
   }
+  const crossover = data.jobs.crossover;
+  if (crossover?.rows.length) {
+    const stateLabel = (status) => status === 'complete' ? 'Complete' : status === 'ready' ? 'Story eligible' : 'Locked';
+    const finale = crossover.finale;
+    wrap.appendChild(
+      h('section', { class: 'w-phone-card', 'aria-label': 'Career Crossover Board' },
+        h('div', { class: 'w-vehicle-head' },
+          h('strong', { text: 'Career Crossover Board' }),
+          h('span', { class: 'w-plate', text: `${crossover.completed}/${crossover.rows.length} complete` })),
+        h('p', { class: 'w-phone-sub', text: 'Seven career stories feed into one Meridian Festival finale. This board does not change your active career.' }),
+        h('div', { class: 'w-phone-list jobs' },
+          crossover.rows.map((row) => h('div', {
+            class: `w-job-row ${row.status === 'ready' ? 'available' : row.status === 'complete' ? 'done' : 'closed'}`,
+            'data-career-chapter': row.id,
+          },
+            h('span', {},
+              h('strong', { text: `${row.career} · ${row.title}` }),
+              h('span', { class: 'w-phone-sub', text: `${row.venue} · ${row.active ? 'Current' : row.started ? 'Banked' : 'Not started'} · ${row.xp}/${row.requiredXp} career XP` }),
+              row.reason ? h('span', { class: 'w-phone-sub', text: row.reason }) : null),
+            h('em', { text: stateLabel(row.status) })))),
+        finale ? h('div', { class: 'w-job-row', 'data-career-finale': '' },
+          h('span', {}, h('strong', { text: `Finale · ${finale.title}` }),
+            h('span', { class: 'w-phone-sub', text: finale.reason || 'Shared across all careers.' })),
+          h('em', { text: stateLabel(finale.status) })) : null,
+        h('button', { class: 'w-btn', type: 'button', text: 'Open Missions', onclick: () => act('openApp', { id: 'missions' }) }),
+      ),
+    );
+  }
   const roster = (data.jobs.roster || []).filter((entry) => entry.id);
   if (roster.length) {
     wrap.appendChild(h('h4', { text: 'Change career' }));
