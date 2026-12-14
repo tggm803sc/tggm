@@ -1344,19 +1344,38 @@ async function returnToFamilyDoorAfterContinue() {
     await chapterButton(page.getByRole('button',{name:/Save career/i}));
     await page.getByText('Career saved.',{exact:true}).waitFor();
     const expected=await snapshot();
-    await page.evaluate(() => {
+    const seed=await page.evaluate(() => {
       const key='tgg-world:saves:v1';
       const record=JSON.parse(localStorage.getItem(key));
       const slot=record.slots.find(row=>row.slot==='slot-1');
-      // Disposable old-version case: an authentic saved slot, but its old
-      // walk-through coordinate lies in the now-solid porch support.
-      slot.world.position={...slot.world.position,sceneId:'scene-family-home',mode:'foot',
+      slot.world.position={version:1,sceneId:'scene-family-home',mode:'foot',
         player:{x:2.6,y:.12,z:9.2,heading:.37},seatId:null,vehicle:null};
-      localStorage.setItem(key,JSON.stringify(record));
+      return JSON.stringify(record);
     });
+    // Seed before app initialization so the live game cannot overwrite the
+    // synthetic old position with its ordinary outdoor autosave before reload.
+    await page.addInitScript(saved=>{
+      if (sessionStorage.getItem('porch-legacy-seeded')) return;
+      sessionStorage.setItem('porch-legacy-seeded','1');
+      localStorage.setItem('tgg-world:saves:v1',saved);
+    },seed);
     await page.reload({waitUntil:'domcontentloaded'});
+    await resume.waitFor();
+    const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('tgg-world:saves:v1')||'{}')
+      .slots?.find(row=>row.slot==='slot-1')?.world.position);
+    if(stored?.sceneId!=='scene-family-home' || stored.player.x!==2.6 || stored.player.z!==9.2) {
+      throw new Error('Old-format fixture was not in the selected slot before Continue: '+JSON.stringify(stored));
+    }
     await chapterButton(resume);
-    await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:60000});
+    try {
+      await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:30000});
+    } catch (error) {
+      record('family-door:legacy-support-continue-failure',await page.evaluate(()=>({
+        pose:window.__TGG_WORLD__?.session?.debugPose?.(), actual:window.__TGG_WORLD__?.save?.world?.position,
+        entry:window.__TGG_WORLD__?.save?.world?.entry?.stage,
+      })));
+      throw error;
+    }
     const fixed=await snapshot();
     const moved=Math.hypot(fixed.pos.x-2.6,fixed.pos.z-9.2);
     if(moved<.53 || moved>.70 || Math.abs(fixed.pos.heading-.37)>.04 || fixed.sleeping) {
