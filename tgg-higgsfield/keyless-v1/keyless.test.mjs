@@ -121,5 +121,5 @@ test('symlink escape is rejected even when output path lexically falls below roo
   await symlink(outside,path.join(root,'link'));
   await assert.rejects(exportKeylessStoryboard({allowedRoot:root,outDir:path.join(root,'link','shots')}),
     /output_symlink_escape_forbidden/);
-  assert.deepEqual(await readdir(path.join(outside,'shots')),[],'nothing should be written');
+  assert.deepEqual(await readdir(outside),[],'blocked symlink must not create any outside directory');
 });
