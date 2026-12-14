@@ -138,20 +138,46 @@ function validateEntry(operation,value){
     ...(operation===DRAFT_CREATE?{base_branch:value.base_branch,draft_author:value.draft_author.toLowerCase()}:{})});
 }
 function samePolicyIdentity(before,after){
+  // Always compare full-width identifiers; NTFS inode numbers may exceed
+  // Number.MAX_SAFE_INTEGER, and fractional millisecond times lose precision.
   return before.isFile()&&after.isFile()&&!before.isSymbolicLink()&&!after.isSymbolicLink()
     &&before.dev===after.dev&&before.ino===after.ino
-    &&before.size===after.size&&before.mtimeMs===after.mtimeMs
-    &&before.ctimeMs===after.ctimeMs&&before.birthtimeMs===after.birthtimeMs;
+    &&before.size===after.size&&before.mtimeNs===after.mtimeNs
+    &&before.ctimeNs===after.ctimeNs&&before.birthtimeNs===after.birthtimeNs;
+}
+
+// Reject symlinked/junction path components on every platform, not only when
+// the separate Windows ACL command checks reparse-point attributes.
+async function capturePolicyParents(file){
+  const parents=[];
+  for(let directory=path.dirname(file);;){
+    const stat=await fs.lstat(directory,{bigint:true});
+    if(!stat.isDirectory()||stat.isSymbolicLink())throw new Error('unsafe_workflow_policy_file');
+    parents.push({directory,stat});
+    const next=path.dirname(directory);
+    if(next===directory)break;
+    directory=next;
+  }
+  return parents;
+}
+async function assertPolicyParentsUnchanged(parents){
+  for(const {directory,stat} of parents){
+    const current=await fs.lstat(directory,{bigint:true});
+    if(!current.isDirectory()||current.isSymbolicLink()
+      ||current.dev!==stat.dev||current.ino!==stat.ino)
+      throw new Error('unsafe_workflow_policy_file');
+  }
 }
 
 export async function loadOperationWorkflowPolicy(file){
   // No private policy means no repository mutation is admitted.
   if(!file)return Object.freeze(Object.create(null));
   if(!path.isAbsolute(file))throw new Error('invalid_workflow_policy_path');
-  const before=await fs.lstat(file);
-  if(!before.isFile()||before.isSymbolicLink()||before.size>16*1024
-    ||(process.platform!=='win32'&&(before.mode&0o077)!==0)
-    ||(process.platform==='win32'&&before.ino===0))throw new Error('unsafe_workflow_policy_file');
+  const before=await fs.lstat(file,{bigint:true});
+  if(!before.isFile()||before.isSymbolicLink()||before.size>16n*1024n
+    ||(process.platform!=='win32'&&(before.mode&0o077n)!==0n)
+    ||(process.platform==='win32'&&before.ino===0n))throw new Error('unsafe_workflow_policy_file');
+  const parents=await capturePolicyParents(file);
   // Read from the same opened handle that was identity-checked. The O_NOFOLLOW
   // flag is available on POSIX; Windows reparse points are rejected by the ACL
   // helper as well. Recheck both handle and pathname after validation and read.
@@ -159,13 +185,15 @@ export async function loadOperationWorkflowPolicy(file){
   const handle=await fs.open(file,flags);
   let policyText;
   try{
-    if(!samePolicyIdentity(before,await handle.stat()))throw new Error('unsafe_workflow_policy_file');
+    if(!samePolicyIdentity(before,await handle.stat({bigint:true})))throw new Error('unsafe_workflow_policy_file');
     if(process.platform==='win32')await assertWindowsPolicyAcl(file);
-    if(!samePolicyIdentity(before,await fs.lstat(file))
-      ||!samePolicyIdentity(before,await handle.stat()))throw new Error('unsafe_workflow_policy_file');
+    await assertPolicyParentsUnchanged(parents);
+    if(!samePolicyIdentity(before,await fs.lstat(file,{bigint:true}))
+      ||!samePolicyIdentity(before,await handle.stat({bigint:true})))throw new Error('unsafe_workflow_policy_file');
     policyText=await handle.readFile({encoding:'utf8'});
-    if(!samePolicyIdentity(before,await handle.stat())
-      ||!samePolicyIdentity(before,await fs.lstat(file)))throw new Error('unsafe_workflow_policy_file');
+    if(!samePolicyIdentity(before,await handle.stat({bigint:true}))
+      ||!samePolicyIdentity(before,await fs.lstat(file,{bigint:true})))throw new Error('unsafe_workflow_policy_file');
+    await assertPolicyParentsUnchanged(parents);
   }finally{
     await handle.close();
   }
