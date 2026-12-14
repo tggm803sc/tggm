@@ -19,13 +19,14 @@ async function freePort(){
   await new Promise(resolve=>server.close(resolve));
   return port;
 }
-async function fixture(t){
+async function fixture(t,policy={'git.bundle.import':'13'}){
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'connect-security-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const port=await freePort(),token=generateMasterToken(),base='http://127.0.0.1:'+port;
   const child=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
     env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),
-      TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:directory,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'0'},
+      TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:directory,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'0',
+      TGG_CONNECT_APPROVED_GITHUB_WORKFLOWS:JSON.stringify(policy)},
     stdio:['ignore','pipe','pipe'],
   });
   let errors='';child.stderr.on('data',data=>errors+=data);
@@ -48,7 +49,7 @@ function raw(port,host,origin){
 function envelope(operation,target_adapter,inputs,approval){
   return {schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
     requested_by:'security-regression',project_id:'tgg-world',operation,target_adapter,
-    inputs:operation.startsWith('git.')?{expected_workflow_id:'13',expected_event:'pull_request',...inputs}:inputs,
+    inputs,
     idempotency_key:crypto.randomUUID(),approval:{required:approval,policy:'manual-operator-approval'}};
 }
 async function api(base,token,route,body){
@@ -127,11 +128,26 @@ test('unclassified Git and repository operations fail closed before capability c
   const response=await api(base,token,'/v1/tasks',envelope('git.force-push','freebuff',{target_branch:'freebuff/ok'},true));
   assert.equal(response.status,403);
 });
-test('code tasks require pinned workflow and event in their task envelope',async t=>{
+test('server pins the code workflow and result instead of trusting task hints',async t=>{
   const {base,token}=await fixture(t);
+  const make=inputs=>envelope('git.bundle.import','freebuff',{target_branch:'freebuff/check',...inputs},true);
+  for(const hint of [{expected_workflow_id:'99'},{expected_event:'push'}]){
+    const response=await api(base,token,'/v1/tasks',make(hint));
+    assert.equal(response.status,400);
+  }
+  const response=await api(base,token,'/v1/tasks',{
+    ...make({}),verification_policy:{workflow_id:'99',event:'push',conclusion:'neutral'}
+  });
+  assert.equal(response.status,201);
+  assert.deepEqual(response.data.task.verification_policy,
+    {workflow_id:'13',event:'pull_request',status:'completed',conclusion:'success'});
+});
+test('a code operation without server policy cannot enter the queue',async t=>{
+  const {base,token}=await fixture(t,{});
   const response=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
-    {target_branch:'freebuff/check',expected_workflow_id:'',expected_event:'push'},true));
+    {target_branch:'freebuff/check',expected_workflow_id:'13',expected_event:'pull_request'},true));
   assert.equal(response.status,400);
+  assert.equal(response.data.error,'expected_github_workflow_policy_required');
 });
 test('worker outputs and evidence cannot forge server verification namespaces',async t=>{
   const {base,token}=await fixture(t);
