@@ -8,6 +8,19 @@ const page = await browser.newPage({ viewport: { width: 960, height: 820 } });
 page.setDefaultTimeout(45000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
+await page.addInitScript(() => {
+  if (window !== window.top) return;
+  const feed = window.__tggQASceneFeed = { blocked: false, dropped: 0 };
+  // Register before the room's listener. Interrupt only the real game heartbeat.
+  window.addEventListener('message', event => {
+    const frame = document.querySelector('iframe[title="TGG World beta gameplay"]');
+    if (!feed.blocked || !frame || event.source !== frame.contentWindow ||
+        event.origin !== location.origin || event.data?.scope !== 'tgg-beta-room-v1' ||
+        event.data.kind !== 'scene') return;
+    feed.dropped++;
+    event.stopImmediatePropagation();
+  }, true);
+});
 try {
   await page.goto(address, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'beta-room-must-not-touch'));
@@ -103,18 +116,16 @@ try {
   assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
   await approval.check();
   await page.getByText(/^Handoff active · scene-corridor/).waitFor();
-  const toggleSceneFeed = async blocked => page.evaluate(blocked => {
-    if (!window.__tggQABlockScene) {
-      window.__tggQABlockScene = event => {
-        const frame = document.querySelector('.beta-game iframe');
-        if (window.__tggQASceneBlocked && event.source === frame?.contentWindow && event.origin === location.origin && event.data?.kind === 'scene') {
-          event.stopImmediatePropagation();
-        }
-      };
-      window.addEventListener('message',window.__tggQABlockScene,true);
+  const toggleSceneFeed = async blocked => {
+    await page.evaluate(blocked => {
+      const feed = window.__tggQASceneFeed;
+      feed.dropped = 0;
+      feed.blocked = blocked;
+    }, blocked);
+    if (blocked) {
+      await page.waitForFunction(() => window.__tggQASceneFeed.dropped > 0, null, {timeout:10000});
     }
-    window.__tggQASceneBlocked = blocked;
-  },blocked);
+  };
   await toggleSceneFeed(true);
   await page.getByText('Game feed paused · waiting to reconnect', {exact:true}).waitFor();
   assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
