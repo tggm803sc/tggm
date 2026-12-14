@@ -1,0 +1,90 @@
+name: TGG Stackhouse readable touch camera
+on:
+  pull_request:
+    branches: [dot/stackhouse-shared-porch-623]
+    paths:
+      - '.github/workflows/tgg-stackhouse-follow-camera.yml'
+      - 'world/src/world/game/stackhouse-follow-camera.js'
+      - 'world/scripts/acceptance-continuous.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: stackhouse-touch-camera-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Build the pinned #628 and compare camera contracts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$BASE_SHA" = "a9d048ebfcf876e597a13d49e60e60beefc56d85"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          git worktree add --detach "$RUNNER_TEMP/follow-base" "$BASE_SHA"
+          cmp world/package-lock.json "$RUNNER_TEMP/follow-base/world/package-lock.json"
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/follow-base/world/node_modules"
+          (cd world && node --test test/stackhouse-follow-camera.test.js test/foot-camera.test.js test/world-family-frontage.test.js test/stackhouse-threshold.test.js && npm run build)
+          (cd "$RUNNER_TEMP/follow-base/world" && npm run build)
+          mkdir -p "$RUNNER_TEMP/follow-proof"/{baseline,candidate}
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/follow-proof/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Use normal held touch through bedroom, hall, porch and Continue
+        working-directory: world
+        env:
+          TGG_INPUT: touch
+          TGG_OPENING_CHAPTER: '1'
+          TGG_FAMILY_DOOR_CONTINUE: '1'
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/follow-proof/candidate/server.log" 2>&1 &
+          candidate=$!
+          (cd "$RUNNER_TEMP/follow-base/world" && exec node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4174) > "$RUNNER_TEMP/follow-proof/baseline/server.log" 2>&1 &
+          baseline=$!
+          trap 'kill "$candidate" "$baseline" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4174/world.html -o /dev/null
+          result=0
+          TGG_FAMILY_PORCH_VISUAL=baseline TGG_FAMILY_CAMERA_VISUAL=baseline TGG_EVIDENCE_DIR="$RUNNER_TEMP/follow-proof/baseline" node scripts/acceptance-continuous.mjs http://127.0.0.1:4174/world.html 2>&1 | tee "$RUNNER_TEMP/follow-proof/baseline/run.log" || result=1
+          TGG_FAMILY_PORCH_VISUAL=candidate TGG_FAMILY_CAMERA_VISUAL=candidate TGG_EVIDENCE_DIR="$RUNNER_TEMP/follow-proof/candidate" node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$RUNNER_TEMP/follow-proof/candidate/run.log" || result=1
+          exit "$result"
+      - name: Assert readable framing and no wall penetration on the drawn rig
+        run: |
+          node --input-type=module - "$RUNNER_TEMP/follow-proof" <<'CHECK'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const dir=process.argv[2];
+          const read=side=>JSON.parse(readFileSync(dir+'/'+side+'/camera-summary.json','utf8'));
+          const base=read('baseline'), candidate=read('candidate');
+          for(const label of ['bedroom-hall','living-porch']){
+            const a=base[label], b=candidate[label];
+            console.log(label,JSON.stringify({baseline:a,candidate:b}));
+            assert.ok(b.audited>=Math.min(12,b.frames),label+' needs live projected-view samples');
+            assert.equal(b.clips,0,label+' must not let the actual rendered camera cross a wall');
+            assert.ok(b.framedPct>=.77,label+' body not readable in enough walking samples');
+            assert.ok(b.p10Boom>=.86,label+' camera still collapses');
+            assert.ok(b.cameraP95Mps<=Math.max(7,a.cameraP95Mps*1.15),label+' excessive frame-to-frame movement');
+          }
+          assert.ok(candidate['bedroom-hall'].p10Boom>=base['bedroom-hall'].p10Boom*.97,
+            'the tighter third-person route must not trade away the lower-tail viewing distance');
+          CHECK
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stackhouse-readable-camera-evidence
+          path: ${{ runner.temp }}/follow-proof
+          if-no-files-found: warn
