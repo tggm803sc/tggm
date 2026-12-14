@@ -9434,6 +9434,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugScene() {
       const root = sceneInfo?.root || null;
       const signature = root?.userData?.signature || null;
+      // Evidence from the actual scene graph, not the builder's metadata.
+      const porches = [];
+      root?.updateMatrixWorld(true);
+      root?.traverseVisible(node => {
+        if (node.name !== 'stackhouse-canonical-porch') return;
+        const parts = [];
+        node.traverseVisible(mesh => {
+          if (!mesh.isMesh) return;
+          let hash = 2166136261;
+          for (const key of ['position','normal','color']) {
+            for (const value of mesh.geometry.getAttribute(key)?.array || []) {
+              hash = Math.imul(hash ^ Math.round(value * 100000), 16777619);
+            }
+          }
+          const bounds = new THREE.Box3().setFromObject(mesh);
+          parts.push({name:mesh.name, vertices:mesh.geometry.getAttribute('position').count,
+            hash:hash >>> 0, bounds:[...bounds.min.toArray(),...bounds.max.toArray()].map(x=>Number(x.toFixed(4))),
+            color:mesh.material.color?.getHexString(), roughness:mesh.material.roughness});
+        });
+        porches.push(parts.sort((a,b)=>a.name.localeCompare(b.name)));
+      });
       let meshes = 0;
       root?.traverse?.((node) => { if (node.isMesh) meshes += 1; });
       return {
@@ -9441,6 +9462,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         venue: sceneInfo?.venue?.id || null,
         signature: signature?.group?.name || null,
         props: signature?.group?.children?.length || 0,
+        stackhousePorches: porches,
         meshes,
         colliders: sceneInfo?.colliders?.length ?? 0,
       };
