@@ -23,6 +23,7 @@ import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './tr
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
 import { createTree, createGrassClump } from './vegetation.js';
+import { batchChesterGrassBlades } from './chester-grass-instancing.js';
 import {
   NEIGHBORHOOD,
   STREETS,
@@ -843,6 +844,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     root.add(createTree({ x: px, z: pz, kind: 'oak', season: 'summer', height: 4, trunkRadius: 0.24 }));
     root.add(createGrassClump({ x: px, z: pz, radius: 0.8 }));
   }
+
+  // Instance only the 18 decorative grass clumps (216 cylinder blades).
+  // Existing vegetation placement, traffic, collision and save state remain unchanged.
+  root.userData.chesterGrassBatch = batchChesterGrassBlades(root);
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
 
