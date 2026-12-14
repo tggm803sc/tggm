@@ -40,36 +40,39 @@ for the hosted regression fixtures.
 The immutable in-memory `OPERATION_WORKFLOW_POLICY` is loaded at startup,
 never from an adapter or task. A policy document can contain only known mutating
 operation names, with pinned GitHub workflow **ID**, workflow file **path**, and
-`pull_request` event. An example for one approved operation (not an activation
-instruction):
+`pull_request` event. Only exact draft PR creation has an independent outcome
+verifier. Other repository mutations cannot report success from GitHub CI metadata;
+a local bundle import, push, older PR update, or general PR operation is not a
+verified creation. The optional verifier uses read-only fixed GitHub API routes,
+no archive download or credentials in task payloads, and no repository writes.
 
-```json
-{
-  "git.bundle.import": {
-    "workflow_id": 441423100,
-    "path": ".github/workflows/tgg-connect.yml",
-    "event": "pull_request"
-  }
-}
-```
+Before approving the draft-creation task, review the exact repository, target
+branch, commit, requested one-file path and file SHA-256, and archived artifact
+SHA-256. The task's immutable inputs contain `commit_sha`, `target_branch`,
+`changed_file: {path, sha256}`, and `reviewed_artifact_sha256`. The archive digest
+must come from independently reviewed bytes, not a worker assertion. The
+private `git.pull-request.create` policy additionally pins `base_branch` and
+`draft_author`. Tasks created with the old policy snapshot cannot gain success
+under the new policy.
 
-The operator must independently verify that the chosen workflow genuinely tests
-the intended operation before enabling it. Other mutating operations remain blocked
-unless each is explicitly configured. Task callers may supply the observed run ID,
-head commit and isolated target branch, but may not supply or override expected
-workflow fields. The server saves a policy snapshot when creating a task; approvals,
-claims and successful transitions require that snapshot to match current policy.
-Existing tasks without snapshots cannot be approved or claimed. Completion verifies
-the GitHub run's exact repository, commit, branch, workflow ID, file path, event and
-`completed/success` state against server policy. For `git.bundle.import`, the
-worker-reported imported commit and target branch must also match the task's
-attested commit and isolated target branch. A green, unrelated workflow or an
-imported commit different from the attested SHA cannot certify a code task. These admission and verification checks do not authorize a merge
-or deployment.
+The server verifies a new open draft created by the configured author in the
+canonical repository, its exact head and base, and a standalone
+`TGG-CONNECT-TASK: <task UUID>` line in the PR body. The run from the configured
+workflow must link to that PR, pass on the exact branch and commit, and start
+after approval. The PR and run must be created in a later UTC second than
+approval because GitHub timestamps have only second precision. The worker's
+run ID and PR number are lookup hints, not evidence.
 
-The `tgg-connect/test/security-hardening.test.mjs` suite uses a disposable loopback
-relay and synthetic GitHub workflow metadata. Test fixtures do not call or authenticate
-to the real GitHub verifier.
+The exact run must publish one unexpired artifact named
+`tgg-connect-<task UUID>-<commit SHA>`, no larger than 1 MiB, with the independently
+reviewed archive SHA-256. The relay also checks GitHub's PR file list contains
+exactly the approved added or modified file and hashes the immutable GitHub
+file bytes (up to 256 KiB) at the approved commit. Archive member contents are
+not parsed by the relay: this verifies the pre-reviewed archive byte identity
+and independently verifies the requested one-file source result. Without that
+prior review, private identity, and a deliberately approved rollout, this
+check must not enable a live worker or task. The hosted suite uses disposable
+relay storage and synthetic GitHub fixtures only.
 
 ## Transfer flow
 

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 
 // These are the only repository-writing operations CONNECT currently recognizes.
 // Approval policies live in a private relay-owned file, never in a task envelope.
@@ -8,19 +9,29 @@ export const CODE_MUTATION_OPERATIONS=Object.freeze([
   'git.pull-request.create','git.pull-request.update'
 ]);
 const MUTATIONS=new Set(CODE_MUTATION_OPERATIONS);
-const REPOSITORY='tggm803sc/tggm';
+export const WORKFLOW_REPOSITORY='tggm803sc/tggm';
+const REPOSITORY=WORKFLOW_REPOSITORY;
+const DRAFT_CREATE='git.pull-request.create';
 const ID=/^[1-9][0-9]{0,17}$/;
 const WORKFLOW_PATH=/^\.github\/workflows\/[a-z0-9_-]+\.ya?ml$/i;
-const SHA=/^[a-f0-9]{40}$/i;
+const SHA=/^[a-f0-9]{40}$/;
+const SHA256=/^[a-f0-9]{64}$/;
+const MAX_FILE_BYTES=256*1024;
+const MAX_ARCHIVE_BYTES=1024*1024;
 
 function validateEntry(operation,value){
   if(!MUTATIONS.has(operation)||!value||typeof value!=='object'||Array.isArray(value))
     throw new Error('invalid_workflow_policy');
   const keys=Object.keys(value).sort();
-  if(keys.join(',')!=='event,path,workflow_id')throw new Error('invalid_workflow_policy');
+  if(keys.join(',')!==(operation===DRAFT_CREATE?'base_branch,draft_author,event,path,workflow_id':'event,path,workflow_id'))
+    throw new Error('invalid_workflow_policy');
+  if(operation===DRAFT_CREATE&&(!/^[-a-z0-9_./]{1,120}$/i.test(String(value.base_branch||''))||
+    !/^[a-z0-9](?:[a-z0-9-]{0,38})(?:\[bot\])?$/i.test(String(value.draft_author||''))))
+    throw new Error('invalid_workflow_policy');
   if(!ID.test(String(value.workflow_id))||!WORKFLOW_PATH.test(value.path)||value.event!=='pull_request')
     throw new Error('invalid_workflow_policy');
-  return Object.freeze({workflow_id:String(value.workflow_id),path:value.path,event:'pull_request'});
+  return Object.freeze({workflow_id:String(value.workflow_id),path:value.path,event:'pull_request',
+    ...(operation===DRAFT_CREATE?{base_branch:value.base_branch,draft_author:value.draft_author.toLowerCase()}:{})});
 }
 export async function loadOperationWorkflowPolicy(file){
   // No private policy means no repository mutation is admitted.
@@ -39,13 +50,12 @@ export function requireTaskWorkflowPolicy(task,policies){
   if(!MUTATIONS.has(task.operation))throw new Error('workflow_policy_violation');
   const expected=policies[task.operation],snapshot=task.workflow_policy;
   if(!expected||!snapshot||typeof snapshot!=='object'
-    ||Object.keys(snapshot).sort().join(',')!=='event,path,workflow_id'
-    ||snapshot.workflow_id!==expected.workflow_id
-    ||snapshot.path!==expected.path||snapshot.event!==expected.event)
+    ||Object.keys(snapshot).sort().join(',')!==Object.keys(expected).sort().join(',')
+    ||Object.entries(expected).some(([key,value])=>snapshot[key]!==value))
     throw new Error('workflow_policy_violation');
   return expected;
 }
-export function attestGithubRun(task,policy,data){
+export function attestGithubRun(task,policy,data,runId=task.inputs?.workflow_run_id){
   if(!data||!policy||!SHA.test(String(task.inputs?.commit_sha||'')))
     throw new Error('github_evidence_mismatch');
   const branch=task.inputs?.target_branch||task.inputs?.branch;
@@ -53,10 +63,90 @@ export function attestGithubRun(task,policy,data){
     ||data.head_sha!==task.inputs.commit_sha||data.head_branch!==branch
     ||String(data.workflow_id)!==policy.workflow_id||data.path!==policy.path
     ||data.event!==policy.event||data.status!=='completed'||data.conclusion!=='success'
-    ||String(data.id)!==String(task.inputs?.workflow_run_id))
+    ||String(data.id)!==String(runId))
     throw new Error('github_evidence_mismatch');
   return Object.freeze({source:'server-github-actions-api',verification_id:task.task_id,
     repository:REPOSITORY,head_sha:data.head_sha,workflow_id:policy.workflow_id,
     workflow_path:policy.path,workflow_run_id:Number(data.id),conclusion:'success',
     verified_at:new Date().toISOString()});
+}
+
+export function githubDraftReceiptIds(outputs){
+  const run=String(outputs?.run_id||''),number=String(outputs?.pull_request_number||'');
+  if(!ID.test(run)||!ID.test(number)||!Number.isSafeInteger(Number(run))||!Number.isSafeInteger(Number(number)))
+    throw new Error('github_evidence_identifiers_required');
+  return {run,number};
+}
+export function attestGithubDraftCreation(task,policy,run,pr,ids,now=Date.now()){
+  if(task.operation!==DRAFT_CREATE||!policy?.base_branch||!policy?.draft_author)
+    throw new Error('github_outcome_not_supported');
+  const workflow=attestGithubRun(task,policy,run,ids.run);
+  const branch=task.inputs?.target_branch||task.inputs?.branch;
+  const commit=task.inputs?.commit_sha;
+  const approved=Date.parse(task.approval?.approved_at??'');
+  const created=Date.parse(pr?.created_at??'');
+  const queued=Date.parse(run.created_at??'');
+  const started=Date.parse(run.run_started_at??'');
+  // GitHub dates have second precision; require the first whole second after
+  // approval to rule out same-second artifacts that could predate approval.
+  if(task.approval?.approved!==true||![approved,created,queued,started].every(Number.isFinite)
+    ||created<(Math.floor(approved/1000)+1)*1000||queued<(Math.floor(approved/1000)+1)*1000
+    ||started<Math.max(created,queued)||started>now||run.head_repository?.full_name!==REPOSITORY)
+    throw new Error('github_evidence_freshness_mismatch');
+  if(String(pr?.number)!==ids.number||pr.state!=='open'||pr.draft!==true||pr.merged!==false||pr.changed_files!==1
+    ||String(pr.user?.login||'').toLowerCase()!==policy.draft_author
+    ||pr.head?.repo?.full_name!==REPOSITORY||pr.head?.ref!==branch||pr.head?.sha!==commit
+    ||pr.base?.repo?.full_name!==REPOSITORY||pr.base?.ref!==policy.base_branch
+    ||typeof pr.body!=='string'||!pr.body.split(/\r?\n/).includes('TGG-CONNECT-TASK: '+task.task_id)
+    ||!Array.isArray(run.pull_requests)||!run.pull_requests.some(link=>String(link?.number)===ids.number))
+    throw new Error('github_outcome_mismatch');
+  const output={repository:REPOSITORY,pull_request_number:Number(ids.number),draft:true,head_sha:commit,
+    target_branch:branch,base_branch:policy.base_branch,author:policy.draft_author};
+  return {output,attestation:Object.freeze({...workflow,operation:DRAFT_CREATE,outcome:'draft_pull_request',
+    pull_request_number:output.pull_request_number,approved_at:task.approval.approved_at,pull_request_created_at:pr.created_at,
+    run_started_at:run.run_started_at,author:output.author,target_branch:branch,base_branch:policy.base_branch})};
+}
+
+export function approvedDraftChange(inputs){
+  const file=inputs?.changed_file;
+  if(!SHA.test(inputs?.commit_sha||'')||!file||typeof file!=='object'||Array.isArray(file)||
+    Object.keys(file).sort().join(',')!=='path,sha256'||
+    typeof file.path!=='string'||file.path.length>200||
+    !file.path.split('/').every(part=>/^[a-z0-9_-][a-z0-9._-]*$/i.test(part))||
+    !SHA256.test(file.sha256||'')||!SHA256.test(inputs.reviewed_artifact_sha256||''))
+    throw new Error('invalid_draft_change_proof');
+  return {path:file.path,sha256:file.sha256,artifactSha256:inputs.reviewed_artifact_sha256};
+}
+export function attestGithubDraftArtifact(task,verified,ids,listed,changed,content,now=Date.now()){
+  const expected=approvedDraftChange(task.inputs);
+  const artifactName='tgg-connect-'+task.task_id+'-'+verified.output.head_sha;
+  if(!Array.isArray(listed?.artifacts)||!Number.isSafeInteger(listed.total_count)||
+    listed.total_count!==listed.artifacts.length)
+    throw new Error('github_artifact_metadata_mismatch');
+  const matches=listed.artifacts.filter(item=>item?.name===artifactName);
+  const item=matches[0];
+  if(matches.length!==1||!Number.isSafeInteger(item.id)||item.id<1||
+    item.expired!==false||!(Date.parse(item.expires_at)>now)||
+    !(Date.parse(item.created_at)>=Date.parse(verified.attestation.run_started_at))||Date.parse(item.created_at)>now||
+    item.digest!=='sha256:'+expected.artifactSha256||!Number.isSafeInteger(item.size_in_bytes)||
+    item.size_in_bytes<1||item.size_in_bytes>MAX_ARCHIVE_BYTES||
+    String(item.workflow_run?.id)!==ids.run||item.workflow_run?.head_sha!==verified.output.head_sha||
+    item.workflow_run?.head_branch!==verified.output.target_branch)
+    throw new Error('github_artifact_metadata_mismatch');
+  const change=changed?.[0];
+  if(!Array.isArray(changed)||changed.length!==1||!change||change.filename!==expected.path||
+    !['added','modified'].includes(change.status)||!SHA.test(change.sha||'')||
+    content?.type!=='file'||content.path!==expected.path||content.sha!==change.sha||
+    content.encoding!=='base64'||!Number.isSafeInteger(content.size)||
+    content.size<1||content.size>MAX_FILE_BYTES||typeof content.content!=='string'||
+    content.content.length>Math.ceil(MAX_FILE_BYTES/3)*4+10000)
+    throw new Error('github_changed_file_mismatch');
+  const raw=content.content.replace(/[\r\n]/g,'');
+  if(!/^[a-z0-9+/]+={0,2}$/i.test(raw)||raw.length%4!==0)throw new Error('github_changed_file_mismatch');
+  const bytes=Buffer.from(raw,'base64');
+  if(bytes.length!==content.size||createHash('sha256').update(bytes).digest('hex')!==expected.sha256)
+    throw new Error('github_changed_file_mismatch');
+  const evidence={artifact_id:item.id,artifact_name:artifactName,artifact_sha256:expected.artifactSha256,
+    changed_file:expected.path,changed_file_sha256:expected.sha256};
+  return {output:{...verified.output,...evidence},attestation:Object.freeze({...verified.attestation,...evidence})};
 }

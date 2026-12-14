@@ -10,10 +10,11 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {generateMasterToken,isMasterTokenFormat,requireMasterToken,LEGACY_TOKEN_HARD_SUNSET} from '../master-token.mjs';
 import {enforceBranchOwnership} from '../core-store.mjs';
-import {attestGithubRun} from '../workflow-policy.mjs';
+import {attestGithubRun,attestGithubDraftCreation,attestGithubDraftArtifact} from '../workflow-policy.mjs';
 
 const CONNECT_POLICY=Object.freeze({workflow_id:'441423100',path:'.github/workflows/tgg-connect.yml',event:'pull_request'});
-const privatePolicy=()=>({'git.bundle.import':CONNECT_POLICY,'git.pull-request':CONNECT_POLICY,'git.pull-request.create':CONNECT_POLICY,'git.pull-request.update':CONNECT_POLICY});
+const DRAFT_POLICY=Object.freeze({...CONNECT_POLICY,base_branch:'main',draft_author:'connect-fixture[bot]'});
+const privatePolicy=()=>({'git.bundle.import':CONNECT_POLICY,'git.pull-request':CONNECT_POLICY,'git.pull-request.create':DRAFT_POLICY,'git.pull-request.update':CONNECT_POLICY});
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 async function freePort(){
@@ -23,7 +24,7 @@ async function freePort(){
   await new Promise(resolve=>server.close(resolve));
   return port;
 }
-async function fixture(t,{withPolicy=true,githubRuns=null}={}){
+async function fixture(t,{withPolicy=true,githubRuns=null,githubPulls={},githubOutcomes={}}={}){
 
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'connect-security-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
@@ -39,14 +40,17 @@ async function fixture(t,{withPolicy=true,githubRuns=null}={}){
   if(githubRuns){
     const preload=path.join(directory,'mock-github.mjs');
     const source=[
-      'const mock='+JSON.stringify(githubRuns)+';',
+      'const mock='+JSON.stringify({runs:githubRuns,pulls:githubPulls,outcomes:githubOutcomes})+';',
       'const original=globalThis.fetch;',
       'globalThis.fetch=async (input,options)=>{',
-      '  const prefix="https://api.github.com/repos/tggm803sc/tggm/actions/runs/";',
+      '  const prefix="https://api.github.com/repos/tggm803sc/tggm/";',
       '  const url=String(input);',
       '  if(url.startsWith(prefix)){',
-      '    const id=url.slice(prefix.length);',
-      '    if(/^[0-9]+$/.test(id))return new Response(JSON.stringify(mock[id]||{}),{status:200,headers:{"content-type":"application/json"}});',
+      '    const suffix=url.slice(prefix.length);',
+      '    const route=suffix.split("/");',
+      '    const data=mock.outcomes[suffix]??(route[0]==="actions"&&route[1]==="runs"&&route.length===3?mock.runs[route[2]]:route[0]==="pulls"&&route.length===2?mock.pulls[route[1]]:null);',
+      '    const now=new Date(Math.floor(Date.now()/1000)*1000).toISOString();',
+      '    return new Response(JSON.stringify(data||{}).replaceAll("__FRESH_FIXTURE_TIME__",now),{status:data?200:404,headers:{"content-type":"application/json"}});',
       '  }',
       '  return original(input,options);',
       '};'
@@ -194,7 +198,7 @@ test('worker outputs and evidence cannot forge server verification namespaces',a
   assert.equal((await api(base,token,'/v1/tasks/'+id)).data.task.status,'running');
 });
 
-test('unrelated green GitHub workflow on the same SHA and branch cannot attest a mutation',async t=>{
+test('pinned workflow mismatch is rejected and green CI cannot prove a local import',async t=>{
   const task={task_id:crypto.randomUUID(),operation:'git.bundle.import',
     inputs:{commit_sha:'a'.repeat(40),target_branch:'freebuff/isolated',workflow_run_id:'42'}};
   const good={id:42,repository:{full_name:'tggm803sc/tggm'},head_sha:'a'.repeat(40),
@@ -228,9 +232,9 @@ test('unrelated green GitHub workflow on the same SHA and branch cannot attest a
     status:'succeeded',claim_id:acceptedClaim.data.task.claim_id,
     outputs:{imported:true,commit:'a'.repeat(40),target_branch:'freebuff/isolated'},
     evidence:[{type:'git.branch.imported',commit:'a'.repeat(40),sha256:'a'.repeat(64)}]});
-  assert.equal(completed.status,200);
-  assert.equal(completed.data.task.status,'succeeded');
-  assert.equal(completed.data.task.evidence.some(x=>x.source==='server-github-actions-api'),true);
+  assert.equal(completed.status,409);
+  assert.equal(completed.data.task.status,'blocked');
+  assert.equal(completed.data.task.evidence.some(x=>x.source==='server-github-actions-api'),false);
 });
 test('old task records without the exact current server policy cannot be approved or claimed',async t=>{
   const {base,token,directory}=await fixture(t);
@@ -263,7 +267,7 @@ test('all classified code mutations require master approval even when operation 
   }
 });
 
-test('git.bundle.import cannot succeed with green CI for a different imported commit',async t=>{
+test('git.bundle.import cannot succeed from GitHub workflow metadata',async t=>{
   const commit='a'.repeat(40),branch='freebuff/actual-output-check';
   const {base,token}=await fixture(t,{githubRuns:{'44':{
     id:44,repository:{full_name:'tggm803sc/tggm'},head_sha:commit,head_branch:branch,
@@ -287,4 +291,89 @@ test('git.bundle.import cannot succeed with green CI for a different imported co
   assert.equal(denied.data.error,'github_evidence_unverified');
   assert.equal(denied.data.task.status,'blocked');
   assert.equal(denied.data.task.evidence.some(x=>x.source==='server-github-actions-api'),false);
+});
+
+function draftOutcomeFixture(taskId,time){
+  const sha='c'.repeat(40),branch='star/draft-outcome-fixture',repo={full_name:'tggm803sc/tggm'};
+  const run={id:45,repository:repo,head_repository:repo,head_sha:sha,head_branch:branch,
+    workflow_id:441423100,path:CONNECT_POLICY.path,status:'completed',conclusion:'success',event:'pull_request',
+    created_at:time,run_started_at:time,pull_requests:[{number:71}]};
+  const pr={number:71,state:'open',draft:true,merged:false,changed_files:1,user:{login:DRAFT_POLICY.draft_author},
+    head:{repo,ref:branch,sha},base:{repo,ref:'main'},body:'Synthetic draft\nTGG-CONNECT-TASK: '+taskId,created_at:time};
+  const file='docs/disposable-release-review.md',body=Buffer.from('approved one-file test fixture\n');
+  const expected={commit_sha:sha,target_branch:branch,changed_file:{path:file,sha256:crypto.createHash('sha256').update(body).digest('hex')},
+    reviewed_artifact_sha256:'e'.repeat(64)};
+  const content={type:'file',path:file,sha:'d'.repeat(40),size:body.length,encoding:'base64',content:body.toString('base64')};
+  const files=[{filename:file,sha:content.sha,status:'modified'}];
+  const artifacts={total_count:1,artifacts:[{id:12,name:'tgg-connect-'+taskId+'-'+sha,expired:false,
+    expires_at:'2999-12-31T00:00:00Z',created_at:time,digest:'sha256:'+expected.reviewed_artifact_sha256,
+    size_in_bytes:512,workflow_run:{id:45,head_sha:sha,head_branch:branch}}]};
+  return {run,pr,sha,branch,expected,content,files,artifacts};
+}
+test('server-verifiable draft creation requires fresh workflow, exact scope, owner and task binding',()=>{
+  const id=crypto.randomUUID(),time='2026-12-12T10:00:02Z',now=Date.parse('2026-12-12T10:00:30Z');
+  const {run,pr,sha,branch}=draftOutcomeFixture(id,time);
+  const task={task_id:id,operation:'git.pull-request.create',inputs:{commit_sha:sha,target_branch:branch},
+    approval:{approved:true,approved_at:'2026-12-12T10:00:01.500Z'}};
+  const ids={run:'45',number:'71'};
+  const verify=(r,p)=>attestGithubDraftCreation(task,DRAFT_POLICY,r,p,ids,now);
+  assert.deepEqual(verify(run,pr).output,{repository:'tggm803sc/tggm',pull_request_number:71,draft:true,
+    head_sha:sha,target_branch:branch,base_branch:'main',author:DRAFT_POLICY.draft_author});
+  assert.throws(()=>verify({...run,created_at:'2026-12-12T10:00:01Z'},pr),/github_evidence_freshness_mismatch/);
+  assert.throws(()=>verify(run,{...pr,created_at:'2026-12-12T10:00:01Z'}),/github_evidence_freshness_mismatch/);
+  assert.throws(()=>verify({...run,head_repository:{full_name:'other/tggm'}},pr),/github_evidence_freshness_mismatch/);
+  assert.throws(()=>verify({...run,pull_requests:[]},pr),/github_outcome_mismatch/);
+  for(const changed of [{draft:false},{merged:true},{state:'closed'},{user:{login:'different-author'}},{body:'Unbound draft'},
+    {head:{...pr.head,sha:'b'.repeat(40)}},{base:{...pr.base,ref:'not-approved'}}]){
+    assert.throws(()=>verify(run,{...pr,...changed}),/github_outcome_mismatch/);
+  }
+});
+
+test('approved artifact receipt checks archived bytes and immutable one-file outcome',()=>{
+  const taskId=crypto.randomUUID(),time='2026-12-12T10:00:02Z',now=Date.parse('2026-12-12T10:00:30Z');
+  const {run,pr,expected,artifacts,files,content}=draftOutcomeFixture(taskId,time);
+  const task={task_id:taskId,operation:'git.pull-request.create',inputs:expected,
+    approval:{approved:true,approved_at:'2026-12-12T10:00:01Z'}};
+  const ids={run:'45',number:'71'},draft=attestGithubDraftCreation(task,DRAFT_POLICY,run,pr,ids,now);
+  const verify=(a,f=files,c=content)=>attestGithubDraftArtifact(task,draft,ids,a,f,c,now);
+  const original=artifacts.artifacts[0];
+  assert.equal(verify(artifacts).output.changed_file_sha256,expected.changed_file.sha256);
+  assert.throws(()=>verify({total_count:0,artifacts:[]}),/github_artifact_metadata_mismatch/);
+  assert.throws(()=>verify({total_count:2,artifacts:[original,original]}),/github_artifact_metadata_mismatch/);
+  for(const changed of [{digest:'sha256:'+'f'.repeat(64)},{digest:null},{expired:true},{name:'different-task'},
+    {workflow_run:{...original.workflow_run,head_sha:'b'.repeat(40)}}]){
+    assert.throws(()=>verify({total_count:1,artifacts:[{...original,...changed}]}),/github_artifact_metadata_mismatch/);
+  }
+  assert.throws(()=>verify(artifacts,[...files,...files]),/github_changed_file_mismatch/);
+  assert.throws(()=>verify(artifacts,files,{...content,content:Buffer.alloc(content.size,0x61).toString('base64')}),/github_changed_file_mismatch/);
+});
+test('relay records canonical output only after reading the draft, approved artifact and exact source blob',async t=>{
+  const taskId=crypto.randomUUID();
+  const {run,pr,sha,expected,artifacts,files,content}=draftOutcomeFixture(taskId,'__FRESH_FIXTURE_TIME__');
+  const {base,token}=await fixture(t,{githubRuns:{'45':run},githubPulls:{'71':pr},githubOutcomes:{
+    'actions/runs/45/artifacts?per_page=100':artifacts,'pulls/71/files?per_page=2':files,
+    ['contents/'+expected.changed_file.path+'?ref='+sha]:content}});
+  const registered=await api(base,token,'/v1/adapters',{schema:'tgg.connect.adapter.v1',adapter_id:'star',
+    display_name:'Fixture Adapter',version:'1.0.0',runtime:'fixture',capabilities:['git.pull-request.create'],
+    auth_modes:['scoped-adapter-token'],scopes:['project:*'],limits:{}});
+  assert.equal(registered.status,201);
+  const created=await api(base,token,'/v1/tasks',{...envelope('git.pull-request.create','star',
+    expected,true),task_id:taskId});
+  assert.equal(created.status,201);
+  const approval=await api(base,token,'/v1/tasks/'+taskId+'/approve',{});
+  assert.equal(approval.status,200);
+  const claim=await api(base,token,'/v1/tasks/'+taskId+'/claim',{adapter_id:'star'});
+  assert.equal(claim.status,200);
+  const next=(Math.floor(Date.parse(approval.data.task.approval.approved_at)/1000)+1)*1000;
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,next-Date.now())+20));
+  const result=await api(base,token,'/v1/tasks/'+taskId+'/status',{status:'succeeded',claim_id:claim.data.task.claim_id,
+    outputs:{run_id:45,pull_request_number:71,title:'receipt hint only'},evidence:[{source:'worker',note:'not an attestation'}]});
+  assert.equal(result.status,200,JSON.stringify(result.data));
+  assert.equal(result.data.task.status,'succeeded');
+  assert.equal(result.data.task.outputs.pull_request_number,71);
+  assert.equal(result.data.task.outputs.title,undefined);
+  assert.equal(result.data.task.outputs.artifact_sha256,expected.reviewed_artifact_sha256);
+  assert.equal(result.data.task.outputs.changed_file_sha256,expected.changed_file.sha256);
+  assert.equal(result.data.task.evidence.length,1);
+  assert.equal(result.data.task.evidence[0].outcome,'draft_pull_request');
 });
