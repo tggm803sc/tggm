@@ -129,7 +129,15 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({actor:'test-operator'})
     });
     assert.equal(approved.status,200);
-    assert.equal((await approved.json()).task.status,'queued');
+    const approvedTask=(await approved.json()).task;
+    assert.equal(approvedTask.status,'queued');
+    assert.equal(approvedTask.approval.approved_by,'tgg-connect','approval provenance is the authenticated master adapter');
+    const routeConflict=await fetch(baseUrl+'/v1/tasks',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({...taskInput,task_id:crypto.randomUUID(),target_adapter:'freebuff'}),
+    });
+    assert.equal(routeConflict.status,409,'same key cannot silently switch target adapter');
+    assert.equal((await routeConflict.json()).error,'task_idempotency_conflict');
     const unsafeTask={...taskInput,task_id:crypto.randomUUID(),operation:'git.push',approval:{required:false,policy:'unsafe-test'},idempotency_key:'unsafe-push-'+transfer.id};
     const unsafe=await fetch(baseUrl+'/v1/tasks',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(unsafeTask)});
     assert.equal(unsafe.status,403);
@@ -142,10 +150,37 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     assert.equal(claimed.status,200);
     const claimedTask=(await claimed.json()).task;
     assert.equal(claimedTask.claimed_by,'tgg-relay');
+    assert.match(claimedTask.claim_id,/^[a-f0-9-]{36}$/);
+    const ledger=await fetch(baseUrl+'/v1/tasks',{headers:{authorization:'Bearer '+token}});
+    assert.equal(ledger.status,200);
+    const running=(await ledger.json()).tasks.find(item=>item.task_id===taskId);
+    assert.equal(running.status,'running');
+    assert.equal(running.claim_id,null,'ledger hides the live claim ticket');
+    const viewerIssue=await fetch(baseUrl+'/v1/credentials',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({adapter_id:'tgg-relay',scopes:['tasks:read'],projects:['tgg-connect-test']}),
+    });
+    assert.equal(viewerIssue.status,201);
+    const viewerToken=(await viewerIssue.json()).token;
+    const detail=await fetch(baseUrl+'/v1/tasks/'+taskId,{headers:{authorization:'Bearer '+viewerToken}});
+    assert.equal(detail.status,200);
+    assert.equal((await detail.json()).task.claim_id,null,'task detail hides the live claim ticket');
+    const acceptedRetry=await fetch(baseUrl+'/v1/tasks',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(taskInput),
+    });
+    assert.equal(acceptedRetry.status,201);
+    const retryTask=(await acceptedRetry.json()).task;
+    assert.equal(retryTask.task_id,taskId);
+    assert.equal(retryTask.claim_id,null,'an idempotent retry does not issue a ticket');
+    const missingCanonical=await fetch(baseUrl+'/v1/tasks/'+taskId+'/claim/extra',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:'{}',
+    });
+    assert.equal(missingCanonical.status,404);
     const heartbeat=await fetch(baseUrl+'/v1/tasks/'+taskId+'/heartbeat',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({claim_id:claimedTask.claim_id})
     });
     assert.equal(heartbeat.status,200);
+    assert.equal((await heartbeat.json()).task.claim_id,null,'only successful claim returns the lease');
     const duplicateClaim=await fetch(baseUrl+'/v1/tasks/'+taskId+'/claim',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({adapter_id:'tgg-relay'})
     });

@@ -96,6 +96,9 @@ function withinRateLimit(req){
   if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
   return state.count<=RATE_LIMIT;
 }
+// A lease ticket is needed only by the successful claimant. Keep the stable
+// response field, but never distribute the live ticket with ledger views.
+function taskView(task){return {...task,claim_id:null};}
 function requireMaster(principal){
   if(principal?.kind!=='master')throw new Error('master_credential_required');
 }
@@ -165,22 +168,22 @@ async function route(req,res){
     requireScope(principal,'tasks:read');
     const all=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'));
     const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
-    return json(res,200,{ok:true,tasks});
+    return json(res,200,{ok:true,tasks:tasks.map(taskView)});
   }
   if(req.method==='POST'&&url.pathname==='/v1/tasks'){
     const input=await readJson(req);
     requireScope(principal,'tasks:write',input.project_id);
     if(principal.kind!=='master'&&input.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
-    return json(res,201,{ok:true,task:await createTask(input)});
+    return json(res,201,{ok:true,task:taskView(await createTask(input))});
   }
-  const taskParts=url.pathname.split('/').filter(Boolean);
-  if(taskParts[0]==='v1'&&taskParts[1]==='tasks'&&ID.test(taskParts[2]||'')){
-    const taskId=taskParts[2],action=taskParts[3]||'';
+  const taskMatch=/^\/v1\/tasks\/([0-9a-f-]{36})(?:\/(claim|heartbeat|approve|status))?$/i.exec(url.pathname);
+  if(taskMatch){
+    const [,taskId,action='']=taskMatch;
     const task=await getTask(taskId);
     if(req.method==='GET'&&!action){
       requireScope(principal,'tasks:read',task.project_id);
       if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task});
+      return json(res,200,{ok:true,task:taskView(task)});
     }
     if(req.method==='POST'&&action==='claim'){
       const input=await readJson(req);
@@ -194,17 +197,17 @@ async function route(req,res){
       requireScope(principal,'tasks:write',task.project_id);
       const adapterId=principal.kind==='master'?String(input.adapter_id||task.target_adapter):principal.adapter_id;
       if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task:await heartbeatTask(taskId,adapterId,input.claim_id)});
+      return json(res,200,{ok:true,task:taskView(await heartbeatTask(taskId,adapterId,input.claim_id))});
     }
     if(req.method==='POST'&&action==='approve'){
       requireScope(principal,'tasks:approve',task.project_id);
-      const input=await readJson(req);
-      return json(res,200,{ok:true,task:await approveTask(taskId,input.actor||principal.adapter_id)});
+      await readJson(req); // legacy clients may still send a display actor
+      return json(res,200,{ok:true,task:taskView(await approveTask(taskId,principal.adapter_id))});
     }
     if(req.method==='POST'&&action==='status'){
       requireScope(principal,'tasks:write',task.project_id);
       if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
+      return json(res,200,{ok:true,task:taskView(await transitionTask(taskId,await readJson(req)))});
     }
   }
 
