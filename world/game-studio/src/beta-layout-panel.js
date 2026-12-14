@@ -1,10 +1,14 @@
 import { getLayoutVersion, listLayoutVersions, normalizeLayoutState, putLayoutVersion } from './beta-layout-versions.js';
 
+const RECOVERY_KEY = 'tgg-world:qa:builder:layout-recovery:v1';
+
 export function mountLayoutPanel(host, post) {
   host.innerHTML = `
     <details class="beta-layout">
       <summary>Building &amp; road layout</summary>
       <p class="note">Place one preview building and sketch one road segment on I‑77. The sketch is not drivable and does not change traffic or collisions.</p>
+      <button type="button" class="button secondary" data-layout-starter>Build Rock Hill starter layout</button>
+      <label><span>Update and recover layout automatically</span><input type="checkbox" data-auto-layout checked></label>
       <form data-build-preview>
         <label>Building finish <select name="finish"><option value="brick">Brick</option><option value="concrete">Concrete</option></select></label>
         <label>Building X <input name="x" type="number" min="-90" max="120" step="1" value="-76" required></label>
@@ -25,6 +29,7 @@ export function mountLayoutPanel(host, post) {
       </form>
       <label>Saved scene versions <select data-saved-layout></select></label>
       <button type="button" class="button secondary" data-load-layout>Load scene version</button>
+      <button type="button" class="button secondary" data-restore-layout>Restore latest automatic copy</button>
       <p role="status" data-layout-result></p>
     </details>`;
   const status = host.querySelector('[data-layout-result]');
@@ -34,15 +39,19 @@ export function mountLayoutPanel(host, post) {
   const road = host.querySelector('[data-road-preview]');
   const saver = host.querySelector('[data-save-layout]');
   let current = { building: null, road: null };
-  let pending = null;
+  let pending = null, timeout, debounce, queued = null;
+  const automatic = host.querySelector('[data-auto-layout]');
+  const recover = host.querySelector('[data-restore-layout]');
 
   const withStorage = fn => {
     try { return fn(window.localStorage); } catch { return null; }
   };
+  const recovery = () => withStorage(storage => normalizeLayoutState(JSON.parse(storage.getItem(RECOVERY_KEY))));
   const refresh = () => {
     const entries = withStorage(listLayoutVersions) || [];
     choices.replaceChildren(...entries.map(entry => new Option(entry.label, entry.id)));
     loader.disabled = !entries.length;
+    recover.disabled = !recovery();
   };
   const apply = (value, message) => {
     const state = normalizeLayoutState(value);
@@ -50,8 +59,13 @@ export function mountLayoutPanel(host, post) {
       status.textContent = 'Enter valid coordinates and use two different road endpoints.';
       return;
     }
-    if (pending) return;
+    if (pending) { queued = { state, message }; return; }
     pending = message;
+    clearTimeout(timeout);
+    timeout = setTimeout(() => {
+      pending = null; queued = null;
+      status.textContent = 'No response from the game. Return to I‑77 and try again.';
+    }, 2500);
     status.textContent = 'Applying layout to the current scene…';
     post('corridor-layout', state);
   };
@@ -63,6 +77,28 @@ export function mountLayoutPanel(host, post) {
   road.onsubmit = event => {
     event.preventDefault();
     apply({ ...current, road: numbers(road, ['x1','z1','x2','z2']) }, 'Road sketch updated in preview.');
+  };
+  const scheduleEdit = () => {
+    clearTimeout(debounce);
+    if (!automatic.checked) return;
+    debounce = setTimeout(() => {
+      const active = queued?.state || current;
+      if (!active.building && !active.road) return;
+      apply({
+        building: active.building && building.checkValidity() ? { ...numbers(building, ['x','z']), finish: building.elements.finish.value } : active.building,
+        road: active.road && road.checkValidity() ? numbers(road, ['x1','z1','x2','z2']) : active.road,
+      }, 'Layout updated automatically.');
+    }, 350);
+  };
+  for (const form of [building, road]) form.addEventListener('input', scheduleEdit);
+  automatic.onchange = () => { if (!automatic.checked) clearTimeout(debounce); };
+  host.querySelector('[data-layout-starter]').onclick = () => apply({
+    building: { x:-76, z:600, finish:'brick' },
+    road: { x1:-32, z1:532, x2:-58, z2:584 },
+  }, 'Rock Hill starter layout built.');
+  recover.onclick = () => {
+    const state = recovery();
+    if (state) apply(state, 'Automatic layout copy restored.');
   };
   host.querySelector('[data-clear-layout]').onclick = () => apply({ building: null, road: null }, 'Layout preview cleared.');
   saver.onsubmit = event => {
@@ -88,11 +124,22 @@ export function mountLayoutPanel(host, post) {
       current = next;
       if (next.building) for (const [key, value] of Object.entries(next.building)) building.elements[key].value = value;
       if (next.road) for (const [key, value] of Object.entries(next.road)) road.elements[key].value = value;
+      clearTimeout(timeout);
       status.textContent = pending;
       pending = null;
+      if (automatic.checked && (next.building || next.road)) {
+        withStorage(storage => storage.setItem(RECOVERY_KEY, JSON.stringify(next)));
+        refresh();
+      }
+      if (queued) {
+        const { state, message } = queued;
+        queued = null;
+        apply(state, message);
+      }
     },
     resetRoom() {
-      pending = null;
+      clearTimeout(timeout); clearTimeout(debounce);
+      pending = null; queued = null;
       current = { building: null, road: null };
       status.textContent = '';
       refresh();

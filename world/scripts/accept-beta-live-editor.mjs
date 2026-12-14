@@ -54,6 +54,15 @@ try {
   await page.getByLabel('Saved scene versions').selectOption({label:'Rock Hill QA'});
   await page.getByRole('button', {name:'Load scene version'}).click();
   await page.getByText('Scene version restored in preview.', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Build Rock Hill starter layout'}).click();
+  await page.getByText('Rock Hill starter layout built.', {exact:true}).waitFor();
+  await page.getByLabel('Building X', {exact:true}).fill('-75');
+  await page.getByText('Layout updated automatically.', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Clear layout preview'}).click();
+  await page.getByText('Layout preview cleared.', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Restore latest automatic copy'}).click();
+  await page.getByText('Automatic layout copy restored.', {exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Building X', {exact:true}).inputValue(), '-75');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tgg-world:qa:builder:layout-versions:v1')));
   assert.ok(JSON.stringify(saved).includes('Rock Hill QA'));
   const after = await game.locator('body').evaluate(() => ({url:location.href, pos:window.__TGG_WORLD__.session.betaReadout(), save:localStorage.getItem('tgg-world:saves:v1')}));
