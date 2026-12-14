@@ -146,6 +146,7 @@ import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
+import { nearbyFamilyDoorCue } from '../ui/hud-context.js';
 import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
@@ -3475,6 +3476,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
     }
+    if (!currentMissionId && currentSceneId === STACKHOUSE_FRONT.street &&
+        Math.abs(player.x) <= STACKHOUSE_FRONT.halfWalk - STACKHOUSE_FRONT.radius &&
+        player.z >= STACKHOUSE_FRONT.outerZ && player.z <= STACKHOUSE_FRONT.outerZ + 1.7) {
+      setPrompt('Press E for family door directions');
+      if (interactPressed) {
+        interactPressed = false;
+        hud.showToast('Walk up the front path, across the porch and through the door.',3.6);
+      }
+      return;
+    }
     if (!near) {
       const local = familyLastMile();
       if (local?.phase === 'side-door' || local?.phase === 'street-foot') {
@@ -3493,9 +3504,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         return;
       }
+      if (currentSceneId === STACKHOUSE_FRONT.street && !currentMissionId) {
+        const cue = nearbyFamilyDoorCue(player, anchors.find(anchor => anchor.id === 'home-door'));
+        if (cue) { setPrompt(cue); return; }
+      }
       setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
         ? 'Your car is in the garage · take the side door from the kitchen'
         : 'WASD to walk · E to interact · P for the phone');
+      return;
+    }
+    if (near.id === 'door' && currentSceneId === STACKHOUSE_FRONT.home) {
+      setPrompt('Walk through the front door and across the porch.');
+      interactPressed = false;
+      return;
+    }
+    if (near.id === 'home-door' && currentSceneId === STACKHOUSE_FRONT.street) {
+      setPrompt('Walk along the front path toward the porch.');
+      interactPressed = false;
       return;
     }
     const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
@@ -3503,14 +3528,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
-    if (near.id === 'door' && currentSceneId === STACKHOUSE_FRONT.home) {
-      hud.showToast('Walk through the front door and across the porch.', 3);
-      return;
-    }
-    if (near.id === 'home-door' && currentSceneId === STACKHOUSE_FRONT.street) {
-      hud.showToast('Follow the front walk toward the porch.', 3);
-      return;
-    }
     callbacks.onHomeAction?.(near.id, {
       save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
       ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
