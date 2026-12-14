@@ -162,7 +162,7 @@ import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFu
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
-import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
+import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision, vehicleCameraRoomFloor } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
@@ -6639,6 +6639,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         cameraPosition.copy(desired);
         cameraTarget.copy(targetPoint);
       }
+      // Constrain the rendered eye after easing; otherwise the transition can
+      // still pass through the market even when the desired pose is outside.
+      cameraPosition.y = vehicleCameraRoomFloor(resolved.mode, cameraPosition, sceneInfo?.cameraRooms);
       engine.camera.position.copy(cameraPosition);
       engine.camera.lookAt(cameraTarget);
       // lookAt writes the full orientation, so the horizon tilt has to be added
