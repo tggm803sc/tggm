@@ -53,6 +53,15 @@ export const AMBIENCE_PROFILES = {
     rainScale: 0.42,
     rainFilter: 940,
   },
+  '721-east-unit-2b': {
+    label: '2B · quiet room behind the window',
+    filter: 230,
+    gain: 0.052,
+    hum: 60,
+    humGain: 0.004,
+    rainScale: 0.30,
+    rainFilter: 720,
+  },
   airport: {
     label: 'Meridian International',
     filter: 300,
@@ -146,8 +155,9 @@ const SCENE_KEYS = {
 };
 
 /** Resolve a scene/venue pair to one profile, with the street as the fallback. */
-export function ambienceFor({ venueId = null, sceneId = null } = {}) {
-  const key = Object.hasOwn(AMBIENCE_PROFILES, venueId) ? venueId :
+export function ambienceFor({ venueId = null, sceneId = null, roomId = null } = {}) {
+  const key = sceneId === 'scene-apartments' && roomId === 'unit-2b' ? '721-east-unit-2b' :
+    Object.hasOwn(AMBIENCE_PROFILES, venueId) ? venueId :
     Object.hasOwn(SCENE_KEYS, sceneId) ? SCENE_KEYS[sceneId] : 'city';
   return { key, ...AMBIENCE_PROFILES[key] };
 }
