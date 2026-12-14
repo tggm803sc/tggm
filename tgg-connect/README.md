@@ -61,8 +61,10 @@ workflow fields. The server saves a policy snapshot when creating a task; approv
 claims and successful transitions require that snapshot to match current policy.
 Existing tasks without snapshots cannot be approved or claimed. Completion verifies
 the GitHub run's exact repository, commit, branch, workflow ID, file path, event and
-`completed/success` state against server policy. A green, unrelated workflow cannot
-attest a code task. These admission and verification checks do not authorize a merge
+`completed/success` state against server policy. For `git.bundle.import`, the
+worker-reported imported commit and target branch must also match the task's
+attested commit and isolated target branch. A green, unrelated workflow or an
+imported commit different from the attested SHA cannot certify a code task. These admission and verification checks do not authorize a merge
 or deployment.
 
 The `tgg-connect/test/security-hardening.test.mjs` suite uses a disposable loopback
