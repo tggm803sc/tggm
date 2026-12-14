@@ -10,6 +10,56 @@ await mkdir(output, { recursive: true });
 const fixtures = await readFile(new URL('../test/fixtures/garage-before-load.json', import.meta.url), 'utf8');
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--disable-dev-shm-usage', '--no-sandbox'] });
 const errors = [];
+
+// Measurement only: no scene, graphics policy, renderer, or save changes.
+const installResourceAudit = async page => {
+  await page.addInitScript(() => {
+    const stats={createdWebglContexts:0,lostWebglContexts:0,restoredWebglContexts:0,
+      loadedImageCount:0,approxDecodedImageBytes:0,largestImageEdge:0};
+    const contexts=new WeakSet(),images=new WeakSet();
+    const original=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      const context=original.call(this,type,...args);
+      if(context&&/^(webgl|webgl2|experimental-webgl)$/.test(String(type))&&!contexts.has(context)){
+        contexts.add(context);
+        stats.createdWebglContexts++;
+        this.addEventListener('webglcontextlost',()=>{stats.lostWebglContexts++;});
+        this.addEventListener('webglcontextrestored',()=>{stats.restoredWebglContexts++;});
+      }
+      return context;
+    };
+    document.addEventListener('load',event=>{
+      const image=event.target;
+      if(!(image instanceof HTMLImageElement)||images.has(image))return;
+      images.add(image);
+      const width=image.naturalWidth||0,height=image.naturalHeight||0;
+      stats.loadedImageCount++;
+      stats.approxDecodedImageBytes+=width*height*4;
+      stats.largestImageEdge=Math.max(stats.largestImageEdge,width,height);
+    },true);
+    Object.defineProperty(window,'__TGG_TV_RESOURCE_AUDIT__',{value:stats,configurable:false});
+  });
+};
+const resourceSnapshot=page=>page.evaluate(()=>{
+  const api=window.__TGG_WORLD__||{};
+  let graphics=null;
+  try{graphics=api.graphics?.()||null;}catch{}
+  const audit=window.__TGG_TV_RESOURCE_AUDIT__||{};
+  const memory=graphics?.memory||graphics?.render?.memory||null;
+  return {
+    contextsCreated:audit.createdWebglContexts||0,
+    contextsLost:audit.lostWebglContexts||0,
+    contextsRestored:audit.restoredWebglContexts||0,
+    loadedImages:audit.loadedImageCount||0,
+    approxDecodedImageBytes:audit.approxDecodedImageBytes||0,
+    largestImageEdge:audit.largestImageEdge||0,
+    canvasCount:document.querySelectorAll('canvas').length,
+    rendererMemory:memory?{geometries:memory.geometries??null,textures:memory.textures??null}:null,
+    graphicsProfile:graphics?.profile||null,
+    jsHeapBytes:performance.memory?.usedJSHeapSize??null,
+    scene:api.session?.debugPose?.().scene||null,
+  };
+});
 const wakeSnapshot = page => page.evaluate(() => {
   const { session, save } = window.__TGG_WORLD__;
   return {
@@ -29,6 +79,7 @@ const waitUpright = page => page.waitForFunction(() => {
 const pageFor = async options => {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 }, reducedMotion: 'reduce', ...options });
   page.setDefaultTimeout(90000);
+  await installResourceAudit(page);
   page.on('pageerror', error => errors.push(error.message));
   return page;
 };
@@ -96,6 +147,9 @@ try {
   const stage = fresh.locator('.w-create-preview[data-preview-mode="static"]');
   await stage.getByRole('img', { name: 'Avatar preview' }).waitFor();
   assert.equal(await stage.locator('canvas').count(), 0, 'TV character stage must not allocate a WebGL canvas');
+  const creatorMetrics=await resourceSnapshot(fresh);
+  assert.equal(creatorMetrics.contextsCreated,0,'TV Character Studio should not create WebGL contexts');
+  console.log('TV RESOURCE AUDIT creator '+JSON.stringify(creatorMetrics));
   // Deliberately establish editor focus with automation; arrows and Backspace
   // then run as genuine browser editing keys, not game movement/actions.
   await characterName.focus();
@@ -124,6 +178,10 @@ try {
   await fresh.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
   await fresh.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
   await started(fresh);
+  const bedroomMetrics=await resourceSnapshot(fresh);
+  console.log('TV RESOURCE AUDIT bedroom '+JSON.stringify(bedroomMetrics));
+  assert.ok(bedroomMetrics.contextsCreated>=1,'bedroom mounts a WebGL renderer');
+  assert.equal(bedroomMetrics.scene,'scene-family-home');
   await fresh.waitForFunction(() => /OK.*get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || ''));
   await fresh.waitForFunction(() => window.__TGG_WORLD__?.session.debugBody().rx < -1.5);
   const lying = await wakeSnapshot(fresh);
@@ -149,6 +207,7 @@ try {
   assert.equal(standing.pose.player.x, lying.pose.player.x);
   assert.equal(standing.pose.player.z, lying.pose.player.z);
   await fresh.screenshot({ path: output + '/tv-bedroom-standing.png' });
+  console.log('TV RESOURCE AUDIT after-wake '+JSON.stringify(await resourceSnapshot(fresh)));
   console.log('PASS focused bedroom OK reaches ACT, no duplicate native button click');
   const start = await fresh.evaluate(() => window.__TGG_WORLD__.session.debugPose().player);
   const downConsumed = await legacyUp(fresh, 'tap');
