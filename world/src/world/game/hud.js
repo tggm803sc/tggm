@@ -10,7 +10,7 @@ import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
-import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
+import { hudIsFreeRoam, promptForControls, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
 import '../ui/mission-2027.css';
@@ -592,11 +592,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     prompt.classList.remove('hidden');
-    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
-      const kind = promptKind(text, progress);
-      promptLabel.textContent = text;
+    const copy = promptForControls(text, touch);
+    const kind = promptKind(text, progress);
+    if (promptLabel.textContent !== copy || prompt.dataset.kind !== kind) {
+      promptLabel.textContent = copy;
       prompt.dataset.kind = kind;
-      prompt.setAttribute('aria-label', text);
+      prompt.setAttribute('aria-label', copy);
       prompt.tabIndex = kind === 'guide' ? -1 : 0;
       promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
     }
