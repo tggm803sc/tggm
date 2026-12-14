@@ -868,6 +868,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     homeAnchors: anchors,
     doors: [market.door],
     weatherExclusions: [market.roof],
+    // Same camera-only porch roof envelope as the family interior. Both sides
+    // solve the chase boom against this overlap before the walker switches.
+    cameraBlockers: [{ minX:-9.6, maxX:9.6, minZ:8.0, maxZ:10.4, minY:2.32, maxY:2.48, top:2.48, tag:'porch-roof' }],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
     grounds,
     vanSpawn: { ...HOME_DRIVE_MARK },
