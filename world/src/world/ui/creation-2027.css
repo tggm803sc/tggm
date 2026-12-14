@@ -266,7 +266,8 @@
   touch-action: pan-y;
 }
 
-.w-create-preview[data-preview-mode="static"] > .w-avatar-svg {
+.w-create-preview[data-preview-mode="static"] > .w-avatar-svg,
+.w-create-preview[data-preview-mode="illustrated"] > .w-avatar-svg {
   position: relative;
   z-index: 1;
   display: block;
@@ -1172,3 +1173,21 @@
   .w-creation.w-create-2027[data-step] .w-create-actions { width: 100%; }
   .w-creation.w-create-2027[data-step] .w-create-actions .w-btn { flex: 1; min-width: 0; }
 }
+
+/* TV creator only. The inline portrait needs no backdrop, blur or motion. */
+.w-creation[data-tv-creator] *,
+.w-creation[data-tv-creator] *::before,
+.w-creation[data-tv-creator] *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+}
+.w-creation[data-tv-creator] .w-create-preview::before,
+.w-creation[data-tv-creator] .w-create-preview::after { display: none; }
+.w-creation[data-tv-creator] .w-create-foot {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+.w-create-tv-guide { color: #bacae1; text-align: center; font-size: 12px; }
+.w-create-preview[data-preview-mode="illustrated"] ~ * .w-stage-control-group { display: none; }

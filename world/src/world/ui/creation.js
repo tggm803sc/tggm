@@ -4,7 +4,7 @@
 import './creation-2027.css';
 import { h } from '../../ui/dom.js';
 import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
-import { createCreationPreview } from './creation-preview.js';
+import { boundedCreatorPreview, CREATOR_MODULE_WAIT_MS } from './creation-preview-budget.js';
 import { avatarSvg } from './avatar-preview.js';
 import { tvRemoteEnabled } from '../game/tv-remote.js';
 import { openAvatarStudio } from './avatar-studio.js';
@@ -150,46 +150,100 @@ export function mountCreation(root, { onCancel, onCreate }) {
   // The Samsung comparison changes presentation only. Reuse the existing TV
   // mode detector, so desktop/Android and an explicit keyboard override keep 3D.
   const staticPreview = tvRemoteEnabled();
-  const previewHost = h('div', { class: 'w-create-preview', dataset: { previewMode: staticPreview ? 'static' : '3d' } });
+  if (staticPreview) screen.dataset.tvCreator = 'true';
+  const previewHost = h('div', { class: 'w-create-preview', dataset: { previewMode: staticPreview ? 'static' : 'illustrated' } });
   const previewStatus = h('p', { class: 'w-fineprint', role: 'status' });
-  const preview = staticPreview
-    ? {
-        update(avatar) { previewHost.innerHTML = avatarSvg(avatar); },
-        dispose() { previewHost.replaceChildren(); },
+  let preview = null, moduleTicket = null, closed = false, optionalPreviewFailed = false;
+  let lastPortrait = '';
+  const stageLabel = h('span', { class: 'w-stage-label', text: staticPreview ? 'TV PORTRAIT' : 'ILLUSTRATED PREVIEW' });
+  function drawPortrait() {
+    const portrait = avatarSvg(state.avatar, { flat: true });
+    if (lastPortrait !== portrait || !previewHost.firstChild) {
+      lastPortrait = portrait;
+      previewHost.innerHTML = portrait;
+    }
+  }
+  function keepIllustration(message) {
+    optionalPreviewFailed = true;
+    preview?.dispose();
+    preview = null;
+    previewHost.dataset.previewMode = 'illustrated';
+    stageLabel.textContent = 'ILLUSTRATED PREVIEW';
+    previewStatus.textContent = message;
+    drawPortrait();
+  }
+  async function startOptionalPreview() {
+    if (staticPreview || closed || optionalPreviewFailed || moduleTicket || preview || state.step !== 0) return;
+    previewStatus.textContent = 'Preparing optional 3D preview…';
+    const ticket = boundedCreatorPreview(() => import('./creation-preview.js'), CREATOR_MODULE_WAIT_MS);
+    moduleTicket = ticket;
+    const result = await ticket.promise;
+    moduleTicket = null;
+    if (closed || result.status === 'cancelled') return;
+    if (result.status !== 'ready') {
+      keepIllustration('3D preview is unavailable. You can still finish your profile.');
+      return;
+    }
+    // Do not mount a renderer on an already-hidden step or detached screen.
+    if (state.step !== 0 || !screen.isConnected) return;
+    try {
+      preview = result.value.createCreationPreview(previewHost, (message) => {
+        previewStatus.textContent = message;
+      }, keepIllustration);
+      if (!preview) {
+        keepIllustration('3D preview requires WebGL. You can still finish your profile.');
+        return;
       }
-    : createCreationPreview(previewHost, (message) => { previewStatus.textContent = message; });
+      previewHost.querySelector('.w-avatar-svg')?.remove();
+      previewHost.dataset.previewMode = '3d';
+      stageLabel.textContent = 'LIVE 3D';
+      preview.update({ ...state.avatar });
+    } catch {
+      keepIllustration('3D preview is unavailable. You can still finish your profile.');
+    }
+  }
   const fullFrame = h('button', { type: 'button', class: 'w-stage-control', text: 'Full body', 'aria-pressed': 'true' });
   const faceFrame = h('button', { type: 'button', class: 'w-stage-control', text: 'Close-up', 'aria-pressed': 'false' });
   function frame(close) {
     fullFrame.setAttribute('aria-pressed', String(!close));
     faceFrame.setAttribute('aria-pressed', String(close));
-    preview.frame?.(close);
+    preview?.frame(close);
   }
   fullFrame.addEventListener('click', () => frame(false));
   faceFrame.addEventListener('click', () => frame(true));
   const previewCard = h('section', { class: 'w-create-preview-card', 'aria-label': 'Character stage' },
     previewHost,
     h('div', { class: 'w-stage-top' },
-      h('span', { class: 'w-stage-label', text: staticPreview ? 'TV PORTRAIT' : 'LIVE 3D' }),
+      stageLabel,
       staticPreview ? null : h('div', { class: 'w-stage-control-group', role: 'group', 'aria-label': 'Camera framing' }, fullFrame, faceFrame),
     ),
     h('div', { class: 'w-stage-bottom' },
       staticPreview ? h('p', { class: 'w-fineprint', text: 'Illustrated preview for TV. Your in-game character is unchanged.' }) : previewStatus,
       staticPreview ? null : h('div', { class: 'w-stage-control-group', role: 'group', 'aria-label': 'Rotate character' },
-        h('button', { type: 'button', class: 'w-stage-control', text: 'Turn left', onclick: () => preview.turn(-Math.PI / 4) }),
-        h('button', { type: 'button', class: 'w-stage-control', text: 'Turn right', onclick: () => preview.turn(Math.PI / 4) }),
+        h('button', { type: 'button', class: 'w-stage-control', text: 'Turn left', onclick: () => preview?.turn(-Math.PI / 4) }),
+        h('button', { type: 'button', class: 'w-stage-control', text: 'Turn right', onclick: () => preview?.turn(Math.PI / 4) }),
       ),
     ),
   );
   let previewFrame = 0;
   function updatePreview() {
+    if (closed) return;
+    if (!preview) {
+      drawPortrait();
+      if (!staticPreview) void startOptionalPreview();
+      return;
+    }
     cancelAnimationFrame(previewFrame);
-    previewFrame = requestAnimationFrame(() => preview.update({ ...state.avatar }));
+    previewFrame = requestAnimationFrame(() => preview?.update({ ...state.avatar }));
   }
 
   function disposePreview() {
+    if (closed) return;
+    closed = true;
     cancelAnimationFrame(previewFrame);
-    preview.dispose();
+    moduleTicket?.cancel();
+    preview?.dispose();
+    previewHost.replaceChildren();
   }
 
   function render() {
@@ -484,7 +538,9 @@ export function mountCreation(root, { onCancel, onCreate }) {
     const footer = h(
       'footer',
       { class: 'w-create-foot' },
-      h('span', { class: 'w-fineprint', text: state.step === 0 ? 'Appearance is saved with your career.' : 'You can change graphics and motion settings in the phone.' }),
+      staticPreview
+        ? h('span', { class: 'w-create-tv-guide', text: 'D-pad move · OK choose · Back return' })
+        : h('span', { class: 'w-fineprint', text: state.step === 0 ? 'Appearance is saved with your career.' : 'You can change graphics and motion settings in the phone.' }),
       h(
         'div',
         { class: 'w-create-actions' },
@@ -513,6 +569,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
         ? screen.querySelector('.w-card-choice')
         : null;
     if (focusTarget) focusTarget.focus({ preventScroll: true });
+    if (state.step === 0 && !preview) updatePreview();
   }
 
   function profileStat(label, value) {
@@ -559,5 +616,4 @@ export function mountCreation(root, { onCancel, onCreate }) {
   }
 
   render();
-  updatePreview();
 }

@@ -1,10 +1,13 @@
 name: TGG World TV Creator Comparison
 on:
   pull_request:
-    branches: [dot/world-private-device-candidate]
+    branches: [dot/world-private-device-candidate, dot/world-tv-static-creator-comparison]
     paths:
       - 'world/src/world/ui/creation.js'
       - 'world/src/world/ui/creation-2027.css'
+      - 'world/src/world/ui/creation-preview*.js'
+      - 'world/src/world/ui/avatar-preview.js'
+      - 'world/test/creation-preview-budget.test.js'
       - 'world/scripts/acceptance-tv-remote.mjs'
       - '.github/workflows/tgg-world-tv-creator.yml'
 permissions:
@@ -27,6 +30,7 @@ jobs:
           cache: npm
           cache-dependency-path: world/package-lock.json
       - run: npm ci
+      - run: node --test test/creation-preview-budget.test.js
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Verify the TV creator and game controls using disposable browser saves
