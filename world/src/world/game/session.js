@@ -8380,7 +8380,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The one public surface the host calls. It is named so the Studio's preview
   // can hand it to its own player instead of a second overlay.
   const publicApi = {
-    betaReadout: () => ({ scene: currentSceneId || 'Starting', mode }),
+    betaReadout: () => ({ scene: currentSceneId || 'Starting', mode,
+      vehicle: mode === 'vehicle' ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null }),
     betaMove(input, ms) {
       if (!['w', 'a', 's', 'd', ' '].includes(input) || !Number.isFinite(ms) ||
         ms < 1 || ms > 900 || currentMissionId || hud.phoneOpen || hud.dialogueOpen) return () => {};

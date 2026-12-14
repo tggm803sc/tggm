@@ -11,6 +11,7 @@ export function mountBetaRoom() {
     <iframe title="TGG World beta gameplay"></iframe>
     <div class="beta-controls">
       <p role="status" data-beta-status>Waiting for the game…</p>
+      <p data-live-vehicle aria-label="Live vehicle readout" hidden></p>
       <button type="button" class="button primary" data-beta-grant>Hand over game controls</button>
       <button type="button" class="button secondary" data-beta-stop>Take back controls</button>
       <button type="button" class="button secondary" data-beta-close>End test session</button>
@@ -37,6 +38,8 @@ export function mountBetaRoom() {
   const grant = host.querySelector('[data-beta-grant]');
   const stop = host.querySelector('[data-beta-stop]');
   const status = host.querySelector('[data-beta-status]');
+  const live = host.querySelector('[data-live-vehicle]');
+  let liveExpiry;
   const buttons = [...host.querySelectorAll('[data-key]')];
   const vehiclePad = host.querySelector('[aria-label="Vehicle controls"]');
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
@@ -48,7 +51,10 @@ export function mountBetaRoom() {
     for (const b of buttons) b.disabled = !armed;
     vehiclePad.hidden = !vehicle;
     for (const b of driveButtons) b.disabled = !armed || !vehicle;
-    if (!armed) { clearInterval(rpt); rpt = null; }
+    if (!armed) {
+      clearInterval(rpt); rpt = null;
+      clearTimeout(liveExpiry); live.hidden = true; live.textContent = '';
+    }
   };
   const disarm = () => { armed = false; post('revoke'); update(); };
   open.onclick = () => {
@@ -78,6 +84,16 @@ export function mountBetaRoom() {
     if (m.kind === 'scene') vehicle = m.mode === 'vehicle';
     update();
     if (m.kind === 'scene') {
+      clearTimeout(liveExpiry);
+      const v = m.vehicle;
+      if (armed && vehicle && v && [v.x, v.z, v.heading, v.speed].every(Number.isFinite)) {
+        live.hidden = false;
+        live.textContent = `Live truck · x ${v.x} · z ${v.z} · heading ${v.heading}° · speed ${v.speed} m/s`;
+        liveExpiry = setTimeout(() => { live.textContent = 'Game feed paused — no recent truck update.'; }, 2500);
+      } else {
+        live.hidden = true;
+        live.textContent = '';
+      }
       status.textContent = `${armed ? 'Handoff active' : 'Your controls'} · ${m.scene} · ${m.mode}`;
     }
   });

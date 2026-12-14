@@ -17,6 +17,15 @@ export function betaCommand(event, { parent, origin, token }) {
   return null;
 }
 
+export function liveVehicleReadout(value) {
+  if (!value) return null;
+  const { x, z, heading, speed } = value;
+  if (![x, z, heading, speed].every(Number.isFinite)) return null;
+  return { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10,
+    heading: (Math.round(heading * 180 / Math.PI) % 360 + 360) % 360,
+    speed: Math.round(speed * 10) / 10 };
+}
+
 export function installBetaRoom(session) {
   const token = new URLSearchParams(location.search).get('beta-room');
   if (window.parent === window || !validBetaId(token)) return () => {};
@@ -49,8 +58,9 @@ export function installBetaRoom(session) {
     emit({ kind: 'input', armed: true, key: cmd.key });
   }
   function heartbeat() {
-    const info = session.betaReadout();
-    emit({ kind: 'scene', ...info, armed });
+    const { scene, mode, vehicle } = session.betaReadout();
+    emit({ kind: 'scene', scene, mode, armed,
+      vehicle: armed && mode === 'vehicle' ? liveVehicleReadout(vehicle) : null });
   }
   const onVisibility = () => { if (document.hidden) revoke(); };
   window.addEventListener('message', listen);

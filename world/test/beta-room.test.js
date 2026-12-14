@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SCOPE, PULSE_MS, DRIVE_PULSE_MS, installBetaRoom, validBetaId, betaCommand } from '../src/world/game/beta-room-bridge.js';
+import { SCOPE, PULSE_MS, DRIVE_PULSE_MS, liveVehicleReadout, installBetaRoom, validBetaId, betaCommand } from '../src/world/game/beta-room-bridge.js';
 
 const host = { parent: {}, origin: 'http://127.0.0.1:41858', token: 'a'.repeat(32) };
 const event = (payload, outside = {}) => ({
@@ -66,4 +66,11 @@ test('handoff has no countdown but revoke, hide and teardown stop input', t => {
   mode = 'vehicle'; send('drive', 'wa');
   assert.deepEqual(inputs.slice(-2), [['w', 900], ['a', 900]]);
   send('revoke'); assert.equal(moves, 5); assert.equal(stops, 5);
+});
+
+test('live truck readout only includes finite game coordinates, heading and speed', () => {
+  assert.deepEqual(liveVehicleReadout({ x: 13.26, z: 17.34, heading: -Math.PI / 2, speed: -1.16, name: 'private' }),
+    { x: 13.3, z: 17.3, heading: 270, speed: -1.2 });
+  assert.equal(liveVehicleReadout({ x: NaN, z: 17, heading: 0, speed: 0 }), null);
+  assert.equal(liveVehicleReadout(null), null);
 });
