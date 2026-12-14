@@ -132,7 +132,7 @@ const scene = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose()
 const saveJson = () => page.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
 const norm = (value) => Math.atan2(Math.sin(value), Math.cos(value));
 const nextPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-async function walkToTouch(x, z, { tolerance, timeout, name }) {
+async function walkToTouch(x, z, { tolerance, timeout, name, seamSpeed }) {
   const deadline = Date.now() + timeout;
   // Send a real analog gesture and recompute its world direction each frame.
   // Near a doorway use a gentle deflection, not racing pulses and blind turns.
@@ -147,7 +147,10 @@ async function walkToTouch(x, z, { tolerance, timeout, name }) {
         return { ok: true, ...now.player, distance };
       }
       const heading = now.player.yaw + now.player.orbitYaw;
-      const strength = Math.min(0.95, Math.max(0.37, distance * 0.52));
+      // Under a slow hosted rAF, leave a normal analog margin around the
+      // narrow receipt window without weakening any seam assertion.
+      const cap = seamSpeed && Math.abs(now.player.z-10.85)<0.85 ? 0.68 : 0.95;
+      const strength = Math.min(cap, Math.max(0.37, distance * 0.52));
       walkStick = {
         x: (-dx * Math.cos(heading) + dz * Math.sin(heading)) * strength / distance,
         y: -(dx * Math.sin(heading) + dz * Math.cos(heading)) * strength / distance,
@@ -189,10 +192,10 @@ async function skipCinematic(checkpoint) {
   record('cinematic:skip', { checkpoint });
 }
 
-async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '' } = {}) {
+async function walkTo(x, z, { tolerance = 0.6, timeout = 45000, label = '', seamSpeed = false } = {}) {
   const start = Date.now();
   const name = label || `${x},${z}`;
-  if (touch) return walkToTouch(x, z, { tolerance, timeout, name });
+  if (touch) return walkToTouch(x, z, { tolerance, timeout, name, seamSpeed });
   let left = false;
   let right = false;
   let walking = false;
@@ -1452,7 +1455,7 @@ async function returnToFamilyDoorAfterContinue() {
     });
     try {
       const walking = async()=>{
-        for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000});
+        for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000,seamSpeed:Boolean(supportProof)});
       };
       if (label==='second-outbound') await sampleFollow('living-porch',walking);
       else await walking();
