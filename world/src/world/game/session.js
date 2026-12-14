@@ -167,6 +167,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import { resolveStackhouseFollow, clampStackhouseEasing, traceStackhouseLens } from './stackhouse-follow-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
 import { crossStackhouseWalk, STACKHOUSE_FRONT, stackhousePorchCameraWeight } from './stackhouse-threshold.js';
@@ -363,6 +364,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerMesh = null;
   let playerFigure = null;
   let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
+  let followSample = null, followLead = {x:0,z:0}, followAudit = null;
   let playerFootStride = INITIAL_FOOT_STRIDE;
   let playerFigureToken = 0;
   let playerSeated = false;
@@ -927,6 +929,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footShoulder = false;
     footCameraSide = 0;
+    followSample = null;
+    followLead = {x:0,z:0};
     footBodyHidden = false;
     playerFootStride = INITIAL_FOOT_STRIDE;
     playerFigure = null;
@@ -6669,6 +6673,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (mode === 'vehicle') {
+      followSample = followAudit = null;
       const config = currentVehicleConfig();
       // A passenger sees the cabin from their own seat. The rest of the profile
       // (chase, driver-side, cinematic) stays the vehicle's own.
@@ -6770,16 +6775,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // all, rise over the obstruction and look down rather than clip through.
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
-    const solvedRig = resolveFootCamera({
-      target: targetPoint,
-      desired,
-      heading,
-      colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
-      shoulder: footShoulder,
-      side: footCameraSide,
-    });
-    const sideJump = footCameraSide !== 0 && solvedRig.side !== 0 && footCameraSide !== solvedRig.side;
-    footShoulder = solvedRig.shoulder;
+    const porchWeight = stackhousePorchCameraWeight(currentSceneId,player.x,player.z);
+    const adaptive = currentSceneId === STACKHOUSE_FRONT.home || porchWeight > 0;
+    const colliders = [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
+    const anchor = new THREE.Vector3(player.x,(player.y || 0)+1.25,player.z);
+    const insideFamily = currentSceneId === STACKHOUSE_FRONT.home && player.z <= STACKHOUSE_FRONT.doorZ;
+    const safeCeiling = insideFamily ? sceneInfo?.ceiling : null;
+    let solvedRig;
+    if (adaptive) {
+      const pt = {x:player.x,z:player.z};
+      const dx = !immediate && followSample ? pt.x-followSample.x : 0;
+      const dz = !immediate && followSample ? pt.z-followSample.z : 0;
+      followSample = pt;
+      const scale = Math.min(.43 / Math.max(.0001,Math.hypot(dx,dz)),.14/Math.max(.017,delta));
+      const blend = immediate ? 1 : 1-Math.exp(-8*delta);
+      followLead.x += (dx*scale-followLead.x)*blend;
+      followLead.z += (dz*scale-followLead.z)*blend;
+      solvedRig = resolveStackhouseFollow({ anchor, desired, heading, colliders,
+        lead:followLead, side:footCameraSide, ceiling:safeCeiling });
+    } else {
+      followSample = followAudit = null;
+      followLead = {x:0,z:0};
+      solvedRig = resolveFootCamera({target:targetPoint,desired,heading,colliders,shoulder:footShoulder,side:footCameraSide});
+    }
+    const sideJump = !adaptive && footCameraSide !== 0 && solvedRig.side !== 0 && footCameraSide !== solvedRig.side;
+    footShoulder = solvedRig.shoulder ?? Boolean(solvedRig.side);
     footCameraSide = solvedRig.side;
     cameraCollision = solvedRig.collision;
     applyCameraFov(solvedRig.fov ?? null);
@@ -6799,18 +6819,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A lateral approach can leave the street boom pointing west, while the
     // house instantly selects an eye fallback against its porch. Blend both
     // regions into the same short, under-roof camera *before* the seam.
-    const porchWeight = stackhousePorchCameraWeight(currentSceneId,player.x,player.z);
     if (porchWeight > 0) {
       solved.lerp(new THREE.Vector3(player.x + .82,(player.y || 0) + 1.86,player.z + 2.65),porchWeight);
       aim.lerp(new THREE.Vector3(player.x,(player.y || 0) + 1.18,player.z - .3),porchWeight);
     }
     const snap = immediate || (sideJump && porchWeight===0);
-    const smooth = snap ? 1 : Math.min(1, delta * 7);
+    const smooth = snap ? 1 : adaptive ? 1-Math.exp(-5.8*delta) : Math.min(1, delta * 7);
     cameraPosition.lerp(solved, smooth);
     cameraTarget.lerp(aim, Math.min(1, delta * 9));
     if (snap) {
       cameraPosition.copy(solved);
       cameraTarget.copy(aim);
+    }
+    if (adaptive) {
+      const position = clampStackhouseEasing(anchor,cameraPosition,solved,colliders);
+      cameraPosition.set(position.x,position.y,position.z);
+      followAudit = {anchor,colliders};
     }
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking
@@ -9238,6 +9262,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         openingBed: openingBed?.phase || null,
         bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       };
+    },
+    debugFootFollow() {
+      if (!followAudit || mode!=='foot') return null;
+      engine.camera.updateMatrixWorld(true);
+      const project = height => {
+        const point = new THREE.Vector3(player.x,(player.y || 0)+height,player.z).project(engine.camera);
+        return point.z >= -1 && point.z <= 1 && Math.abs(point.x) <= .95 && Math.abs(point.y) <= .98;
+      };
+      return {clip:traceStackhouseLens(followAudit.anchor,engine.camera.position,followAudit.colliders).collided,
+        bodyVisible:!footBodyHidden && project(1.38), feetInFrame:project(.20)};
     },
     debugPose() {
       return {
