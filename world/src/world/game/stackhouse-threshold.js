@@ -11,9 +11,11 @@ export function crossStackhouseWalk(sceneId, from, to, mode = 'foot') {
       ![from?.x, from?.z, to?.x, to?.z].every(Number.isFinite)) return null;
   const leaving = sceneId === home;
   // Equality on the start side also covers a stable checkpoint at the line.
+  const atLegacyStreetSpawn = !leaving && from.z >= 7.7 && from.z < outerZ && to.z < from.z;
   if (leaving ? !(from.z <= outerZ && to.z > outerZ)
-              : !(from.z >= outerZ && to.z < outerZ)) return null;
-  const crossX = from.x + (to.x - from.x) * (outerZ - from.z) / (to.z - from.z);
+              : !atLegacyStreetSpawn && !(from.z >= outerZ && to.z < outerZ)) return null;
+  const seam = atLegacyStreetSpawn ? from.z : outerZ;
+  const crossX = from.x + (to.x - from.x) * (seam - from.z) / (to.z - from.z);
   if (Math.abs(crossX) > halfWalk - radius || Math.abs(to.x) > halfWalk - radius) return null;
   // Never construct a prefab spawn, round the coordinates, or turn the actor.
   return leaving ? street : home;
