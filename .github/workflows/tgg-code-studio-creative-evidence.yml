@@ -1,0 +1,56 @@
+name: TGG Code Studio creative evidence review only
+
+on:
+  pull_request:
+    branches:
+      - codex/tgg-code-studio-review-workspace-20261214
+    paths:
+      - 'tgg-code-studio/v1/creative-*.mjs'
+      - 'tgg-code-studio/v1/creative-*.test.mjs'
+      - 'tgg-code-studio/v1/run-creative.mjs'
+      - '.github/workflows/tgg-code-studio-creative-evidence.yml'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: tgg-code-studio-creative-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  creative-readonly-gate:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'codex/tgg-code-studio-creative-evidence-20261214'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax-check strictly read-only creative bridge
+        run: |
+          node --check tgg-code-studio/v1/creative-bridge.mjs
+          node --check tgg-code-studio/v1/creative-ui.mjs
+          node --check tgg-code-studio/v1/run-creative.mjs
+          node --check tgg-code-studio/v1/creative-bridge.test.mjs
+      - name: Re-run Autopilot, Code Studio and creative branch/approval guards
+        run: |
+          node --test tgg-autopilot/v1/control-tower.test.mjs tgg-code-studio/v1/review.test.mjs tgg-code-studio/v1/creative-bridge.test.mjs
+      - name: Verify #644 and #645 exact-head evidence and export offline fifth panel
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TGG_CODE_STUDIO_OUTPUT: ${{ runner.temp }}/tgg-code-studio-creative
+        run: node tgg-code-studio/v1/run-creative.mjs
+      - name: Upload offline review panels and exact-head receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-code-studio-creative-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/tgg-code-studio-creative/
+          retention-days: 7
+          if-no-files-found: warn
