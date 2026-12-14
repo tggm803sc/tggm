@@ -1,5 +1,5 @@
 import { startPreviewAutosave } from './game/beta-autosave.js';
-import { installBetaRoom } from './game/beta-room-bridge.js';
+import { installBetaRoom, validBetaId } from './game/beta-room-bridge.js';
 import { mountMindset } from './game/digital-mindset-panel.js';
 import { advanceMindset } from './digital-mindset.js';
 const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
@@ -2451,7 +2451,7 @@ function startGame(missionId, options = {}) {
 
   if (checkpoint) session.restoreWorldPosition(checkpoint);
   else session.start(missionId, options);
-  disposeBetaRoom = installBetaRoom(session);
+  disposeBetaRoom = installBetaRoom(session, () => RUNTIME.session === session && persistSave()?.ok === true);
   if (mindsetPreview) {
     disposePreviewAutosave = startPreviewAutosave(() => {
       if (RUNTIME.session === session) persistSave();
@@ -3261,6 +3261,12 @@ function boot() {
     onInteract: () => RUNTIME.session?.tapInteract?.(),
     onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y photo · Start pause', 4),
   });
+  const betaParams = new URLSearchParams(location.search);
+  if (window.parent !== window && validBetaId(betaParams.get('beta-room')) &&
+      betaParams.get('mission-preview') === 'digital-mindset' && betaParams.get('resume-beta-update') === '1' && RUNTIME.save) {
+    startGame(continueTarget(RUNTIME.save), { resumePosition: true });
+    return;
+  }
   showMenu();
   console.info('[TGG World]', booted.message, worldSummary(RUNTIME.project));
 }

@@ -18,6 +18,7 @@ export function betaCommand(event, { parent, origin, token }) {
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if (p.kind === 'update-checkpoint' && validBetaId(p.key)) return { kind: p.kind, nonce: p.key };
   if (p.kind === 'corridor-layout') {
     const layout = normalizeLayoutState(p.key);
     return layout && { kind: p.kind, layout };
@@ -38,7 +39,7 @@ export function liveVehicleReadout(value) {
     speed: Math.round(speed * 10) / 10 };
 }
 
-export function installBetaRoom(session) {
+export function installBetaRoom(session, saveCheckpoint = () => false) {
   const token = new URLSearchParams(location.search).get('beta-room');
   if (window.parent === window || !validBetaId(token)) return () => {};
   const context = { parent: window.parent, origin: location.origin, token };
@@ -57,6 +58,13 @@ export function installBetaRoom(session) {
     if (cmd.kind === 'grant') {
       revoke(); armed = true;
       emit({ kind: 'state', armed: true });
+      return;
+    }
+    if (cmd.kind === 'update-checkpoint') {
+      const parked = !armed && !document.hidden && !document.querySelector('dialog[open]') && session.betaParkedForUpdate?.() === true;
+      let saved = false;
+      try { if (parked) saved = saveCheckpoint() === true; } catch { /* don't switch without a persisted checkpoint */ }
+      emit({ kind: 'update-checkpoint', nonce: cmd.nonce, saved, armed });
       return;
     }
     if (cmd.kind === 'corridor-layout') {
@@ -90,7 +98,8 @@ export function installBetaRoom(session) {
   }
   function heartbeat() {
     const { scene, mode, vehicle } = session.betaReadout();
-    emit({ kind: 'scene', scene, mode, armed,
+    const updateParked = !armed && !document.hidden && !document.querySelector('dialog[open]') && session.betaParkedForUpdate?.() === true;
+    emit({ kind: 'scene', scene, mode, armed, updateParked,
       vehicle: armed && mode === 'vehicle' ? liveVehicleReadout(vehicle) : null });
   }
   const onVisibility = () => { if (document.hidden) revoke(); };

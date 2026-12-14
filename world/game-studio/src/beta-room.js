@@ -1,3 +1,4 @@
+import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
 
@@ -7,6 +8,10 @@ export function mountBetaRoom() {
   host.innerHTML = `
   <div class="section-head"><div><p class="eyebrow">TGG GAME STUDIO / PRIVATE BETA</p><h2>Shared Test Room</h2>
   <p>Play or watch the same Digital Mindset game here. This room cannot control your desktop, publish, or read your regular career.</p></div></div>
+  <div data-preview-updater hidden>
+    <label><input type="checkbox" data-preview-auto> Update automatically when parked</label>
+    <p role="status" data-update-message></p>
+  </div>
   <button type="button" class="button primary" data-open-room>Open disposable game</button>
   <div class="beta-game" hidden>
     <iframe title="TGG World beta gameplay"></iframe>
@@ -66,7 +71,12 @@ export function mountBetaRoom() {
   let token = '', armed = false, ready = false, vehicle = false, rpt;
   const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
-  let currentScene = '';
+  let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
+  let autoResume = new URLSearchParams(location.search).get('resume-test') === '1';
+  const updateAck = installPreviewUpdater({
+    read: () => ({ open:!room.hidden, armed, unsaved, parkedSince, lastSceneAt }),
+    post, status:host.querySelector('[data-preview-updater]'), toggle:host.querySelector('[data-preview-auto]'),
+  });
   const update = () => {
     grant.disabled = !ready || armed;
     stop.disabled = !armed;
@@ -85,6 +95,8 @@ export function mountBetaRoom() {
     const url = new URL('../world.html', location.href);
     url.searchParams.set('mission-preview', 'digital-mindset');
     url.searchParams.set('beta-room', token);
+    if (autoResume) url.searchParams.set('resume-beta-update','1');
+    autoResume = false;
     frame.src = url.href;
     status.textContent = 'Start or continue your separate test career to enable handoff.';
     room.hidden = false; open.disabled = true; update();
@@ -101,7 +113,7 @@ export function mountBetaRoom() {
   };
   stop.onclick = disarm;
   host.querySelector('[data-beta-close]').onclick = () => {
-    disarm(); ready = false; token = ''; currentScene = ''; layout.resetRoom(); frame.removeAttribute('src');
+    disarm(); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();
   };
   window.addEventListener('message', e => {
@@ -109,13 +121,19 @@ export function mountBetaRoom() {
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
     ready = true; armed = m.armed === true;
-    if (m.kind === 'corridor-layout') layout.acknowledge(m.layout);
+    if (m.kind === 'update-checkpoint') { updateAck(m); return; }
+    if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }
+    if (m.kind === 'corridor-look' || m.kind === 'exit-guide-contrast') unsaved = true;
     if (m.kind === 'corridor-look') guideResult.textContent = ({
       trees: 'Roadside pines changed live.', lamps: 'Streetlamps changed live.',
       traffic: ({'free-flow':'Free-flow traffic applied.',busy:'Busy traffic applied.',original:'Original traffic restored.'})[m.variant], store: 'Store facade changed live.', reset: 'Original graphics restored.',
     })[m.target] || '';
     if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
     if (m.kind === 'scene') {
+      const now = Date.now();
+      const fresh = lastSceneAt != null && now - lastSceneAt < 2500;
+      parkedSince = m.updateParked === true && !armed ? (fresh && parkedSince != null ? parkedSince : now) : null;
+      lastSceneAt = now;
       vehicle = m.mode === 'vehicle';
       if (currentScene !== m.scene) { currentScene = m.scene; if (m.scene !== 'scene-corridor') layout.resetRoom(); }
       guides.hidden = m.scene !== 'scene-corridor';
@@ -155,4 +173,10 @@ export function mountBetaRoom() {
   window.addEventListener('pagehide', disarm);
   document.addEventListener('visibilitychange', () => { if (document.hidden) disarm(); });
   update();
+  if (autoResume) {
+    const cleaned = new URL(location.href);
+    cleaned.searchParams.delete('resume-test');
+    history.replaceState(history.state, '', cleaned);
+    open.click();
+  }
 }

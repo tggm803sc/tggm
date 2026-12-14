@@ -8383,6 +8383,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const publicApi = {
     betaReadout: () => ({ scene: currentSceneId || 'Starting', mode,
       vehicle: mode === 'vehicle' ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null }),
+    betaParkedForUpdate() {
+      return mode === 'vehicle' && Number.isFinite(vanState.speed) && Math.abs(vanState.speed) < .12 &&
+        !currentMissionId && !hud.phoneOpen && !hud.dialogueOpen && !hud.state.completeOpen &&
+        !sequencerOpen && !studioConsoleOpen && !recordingOpen && betaKeys.size === 0 && !!worldPosition();
+    },
     betaSetExitGuideContrast(enabled) {
       return currentSceneId === 'scene-corridor' && sceneInfo?.setExitGuideContrast?.(enabled) === true;
     },

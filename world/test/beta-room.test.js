@@ -88,3 +88,10 @@ test('live editor only accepts game-scoped corridor presets', () => {
   assert.equal(betaCommand(message('lamps',1000), host), null);
   assert.equal(betaCommand({...message('store','brick'), origin:'https://outside.example'}, host), null);
 });
+
+test('preview checkpoint requests require the matching room and a valid nonce', () => {
+  const nonce = 'b'.repeat(32);
+  assert.deepEqual(betaCommand(event({kind:'update-checkpoint', key:nonce}),host), {kind:'update-checkpoint',nonce});
+  assert.equal(betaCommand(event({kind:'update-checkpoint', key:'guess'}),host),null);
+  assert.equal(betaCommand(event({kind:'update-checkpoint', key:nonce},{source:{}}),host),null);
+});

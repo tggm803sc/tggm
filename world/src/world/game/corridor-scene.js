@@ -1,3 +1,4 @@
+import { createCorridorTrafficCar as trafficCar } from './corridor-traffic-car.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorFlowSpeed, corridorLeadGap } from './corridor-traffic-clearance.js';
 /**
  * I-77 North, Chester → Charlotte: a manually drivable corridor.
@@ -231,21 +232,6 @@ function lightPole(root, x, z, side = 1, lampMaterial) {
   const arm = box(2.6, 0.14, 0.14, material('#6f767c', { metalness: 0.4 }), [x + side * 1.3, 9.1, z]);
   root.add(arm);
   root.add(box(0.7, 0.12, 0.34, lampMaterial, [x + side * 2.5, 9.02, z]));
-}
-
-function trafficCar(color, truck = false) {
-  const group = new THREE.Group();
-  if (truck) {
-    group.add(box(2.5, 1.1, 4.2, material(color, { roughness: 0.55, metalness: 0.25 }), [0, 0.85, 2.4]));
-    group.add(box(2.3, 2.2, 2.4, material('#d7d9da', { roughness: 0.6 }), [0, 1.5, -1.0]));
-    group.add(box(2.2, 0.7, 1.6, material('#20262c', { roughness: 0.25 }), [0, 2.3, -0.1]));
-    group.add(box(2.55, 0.5, 6.6, material('#2c3135'), [0, 0.3, 0.4]));
-  } else {
-    group.add(box(1.9, 0.62, 4.3, material(color, { roughness: 0.35, metalness: 0.4 }), [0, 0.55, 0]));
-    group.add(box(1.66, 0.58, 2.2, material('#1a2229', { roughness: 0.12, metalness: 0.2 }), [0, 1.12, -0.1]));
-    group.add(box(1.96, 0.22, 4.34, material('#14181c'), [0, 0.3, 0]));
-  }
-  return group;
 }
 
 // Small, repeating color/grain swatch: no remote image or additional draw call.
