@@ -7,7 +7,7 @@ import {pipeline} from 'node:stream/promises';
 import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask,isCodeMutation} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 import {requireMasterToken} from './master-token.mjs';
-import {loadOperationWorkflowPolicy,requireTaskWorkflowPolicy,attestGithubRun} from './workflow-policy.mjs';
+import {loadOperationWorkflowPolicy,requireTaskWorkflowPolicy,WORKFLOW_REPOSITORY,githubDraftReceiptIds,attestGithubDraftCreation,approvedDraftChange,attestGithubDraftArtifact} from './workflow-policy.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
@@ -110,32 +110,34 @@ function withinRateLimit(req){
   if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
   return state.count<=RATE_LIMIT;
 }
-async function verifyGithubWorkflow(task,evidence,outputs){
+async function verifyGithubOutcome(task,outputs){
   const policy=requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
-  const commit=String(task.inputs?.commit_sha||'');
-  const run=String(task.inputs?.workflow_run_id||'');
-  const branch=String(task.inputs?.target_branch||task.inputs?.branch||'');
-  if(!/^[a-f0-9]{40}$/i.test(commit)||!/^[1-9][0-9]{0,17}$/.test(run)||!branch)
-    throw new Error('github_evidence_identifiers_required');
-  if(!Array.isArray(evidence)||!evidence.length)throw new Error('success_evidence_required');
-  // The local bundle-import worker reports the actual imported commit/branch.
-  // A successful workflow on the declared SHA must never attest a different
-  // commit imported by the worker on this same task.
-  if(task.operation==='git.bundle.import'){
-    if(outputs?.imported!==true||outputs?.commit!==commit||
-      outputs?.target_branch!==branch||
-      !evidence.some(item=>item?.type==='git.branch.imported'&&item.commit===commit))
-      throw new Error('github_evidence_output_mismatch');
-  }
-  // Fetch only from GitHub's fixed origin; expected workflow comes exclusively from relay policy.
+  // A remote workflow cannot certify a local bundle import, push attribution,
+  // or which fields were changed by a PR update. Those remain unverified.
+  if(task.operation!=='git.pull-request.create')throw new Error('github_outcome_not_supported');
+  const ids=githubDraftReceiptIds(outputs);
+  const expected=approvedDraftChange(task.inputs);
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),5000);
   try{
     const headers={'accept':'application/vnd.github+json','user-agent':'tgg-connect-verifier'};
     if(process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN)headers.authorization='Bearer '+process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
-    const response=await fetch('https://api.github.com/repos/tggm803sc/tggm/actions/runs/'+run,{headers,signal:controller.signal,redirect:'error'});
-    if(!response.ok)throw new Error('github_evidence_lookup_failed');
-    return attestGithubRun(task,policy,await response.json());
+    const lookup=async route=>{
+      const response=await fetch('https://api.github.com/repos/'+WORKFLOW_REPOSITORY+route,{headers,signal:controller.signal,redirect:'error'});
+      if(!response.ok)throw new Error('github_evidence_lookup_failed');
+      return response.json();
+    };
+    const [run,pr]=await Promise.all([lookup('/actions/runs/'+ids.run),lookup('/pulls/'+ids.number)]);
+    const verified=attestGithubDraftCreation(task,policy,run,pr,ids);
+    // List only the approved run's artifacts and fetch the approved one-file
+    // outcome at the immutable head. No artifact download or archive execution.
+    const encodedPath=expected.path.split('/').map(encodeURIComponent).join('/');
+    const [artifacts,files,content]=await Promise.all([
+      lookup('/actions/runs/'+ids.run+'/artifacts?per_page=100'),
+      lookup('/pulls/'+ids.number+'/files?per_page=2'),
+      lookup('/contents/'+encodedPath+'?ref='+verified.output.head_sha),
+    ]);
+    return attestGithubDraftArtifact(task,verified,ids,artifacts,files,content);
   }finally{clearTimeout(timeout);}
 }
 function requireMaster(principal){
@@ -265,8 +267,9 @@ async function route(req,res){
       if(Array.isArray(input.evidence))input.evidence=input.evidence.filter(item=>item?.source!=='server-github-actions-api');
       if(input.status==='succeeded'&&isCodeMutation(task.operation)){
         try{
-          const attestation=await verifyGithubWorkflow(task,input.evidence,input.outputs);
-          input.evidence=[...(input.evidence||[]),attestation];
+          const verified=await verifyGithubOutcome(task,input.outputs);
+          input.outputs=verified.output;
+          input.evidence=[verified.attestation];
         }catch(error){
           // Failing closed releases the claim, but does not mark a code task successful.
           const blocked=await transitionTask(taskId,{status:'blocked',claim_id:input.claim_id,error:'github_evidence_unverified'});
