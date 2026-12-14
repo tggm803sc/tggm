@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planMidtownWindow, buildFacadeBatches } from '../src/world/game/midtown-art.js';
+import { planMidtownWindow, buildFacadeBatches, planMidtownFrontage, buildShopfrontBatch } from '../src/world/game/midtown-art.js';
 import '../scripts/lib/dom-shims.mjs';
 
 const building=(style,x,z=-65)=>({id:style,name:style,style,x,z,w:34,d:46,height:21});
@@ -24,4 +24,19 @@ test('facade refresh still uses one atlas and one merged mesh per material type'
  assert.equal(result.atlases.length,1);
  assert.equal(result.meshes.length,2);
  assert.equal(result.meshes.reduce((n,m)=>n+m.geometry.index.count,0),models.length*36);
+});
+
+test('gateway storefront identity changes only the pixels in the existing shop batch', t => {
+ const prior=globalThis.document;
+ const ctx=new Proxy({}, {get(o,k){return o[k] || (/Gradient$/.test(k)?()=>({addColorStop(){}}):()=>{});}});
+ globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>ctx})};
+ t.after(()=>{if(prior)globalThis.document=prior;else delete globalThis.document;});
+ const models=['venue','radio','glass','warehouse','brick'].map((style,i)=>({...building(style,10+i),storefront:true}));
+ assert.deepEqual(models.map(planMidtownFrontage),['stage','booth','lobby','workshop','retail']);
+ assert.equal(planMidtownFrontage({...models[0],z:20}),'retail');
+ assert.equal(planMidtownFrontage({...models[0],storefront:false}),'retail');
+ const result=buildShopfrontBatch(models);
+ assert.ok(result.mesh && result.texture && result.material);
+ const n=result.mesh.geometry.index?.count ?? result.mesh.geometry.getAttribute('position').count;
+ assert.equal(n, models.length*12);
 });
