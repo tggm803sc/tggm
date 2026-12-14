@@ -1,0 +1,38 @@
+name: TGG Code Studio Handoff Inbox
+on:
+  pull_request:
+    branches: [codex/tgg-code-studio-creative-evidence-20261214]
+    paths:
+      - 'tgg-code-studio/v1/*handoff*.mjs'
+      - '.github/workflows/tgg-code-studio-handoff-inbox.yml'
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: tgg-code-studio-handoff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  handoff-inbox:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'star/tgg-code-studio-handoff-inbox'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tgg-code-studio/v1/review.test.mjs tgg-code-studio/v1/creative-bridge.test.mjs tgg-code-studio/v1/handoff-inbox.test.mjs
+      - run: node tgg-code-studio/v1/run-handoff.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TGG_CODE_STUDIO_OUTPUT: ${{ runner.temp }}/tgg-code-studio-handoff
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-code-studio-handoff-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/tgg-code-studio-handoff/
+          retention-days: 7
