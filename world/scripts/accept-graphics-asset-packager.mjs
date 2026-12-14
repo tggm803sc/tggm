@@ -16,7 +16,7 @@ try {
   for (const entry of cases) {
     const page = await browser.newPage({ acceptDownloads: true, viewport: entry.viewport });
     page.setDefaultTimeout(60_000);
-    await page.goto(new URL('/graphics.html', process.argv[2]));
+    await page.goto(new URL('/graphics.html', process.argv[2]).href);
     await page.locator(entry.sample).click();
     await page.waitForFunction(() => !document.querySelector('#gx-handoff-build').disabled);
     await page.locator('#gx-asset-id').fill('tgg.qa-pack-' + entry.key);
