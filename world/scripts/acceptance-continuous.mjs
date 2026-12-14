@@ -459,7 +459,11 @@ async function movingDay() {
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
   if (pending) {
     for (const [x,z,label,tolerance] of [
-      [7.75,3.0,'kitchen east aisle',0.38], [8.35,3.25,'garage side door approach',0.27],
+      [7.75,3.0,'kitchen east aisle',0.38],
+      // A keyboard step can settle slightly off center while still lined up
+      // with the clear doorway (z 2.4–4.1). Do not make it chase a point along
+      // the wall; the next tight waypoint proves it physically crossed.
+      [8.35,touch ? 3.25 : 3.30,'garage side door approach',touch ? 0.27 : 0.42],
       [10.05,3.25,'inside garage',0.27], [10.52,2.91,'garage car loading side',0.42],
     ]) await walkTo(x,z,{tolerance,timeout:45000,label});
     await captureCheckpoint('garage-starter-car');
