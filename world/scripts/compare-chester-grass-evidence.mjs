@@ -14,15 +14,30 @@ if (!baselineDir || !candidateDir || !outputDir) {
 await mkdir(outputDir,{recursive:true});
 const labels=['handoff','family-frontage','living-room'];
 const results=[];
+const gates=[];
+const controls = row => ({
+  renderer:row.graphics?.renderer, profile:row.graphics?.profile, pixelRatio:row.graphics?.pixelRatio,
+  renderScale:row.graphics?.renderScale, adaptiveScale:row.renderBudget?.adaptiveScale,
+  mode:row.mode, player:row.playerPosition??row.position,
+  vehicle:row.vehiclePosition, camera:row.cameraPose, traffic:row.trafficState,
+});
+function compareControls(base,now) {
+  return Object.fromEntries(Object.keys(base).map(key=>{
+    const a=base[key]??null,b=now[key]??null;
+    return [key,{baseline:a,candidate:b,state:a===null||b===null?'unobserved':JSON.stringify(a)===JSON.stringify(b)?'match':'mismatch'}];
+  }));
+}
 for (const label of labels){
   const read=async dir=>JSON.parse(await readFile(path.join(dir,'chester-perf-'+label+'.json'),'utf8'));
-  const base=await read(baselineDir);
-  const now=await read(candidateDir);
+  let base, now;
+  try { [base,now]=await Promise.all([read(baselineDir),read(candidateDir)]); }
+  catch(error) { gates.push('Missing or malformed evidence at '+label+': '+(error.code??error.name)); continue; }
   const original=base.graphics?.stats?.drawCalls;
   const optimized=now.graphics?.stats?.drawCalls;
   const savings=original-optimized;
   const row={
     label,
+    controls:compareControls(controls(base),controls(now)),
     baseline:{frames:base.frames,drawCalls:original,triangles:base.graphics?.stats?.triangles,p50Ms:base.p50Ms,p95Ms:base.p95Ms,fps:base.observedFps,
       adaptiveScale:base.renderBudget?.adaptiveScale,sceneBuildAttach:base.sceneBuildAttach,
       renderer:base.graphics?.renderer},
@@ -36,26 +51,35 @@ for (const label of labels){
   };
   results.push(row);
   if(base.frames!==240||now.frames!==240||!Number.isFinite(savings))
-    throw new Error('Invalid 240-frame evidence for '+label);
+    gates.push('Invalid 240-frame evidence for '+label);
   if(label!=='living-room'){
     if(now.chesterGrassBatch?.applied!==true||now.chesterGrassBatch?.blades!==216)
-      throw new Error('Chester batch provenance missing at '+label);
+      gates.push('Chester batch provenance missing at '+label);
     // Traffic, camera and SwiftShader render costs vary between two runs.
     // The actual optimized 216 blades contribute 215 fewer submissions;
     // require a substantial measured reduction without claiming a fixed FPS.
-    if(savings<125) throw new Error('Chester draw-call reduction not confirmed at '+label+': '+savings);
+    if(savings<125) gates.push('Chester draw-call reduction not confirmed at '+label+': '+savings);
     if(now.graphics?.renderScale!==base.graphics?.renderScale)
-      throw new Error('Render resolution changed at '+label);
+      gates.push('Render resolution changed at '+label);
   }
 }
 const screenshots=[
   ['chester-return.png','chester-return.png','return'],
   ['chester-family-living-room.png','chester-family-living-room.png','living-room'],
 ];
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const receipt = () => writeFile(path.join(outputDir,'chester-grass-compare.json'),JSON.stringify({
+  baselineRun:49232148285,baselineHead:'dbed03544c11db0e0fbe13ad71b87b33aa262e16',
+  candidateHead:process.env.TGG_BUILD_REF||'unknown',softwareOnly:true,
+  note:'Unobserved controls are not matches. Pixel differences do not prove a matched camera, traffic state, or visual regression.',
+  gates,results,
+},null,2)+'\n');
+await receipt();
+let browser;
 try{
+ browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const page=await browser.newPage();
  for(const [prior,current,label] of screenshots){
+  try {
   const [oldImage,newImage]=await Promise.all([
     readFile(path.join(baselineDir,prior)),
     readFile(path.join(candidateDir,current)),
@@ -98,12 +122,12 @@ try{
     await writeFile(path.join(outputDir,'chester-'+label+'-difference.png'),Buffer.from(diffDataUrl.split(',')[1],'base64'));
   }
   results.push({screenshot:label,...metadata,comparisonOnly:true});
+  } catch(error){
+    gates.push('Screenshot comparison unavailable at '+label+': '+(error.code??error.name));
+  }
  }
-}finally{await browser.close();}
-await writeFile(path.join(outputDir,'chester-grass-compare.json'),JSON.stringify({
-  baselineRun:49232148285,baselineHead:'dbed03544c11db0e0fbe13ad71b87b33aa262e16',
-  candidateHead:process.env.TGG_BUILD_REF||'unknown',softwareOnly:true,
-  note:'Pixel differences include independent run timing, traffic, random original grass heights; inspect images before claiming visual parity.',
-  results,
-},null,2)+'\n');
+}catch(error){gates.push('Browser comparison unavailable: '+(error.code??error.name));}
+finally{await browser?.close();}
+await receipt();
 for(const row of results)console.log('CHESTER_COMPARE',JSON.stringify(row));
+if(gates.length) { for(const gate of gates) console.error(gate); process.exitCode=1; }
