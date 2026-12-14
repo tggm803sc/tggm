@@ -6,7 +6,7 @@
 const HOST='https://api.github.com/repos/tggm803sc/tggm';
 const PATHS=Object.freeze([
   '/pulls/644','/pulls/644/files?per_page=100',
-  '/actions/runs/49242704391','/actions/runs/49242704391/artifacts',
+  '/actions/runs/49242704391','/actions/runs/49242704391/jobs','/actions/runs/49242704391/artifacts',
   '/pulls/645','/actions/runs/49244146323',
   '/actions/runs/49244146323/artifacts',
 ]);
@@ -55,22 +55,30 @@ export async function readCreativeGithub(path,{fetchImpl=fetch,token=process.env
   }finally{clearTimeout(stop);}
 }
 export function summarizeCreativeEvidence(source){
-  const {chesterPr,chesterFiles,chesterRun,chesterArtifacts,higgsfieldPr,higgsfieldRun,higgsfieldArtifacts}=source;
-  if(!chesterPr||!chesterRun||!chesterArtifacts||!higgsfieldPr||!higgsfieldRun||!higgsfieldArtifacts)
+  const {chesterPr,chesterFiles,chesterRun,chesterJobs,chesterArtifacts,higgsfieldPr,higgsfieldRun,higgsfieldArtifacts}=source;
+  if(!chesterPr||!chesterRun||!chesterJobs||!chesterArtifacts||!higgsfieldPr||!higgsfieldRun||!higgsfieldArtifacts)
     throw Error('creative_source_missing');
   const ch=PROVENANCE.chester,hg=PROVENANCE.higgsfield;
   const chExact=chesterPr.head?.sha===ch.sha&&chesterRun.head_sha===ch.sha
     &&chesterPr.draft===true&&chesterPr.state==='open';
   const art=(chesterArtifacts.artifacts||[]).find(x=>x.id===ch.artifact&&!x.expired);
+  const matchedJob=(chesterJobs.jobs||[]).find(j=>j.name==='matched-chester-benchmark');
+  const normalTouchJob=(chesterJobs.jobs||[]).find(j=>j.name==='unmodified-normal-touch-functional');
+  const benchmarkFailed=Boolean(chExact&&art&&matchedJob?.conclusion==='failure');
   const hgExact=higgsfieldPr.head?.sha===hg.sha&&higgsfieldRun.head_sha===hg.sha
     &&higgsfieldPr.draft===true&&higgsfieldPr.state==='open';
   const hga=(higgsfieldArtifacts.artifacts||[]).find(x=>x.name===hg.prefix+hg.sha&&!x.expired);
   const chReceipt={
     pr:644,sha:ch.sha,run:ch.run,headExact:chExact,
-    conclusion:chesterRun.conclusion||null,artifactId:art?.id||null,
+    runStatus:chesterRun.status||null,conclusion:chesterRun.conclusion||null,
+    matchedJobConclusion:matchedJob?.conclusion||null,
+    matchedJobStatus:matchedJob?.status||'unknown',
+    normalTouchStatus:normalTouchJob?.status||'unknown',
+    normalTouchConclusion:normalTouchJob?.conclusion||null,
+    verifiedBenchmarkFailure:benchmarkFailed,artifactId:art?.id||null,
     artifactSha256:art?ch.artifactSha256:null,
     // This exact immutable ZIP was previously downloaded and inspected.
-    measured:art&&chExact?{
+    measured:benchmarkFailed?{
       handoff:{baselineDraws:252,instancedDraws:241,saved:11,frames:240,pixelDelta:0},
       frontage:{baselineDraws:336,instancedDraws:289,saved:47,frames:240,pixelDelta:0},
       strictTarget:215,strictPass:false,staticRendererOnly:true,
@@ -98,7 +106,7 @@ export async function collectCreativeEvidence(options={}){
   const data=await Promise.all(PATHS.map(p=>readCreativeGithub(p,options)));
   return summarizeCreativeEvidence({
     chesterPr:data[0],chesterFiles:data[1],chesterRun:data[2],
-    chesterArtifacts:data[3],higgsfieldPr:data[4],
-    higgsfieldRun:data[5],higgsfieldArtifacts:data[6],
+    chesterJobs:data[3],chesterArtifacts:data[4],higgsfieldPr:data[5],
+    higgsfieldRun:data[6],higgsfieldArtifacts:data[7],
   });
 }
