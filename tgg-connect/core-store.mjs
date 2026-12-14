@@ -6,10 +6,18 @@ const ID=/^[a-z][a-z0-9._-]{1,79}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Source-control mutations require a trusted target adapter and isolated branch.
 // No protected release branch may be submitted as a target.
+const READ_ONLY_GIT_OPERATIONS=new Set(['git.clone','git.fetch','git.bundle.export','git.bundle.verify','git.repository.read','git.checks']);
 const MUTATING_CODE_OPERATIONS=new Set(['git.push','git.bundle.import','git.pull-request','git.pull-request.create','git.pull-request.update']);
+export function isCodeMutation(operation){
+  if(MUTATING_CODE_OPERATIONS.has(operation))return true;
+  if(READ_ONLY_GIT_OPERATIONS.has(operation))return false;
+  if(operation.startsWith('git.')||operation.startsWith('repository.')||operation.startsWith('repo.'))
+    throw new Error('unclassified_repository_operation');
+  return false;
+}
 const BRANCH_PREFIXES=Object.freeze({freebuff:'freebuff/',kilo:'kilo/',star:'star/'});
 export function enforceBranchOwnership(input){
-  if(!MUTATING_CODE_OPERATIONS.has(input.operation))return;
+  if(!isCodeMutation(input.operation))return;
   const prefix=BRANCH_PREFIXES[input.target_adapter];
   const branch=input.inputs?.target_branch||input.inputs?.branch;
   if(!prefix||typeof branch!=='string'||!/^[-a-z0-9_./]+$/i.test(branch)
@@ -88,6 +96,11 @@ async function createTaskUnlocked(input){
   if(input.idempotency_key.length>200||input.requested_by.length>160||!Number.isFinite(Date.parse(input.created_at)))throw new Error('invalid_task_metadata');
   if(!input.inputs||typeof input.inputs!=='object'||Array.isArray(input.inputs))throw new Error('task_inputs_must_be_object');
   enforceBranchOwnership(input);
+  if(isCodeMutation(input.operation)){
+    const expected=input.inputs?.expected_workflow_id;
+    if(!/^[1-9][0-9]{0,17}$/.test(String(expected||''))||input.inputs?.expected_event!=='pull_request')
+      throw new Error('expected_github_workflow_policy_required');
+  }
   if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');
   const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(input.operation);
   if(sensitive&&!input.approval.required)throw new Error('approval_required_by_policy');
@@ -199,7 +212,18 @@ export async function transitionTask(id,input){
   if(task.status==='running'&&input.claim_id!==task.claim_id)throw new Error('task_claim_mismatch');
   if(task.status==='running'&&Date.parse(task.lease_expires_at)<=Date.now())throw new Error('task_lease_expired');
   if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
-  if(next==='succeeded'&&MUTATING_CODE_OPERATIONS.has(task.operation)&&!input.evidence.some(item=>item?.source==='server-github-actions-api'&&item?.verification_id===task.task_id&&item?.conclusion==='success'))throw new Error('unverified_github_workflow_evidence');
+  if(next==='succeeded'&&isCodeMutation(task.operation)&&!input.evidence.some(item=>item?.source==='server-github-actions-api'&&item?.verification_id===task.task_id&&item?.conclusion==='success'))throw new Error('unverified_github_workflow_evidence');
+  // Do not let workers insert synthetic server verification values anywhere in results.
+  const reserved=/^(verified_|server_|github_run_)/i;
+  const rejectReserved=(value)=>{
+    if(Array.isArray(value)){value.forEach(rejectReserved);return;}
+    if(value&&typeof value==='object')for(const [key,entry] of Object.entries(value)){
+      if(reserved.test(key))throw new Error('reserved_verification_field');
+      rejectReserved(entry);
+    }
+  };
+  if(input.outputs!==undefined)rejectReserved(input.outputs);
+  if(input.evidence!==undefined)rejectReserved(input.evidence);
   task.status=next;task.updated_at=new Date().toISOString();
   if(next!=='running'){task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;}
   if(input.outputs&&typeof input.outputs==='object')task.outputs=input.outputs;
