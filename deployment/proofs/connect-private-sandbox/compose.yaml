@@ -1,0 +1,63 @@
+# FUTURE OWNER-AUTHORIZED PROOF ONLY. NEVER started in this draft/CI.
+# This is NOT deployment/TGGDeployCompose.yml. It has no Studio mounts,
+# no host Docker socket, no production data or sibling TGG services.
+# Run only on an independently approved disposable Docker host.
+services:
+  connect-proof:
+    profiles: [owner-approved-proof]
+    build:
+      context: ../../..
+      dockerfile: tgg-connect/Dockerfile
+    image: tgg-connect-owner-proof:local
+    restart: "no"
+    init: true
+    read_only: true
+    user: "1000:1000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 1.0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,uid=1000,gid=1000
+    environment:
+      NODE_ENV: production
+      TGG_CONNECT_HOST: "0.0.0.0"
+      TGG_CONNECT_PORT: "10050"
+      TGG_CONNECT_CONTAINER_BRIDGE: "1"
+      # Authorization is for THIS disposal-only container, not the Studio.
+      # The application will fail closed with either value omitted.
+      TGG_SAFE_RECOVERY_MODE: "false"
+      TGG_CONNECT_ALLOW_NON_LOOPBACK: "1"
+      TGG_CONNECT_DATA: /var/lib/tgg-connect
+      TGG_CONNECT_TOKEN: ${TGG_CONNECT_PROOF_TOKEN:?Owner-generated ephemeral proof token required}
+      TGG_SOURCE_URL: http://127.0.0.1:10030
+      TGG_PROJECTS_URL: http://127.0.0.1:10020
+      TGG_CONNECT_LEGACY_TOKEN_MIGRATION: "0"
+      # No TGG_CONNECT_WORKFLOW_POLICY_FILE => NO GitHub mutations.
+      # No TGG_CONNECT_GITHUB_VERIFY_TOKEN => no GitHub API access.
+    volumes:
+      - connect-proof-data:/var/lib/tgg-connect
+    ports:
+      # A loopback host mapping does NOT guarantee security alone.
+      # Prove external negative reachability and Docker daemon version.
+      - "127.0.0.1:10050:10050"
+    networks:
+      connect-proof-isolated:
+        aliases: [tgg-connect]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10050/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  connect-proof-data: {}
+
+networks:
+  connect-proof-isolated:
+    driver: bridge
+    internal: true
+    attachable: false
