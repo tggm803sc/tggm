@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - dot/world-android-exit-prompt # Test the stacked bedroom wake draft without merging its base.
   push:
     branches:
       - main
