@@ -20,6 +20,7 @@
  */
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -1169,14 +1170,69 @@ async function apartmentAndStudio() {
   record('screenshot', { path: shot });
 }
 
+// Compare the real persisted fields, including every apartment field. The
+// simulation's day/needs and physical fuel/wear live outside this invariant.
+function firstNightDifferences(expected, actual, prefix = '') {
+  if (isDeepStrictEqual(expected, actual)) return [];
+  if (expected && actual && typeof expected === 'object' && typeof actual === 'object' &&
+      Array.isArray(expected) === Array.isArray(actual)) {
+    const keys = new Set([...Object.keys(expected), ...Object.keys(actual)]);
+    const fields = [...keys].flatMap(key => firstNightDifferences(expected[key], actual[key], prefix ? prefix + '.' + key : key));
+    if (fields.length) return fields;
+  }
+  return [{ field: prefix || '(root)', before: expected === undefined ? '(missing)' : expected, after: actual === undefined ? '(missing)' : actual }];
+}
+
+function assertFirstNightState(checkpoint, expected, actual) {
+  const differences = firstNightDifferences(expected, actual);
+  const rawOrderMatched = JSON.stringify(expected) === JSON.stringify(actual);
+  record('first-night:state-comparison', { checkpoint, differences, rawOrderMatched });
+  if (differences.length) {
+    throw new Error(checkpoint + ' changed persisted Moving Day state: ' + JSON.stringify(differences));
+  }
+}
+
+async function enterFamilyHouseFromMainStreet() {
+  const car = await drive();
+  const goal = { x:0, z:7.4 }; // Chester's existing home-door anchor.
+  await followRoad('chester:drive-to-family-frontage', [[car.x,car.z],[23,12],[4,12]], {
+    cruise:4.5, tolerance:1.25,
+  });
+  await driveUntil('Space', (_, state) => Math.abs(state.speed) <= .3, 'chester:stop-at-family-frontage');
+  const parked = await drive();
+  if (parked.x < -.5 || parked.x > 8 || Math.abs(parked.z - 12) > 1.65) {
+    throw new Error('The car did not stop in the family frontage lane: ' + JSON.stringify(parked));
+  }
+  await interact(/e to get out/i, 'step out at family frontage');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
+  const leavingCar = (await pose()).player;
+  for (const [x,z] of vaultCurbWaypoints(parked, leavingCar, goal)) {
+    await walkTo(x,z,{label:'Chester walk around the parked car',tolerance:.38,timeout:35000});
+  }
+  await walkTo(0,9,{label:'family front path',tolerance:.45,timeout:35000});
+  await walkTo(goal.x,goal.z,{label:'family front door',tolerance:.55,timeout:35000});
+  await interact(/go back into the house/i, 'use the real family front door');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene === 'scene-family-home');
+  const inside = await pose();
+  if (Math.abs(inside.player.x)>1.3 || inside.player.z>6.5 || inside.player.z<4.2 || inside.mode!=='foot') {
+    throw new Error('The family front door did not land in the living room: '+JSON.stringify(inside));
+  }
+  await captureCheckpoint('chester-family-living-room');
+  record('chester:walked-into-family-home',{floor:'living room',normalControls:true});
+}
+
 async function closeNightAndReturnToChester() {
   const console = page.locator('.w-console');
   await chapterButton(console.getByRole('button',{name:'Leave the console',exact:true}));
   await console.waitFor({state:'hidden'});
   const snapshot = () => page.evaluate(() => {
     const save=window.__TGG_WORLD__.save;
-    return {cash:save.profile.cash, garageVehicle:save.world.garage?.activeVehicleId || save.world.entry.vehicleId,
-      apartment:save.world.life.apartment, closed:save.world.entry.movingDay.firstNightClosed === true};
+    return {
+      cash:save.profile.cash,
+      garageVehicle:save.world.garage?.activeVehicleId || save.world.entry.vehicleId,
+      apartment:save.world.life.apartment,
+      closed:save.world.entry.movingDay.firstNightClosed === true,
+    };
   });
   const before = await snapshot();
   if (before.closed) throw new Error('The studio or elapsed time closed Moving Day without the player.');
@@ -1187,12 +1243,11 @@ async function closeNightAndReturnToChester() {
   await interact(/finish moving day for tonight/i,'explicit first-night finish');
   await page.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.firstNightClosed === true);
   const after = await snapshot();
-  if (JSON.stringify({...before,closed:true}) !== JSON.stringify(after)) {
-    throw new Error('Ending Moving Day changed the car, lease, wallet or move-in progress.');
-  }
+  assertFirstNightState('explicit 2B close',{...before,closed:true},after);
   await captureCheckpoint('first-night-closed');
   await reloadChapterApartment();
-  if (JSON.stringify(after)!==JSON.stringify(await snapshot())) throw new Error('Continue changed the final 2B state.');
+  const afterContinue = await snapshot();
+  assertFirstNightState('Continue in 2B',after,afterContinue);
   await page.waitForFunction(() => !/finish moving day for tonight/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
   record('first-night:closed-and-reloaded',{ explicit:true, noFee:true, sameVehicle:after.garageVehicle });
   // Backtrack the exact lobby and parking waypoints that the same run used
@@ -1211,8 +1266,12 @@ async function closeNightAndReturnToChester() {
   await walkTo(parked.x-2.5,parked.z,{label:'return car approach',tolerance:.5,timeout:35000});
   await richburgAndChesterReturn();
   const returned = await snapshot();
-  if (JSON.stringify(after) !== JSON.stringify(returned)) throw new Error('The Chester return changed the closed chapter, car, lease or wallet.');
-  record('first-night:physical-return-to-chester',{...returned,closed:true});
+  assertFirstNightState('Chester Main Street arrival',afterContinue,returned);
+  record('first-night:physical-return-to-chester',{cash:returned.cash,vehicle:returned.garageVehicle,lease:returned.apartment?.lease?.unitId,closed:returned.closed});
+  await enterFamilyHouseFromMainStreet();
+  const inHouse = await snapshot();
+  assertFirstNightState('inside family living room',afterContinue,inHouse);
+  record('first-night:physical-return-to-family-home',{cash:inHouse.cash,vehicle:inHouse.garageVehicle,lease:inHouse.apartment?.lease?.unitId,closed:inHouse.closed});
 }
 
 try {
