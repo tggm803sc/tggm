@@ -23,6 +23,7 @@ import { batchStaticScene } from './static-batch.js';
 import { buildFamilyFrontage } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
+import { familyFloorAlbedo, familyQuiltAlbedo } from './family-bedroom-finishes.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
 import { FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
@@ -70,21 +71,7 @@ export function homeRoomAt(x, z) {
 
 // Deterministic, DOM-free plank texture: shared pixels, world-scale UVs, no network assets.
 function woodFloorTexture() {
-  const size = 256;
-  const data = new Uint8Array(size * size * 4);
-  for (let z = 0; z < size; z++) {
-    const plank = Math.floor(z / 16);
-    for (let x = 0; x < size; x++) {
-      const seam = z % 16 === 0 || (x + (plank % 4) * 64) % 256 === 0;
-      const grain = Math.sin(z * 2.7 + Math.sin(x * 0.05 + plank) * 2) * 7;
-      const tone = 105 + (plank * 17 % 23) + grain + Math.sin(x * 0.19 + z * 0.31) * 3;
-      const i = (z * size + x) * 4;
-      data[i] = seam ? 48 : tone;
-      data[i + 1] = seam ? 30 : tone * 0.68;
-      data[i + 2] = seam ? 21 : tone * 0.44;
-      data[i + 3] = 255;
-    }
-  }
+  const { size, data } = familyFloorAlbedo();
   const map = new THREE.DataTexture(data, size, size);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -101,7 +88,7 @@ function floorSlab(room, y = 0, wood = null) {
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
     wood && !['bathroom', 'utility', 'garage'].includes(room.id)
-      ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.49 })
+      ? pbrMaterial('oak-dark', { color: '#ffffff', map: wood, roughness: 0.68 })
       : room.id === 'garage' ? garageConcrete(room)
         : new THREE.MeshStandardMaterial({ color: room.floor, roughness: 0.92 }),
   );
@@ -237,7 +224,14 @@ function bedroom(root, colliders, withLight) {
   colliders.push({ minX: -7, maxX: -5, minZ: -6.25, maxZ: -4.35, tag: 'bed-cover' });
   const wood = pbrMaterial('walnut', { color: '#49352a' });
   const linen = pbrMaterial('linen', { color: '#e5dfd1' });
-  const duvet = pbrMaterial('duvet', { color: '#848c99' });
+  const quilt = familyQuiltAlbedo();
+  const quiltMap = new THREE.DataTexture(quilt.data, quilt.size, quilt.size);
+  quiltMap.colorSpace = THREE.SRGBColorSpace;
+  quiltMap.magFilter = THREE.LinearFilter;
+  quiltMap.minFilter = THREE.LinearMipmapLinearFilter;
+  quiltMap.generateMipmaps = true;
+  quiltMap.needsUpdate = true;
+  const duvet = pbrMaterial('duvet', { color: '#ffffff', map: quiltMap });
   const upholstered = pbrMaterial('fabric', { color: '#a39b8f' });
   const soft = (name, w, h, d, radius, mat, x, y, z) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
