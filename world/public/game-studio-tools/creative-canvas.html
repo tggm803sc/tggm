@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Creative Canvas | TGG Game Studio 2027</title><style>:root{color-scheme:dark;font:16px/1.5 system-ui;color:#f1ece6;background:#12141b}body{margin:0}main{max-width:1100px;margin:auto;padding:1.25rem}h1{font-size:clamp(2rem,6vw,4rem);letter-spacing:-.05em;margin:0}.eyebrow,a{color:#f3c985}p{max-width:66ch}.bar,#nodes{display:grid;gap:.9rem}.bar{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));align-items:end;margin:1rem 0}.title{display:block;max-width:36rem}#nodes{grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr))}article{background:#202430;border:1px solid #515366;border-radius:1rem;padding:.9rem;min-width:0}h2{font-size:1.1rem;margin:.15rem 0}label{display:block;margin:.55em 0}input:not([type=checkbox]),textarea,select{box-sizing:border-box;background:#141620;color:#fff;width:100%;padding:.65rem;border:1px solid #747688;border-radius:.5rem;font:inherit}button{border:0;border-radius:.55rem;padding:.6rem .8rem;background:#f3c985;color:#141620;font:700 1rem system-ui;min-height:44px}article button,article a{display:block;margin-top:.65rem}details{padding:.45rem 0}img,video,audio{max-width:100%;display:block;margin:.6em 0}summary{cursor:pointer}#status{min-height:1.5em;color:#f3c985}</style></head><body><main><a href="../game-studio/index.html">Back to Game Studio</a><p class="eyebrow">TGG GAME STUDIO / 2027</p><h1>Creative Canvas</h1><p>Connect your brief, shots, media, game build and proof in one board. On a phone, edit cards in order; on a wide screen, use the grid. Nothing uploads. Download a board before closing.</p><label class="title">Project title<input id="title" maxlength="100"></label><div class="bar"><label>Node type<select id="kind"></select></label><button id="add" type="button">Add node</button><button id="sample" type="button">Load Moving Day example</button><button id="export" type="button">Download board</button><label>Restore JSON board<input id="import" type="file" accept="application/json,.json"></label></div><p id="status" role="status"></p><div id="nodes"></div></main><script>const TYPES=['Brief','Shot','Image','Video','Audio','3D Asset','Game Build','Evidence','Guide'];
+const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+function board(raw){
+ if(!raw||raw.schema!==1||!Array.isArray(raw.nodes)||raw.nodes.length>60)throw Error('Unsupported or too-large board');
+ const ids=new Set();
+ return {schema:1,title:clean(raw.title,100)||'Untitled project',nodes:raw.nodes.map(n=>{
+  if(!n||!Number.isSafeInteger(n.id)||n.id<1||n.id>1e8||ids.has(n.id)||!TYPES.includes(n.kind)||!Array.isArray(n.from)||n.from.some(x=>!ids.has(x)))throw Error('Invalid node or connection');
+  ids.add(n.id);return {id:n.id,kind:n.kind,title:clean(n.title,120),notes:clean(n.notes,1600),from:[...new Set(n.from)],file:clean(n.file,180)};
+ })};
+}
+function removeNode(b,id){return {...b,nodes:b.nodes.filter(n=>n.id!==id).map(n=>({...n,from:n.from.filter(x=>x!==id)}))}}
+const sample=()=>board({schema:1,title:'Moving Day → First Payday',nodes:[
+ {id:1,kind:'Brief',title:'One apartment, one paycheck, one upgrade',notes:'Stay in one career, from Moving Day to an affordable upgrade in 2B.',from:[]},
+ {id:2,kind:'Shot',title:'Wake up in the family bedroom',notes:'Show the character lying down before getting up. Use a calm camera.',from:[1]},
+ {id:3,kind:'3D Asset',title:'First apartment recording desk',notes:'Original TGG asset. Verify placement through Build/Buy before counting it.',from:[1]},
+ {id:4,kind:'Game Build',title:'Move in, get paid at The Vault, come home',notes:'One disposable career. Check the purchase, payout receipt and Save → Continue.',from:[2,3]},
+ {id:5,kind:'Evidence',title:'Before and after at the same angle',notes:'Keep exact commit, test run and screenshots together. Don’t confuse browser proof with Android.',from:[4]},
+ {id:6,kind:'Guide',title:'Show a tester how to repeat the route',notes:'Use Guide Studio for an editable screenshot walkthrough.',from:[5]}
+]});
+
+let project={schema:1,title:'Untitled project',nodes:[]};const media=new Map(),$=x=>document.getElementById(x);
+const el=(tag,t='',p={})=>Object.assign(document.createElement(tag),{textContent:t,...p});const button=(t,f)=>el('button',t,{type:'button',onclick:f});
+const label=(txt,node)=>{const l=el('label',txt);l.append(node);return l};
+function note(t){$('status').textContent=t}
+function clearMedia(){for(const v of media.values())URL.revokeObjectURL(v.url);media.clear()}
+window.addEventListener('pagehide',e=>{if(!e.persisted)clearMedia()});
+function draw(){
+ $('title').value=project.title;$('nodes').replaceChildren();
+ $('nodes').append(...project.nodes.map((n,i)=>{
+  const c=el('article','',{id:'node-'+n.id});const h=el('h2',n.kind+' · '+(i+1));
+  const title=el('input','',{value:n.title,maxLength:120,oninput:e=>n.title=e.target.value});
+  const notes=el('textarea','',{value:n.notes,maxLength:1600,rows:3,oninput:e=>n.notes=e.target.value});
+  c.append(h,label('Title',title),label('Notes',notes));
+  if(i){const d=el('details');d.append(el('summary',n.from.length+' input connections'));project.nodes.slice(0,i).forEach(p=>{const ch=el('input','',{type:'checkbox',checked:n.from.includes(p.id)});ch.onchange=()=>{n.from=ch.checked?[...n.from,p.id]:n.from.filter(x=>x!==p.id);d.querySelector('summary').textContent=n.from.length+' input connections'};d.append(label(p.title||p.kind,ch))});c.append(d);}
+  const accepts={Image:'image/png,image/jpeg,image/webp',Video:'video/mp4,video/webm',Audio:'audio/mpeg,audio/wav,audio/ogg'}[n.kind];
+  if(accepts){const file=el('input','',{type:'file',accept:accepts});
+    file.onchange=()=>{const f=file.files[0];if(!f)return;if(!accepts.split(',').includes(f.type)||f.size>30*1024*1024){note('Choose a supported file under 30 MB.');return}if(media.has(n.id))URL.revokeObjectURL(media.get(n.id).url);media.set(n.id,{url:URL.createObjectURL(f)});n.file=f.name;draw();note('Attached on this device only. JSON keeps the filename, not the file.')};c.append(label('Attach local media',file));
+    const m=media.get(n.id);if(m){const preview=el(n.kind==='Image'?'img':n.kind.toLowerCase());preview.src=m.url;if(n.kind==='Image')preview.alt=n.title||'Local reference';else{preview.controls=true;preview.preload='metadata';if(n.kind==='Video')preview.playsInline=true;}c.append(preview);}else if(n.file)c.append(el('p','Reattach: '+n.file));
+  }
+  if(n.kind==='Guide')c.append(el('a','Open Guide Studio',{href:'./guide-studio.html',target:'_blank',rel:'noopener'}));
+  c.append(button('Remove node',()=>{const m=media.get(n.id);if(m)URL.revokeObjectURL(m.url);media.delete(n.id);project=removeNode(project,n.id);draw();$('add').focus()}));return c;
+ }));
+}
+TYPES.forEach(t=>$('kind').append(el('option',t,{value:t})));
+$('title').oninput=e=>project.title=e.target.value;
+$('add').onclick=()=>{const id=Math.max(0,...project.nodes.map(n=>n.id))+1;if(project.nodes.length>=60||id>1e8){note('This board has reached its node limit.');return}project.nodes.push({id,kind:$('kind').value,title:'',notes:'',from:[],file:''});draw();$('nodes').lastElementChild.querySelector('input').focus()};
+$('sample').onclick=()=>{if(project.nodes.length&&!confirm('Replace this board with the example? Export first if you need it.'))return;clearMedia();project=sample();draw();note('Example loaded. No game was opened.')};
+$('export').onclick=()=>{try{const u=URL.createObjectURL(new Blob([JSON.stringify(board(project),null,2)],{type:'application/json'}));const a=el('a','',{href:u,download:'tgg-creative-board.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);note('Board saved. Media files stay on your device.')}catch(e){note(e.message)}};
+$('import').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>256*1024){note('Choose a TGG board smaller than 256 KB.');return}try{const b=board(JSON.parse(await f.text()));if(project.nodes.length&&!confirm('Replace this board with the imported board?'))return;clearMedia();project=b;draw();note('Board restored. Reattach any local media as needed.')}catch{note('Could not import that TGG board. Your current board is unchanged.')}};
+draw();</script></body></html>
