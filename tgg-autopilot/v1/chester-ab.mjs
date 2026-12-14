@@ -4,7 +4,7 @@
  * authorized disposable headless browser with a real baseline/candidate toggle.
  * The PNG difference callback is provided by that browser adapter.
  */
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {assertSha,immutableBenchmarkGate} from './policy.mjs';
 
@@ -91,6 +91,10 @@ export async function writeChesterEvidence({baseline,candidate,outDir,writePngDi
       const metrics=await writePngDiff({baseline:baseline.screenshot,candidate:candidate.screenshot,diff});
       if(!metrics||metrics.pngWritten!==true||!FINITE(metrics.changedFraction)
         ||metrics.changedFraction<0||metrics.changedFraction>1)throw Error('visual_diff_unverified');
+      const encoded=await readFile(diff);
+      const pngMagic=Buffer.from([137,80,78,71,13,10,26,10]);
+      if(encoded.length<33||!encoded.subarray(0,8).equals(pngMagic))
+        throw Error('visual_diff_png_missing_or_invalid');
       report.visual={status:'diagnostic-only',diffFile:path.basename(diff),
         changedFraction:metrics.changedFraction};
     }catch(error){
