@@ -1306,6 +1306,52 @@ async function closeNightAndReturnToChester() {
 async function returnToFamilyDoorAfterContinue() {
   const directions = /Tap ACT for family door directions/i;
   const porchVisual = process.env.TGG_FAMILY_PORCH_VISUAL;
+  const cameraVisual = process.env.TGG_FAMILY_CAMERA_VISUAL;
+  const cameraProof = {};
+  async function sampleFollow(label, exercise) {
+    if (!cameraVisual) return exercise();
+    await page.evaluate(() => {
+      const frames = [];
+      let count = 0;
+      window.__tggFollowProof = frames;
+      const sample = t => {
+        if (window.__tggFollowProof!==frames) return;
+        if (++count%2===0) {
+          const session=window.__TGG_WORLD__.session;
+          const p=session.debugPose();
+          const follow=session.debugFootFollow?.() ?? null;
+          frames.push({t,...p,visible:session.debugState.bodyVisible,follow});
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    try { await exercise(); }
+    finally {
+      const frames=await page.evaluate(() => {
+        const frames=window.__tggFollowProof;
+        window.__tggFollowProof=null;
+        return frames;
+      });
+      const active=frames.filter(f=>f.mode==='foot' && f.player.speed>.2);
+      const distances=active.map(f=>Math.hypot(f.camera.x-f.player.x,f.camera.z-f.player.z)).sort((a,b)=>a-b);
+      const pct=(fn)=>active.length ? active.filter(fn).length/active.length : 0;
+      const speeds=frames.slice(1).map((f,i)=> {
+        const a=frames[i];
+        return Math.hypot(f.camera.x-a.camera.x,f.camera.y-a.camera.y,f.camera.z-a.camera.z)*1000/Math.max(16,f.t-a.t);
+      }).sort((a,b)=>a-b);
+      const percentile=(list,p)=>list[Math.floor((list.length-1)*p)]??0;
+      const receipt={frames:active.length, p10Boom:percentile(distances,.10), p50Boom:percentile(distances,.50),
+        closePct:distances.filter(d=>d<.9).length/Math.max(1,active.length),
+        bodyPct:pct(f=>f.visible), framedPct:pct(f=>f.follow?.bodyVisible), feetPct:pct(f=>f.follow?.feetInFrame),
+        audited:active.filter(f=>f.follow).length, clips:active.filter(f=>f.follow?.clip).length,
+        cameraP95Mps:percentile(speeds,.95)};
+      cameraProof[label]=receipt;
+      await writeFile(path.join(evidenceDir,'camera-'+label+'.json'),JSON.stringify({receipt,frames},null,2)+'\n');
+      record('family-door:actual-touch-camera-follow',{label,...receipt});
+      if (active.length<10) throw new Error('Not enough actual touch-walking samples for '+label);
+    }
+  }
   let canonicalPorch;
   async function inspectRenderedPorch(label, side, expectedScene) {
     if (!porchVisual) return;
@@ -1348,7 +1394,11 @@ async function returnToFamilyDoorAfterContinue() {
       requestAnimationFrame(sample);
     });
     try {
-      for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000});
+      const walking = async()=>{
+        for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000});
+      };
+      if (label==='second-outbound') await sampleFollow('living-porch',walking);
+      else await walking();
     } finally {
       const trace=await page.evaluate(() => { const trace=window.__stackhouseProofTrace; window.__stackhouseProofTrace=null; return trace; });
       const seams=[];
@@ -1387,11 +1437,13 @@ async function returnToFamilyDoorAfterContinue() {
         story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment ?? null}};
   });
   await interact(/get out of bed/i,'wake');
+  await sampleFollow('bedroom-hall',async()=>{
   for (const [x,z,label,tolerance] of [
     [-1.5,-3.0,'bedroom doorway',.56],[-1.5,-1.0,'hall',.5],[-1.6,1.5,'hall south',.5],
     [-1.6,2.8,'living opening',.45],[-1.6,4.2,'living',.45],[0.2,5.9,'front room',.45],
     [0,6.4,'inside front door',.4],
   ]) await walkTo(x,z,{label,tolerance,timeout:35000});
+  });
   await page.getByText('Walk through the front door and across the porch.',{exact:true}).waitFor();
   await walkTo(0,8.3,{label:'walk through the front leaf onto the real porch',tolerance:.22,timeout:45000});
   if ((await scene())!=='scene-family-home') throw new Error('Porch must remain part of the house.');
@@ -1448,6 +1500,7 @@ async function returnToFamilyDoorAfterContinue() {
   const again=await snapshot();
   assertFirstNightState('leave again after reentry',resumed.stable,again.stable);
   record('family-door:normal-touch-round-trip',{scene:again.scene,continuedAtSavedPosition:true,directionsActDidNotMove:true,reenteredLivingRoomByHeldTouch:true,leftAgain:true});
+  if(cameraVisual) await writeFile(path.join(evidenceDir,'camera-summary.json'),JSON.stringify(cameraProof,null,2)+'\n');
 }
 
 try {
