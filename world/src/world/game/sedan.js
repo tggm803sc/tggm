@@ -426,6 +426,9 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   group.userData.cockpitHands = cockpit.cockpitHands;
   group.userData.wheelGrips = cockpit.wheelGrips;
   group.userData.pedalContacts = cockpit.pedalContacts;
+  // The shared per-frame light controller and debug receipt read this alias.
+  // It is the same existing spotlight, not a second emitter.
+  group.userData.headlight = headlight;
   group.userData.lights = { headlight, headlightLamps, brakeLights, brakeMaterial: tailMat, reverseLamps, reverseMaterial: reverseMat };
   // The GT sits 1.88 m wide and 4.86 m long with its lamps at 0.82 m.
   attachVehicleLighting(group, { width: 1.88, length: 4.86, lampY: 0.82, brakeRest: '#c4242c', brakeLit: '#ff5a4f' });
