@@ -2,7 +2,7 @@
  * Keyless artifact generator — all writes confined to a disposable explicitly
  * allowed output subdirectory. No network, shell, provider client or secrets.
  */
-import {mkdir,realpath,writeFile} from 'node:fs/promises';
+import {mkdir,realpath,writeFile,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {generateStoryboard,toShotList,toCameraManifest} from './storyboard.mjs';
@@ -25,6 +25,19 @@ export async function exportKeylessStoryboard({request={},outDir,allowedRoot}={}
   const board=generateStoryboard(request);
   await mkdir(root,{recursive:true});
   const actualRoot=await realpath(root);
+  if(actualRoot!==root)throw Error('allowed_root_symlink_forbidden');
+  // Reject pre-existing symlinked components BEFORE mkdir can write into them.
+  const parts=path.relative(root,target).split(path.sep);
+  let cursor=root;
+  for(const segment of parts){
+    cursor=path.join(cursor,segment);
+    try{
+      const metadata=await lstat(cursor);
+      if(metadata.isSymbolicLink())throw Error('output_symlink_escape_forbidden');
+    }catch(error){
+      if(error.code!=='ENOENT')throw error;
+    }
+  }
   await mkdir(target,{recursive:true});
   const actualTarget=await realpath(target);
   if(!actualTarget.startsWith(actualRoot+path.sep))
