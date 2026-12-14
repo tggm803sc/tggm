@@ -1262,6 +1262,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       pmrem.dispose();
       moon.shadow.map?.dispose?.();
       renderer.dispose();
+      // This session owns its context. Release it before a replacement starts.
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
     disposeScene(root) {
