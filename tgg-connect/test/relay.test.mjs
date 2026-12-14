@@ -9,6 +9,31 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {uploadFile,downloadTransfer,getTransfer} from '../client.mjs';
 
+import {initCoreStore,createTask} from '../core-store.mjs';
+
+test('CONNECT retry receipts preserve the original project and adapter',async()=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-receipt-owner-test-'));
+  try{
+    await initCoreStore(temp);
+    const task={
+      schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
+      requested_by:'test-request',project_id:'tgg-receipt-test',operation:'artifact.upload',
+      target_adapter:'tgg-relay',inputs:{description:'disposable fixture'},
+      approval:{required:false,policy:'test'},idempotency_key:'test-receipt-owner'
+    };
+    const receipt=await createTask(task);
+    const retry=await createTask({...task,task_id:crypto.randomUUID()});
+    assert.equal(retry.task_id,receipt.task_id);
+    await assert.rejects(createTask({...task,task_id:crypto.randomUUID(),target_adapter:'freebuff'}),
+      {message:'task_idempotency_conflict'});
+    const otherProject=await createTask({...task,task_id:crypto.randomUUID(),project_id:'other-project'});
+    assert.notEqual(otherProject.task_id,receipt.task_id);
+    assert.equal((await createTask({...task,task_id:crypto.randomUUID()})).task_id,receipt.task_id);
+  }finally{
+    await fs.rm(temp,{recursive:true,force:true});
+  }
+});
+
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 async function freePort(){
   const server=net.createServer();
@@ -206,7 +231,24 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
       body:JSON.stringify({status:'succeeded',claim_id:claimedTask.claim_id,outputs:{verified:true},evidence:[{sha256:transfer.sha256}]})
     });
     assert.equal(succeeded.status,200);
-    assert.equal((await succeeded.json()).task.status,'succeeded');
+    const releaseReceipt=(await succeeded.json()).task;
+    assert.equal(releaseReceipt.status,'succeeded');
+    assert.equal(releaseReceipt.task_id,taskId);
+    assert.equal(releaseReceipt.claim_id,null,'completed task does not disclose the claim ticket');
+    const unrelatedIssue=await fetch(baseUrl+'/v1/credentials',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({adapter_id:'tgg-relay',scopes:['tasks:read'],projects:['other-project']}),
+    });
+    assert.equal(unrelatedIssue.status,201);
+    const unrelatedToken=(await unrelatedIssue.json()).token;
+    const unrelatedDetail=await fetch(baseUrl+'/v1/tasks/'+taskId,{headers:{authorization:'Bearer '+unrelatedToken}});
+    assert.equal(unrelatedDetail.status,403);
+    assert.equal((await unrelatedDetail.json()).task,undefined,'other project cannot read the completed receipt');
+    const allowedDetail=await fetch(baseUrl+'/v1/tasks/'+taskId,{headers:{authorization:'Bearer '+viewerToken}});
+    assert.equal(allowedDetail.status,200);
+    const allowedReceipt=(await allowedDetail.json()).task;
+    assert.equal(allowedReceipt.task_id,taskId);
+    assert.equal(allowedReceipt.claim_id,null);
     const denied=await fetch(baseUrl+'/v1/adapters');
     assert.equal(denied.status,401);
   }finally{
