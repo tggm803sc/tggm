@@ -79,7 +79,7 @@ function executableLine(line,file){
     }
     if(ch==='/'){
       const previous=out.slice(0,i).join('').trimEnd().at(-1)||'';
-      if('=(,:!{['.includes(previous)){
+      if('=(,:!{[>'.includes(previous)){
         let j=i+1,escape=false,inClass=false;
         for(;j<n;j++){
           const x=line[j];
