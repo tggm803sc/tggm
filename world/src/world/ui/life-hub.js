@@ -62,6 +62,7 @@ import {
   releaseTake,
 } from '../life/producer.js';
 import { citySummary, doActivity } from '../life/city-activities.js';
+import { dailySchedule } from '../life/daily-scheduler.js';
 import { entertainmentShelf, enterModule } from '../entertainment/index.js';
 import { neighbourhoodSummary } from '../life/neighborhood.js';
 import { readEntry } from '../entry.js';
@@ -146,7 +147,7 @@ function injectStyle(doc) {
   doc.head.appendChild(style);
 }
 
-export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, onPlayWild3D, initialTab = 'home' } = {}) {
+export function openLifeHub({ save, readCurrentSave, readClock, onSave, onClose, onEnterScene, onOpenAtlas, onPlayWild3D, initialTab = 'home' } = {}) {
   injectStyle(document);
   let state = save;
   let tab = initialTab;
@@ -251,10 +252,23 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
             })))) : null));
   }
 
+  function dailyScheduleCard() {
+    const plan = dailySchedule(readCurrentSave?.() || state, readClock?.());
+    return h('section', { class:'w-life-card', 'aria-label':'Daily Life Scheduler' },
+      h('h3', { text:'Today’s plan' }),
+      h('p', { text:plan.clock + ' · game time' }),
+      h('p', { text:'A read-only look at your sessions and home routine. Play them in the world.' }),
+      plan.rows.length
+        ? h('ul', { class:'w-life-list' }, plan.rows.map(row => h('li', { 'data-routine':row.id, 'data-phase':row.phase },
+            h('b', { text:row.label + ' · ' + row.status }), h('div', { text:row.detail }))))
+        : h('p', { text:'No room booking or resident routine yet.' }),
+      h('button', { type:'button', class:'w-life-btn ghost', text:'Refresh plan', onclick:render }));
+  }
+
   function homeView() {
     const summary = apartmentSummary(state, { day: state?.world?.day || 1 });
     const cash = Number(state?.profile?.cash) || 0;
-    const cards = [];
+    const cards = [dailyScheduleCard()];
 
     if (summary.leased) {
       const unit = summary.lease;

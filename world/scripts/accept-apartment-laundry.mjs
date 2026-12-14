@@ -36,6 +36,15 @@ try {
     else await page.keyboard.press('KeyE');
   };
   const click = async name => page.getByRole('button', { name }).click();
+  const showPlan = async () => {
+    await stage(5.2, -9.9);
+    await interact(/speak to the leasing office/);
+    const hub = page.getByRole('dialog',{name:'Life and World'});
+    const plan = hub.getByRole('region',{name:'Daily Life Scheduler'});
+    await plan.waitFor();
+    return {hub,plan};
+  };
+  const planPhase = async plan => await plan.locator('[data-routine="laundry"]').getAttribute('data-phase');
   const cash = await stage(5.2,-9.9);
   await advance(12);
   await interact(/speak to the leasing office/);
@@ -47,9 +56,27 @@ try {
   await page.screenshot({ path: join(evidence, touch ? 'washer-touch.png' : 'washer-keyboard.png') });
   await click(/start washer.*5/i);
   await page.waitForFunction(c => window.__TGG_WORLD__.save.profile.cash === c - 5, cash);
+  const first = await showPlan();
+  const washerPhase = await planPhase(first.plan);
+  assert.ok(['washing','washed'].includes(washerPhase),'scheduler must show the actual washer');
+  const recording = first.plan.locator('[data-routine="2b-recording"]');
+  assert.equal(await recording.getAttribute('data-phase'),'setup');
+  assert.match(await recording.textContent(),/Bring the boxes/);
+  await first.plan.getByRole('button',{name:'Refresh plan'}).click();
+  assert.equal(await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash), cash - 5);
+  assert.equal(await first.plan.locator('[data-routine="laundry"]').count(),1);
+  await page.screenshot({path:join(evidence,'daily-plan-active.png')});
+  await first.hub.getByRole('button',{name:'Close',exact:true}).click();
+  await stage(4,10.6);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /^continue(?:\s|$)/i }).first().click();
   await page.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.life?.apartment?.laundry?.load?.phase === 'washing', null, { timeout:45000 });
+  const resumed = await showPlan();
+  assert.ok(['washing','washed'].includes(await planPhase(resumed.plan)));
+  assert.equal(await resumed.plan.locator('[data-routine="laundry"]').count(),1);
+  assert.equal(await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash), cash - 5);
+  await resumed.hub.getByRole('button',{name:'Close',exact:true}).click();
+  await stage(4,10.6);
   await advance(13);
   await interact(/use the laundry room/);
   await click(/transfer to dryer/i);
@@ -59,5 +86,9 @@ try {
   await click(/collect clean laundry/i);
   await page.waitForFunction(() => window.__TGG_WORLD__.save.world.life.apartment.laundry.loads === 1);
   assert.equal(await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash), cash - 5);
-  console.log(JSON.stringify({ evidence:'QA placement and advanced sim clock; real office keys, ACT at laundry, HUD selection and normal Continue on reload', input:touch ? 'emulated touch' : 'keyboard', charged:5, loads:1, persisted:true }));
+  const collected = await showPlan();
+  assert.equal(await planPhase(collected.plan),'idle');
+  assert.match(await collected.plan.locator('[data-routine="laundry"]').textContent(), /1 load collected so far/);
+  assert.equal(await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash), cash - 5);
+  console.log(JSON.stringify({ scheduler: { openedInRealApartmentHub:true, oneActiveRow:true, continued:true, collected:true, chargedOnce:5 }, evidence:'QA placement and advanced sim clock; real office keys, ACT at laundry, HUD selection and normal Continue on reload', input:touch ? 'emulated touch' : 'keyboard', charged:5, loads:1, persisted:true }));
 } finally { await browser.close(); }
