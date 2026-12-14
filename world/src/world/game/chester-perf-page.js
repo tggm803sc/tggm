@@ -16,6 +16,9 @@ if(initial!=='0'&&initial!=='1')throw Error('invalid_chester_perf_query_toggle')
 const checkpoints=Object.freeze({
   handoff:Object.freeze({x:42.88,z:12.01,heading:Math.PI/2}),
   'family-frontage':Object.freeze({x:3.64,z:11.80,heading:Math.PI/2}),
+  // Diagnostic-only high-angle view: covers all authored 18 clumps spread
+  // across the town, not a plausible driving or park-walking camera.
+  'grass-overview':Object.freeze({x:0,z:-15,heading:Math.PI/2,diagnosticOverview:true}),
 });
 const width=390,height=844,scale=.75;
 const renderSize={width:Math.round(width*scale),height:Math.round(height*scale)};
@@ -76,8 +79,16 @@ function configureCheckpoint(label){
   activeLabel=label;
   car.position.set(point.x,0,point.z);
   car.rotation.y=point.heading;
-  camera.position.set(point.x-9,4.0,point.z+7.0);
-  camera.lookAt(point.x+3,1.0,point.z);
+  if(point.diagnosticOverview){
+    // Keep the SAME portrait profile (72 deg vertical FoV, 0.75 render
+    // scale), but look downward from 285m so +/-60.5m road clumps and
+    // the six park clumps fit inside the horizontal camera frustum.
+    camera.position.set(0,285,-15);
+    camera.lookAt(.001,0,-15);
+  }else{
+    camera.position.set(point.x-9,4.0,point.z+7.0);
+    camera.lookAt(point.x+3,1.0,point.z);
+  }
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
   scene.updateMatrixWorld(true);
@@ -92,6 +103,20 @@ function setBatchMode(value){
   history.replaceState(null,'',location.pathname+'?'+params.toString());
   return state;
 }
+// Frustum census is independent of temporary A/B visibility. This proves
+// geometric inclusion, not physical screen occlusion or legibility.
+const grassFrustumCensus=()=>{
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+  const source=world.root.userData.chesterGrassBenchmark?.blades;
+  if(!Array.isArray(source)||source.length!==216)throw Error('source_grass_census_missing');
+  const projection=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  const frustum=new THREE.Frustum().setFromProjectionMatrix(projection);
+  const inside=source.filter(blade=>frustum.intersectsObject(blade)).length;
+  return {sourceTotal:source.length,sourceInFrustum:inside,
+    sourceOutOfFrustum:source.length-inside,method:'THREE.Frustum.intersectsObject',
+    note:'geometric camera frustum only; no occlusion or per-pixel visibility claim'};
+};
 function verifyStable(before){
   if(JSON.stringify(world.localTraffic.snapshot())!==trafficSnapshot)
     throw Error('chester_benchmark_traffic_moved');
@@ -128,6 +153,7 @@ async function capture240(buildSha) {
       triangles.push(renderer.info.render.triangles);
     }
     verifyStable(before);
+    const grassFrustum=grassFrustumCensus();
     const sorted=[...intervals].sort((a,b)=>a-b);
     const pct=p=>sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)];
     const stableMedian=array=>[...array].sort((a,b)=>a-b)[Math.floor(array.length/2)];
@@ -147,6 +173,7 @@ async function capture240(buildSha) {
       intervalsMs:intervals,
       grassBatch:world.root.userData.chesterGrassBatch,
       staticTrafficCount:world.localTraffic.snapshot().length,
+      sourceGrassFrustum:grassFrustum,
       screenshot:'chester-'+before.checkpoint+'-'+before.mode+'.png',
       imageReady:true,
       renderer:'Chromium SwiftShader' ,
@@ -160,5 +187,6 @@ window.__TGG_CHESTER_PERF__=Object.freeze({
   setCheckpoint:configureCheckpoint,setBatchMode,capture240,
   state:()=>({checkpoint:activeLabel,mode,sessionId,sceneIdentity,
     trafficFingerprint:trafficSnapshot,camera:pose(),vehicle:vehiclePose(),
-    renderConfigFingerprint,grassBatch:world.root.userData.chesterGrassBatch}),
+    renderConfigFingerprint,grassBatch:world.root.userData.chesterGrassBatch,
+    sourceGrassFrustum:grassFrustumCensus()}),
 });
