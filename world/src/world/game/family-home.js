@@ -20,7 +20,7 @@ import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
-import { buildFamilyFrontage } from './family-frontage.js';
+import { buildStackhousePorch, buildStackhouseFrontDoor } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { familyFloorAlbedo, familyQuiltAlbedo } from './family-bedroom-finishes.js';
@@ -744,10 +744,8 @@ function garage(root, colliders, withPracticals) {
 
 function exterior(root) {
   // Keep both walking surfaces and the original west drive geometry intact.
-  root.add(box(6.0, 0.12, 2.4, material('#898574', { roughness: 0.95 }), [0, 0.06, 8.2]));
-  root.add(box(6.0, 0.12, 0.5, material('#797568', { roughness: 0.95 }), [0, -0.02, 9.6]));
+  root.add(buildStackhousePorch());
   root.add(box(5.4, 0.06, 6.0, material('#5c6065', { roughness: 0.98 }), [-5.6, 0.027, 9.6]));
-  root.add(buildFamilyFrontage());
 }
 
 // Each independently solid bench uses its visible cushion surface. Keep
@@ -1045,9 +1043,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     id: 'chester-family-garage', ...FAMILY_GARAGE_PASSAGE, heading: Math.PI / 2, open: 0, hingeSide: -1,
   });
   root.add(garageDoor.group);
-  const frontDoor = buildPassageDoor({
-    id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
-  });
+  const frontDoor = buildStackhouseFrontDoor();
   root.add(frontDoor.group);
 
   for (const room of HOME_ROOMS) {
