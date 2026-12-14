@@ -57,7 +57,7 @@ jobs:
     env:
       # Only reviewed names. Pull requests always test the public example mission.
       TGG_REEF_MISSION: ${{ github.event_name == 'workflow_dispatch' && inputs.mission || 'example' }}
-      TGG_REEF_EVIDENCE_DIR: ${{ runner.temp }}/tgg-reef-evidence
+      TGG_REEF_EVIDENCE_DIR: artifacts/tgg-reef
     steps:
       - name: Checkout without persistent token
         uses: actions/checkout@v4
@@ -82,6 +82,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tgg-reef-public-browser-evidence
-          path: ${{ runner.temp }}/tgg-reef-evidence/
+          path: world/artifacts/tgg-reef/
           if-no-files-found: ignore
           retention-days: 7
