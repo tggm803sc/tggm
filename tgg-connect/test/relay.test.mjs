@@ -176,10 +176,11 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
       const response=await fetch(baseUrl+'/v1/tasks',{
         method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
         body:JSON.stringify({...taskInput,task_id:crypto.randomUUID(),created_at:new Date(Date.parse(taskInput.created_at)+offset).toISOString(),
-          project_id,target_adapter,approval:{required:false,policy:'test-scope'},idempotency_key:'scope-'+offset})
+          project_id,target_adapter,operation:target_adapter==='freebuff'?'artifact.upload':taskInput.operation,approval:{required:false,policy:'test-scope'},idempotency_key:'scope-'+offset})
       });
-      assert.equal(response.status,201);
-      return (await response.json()).task.task_id;
+      const result=await response.json();
+      assert.equal(response.status,201,result.error);
+      return result.task.task_id;
     };
     const assignedOlder=await queue(1000,'tgg-relay','tgg-connect-test');
     const assignedNewer=await queue(2000,'tgg-relay','tgg-connect-test');
