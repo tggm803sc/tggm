@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { matchDayAndNight,pngBytes,selectMatchedDryDates } from './night-drive-match.mjs';
 
-const [address,out]=process.argv.slice(2);
+const [address,out,vehicle='cargo-van']=process.argv.slice(2);
+assert.ok(['cargo-van','family-sedan'].includes(vehicle),'Use the original van or Horizon');
 const url=new URL(address);
 assert.match(url.origin,/^http:\/\/127\.0\.0\.1:\d+$/);
 assert.ok(out,'Choose an evidence directory');
@@ -32,12 +33,15 @@ try {
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home',null,{timeout:90000});
   const weatherSeed=await page.evaluate(()=>window.__TGG_WORLD__.save?.world?.weatherSeed??0);
   const dates=selectMatchedDryDates(weatherSeed);
-  await page.evaluate(profile=>{
+  const active=await page.evaluate(({profile,vehicle})=>{
     const s=window.__TGG_WORLD__.session;
     s.applyProfile(profile);
     s.enterScene('scene-corridor');
+    if (s.debugState.vehicle!==vehicle && !s.setActiveVehicle(vehicle)?.ok) throw Error('Could not stage the requested original vehicle');
     s.debugEnterVehicle('driver');
-  },profile);
+    return s.debugState.vehicle;
+  },{profile,vehicle});
+  assert.equal(active,vehicle);
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugDriveState().canDrive,null,{timeout:60000});
 
   // Both positions are already used as fixed southbound Richburg review starts.
@@ -69,7 +73,7 @@ try {
           png:s.captureFrame()};
       },{viewport,hour});
       assert.equal(receipt.scene,'scene-corridor');
-      assert.equal(receipt.vehicle,'family-sedan');
+      assert.equal(receipt.vehicle,vehicle);
       assert.equal(receipt.profile,profile);
       assert.ok(Math.abs(receipt.hour-hour)<0.35,'environment clock drifted before capture');
       assert.equal(receipt.camera.van.z,z);
@@ -107,7 +111,7 @@ try {
   assert.equal(finish.camera.mode,'chase');
   assert.equal(finish.camera.inside,null);
   assert.deepEqual(errors,[]);
-  const json={tested:process.env.GITHUB_SHA??null,scope:'staged matched frames then normal night driving',
+  const json={tested:process.env.GITHUB_SHA??null,scope:'staged matched frames then normal night driving',vehicle,
     browser:'Chromium software WebGL (not a physical device)',dates,records,normalKeyboardSample:{start,finish}};
   await writeFile(join(out,'night-drive.json'),JSON.stringify(json,null,2)+'\n',{flag:'wx'});
   const images=records.map(r=>'<h2>'+r.name+'</h2><p>Reported vertical camera difference: '+r.match.reportedVerticalShiftCm+' cm.</p><div class="pair">'+['day','night'].map(p=>{
