@@ -6,10 +6,13 @@ import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
+import {requireMasterToken} from './master-token.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
 const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'');
+const SAFE_RECOVERY_MODE=process.env.TGG_SAFE_RECOVERY_MODE!=='false';
+const ALLOW_REMOTE_BIND=process.env.TGG_CONNECT_ALLOW_NON_LOOPBACK==='1';
 const DATA=path.resolve(process.env.TGG_CONNECT_DATA||path.join(process.env.HOME||process.cwd(),'.tgg','connect'));
 const SOURCE_URL=String(process.env.TGG_SOURCE_URL||'http://127.0.0.1:10030').replace(/\/$/,'');
 const PROJECTS_URL=String(process.env.TGG_PROJECTS_URL||'http://127.0.0.1:10020').replace(/\/$/,'');
@@ -25,8 +28,17 @@ const TRANSFERS=path.join(DATA,'transfers');
 const OBJECTS=path.join(DATA,'objects');
 const transferLocks=new Map();
 
-if(!TOKEN||TOKEN.length<32)throw new Error('TGG_CONNECT_TOKEN_required_minimum_32_characters');
 if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error('invalid_TGG_CONNECT_PORT');
+const LOOPBACK_BINDS=new Set(['127.0.0.1','::1']);
+if(!LOOPBACK_BINDS.has(HOST)&&(SAFE_RECOVERY_MODE||!ALLOW_REMOTE_BIND)){
+  throw new Error('non_loopback_bind_forbidden');
+}
+const TOKEN_MODE=requireMasterToken(TOKEN,{allowLegacy:process.env.TGG_CONNECT_LEGACY_TOKEN_MIGRATION==='1'});
+if(TOKEN_MODE==='legacy-migration'){
+  process.stderr.write('TGG CONNECT WARNING: legacy master token migration is enabled; rotate privately to a generated tgm_ token.\n');
+}
+const ALLOWED_HOSTS=new Set(['127.0.0.1:'+PORT,'localhost:'+PORT,'[::1]:'+PORT]);
+if(!LOOPBACK_BINDS.has(HOST))ALLOWED_HOSTS.add(HOST.toLowerCase()+':'+PORT);
 await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
 await initCoreStore(DATA);
@@ -99,6 +111,19 @@ function withinRateLimit(req){
 function requireMaster(principal){
   if(principal?.kind!=='master')throw new Error('master_credential_required');
 }
+function validateHostAndOrigin(req){
+  const host=String(req.headers.host||'').toLowerCase();
+  if(!ALLOWED_HOSTS.has(host))throw new Error('host_header_forbidden');
+  // Browsers must identify the exact origin serving the console. Non-browser
+  // clients without an Origin header still require a scoped bearer token.
+  if(req.headers.origin!==undefined){
+    let parsed;
+    try{parsed=new URL(String(req.headers.origin));}catch{throw new Error('origin_header_forbidden');}
+    if(parsed.origin!==String(req.headers.origin)||parsed.origin!=='http://'+host){
+      throw new Error('origin_header_forbidden');
+    }
+  }
+}
 function expectedChunkBytes(meta,index){
   return Math.max(0,Math.min(meta.chunk_size,meta.size-index*meta.chunk_size));
 }
@@ -114,6 +139,7 @@ async function readChunk(req,expected){
 }
 
 async function route(req,res){
+  validateHostAndOrigin(req);
   const url=new URL(req.url,'http://127.0.0.1');
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect',owner:'TGG',auth_required:true,host:HOST,port:PORT});
   if(req.method==='GET'&&url.pathname==='/console'){
@@ -197,7 +223,7 @@ async function route(req,res){
       return json(res,200,{ok:true,task:await heartbeatTask(taskId,adapterId,input.claim_id)});
     }
     if(req.method==='POST'&&action==='approve'){
-      requireScope(principal,'tasks:approve',task.project_id);
+      requireMaster(principal);
       const input=await readJson(req);
       return json(res,200,{ok:true,task:await approveTask(taskId,input.actor||principal.adapter_id)});
     }
@@ -301,7 +327,7 @@ const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
     if(!res.headersSent){
       const message=String(error.message||error);
-      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
+      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|host_header_forbidden|origin_header_forbidden|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
       json(res,status,{ok:false,error:message});
     }else res.destroy(error);
   });
