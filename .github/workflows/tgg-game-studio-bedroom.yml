@@ -1,0 +1,26 @@
+name: TGG Game Studio bedroom study
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/builder/bedroom-studio.js'
+      - 'world/src/world/ui/world-builder.js'
+      - 'world/src/world/game/family-home.js'
+      - 'world/test/bedroom-studio.test.js'
+      - '.github/workflows/tgg-game-studio-bedroom.yml'
+permissions:
+  contents: read
+jobs:
+  bedroom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test test/bedroom-studio.test.js
+      - run: npm run build

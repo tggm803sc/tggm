@@ -1,5 +1,5 @@
 /** Pure, bounded data for a single isolated Builder study. Not a career schema. */
-export function bedroomRevision({ lampX = 0, intensity = 3, color = '#ffd0a0' } = {}) {
+export function bedroomRevision({ lampX = 0, intensity = 3, color = '#f4d7a4' } = {}) {
   if (!Number.isFinite(lampX) || Math.abs(lampX) > 0.04) throw new RangeError('Lamp must stay on the nightstand');
   if (!Number.isFinite(intensity) || intensity < 0 || intensity > 6) throw new RangeError('Invalid lamp intensity');
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Invalid shade color');
