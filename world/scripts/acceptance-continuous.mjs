@@ -1377,7 +1377,7 @@ async function returnToFamilyDoorAfterContinue() {
     return {scene:session.debugPose().scene, pos:session.debugPose().player, sleeping:body?.openingBed,
       stable:{slot:save.slot,profileId:profile.id,cash:profile.cash,entry:world.entry,
         ownedCar:world.garage?.activeVehicleId,garage:world.garage,
-        story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment}};
+        story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment ?? null}};
   });
   await interact(/get out of bed/i,'wake');
   for (const [x,z,label,tolerance] of [
