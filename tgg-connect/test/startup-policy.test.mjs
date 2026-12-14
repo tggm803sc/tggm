@@ -235,6 +235,76 @@ test('POSIX policy refuses a parent permission change after opening its checked 
     assert.equal(changed,true,'fixture changed parent permissions after the open');
   });
 
+test('POSIX rejects foreign-owned mode-0600 policy inside a private mode-0700 directory',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-foreign-file-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const privateDir=path.join(temp,'private');
+    await fs.mkdir(privateDir,{mode:0o700});
+    const file=path.join(privateDir,'policy.json');
+    await fs.writeFile(file,'{}',{mode:0o600});
+    assert.equal((await fs.lstat(privateDir,{bigint:true})).mode&0o077n,0n);
+    const original=await fs.lstat(file,{bigint:true});
+    assert.equal(original.mode&0o077n,0n,'file permissions really are private');
+    assert.equal(original.uid,BigInt(process.geteuid()),'owner-only positive fixture');
+    assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
+    const lstat=fs.lstat;
+    let simulated=false;
+    fs.lstat=async function(target,...args){
+      const stat=await lstat.call(fs,target,...args);
+      if(target===file){
+        assert.equal(typeof stat.uid,'bigint');
+        stat.uid=BigInt(process.geteuid())+1n;
+        simulated=true;
+      }
+      return stat;
+    };
+    try{
+      await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    }finally{fs.lstat=lstat;}
+    assert.equal(simulated,true,'foreign file UID was injected without changing its 0600 mode');
+    assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[],
+      'the original relay-owned file remains accepted after restoring real stat');
+  });
+
+test('POSIX rechecks file ownership after reading an already opened handle',
+  {skip:process.platform==='win32'}, async t => {
+    const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-file-owner-race-'));
+    t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+    const file=path.join(temp,'policy.json');
+    await fs.writeFile(file,'{}',{mode:0o600});
+    const open=fs.open;
+    let readCompleted=false;
+    let ownerChanged=false;
+    fs.open=async function(target,...args){
+      const handle=await open.call(fs,target,...args);
+      if(target===file){
+        const read=handle.readFile.bind(handle);
+        const stat=handle.stat.bind(handle);
+        handle.readFile=async (...options)=>{
+          const contents=await read(...options);
+          readCompleted=true;
+          return contents;
+        };
+        handle.stat=async (...options)=>{
+          const result=await stat(...options);
+          if(readCompleted){
+            assert.equal(typeof result.uid,'bigint');
+            result.uid=BigInt(process.geteuid())+1n;
+            ownerChanged=true;
+          }
+          return result;
+        };
+      }
+      return handle;
+    };
+    try{
+      await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
+    }finally{fs.open=open;}
+    assert.equal(readCompleted,true,'file was read using its open handle');
+    assert.equal(ownerChanged,true,'post-read stat reported a foreign UID');
+  });
+
 test('Windows loads an owner-only policy and rejects inherited or shared access',
   {skip:process.platform!=='win32'}, async t => {
     const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'tgg-connect-policy-'));
