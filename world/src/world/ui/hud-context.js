@@ -20,3 +20,9 @@ export function tutorialForControls(text, touch) {
     .replace(/\bE to\b/g, 'Tap ACT to')
     .replace(/\bP for the phone\b/g, 'Tap the phone button');
 }
+
+/** Adapt only the vehicle-exit affordance; do not rewrite story copy. */
+export function promptForControls(text, touch) {
+  if (!touch || typeof text !== 'string') return text;
+  return text.replace(/(^|·\s*)(?:press\s+)?e\s+to\s+get out(?=\s*(?:·|$))/i, '$1Tap ACT to get out');
+}
