@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 const origin = new URL(process.argv[2] || 'http://127.0.0.1:4190').origin;
-const beforePath = '/beta-proof-before/game-studio/index.html';
-const afterPath = '/beta-proof-after/game-studio/index.html';
+const beforePath = '/studio-2027-59b5bf1-20261214224908/game-studio/index.html';
+const afterPath = '/studio-2027-a128a72-20261214232255/game-studio/index.html';
 const address = origin + beforePath;
 let released = false;
 const browser = await chromium.launch({
@@ -13,16 +13,17 @@ page.setDefaultTimeout(90000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 try {
-  await page.route(url => url.origin === origin && url.pathname.startsWith('/beta-'), async route => {
+  await page.route(url => url.origin === origin && (url.pathname.startsWith('/beta-') || url.pathname.startsWith('/studio-2027-')), async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/beta-driving-f76e1b6/game-studio/index.html') {
-      return route.fulfill({ contentType:'text/html', body:`<!doctype html><script>location.replace('${released ? afterPath : beforePath}')</script>` });
+      return route.fulfill({ contentType:'text/html', body:`<!doctype html><script>location.replace("${released ? afterPath : beforePath}")</script>` });
     }
-    const version = /^\/beta-proof-(before|after)\//.exec(url.pathname);
+    const version = /^\/(studio-2027-(?:59b5bf1|a128a72)-\d{14})\//.exec(url.pathname);
     if (!version) return route.continue();
+    const newer = version[1].includes('a128a72');
     url.pathname = url.pathname.slice(version[0].length - 1);
     if (url.pathname === '/tgg-preview-build.json') {
-      return route.fulfill({json:{commit:(version[1]==='after'?'b':'a').repeat(40),run:version[1]==='after'?102:101}});
+      return route.fulfill({json:{commit:(newer?'b':'a').repeat(40),run:newer?102:101}});
     }
     return route.fulfill({response:await route.fetch({url:url.href})});
   });
