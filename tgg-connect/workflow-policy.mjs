@@ -27,13 +27,10 @@ if ($allows.Count -eq 0 -or @($allows | Where-Object { $_.IdentityReference.Valu
   throw 'Policy ACL must grant access only to the relay identity.'
 }
 # The immediate policy directory must also be owner-controlled and protected.
-# Ancestors may have Windows SYSTEM/Administrators access, but never an untrusted
-# identity with permission to delete, rename or rewrite a path component.
+# Ancestors may permit creating unrelated siblings (Windows volume roots do).
+# Reject non-owner rights to delete a path component, delete a child, change its
+# ACL or take ownership; the immediate private directory is stricter (owner-only).
 $danger = [int](
-  [System.Security.AccessControl.FileSystemRights]::WriteData -bor
-  [System.Security.AccessControl.FileSystemRights]::AppendData -bor
-  [System.Security.AccessControl.FileSystemRights]::WriteAttributes -bor
-  [System.Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor
   [System.Security.AccessControl.FileSystemRights]::Delete -bor
   [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
   [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
