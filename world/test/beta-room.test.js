@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SCOPE, PULSE_MS, installBetaRoom, validBetaId, betaCommand } from '../src/world/game/beta-room-bridge.js';
+import { SCOPE, PULSE_MS, DRIVE_PULSE_MS, installBetaRoom, validBetaId, betaCommand } from '../src/world/game/beta-room-bridge.js';
 
 const host = { parent: {}, origin: 'http://127.0.0.1:41858', token: 'a'.repeat(32) };
 const event = (payload, outside = {}) => ({
@@ -20,6 +20,9 @@ test('controls are only short movement, brake and interaction commands', () => {
   for (const key of ['Alt+F4', 'Enter', 'Escape', 'any shell command']) assert.equal(betaCommand(event({ kind: 'pulse', key }), host), null);
   assert.equal(betaCommand(event({ kind: 'run', key: 'w' }), host), null);
   assert.equal(PULSE_MS, 220);
+  assert.equal(DRIVE_PULSE_MS, 900);
+  assert.deepEqual(betaCommand(event({ kind: 'drive', key: 'wa' }), host), { kind: 'drive', key: 'wa' });
+  assert.equal(betaCommand(event({ kind: 'drive', key: 'asd' }), host), null);
   assert.deepEqual(betaCommand(event({ kind: 'revoke' }), host), { kind: 'revoke' });
 });
 
@@ -35,10 +38,11 @@ test('handoff has no countdown but revoke, hide and teardown stop input', t => {
     Object.defineProperty(globalThis, key, { value, configurable: true });
     restore.push(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key]);
   }
-  let moves = 0, stops = 0;
+  let moves = 0, stops = 0, mode = 'foot';
+  const inputs = [];
   const dispose = installBetaRoom({
-    betaReadout: () => ({}),
-    betaMove: () => { moves++; return () => { stops++; }; },
+    betaReadout: () => ({ mode }),
+    betaMove: (key, ms) => { moves++; inputs.push([key, ms]); return () => { stops++; }; },
   });
   t.after(() => { try { dispose(); } finally { restore.forEach(fn => fn()); } });
   const send = (kind, key) => {
@@ -58,4 +62,8 @@ test('handoff has no countdown but revoke, hide and teardown stop input', t => {
   send('grant'); send('pulse', 'w');
   win.dispatchEvent(new Event('pagehide'));
   send('pulse', 'w'); assert.equal(moves, 3); assert.equal(stops, 3);
+  send('grant'); send('drive', 'wa'); assert.equal(moves, 3);
+  mode = 'vehicle'; send('drive', 'wa');
+  assert.deepEqual(inputs.slice(-2), [['w', 900], ['a', 900]]);
+  send('revoke'); assert.equal(moves, 5); assert.equal(stops, 5);
 });

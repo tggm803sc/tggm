@@ -22,6 +22,12 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-key=" ">Brake</button>
         <button type="button" class="button secondary" data-key="e">Interact</button>
       </div>
+      <div class="beta-pad" aria-label="Vehicle controls" hidden>
+        <button type="button" class="button secondary" data-drive="wa">Drive left</button>
+        <button type="button" class="button secondary" data-drive="w">Drive straight</button>
+        <button type="button" class="button secondary" data-drive="wd">Drive right</button>
+        <button type="button" class="button secondary" data-drive="s">Back up</button>
+      </div>
       <p class="note">No countdown while the test room is visible. Take back controls or end the session anytime. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
     </div>
   </div>`;
@@ -32,18 +38,22 @@ export function mountBetaRoom() {
   const stop = host.querySelector('[data-beta-stop]');
   const status = host.querySelector('[data-beta-status]');
   const buttons = [...host.querySelectorAll('[data-key]')];
-  let token = '', armed = false, ready = false, rpt;
+  const vehiclePad = host.querySelector('[aria-label="Vehicle controls"]');
+  const driveButtons = [...host.querySelectorAll('[data-drive]')];
+  let token = '', armed = false, ready = false, vehicle = false, rpt;
   const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
   const update = () => {
     grant.disabled = !ready || armed;
     stop.disabled = !armed;
     for (const b of buttons) b.disabled = !armed;
+    vehiclePad.hidden = !vehicle;
+    for (const b of driveButtons) b.disabled = !armed || !vehicle;
     if (!armed) { clearInterval(rpt); rpt = null; }
   };
   const disarm = () => { armed = false; post('revoke'); update(); };
   open.onclick = () => {
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
-    ready = false; armed = false;
+    ready = false; armed = false; vehicle = false;
     const url = new URL('../world.html', location.href);
     url.searchParams.set('mission-preview', 'digital-mindset');
     url.searchParams.set('beta-room', token);
@@ -64,7 +74,9 @@ export function mountBetaRoom() {
     const m = e.data;
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
-    ready = true; armed = m.armed === true; update();
+    ready = true; armed = m.armed === true;
+    if (m.kind === 'scene') vehicle = m.mode === 'vehicle';
+    update();
     if (m.kind === 'scene') {
       status.textContent = `${armed ? 'Handoff active' : 'Your controls'} · ${m.scene} · ${m.mode}`;
     }
@@ -82,6 +94,9 @@ export function mountBetaRoom() {
       if (armed && (e.detail === 0 || button.dataset.key === 'e')) post('pulse', button.dataset.key);
     });
   }
+  for (const button of driveButtons) button.onclick = () => {
+    if (armed && vehicle) post('drive', button.dataset.drive);
+  };
   window.addEventListener('pagehide', disarm);
   document.addEventListener('visibilitychange', () => { if (document.hidden) disarm(); });
   update();

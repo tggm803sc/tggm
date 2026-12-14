@@ -1,5 +1,9 @@
 export const SCOPE = 'tgg-beta-room-v1';
 export const PULSE_MS = 220;
+export const DRIVE_PULSE_MS = 900;
+const driveKeys = new Map([
+  ['w', ['w']], ['wa', ['w', 'a']], ['wd', ['w', 'd']], ['s', ['s']],
+]);
 const actions = new Set(['w', 'a', 's', 'd', ' ', 'e']);
 export const validBetaId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
@@ -8,6 +12,7 @@ export function betaCommand(event, { parent, origin, token }) {
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key };
   if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key };
   return null;
 }
@@ -35,7 +40,11 @@ export function installBetaRoom(session) {
     }
     if (!armed || document.hidden || document.querySelector('dialog[open]')) return;
     stopActions(); stopActions = () => {};
-    if (cmd.key === 'e') session.tapInteract();
+    if (cmd.kind === 'drive') {
+      if (session.betaReadout().mode !== 'vehicle') return;
+      const releases = driveKeys.get(cmd.key).map(key => session.betaMove(key, DRIVE_PULSE_MS));
+      stopActions = () => { for (const release of releases) release(); };
+    } else if (cmd.key === 'e') session.tapInteract();
     else stopActions = session.betaMove(cmd.key, PULSE_MS);
     emit({ kind: 'input', armed: true, key: cmd.key });
   }
