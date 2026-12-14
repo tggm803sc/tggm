@@ -10,6 +10,7 @@ const read=async name=>readFile(join(out,name),'utf8').catch(()=>null);
 const json=async name=>{const body=await read(name);return body?JSON.parse(body):null;};
 const origin=await read('build-origin.txt');
 const boot=await read('android-os.txt');
+const nativeChrome=await json('android-native-chrome-start.json');
 const chrome=await json('android-browser-launch.json');
 const route=await json('batch17-acceptance.json');
 const log=await read('route.log');
@@ -26,11 +27,13 @@ const receipt={
   source:origin?Object.fromEntries(origin.trim().split('\n').map(line=>line.split('='))):null,
   os:boot?{release:lines[0],api:lines[1],reportedQemu:lines[2],chromePackage:packageMatch,
     chromeVersion:boot.match(/versionName=([^\s]+)/)?.[1] || null}:null,
+  nativeChrome,
   browser:chrome,
   assertions:{
     archiveDigest:state(Boolean(origin)),
     androidBoot:state(Boolean(boot),Boolean(origin)),
     chromePackage:state(Boolean(packageMatch),Boolean(boot)),
+    nativeChromeGameTab:state(Boolean(nativeChrome?.localGameTab),Boolean(packageMatch)),
     gameMenuInAndroid:state(Boolean(chrome?.menuReady),Boolean(packageMatch)),
     newCareer:state(saw(/STEP life:start\b/),Boolean(chrome?.menuReady)&&failed),
     outdoorContinue:state(saw(/STEP family-door:continued-outside\b/),saw(/STEP evidence:family-door-outside-saved\b/)&&failed),
@@ -39,7 +42,7 @@ const receipt={
   },
   caveat:'Android OS runs inside a GitHub-hosted emulator with software GPU rendering; this does not certify physical Android, Samsung, frame-rate, or personal-save behavior.',
   route:route?{passed:route.passed,failures:route.failures,steps:route.steps,observedRenderer:route.persisted?.perf?.graphics?.renderer??null}:null,
-  artifacts:(await Promise.all(['build-origin.txt','android-os.txt','android-browser-launch.json','android-os-game-menu.png','android-os-route-complete.png','android-device-final.png','route.log','emulator.log','http.log','batch17-acceptance.json'].map(async name=>await access(join(out,name)).then(()=>name,()=>null)))).filter(Boolean),
+  artifacts:(await Promise.all(['build-origin.txt','android-os.txt','android-native-chrome-start.json','android-chrome-start-blocker.txt','android-browser-launch.json','android-os-game-menu.png','android-os-route-complete.png','android-device-final.png','route.log','emulator.log','http.log','batch17-acceptance.json'].map(async name=>await access(join(out,name)).then(()=>name,()=>null)))).filter(Boolean),
 };
 receipt.fileEvidence=Object.fromEntries(await Promise.all(receipt.artifacts.map(async name=>{
   const bytes=await readFile(join(out,name));

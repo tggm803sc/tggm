@@ -21,7 +21,8 @@
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { chromium, _android as android } from 'playwright';
+import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -55,15 +56,17 @@ const storageState = garageSave ? { cookies: [], origins: [{
   localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
 }] } : undefined;
 const actualAndroid = process.env.TGG_ANDROID_OS === '1';
-let browser, androidDevice, androidContext, page;
+let browser, page;
+const deviceScreenshot = name => execFileSync('adb',['-s','emulator-5554','exec-out','screencap','-p'],{timeout:10000,maxBuffer:8*1024*1024});
 if (actualAndroid) {
   if (!resumeFamilyDoor || !touch || storageState) throw new Error('Android OS mode only accepts the fresh family route.');
-  const devices = await android.devices();
-  if (devices.length !== 1 || devices[0].serial() !== 'emulator-5554') throw new Error('Expected only the disposable Android emulator.');
-  androidDevice = devices[0];
-  androidContext = await androidDevice.launchBrowser({ pkg:'com.android.chrome', args:['--ignore-gpu-blocklist','--disable-fre','--no-default-browser-check'] });
-  page = androidContext.pages()[0] || await androidContext.newPage();
-  await page.goto(base,{waitUntil:'domcontentloaded'});
+  const endpoint='http://127.0.0.1:9223';
+  browser=await chromium.connectOverCDP(endpoint,{timeout:18000});
+  const context=browser.contexts()[0];
+  if(!context) throw new Error('Android Chrome did not expose a browser context.');
+  page=context.pages().find(p=>p.url().startsWith(base)) || context.pages()[0];
+  if(!page) throw new Error('Android Chrome did not expose the intent-launched tab.');
+  if(!page.url().startsWith(base)) await page.goto(base,{waitUntil:'domcontentloaded',timeout:20000});
   const browserIdentity=await page.evaluate(() => ({
     ua:navigator.userAgent, platform:navigator.userAgentData?.platform || navigator.platform,
     width:innerWidth, height:innerHeight, dpr:devicePixelRatio, touch:navigator.maxTouchPoints,
@@ -75,9 +78,9 @@ if (actualAndroid) {
   await page.getByRole('button',{name:/^start a new life/i}).first().waitFor({state:'visible',timeout:45000});
   await mkdir(evidenceDir,{recursive:true});
   await writeFile(path.join(evidenceDir,'android-browser-launch.json'),JSON.stringify({
-    ...browserIdentity, device:androidDevice.model(), serial:androidDevice.serial(), menuReady:true, routeComplete:false,
+    ...browserIdentity, device:'disposable API35 host emulator', serial:'emulator-5554', menuReady:true, routeComplete:false,
   },null,2)+'\n');
-  await androidDevice.screenshot({path:path.join(evidenceDir,'android-os-game-menu.png')});
+  await writeFile(path.join(evidenceDir,'android-os-game-menu.png'),deviceScreenshot());
   console.log('ACTUAL_ANDROID_GAME_MENU',JSON.stringify(browserIdentity));
 } else {
   browser = await chromium.launch({
@@ -1495,7 +1498,7 @@ try {
   await writeFile(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
   console.log('EVIDENCE', evidencePath);
   console.log('RESULT', evidence.passed ? 'PASS' : 'FAIL', `${steps.length} steps`, `${failures.length} failures`);
-  if (actualAndroid && evidence.passed) await androidDevice.screenshot({path:path.join(evidenceDir,'android-os-route-complete.png')});
+  if (actualAndroid && evidence.passed) await writeFile(path.join(evidenceDir,'android-os-route-complete.png'),deviceScreenshot());
   if (!evidence.passed) process.exitCode = 1;
 } catch (error) {
   fail('run', error.stack || error.message);
@@ -1505,8 +1508,5 @@ try {
   await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null, physicalAndroid: false, viewport: { width, height }, normalControlsOnly: true, input: touch ? 'touch' : 'keyboard', rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
   await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
-  if (actualAndroid) {
-    await androidContext?.close();
-    await androidDevice?.close();
-  } else await browser.close();
+  await browser.close();
 }

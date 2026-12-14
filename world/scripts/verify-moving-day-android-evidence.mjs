@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const required=[
-  'build-origin.txt','android-os.txt','android-browser-launch.json','android-os-game-menu.png',
+  'build-origin.txt','android-os.txt','android-native-chrome-start.json','android-browser-launch.json','android-os-game-menu.png',
   'android-os-route-complete.png','route.log','batch17-acceptance.json',
 ];
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -28,6 +28,8 @@ export async function verifyEvidence(expect, read) {
   for(const [key,value] of Object.entries(expect.source)) {
     assert(value && origin[key]===value && receipt.source?.[key]===value,'Wrong compiled game origin: '+key);
   }
+  const guest=parsed(files['android-native-chrome-start.json']);
+  assert(guest.serial==='emulator-5554' && guest.app==='com.android.chrome' && guest.localGameTab===true && /Android/i.test(guest.ua),'Missing native Chrome local game tab');
   const chrome=parsed(files['android-browser-launch.json']);
   const boot=String(files['android-os.txt']).trim().split(/\r?\n/);
   assert(boot[1]==='35' && boot[2]==='1' && /^package:/.test(boot[3]||'') && /Chrome|chrome/i.test(boot[3]),'Android 35 emulator and Chrome package not proven');
@@ -47,7 +49,7 @@ export async function verifyEvidence(expect, read) {
     assert(b.length>32 && b.subarray(0,8).toString('hex')==='89504e470d0a1a0a' &&
       b.subarray(12,16).toString()==='IHDR' && b.readUInt32BE(16)>0 && b.readUInt32BE(20)>0,'Invalid Android screenshot: '+name);
   }
-  assert(Object.keys(receipt.assertions||{}).length>=7 && Object.values(receipt.assertions).every(state=>state==='passed'),
+  assert(Object.keys(receipt.assertions||{}).length>=8 && Object.values(receipt.assertions).every(state=>state==='passed'),
     'Maker omitted or did not pass an assertion');
   return {complete:true,run:receipt.run,source:receipt.source,physicalDeviceVerified:false};
 }

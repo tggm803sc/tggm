@@ -11,6 +11,7 @@ function fixture() {
   const files={
     'build-origin.txt':Buffer.from(Object.entries(expect.source).map(([k,v])=>k+'='+v).join('\n')),
     'android-os.txt':Buffer.from('15\n35\n1\npackage:/system/product/Chrome/com.android.chrome/base.apk\nversionName=124'),
+    'android-native-chrome-start.json':encode({serial:'emulator-5554',app:'com.android.chrome',localGameTab:true,ua:'Android Chrome/124'}),
     'android-browser-launch.json':encode({serial:'emulator-5554',menuReady:true,touch:1,ua:'Android Chrome/124'}),
     'android-os-game-menu.png':png,'android-os-route-complete.png':Buffer.from(png),
     'batch17-acceptance.json':encode({actualAndroidOS:true,physicalAndroid:false,normalControlsOnly:true,
@@ -18,7 +19,7 @@ function fixture() {
     'route.log':Buffer.from('ACTUAL_ANDROID_GAME_MENU\nSTEP life:start\nSTEP family-door:continued-outside\nSTEP family-door:normal-touch-round-trip\nRESULT PASS 32 steps 0 failures'),
   };
   const receipt={run:{...expect.run},source:{...expect.source},physicalDeviceVerified:false,
-    fileEvidence:{},assertions:Object.fromEntries('a b c d e f g'.split(' ').map(k=>[k,'passed']))};
+    fileEvidence:{},assertions:Object.fromEntries('a b c d e f g h'.split(' ').map(k=>[k,'passed']))};
   const stamp=()=> {
     for(const [name,bytes] of Object.entries(files)) if(name!=='tgg-android-verification.json') {
       receipt.fileEvidence[name]={bytes:bytes.length,sha256:digest(bytes)};
