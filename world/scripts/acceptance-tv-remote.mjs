@@ -17,9 +17,12 @@ const installResourceAudit = async page => {
     const stats={createdWebglContexts:0,lostWebglContexts:0,restoredWebglContexts:0,
       loadedImageCount:0,approxDecodedImageBytes:0,largestImageEdge:0,contextSurfaces:[],contextRecords:[]};
     const contexts=new WeakSet(),images=new WeakSet();
+    // In this disposable browser only, retain enough stack frames to expose the
+    // app-level caller above Three.js WebGLRenderer construction.
+    Error.stackTraceLimit=Math.max(Error.stackTraceLimit||10,24);
     // Report bundle call sites, never local origins or private hostnames.
-    const stackSite=()=>String(new Error().stack||'').split('\n').slice(2,6)
-      .map(line=>line.replace(/https?:\/\/[^/\s)]+/g,'<origin>').trim()).join(' | ').slice(0,300);
+    const stackSite=()=>String(new Error().stack||'').split('\n').slice(2,18)
+      .map(line=>line.replace(/https?:\/\/[^/\s)]+/g,'<origin>').trim()).join(' | ').slice(0,1500);
 
     // Playwright-only, read-only observation of active WebGL canvas and uploads.
     const observeContext=(gl,canvas)=>{
@@ -336,6 +339,65 @@ try {
     continued.pose.player.z - savedAt.pose.player.z) < 0.4, 'Continue restores the ordinary saved spot');
   await fresh.screenshot({ path: output + '/tv-continue-standing.png' });
   console.log('PASS title D-pad/Enter, native name editing, lying → OK → stand, D-pad walk, Back pause, Save → Continue standing');
+
+  // A second real new-life/bed-exit on the SAME disposable browser tab tests
+  // renderer teardown and reconstruction without modifying game lifecycle code.
+  // This creates a new WebGLRenderer: compare deltas per live renderer, not
+  // assume the previous renderer's 74 textures must become 104.
+  const summarizeWake = metrics => {
+    const active=metrics.canvases.filter(canvas=>canvas.attached&&!canvas.contextLost
+      &&canvas.label==='TGG World play area').at(-1)||null;
+    return {contextsCreated:metrics.contextsCreated,contextsLost:metrics.contextsLost,
+      liveDetached:metrics.canvases.filter(canvas=>!canvas.attached&&!canvas.contextLost)
+        .map(canvas=>({index:canvas.index,backing:[canvas.drawingBufferWidth,canvas.drawingBufferHeight],
+          textures:canvas.trackedTextures,createdAt:canvas.createdAt})),
+      activeIndex:active?.index??null,activeTextures:active?.trackedTextures??null,
+      activeFramebufferTextures:active?.framebufferAttachedTextures??null,
+      activeEstimatedRGBABytes:active?.estimatedRGBABytes??null,
+      activeOriginGroups:active?.textureOriginGroups??[]};
+  };
+  const firstMount=summarizeWake(bedroomMetrics);
+  const firstWake=summarizeWake(wakeMetrics);
+  // Public acceptance API is the same New Life route as the main menu.
+  await fresh.evaluate(() => window.__TGG_WORLD__.showCreation());
+  const secondName=fresh.getByLabel('Character name');
+  await secondName.waitFor();
+  await secondName.fill('JordanSecond');
+  const secondMenu=name=>fresh.getByRole('button',{name}).first();
+  await secondMenu(/^continue$/i).click();
+  await fresh.locator('.w-card-choice').first().click();
+  await secondMenu(/^continue$/i).click();
+  await secondMenu(/^continue$/i).click();
+  await fresh.locator('.w-card-choice').filter({hasText:'Music Producer'}).waitFor();
+  await choose(fresh,/Music Producer/i);
+  await choose(fresh,/^continue$/i);
+  await secondMenu(/^start career$/i).waitFor();
+  await choose(fresh,/^start career$/i);
+  await fresh.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
+  await fresh.locator('.w-menu-entry:not(.is-disabled)').first().click({noWaitAfter:true});
+  await started(fresh);
+  const secondBed=await resourceSnapshot(fresh);
+  console.log('TV REPEAT CYCLE second-bedroom-mount '+JSON.stringify(summarizeWake(secondBed)));
+  await fresh.waitForFunction(() => /OK.*get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  await fresh.locator('.w-prompt').focus();
+  await fresh.keyboard.press('Enter');
+  await fresh.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.done?.includes('wake'));
+  await waitUpright(fresh);
+  const secondWake=await resourceSnapshot(fresh);
+  console.log('TV REPEAT CYCLE second-after-wake '+JSON.stringify(summarizeWake(secondWake)));
+  const secondWakePose=await wakeSnapshot(fresh);
+  assert.equal(secondWakePose.wakes,1,'second disposable new life completes the real bed exit exactly once');
+  assert.ok(upright(secondWakePose),'second cycle returns to a standing avatar');
+  const secondMount=summarizeWake(secondBed);
+  const secondStand=summarizeWake(secondWake);
+  console.log('TV WAKE CYCLE COMPARISON '+JSON.stringify({
+    method:'two disposable new-life bedroom wake routes; no production save changes',
+    first:{mount:firstMount,wake:firstWake,deltaTextures:firstWake.activeTextures-firstMount.activeTextures},
+    second:{mount:secondMount,wake:secondStand,deltaTextures:secondStand.activeTextures-secondMount.activeTextures},
+    comparisonIsSameWebGLContext:false,
+    note:'Separate renderer instances cannot establish cumulative growth within one renderer; inspect surviving detached contexts separately.'
+  }));
+  console.log('PASS second disposable new-life bed exit and per-renderer resource comparison');
   await fresh.close();
 
   const garage = await pageFor({storageState:{cookies:[],origins:[{origin:url.origin,
