@@ -21,16 +21,12 @@
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { chromium } from 'playwright';
+import { chromium, _android as android } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
-const browser = await chromium.launch({
-  ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-});
 // 640x400 keeps the software renderer above the movement-integration floor.
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
@@ -52,13 +48,44 @@ if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
 if (streetRevealCheck && (!garageStartOnly || !['play','skip','reduced'].includes(streetRevealCheck))) {
   throw new Error('TGG_STREET_REVEAL requires garage-start mode and play, skip or reduced.');
 }
-const width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
-const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
+let width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
+let height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
 const storageState = garageSave ? { cookies: [], origins: [{
   origin: new URL(base).origin,
   localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
 }] } : undefined;
-const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch });
+const actualAndroid = process.env.TGG_ANDROID_OS === '1';
+let browser, androidDevice, androidContext, page;
+if (actualAndroid) {
+  if (!resumeFamilyDoor || !touch || storageState) throw new Error('Android OS mode only accepts the fresh family route.');
+  const devices = await android.devices();
+  if (devices.length !== 1 || devices[0].serial() !== 'emulator-5554') throw new Error('Expected only the disposable Android emulator.');
+  androidDevice = devices[0];
+  androidContext = await androidDevice.launchBrowser({ pkg:'com.android.chrome', args:['--ignore-gpu-blocklist','--disable-fre','--no-default-browser-check'] });
+  page = androidContext.pages()[0] || await androidContext.newPage();
+  await page.goto(base,{waitUntil:'domcontentloaded'});
+  const browserIdentity=await page.evaluate(() => ({
+    ua:navigator.userAgent, platform:navigator.userAgentData?.platform || navigator.platform,
+    width:innerWidth, height:innerHeight, dpr:devicePixelRatio, touch:navigator.maxTouchPoints,
+  }));
+  if (!/Android/i.test(browserIdentity.ua+' '+browserIdentity.platform) || !browserIdentity.touch) {
+    throw new Error('Browser is not Android on the emulator: '+JSON.stringify(browserIdentity));
+  }
+  width=browserIdentity.width; height=browserIdentity.height;
+  await page.getByRole('button',{name:/^start a new life/i}).first().waitFor({state:'visible',timeout:45000});
+  await mkdir(evidenceDir,{recursive:true});
+  await writeFile(path.join(evidenceDir,'android-browser-launch.json'),JSON.stringify({
+    ...browserIdentity, device:androidDevice.model(), serial:androidDevice.serial(), menuReady:true, routeComplete:false,
+  },null,2)+'\n');
+  await androidDevice.screenshot({path:path.join(evidenceDir,'android-os-game-menu.png')});
+  console.log('ACTUAL_ANDROID_GAME_MENU',JSON.stringify(browserIdentity));
+} else {
+  browser = await chromium.launch({
+    ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
+    args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'],
+  });
+  page = await browser.newPage({storageState,viewport:{width,height},hasTouch:touch,isMobile:touch});
+}
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
@@ -1455,7 +1482,8 @@ try {
     base,
     normalControlsOnly: true,
     input: touch ? 'touch' : 'keyboard',
-    rendererMode: 'Chromium SwiftShader software rendering',
+    rendererMode: actualAndroid ? 'Chrome inside real emulated Android OS' : 'Chromium SwiftShader software rendering',
+    actualAndroidOS: actualAndroid,
     debugTeleportUsed: false,
     failures,
     steps,
@@ -1467,6 +1495,7 @@ try {
   await writeFile(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
   console.log('EVIDENCE', evidencePath);
   console.log('RESULT', evidence.passed ? 'PASS' : 'FAIL', `${steps.length} steps`, `${failures.length} failures`);
+  if (actualAndroid && evidence.passed) await androidDevice.screenshot({path:path.join(evidenceDir,'android-os-route-complete.png')});
   if (!evidence.passed) process.exitCode = 1;
 } catch (error) {
   fail('run', error.stack || error.message);
@@ -1476,5 +1505,8 @@ try {
   await writeFile(path.join(evidenceDir, 'batch17-acceptance.json'), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), base, buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null, physicalAndroid: false, viewport: { width, height }, normalControlsOnly: true, input: touch ? 'touch' : 'keyboard', rendererMode: 'Chromium SwiftShader software rendering', debugTeleportUsed: false, steps, failures, passed: false }, null, 2) + '\n');
   await page.screenshot({ path: path.join(evidenceDir, 'acceptance-failure.png') }).catch(() => {});
 } finally {
-  await browser.close();
+  if (actualAndroid) {
+    await androidContext?.close();
+    await androidDevice?.close();
+  } else await browser.close();
 }
