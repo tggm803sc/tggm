@@ -39,3 +39,22 @@ export function corridorTrafficYield(car, vehicle, lanes, traffic) {
   }
   return { speed, lane };
 }
+
+// Test-room traffic presets are gameplay approximations, not live traffic.
+export function corridorFlowSpeed(mode, car) {
+  if (mode === 'original') return car.authoredSpeed;
+  if (mode === 'free-flow') return car.halfLength > 3 ? 24 : 27 + car.speedVariation;
+  if (mode === 'busy') return car.halfLength > 3 ? 15 : 18 + car.speedVariation;
+  return null;
+}
+
+export function corridorLeadGap(car, traffic) {
+  let gap = Infinity;
+  for (const other of traffic) {
+    if (other === car || other.direction !== car.direction || !overlapsLane(car, other)) continue;
+    const ahead = (other.z - car.z) * car.direction;
+    if (ahead <= 0) continue;
+    gap = Math.min(gap, Math.max(0, ahead - other.halfLength - car.halfLength - BUMPER_SPACE));
+  }
+  return gap;
+}

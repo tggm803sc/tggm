@@ -88,6 +88,36 @@ function makeMaterials(anisotropy) {
 
 // ------------------------------------------------------------------ studio --
 
+// Recess the visible glass relative to the projecting masonry. All elements
+// occupy the upper facade or roof: the working doors and sidewalk stay clear.
+function studioUpperFacade(root, materials, quality) {
+  const { x, z: front, width, height } = STUDIO_ROW_FRONTAGE.studio;
+  const upper = new THREE.Group();
+  upper.name = 'studio-808-upper-facade';
+  const add = (name, w, h, d, mat, px, py, pz) => {
+    const mesh = box(w, h, d, mat, px, py, pz);
+    mesh.name = name;
+    upper.add(mesh);
+  };
+  for (const [i, dx] of [-12.2, -6.2, 6.1, 12.2].entries()) {
+    const px = x + dx;
+    const y = 9.65;
+    add('studio-upper-window-frame', 3.15, 2.78, .32, materials.kerb, px, y, front + .16);
+    add('studio-upper-glazing', 2.68, 2.28, .07,
+      i === 1 || i === 3 ? materials.interiorGlow : materials.steel, px, y, front + .34);
+    add('studio-upper-window-sill', 3.38, .19, .62, materials.kerb, px, y - 1.36, front + .22);
+    if (quality !== 'android') {
+      add('studio-upper-window-mullion', .075, 2.28, .1, materials.steel, px, y, front + .44);
+      add('studio-upper-window-transom', 2.68, .075, .1, materials.steel, px, y + .49, front + .44);
+    }
+  }
+  add('studio-roof-cornice', width + .3, .43, .78, materials.kerb, x, height - .28, front + .13);
+  add('studio-roof-parapet', width, .62, .45, materials.brickDark, x, height + .28, front - .14);
+  add('studio-roof-coping', width + .3, .12, .68, materials.kerb, x, height + .62, front - .14);
+  add('studio-roof-mechanical-screen', 6.4, 1.08, 2.6, materials.steel, x + 7.1, height + .54, front - 4.5);
+  root.add(upper);
+}
+
 function studioFrontage(root, materials, quality) {
   const full = quality !== 'android';
   const { x } = STUDIO_ROW_FRONTAGE.studio;
@@ -501,6 +531,7 @@ export function buildStudioRowFrontage({ settings = {}, quality = 'pc' } = {}) {
   const materials = makeMaterials(anisotropy);
 
   studioFrontage(group, materials, quality);
+  studioUpperFacade(group, materials, quality);
   bookingDesk(group, materials);
   labelOffice(group, materials, quality);
   shopUnits(group, materials, quality);

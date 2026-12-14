@@ -1,3 +1,4 @@
+import { validBetaId } from './game/beta-room-bridge.js';
 /**
  * TGG World persistent career saves.
  *
@@ -9,9 +10,10 @@ import { ORIGIN_DEFAULT, newLifeState } from './entry.js';
 
 export const SAVE_FORMAT = 'tgg-world-save';
 export const SAVE_VERSION = 1;
-export const SAVE_KEY = typeof location !== 'undefined' &&
-  new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset'
-  ? 'tgg-world:qa:digital-mindset:saves:v1'
+const params = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+const betaRoom = typeof window !== 'undefined' && window.parent !== window && validBetaId(params?.get('beta-room'));
+export const SAVE_KEY = betaRoom ? 'tgg-world:qa:beta-room:saves:v1'
+  : params?.get('mission-preview') === 'digital-mindset' ? 'tgg-world:qa:digital-mindset:saves:v1'
   : 'tgg-world:saves:v1';
 export const SLOT_LIMIT = 3;
 
@@ -24,6 +26,7 @@ function memoryStore() {
   };
 }
 
+const volatileStorage = memoryStore();
 export function defaultStorage() {
   try {
     if (typeof localStorage !== 'undefined' && localStorage) {
@@ -35,7 +38,7 @@ export function defaultStorage() {
   } catch {
     // private mode or blocked storage
   }
-  return memoryStore();
+  return volatileStorage;
 }
 
 /**

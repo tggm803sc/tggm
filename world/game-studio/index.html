@@ -1,15 +1,59 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0d14"><meta name="description" content="TGG Game Production Supervisor and Game Concept Designer — plan, design, build, test and ship original games."><title>TGG Game Production & Concept Design</title><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./visual-2027.css"></head>
-<body><div class="shell"><aside class="sidebar"><a class="brand" href="../index.html"><span class="brand-mark">T</span><span><strong>TGG</strong><small>GAME PRODUCTION SYSTEMS</small></span></a><div class="side-label">SUPERVISOR SUITE</div><nav><a href="#overview">◫ <span>Production overview</span></a><a href="#phases">▦ <span>Lifecycle & milestones</span></a><a href="#backlog">☷ <span>Production backlog</span></a><a href="#departments">✣ <span>Game departments</span></a><a href="#risks">⚑ <span>Risk register</span></a><a href="#budget">＄ <span>Budget plan</span></a><a href="#concepts">◇ <span>Concept designer</span></a><a href="#levels">⌖ <span>World / level design</span></a><a href="#quality">✓ <span>QA & release gates</span></a></nav><div class="sidebar-foot"><span class="dot"></span> Local-first workspace<small>Connected AI/runtime adapters pending</small></div></aside>
-<main class="main"><header class="topbar"><div><span class="eyebrow">TGG CREATIVE UNIVERSE / INTERACTIVE ENTERTAINMENT</span><h1>Game Production Supervisor</h1><p>From the first playable concept to launch, certification and live operations.</p></div><div class="top-actions"><span class="pill">MVP · LOCAL</span><button id="import" class="button secondary" type="button">Import production pack</button><input id="production-pack-file" type="file" accept="application/json,.json" hidden><button id="export" class="button secondary">Export production pack</button></div></header>
-<section class="panel" aria-labelledby="production-workspaces">
-  <div class="section-head"><h2 id="production-workspaces">Production workspaces</h2></div>
-  <nav class="actions" aria-label="TGG production tools">
-    <a class="button secondary" href="../world.html">TGG World and Avatar Studio</a>
-    <a class="button secondary" href="../builder.html">World Builder</a>
-    <a class="button secondary" href="../graphics.html">Graphics Studio</a>
-    <a class="button secondary" href="../animators-supervisor/index.html">Animation Supervisor</a>
-    <a class="button secondary" href="../film-studio/digital-production.html">Film Production</a>
+<body><div class="shell"><aside class="sidebar"><a class="brand" href="../index.html"><span class="brand-mark">T</span><span><strong>TGG</strong><small>GAME STUDIO · 2027</small></span></a><div class="side-label">SUPERVISOR SUITE</div><nav aria-label="Studio sections"><a href="#shared-test-room">▶ <span>Private test room</span></a><a href="#production-tools">▦ <span>Production workspaces</span></a><a href="#project-files">▣ <span>Project files</span></a><a href="#overview">◫ <span>Production overview</span></a><a href="#phases">▦ <span>Lifecycle & milestones</span></a><a href="#backlog">☷ <span>Production backlog</span></a><a href="#departments">✣ <span>Game departments</span></a><a href="#risks">⚑ <span>Risk register</span></a><a href="#budget">＄ <span>Budget plan</span></a><a href="#concepts">◇ <span>Concept designer</span></a><a href="#levels">⌖ <span>World / level design</span></a><a href="#quality">✓ <span>QA & release gates</span></a></nav><div class="sidebar-foot"><span class="dot"></span> Local-first workspace<small>Connected AI/runtime adapters pending</small></div></aside>
+<main class="main">
+<header class="topbar studio-hero" id="studio-top">
+  <div class="studio-hero-copy">
+    <span class="eyebrow studio-kicker">TRU GO GETTA PRODUCTIONS <span> / </span> WORKSPACE 01</span>
+    <h1>TGG Game Studio <span>2027</span></h1>
+    <p>Build the world, run a private playtest, and track what’s ready to ship.</p>
+    <div class="studio-shortcuts"><a class="button primary" href="#shared-test-room">Open test room</a><a class="button secondary" href="#production-tools">Browse production tools</a></div>
+  </div>
+  <div class="studio-hero-tools"><span class="pill">PRIVATE WORKSPACE</span><div class="top-actions"><button id="import" class="button secondary" type="button">Import production pack</button><input id="production-pack-file" type="file" accept="application/json,.json" hidden><button id="export" class="button secondary">Export production pack</button></div></div>
+</header>
+<section id="shared-test-room" data-beta-room class="panel"></section>
+<section id="asset-lab" data-tgg-asset-lab class="panel"></section>
+<section class="panel" id="production-tools" aria-labelledby="production-workspaces">
+  <div class="section-head"><div><h2 id="production-workspaces">Production workspaces</h2><p>Open the tool you need without loading every workspace into the game.</p></div></div>
+  <h3 id="workspace-category-0">Play & build</h3>
+  <nav class="actions" aria-labelledby="workspace-category-0">
+    <a class="button secondary" href="#shared-test-room">Shared Test Room</a>
+    <a class="button secondary" href="../world.html" target="_blank" rel="noopener">TGG World and Avatar Studio</a>
+    <a class="button secondary" href="../builder.html" target="_blank" rel="noopener">World Builder</a>
+    <a class="button secondary" href="../real-city.html" target="_blank" rel="noopener">Real City</a>
+    <a class="button secondary" href="../play.html" target="_blank" rel="noopener">Play experience</a>
+  </nav>
+  <h3 id="workspace-category-1">Design, art & film</h3>
+  <nav class="actions" aria-labelledby="workspace-category-1">
+    <a class="button secondary" href="#asset-lab">TGG 3D Asset Lab</a>
+    <a class="button secondary" href="../graphics.html" target="_blank" rel="noopener">Graphics Studio</a>
+    <a class="button secondary" href="../animators-supervisor/index.html" target="_blank" rel="noopener">Animation Supervisor</a>
+    <a class="button secondary" href="../film-studio/digital-production.html" target="_blank" rel="noopener">Film Production</a>
+    <a class="button secondary" href="../film-studio/concept-designer.html" target="_blank" rel="noopener">Concept Designer</a>
+    <a class="button secondary" href="../film-studio/asset-review.html" target="_blank" rel="noopener">Asset Review</a>
+    <a class="button secondary" href="../identity.html" target="_blank" rel="noopener">Identity Studio</a>
+  </nav>
+  <h3 id="workspace-category-2">Engineering & production</h3>
+  <nav class="actions" aria-labelledby="workspace-category-2">
+    <a class="button secondary" href="../forge.html" target="_blank" rel="noopener">Forge</a>
+    <a class="button secondary" href="../engineering.html" target="_blank" rel="noopener">Engineering</a>
+    <a class="button secondary" href="../projectforge.html" target="_blank" rel="noopener">Project Forge</a>
+    <a class="button secondary" href="../workbench.html" target="_blank" rel="noopener">Workbench</a>
+    <a class="button secondary" href="../specialists.html" target="_blank" rel="noopener">Specialists</a>
+    <a class="button secondary" href="../cloud.html" target="_blank" rel="noopener">TGG Cloud workspace</a>
+    <a class="button secondary" href="../universe.html" target="_blank" rel="noopener">Creative Universe</a>
+    <a class="button secondary" href="#departments">24 specialist departments</a>
+    <a class="button secondary" href="#quality">QA and release gates</a>
+  </nav>
+  <p class="note">Workspace links do not start a cloud worker, enable remote control, connect a desktop engine, or approve releases. Those integrations have their own verification and approval gates.</p>
+</section>
+<section class="panel" id="project-files" aria-labelledby="project-files-title">
+  <div class="section-head"><div><span class="eyebrow">TGG PROJECT FILES</span><h2 id="project-files-title">Source, assets &amp; production packs</h2>
+  <p>Open the official project or review assets. Use Import production pack to load a project JSON you select. This workspace does not scan or copy your PC files.</p></div></div>
+  <nav class="actions" aria-label="TGG project file tools">
+    <a class="button secondary" href="https://github.com/tggm803sc/tggm" target="_blank" rel="noopener noreferrer">Official TGG source</a>
+    <a class="button secondary" href="../film-studio/asset-review.html" target="_blank" rel="noopener">Review project assets</a>
+    <a class="button secondary" href="#studio-top">Import or export a production pack</a>
   </nav>
 </section>
 <section id="overview" class="metrics"><article class="metric"><span>Production tasks</span><strong id="m-total">0</strong><small>Across all departments</small></article><article class="metric"><span>Milestones attested</span><strong id="m-phases">0 / 8</strong><small>Team attestations</small></article><article class="metric"><span>Concept briefs</span><strong id="m-concepts">0</strong><small>Original game designs</small></article><article class="metric"><span>Release readiness</span><strong id="m-ready">0%</strong><small>Required release gates</small></article></section>

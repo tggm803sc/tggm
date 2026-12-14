@@ -431,3 +431,22 @@ export function resolveVehicleCamera(options = {}, colliders = [], { minBoom = M
   };
 }
 
+
+/**
+ * A chase eye must never render from inside a named interior, including
+ * intermediate frames while the follow position eases. This is camera-only:
+ * an open doorway remains open for vehicles and pedestrians.
+ */
+export function vehicleCameraRoomFloor(mode, position, rooms = []) {
+  if (!['chase', 'chase-close', 'chase-far'].includes(mode)) return position.y;
+  const margin = 0.28;
+  let y = position.y;
+  for (const room of rooms) {
+    if (!room || ![room.minX, room.maxX, room.minZ, room.maxZ, room.ceiling].every(Number.isFinite)) continue;
+    if (position.x < room.minX - margin || position.x > room.maxX + margin ||
+      position.z < room.minZ - margin || position.z > room.maxZ + margin) continue;
+    // Ceiling is the interior height; include roof thickness and lens clearance.
+    y = Math.max(y, room.ceiling + 0.85);
+  }
+  return y;
+}

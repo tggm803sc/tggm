@@ -5,6 +5,7 @@ import {
   VEHICLE_CAMERA_IDS,
   resolveCameraCollision,
   resolveVehicleCamera,
+  vehicleCameraRoomFloor,
   vehicleCameraMode,
   vehicleCameraPose,
 } from '../src/world/game/vehicle-camera.js';
@@ -204,4 +205,19 @@ test('chase orbit keeps the camera outside and the target on the cab', () => {
   assert.notEqual(left.position.x, right.position.x);
   assert.ok(left.target.z > van.z && right.target.z > van.z);
   assert.ok(left.position.y > 2.7 && right.position.y > 2.7);
+});
+
+test('Chester interior bounds keep the rendered chase eye above the roof during easing', () => {
+  const rooms = [{ minX: 11, maxX: 20.25, minZ: 17.5, maxZ: 26.5, ceiling: 3.04 }];
+  const a = { x: 16, y: 2.7, z: 16 };
+  const b = { x: 16, y: 2.7, z: 28 };
+  const eased = { x: 16, y: 2.7, z: (a.z + b.z) / 2 };
+  for (const mode of ['chase', 'chase-close', 'chase-far']) {
+    assert.equal(vehicleCameraRoomFloor(mode, a, rooms), a.y);
+    assert.equal(vehicleCameraRoomFloor(mode, b, rooms), b.y);
+    assert.ok(vehicleCameraRoomFloor(mode, eased, rooms) > 3.29);
+    assert.ok(vehicleCameraRoomFloor(mode, { ...eased, z: 17.3 }, rooms) > 3.29);
+  }
+  assert.equal(vehicleCameraRoomFloor('cockpit', eased, rooms), eased.y);
+  assert.equal(vehicleCameraRoomFloor('chase', { ...eased, y: 7 }, rooms), 7);
 });

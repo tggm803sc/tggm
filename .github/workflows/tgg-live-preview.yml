@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: world
@@ -20,7 +20,20 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - name: Check corridor graphics, driving and save isolation together
+        run: node --test test/{world-midtown-facade,world-studio-row,world-build-kits,world-furniture-room,world-tgg-appliance-generator,beta-preview-update,corridor-traffic-appearance,beta-corridor-layout,beta-layout-versions,beta-room,beta-autosave,corridor,geo-guidance,world-vehicle-camera,tgg-weather-graphics,tgg-graphics-supervisor,digital-mindset}.test.js
       - run: npm run build
+      - name: Install Chromium for private Live Editor proof
+        run: npx playwright install --with-deps chromium
+      - name: Verify the Live Editor applies and resets changes without reload
+        run: |
+          python3 -m http.server 4190 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/live-editor-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4190/game-studio/index.html >/dev/null
+          node scripts/accept-beta-live-editor.mjs http://127.0.0.1:4190/game-studio/index.html
+          node scripts/accept-beta-preview-update.mjs http://127.0.0.1:4190
+          node scripts/accept-tgg-asset-lab.mjs http://127.0.0.1:4190/game-studio/index.html
       - name: Verify preview entrypoints and stamp build
         run: |
           test -f dist/world.html

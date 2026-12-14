@@ -21,6 +21,7 @@ import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
+import { applyCorridorLayout } from './beta-corridor-layout.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { refreshApartmentFurniture } from './apartment-furniture.js';
@@ -162,7 +163,7 @@ import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFu
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
-import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
+import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision, vehicleCameraRoomFloor } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
@@ -405,6 +406,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
+  let pinStudioAfterTransfer = false;
   let pinnedOpeningVenue = null; // transient final marker beyond the Meridian road leg
   let familyWelcomeShown = false;
   let guidance = null;
@@ -3698,6 +3700,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
+    if (link.to === 'scene-district' && pinStudioAfterTransfer) {
+      pinStudioAfterTransfer = false;
+      navigateTo('venue:studio-808');
+    }
     if (link.to === 'scene-district' && pinnedOpeningVenue) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       const target = pinnedOpeningVenue;
@@ -4442,6 +4448,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       driving: mode === 'vehicle' });
   }
 
+  function pinDigitalMindsetStudio() {
+    if (currentSceneId === 'scene-district') return navigateTo('venue:studio-808');
+    const ready = navigateTo('journey:meridian');
+    pinStudioAfterTransfer = Boolean(ready);
+    if (ready && currentSceneId === 'scene-apartments') {
+      hud.showToast('Studio 808 · take the east exit to Main City / Meridian.', 5);
+    }
+    return ready;
+  }
   function navigateTo(pointId) {
     if (typeof pointId === 'string' && pointId.startsWith('opening-gig:')) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
@@ -4457,6 +4472,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // A manual destination or clear action replaces the previous gig route.
     pinnedOpeningVenue = null;
+    pinStudioAfterTransfer = false;
     // A destination is a journey, not a marker: it swaps which gates the drive
     // passes through and rebuilds the route for the whole chain of scenes.
     if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
@@ -5453,14 +5469,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   listen(engine.renderer.domElement, 'pointercancel', pointerUp);
   listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
 
+  const betaKeys = new Set();
   function inputVector(delta = 0) {
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
-    if (keys.has('w') || keys.has('arrowup')) y += 1;
-    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
-    if (keys.has('d') || keys.has('arrowright')) x += 1;
+    if (betaKeys.has('w') || keys.has('w') || keys.has('arrowup')) y += 1;
+    if (betaKeys.has('s') || keys.has('s') || keys.has('arrowdown')) y -= 1;
+    if (betaKeys.has('a') || keys.has('a') || keys.has('arrowleft')) x -= 1;
+    if (betaKeys.has('d') || keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
@@ -5779,7 +5796,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const fromX = vanState.x;
     const fromZ = vanState.z;
     const input = inputVector(delta);
-    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
+    const handbrake = betaKeys.has(' ') || keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
@@ -6623,6 +6640,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         cameraPosition.copy(desired);
         cameraTarget.copy(targetPoint);
       }
+      // Constrain the rendered eye after easing; otherwise the transition can
+      // still pass through the market even when the desired pose is outside.
+      cameraPosition.y = vehicleCameraRoomFloor(resolved.mode, cameraPosition, sceneInfo?.cameraRooms);
       engine.camera.position.copy(cameraPosition);
       engine.camera.lookAt(cameraTarget);
       // lookAt writes the full orientation, so the horizon tilt has to be added
@@ -8361,6 +8381,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The one public surface the host calls. It is named so the Studio's preview
   // can hand it to its own player instead of a second overlay.
   const publicApi = {
+    betaReadout: () => ({ scene: currentSceneId || 'Starting', mode,
+      vehicle: mode === 'vehicle' ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null }),
+    betaParkedForUpdate() {
+      return mode === 'vehicle' && Number.isFinite(vanState.speed) && Math.abs(vanState.speed) < .12 &&
+        !currentMissionId && !hud.phoneOpen && !hud.dialogueOpen && !hud.state.completeOpen &&
+        !sequencerOpen && !studioConsoleOpen && !recordingOpen && betaKeys.size === 0 && !!worldPosition();
+    },
+    betaSetExitGuideContrast(enabled) {
+      return currentSceneId === 'scene-corridor' && sceneInfo?.setExitGuideContrast?.(enabled) === true;
+    },
+    betaSetCorridorLook(target, variant) {
+      return currentSceneId === 'scene-corridor' && sceneInfo?.setCorridorLook?.(target, variant) === true;
+    },
+    betaApplyCorridorLayout(layout) {
+      return currentSceneId === 'scene-corridor' && sceneInfo?.root
+        ? applyCorridorLayout(sceneInfo.root, layout) : null;
+    },
+    betaMove(input, ms) {
+      if (!['w', 'a', 's', 'd', ' '].includes(input) || !Number.isFinite(ms) ||
+        ms < 1 || ms > 900 || currentMissionId || hud.phoneOpen || hud.dialogueOpen) return () => {};
+      betaKeys.add(input);
+      const release = () => { betaKeys.delete(input); clearTimeout(timer); };
+      const timer = setTimeout(release, ms);
+      return release;
+    },
     start,
     restart,
     worldPosition,
@@ -8386,6 +8431,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         && distance(player, sceneInfo.venue.activity) <= sceneInfo.venue.activity.radius,
     }),
     navigateTo,
+    pinDigitalMindsetStudio,
     tapInteract,
     syncPhone,
     /** Register the one listener the host uses to score a scene transition. */

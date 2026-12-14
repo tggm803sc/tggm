@@ -1,0 +1,11 @@
+# TGG I-77: Exit 82 reference and alignment
+Reviewed 2026-12-14. Rock Hill first; continue to Fort Mill and Charlotte only after the interchange is verified.
+
+- [City of Rock Hill](https://www.cityofrockhill.com/visitors/navigating-rock-hill) and [SCDOT Exit 82 flyer](https://info2.scdot.org/projects/ViewerFiles/I-77Exit82PIM_Flyer.pdf) confirm the Exit 82 A/B/C grouping and its connections to US 21 (Cherry Road) and SC 161 (Celanese Road). The project flyer is a proposed redesign, not evidence of as-built ramp geometry.
+- Use the [SCDOT GIS catalog](https://www.scdot.org/travel/travel-mappinggis.html) for route centerlines and [York County GIS](https://www.yorkcountysc.gov/239/GIS-Data-Download) for the building-footprint source after verifying its reuse terms. Reuse TGG's Rock Hill extract and original models where possible. Google Maps can help orient a human review; no Google meshes, textures, tiles or imagery go into the build.
+- Preserve the current drivable compressed corridor, its saves, and its fuel-stop mission. This pass improves visual cues; it does not replace the current single gameplay ramp with the physical interchange.
+- For the geometry pass, freeze the source date, separate existing ramps from construction proposals, align the centerlines and bridge crossings, then anchor original building models on permitted footprints. Check entry/exit branches, signage direction, and visible building silhouettes against the reference before changing the playable map.
+- Retest northbound and southbound, day and night, on the same camera and device. Confirm no road collision regression and compare graphics cost without raising the Android budget.
+
+## Traffic reference
+[SCDOT's 2024 York County counts](https://www.scdot.org/content/dam/scdot-legacy/travel/pdf/trafficcounts/2024/YORK.pdf#page=14) give 91,500 estimated daily vehicles on I-77 from Dave Lyle Boulevard to Cherry Road (station 2247), 74,500 from Cherry Road to Celanese Road (2249), and 125,100 from Celanese Road to South Sutton Road (2251). These are annual-average daily counts, not speeds, lane splits, current traffic, or a time-of-day distribution. The preview presets vary existing vehicle speeds and following distance; they do not yet reproduce the measured volume or change the authored ramps.

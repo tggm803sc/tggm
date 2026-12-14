@@ -52,6 +52,21 @@ function tileRect(index, cols, rows) {
   };
 }
 
+/** Different frontage rhythms for the blocks visible from Meridian's entrance.
+ * Values are normalized within an existing atlas tile; no extra draw calls. */
+export function planMidtownWindow(building, row, col) {
+  const seed = hash(building.x * 3.1 + building.z * 1.7 + row * 12.7 + col * 5.3);
+  if (building.z > -44) return {seed, width:.6, height:.56, offset:.2, top:.16, lit:seed>.52, glow:.55+seed*.45};
+  const older = ['brick','warehouse'].includes(building.style);
+  const ribbon = ['glass','radio'].includes(building.style);
+  const pier = older && col % 4 === 3;
+  const width = pier ? .38 : ribbon ? .83 : .60 + (col % 3 === 1 ? -.10 : .05);
+  const height = older ? (row === 0 ? .44 : .60) : ribbon ? .41 : .52;
+  const occupancy = older ? .78 : ribbon ? .84 : .70;
+  const lit = seed > occupancy + (row % 3 === 0 ? .045 : -.035);
+  return {seed,width,height,offset:(1-width)/2,top:older ? .19 : .24,lit,glow:.25+seed*.28};
+}
+
 function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
   const palette = WALL_STYLES[building.style] || WALL_STYLES.brick;
   const scale = size / 512;
@@ -139,12 +154,12 @@ function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
     ctx.fillRect(0, rowTop + floorHeight * 0.94, size, floorHeight * 0.06);
     ctx.globalAlpha = 1;
     for (let col = 0; col < columns; col += 1) {
-      const seed = hash(building.x * 3.1 + building.z * 1.7 + row * 12.7 + col * 5.3);
-      const lit = seed > 0.52;
-      const x = col * columnWidth + columnWidth * 0.2;
-      const y = rowTop + floorHeight * 0.16;
-      const w = columnWidth * 0.6;
-      const h = floorHeight * 0.56;
+      const window = planMidtownWindow(building, row, col);
+      const { seed, lit } = window;
+      const x = col * columnWidth + columnWidth * window.offset;
+      const y = rowTop + floorHeight * window.top;
+      const w = columnWidth * window.width;
+      const h = floorHeight * window.height;
 
       // Recessed frame around each window, then glazing with a vertical
       // reflection gradient so panes read as glass rather than paint.
@@ -155,7 +170,7 @@ function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
       const glass = ctx.createLinearGradient(x, y, x, y + h);
       if (lit) {
         glass.addColorStop(0, palette.lit);
-        glass.addColorStop(0.55, palette.lit);
+        glass.addColorStop(0.55, building.z <= -44 ? '#9e846b' : palette.lit);
         glass.addColorStop(1, '#2a1d12');
       } else {
         glass.addColorStop(0, '#7d95a8');
@@ -171,7 +186,7 @@ function drawFacade(ctx, building, size = FACADE_TILE, emissive = null) {
       // lit panes are copied, so the glow map is mostly black and costs one
       // extra texture for the whole atlas instead of one per building.
       if (lit && emissive) {
-        emissive.globalAlpha = 0.55 + seed * 0.45;
+        emissive.globalAlpha = window.glow;
         emissive.fillStyle = palette.lit;
         emissive.fillRect(x, y, w, h);
         emissive.globalAlpha = 1;
@@ -367,6 +382,65 @@ export function buildFacadeBatches(buildings = []) {
   return { meshes, atlases, materials: meshes.map((mesh) => mesh.material) };
 }
 
+// Ground-floor scenes painted into the existing shared atlas. Nothing here
+// adds a collider, draws a separate prop, or provides a new playable interior.
+export function planMidtownFrontage(building) {
+  if (!building?.storefront || building.z > -44) return 'retail';
+  return ({venue:'stage',radio:'booth',glass:'lobby',bank:'lobby',warehouse:'workshop'})[building.style] || 'retail';
+}
+
+function paintFrontageBackdrop(ctx, kind, palette) {
+  ctx.fillStyle = 'rgba(7,12,17,0.8)';
+  ctx.fillRect(12, 65, 232, 119);
+  if (kind === 'stage') {
+    ctx.fillStyle = '#352238';
+    ctx.fillRect(20, 67, 216, 104);
+    ctx.fillStyle = '#160f1c';
+    for (let x = 22; x < 224; x += 17) ctx.fillRect(x, 67, 5, 104);
+    ctx.fillRect(30, 166, 196, 12);
+    for (const x of [48, 189]) {
+      ctx.fillStyle = '#0c0e14';
+      ctx.fillRect(x, 125, 20, 39);
+      ctx.fillStyle = '#435060';
+      ctx.fillRect(x + 4, 132, 12, 22);
+    }
+    ctx.fillStyle = palette.lit;
+    ctx.globalAlpha = .64;
+    ctx.fillRect(90, 81, 78, 3);
+    ctx.globalAlpha = 1;
+  } else if (kind === 'booth') {
+    ctx.fillStyle = '#182c33';
+    ctx.fillRect(33, 76, 190, 82);
+    ctx.fillStyle = '#42606a';
+    ctx.fillRect(45, 86, 163, 5);
+    ctx.fillRect(125, 86, 5, 60);
+    ctx.fillStyle = '#101b20';
+    ctx.fillRect(42, 141, 173, 16);
+    ctx.fillStyle = palette.lit;
+    ctx.globalAlpha = .60;
+    for (let i = 0; i < 9; i++) ctx.fillRect(51 + i * 18, 146, 6, 2 + i % 3);
+    ctx.globalAlpha = 1;
+  } else if (kind === 'lobby') {
+    ctx.fillStyle = '#536065';
+    ctx.fillRect(22, 78, 212, 83);
+    ctx.fillStyle = '#adb0a7';
+    ctx.fillRect(35, 80, 8, 79);
+    ctx.fillRect(212, 80, 8, 79);
+    ctx.fillStyle = '#212b30';
+    ctx.fillRect(82, 131, 93, 30);
+    ctx.fillStyle = '#857358';
+    ctx.fillRect(79, 127, 100, 5);
+  } else {
+    ctx.fillStyle = '#3b464d';
+    ctx.fillRect(25, 78, 206, 84);
+    ctx.fillStyle = '#182027';
+    for (let y = 83; y < 161; y += 9) ctx.fillRect(25, y, 206, 3);
+    ctx.fillStyle = '#785f49';
+    ctx.fillRect(48, 146, 56, 20);
+    ctx.fillRect(173, 129, 29, 37);
+  }
+}
+
 function drawInterior(ctx, building, palette, size = 256) {
   const scale = size / 256;
   const seed = hash(building.x * 1.9 + building.z * 2.7);
@@ -396,7 +470,9 @@ function drawInterior(ctx, building, palette, size = 256) {
     ctx.fillRect(x - 1, 8, 2, 20);
   }
 
-  for (let band = 0; band < 3; band += 1) {
+  const frontage = planMidtownFrontage(building);
+  if (frontage !== 'retail') paintFrontageBackdrop(ctx, frontage, palette);
+  for (let band = 0; frontage === 'retail' && band < 3; band += 1) {
     const y = 92 + band * 32;
     ctx.fillStyle = 'rgba(12,9,7,0.85)';
     ctx.fillRect(14, y, 228, 5);
@@ -423,7 +499,7 @@ function drawInterior(ctx, building, palette, size = 256) {
     ctx.fill();
   }
 
-  [[84, 0.9], [176, 0.75]].forEach(([x, bodyScale]) => {
+  (frontage === 'workshop' ? [] : frontage === 'stage' ? [[140, .8]] : [[84, 0.9], [176, 0.75]]).forEach(([x, bodyScale]) => {
     ctx.fillStyle = 'rgba(8,7,6,0.82)';
     ctx.beginPath();
     ctx.arc(x, 118, 9 * bodyScale, 0, Math.PI * 2);
@@ -447,6 +523,26 @@ function drawInterior(ctx, building, palette, size = 256) {
   ctx.restore();
 }
 
+// A small visual-only relief kit for the first drivable Midtown blocks.
+export function planMidtownShopRelief(building) {
+  if (!building?.storefront || building.custom || building.style === 'lot' ||
+      ![building.x,building.z,building.w,building.d].every(Number.isFinite) ||
+      building.w < 5 || building.d < 2 || building.z < -165 || building.z > -44) return [];
+  const span = Math.min(11, building.w * .82);
+  const front = building.z + building.d / 2;
+  const venue = building.style === 'venue';
+  const canopyDepth = venue ? 1.02 : .62;
+  const part=(x,y,width,height,depth,tone)=>({x:building.x+x,y,z:front+depth/2+.034,width,height,depth,tone});
+  return [
+    part(-span*.48,2.20,.22,3.6,.20,0),
+    part(span*.48,2.20,.22,3.6,.20,0),
+    part(0,2.10,.13,3.2,.13,1),
+    part(0,.64,span,.18,.27,0),
+    part(0,3.86,span,.25,.23,1),
+    part(0,4.24,span,.16,canopyDepth,1),
+  ];
+}
+
 /** Merge the lit shop interiors into one atlas-backed mesh. */
 export function buildShopfrontBatch(buildings = []) {
   const cols = 8;
@@ -461,6 +557,7 @@ export function buildShopfrontBatch(buildings = []) {
   texture.anisotropy = 4;
   const geometries = [];
   let slot = 0;
+  let reliefStores = 0;
 
   buildings.forEach((building) => {
     if (building.custom || !building.storefront || building.style === 'lot' || slot >= cols * rows) return;
@@ -472,6 +569,22 @@ export function buildShopfrontBatch(buildings = []) {
     ctx.translate(col * tile, row * tile);
     drawInterior(ctx, building, palette, tile);
     ctx.restore();
+    const relief = reliefStores < 12 ? planMidtownShopRelief(building) : [];
+    if (relief.length) {
+      reliefStores += 1;
+      for (const [i,color] of [palette.wall,palette.trim].entries()) {
+        ctx.fillStyle = color;
+        ctx.fillRect(col * tile + 2 + i * 10, row * tile + 2, 8, 8);
+      }
+      for (const part of relief) {
+        const box = new THREE.BoxGeometry(part.width,part.height,part.depth);
+        const u = (col*tile + 6 + part.tone*10)/canvas.width;
+        const v = 1 - (row*tile + 6)/canvas.height;
+        for (let i=0;i<box.attributes.uv.count;i++) box.attributes.uv.setXY(i,u,v);
+        box.translate(part.x,part.y,part.z);
+        geometries.push(box);
+      }
+    }
     slot += 1;
 
     const width = building.w * 0.94;

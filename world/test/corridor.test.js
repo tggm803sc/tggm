@@ -258,3 +258,77 @@ test('the drive home stays on route all the way down the Exit 78 ramp', () => {
   assert.match(home.instruction, /Chester in \d+ m/);
   assert.doesNotMatch(home.instruction, /Exit 82|Rock Hill|Fort Mill|state line/);
 });
+
+test('Exit 82 advance and ramp boards identify the verified streets and stay readable', () => {
+  const a = corridor.root.getObjectByName('corridor-sign-exit-82-advance');
+  const b = corridor.root.getObjectByName('corridor-sign-exit-82-rock-hill');
+  for (const board of [a, b]) {
+    assert.match(board.userData.tggSignText, /82 A–C/);
+    assert.match(board.userData.tggSignText, /US 21 Cherry Rd/);
+    assert.match(board.userData.tggSignText, /SC 161 Celanese Rd/);
+    assert.equal(board.material[4].fog, false);
+  }
+  assert.ok(a.position.z < b.position.z && b.position.z < 480);
+});
+
+test('live exit contrast changes only the two sign faces on the existing scene', () => {
+  const a = corridor.root.getObjectByName('corridor-sign-exit-82-advance');
+  const b = corridor.root.getObjectByName('corridor-sign-exit-82-rock-hill');
+  const original = a.material[4];
+  assert.equal(corridor.setExitGuideContrast(false), true);
+  assert.equal(original.fog, true);
+  assert.equal(b.material[4].fog, true);
+  assert.equal(corridor.setExitGuideContrast('true'), false);
+  assert.equal(original.fog, true);
+  assert.equal(corridor.setExitGuideContrast(true), true);
+  assert.equal(a.material[4], original);
+  assert.equal(original.fog, false);
+  assert.equal(b.material[4].fog, false);
+});
+
+test('live editor restores foliage, lamp finish and facade without modifying the road', () => {
+  const tree = corridor.root.getObjectByName('i77-verge-crowns');
+  const trunk = corridor.root.getObjectByName('i77-verge-trunks');
+  const store = corridor.root.getObjectByName('i77-fuel-store-facade');
+  const lamp = corridor.root.getObjectByName('static-batches').children.find(obj => obj.material?.name === 'i77-lamp-fixture')?.material;
+  const before = [tree.scale.y, trunk.scale.y, store.material.color.getHex(), lamp.emissive.getHex()];
+  const roads = JSON.stringify(corridor.map.roads);
+  const bounds = JSON.stringify(corridor.colliders);
+  for (const [target, variant] of [['trees','tall'],['store','brick'],['lamps','white']]) assert.equal(corridor.setCorridorLook(target, variant), true);
+  assert.equal(tree.scale.y, 1.22);
+  assert.equal(trunk.scale.y, 1.22);
+  assert.equal(store.material.color.getHexString(), '9d6248');
+  assert.equal(lamp.emissive.getHexString(), '9bb6e4');
+  assert.equal(corridor.setCorridorLook('trees', 999), false);
+  assert.equal(corridor.setCorridorLook('road', 'new'), false);
+  assert.equal(corridor.setCorridorLook('reset', 'default'), true);
+  assert.deepEqual([tree.scale.y, trunk.scale.y, store.material.color.getHex(), lamp.emissive.getHex()], before);
+  assert.equal(JSON.stringify(corridor.map.roads), roads);
+  assert.equal(JSON.stringify(corridor.colliders), bounds);
+});
+
+test('corridor refresh reuses verge geometry and gives the existing crown batch varied colors', () => {
+  const turf = corridor.root.getObjectByName('i77-textured-turf');
+  const crowns = corridor.root.getObjectByName('i77-verge-crowns');
+  assert.equal(turf.material.map.name, 'i77-procedural-turf');
+  assert.deepEqual([turf.material.map.image.width, turf.material.map.image.height], [64,64]);
+  assert.equal(turf.geometry.parameters.width, 320);
+  assert.equal(crowns.isInstancedMesh, true);
+  assert.equal(crowns.instanceColor.count, crowns.count);
+  assert.ok(new Set(crowns.instanceColor.array).size > 4);
+});
+
+test('private traffic presets change pace without replacing colliders or affecting route geometry', () => {
+  const authored = corridor.traffic.map(car => car.authoredSpeed);
+  const objects = [...corridor.colliders];
+  const roads = JSON.stringify(corridor.map.roads);
+  assert.equal(corridor.setCorridorLook('traffic', 'free-flow'), true);
+  const free = corridor.traffic.map(car => car.baseSpeed);
+  assert.equal(corridor.setCorridorLook('traffic', 'busy'), true);
+  assert.ok(corridor.traffic.every((car, i) => car.baseSpeed < free[i]));
+  assert.equal(corridor.setCorridorLook('traffic', 'warp'), false);
+  assert.equal(corridor.setCorridorLook('reset', 'default'), true);
+  assert.deepEqual(corridor.traffic.map(car => car.baseSpeed), authored);
+  assert.ok(corridor.colliders.every((x,i)=> x === objects[i]));
+  assert.equal(JSON.stringify(corridor.map.roads), roads);
+});
