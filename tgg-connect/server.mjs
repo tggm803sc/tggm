@@ -4,7 +4,7 @@ import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
+import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask,isCodeMutation} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 import {requireMasterToken} from './master-token.mjs';
 
@@ -108,15 +108,16 @@ function withinRateLimit(req){
   if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
   return state.count<=RATE_LIMIT;
 }
-const CODE_MUTATIONS=new Set(['git.push','git.bundle.import','git.pull-request','git.pull-request.create','git.pull-request.update']);
-const isCodeMutation=operation=>CODE_MUTATIONS.has(operation);
 async function verifyGithubWorkflow(task,evidence){
   const commit=String(task.inputs?.commit_sha||'');
   const run=String(task.inputs?.workflow_run_id||'');
-  const workflow=String(task.inputs?.workflow_id||'');
+  const workflow=String(task.inputs?.expected_workflow_id||'');
+  const expectedEvent=String(task.inputs?.expected_event||'');
+  if(task.inputs?.workflow_id!==undefined&&String(task.inputs.workflow_id)!==workflow)
+    throw new Error('github_evidence_workflow_mismatch');
   const branch=String(task.inputs?.target_branch||task.inputs?.branch||'');
   if(!/^[a-f0-9]{40}$/i.test(commit)||!/^[1-9][0-9]{0,17}$/.test(run)
-    ||!/^[A-Za-z0-9_.-]{1,100}$/.test(workflow)||!branch){
+    ||!/^[1-9][0-9]{0,17}$/.test(workflow)||expectedEvent!=='pull_request'||!branch){
     throw new Error('github_evidence_identifiers_required');
   }
   if(!Array.isArray(evidence)||!evidence.length)throw new Error('success_evidence_required');
@@ -131,7 +132,7 @@ async function verifyGithubWorkflow(task,evidence){
     const data=await response.json();
     if(data.repository?.full_name!=='tggm803sc/tggm'||data.head_sha!==commit
       ||data.head_branch!==branch||data.status!=='completed'||data.conclusion!=='success'
-      ||String(data.workflow_id)!==workflow||data.event!=='pull_request'){
+      ||String(data.workflow_id)!==workflow||data.event!==expectedEvent){
       throw new Error('github_evidence_mismatch');
     }
     return {source:'server-github-actions-api',verification_id:task.task_id,
@@ -256,7 +257,7 @@ async function route(req,res){
     if(req.method==='POST'&&action==='approve'){
       requireMaster(principal);
       const input=await readJson(req);
-      return json(res,200,{ok:true,task:await approveTask(taskId,input.actor||principal.adapter_id)});
+      return json(res,200,{ok:true,task:await approveTask(taskId,principal.id)});
     }
     if(req.method==='POST'&&action==='status'){
       requireScope(principal,'tasks:write',task.project_id);
