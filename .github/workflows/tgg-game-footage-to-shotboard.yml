@@ -44,7 +44,7 @@ jobs:
         working-directory: world
         run: |
           npm ci
-          npx playwright install --with-deps --only-shell chromium
+          npx playwright install --with-deps chromium
           command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Verify authentic footage carries through to an approved beat-timed edit
         run: |

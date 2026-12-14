@@ -39,7 +39,7 @@ const statAndHash = (page) => page.evaluate(async () => {
 });
 
 try {
-  browser = await chromium.launch({ args: [
+  browser = await chromium.launch({ executablePath: chromium.executablePath(), args: [
     '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
   ] });
@@ -80,7 +80,7 @@ try {
   const gamePose = { position: authored.shots[0].story?.pos, target: authored.shots[0].story?.target, fov: authored.shots[0].story?.fov };
   assert.ok(gamePose.position?.length === 3 && gamePose.target?.length === 3 && Number.isFinite(gamePose.fov));
   assert.equal(authored.shots[0].hold, 1600);
-  await editor.locator('.tgg-timeline-panel').getByRole('button', { name: 'Close', exact: true }).click();
+  // Copy JSON is a textarea-only panel; Record remains available in the Studio toolbar.
   await editor.getByRole('button', { name: 'Record review take', exact: true }).click();
   await game.waitForFunction(() => Boolean(document.querySelector('.tgg-timeline-review-video, .tgg-timeline-status.is-error')), null, { timeout: 95_000 });
   const recorded = editor.getByLabel('Recorded game preview', { exact: true });
