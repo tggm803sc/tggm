@@ -361,10 +361,12 @@ try {
   await fresh.screenshot({ path: output + '/tv-continue-standing.png' });
   console.log('PASS title D-pad/Enter, native name editing, lying → OK → stand, D-pad walk, Back pause, Save → Continue standing');
 
-  // A second real new-life/bed-exit on the SAME disposable browser tab tests
-  // renderer teardown and reconstruction without modifying game lifecycle code.
-  // This creates a new WebGLRenderer: compare deltas per live renderer, not
-  // assume the previous renderer's 74 textures must become 104.
+  // New Life replaces the renderer in the same disposable browser document.
+  const beforeReplacement = await resourceSnapshot(fresh);
+  const oldWorld = beforeReplacement.canvases.find(canvas =>
+    canvas.attached && canvas.contextLost===false && canvas.label==='TGG World play area'
+  );
+  assert.ok(oldWorld,'Continue has an active World renderer to retire');
   const summarizeWake = metrics => {
     const active=metrics.canvases.filter(canvas=>canvas.attached&&!canvas.contextLost
       &&canvas.label==='TGG World play area').at(-1)||null;
@@ -383,6 +385,11 @@ try {
   await fresh.evaluate(() => window.__TGG_WORLD__.showCreation());
   const secondName=fresh.getByLabel('Character name');
   await secondName.waitFor();
+  await fresh.waitForFunction(index => {
+    const retired = window.__TGG_TV_RESOURCE_AUDIT__?.contextRecords[index];
+    return retired && !retired.canvas.isConnected && retired.gl.isContextLost();
+  }, oldWorld.index);
+  console.log('PASS Continue World context released before starting replacement');
   await secondName.fill('JordanSecond');
   const secondMenu=name=>fresh.getByRole('button',{name}).first();
   await secondMenu(/^continue$/i).click();
@@ -405,8 +412,6 @@ try {
   await fresh.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.done?.includes('wake'));
   await waitUpright(fresh);
   const secondWake=await resourceSnapshot(fresh);
-  // Gameplay renderer teardown has its own follow-up. Identify it by canvas
-  // ownership because the TV adaptive resolution can change its dimensions.
   const detachedWorld = secondWake.canvases.filter(canvas =>
     !canvas.attached && !canvas.contextLost && canvas.label==='TGG World play area'
   ).map(canvas=>({index:canvas.index,backing:[canvas.drawingBufferWidth,canvas.drawingBufferHeight],
@@ -418,6 +423,15 @@ try {
   assert.ok(upright(secondWakePose),'second cycle returns to a standing avatar');
   const secondMount=summarizeWake(secondBed);
   const secondStand=summarizeWake(secondWake);
+  assert.deepEqual(detachedWorld, [], 'replacement leaves no live detached World gameplay context');
+  assert.notEqual(secondStand.activeIndex,null,'replacement World context remains attached and live');
+  assert.notEqual(secondStand.activeIndex,oldWorld.index,'New Life creates a different World context');
+  const secondStart = secondWakePose.pose.player;
+  await holdUntil(fresh, 'ArrowUp', ({x,z}) => {
+    const player = window.__TGG_WORLD__.session.debugPose().player;
+    return Math.hypot(player.x-x,player.z-z)>0.22;
+  }, secondStart);
+  console.log('PASS replacement World renderer wakes and walks with D-pad');
   console.log('TV WAKE CYCLE COMPARISON '+JSON.stringify({
     method:'two disposable new-life bedroom wake routes; no production save changes',
     first:{mount:firstMount,wake:firstWake,deltaTextures:firstWake.activeTextures-firstMount.activeTextures},

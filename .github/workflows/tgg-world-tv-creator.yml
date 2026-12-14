@@ -1,8 +1,13 @@
 name: TGG World TV Creator Comparison
 on:
   pull_request:
-    branches: [dot/world-private-device-candidate, dot/world-tv-static-creator-comparison, freebuff/tv-bedroom-lifecycle]
+    branches:
+      - dot/world-private-device-candidate
+      - dot/world-tv-static-creator-comparison
+      - freebuff/tv-bedroom-lifecycle
+      - codex/tv-menu-city-teardown
     paths:
+      - 'world/src/world/game/engine.js'
       - 'world/src/world/main.js'
       - 'world/src/world/ui/menu.js'
       - 'world/src/world/ui/menu-city.js'
