@@ -17,7 +17,7 @@ function staticScene(){
 }
 function visibleCylinders(root){
   let count=0;
-  root.traverse(n=>{if(n.type==='Mesh'&&n.geometry?.type==='CylinderGeometry'&&n.visible)count++;});
+  root.traverse(n=>{if(n.isMesh&&!n.isInstancedMesh&&n.geometry?.type==='CylinderGeometry'&&n.visible)count++;});
   return count;
 }
 function controlled(){
