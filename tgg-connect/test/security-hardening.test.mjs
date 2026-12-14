@@ -38,13 +38,19 @@ async function fixture(t,{withPolicy=true,githubRuns=null}={}){
   const argv=[];
   if(githubRuns){
     const preload=path.join(directory,'mock-github.mjs');
-    const source='const mock='+JSON.stringify(githubRuns)+';\\n'
-      +'const original=globalThis.fetch;\\n'
-      +'globalThis.fetch=async (url,options)=>{\\n'
-      +'  const match=String(url).match(/^https:\\/\\/api\\.github\\.com\\/repos\\/tggm803sc\\/tggm\\/actions\\/runs\\/([0-9]+)$/);\\n'
-      +'  if(match)return new Response(JSON.stringify(mock[match[1]]||{}),{status:200,headers:{"content-type":"application/json"}});\\n'
-      +'  return original(url,options);\\n'
-      +'};\\n';
+    const source=[
+      'const mock='+JSON.stringify(githubRuns)+';',
+      'const original=globalThis.fetch;',
+      'globalThis.fetch=async (input,options)=>{',
+      '  const prefix="https://api.github.com/repos/tggm803sc/tggm/actions/runs/";',
+      '  const url=String(input);',
+      '  if(url.startsWith(prefix)){',
+      '    const id=url.slice(prefix.length);',
+      '    if(/^[0-9]+$/.test(id))return new Response(JSON.stringify(mock[id]||{}),{status:200,headers:{"content-type":"application/json"}});',
+      '  }',
+      '  return original(input,options);',
+      '};'
+    ].join(String.fromCharCode(10));
     await fs.writeFile(preload,source,{mode:0o600});
     argv.push('--import',preload);
   }
