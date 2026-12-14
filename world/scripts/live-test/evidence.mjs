@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const recipe='moving-day-family-door-v1';
 const device='Hosted Linux Chromium, 390 x 844 emulated touch, SwiftShader software graphics';
@@ -100,7 +101,7 @@ export async function verify(dir,buildDir,ids,upstream) {
   assert.equal(raw.steps.length,r.checksObserved);assert.ok(raw.steps.length>=30,'Too few actual observations');
   assert.equal(r.browser,checked['browser.txt'].toString().trim());
   assert.match(r.browser,/^Chromium \d+\.\d+\.\d+\.\d+$/);
-  assert.match(checked['server.log'].toString(),/127\.0\.0\.1:4173/);
+  assert.match(stripVTControlCharacters(checked['server.log'].toString()),/127\.0\.0\.1:4173/);
   const logLines=checked['run.log'].toString().split('\n');
   assert.ok(logLines.includes('RESULT PASS '+raw.steps.length+' steps 0 failures'),'Normal test log has no matching PASS');
   assert.ok(!logLines.some(l=>/^(FAIL|RUN ERROR)\s/.test(l)),'Normal test log shows a failure');

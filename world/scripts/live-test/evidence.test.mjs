@@ -39,7 +39,7 @@ async function fixture(t,{failure=false,omit='',change=''}={}) {
     directionsActDidNotMove:true,reenteredLivingRoomByHeldTouch:true,leftAgain:true});
   if(change==='wallet')raw.steps.find(s=>s.checkpoint==='reenter family living room').differences=['cash'];
   await writeFile(join(dir,'browser.txt'),'Chromium 141.0.0.0\n');
-  await writeFile(join(dir,'server.log'),'Local http://127.0.0.1:4173/\n');
+  await writeFile(join(dir,'server.log'),'Local \x1b[36mhttp://127.0.0.1:\x1b[1m4173\x1b[22m/\x1b[39m\n');
   await writeFile(join(dir,'batch17-acceptance.json'),JSON.stringify(raw));
   const rows=raw.steps.map(({name,at,...data})=>'STEP '+name+' '+JSON.stringify(data));
   if(change==='log')rows[1]='STEP interact:wake {"madeUp":true}';
@@ -66,10 +66,12 @@ test('wrong archive bytes block even with a matching origin record',async t=>{
 });
 test('missing or modified screenshot blocks a pass',async t=>{
   const {dir,build,ids}=await fixture(t);
+  const original=await readFile(join(dir,shots[0]));
   await writeFile(join(dir,shots[0]),'new bytes');
   await assert.rejects(verify(dir,build,ids,'success'),/Evidence file mismatch/);
+  await writeFile(join(dir,shots[0]),original);
   await rm(join(dir,shots[1]));
-  await assert.rejects(verify(dir,build,ids,'success'),/mismatch|ENOENT/);
+  await assert.rejects(verify(dir,build,ids,'success'),/ENOENT/);
 });
 test('failed or partial route creates a readable diagnostic, not a pass',async t=>{
   const {dir,build,ids}=await fixture(t,{failure:true,omit:'exit'});
