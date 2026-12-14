@@ -8,7 +8,8 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {generateMasterToken,isMasterTokenFormat,requireMasterToken} from '../master-token.mjs';
+import {generateMasterToken,isMasterTokenFormat,requireMasterToken,LEGACY_TOKEN_HARD_SUNSET} from '../master-token.mjs';
+import {enforceBranchOwnership} from '../core-store.mjs';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 async function freePort(){
@@ -46,7 +47,8 @@ function raw(port,host,origin){
 }
 function envelope(operation,target_adapter,inputs,approval){
   return {schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
-    requested_by:'security-regression',project_id:'tgg-world',operation,target_adapter,inputs,
+    requested_by:'security-regression',project_id:'tgg-world',operation,target_adapter,
+    inputs:operation.startsWith('git.')?{expected_workflow_id:'13',expected_event:'pull_request',...inputs}:inputs,
     idempotency_key:crypto.randomUUID(),approval:{required:approval,policy:'manual-operator-approval'}};
 }
 async function api(base,token,route,body){
@@ -61,7 +63,10 @@ test('master generator uses 32 cryptographically random bytes and explicit legac
   assert.equal(Buffer.from(generated.slice(4),'base64url').length,32);
   assert.equal(requireMasterToken(generated),'generated-format');
   assert.throws(()=>requireMasterToken('x'.repeat(64)),/requires_generated/);
-  assert.equal(requireMasterToken('x'.repeat(64),{allowLegacy:true}),'legacy-migration');
+  assert.throws(()=>requireMasterToken('x'.repeat(64),{allowLegacy:true}),/requires_generated/);
+  assert.equal(requireMasterToken('x'.repeat(64),{allowLegacy:true,legacyUntil:'2027-01-01T00:00:00Z',now:Date.parse('2026-12-20T00:00:00Z')}),'legacy-migration');
+  assert.throws(()=>requireMasterToken('x'.repeat(64),{allowLegacy:true,legacyUntil:'2027-02-01T00:00:00Z',now:Date.parse('2026-12-20T00:00:00Z')}),/requires_generated/);
+  assert.throws(()=>requireMasterToken('x'.repeat(64),{allowLegacy:true,legacyUntil:LEGACY_TOKEN_HARD_SUNSET,now:Date.parse('2027-02-01T00:00:00Z')}),/requires_generated/);
   assert.equal(isMasterTokenFormat('tgm_'+'a'.repeat(43)),false);
 });
 test('reject rebinding Host and cross-site browser Origin before even public routes',async t=>{
@@ -86,6 +91,7 @@ test('operator approval cannot be delegated to newly issued or legacy adapter cr
   assert.equal(denied.status,403);
   const approved=await api(base,token,'/v1/tasks/'+task.data.task.task_id+'/approve',{actor:'operator'});
   assert.equal(approved.status,200);
+  assert.equal(approved.data.task.approval.approved_by,'tgg-connect-master');
 });
 test('isolated worker branch targets are required and protected targets refused',async t=>{
   const {base,token}=await fixture(t);
@@ -101,7 +107,7 @@ test('isolated worker branch targets are required and protected targets refused'
 test('forged GitHub success metadata fails closed and blocks a running code task',async t=>{
   const {base,token}=await fixture(t);
   const submitted=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
-    {target_branch:'freebuff/code',commit_sha:'a'.repeat(40),workflow_run_id:'42',workflow_id:'13'},true));
+    {target_branch:'freebuff/code',commit_sha:'a'.repeat(40),workflow_run_id:'42',workflow_id:'999'},true));
   assert.equal(submitted.status,201);
   const id=submitted.data.task.task_id;
   assert.equal((await api(base,token,'/v1/tasks/'+id+'/approve',{actor:'operator'})).status,200);
@@ -112,4 +118,30 @@ test('forged GitHub success metadata fails closed and blocks a running code task
       {source:'worker',sha256:'a'.repeat(64)}]});
   assert.equal(response.status,409);
   assert.equal((await api(base,token,'/v1/tasks/'+id)).data.task.status,'blocked');
+});
+
+test('unclassified Git and repository operations fail closed before capability checks',async t=>{
+  assert.throws(()=>enforceBranchOwnership({operation:'git.force-push',target_adapter:'freebuff',inputs:{target_branch:'freebuff/ok'}}),/unclassified_repository_operation/);
+  assert.throws(()=>enforceBranchOwnership({operation:'repository.write',target_adapter:'star',inputs:{target_branch:'star/ok'}}),/unclassified_repository_operation/);
+  const {base,token}=await fixture(t);
+  const response=await api(base,token,'/v1/tasks',envelope('git.force-push','freebuff',{target_branch:'freebuff/ok'},true));
+  assert.equal(response.status,403);
+});
+test('code tasks require pinned workflow and event in their task envelope',async t=>{
+  const {base,token}=await fixture(t);
+  const response=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:'freebuff/check',expected_workflow_id:'',expected_event:'push'},true));
+  assert.equal(response.status,400);
+});
+test('worker outputs and evidence cannot forge server verification namespaces',async t=>{
+  const {base,token}=await fixture(t);
+  const submitted=await api(base,token,'/v1/tasks',envelope('artifact.verify','tgg-relay',{transfer_id:'fixture'},false));
+  assert.equal(submitted.status,201);
+  const id=submitted.data.task.task_id;
+  const claim=await api(base,token,'/v1/tasks/'+id+'/claim',{adapter_id:'tgg-relay'});
+  assert.equal(claim.status,200);
+  const result=await api(base,token,'/v1/tasks/'+id+'/status',{status:'succeeded',claim_id:claim.data.task.claim_id,
+    outputs:{verified_by_server:true,nested:{server_github_attestation:'fake'}},evidence:[{source:'worker',sha256:'a'.repeat(64)}]});
+  assert.equal(result.status,400);
+  assert.equal((await api(base,token,'/v1/tasks/'+id)).data.task.status,'running');
 });
