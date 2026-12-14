@@ -223,7 +223,12 @@ export async function transitionTask(id,input){
     }
   };
   if(input.outputs!==undefined)rejectReserved(input.outputs);
-  if(input.evidence!==undefined)rejectReserved(input.evidence);
+  if(Array.isArray(input.evidence)){
+    for(const item of input.evidence){
+      // Server attestations are injected by server.mjs only after authoritative lookup.
+      if(item?.source!=='server-github-actions-api')rejectReserved(item);
+    }
+  }else if(input.evidence!==undefined)rejectReserved(input.evidence);
   task.status=next;task.updated_at=new Date().toISOString();
   if(next!=='running'){task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;}
   if(input.outputs&&typeof input.outputs==='object')task.outputs=input.outputs;
