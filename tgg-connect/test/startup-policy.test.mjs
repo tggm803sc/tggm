@@ -96,7 +96,7 @@ if ($env:TGG_CONNECT_TEST_SHARED -eq '1') {
   $other = [System.Security.Principal.SecurityIdentifier]::new('S-1-1-0')
   $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($other,'Read','Allow'))
 }
-Set-Acl -LiteralPath $file -AclObject $acl
+[System.IO.File]::SetAccessControl($file,$acl)
 `],{env:{...process.env,TGG_CONNECT_TEST_POLICY_PATH:file,TGG_CONNECT_TEST_SHARED:shared?'1':'0'},timeout:10000});
     await setAccess(false);
     assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
