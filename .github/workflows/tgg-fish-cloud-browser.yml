@@ -107,3 +107,42 @@ jobs:
           path: world/artifacts/tgg-fish/
           retention-days: 7
           if-no-files-found: warn
+
+  browser-smoke:
+    name: Prove public browser evidence on the draft
+    if: github.event_name == 'pull_request'
+    needs: policy-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install existing browser dependencies
+        run: npm ci
+      - name: Install disposable Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run approved public smoke inspection
+        run: |
+          set -euo pipefail
+          node tools/tgg-browser/fish/run.mjs --site example --mode inspect \
+            --path "" --compare-path "" --output artifacts/tgg-fish-smoke
+          node -e "const r=require('./artifacts/tgg-fish-smoke/report.json'); if(r.status!=='completed'||r.pages.length!==1||r.pages[0].httpStatus!==200)process.exit(2)"
+      - name: Preserve smoke evidence for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-fish-draft-smoke-evidence
+          path: world/artifacts/tgg-fish-smoke/
+          retention-days: 7
+          if-no-files-found: warn
