@@ -10,6 +10,33 @@ import {fileURLToPath} from 'node:url';
 import {generateMasterToken} from '../master-token.mjs';
 import {uploadFile,downloadTransfer,getTransfer} from '../client.mjs';
 
+import {initCoreStore,createTask} from '../core-store.mjs';
+
+test('CONNECT retry receipts preserve the original project and adapter',async()=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-receipt-owner-test-'));
+  try{
+    await initCoreStore(temp);
+    const task={
+      schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
+      requested_by:'test-request',project_id:'tgg-receipt-test',operation:'artifact.upload',
+      target_adapter:'tgg-relay',inputs:{description:'disposable fixture'},
+      approval:{required:false,policy:'test'},idempotency_key:'test-receipt-owner'
+    };
+    const receipt=await createTask(task);
+    const retry=await createTask({...task,task_id:crypto.randomUUID()});
+    assert.equal(retry.task_id,receipt.task_id);
+    await assert.rejects(createTask({...task,task_id:crypto.randomUUID(),target_adapter:'freebuff'}),
+      {message:'task_idempotency_conflict'});
+    await assert.rejects(createTask({...task,task_id:crypto.randomUUID(),operation:'artifact.verify'}),
+      {message:'task_idempotency_conflict'});
+    const otherProject=await createTask({...task,task_id:crypto.randomUUID(),project_id:'other-project'});
+    assert.notEqual(otherProject.task_id,receipt.task_id);
+    assert.equal((await createTask({...task,task_id:crypto.randomUUID()})).task_id,receipt.task_id);
+  }finally{
+    await fs.rm(temp,{recursive:true,force:true});
+  }
+});
+
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 async function freePort(){
   const server=net.createServer();
@@ -130,7 +157,9 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({actor:'test-operator'})
     });
     assert.equal(approved.status,200);
-    assert.equal((await approved.json()).task.status,'queued');
+    const approvedTask=(await approved.json()).task;
+    assert.equal(approvedTask.status,'queued');
+    assert.equal(approvedTask.approval.approved_by,'tgg-connect-master');
     const unsafeTask={...taskInput,task_id:crypto.randomUUID(),operation:'git.push',approval:{required:false,policy:'unsafe-test'},idempotency_key:'unsafe-push-'+transfer.id};
     const unsafe=await fetch(baseUrl+'/v1/tasks',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(unsafeTask)});
     assert.equal(unsafe.status,403);
@@ -143,10 +172,35 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
     assert.equal(claimed.status,200);
     const claimedTask=(await claimed.json()).task;
     assert.equal(claimedTask.claimed_by,'tgg-relay');
+    assert.match(claimedTask.claim_id,/^[a-f0-9-]{36}$/);
+    const receiptCredential=async project=>{
+      const issue=await fetch(baseUrl+'/v1/credentials',{
+        method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+        body:JSON.stringify({adapter_id:'tgg-relay',scopes:['tasks:read'],projects:[project]})
+      });
+      assert.equal(issue.status,201);
+      return (await issue.json()).token;
+    };
+    const viewerToken=await receiptCredential('tgg-connect-test');
+    const list=await fetch(baseUrl+'/v1/tasks',{headers:{authorization:'Bearer '+viewerToken}});
+    assert.equal(list.status,200);
+    assert.equal((await list.json()).tasks.find(task=>task.task_id===taskId).claim_id,null);
+    const read=async credential=>fetch(baseUrl+'/v1/tasks/'+taskId,{headers:{authorization:'Bearer '+credential}});
+    const detail=await read(viewerToken);
+    assert.equal(detail.status,200);
+    assert.equal((await detail.json()).task.claim_id,null);
+    const retry=await fetch(baseUrl+'/v1/tasks',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(taskInput)
+    });
+    assert.equal(retry.status,201);
+    const retryTask=(await retry.json()).task;
+    assert.equal(retryTask.task_id,taskId);
+    assert.equal(retryTask.claim_id,null);
     const heartbeat=await fetch(baseUrl+'/v1/tasks/'+taskId+'/heartbeat',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({claim_id:claimedTask.claim_id})
     });
     assert.equal(heartbeat.status,200);
+    assert.equal((await heartbeat.json()).task.claim_id,null);
     const duplicateClaim=await fetch(baseUrl+'/v1/tasks/'+taskId+'/claim',{
       method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({adapter_id:'tgg-relay'})
     });
@@ -165,7 +219,18 @@ test('TGG CONNECT relay resumes, verifies and downloads a multi-chunk artifact a
       body:JSON.stringify({status:'succeeded',claim_id:claimedTask.claim_id,outputs:{verified:true},evidence:[{sha256:transfer.sha256}]})
     });
     assert.equal(succeeded.status,200);
-    assert.equal((await succeeded.json()).task.status,'succeeded');
+    const completed=(await succeeded.json()).task;
+    assert.equal(completed.status,'succeeded');
+    assert.equal(completed.task_id,taskId);
+    assert.equal(completed.claim_id,null);
+    const unrelated=await read(await receiptCredential('other-project'));
+    assert.equal(unrelated.status,403);
+    assert.equal((await unrelated.json()).task,undefined);
+    const finalDetail=await read(viewerToken);
+    assert.equal(finalDetail.status,200);
+    const completedView=(await finalDetail.json()).task;
+    assert.equal(completedView.task_id,taskId);
+    assert.equal(completedView.claim_id,null);
     const denied=await fetch(baseUrl+'/v1/adapters');
     assert.equal(denied.status,401);
   }finally{
