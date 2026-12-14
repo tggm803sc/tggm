@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$TGG_EVIDENCE_DIR"
           ulimit -c 0
-          emulator -version | head -n 1 > "$TGG_EVIDENCE_DIR/emulator-version.txt"
+          grep '^Pkg.Revision' "$ANDROID_HOME/emulator/source.properties" > "$TGG_EVIDENCE_DIR/emulator-version.txt" || true
           adb start-server
           emulator -avd tgg-android -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swangle -feature -Vulkan -cores 2 -memory 3072 > "$TGG_EVIDENCE_DIR/emulator.log" 2>&1 &
           emulator_pid=$!
