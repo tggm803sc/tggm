@@ -166,7 +166,9 @@ if ($env:TGG_CONNECT_TEST_SHARED_FILE -eq '1') {
       const aclScript=source.match(/const WINDOWS_POLICY_ACL=String\.raw`([\s\S]*?)`;/)?.[1];
       if(aclScript){
         try{
-          await execFileAsync(powershell,['-NoLogo','-NoProfile','-NonInteractive','-Command',aclScript],{
+          const diagnosticScript=aclScript.replace("throw 'An ancestor directory has an untrusted owner.'",
+            "throw ('An ancestor directory has an untrusted owner: '+$directory+' owner SID '+$dirOwner)");
+          await execFileAsync(powershell,['-NoLogo','-NoProfile','-NonInteractive','-Command',diagnosticScript],{
             env:{...process.env,TGG_CONNECT_ACL_POLICY_PATH:file},timeout:10000
           });
         }catch(diagnostic){
