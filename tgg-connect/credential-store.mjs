@@ -3,14 +3,19 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const ID=/^[a-z][a-z0-9._-]{1,79}$/;
-const ALLOWED_SCOPES=new Set(['registry:read','tasks:read','tasks:write','tasks:approve','artifacts:read','artifacts:write']);
+const ALLOWED_SCOPES=new Set(['registry:read','tasks:read','tasks:write','artifacts:read','artifacts:write']);
+const MASTER_SCOPES=[...ALLOWED_SCOPES,'tasks:approve'];
 let FILE;
 let queue=Promise.resolve();
 
 const read=async()=>{try{return JSON.parse(await fs.readFile(FILE,'utf8'));}catch(error){if(error.code==='ENOENT')return [];throw error;}};
 const write=async records=>{const tmp=FILE+'.tmp';await fs.writeFile(tmp,JSON.stringify(records,null,2),{mode:0o600});await fs.rename(tmp,FILE);};
 const publicRecord=record=>({id:record.id,adapter_id:record.adapter_id,scopes:record.scopes,projects:record.projects,created_at:record.created_at,expires_at:record.expires_at,revoked_at:record.revoked_at});
-function same(a,b){const left=Buffer.from(String(a)),right=Buffer.from(String(b));return left.length===right.length&&crypto.timingSafeEqual(left,right);}
+function same(a,b){
+  const left=crypto.createHash('sha256').update(String(a)).digest();
+  const right=crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(left,right);
+}
 export async function initCredentialStore(dataRoot){
   const root=path.join(dataRoot,'core');
   await fs.mkdir(root,{recursive:true,mode:0o700});
@@ -46,7 +51,7 @@ export async function revokeCredential(id){
 }
 export async function authenticateToken(token,masterToken){
   if(typeof token!=='string'||!token)return null;
-  if(same(token,masterToken))return {kind:'master',adapter_id:'tgg-connect',scopes:[...ALLOWED_SCOPES],projects:['*']};
+  if(same(token,masterToken))return {kind:'master',adapter_id:'tgg-connect',scopes:MASTER_SCOPES,projects:['*']};
   const digest=crypto.createHash('sha256').update(token).digest('hex');
   const record=(await read()).find(item=>same(item.token_hash,digest));
   if(!record||record.revoked_at||Date.parse(record.expires_at)<=Date.now())return null;
@@ -55,6 +60,8 @@ export async function authenticateToken(token,masterToken){
 export function hasScope(principal,scope,projectId=null){
   if(!principal)return false;
   if(principal.kind==='master')return true;
+  // Previously issued credentials cannot retain an approval privilege.
+  if(scope==='tasks:approve')return false;
   if(!principal.scopes.includes(scope))return false;
   if(projectId&& !principal.projects.includes('*')&&!principal.projects.includes(projectId))return false;
   return true;
