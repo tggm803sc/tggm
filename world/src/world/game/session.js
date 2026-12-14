@@ -392,6 +392,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The production gate's report for the scene currently attached. Every scene,
   // including ones whose builders need a DOM, is audited on entry.
   let sceneGate = null;
+  // Read-only QA timing for the most recent synchronous scene build and attach.
+  // This does not include subsequent GPU uploads, first paint, or scene teardown.
+  let lastSceneMount = null;
   // Rolling frame times for the QC supervisor. Milliseconds, because that is the
   // unit an acceptance budget is written in.
   const frameSamples = [];
@@ -1869,6 +1872,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    const mountStartedAt = globalThis.performance?.now?.() ?? Date.now();
     if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
     currentSceneId = sceneId;
@@ -1983,6 +1987,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A new scene is a new baseline: the adaptive path measures this one.
     engine.setBudgetCounts?.(budgetCounts);
     engine.resetBudget?.();
+    const mountEndedAt = globalThis.performance?.now?.() ?? Date.now();
+    lastSceneMount = {
+      sceneId,
+      buildAttachMs: Math.round((mountEndedAt - mountStartedAt) * 10) / 10,
+      boundary: 'synchronous attachScene including scene build and traffic; excludes teardown and first paint',
+    };
   }
 
   /** Where a personal car waits for a player who is not on a mission. */
@@ -9176,6 +9186,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         fps: sorted.length ? Number((1000 / at(0.5)).toFixed(1)) : 0,
         scene: currentSceneId,
       };
+    },
+    /** Read-only QA hook: exact interval samples from real rendered frames. */
+    debugFrameIntervals() {
+      return frameSamples.slice();
+    },
+    /** Read-only QA hook: most recent synchronous scene mount duration. */
+    debugSceneMount() {
+      return lastSceneMount ? { ...lastSceneMount } : null;
+    },
+    /** Read-only QA hook: actual draw-budget report and merge candidates. */
+    debugRenderBudget() {
+      return engine.renderBudget().report();
     },
     /** QA hook: every door the loaded scene knows about, with its leaf state. */
     debugDoorStates() {
