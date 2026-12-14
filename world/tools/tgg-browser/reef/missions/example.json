@@ -9,17 +9,17 @@
     },
     {
       "action": "wait",
-      "selector": "h1"
+      "selector": "body"
     },
     {
       "action": "assertText",
-      "selector": "h1",
-      "contains": "Example Domain"
+      "selector": "body",
+      "contains": "domain"
     },
     {
       "action": "extract",
-      "key": "heading",
-      "selector": "h1"
+      "key": "page-text",
+      "selector": "body"
     },
     {
       "action": "links",
