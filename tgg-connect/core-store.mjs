@@ -15,6 +15,27 @@ export function isCodeMutation(operation){
     throw new Error('unclassified_repository_operation');
   return false;
 }
+const approvedWorkflows=(()=>{
+  const raw=process.env.TGG_CONNECT_APPROVED_GITHUB_WORKFLOWS;
+  if(!raw)return new Map();
+  let parsed;
+  try{parsed=JSON.parse(raw);}catch{throw new Error('invalid_github_workflow_policy');}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('invalid_github_workflow_policy');
+  const rules=new Map();
+  for(const [operation,id] of Object.entries(parsed)){
+    if(!MUTATING_CODE_OPERATIONS.has(operation)||typeof id!=='string'||!/^[1-9][0-9]{0,17}$/.test(id))
+      throw new Error('invalid_github_workflow_policy');
+    rules.set(operation,Object.freeze({workflow_id:id,event:'pull_request',status:'completed',conclusion:'success'}));
+  }
+  return rules;
+})();
+export function requireTaskWorkflowPolicy(task){
+  const rule=approvedWorkflows.get(task.operation);
+  const saved=task.verification_policy;
+  if(!rule||!saved||Object.entries(rule).some(([key,value])=>saved[key]!==value))
+    throw new Error('expected_github_workflow_policy_required');
+  return rule;
+}
 const BRANCH_PREFIXES=Object.freeze({freebuff:'freebuff/',kilo:'kilo/',star:'star/'});
 export function enforceBranchOwnership(input){
   if(!isCodeMutation(input.operation))return;
@@ -96,14 +117,18 @@ async function createTaskUnlocked(input){
   if(input.idempotency_key.length>200||input.requested_by.length>160||!Number.isFinite(Date.parse(input.created_at)))throw new Error('invalid_task_metadata');
   if(!input.inputs||typeof input.inputs!=='object'||Array.isArray(input.inputs))throw new Error('task_inputs_must_be_object');
   enforceBranchOwnership(input);
-  if(isCodeMutation(input.operation)){
-    const expected=input.inputs?.expected_workflow_id;
-    if(!/^[1-9][0-9]{0,17}$/.test(String(expected||''))||input.inputs?.expected_event!=='pull_request')
-      throw new Error('expected_github_workflow_policy_required');
+  const codeMutation=isCodeMutation(input.operation);
+  const policy=codeMutation?approvedWorkflows.get(input.operation):null;
+  if(codeMutation){
+    if(!policy)throw new Error('expected_github_workflow_policy_required');
+    const hint=input.inputs;
+    if((hint.expected_workflow_id!==undefined&&String(hint.expected_workflow_id)!==policy.workflow_id)||
+       (hint.expected_event!==undefined&&hint.expected_event!==policy.event))
+      throw new Error('github_evidence_workflow_mismatch');
   }
   if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');
   const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(input.operation);
-  if(sensitive&&!input.approval.required)throw new Error('approval_required_by_policy');
+  if((sensitive||codeMutation)&&!input.approval.required)throw new Error('approval_required_by_policy');
   const credentialRefs=Array.isArray(input.credential_refs)?input.credential_refs:[];
   if(credentialRefs.some(ref=>typeof ref!=='string'||! /^(secret|oauth):\/\/[A-Za-z0-9._/-]{1,220}$/.test(ref)))throw new Error('invalid_credential_reference');
   const inspect=(value)=>{if(Array.isArray(value)){for(const item of value)inspect(item);return;}if(value&&typeof value==='object'){for(const [key,item] of Object.entries(value)){if(/^(authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|password|private[_-]?key)$/i.test(key))throw new Error('secret_values_must_use_credential_refs');inspect(item);}}};
@@ -118,6 +143,7 @@ async function createTaskUnlocked(input){
   if(index[indexKey])return await getTask(index[indexKey]);
   const task={
     ...input,
+    verification_policy:policy??null,
     credential_refs:credentialRefs,
     status:input.approval.required?'blocked':'queued',
     approval:{...input.approval,approved:false,approved_by:null,approved_at:null},
@@ -171,6 +197,7 @@ export async function claimTask(id,adapterId,leaseMs=10*60*1000){
       task.status='queued';task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;
     }
     if(task.status!=='queued')throw new Error('task_not_claimable');
+    if(isCodeMutation(task.operation))requireTaskWorkflowPolicy(task);
     if(task.approval.required&&!task.approval.approved)throw new Error('task_approval_required');
     const now=Date.now();
     task.status='running';task.claimed_by=adapterId;task.claim_id=crypto.randomUUID();task.claimed_at=new Date(now).toISOString();
