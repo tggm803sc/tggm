@@ -21,7 +21,7 @@ const CHUNK_SIZE=4*1024*1024;
 const MAX_CHUNK=8*1024*1024;
 const MAX_FILE=4*1024*1024*1024;
 const ID=/^[0-9a-f-]{36}$/i;
-const PROJECT_ID=/^[a-z][a-z0-9._-]{1,79}$/;
+const SCOPE_ID=/^[a-z][a-z0-9._-]{1,79}$/;
 const RATE_LIMIT=1200;
 const RATE_WINDOW_MS=60_000;
 const rateLimits=new Map();
@@ -225,8 +225,16 @@ async function route(req,res){
 
   if(req.method==='GET'&&url.pathname==='/v1/tasks'){
     requireScope(principal,'tasks:read');
-    const all=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'));
-    const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
+    const targetAdapter=url.searchParams.get('target_adapter');
+    const operations=new Set(url.searchParams.getAll('operation'));
+    if(targetAdapter!==null&&!SCOPE_ID.test(targetAdapter))throw new Error('invalid_target_adapter');
+    if([...operations].some(operation=>!/^[a-z][a-z0-9._-]{1,99}$/.test(operation)))throw new Error('invalid_task_operation');
+    const tasks=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'),task=>
+      hasScope(principal,'tasks:read',task.project_id)&&
+      (principal.kind==='master'||task.target_adapter===principal.adapter_id)&&
+      (!targetAdapter||task.target_adapter===targetAdapter)&&
+      (!operations.size||operations.has(task.operation))
+    );
     return json(res,200,{ok:true,tasks:tasks.map(taskView)});
   }
   if(req.method==='POST'&&url.pathname==='/v1/tasks'){
@@ -287,7 +295,7 @@ async function route(req,res){
   if(req.method==='POST'&&url.pathname==='/v1/transfers'){
     const input=await readJson(req);
     const projectId=String(input.project_id||'tgg-shared');
-    if(!PROJECT_ID.test(projectId))throw new Error('invalid_project_id');
+    if(!SCOPE_ID.test(projectId))throw new Error('invalid_project_id');
     requireScope(principal,'artifacts:write',projectId);
     const size=Number(input.size),sha256=String(input.sha256||'').toLowerCase();
     if(!Number.isSafeInteger(size)||size<1||size>MAX_FILE)throw new Error('invalid_artifact_size');
