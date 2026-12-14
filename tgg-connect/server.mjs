@@ -7,7 +7,7 @@ import {pipeline} from 'node:stream/promises';
 import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask,isCodeMutation} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 import {requireMasterToken} from './master-token.mjs';
-import {loadOperationWorkflowPolicy,requireTaskWorkflowPolicy,WORKFLOW_REPOSITORY,githubDraftReceiptIds,attestGithubDraftCreation,approvedDraftChange,attestGithubDraftArtifact} from './workflow-policy.mjs';
+import {loadOperationWorkflowPolicy,requireTaskWorkflowPolicy,githubWorkflowRepository,assertPrivateSandboxIdentity,githubDraftReceiptIds,attestGithubDraftCreation,approvedDraftChange,attestGithubDraftArtifact} from './workflow-policy.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
@@ -122,11 +122,13 @@ async function verifyGithubOutcome(task,outputs){
   try{
     const headers={'accept':'application/vnd.github+json','user-agent':'tgg-connect-verifier'};
     if(process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN)headers.authorization='Bearer '+process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
+    const apiRoot='https://api.github.com/repos/'+githubWorkflowRepository(policy).split('/').map(encodeURIComponent).join('/');
     const lookup=async route=>{
-      const response=await fetch('https://api.github.com/repos/'+WORKFLOW_REPOSITORY+route,{headers,signal:controller.signal,redirect:'error'});
+      const response=await fetch(apiRoot+route,{headers,signal:controller.signal,redirect:'error'});
       if(!response.ok)throw new Error('github_evidence_lookup_failed');
       return response.json();
     };
+    if(policy.sandbox_repository)assertPrivateSandboxIdentity(policy,await lookup(''));
     const [run,pr]=await Promise.all([lookup('/actions/runs/'+ids.run),lookup('/pulls/'+ids.number)]);
     const verified=attestGithubDraftCreation(task,policy,run,pr,ids);
     // List only the approved run's artifacts and fetch the approved one-file

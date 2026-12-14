@@ -110,7 +110,11 @@ async function createTaskUnlocked(input){
     // A caller can supply a GitHub run ID, but cannot select the workflow policy.
     if(['expected_workflow_id','expected_workflow_file','expected_event','workflow_id','workflow_path','event']
       .some(key=>Object.hasOwn(input.inputs,key)))throw new Error('workflow_policy_violation');
-    if(!OPERATION_WORKFLOW_POLICY[input.operation])throw new Error('workflow_policy_violation');
+    const policy=OPERATION_WORKFLOW_POLICY[input.operation];
+    if(!policy)throw new Error('workflow_policy_violation');
+    if(policy.sandbox_repository&&['repository','repository_id','repo','repo_full_name','owner','target_repository',
+      'sandbox_target','sandbox_repository','sandbox_repository_id','visibility','api_url']
+      .some(key=>Object.hasOwn(input.inputs,key)||Object.hasOwn(input,key)))throw new Error('workflow_policy_violation');
   }
   if(input.operation==='git.pull-request.create'&&input.approval?.required===true)approvedDraftChange(input.inputs);
   if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');

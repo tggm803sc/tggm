@@ -10,7 +10,7 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {generateMasterToken,isMasterTokenFormat,requireMasterToken,LEGACY_TOKEN_HARD_SUNSET} from '../master-token.mjs';
 import {enforceBranchOwnership} from '../core-store.mjs';
-import {attestGithubRun,attestGithubDraftCreation,attestGithubDraftArtifact} from '../workflow-policy.mjs';
+import {attestGithubRun,attestGithubDraftCreation,attestGithubDraftArtifact,assertPrivateSandboxIdentity,requireTaskWorkflowPolicy} from '../workflow-policy.mjs';
 
 const CONNECT_POLICY=Object.freeze({workflow_id:'441423100',path:'.github/workflows/tgg-connect.yml',event:'pull_request'});
 const DRAFT_POLICY=Object.freeze({...CONNECT_POLICY,base_branch:'main',draft_author:'connect-fixture[bot]'});
@@ -24,13 +24,13 @@ async function freePort(){
   await new Promise(resolve=>server.close(resolve));
   return port;
 }
-async function fixture(t,{withPolicy=true,githubRuns=null,githubPulls={},githubOutcomes={}}={}){
+async function fixture(t,{withPolicy=true,githubRuns=null,githubPulls={},githubOutcomes={},sandbox=null}={}){
 
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'connect-security-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const port=await freePort(),token=generateMasterToken(),base='http://127.0.0.1:'+port;
   const policyFile=path.join(directory,'private-workflow-policy.json');
-  if(withPolicy)await fs.writeFile(policyFile,JSON.stringify(privatePolicy()),{mode:0o600});
+  if(withPolicy)await fs.writeFile(policyFile,JSON.stringify({...privatePolicy(),...(sandbox?{sandbox_target:sandbox}:{})}),{mode:0o600});
   const env={...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),
     TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:directory,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'0'};
   delete env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
@@ -43,8 +43,10 @@ async function fixture(t,{withPolicy=true,githubRuns=null,githubPulls={},githubO
       'const mock='+JSON.stringify({runs:githubRuns,pulls:githubPulls,outcomes:githubOutcomes})+';',
       'const original=globalThis.fetch;',
       'globalThis.fetch=async (input,options)=>{',
-      '  const prefix="https://api.github.com/repos/tggm803sc/tggm/";',
+      '  const root='+JSON.stringify('https://api.github.com/repos/'+(sandbox?.repository||'tggm803sc/tggm'))+';',
+      '  const prefix=root+"/";',
       '  const url=String(input);',
+      '  if(url===root)return Response.json(mock.outcomes.repository||{}, {status:mock.outcomes.repository?200:404});',
       '  if(url.startsWith(prefix)){',
       '    const suffix=url.slice(prefix.length);',
       '    const route=suffix.split("/");',
@@ -52,6 +54,7 @@ async function fixture(t,{withPolicy=true,githubRuns=null,githubPulls={},githubO
       '    const now=new Date(Math.floor(Date.now()/1000)*1000).toISOString();',
       '    return new Response(JSON.stringify(data||{}).replaceAll("__FRESH_FIXTURE_TIME__",now),{status:data?200:404,headers:{"content-type":"application/json"}});',
       '  }',
+      '  if(url.startsWith("https://api.github.com/"))throw Error("Unexpected GitHub fixture route");',
       '  return original(input,options);',
       '};'
     ].join(String.fromCharCode(10));
@@ -293,11 +296,11 @@ test('git.bundle.import cannot succeed from GitHub workflow metadata',async t=>{
   assert.equal(denied.data.task.evidence.some(x=>x.source==='server-github-actions-api'),false);
 });
 
-function draftOutcomeFixture(taskId,time){
-  const sha='c'.repeat(40),branch='star/draft-outcome-fixture',repo={full_name:'tggm803sc/tggm'};
+function draftOutcomeFixture(taskId,time,repo={full_name:'tggm803sc/tggm'}){
+  const sha='c'.repeat(40),branch='star/draft-outcome-fixture';
   const run={id:45,repository:repo,head_repository:repo,head_sha:sha,head_branch:branch,
     workflow_id:441423100,path:CONNECT_POLICY.path,status:'completed',conclusion:'success',event:'pull_request',
-    created_at:time,run_started_at:time,pull_requests:[{number:71}]};
+    created_at:time,run_started_at:time,pull_requests:[{number:71,head:{repo:{id:repo.id}},base:{repo:{id:repo.id}}}]};
   const pr={number:71,state:'open',draft:true,merged:false,changed_files:1,user:{login:DRAFT_POLICY.draft_author},
     head:{repo,ref:branch,sha},base:{repo,ref:'main'},body:'Synthetic draft\nTGG-CONNECT-TASK: '+taskId,created_at:time};
   const file='docs/disposable-release-review.md',body=Buffer.from('approved one-file test fixture\n');
@@ -307,7 +310,7 @@ function draftOutcomeFixture(taskId,time){
   const files=[{filename:file,sha:content.sha,status:'modified'}];
   const artifacts={total_count:1,artifacts:[{id:12,name:'tgg-connect-'+taskId+'-'+sha,expired:false,
     expires_at:'2999-12-31T00:00:00Z',created_at:time,digest:'sha256:'+expected.reviewed_artifact_sha256,
-    size_in_bytes:512,workflow_run:{id:45,head_sha:sha,head_branch:branch}}]};
+    size_in_bytes:512,workflow_run:{id:45,head_sha:sha,head_branch:branch,repository_id:repo.id,head_repository_id:repo.id}}]};
   return {run,pr,sha,branch,expected,content,files,artifacts};
 }
 test('server-verifiable draft creation requires fresh workflow, exact scope, owner and task binding',()=>{
@@ -347,19 +350,30 @@ test('approved artifact receipt checks archived bytes and immutable one-file out
   assert.throws(()=>verify(artifacts,[...files,...files]),/github_changed_file_mismatch/);
   assert.throws(()=>verify(artifacts,files,{...content,content:Buffer.alloc(content.size,0x61).toString('base64')}),/github_changed_file_mismatch/);
 });
-test('relay records canonical output only after reading the draft, approved artifact and exact source blob',async t=>{
+const PRIVATE_REPO={full_name:'fixture-owner/private-proof-sandbox',id:982001,private:true,visibility:'private'};
+for(const mode of ['public default','private sandbox','mismatched sandbox'])test('relay enforces exact repository and output proof ('+mode+')',async t=>{
+  const sandboxMode=mode!=='public default',badIdentity=mode==='mismatched sandbox';
   const taskId=crypto.randomUUID();
-  const {run,pr,sha,expected,artifacts,files,content}=draftOutcomeFixture(taskId,'__FRESH_FIXTURE_TIME__');
-  const {base,token}=await fixture(t,{githubRuns:{'45':run},githubPulls:{'71':pr},githubOutcomes:{
+  const {run,pr,sha,expected,artifacts,files,content}=draftOutcomeFixture(taskId,'__FRESH_FIXTURE_TIME__',sandboxMode?PRIVATE_REPO:undefined);
+  const {base,token}=await fixture(t,{sandbox:sandboxMode?{repository:PRIVATE_REPO.full_name,repository_id:PRIVATE_REPO.id}:null,
+    githubRuns:{'45':run},githubPulls:{'71':pr},githubOutcomes:{repository:badIdentity?{...PRIVATE_REPO,id:999}:PRIVATE_REPO,
     'actions/runs/45/artifacts?per_page=100':artifacts,'pulls/71/files?per_page=2':files,
     ['contents/'+expected.changed_file.path+'?ref='+sha]:content}});
   const registered=await api(base,token,'/v1/adapters',{schema:'tgg.connect.adapter.v1',adapter_id:'star',
     display_name:'Fixture Adapter',version:'1.0.0',runtime:'fixture',capabilities:['git.pull-request.create'],
     auth_modes:['scoped-adapter-token'],scopes:['project:*'],limits:{}});
   assert.equal(registered.status,201);
+  if(sandboxMode){
+    const unrelated=await api(base,token,'/v1/tasks',envelope('git.pull-request.create','star',
+      {...expected,repository:'tggm803sc/tggm'},true));
+    assert.equal(unrelated.status,403);
+    assert.equal(unrelated.data.error,'workflow_policy_violation');
+  }
   const created=await api(base,token,'/v1/tasks',{...envelope('git.pull-request.create','star',
     expected,true),task_id:taskId});
   assert.equal(created.status,201);
+  assert.equal(created.data.task.workflow_policy.sandbox_repository,sandboxMode?PRIVATE_REPO.full_name:undefined);
+  assert.equal(created.data.task.workflow_policy.sandbox_repository_id,sandboxMode?PRIVATE_REPO.id:undefined);
   const approval=await api(base,token,'/v1/tasks/'+taskId+'/approve',{});
   assert.equal(approval.status,200);
   const claim=await api(base,token,'/v1/tasks/'+taskId+'/claim',{adapter_id:'star'});
@@ -368,12 +382,54 @@ test('relay records canonical output only after reading the draft, approved arti
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,next-Date.now())+20));
   const result=await api(base,token,'/v1/tasks/'+taskId+'/status',{status:'succeeded',claim_id:claim.data.task.claim_id,
     outputs:{run_id:45,pull_request_number:71,title:'receipt hint only'},evidence:[{source:'worker',note:'not an attestation'}]});
+  if(badIdentity){
+    assert.equal(result.status,409);
+    assert.equal(result.data.error,'github_evidence_unverified');
+    assert.equal(result.data.task.status,'blocked');
+    assert.deepEqual(result.data.task.evidence,[]);
+    return;
+  }
   assert.equal(result.status,200,JSON.stringify(result.data));
   assert.equal(result.data.task.status,'succeeded');
   assert.equal(result.data.task.outputs.pull_request_number,71);
+  assert.equal(result.data.task.outputs.repository,sandboxMode?PRIVATE_REPO.full_name:'tggm803sc/tggm');
+  assert.equal(result.data.task.evidence[0].repository_id,sandboxMode?PRIVATE_REPO.id:undefined);
   assert.equal(result.data.task.outputs.title,undefined);
   assert.equal(result.data.task.outputs.artifact_sha256,expected.reviewed_artifact_sha256);
   assert.equal(result.data.task.outputs.changed_file_sha256,expected.changed_file.sha256);
   assert.equal(result.data.task.evidence.length,1);
   assert.equal(result.data.task.evidence[0].outcome,'draft_pull_request');
+});
+
+test('private sandbox verification binds visibility and stable repository identity across evidence',()=>{
+  const policy={...DRAFT_POLICY,sandbox_repository:PRIVATE_REPO.full_name,sandbox_repository_id:PRIVATE_REPO.id};
+  assert.doesNotThrow(()=>assertPrivateSandboxIdentity(policy,PRIVATE_REPO));
+  for(const repo of [{...PRIVATE_REPO,id:999},{...PRIVATE_REPO,private:false,visibility:'public'},
+    {...PRIVATE_REPO,visibility:'internal'},{...PRIVATE_REPO,full_name:'tggm803sc/tggm'}]){
+    assert.throws(()=>assertPrivateSandboxIdentity(policy,repo),/github_private_repository_mismatch/);
+  }
+  const taskId=crypto.randomUUID(),time='2026-12-12T10:00:02Z',now=Date.parse('2026-12-12T10:00:30Z');
+  const {run,pr,expected,artifacts,files,content}=draftOutcomeFixture(taskId,time,PRIVATE_REPO);
+  const task={task_id:taskId,operation:'git.pull-request.create',inputs:expected,
+    approval:{approved:true,approved_at:'2026-12-12T10:00:01Z'}};
+  const ids={run:'45',number:'71'};
+  assert.throws(()=>attestGithubDraftCreation(task,policy,{...run,repository:{...PRIVATE_REPO,id:999}},pr,ids,now),/github_evidence_mismatch/);
+  assert.throws(()=>attestGithubDraftCreation(task,policy,run,{...pr,base:{...pr.base,repo:{...PRIVATE_REPO,id:999}}},ids,now),/github_outcome_mismatch/);
+  const draft=attestGithubDraftCreation(task,policy,run,pr,ids,now);
+  const artifact=artifacts.artifacts[0];
+  assert.throws(()=>attestGithubDraftArtifact(task,draft,ids,{total_count:1,
+    artifacts:[{...artifact,workflow_run:{...artifact.workflow_run,head_repository_id:999}}]},files,content,now),/github_artifact_metadata_mismatch/);
+});
+
+test('an admitted proof cannot change repository when private authority changes',()=>{
+  const operation='git.pull-request.create';
+  const sandbox={...DRAFT_POLICY,sandbox_repository:PRIVATE_REPO.full_name,sandbox_repository_id:PRIVATE_REPO.id};
+  const task={operation,workflow_policy:{...sandbox}};
+  assert.equal(requireTaskWorkflowPolicy(task,{[operation]:sandbox}),sandbox);
+  assert.throws(()=>requireTaskWorkflowPolicy(task,{[operation]:DRAFT_POLICY}),/workflow_policy_violation/);
+  assert.throws(()=>requireTaskWorkflowPolicy(task,{[operation]:{...sandbox,sandbox_repository:'fixture-owner/other'}}),/workflow_policy_violation/);
+  assert.throws(()=>requireTaskWorkflowPolicy(task,{[operation]:{...sandbox,sandbox_repository_id:999}}),/workflow_policy_violation/);
+  const historical={operation,workflow_policy:{...DRAFT_POLICY}};
+  assert.equal(requireTaskWorkflowPolicy(historical,{[operation]:DRAFT_POLICY}),DRAFT_POLICY);
+  assert.throws(()=>requireTaskWorkflowPolicy(historical,{[operation]:sandbox}),/workflow_policy_violation/);
 });

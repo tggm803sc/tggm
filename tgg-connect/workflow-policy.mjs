@@ -10,7 +10,27 @@ export const CODE_MUTATION_OPERATIONS=Object.freeze([
 ]);
 const MUTATIONS=new Set(CODE_MUTATION_OPERATIONS);
 export const WORKFLOW_REPOSITORY='tggm803sc/tggm';
-const REPOSITORY=WORKFLOW_REPOSITORY;
+const REPO_NAME=/^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9_.-]{1,100}$/i;
+function sandboxPolicy(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||
+    Object.keys(value).sort().join(',')!=='repository,repository_id'||
+    typeof value.repository!=='string'||!REPO_NAME.test(value.repository)||
+    value.repository.toLowerCase()===WORKFLOW_REPOSITORY||/\/(?:\.|\.\.)$/.test(value.repository)||
+    !Number.isSafeInteger(value.repository_id)||value.repository_id<1)
+    throw new Error('invalid_private_sandbox_target');
+  return Object.freeze({sandbox_repository:value.repository.toLowerCase(),sandbox_repository_id:value.repository_id});
+}
+export function githubWorkflowRepository(policy){
+  return policy?.sandbox_repository??WORKFLOW_REPOSITORY;
+}
+function repositoryMatches(policy,repo){
+  return typeof repo?.full_name==='string'&&repo.full_name.toLowerCase()===githubWorkflowRepository(policy)&&
+    (!policy?.sandbox_repository||(repo.id===policy.sandbox_repository_id&&repo.private===true&&repo.visibility!=='internal'));
+}
+export function assertPrivateSandboxIdentity(policy,repo){
+  if(!policy?.sandbox_repository||!repositoryMatches(policy,repo)||repo.visibility!=='private')
+    throw new Error('github_private_repository_mismatch');
+}
 const DRAFT_CREATE='git.pull-request.create';
 const ID=/^[1-9][0-9]{0,17}$/;
 const WORKFLOW_PATH=/^\.github\/workflows\/[a-z0-9_-]+\.ya?ml$/i;
@@ -43,7 +63,12 @@ export async function loadOperationWorkflowPolicy(file){
   const parsed=JSON.parse(await fs.readFile(file,'utf8'));
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('invalid_workflow_policy');
   const policy=Object.create(null);
-  for(const [operation,value] of Object.entries(parsed))policy[operation]=validateEntry(operation,value);
+  const sandbox=Object.hasOwn(parsed,'sandbox_target')?sandboxPolicy(parsed.sandbox_target):null;
+  for(const [operation,value] of Object.entries(parsed)){
+    if(operation==='sandbox_target')continue;
+    const entry=validateEntry(operation,value);
+    policy[operation]=sandbox?Object.freeze({...entry,...sandbox}):entry;
+  }
   return Object.freeze(policy);
 }
 export function requireTaskWorkflowPolicy(task,policies){
@@ -59,14 +84,14 @@ export function attestGithubRun(task,policy,data,runId=task.inputs?.workflow_run
   if(!data||!policy||!SHA.test(String(task.inputs?.commit_sha||'')))
     throw new Error('github_evidence_mismatch');
   const branch=task.inputs?.target_branch||task.inputs?.branch;
-  if(!branch||data.repository?.full_name!==REPOSITORY
+  if(!branch||!repositoryMatches(policy,data.repository)
     ||data.head_sha!==task.inputs.commit_sha||data.head_branch!==branch
     ||String(data.workflow_id)!==policy.workflow_id||data.path!==policy.path
     ||data.event!==policy.event||data.status!=='completed'||data.conclusion!=='success'
     ||String(data.id)!==String(runId))
     throw new Error('github_evidence_mismatch');
   return Object.freeze({source:'server-github-actions-api',verification_id:task.task_id,
-    repository:REPOSITORY,head_sha:data.head_sha,workflow_id:policy.workflow_id,
+    repository:githubWorkflowRepository(policy),...(policy.sandbox_repository?{repository_id:policy.sandbox_repository_id}:{}),head_sha:data.head_sha,workflow_id:policy.workflow_id,
     workflow_path:policy.path,workflow_run_id:Number(data.id),conclusion:'success',
     verified_at:new Date().toISOString()});
 }
@@ -91,16 +116,17 @@ export function attestGithubDraftCreation(task,policy,run,pr,ids,now=Date.now())
   // approval to rule out same-second artifacts that could predate approval.
   if(task.approval?.approved!==true||![approved,created,queued,started].every(Number.isFinite)
     ||created<(Math.floor(approved/1000)+1)*1000||queued<(Math.floor(approved/1000)+1)*1000
-    ||started<Math.max(created,queued)||started>now||run.head_repository?.full_name!==REPOSITORY)
+    ||started<Math.max(created,queued)||started>now||!repositoryMatches(policy,run.head_repository))
     throw new Error('github_evidence_freshness_mismatch');
   if(String(pr?.number)!==ids.number||pr.state!=='open'||pr.draft!==true||pr.merged!==false||pr.changed_files!==1
     ||String(pr.user?.login||'').toLowerCase()!==policy.draft_author
-    ||pr.head?.repo?.full_name!==REPOSITORY||pr.head?.ref!==branch||pr.head?.sha!==commit
-    ||pr.base?.repo?.full_name!==REPOSITORY||pr.base?.ref!==policy.base_branch
+    ||!repositoryMatches(policy,pr.head?.repo)||pr.head?.ref!==branch||pr.head?.sha!==commit
+    ||!repositoryMatches(policy,pr.base?.repo)||pr.base?.ref!==policy.base_branch
     ||typeof pr.body!=='string'||!pr.body.split(/\r?\n/).includes('TGG-CONNECT-TASK: '+task.task_id)
-    ||!Array.isArray(run.pull_requests)||!run.pull_requests.some(link=>String(link?.number)===ids.number))
+    ||!Array.isArray(run.pull_requests)||!run.pull_requests.some(link=>String(link?.number)===ids.number&&
+      (!policy.sandbox_repository||(link?.head?.repo?.id===policy.sandbox_repository_id&&link?.base?.repo?.id===policy.sandbox_repository_id))))
     throw new Error('github_outcome_mismatch');
-  const output={repository:REPOSITORY,pull_request_number:Number(ids.number),draft:true,head_sha:commit,
+  const output={repository:workflow.repository,...(workflow.repository_id?{repository_id:workflow.repository_id}:{}),pull_request_number:Number(ids.number),draft:true,head_sha:commit,
     target_branch:branch,base_branch:policy.base_branch,author:policy.draft_author};
   return {output,attestation:Object.freeze({...workflow,operation:DRAFT_CREATE,outcome:'draft_pull_request',
     pull_request_number:output.pull_request_number,approved_at:task.approval.approved_at,pull_request_created_at:pr.created_at,
@@ -131,7 +157,8 @@ export function attestGithubDraftArtifact(task,verified,ids,listed,changed,conte
     item.digest!=='sha256:'+expected.artifactSha256||!Number.isSafeInteger(item.size_in_bytes)||
     item.size_in_bytes<1||item.size_in_bytes>MAX_ARCHIVE_BYTES||
     String(item.workflow_run?.id)!==ids.run||item.workflow_run?.head_sha!==verified.output.head_sha||
-    item.workflow_run?.head_branch!==verified.output.target_branch)
+    item.workflow_run?.head_branch!==verified.output.target_branch||(verified.output.repository_id&&
+    (item.workflow_run?.repository_id!==verified.output.repository_id||item.workflow_run?.head_repository_id!==verified.output.repository_id)))
     throw new Error('github_artifact_metadata_mismatch');
   const change=changed?.[0];
   if(!Array.isArray(changed)||changed.length!==1||!change||change.filename!==expected.path||
