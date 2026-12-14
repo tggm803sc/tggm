@@ -1394,7 +1394,11 @@ async function returnToFamilyDoorAfterContinue() {
       requestAnimationFrame(sample);
     });
     try {
-      for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000});
+      const walking = async()=>{
+        for (const [x,z,name] of targets) await walkTo(x,z,{label:name,tolerance:.22,timeout:45000});
+      };
+      if (label==='second-outbound') await sampleFollow('living-porch',walking);
+      else await walking();
     } finally {
       const trace=await page.evaluate(() => { const trace=window.__stackhouseProofTrace; window.__stackhouseProofTrace=null; return trace; });
       const seams=[];
@@ -1492,7 +1496,7 @@ async function returnToFamilyDoorAfterContinue() {
   if (Math.abs(inside.pos.x)>1.3 || inside.pos.z<4.8 || inside.pos.z>6.3 || inside.sleeping) throw new Error('Touch walking did not enter the real living room: '+JSON.stringify(inside));
   assertFirstNightState('reenter family living room',resumed.stable,inside.stable);
   await captureCheckpoint('family-door-reentered');
-  await sampleFollow('living-porch',()=>traceWalking('second-outbound',[[0,11.65,'hold touch through front door and across porch again']],'scene-neighborhood'));
+  await traceWalking('second-outbound',[[0,11.65,'hold touch through front door and across porch again']],'scene-neighborhood');
   const again=await snapshot();
   assertFirstNightState('leave again after reentry',resumed.stable,again.stable);
   record('family-door:normal-touch-round-trip',{scene:again.scene,continuedAtSavedPosition:true,directionsActDidNotMove:true,reenteredLivingRoomByHeldTouch:true,leftAgain:true});
