@@ -42,7 +42,8 @@ export function renderIntegratedStudio(studio,creative){
     '<p class="hint">This panel observes separate drafts. It never dispatches a render, code edit or approval.</p>'+
     '<div class="statrow">'+
     card('Chester #644',c.headExact?'Exact SHA':'STALE SOURCE',
-      'Run '+c.run+' · '+(c.conclusion||'pending')+' · strict A/B threshold remains red.',
+      'Run '+c.run+' · matched job '+(c.matchedJobConclusion||'pending')+
+      '; normal-touch '+(c.normalTouchStatus||'unknown')+'; strict A/B threshold red.',
       chLink,'Open Chester CI')+
     card('Higgsfield #645',h.status,
       'Run '+h.run+' · '+(h.conclusion||'pending')+' · offline Canvas/storyboard only.',
