@@ -1,6 +1,5 @@
 export const SCOPE = 'tgg-beta-room-v1';
 export const PULSE_MS = 220;
-export const LEASE_MS = 2 * 60 * 60 * 1000;
 const actions = new Set(['w', 'a', 's', 'd', ' ', 'e']);
 export const validBetaId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
@@ -17,11 +16,11 @@ export function installBetaRoom(session) {
   const token = new URLSearchParams(location.search).get('beta-room');
   if (window.parent === window || !validBetaId(token)) return () => {};
   const context = { parent: window.parent, origin: location.origin, token };
-  let until = 0, timer, sequence = 0;
+  let armed = false, sequence = 0;
   let stopActions = () => {};
   const emit = data => context.parent.postMessage({ ...data, scope: SCOPE, token, sequence: ++sequence }, context.origin);
   function revoke() {
-    clearTimeout(timer); until = 0;
+    armed = false;
     stopActions(); stopActions = () => {};
     emit({ kind: 'state', armed: false });
   }
@@ -30,12 +29,11 @@ export function installBetaRoom(session) {
     if (!cmd) return;
     if (cmd.kind === 'revoke') { revoke(); return; }
     if (cmd.kind === 'grant') {
-      revoke(); until = Date.now() + LEASE_MS;
-      timer = setTimeout(revoke, LEASE_MS);
+      revoke(); armed = true;
       emit({ kind: 'state', armed: true });
       return;
     }
-    if (!until || Date.now() >= until || document.hidden || document.querySelector('dialog[open]')) return;
+    if (!armed || document.hidden || document.querySelector('dialog[open]')) return;
     stopActions(); stopActions = () => {};
     if (cmd.key === 'e') session.tapInteract();
     else stopActions = session.betaMove(cmd.key, PULSE_MS);
@@ -43,10 +41,13 @@ export function installBetaRoom(session) {
   }
   function heartbeat() {
     const info = session.betaReadout();
-    emit({ kind: 'scene', armed: until > Date.now(), ...info });
+    emit({ kind: 'scene', ...info, armed });
   }
+  const onVisibility = () => { if (document.hidden) revoke(); };
   window.addEventListener('message', listen);
+  window.addEventListener('pagehide', revoke);
+  document.addEventListener('visibilitychange', onVisibility);
   const ticks = setInterval(heartbeat, 1000);
   heartbeat();
-  return () => { window.removeEventListener('message', listen); clearInterval(ticks); revoke(); };
+  return () => { window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); };
 }

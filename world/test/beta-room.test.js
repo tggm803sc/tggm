@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SCOPE, PULSE_MS, LEASE_MS, validBetaId, betaCommand } from '../src/world/game/beta-room-bridge.js';
+import { SCOPE, PULSE_MS, installBetaRoom, validBetaId, betaCommand } from '../src/world/game/beta-room-bridge.js';
 
 const host = { parent: {}, origin: 'http://127.0.0.1:41858', token: 'a'.repeat(32) };
 const event = (payload, outside = {}) => ({
@@ -20,6 +20,42 @@ test('controls are only short movement, brake and interaction commands', () => {
   for (const key of ['Alt+F4', 'Enter', 'Escape', 'any shell command']) assert.equal(betaCommand(event({ kind: 'pulse', key }), host), null);
   assert.equal(betaCommand(event({ kind: 'run', key: 'w' }), host), null);
   assert.equal(PULSE_MS, 220);
-  assert.equal(LEASE_MS, 2 * 60 * 60 * 1000);
   assert.deepEqual(betaCommand(event({ kind: 'revoke' }), host), { kind: 'revoke' });
+});
+
+test('handoff has no countdown but revoke, hide and teardown stop input', t => {
+  const parent = { postMessage() {} };
+  const win = Object.assign(new EventTarget(), { parent });
+  const doc = Object.assign(new EventTarget(), { hidden: false, querySelector: () => null });
+  t.mock.method(Date, 'now', () => 0);
+  const globals = { window: win, document: doc, location: { origin: host.origin, search: '?beta-room=' + host.token } };
+  const restore = [];
+  for (const [key, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    restore.push(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key]);
+  }
+  let moves = 0, stops = 0;
+  const dispose = installBetaRoom({
+    betaReadout: () => ({}),
+    betaMove: () => { moves++; return () => { stops++; }; },
+  });
+  t.after(() => { try { dispose(); } finally { restore.forEach(fn => fn()); } });
+  const send = (kind, key) => {
+    const message = new Event('message');
+    Object.assign(message, event({ kind, key }, { source: parent }));
+    win.dispatchEvent(message);
+  };
+  send('pulse', 'w'); assert.equal(moves, 0);
+  send('grant');
+  Date.now.mock.mockImplementation(() => 25 * 60 * 60 * 1000);
+  send('pulse', 'w'); assert.equal(moves, 1);
+  send('revoke'); assert.equal(stops, 1);
+  send('pulse', 'w'); assert.equal(moves, 1);
+  send('grant'); send('pulse', 'w');
+  doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange'));
+  doc.hidden = false; send('pulse', 'w'); assert.equal(moves, 2);
+  send('grant'); send('pulse', 'w');
+  win.dispatchEvent(new Event('pagehide'));
+  send('pulse', 'w'); assert.equal(moves, 3); assert.equal(stops, 3);
 });

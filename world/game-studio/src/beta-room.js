@@ -1,4 +1,4 @@
-import { SCOPE, LEASE_MS } from '../../src/world/game/beta-room-bridge.js';
+import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
 
 export function mountBetaRoom() {
   const host = document.querySelector('[data-beta-room]');
@@ -22,7 +22,7 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-key=" ">Brake</button>
         <button type="button" class="button secondary" data-key="e">Interact</button>
       </div>
-      <p class="note">Handoff lasts up to two hours. Take back controls anytime. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
+      <p class="note">No countdown while the test room is visible. Take back controls or end the session anytime. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
     </div>
   </div>`;
   const room = host.querySelector('.beta-game');
@@ -32,7 +32,7 @@ export function mountBetaRoom() {
   const stop = host.querySelector('[data-beta-stop]');
   const status = host.querySelector('[data-beta-status]');
   const buttons = [...host.querySelectorAll('[data-key]')];
-  let token = '', armed = false, ready = false, ttl, rpt;
+  let token = '', armed = false, ready = false, rpt;
   const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
   const update = () => {
     grant.disabled = !ready || armed;
@@ -40,7 +40,7 @@ export function mountBetaRoom() {
     for (const b of buttons) b.disabled = !armed;
     if (!armed) { clearInterval(rpt); rpt = null; }
   };
-  const disarm = () => { clearTimeout(ttl); armed = false; post('revoke'); update(); };
+  const disarm = () => { armed = false; post('revoke'); update(); };
   open.onclick = () => {
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
     ready = false; armed = false;
@@ -54,7 +54,6 @@ export function mountBetaRoom() {
   grant.onclick = () => {
     if (!ready) return;
     post('grant');
-    clearTimeout(ttl); ttl = setTimeout(disarm, LEASE_MS);
   };
   stop.onclick = disarm;
   host.querySelector('[data-beta-close]').onclick = () => {
