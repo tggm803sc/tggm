@@ -191,6 +191,7 @@ import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../tra
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
 import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
+import { artistRideDispatch } from '../artist-ride-dispatch.js';
 import { rushSummary } from '../city-rush.js';
 import { availableContracts, empireSummary } from '../transport-empire.js';
 import {
@@ -4356,6 +4357,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : null;
     const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
     const careerLoop = careerLoopView(save, { hour: cityHour, day: cityDay });
+    const bookings = bookingBoard(save, { day: cityDay, hour: cityHour });
     hud.setPhoneData({
       hour: cityHour,
       day: cityDay,
@@ -4373,13 +4375,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         roster: careerRoster(save),
       },
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
-      bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
+      bookings,
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget, journey: journeyPhoneView() },
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
-      ride: transportPhoneView(view),
+      ride: transportPhoneView(view, bookings),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
@@ -4575,7 +4577,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Everything the TGG RIDE app renders, read from the save in one place. */
-  function transportPhoneView(current) {
+  function transportPhoneView(current, bookings) {
     const here = nearestTransportStop();
     const trips = here
       ? TRANSPORT_STOPS.filter((stop) => stop.id !== here.id)
@@ -4592,6 +4594,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return {
       career: transportSummary(current),
       driver: rideSummary(current),
+      artistDispatch: artistRideDispatch({ bookings, sceneId: currentSceneId, here, day: cityDay, hour: cityHour, cash: current.profile?.cash }),
       here,
       trips,
       board: dispatchBoard({ save: current, day: cityDay, hour: cityHour, count: RIDE_BOARD_LIMIT }),
