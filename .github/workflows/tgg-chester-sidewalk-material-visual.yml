@@ -115,6 +115,37 @@ jobs:
             assert.notDeepEqual(readFileSync(join(dir, 'before-' + a.name + '.png')),
               readFileSync(join(dir, 'after-' + b.name + '.png')), 'visual change expected');
           }
+          const stats = walk => {
+            assert.ok(walk?.samples?.length >= 20, 'walk frame timing missing or incomplete');
+            assert.ok(Math.abs(walk.initial.x-13) <= 0.50 && Math.abs(walk.initial.z-6.3) <= 0.20, 'unexpected sidewalk start');
+            assert.ok(walk.end.x >= 17 && walk.end.x <= 17.55 && Math.abs(walk.end.z-6.3) <= 0.30, 'sidewalk route did not finish as staged');
+            assert.ok(walk.elapsedMs >= 600 && walk.elapsedMs <= 18000, 'invalid measured movement elapsed time');
+            for (const sample of walk.samples) {
+              assert.ok(Number.isFinite(sample.ms) && sample.ms>0 && sample.ms<3000, 'invalid renderer gap');
+              assert.ok(sample.scene === 'scene-neighborhood' && sample.mode === 'foot' &&
+                sample.x>=12.85 && sample.x<=17.55 && Math.abs(sample.z-6.3)<=0.30, 'walk left the expected sidewalk');
+              assert.ok(sample.config.profile === 'mobile-low', 'not Mobile Low');
+              assert.deepEqual(sample.config, walk.initial.config, 'adaptive rendering changed during the timed route');
+            }
+            const sorted = walk.samples.map(sample=>sample.ms).sort((a,b)=>a-b);
+            const at = q => sorted[Math.ceil(sorted.length*q)-1];
+            const longCount = sorted.filter(ms=>ms>75).length;
+            return {count:sorted.length,p50:at(0.5),p95:at(0.95),longCount,longShare:longCount/sorted.length,
+              elapsed:walk.elapsedMs, start:[walk.initial.x,walk.initial.z], end:[walk.end.x,walk.end.z], config:walk.initial.config};
+          };
+          assert.equal(before.walking?.length, 2, 'two baseline walks required');
+          assert.equal(after.walking?.length, 2, 'two candidate walks required');
+          for (const [i, pair] of before.walking.map((walk,i)=>[walk,after.walking[i]]).entries()) {
+            const a=stats(pair[0]), b=stats(pair[1]);
+            console.log(`walking trial ${i+1} (long frame >75ms): ${JSON.stringify(a)} -> ${JSON.stringify(b)}`);
+            assert.deepEqual(a.config, b.config, 'unmatched walking graphics configuration');
+            assert.ok(Math.abs(a.start[0]-b.start[0])<=0.35 && Math.abs(a.end[0]-b.end[0])<=0.35 &&
+              Math.abs(a.start[1]-b.start[1])<=0.25 && Math.abs(a.end[1]-b.end[1])<=0.25, 'walking paths differ');
+            // Fixed noise allowances for software Chromium, not phone FPS.
+            assert.ok(b.p50 <= a.p50*1.20+5, 'walking median regression');
+            assert.ok(b.p95 <= a.p95*1.30+10, 'walking tail regression');
+            assert.ok(b.longShare <= a.longShare+0.12, 'walking long-frame share regression');
+          }
           CHECK
       - uses: actions/upload-artifact@v4
         if: always()
