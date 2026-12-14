@@ -1,0 +1,41 @@
+name: TGG CONNECT disposable owner-proof specification (static only)
+
+on:
+  pull_request:
+    branches:
+      - codex/connect-posix-policy-file-owner-20261214
+    paths:
+      - 'deployment/proofs/connect-private-sandbox/**'
+      - '.github/workflows/tgg-connect-private-proof-spec.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-connect-private-proof-spec-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  static-owner-gate-review-only:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'codex/connect-disposable-private-sandbox-proof-spec-20261214'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assert proof files cannot auto-run Docker or grant owner approval
+        run: |
+          node --check deployment/proofs/connect-private-sandbox/proof-spec.test.mjs
+          node --test deployment/proofs/connect-private-sandbox/proof-spec.test.mjs
+      - name: Confirm this workflow contains no container startup instruction
+        run: |
+          if grep -E 'docker[[:space:]]+(run|compose|build|start|up)' .github/workflows/tgg-connect-private-proof-spec.yml; then
+            echo 'Prohibited Docker startup in owner-gated spec review workflow'
+            exit 1
+          fi
+          echo 'Static specification only; no Docker started or token provisioned.'
