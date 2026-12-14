@@ -1,0 +1,213 @@
+{
+  "schema": "tgg.connect.owner-disposable-proof.v1",
+  "status": "SPECIFICATION_ONLY_NOT_EXECUTED",
+  "code": {
+    "repo": "tggm803sc/tggm",
+    "pr": 637,
+    "head_sha": "ddc3feee1a46715e35f8a19a5150ae93e429db0f"
+  },
+  "ownerApproval": {
+    "granted": false,
+    "approvedBy": null,
+    "approvedAt": null
+  },
+  "studio": {
+    "state": "SAFE_RECOVERY_OFFLINE",
+    "touched": false,
+    "exitAuthorized": false
+  },
+  "environment": {
+    "disposableHostApproved": false,
+    "dockerExecuted": false,
+    "githubPrivateProofAuthorized": false,
+    "networkEgressAuthorized": false
+  },
+  "steps": [
+    {
+      "id": "authorization",
+      "expected": "Owner expressly approves disposable VM/container proof and scoped future actions",
+      "gate": "No execution permitted absent signed approval",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "host_separation",
+      "expected": "Disposable Linux VM is not The-Studio and mounts no production volumes",
+      "gate": "Exact host identity and mount inventory",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "source_pin",
+      "expected": "CONNECT #637 SHA ddc3feee1a46715e35f8a19a5150ae93e429db0f",
+      "gate": "Exact-head audit",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "image_supply_chain",
+      "expected": "Node base image pinned/independently preloaded and Docker engine reviewed",
+      "gate": "No unreviewed pull",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "profile_optin",
+      "expected": "owner-approved-proof profile required",
+      "gate": "No ordinary default services",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "container_privileges",
+      "expected": "Nonroot UID 1000, read-only root, cap-drop ALL, no-new-privileges, no docker.sock",
+      "gate": "Inspect",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "network_internal",
+      "expected": "Dedicated internal:true bridge and no shared TGG services",
+      "gate": "Inspect",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "bind_loopback",
+      "expected": "Host mapping 127.0.0.1:10050:10050 only",
+      "gate": "Inspect listening ports",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "external_probe",
+      "expected": "External LAN/WAN and IPv6 probes fail",
+      "gate": "Independent negative probe",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "token_generation",
+      "expected": "generateMasterToken yields one-time tgm_ token not in repo/logs",
+      "gate": "Private secret audit",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "deny_unsafe_start",
+      "expected": "Reject non-loopback bind with Safe Recovery enabled or opt-in missing",
+      "gate": "non_loopback_bind_forbidden",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "deny_untrusted_policy",
+      "expected": "Reject unsafe owner, ACL/mode, symlink/reparse and foreign UID policy file",
+      "gate": "Negative startup",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "empty_mutation_policy",
+      "expected": "No workflow policy file; GitHub mutation admission remains denied",
+      "gate": "Blocked mutation",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "relay_transfer",
+      "expected": "One disposable fixture transferred and hashed",
+      "gate": "SHA256 match and complete status",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "deny_preapproval_claim",
+      "expected": "Blocked task cannot claim before master approval",
+      "gate": "HTTP 409",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "deny_scoped_approval",
+      "expected": "Scoped tgc_ token cannot approve",
+      "gate": "HTTP 403",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "master_approve",
+      "expected": "Master-only approved task transitions blocked=>queued",
+      "gate": "Audit actor",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "scoped_claim",
+      "expected": "tgg-relay scoped token gets single lease",
+      "gate": "Exclusive claim ID and second claim 409",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "worker_receipt",
+      "expected": "Real artifact.verify --once downloads and hashes bytes",
+      "gate": "SHA256, bytes, evidence and audit",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "receipt_fail_closed",
+      "expected": "Wrong lease and no evidence cannot succeed",
+      "gate": "HTTP 409",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "scope_revocation",
+      "expected": "Wrong project denied and revoked scoped token fails authentication",
+      "gate": "403 then 401",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "audit_no_secret",
+      "expected": "Redacted audit contains state transitions, no credentials",
+      "gate": "Independent review",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "optional_private_github",
+      "expected": "Only separately authorized private owner repo with pinned repo ID and controlled egress",
+      "gate": "No public fallback",
+      "status": "UNVERIFIED",
+      "evidence": null
+    },
+    {
+      "id": "cleanup",
+      "expected": "Only proof project destroyed, closed port and wiped ephemeral tokens",
+      "gate": "Zero Studio change",
+      "status": "UNVERIFIED",
+      "evidence": null
+    }
+  ],
+  "forbidden": [
+    "studio_start",
+    "live_save_edit",
+    "docker_up_on_studio",
+    "production_compose_down",
+    "public_port_binding",
+    "repo_merge",
+    "deploy",
+    "publish",
+    "paid_api_usage",
+    "reuse_live_master_token",
+    "automated_owner_approval"
+  ],
+  "result": {
+    "securityApproval": "PENDING",
+    "dockerPrivateSandboxProof": "NOT_RUN",
+    "privateGithubIdentityProof": "NOT_RUN"
+  }
+}
