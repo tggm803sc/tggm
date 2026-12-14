@@ -10,6 +10,10 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {generateMasterToken,isMasterTokenFormat,requireMasterToken,LEGACY_TOKEN_HARD_SUNSET} from '../master-token.mjs';
 import {enforceBranchOwnership} from '../core-store.mjs';
+import {attestGithubRun} from '../workflow-policy.mjs';
+
+const CONNECT_POLICY=Object.freeze({workflow_id:'441423100',path:'.github/workflows/tgg-connect.yml',event:'pull_request'});
+const privatePolicy=()=>({'git.bundle.import':CONNECT_POLICY});
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 async function freePort(){
@@ -19,20 +23,40 @@ async function freePort(){
   await new Promise(resolve=>server.close(resolve));
   return port;
 }
-async function fixture(t){
+async function fixture(t,{withPolicy=true,githubRuns=null}={}){
+
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'connect-security-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const port=await freePort(),token=generateMasterToken(),base='http://127.0.0.1:'+port;
-  const child=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
-    env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),
-      TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:directory,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'0'},
+  const policyFile=path.join(directory,'private-workflow-policy.json');
+  if(withPolicy)await fs.writeFile(policyFile,JSON.stringify(privatePolicy()),{mode:0o600});
+  const env={...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),
+    TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:directory,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'0'};
+  delete env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
+  delete env.TGG_CONNECT_WORKFLOW_POLICY_FILE;
+  if(withPolicy)env.TGG_CONNECT_WORKFLOW_POLICY_FILE=policyFile;
+  const argv=[];
+  if(githubRuns){
+    const preload=path.join(directory,'mock-github.mjs');
+    const source='const mock='+JSON.stringify(githubRuns)+';\\n'
+      +'const original=globalThis.fetch;\\n'
+      +'globalThis.fetch=async (url,options)=>{\\n'
+      +'  const match=String(url).match(/^https:\\/\\/api\\.github\\.com\\/repos\\/tggm803sc\\/tggm\\/actions\\/runs\\/([0-9]+)$/);\\n'
+      +'  if(match)return new Response(JSON.stringify(mock[match[1]]||{}),{status:200,headers:{"content-type":"application/json"}});\\n'
+      +'  return original(url,options);\\n'
+      +'};\\n';
+    await fs.writeFile(preload,source,{mode:0o600});
+    argv.push('--import',preload);
+  }
+  const child=spawn(process.execPath,[...argv,path.join(ROOT,'server.mjs')],{
+    env,
     stdio:['ignore','pipe','pipe'],
   });
   let errors='';child.stderr.on('data',data=>errors+=data);
   t.after(()=>{if(child.exitCode===null)child.kill();});
   for(let attempt=0;attempt<100;attempt++){
     if(child.exitCode!==null)throw new Error('server_exited: '+errors);
-    try{if((await fetch(base+'/health')).ok)return {base,port,token};}catch{}
+    try{if((await fetch(base+'/health')).ok)return {base,port,token,directory};}catch{}
     await new Promise(resolve=>setTimeout(resolve,75));
   }
   throw new Error('connect_server_timeout: '+errors);
@@ -48,7 +72,7 @@ function raw(port,host,origin){
 function envelope(operation,target_adapter,inputs,approval){
   return {schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
     requested_by:'security-regression',project_id:'tgg-world',operation,target_adapter,
-    inputs:operation.startsWith('git.')?{expected_workflow_id:'13',expected_event:'pull_request',...inputs}:inputs,
+    inputs,
     idempotency_key:crypto.randomUUID(),approval:{required:approval,policy:'manual-operator-approval'}};
 }
 async function api(base,token,route,body){
@@ -107,7 +131,7 @@ test('isolated worker branch targets are required and protected targets refused'
 test('forged GitHub success metadata fails closed and blocks a running code task',async t=>{
   const {base,token}=await fixture(t);
   const submitted=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
-    {target_branch:'freebuff/code',commit_sha:'a'.repeat(40),workflow_run_id:'42',workflow_id:'999'},true));
+    {target_branch:'freebuff/code',commit_sha:'a'.repeat(40),workflow_run_id:'42'},true));
   assert.equal(submitted.status,201);
   const id=submitted.data.task.task_id;
   assert.equal((await api(base,token,'/v1/tasks/'+id+'/approve',{actor:'operator'})).status,200);
@@ -127,11 +151,22 @@ test('unclassified Git and repository operations fail closed before capability c
   const response=await api(base,token,'/v1/tasks',envelope('git.force-push','freebuff',{target_branch:'freebuff/ok'},true));
   assert.equal(response.status,403);
 });
-test('code tasks require pinned workflow and event in their task envelope',async t=>{
+test('task callers cannot override server workflow policy; no policy fails closed',async t=>{
   const {base,token}=await fixture(t);
-  const response=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
-    {target_branch:'freebuff/check',expected_workflow_id:'',expected_event:'push'},true));
-  assert.equal(response.status,400);
+  for(const supplied of [
+    {expected_workflow_id:'999'}, {expected_event:'push'}, {workflow_id:'999'},
+    {workflow_path:'.github/workflows/docs-lint.yml'}
+  ]){
+    const result=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+      {target_branch:'freebuff/override',...supplied},true));
+    assert.equal(result.status,403);
+    assert.equal(result.data.error,'workflow_policy_violation');
+  }
+  const policyFree=await fixture(t,{withPolicy:false});
+  const result=await api(policyFree.base,policyFree.token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:'freebuff/no-policy'},true));
+  assert.equal(result.status,403);
+  assert.equal(result.data.error,'workflow_policy_violation');
 });
 test('worker outputs and evidence cannot forge server verification namespaces',async t=>{
   const {base,token}=await fixture(t);
@@ -144,4 +179,62 @@ test('worker outputs and evidence cannot forge server verification namespaces',a
     outputs:{verified_by_server:true,nested:{server_github_attestation:'fake'}},evidence:[{source:'worker',sha256:'a'.repeat(64)}]});
   assert.equal(result.status,400);
   assert.equal((await api(base,token,'/v1/tasks/'+id)).data.task.status,'running');
+});
+
+test('unrelated green GitHub workflow on the same SHA and branch cannot attest a mutation',async t=>{
+  const task={task_id:crypto.randomUUID(),operation:'git.bundle.import',
+    inputs:{commit_sha:'a'.repeat(40),target_branch:'freebuff/isolated',workflow_run_id:'42'}};
+  const good={id:42,repository:{full_name:'tggm803sc/tggm'},head_sha:'a'.repeat(40),
+    head_branch:'freebuff/isolated',workflow_id:441423100,path:'.github/workflows/tgg-connect.yml',
+    status:'completed',conclusion:'success',event:'pull_request'};
+  const greenUnrelated={...good,workflow_id:436558630,path:'.github/workflows/tgg-deploy-check.yml'};
+  assert.throws(()=>attestGithubRun(task,CONNECT_POLICY,greenUnrelated),/github_evidence_mismatch/);
+  assert.equal(attestGithubRun(task,CONNECT_POLICY,good).workflow_path,CONNECT_POLICY.path);
+  const {base,token}=await fixture(t,{githubRuns:{'42':greenUnrelated,'43':{...good,id:43}}});
+  const inputs={target_branch:'freebuff/isolated',commit_sha:'a'.repeat(40),workflow_run_id:'42'};
+  const created=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',inputs,true));
+  assert.equal(created.status,201);
+  const id=created.data.task.task_id;
+  assert.deepEqual(created.data.task.workflow_policy,CONNECT_POLICY);
+  assert.equal((await api(base,token,'/v1/tasks/'+id+'/approve',{actor:'spoof'})).status,200);
+  const claim=await api(base,token,'/v1/tasks/'+id+'/claim',{adapter_id:'freebuff'});
+  assert.equal(claim.status,200);
+  const rejected=await api(base,token,'/v1/tasks/'+id+'/status',{
+    status:'succeeded',claim_id:claim.data.task.claim_id,evidence:[{source:'worker',sha256:'a'.repeat(64)}]});
+  assert.equal(rejected.status,409);
+  assert.equal(rejected.data.task.status,'blocked');
+
+  const accepted=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {...inputs,workflow_run_id:'43'},true));
+  assert.equal(accepted.status,201);
+  const acceptedId=accepted.data.task.task_id;
+  assert.equal((await api(base,token,'/v1/tasks/'+acceptedId+'/approve',{})).status,200);
+  const acceptedClaim=await api(base,token,'/v1/tasks/'+acceptedId+'/claim',{adapter_id:'freebuff'});
+  assert.equal(acceptedClaim.status,200);
+  const completed=await api(base,token,'/v1/tasks/'+acceptedId+'/status',{
+    status:'succeeded',claim_id:acceptedClaim.data.task.claim_id,
+    evidence:[{source:'worker',sha256:'a'.repeat(64)}]});
+  assert.equal(completed.status,200);
+  assert.equal(completed.data.task.status,'succeeded');
+  assert.equal(completed.data.task.evidence.some(x=>x.source==='server-github-actions-api'),true);
+});
+test('old task records without the exact current server policy cannot be approved or claimed',async t=>{
+  const {base,token,directory}=await fixture(t);
+  const created=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:'freebuff/stale'},true));
+  assert.equal(created.status,201);
+  const id=created.data.task.task_id;
+  const file=path.join(directory,'core','tasks',id+'.json');
+  const old=JSON.parse(await fs.readFile(file,'utf8'));
+  delete old.workflow_policy;
+  await fs.writeFile(file,JSON.stringify(old),{mode:0o600});
+  const denied=await api(base,token,'/v1/tasks/'+id+'/approve',{});
+  assert.equal(denied.status,403);
+  assert.equal(denied.data.error,'workflow_policy_violation');
+  old.status='queued';
+  old.approval.approved=true;
+  await fs.writeFile(file,JSON.stringify(old),{mode:0o600});
+  const claim=await api(base,token,'/v1/tasks/'+id+'/claim',{adapter_id:'freebuff'});
+  assert.equal(claim.status,403);
+  assert.equal(claim.data.error,'workflow_policy_violation');
 });
