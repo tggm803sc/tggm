@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   read-only-control-tower:
-    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'codex/tgg-autopilot-v1-control-tower-20261214'
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'codex/tgg-autopilot-v1-control-tower-20261214' || github.head_ref == 'codex/tgg-os-tools-studio-release-candidate-20261214')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:

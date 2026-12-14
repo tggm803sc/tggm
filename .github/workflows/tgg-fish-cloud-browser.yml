@@ -1,0 +1,155 @@
+name: TGG Fish Cloud Browser
+
+on:
+  pull_request:
+    paths:
+      - 'world/tools/tgg-browser/fish/**'
+      - 'world/tools/tgg-browser/src/engine.mjs'
+      - '.github/workflows/tgg-fish-cloud-browser.yml'
+  workflow_dispatch:
+    inputs:
+      site:
+        description: 'Approved public website'
+        required: true
+        type: choice
+        default: tgg-world
+        options:
+          - tgg-world
+          - tgg-github
+          - mdn
+          - wikipedia
+          - example
+      mode:
+        description: 'Read-only browser job'
+        required: true
+        type: choice
+        default: inspect
+        options:
+          - inspect
+          - extract
+          - compare
+      page_path:
+        description: 'Relative public path (no leading slash, query or fragment)'
+        required: false
+        type: string
+        default: ''
+      compare_path:
+        description: 'Second relative public path, only for compare mode'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-fish-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  policy-tests:
+    name: Verify TGG Fish guardrails
+    # Match existing TGG Chromium acceptances; Playwright 1.56.1 cannot install on ubuntu26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check syntax and negative safety tests
+        run: |
+          node --check world/tools/tgg-browser/fish/policy.mjs
+          node --check world/tools/tgg-browser/fish/run.mjs
+          node --check world/tools/tgg-browser/src/engine.mjs
+          node --test world/tools/tgg-browser/fish/policy.test.mjs
+
+  browser:
+    name: Run public inspection in isolated Chromium
+    needs: policy-tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    # Match existing TGG Chromium acceptances; Playwright 1.56.1 cannot install on ubuntu26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: world
+    env:
+      TGG_SITE: ${{ inputs.site }}
+      TGG_MODE: ${{ inputs.mode }}
+      TGG_PATH: ${{ inputs.page_path }}
+      TGG_COMPARE_PATH: ${{ inputs.compare_path }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install pinned TGG World browser dependencies
+        run: npm ci
+      - name: Install hosted Chromium and its system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Execute policy-limited public browser task
+        run: |
+          set -euo pipefail
+          node tools/tgg-browser/fish/run.mjs \
+            --site "$TGG_SITE" --mode "$TGG_MODE" \
+            --path "$TGG_PATH" --compare-path "$TGG_COMPARE_PATH" \
+            --output artifacts/tgg-fish
+      - name: Upload short-retention public browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-fish-public-browser-evidence
+          path: world/artifacts/tgg-fish/
+          retention-days: 7
+          if-no-files-found: warn
+
+  browser-smoke:
+    name: Prove public browser evidence on the draft
+    if: github.event_name == 'pull_request'
+    needs: policy-tests
+    # Match existing TGG Chromium acceptances; Playwright 1.56.1 cannot install on ubuntu26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install existing browser dependencies
+        run: npm ci
+      - name: Install disposable Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run approved public smoke inspection
+        run: |
+          set -euo pipefail
+          node tools/tgg-browser/fish/run.mjs --site example --mode inspect \
+            --path "" --compare-path "" --output artifacts/tgg-fish-smoke
+          node -e "const r=require('./artifacts/tgg-fish-smoke/report.json'); if(r.status!=='completed'||r.pages.length!==1||r.pages[0].httpStatus!==200)process.exit(2)"
+      - name: Preserve smoke evidence for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-fish-draft-smoke-evidence
+          path: world/artifacts/tgg-fish-smoke/
+          retention-days: 7
+          if-no-files-found: warn

@@ -167,12 +167,13 @@ export class BrowserEngine {
     this.sessions = [];
   }
 
-  async session({ name = 'session', viewport = 'desktop', video = false, storageState } = {}) {
+  async session({ name = 'session', viewport = 'desktop', video = false, storageState, serviceWorkers = 'allow' } = {}) {
     await mkdir(this.evidenceDir, { recursive: true });
     const profile = typeof viewport === 'string' ? VIEWPORTS[viewport] || VIEWPORTS.desktop : viewport;
     const context = await this.browser.newContext({
       ...profile,
       storageState,
+      serviceWorkers,
       recordVideo: video ? { dir: join(this.evidenceDir, 'video'), size: { width: 1280, height: 720 } } : undefined,
     });
     const page = await context.newPage();
