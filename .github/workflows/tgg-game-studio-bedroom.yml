@@ -13,7 +13,7 @@ permissions:
 jobs:
   bedroom:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: world
@@ -35,6 +35,18 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --fail --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/world.html >/dev/null
           node scripts/check-player-identity-release.mjs http://127.0.0.1:3000 "$RUNNER_TEMP/tgg-bedroom-proof"
+      - name: Apply actual editor export in a one-job disposable game build
+        env:
+          TGG_GUARDED_PLAY: '1'
+          TGG_QA_BUILDER_ONLY: '1'
+        run: |
+          node scripts/prepare-bedroom-guarded-play.mjs "$RUNNER_TEMP/tgg-bedroom-proof/bedroom-revision.json"
+          npm run build
+          npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > "$RUNNER_TEMP/tgg-bedroom-guarded-preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:4174/world.html >/dev/null
+          node scripts/check-player-identity-release.mjs http://127.0.0.1:4174 "$RUNNER_TEMP/tgg-bedroom-play-proof"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -42,3 +54,5 @@ jobs:
           path: |
             ${{ runner.temp }}/tgg-bedroom-proof
             ${{ runner.temp }}/tgg-bedroom-preview.log
+            ${{ runner.temp }}/tgg-bedroom-play-proof
+            ${{ runner.temp }}/tgg-bedroom-guarded-preview.log
