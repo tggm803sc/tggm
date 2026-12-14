@@ -157,7 +157,24 @@ if ($env:TGG_CONNECT_TEST_SHARED_FILE -eq '1') {
       TGG_CONNECT_TEST_SHARED_DIRECTORY:sharedDirectory?'1':'0',
       TGG_CONNECT_TEST_INHERITED_DIRECTORY:inheritedDirectory?'1':'0'},timeout:10000});
     await setAccess();
-    assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
+    try{
+      assert.deepEqual(Object.keys(await loadOperationWorkflowPolicy(file)),[]);
+    }catch(error){
+      // Diagnostic only on a failed fixture: execute the same read-only ACL
+      // check to reveal which ancestor or PowerShell expression was rejected.
+      const source=await fs.readFile(fileURLToPath(new URL('../workflow-policy.mjs',import.meta.url)),'utf8');
+      const aclScript=source.match(/const WINDOWS_POLICY_ACL=String\.raw`([\s\S]*?)`;/)?.[1];
+      if(aclScript){
+        try{
+          await execFileAsync(powershell,['-NoLogo','-NoProfile','-NonInteractive','-Command',aclScript],{
+            env:{...process.env,TGG_CONNECT_ACL_POLICY_PATH:file},timeout:10000
+          });
+        }catch(diagnostic){
+          console.error('Windows ACL fixture rejection:',String(diagnostic.stderr||diagnostic.message).slice(0,1500));
+        }
+      }
+      throw error;
+    }
     await setAccess({sharedFile:true});
     await assert.rejects(loadOperationWorkflowPolicy(file),/unsafe_workflow_policy_file/);
     await setAccess({sharedDirectory:true});
