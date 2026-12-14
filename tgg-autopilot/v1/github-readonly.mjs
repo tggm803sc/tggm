@@ -25,7 +25,7 @@ export async function readGithub(pathname,{fetchImpl=fetch,token=process.env.GIT
     const response=await fetchImpl(HOST+'/repos/'+REPO+pathname,{
       method:'GET',redirect:'error',signal:controller.signal,
       headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',
-        ...(token?Authorization:'Bearer '+token:{})},
+        ...(token?{Authorization:'Bearer '+token}:{})},
     });
     if(!response.ok)throw Error('github_read_failed_'+response.status);
     const text=await response.text();
