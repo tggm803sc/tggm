@@ -9,6 +9,13 @@ export function mountLayoutPanel(host, post) {
       <p class="note">Place one preview building and sketch one road segment on I‑77. The sketch is not drivable and does not change traffic or collisions.</p>
       <button type="button" class="button secondary" data-layout-starter>Build Rock Hill starter layout</button>
       <label><span>Update and recover layout automatically</span><input type="checkbox" data-auto-layout checked></label>
+      <div class="beta-catalog-drop">
+        <button type="button" class="button secondary" draggable="true" data-building-tile>Drag storefront onto the map</button>
+        <div data-building-map role="group" aria-label="Studio Builder placement map">
+          <span>Fuel &amp; Go • Rock Hill</span><span data-model-marker hidden></span>
+        </div>
+        <p class="note">Drag the tile to place a 9 × 7 m storefront. On touch, tap the map or use the coordinates below.</p>
+      </div>
       <form data-build-preview>
         <label>Building finish <select name="finish"><option value="brick">Brick</option><option value="concrete">Concrete</option></select></label>
         <label>Building X <input name="x" type="number" min="-90" max="120" step="1" value="-76" required></label>
@@ -37,6 +44,31 @@ export function mountLayoutPanel(host, post) {
   const loader = host.querySelector('[data-load-layout]');
   const building = host.querySelector('[data-build-preview]');
   const road = host.querySelector('[data-road-preview]');
+  const map = host.querySelector('[data-building-map]');
+  const tile = host.querySelector('[data-building-tile]');
+  const marker = host.querySelector('[data-model-marker]');
+  const plot = { minX:-84,maxX:-32,minZ:542,maxZ:616 };
+  const ratio = value => Math.max(0,Math.min(1,value));
+  function positionFromMap(event) {
+    const rect = map.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: Math.round(plot.minX + (plot.maxX - plot.minX)*ratio((event.clientX-rect.left)/rect.width)),
+      z: Math.round(plot.minZ + (plot.maxZ - plot.minZ)*ratio((event.clientY-rect.top)/rect.height)),
+    };
+  }
+  function placeFromMap(event) {
+    const point = positionFromMap(event);
+    if (point) apply({...current,building:{...point,finish:building.elements.finish.value}},'Building placed in preview.');
+  }
+  tile.addEventListener('dragstart',event => { event.dataTransfer.setData('application/x-tgg-building','storefront');event.dataTransfer.effectAllowed='copy'; });
+  map.addEventListener('dragover',event=>{if(event.dataTransfer.types.includes('application/x-tgg-building'))event.preventDefault();});
+  map.addEventListener('drop',event=>{
+    if(event.dataTransfer.getData('application/x-tgg-building')!=='storefront')return;
+    event.preventDefault();placeFromMap(event);
+  });
+  map.addEventListener('click',placeFromMap);
+
   const saver = host.querySelector('[data-save-layout]');
   let current = { building: null, road: null };
   let pending = null, timeout, debounce, queued = null;
@@ -122,6 +154,12 @@ export function mountLayoutPanel(host, post) {
       const next = normalizeLayoutState(input);
       if (!next || !pending) return;
       current = next;
+      marker.hidden = !next.building || next.building.x < plot.minX || next.building.x > plot.maxX ||
+        next.building.z < plot.minZ || next.building.z > plot.maxZ;
+      if(!marker.hidden) {
+        marker.style.left = ((next.building.x-plot.minX)/(plot.maxX-plot.minX)*100)+'%';
+        marker.style.top = ((next.building.z-plot.minZ)/(plot.maxZ-plot.minZ)*100)+'%';
+      }
       if (next.building) for (const [key, value] of Object.entries(next.building)) building.elements[key].value = value;
       if (next.road) for (const [key, value] of Object.entries(next.road)) road.elements[key].value = value;
       clearTimeout(timeout);
@@ -141,6 +179,7 @@ export function mountLayoutPanel(host, post) {
       clearTimeout(timeout); clearTimeout(debounce);
       pending = null; queued = null;
       current = { building: null, road: null };
+      marker.hidden = true;
       status.textContent = '';
       refresh();
     },

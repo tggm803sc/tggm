@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { generateTggFridge } from './tgg-appliance-generator.js';
 import { box, material } from './meshes.js';
 import { FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
@@ -19,6 +20,11 @@ export function refreshApartmentFurniture(scene,save,dispose){
   const c=FURNITURE_CATALOG.find(x=>x.id===item.catalogId);
   const node=new THREE.Group();node.name='bought:'+item.id;
   node.position.set(item.x,0,item.z);node.rotation.y=item.rotation*Math.PI/180;
+  if(c.shape==='fridge'){
+   node.add(generateTggFridge({w:c.w,d:c.d,h:c.h}));
+   group.add(node);
+   continue;
+  }
   const fabric=material(c.color,{roughness:0.78});
   const legs=material('#30363c',{roughness:0.55,metalness:0.28});
   const wood=material(c.color,{roughness:0.62,metalness:0.03});

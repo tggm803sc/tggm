@@ -1,3 +1,4 @@
+import { mountTggAssetLab } from './tgg-asset-lab.js';
 import { mountBetaRoom } from './beta-room.js';
 import {
   GAME_PHASES, GAME_DEPARTMENTS, RELEASE_GATES, calculateBudgetAllocation, buildGameFlowImportPlan,
@@ -8,6 +9,7 @@ import { mountBuildDesk } from './build-desk.js';
 
 mountBuildDesk();
 mountBetaRoom();
+mountTggAssetLab();
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-game-production-supervisor-v1';

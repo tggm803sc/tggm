@@ -69,3 +69,15 @@ nav.actions { display: flex; flex-wrap: wrap; }
 .beta-layout form { display: grid; gap: .35rem; margin-block: .75rem; }
 .beta-layout label { display: grid; grid-template-columns: 1fr minmax(4rem, 45%); gap: .45rem; align-items: center; }
 .beta-layout input, .beta-layout select { min-width: 0; width: 100%; }
+
+.beta-catalog-drop [data-building-map] {
+  position: relative; width: min(100%, 210px); aspect-ratio: 52 / 74;
+  background-color: #263735; background-image: linear-gradient(#6a8b7544 1px,transparent 1px),linear-gradient(90deg,#6a8b7544 1px,transparent 1px);
+  background-size: 19.23% 13.51%; border: 1px solid #759a8a;
+  border-radius: 7px; margin: .25rem auto; cursor: crosshair;
+}
+.beta-catalog-drop [data-building-map] > span:first-child { pointer-events:none;font-size:.72rem;padding:.25rem;color:#e9f1ec; }
+.beta-catalog-drop [data-model-marker] {
+  pointer-events:none; position:absolute; transform:translate(-50%,-50%);
+  width:17.31%; height:9.46%; background:#be834c; outline:2px solid #fff;
+}

@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Check corridor graphics, driving and save isolation together
-        run: node --test test/{beta-preview-update,corridor-traffic-appearance,beta-corridor-layout,beta-layout-versions,beta-room,beta-autosave,corridor,geo-guidance,world-vehicle-camera,tgg-weather-graphics,tgg-graphics-supervisor,digital-mindset}.test.js
+        run: node --test test/{world-studio-row,world-build-kits,world-furniture-room,world-tgg-appliance-generator,beta-preview-update,corridor-traffic-appearance,beta-corridor-layout,beta-layout-versions,beta-room,beta-autosave,corridor,geo-guidance,world-vehicle-camera,tgg-weather-graphics,tgg-graphics-supervisor,digital-mindset}.test.js
       - run: npm run build
       - name: Install Chromium for private Live Editor proof
         run: npx playwright install --with-deps chromium
@@ -33,6 +33,7 @@ jobs:
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4190/game-studio/index.html >/dev/null
           node scripts/accept-beta-live-editor.mjs http://127.0.0.1:4190/game-studio/index.html
           node scripts/accept-beta-preview-update.mjs http://127.0.0.1:4190
+          node scripts/accept-tgg-asset-lab.mjs http://127.0.0.1:4190/game-studio/index.html
       - name: Verify preview entrypoints and stamp build
         run: |
           test -f dist/world.html

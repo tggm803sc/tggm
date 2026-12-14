@@ -88,3 +88,21 @@ test('the desk geometry and the venue record stand in the same place', () => {
   );
   assert.equal(inside, false);
 });
+
+test('Studio 808 upper facade adds architectural depth without entering the doorway', () => {
+  const pc = buildStudioRowFrontage({ quality: 'pc' });
+  const mobile = buildStudioRowFrontage({ quality: 'android' });
+  const upper = pc.group.getObjectByName('studio-808-upper-facade');
+  const small = mobile.group.getObjectByName('studio-808-upper-facade');
+  assert.ok(upper && small);
+  assert.equal(upper.children.filter(mesh => mesh.name === 'studio-upper-window-frame').length, 4);
+  assert.equal(small.children.filter(mesh => mesh.name === 'studio-upper-glazing').length, 4);
+  assert.ok(small.children.length < upper.children.length);
+  const sill = upper.getObjectByName('studio-upper-window-sill');
+  const glass = upper.getObjectByName('studio-upper-glazing');
+  assert.ok(sill.position.z + sill.geometry.parameters.depth / 2 >
+    glass.position.z + glass.geometry.parameters.depth / 2);
+  assert.ok(upper.getObjectByName('studio-roof-coping').position.y > STUDIO_ROW_FRONTAGE.studio.height);
+  assert.ok(new THREE.Box3().setFromObject(upper).min.y > 7.6);
+  assert.deepEqual(pc.colliders, mobile.colliders);
+});

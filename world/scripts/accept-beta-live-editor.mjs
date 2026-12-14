@@ -45,6 +45,9 @@ try {
     await page.getByText(message, {exact:true}).waitFor();
   }
   await page.getByText('Building & road layout', {exact:true}).click();
+  await page.getByRole('button', {name:'Drag storefront onto the map'}).dragTo(page.getByRole('group',{name:'Studio Builder placement map'}));
+  await page.getByText('Building placed in preview.', {exact:true}).waitFor();
+  await page.locator('[data-model-marker]:visible').waitFor();
   await page.getByRole('button', {name:'Place or move building'}).click();
   await page.getByText('Building placed in preview.', {exact:true}).waitFor();
   await page.getByRole('button', {name:'Preview road sketch'}).click();

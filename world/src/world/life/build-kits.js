@@ -42,7 +42,7 @@ export const BUILD_KITS=freeze(themes.flatMap(([theme,themeLabel,a,b])=>families
  return freeze({format:BUILD_PACK_FORMAT,id,label:themeLabel+' '+f.label,theme,category:f.category,items:freeze(items)});
 })));
 export const KIT_FURNITURE=freeze(BUILD_KITS.flatMap(k=>k.items));
-export const BUILD_CATEGORIES=freeze([...new Set(families.map(f=>f.category))]);
+export const BUILD_CATEGORIES=freeze([...new Set([...families.map(f=>f.category),'Appliances'])]);
 export const BUILD_THEMES=freeze(themes.map(([id,label])=>freeze({id,label})));
 export function filterBuildItems(items,{query='',category='',theme=''}={}){
  const q=String(query).trim().toLowerCase();
