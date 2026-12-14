@@ -131,6 +131,16 @@ try{
   result.status='failed';
   result.error=String(error?.message||error).slice(0,180)
     .replace(/https?:\/\/[^\s)]+/g,'[url]');
+  if(session){
+    try{
+      const page=session.page;
+      result.failedPage={url:displayUrl(page.url()),title:publicText(await page.title()),
+        body:publicText(await page.locator('body').first().textContent({timeout:1000}).catch(()=>'' )).slice(0,300),
+        htmlLength:(await page.content()).length};
+      const screenshot=await session.screenshot('failure',{fullPage:false});
+      result.screenshots.push(path.basename(screenshot));
+    }catch{}
+  }
 }finally{
   if(session)await session.close().catch(()=>{});
   if(browser)await browser.close().catch(()=>{});
