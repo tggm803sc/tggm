@@ -126,13 +126,20 @@ test('operator approval cannot be delegated to newly issued or legacy adapter cr
 test('isolated worker branch targets are required and protected targets refused',async t=>{
   const {base,token}=await fixture(t);
   for(const inputs of [{target_branch:'main'},{target_branch:'star/other-agent'},
-    {target_branch:'dot/world-private-device-candidate'},{}]){
+    {target_branch:'dot/world-private-device-candidate'},
+    {target_branch:'freebuff/safe',branch:'main'},
+    {target_branch:'freebuff/safe',branch:'star/other-agent'},
+    {target_branch:'freebuff/safe',branch:'freebuff/different'},
+    {}]){
     const response=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',inputs,true));
     assert.equal(response.status,403);
   }
   const allowed=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
     {target_branch:'freebuff/isolated-import'},true));
   assert.equal(allowed.status,201);
+  const matching=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:'freebuff/identical',branch:'freebuff/identical'},true));
+  assert.equal(matching.status,201);
 });
 test('forged GitHub success metadata fails closed and blocks a running code task',async t=>{
   const {base,token}=await fixture(t);
