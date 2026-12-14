@@ -1,0 +1,70 @@
+name: Chester comparison receipt replay
+on:
+  pull_request:
+    branches: [codex/world-chester-grass-instancing-20261214]
+    paths:
+      - 'world/scripts/compare-chester-grass-evidence.mjs'
+      - '.github/workflows/tgg-chester-comparison-receipts.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/chester-grass-comparison-receipts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci --prefix world
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - uses: actions/download-artifact@v4
+        with:
+          repository: tggm803sc/tggm
+          github-token: ${{ github.token }}
+          run-id: 49232148285
+          name: tgg-chester-240-frame-dbed03544c11db0e0fbe13ad71b87b33aa262e16
+          path: ${{ runner.temp }}/chester-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          repository: tggm803sc/tggm
+          github-token: ${{ github.token }}
+          run-id: 49236901401
+          name: tgg-chester-grass-before-after-f5b9f87fa03ff5f6867b3510a5dfbbd692e9ea92
+          path: ${{ runner.temp }}/chester-candidate
+      - name: Preserve comparison before retaining the proven failing threshold
+        env:
+          TGG_BUILD_REF: f5b9f87fa03ff5f6867b3510a5dfbbd692e9ea92
+        run: |
+          set -euo pipefail
+          src="$(find "$RUNNER_TEMP/chester-baseline" -name chester-perf-handoff.json -type f)"
+          dst="$(find "$RUNNER_TEMP/chester-candidate" -name chester-perf-handoff.json -type f)"
+          test -f "$src"
+          test -f "$dst"
+          out="$RUNNER_TEMP/chester-output"
+          if node world/scripts/compare-chester-grass-evidence.mjs "$(dirname "$src")" "$(dirname "$dst")" "$out"; then
+            echo 'Expected replay of the known strict rejection'
+            exit 1
+          fi
+          node --input-type=module - "$out/chester-grass-compare.json" <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          const r=JSON.parse(await readFile(process.argv[2],'utf8'));
+          assert.equal(r.results.filter(x=>x.label).length,3);
+          assert.ok(r.gates.includes('Chester draw-call reduction not confirmed at handoff: -138'));
+          assert.equal(r.results[0].controls.camera.state,'unobserved');
+          assert.equal(r.results[0].controls.traffic.state,'unobserved');
+          assert.ok(Object.hasOwn(r.results[0].controls,'vehicle'));
+          console.log('PASS receipt replay: prior draw-call rejection still fails; all rows and unobserved controls preserved');
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-grass-comparison-receipts
+          path: ${{ runner.temp }}/chester-output/
+          retention-days: 14
