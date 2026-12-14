@@ -1171,6 +1171,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       ...garageFitout.grounds,
       // Porch and drive: you can stand outside the front door before leaving.
       { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, top: 0.12, y: 0.12, tag: 'porch' },
+      { minX: -3, maxX: 3, minZ: 9.4, maxZ: 13, top: 0, y: 0, tag: 'family-front-walk' },
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     ],
     driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
