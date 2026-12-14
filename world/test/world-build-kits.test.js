@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { BUILD_KITS, KIT_FURNITURE, BUILD_CATEGORIES, BUILD_THEMES, filterBuildItems } from '../src/world/life/build-kits.js';
 import { FURNITURE_CATALOG, BUILD_ZONE, emptyRoom, validateRoom, changeRoom, furnitureSlots } from '../src/world/life/furniture-room.js';
+import { furnitureIcon } from '../src/world/ui/furniture-catalog-icon.js';
 import { refreshApartmentFurniture } from '../src/world/game/apartment-furniture.js';
 
 function fittingItem(c){
@@ -62,4 +63,18 @@ test('every furniture form has actual scene geometry and purchase/save/collision
   assert.equal(scene.furnitureSeats.length,slots.length);
   scene.root.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});
  }
+});
+
+test('all original catalogue entries have a local form illustration with their own finish',()=>{
+ const forms=new Set();
+ for(const item of FURNITURE_CATALOG){
+  const icon=furnitureIcon(item);
+  assert.ok(icon,item.id+' has no icon');
+  assert.equal(icon.color,'#'+item.color.toString(16).padStart(6,'0'));
+  if(item.shape)assert.equal(icon.form,item.shape);
+  forms.add(icon.form);
+ }
+ assert.equal(forms.size,10);
+ assert.equal(furnitureIcon({shape:'__proto__',id:'<svg>'}),null);
+ assert.deepEqual(furnitureIcon({shape:'desk',color:'url(external)'}),{form:'desk',color:'#8799aa'});
 });
