@@ -48,7 +48,14 @@ try {
     assert.match(verifiedHandoff.suggestedFilename(), /\.tggworld\.json$/);
     assert.equal(await readFile(await verifiedHandoff.path(), 'utf8'), original.handoffText);
     assert.equal(await page.evaluate(() => JSON.stringify(localStorage)), originStorage);
-    await page.locator('#gx-asset-packager').screenshot({ path: join(output, 'asset-packager-' + entry.key + '.png') });
+    await page.locator('#gx-pack-check-count').click();
+    assert.ok(await page.locator('#gx-pack-checks li').count() > 8);
+    await page.locator('#gx-pack-check-count').click();
+    const card = page.locator('#gx-asset-packager');
+    await card.scrollIntoViewIfNeeded();
+    const bounds = await card.boundingBox();
+    assert.ok(bounds && bounds.height < entry.viewport.height - 40, 'The review card fits inside the viewport.');
+    await card.screenshot({ path: join(output, 'asset-packager-' + entry.key + '.png') });
     await page.close();
     console.log('PASS Graphics Studio load → valid model → review pack → gated byte-identical handoff:', entry.key);
   }

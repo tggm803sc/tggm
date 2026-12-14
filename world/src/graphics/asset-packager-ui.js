@@ -27,9 +27,9 @@ export function mountAssetPackager(host, { getReadyHandoff, capturePreview }) {
     '<label class="gx-field">Inspect a review pack without importing <input id="gx-pack-file" type="file" accept=".json,application/json" /></label>',
     '<p class="gx-note" id="gx-pack-status" role="status">Build and validate a World handoff to export a review pack.</p>',
     '<div id="gx-pack-results" hidden>',
-    '<img id="gx-pack-preview" alt="Packaged asset thumbnail" style="width:100%;height:auto" />',
+    '<img id="gx-pack-preview" alt="Packaged asset thumbnail" />',
     '<p class="gx-note" id="gx-pack-summary"></p>',
-    '<ul class="gx-checks" id="gx-pack-checks"></ul>',
+    '<details id="gx-pack-details"><summary id="gx-pack-check-count">Import checks and warnings</summary><ul class="gx-checks" id="gx-pack-checks"></ul></details>',
     '<label class="gx-field"><span><input type="checkbox" id="gx-pack-reviewed" /> I reviewed the source, license and checks.</span></label>',
     '<button class="gx-btn" id="gx-pack-extract" type="button" disabled>Download verified handoff for separate import</button>',
     '</div>',
@@ -45,6 +45,7 @@ export function mountAssetPackager(host, { getReadyHandoff, capturePreview }) {
     id('extract').disabled = true;
     id('results').hidden = true;
     id('preview').removeAttribute('src');
+    id('details').open = false;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
   }
@@ -87,10 +88,16 @@ export function mountAssetPackager(host, { getReadyHandoff, capturePreview }) {
         'License: ' + packet.provenance.license,
         packet.provenance.notes ? 'Notes: ' + packet.provenance.notes : '',
       ].filter(Boolean).join(' · ');
-      id('checks').replaceChildren(...[...packet.checks.map(check => 'Passed: ' + check.detail),
-        ...packet.warnings.map(warning => 'Review: ' + warning)].map(text => {
+      id('check-count').textContent = packet.checks.length + ' import checks passed · ' + packet.warnings.length + ' review warnings';
+      id('checks').replaceChildren(...[...packet.checks.map(check => ({ label: 'Pass', detail: check.detail })),
+        ...packet.warnings.map(warning => ({ label: 'Review', detail: warning }))].map(row => {
         const item = document.createElement('li');
-        item.textContent = text;
+        item.classList.toggle('ok', row.label === 'Pass');
+        const label = document.createElement('strong');
+        label.textContent = row.label;
+        const detail = document.createElement('span');
+        detail.textContent = row.detail;
+        item.append(label, detail);
         return item;
       }));
       id('results').hidden = false;
