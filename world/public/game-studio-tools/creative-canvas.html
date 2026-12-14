@@ -24,6 +24,18 @@ const label=(txt,node)=>{const l=el('label',txt);l.append(node);return l};
 function note(t){$('status').textContent=t}
 function clearMedia(){for(const v of media.values())URL.revokeObjectURL(v.url);media.clear()}
 window.addEventListener('pagehide',e=>{if(!e.persisted)clearMedia()});
+function sendNode(node,target){
+  try {
+    const b=board(project), selected=b.nodes.find(x=>x.id===node.id), seen=new Set();
+    function visit(id){if(seen.has(id))return;const n=b.nodes.find(x=>x.id===id);if(!n)return;n.from.forEach(visit);seen.add(id)}
+    visit(selected.id);
+    const related=b.nodes.filter(n=>seen.has(n.id)).map(n=>({kind:n.kind,title:n.title||n.kind,notes:n.notes}));
+    sessionStorage.setItem('tgg-studio-2027:board-return:v1',JSON.stringify(b));
+    sessionStorage.setItem('tgg-studio-2027:project-handoff:v1',JSON.stringify({schema:1,target,expires:Date.now()+1800000,title:b.title,node:selected.title||selected.kind,steps:related}));
+    location.assign(target==='guide'?'./guide-studio.html':'../game-studio/index.html'+(target==='asset'?'#asset-lab':target==='edit'?'#concepts':'#shared-test-room'));
+  } catch {note('Couldn’t transfer this board in this browser. Download it first; nothing was opened.')}
+}
+try {const prior=sessionStorage.getItem('tgg-studio-2027:board-return:v1');if(prior){project=board(JSON.parse(prior));sessionStorage.removeItem('tgg-studio-2027:board-return:v1')}} catch {}
 function draw(){
  $('title').value=project.title;$('nodes').replaceChildren();
  $('nodes').append(...project.nodes.map((n,i)=>{
@@ -37,7 +49,10 @@ function draw(){
     file.onchange=()=>{const f=file.files[0];if(!f)return;if(!accepts.split(',').includes(f.type)||f.size>30*1024*1024){note('Choose a supported file under 30 MB.');return}if(media.has(n.id))URL.revokeObjectURL(media.get(n.id).url);media.set(n.id,{url:URL.createObjectURL(f)});n.file=f.name;draw();note('Attached on this device only. JSON keeps the filename, not the file.')};c.append(label('Attach local media',file));
     const m=media.get(n.id);if(m){const preview=el(n.kind==='Image'?'img':n.kind.toLowerCase());preview.src=m.url;if(n.kind==='Image')preview.alt=n.title||'Local reference';else{preview.controls=true;preview.preload='metadata';if(n.kind==='Video')preview.playsInline=true;}c.append(preview);}else if(n.file)c.append(el('p','Reattach: '+n.file));
   }
-  if(n.kind==='Guide')c.append(el('a','Open Guide Studio',{href:'./guide-studio.html',target:'_blank',rel:'noopener'}));
+  if(n.kind==='Guide')c.append(button('Send steps to Guide Studio',()=>sendNode(n,'guide')));
+  if(n.kind==='Game Build'||n.kind==='Evidence')c.append(button('Bring brief to Test Room',()=>sendNode(n,'test')));
+  if(n.kind==='3D Asset')c.append(button('Bring brief to 3D Asset Lab',()=>sendNode(n,'asset')));
+  if(n.kind==='Brief'||n.kind==='Shot')c.append(button('Bring brief to Concept Designer',()=>sendNode(n,'edit')));
   c.append(button('Remove node',()=>{const m=media.get(n.id);if(m)URL.revokeObjectURL(m.url);media.delete(n.id);project=removeNode(project,n.id);draw();$('add').focus()}));return c;
  }));
 }
