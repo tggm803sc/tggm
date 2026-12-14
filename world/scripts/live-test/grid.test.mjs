@@ -11,8 +11,7 @@ const home='scene-family-home', street='scene-neighborhood';
 const labels=['first-outbound','inbound-after-continue','second-outbound'];
 function fakeLane(collision){
   const steps=[
-    ...['resume outside family house','ACT directions is read-only','reenter family living room','leave again after reentry',
-      ...(collision?['legacy porch support save resolution']:[])].map(checkpoint=>({name:'first-night:state-comparison',checkpoint,differences:[]})),
+    ...['resume outside family house','ACT directions is read-only','reenter family living room','leave again after reentry'].map(checkpoint=>({name:'first-night:state-comparison',checkpoint,differences:[]})),
     {name:'family-door:normal-touch-round-trip',continuedAtSavedPosition:true,directionsActDidNotMove:true,reenteredLivingRoomByHeldTouch:true,leftAgain:true},
     {name:'family-door:continued-outside',awayFromDoor:true,gap:0},
     ...labels.map((label,i)=>({
