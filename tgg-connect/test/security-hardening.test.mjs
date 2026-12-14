@@ -19,11 +19,19 @@ async function freePort(){
   await new Promise(resolve=>server.close(resolve));
   return port;
 }
-async function fixture(t,policy={'git.bundle.import':'13'}){
+async function fixture(t,policy={'git.bundle.import':'13'},workflowRun=null){
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'connect-security-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const port=await freePort(),token=generateMasterToken(),base='http://127.0.0.1:'+port;
-  const child=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
+  // Only the fixture child intercepts the exact GitHub metadata GET. Relay requests stay real.
+  const preload=workflowRun?[
+    '--import=data:text/javascript;base64,'+Buffer.from(
+      'const metadata='+JSON.stringify(workflowRun)+';const original=globalThis.fetch;'
+      +'globalThis.fetch=(url,...options)=>String(url)==="https://api.github.com/repos/tggm803sc/tggm/actions/runs/42"'
+      +'?Promise.resolve(Response.json(metadata)):original(url,...options);'
+    ).toString('base64')
+  ]:[];
+  const child=spawn(process.execPath,[...preload,path.join(ROOT,'server.mjs')],{
     env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),
       TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:directory,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'0',
       TGG_CONNECT_APPROVED_GITHUB_WORKFLOWS:JSON.stringify(policy)},
@@ -161,3 +169,31 @@ test('worker outputs and evidence cannot forge server verification namespaces',a
   assert.equal(result.status,400);
   assert.equal((await api(base,token,'/v1/tasks/'+id)).data.task.status,'running');
 });
+
+for(const [workflow,expected] of [[99,409],[13,200]]){
+  test(workflow===99
+    ?'unrelated green workflow cannot attest the same branch and commit'
+    :'approved green workflow attests the same branch and commit',async t=>{
+    const sha='a'.repeat(40), branch='freebuff/isolated-visual-check';
+    const {base,token}=await fixture(t,{'git.bundle.import':'13'},{
+      id:42,repository:{full_name:'tggm803sc/tggm'},head_sha:sha,head_branch:branch,
+      status:'completed',conclusion:'success',event:'pull_request',workflow_id:workflow
+    });
+    const request=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+      {target_branch:branch,commit_sha:sha,workflow_run_id:'42'},true));
+    assert.equal(request.status,201);
+    const id=request.data.task.task_id;
+    assert.equal((await api(base,token,'/v1/tasks/'+id+'/approve',{})).status,200);
+    const claim=await api(base,token,'/v1/tasks/'+id+'/claim',{adapter_id:'freebuff'});
+    assert.equal(claim.status,200);
+    const reply=await api(base,token,'/v1/tasks/'+id+'/status',{
+      status:'succeeded',claim_id:claim.data.task.claim_id,evidence:[{source:'worker',sha256:sha}]
+    });
+    assert.equal(reply.status,expected);
+    const task=(await api(base,token,'/v1/tasks/'+id)).data.task;
+    assert.equal(task.status,workflow===99?'blocked':'succeeded');
+    const attestations=task.evidence.filter(item=>item.source==='server-github-actions-api');
+    assert.equal(attestations.length,workflow===99?0:1);
+    if(workflow===13)assert.equal(attestations[0].workflow_id,'13');
+  });
+}
