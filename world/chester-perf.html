@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TGG Chester — isolated A/B benchmark (QA only)</title>
+<style>
+html,body{margin:0;background:#101722;color:#e9f3ff;font:14px system-ui,sans-serif}
+main{margin:12px auto;max-width:420px}
+canvas{display:block;max-width:100%;height:auto;outline:1px solid #596474}
+label{display:block;padding:8px 0}
+</style>
+</head>
+<body>
+<main>
+<label>Disposable Chester render test — one scene, frozen traffic, real frame sampling. No save storage, no world UI.</label>
+<div id="chester-benchmark-host"></div>
+</main>
+<script type="module" src="/src/world/game/chester-perf-page.js"></script>
+</body>
+</html>
