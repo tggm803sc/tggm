@@ -1,4 +1,5 @@
 // Deterministic evidence maker; this does not infer a pass from screenshots.
+import { createHash } from 'node:crypto';
 import { access, mkdir, readFile, writeFile, appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -20,6 +21,7 @@ const lines=boot?.trim().split(/\r?\n/) || [];
 const receipt={
   verifier:'TGG Device Cloud / Moving Day Android OS verifier',
   physicalDeviceVerified:false,
+  run:{id:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,workflowSha:process.env.GITHUB_SHA},
   image:'Android API 35 Google Play x86_64 disposable emulator',
   source:origin?Object.fromEntries(origin.trim().split('\n').map(line=>line.split('='))):null,
   os:boot?{release:lines[0],api:lines[1],reportedQemu:lines[2],chromePackage:packageMatch,
@@ -37,8 +39,12 @@ const receipt={
   },
   caveat:'Android OS runs inside a GitHub-hosted emulator with software GPU rendering; this does not certify physical Android, Samsung, frame-rate, or personal-save behavior.',
   route:route?{passed:route.passed,failures:route.failures,steps:route.steps,observedRenderer:route.persisted?.perf?.graphics?.renderer??null}:null,
-  artifacts:(await Promise.all(['build-origin.txt','android-os.txt','android-os-game-menu.png','android-os-route-complete.png','android-device-final.png','route.log','emulator.log','http.log','batch17-acceptance.json'].map(async name=>await access(join(out,name)).then(()=>name,()=>null)))).filter(Boolean),
+  artifacts:(await Promise.all(['build-origin.txt','android-os.txt','android-browser-launch.json','android-os-game-menu.png','android-os-route-complete.png','android-device-final.png','route.log','emulator.log','http.log','batch17-acceptance.json'].map(async name=>await access(join(out,name)).then(()=>name,()=>null)))).filter(Boolean),
 };
+receipt.fileEvidence=Object.fromEntries(await Promise.all(receipt.artifacts.map(async name=>{
+  const bytes=await readFile(join(out,name));
+  return [name,{bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}];
+})));
 await writeFile(join(out,'tgg-android-verification.json'),JSON.stringify(receipt,null,2)+'\n');
 const summary=[
   '## TGG verification: Moving Day on Android OS',

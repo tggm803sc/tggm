@@ -17,7 +17,6 @@ jobs:
       run:
         working-directory: world
     env:
-      TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-android-evidence
       TGG_ANDROID_OS: '1'
       TGG_OPENING_CHAPTER: '1'
       TGG_FAMILY_DOOR_CONTINUE: '1'
@@ -30,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select disposable evidence directory
+        run: echo "TGG_EVIDENCE_DIR=$RUNNER_TEMP/tgg-android-evidence" >> "$GITHUB_ENV"
       - run: npm ci
       - name: Fetch and verify the frozen #623 game ZIP
         env:
@@ -74,7 +75,7 @@ jobs:
             if ! kill -0 "$emulator_pid" || (( SECONDS > deadline )); then tail -60 "$TGG_EVIDENCE_DIR/emulator.log"; exit 1; fi
             sleep 2
           done
-          { adb shell getprop ro.build.version.release; adb shell getprop ro.build.version.sdk; adb shell getprop ro.kernel.qemu; adb shell pm path com.android.chrome; adb shell dumpsys package com.android.chrome | grep -m1 versionName; } | tee "$TGG_EVIDENCE_DIR/android-os.txt"
+          { adb shell getprop ro.build.version.release; adb shell getprop ro.build.version.sdk; adb shell getprop ro.kernel.qemu; adb shell pm path com.android.chrome; adb shell dumpsys package com.android.chrome | sed -n '/versionName=/p'; } | tee "$TGG_EVIDENCE_DIR/android-os.txt"
           adb shell settings put global stay_on_while_plugged_in 3
           adb shell wm size 600x1080
           adb shell wm density 240
@@ -94,3 +95,36 @@ jobs:
           path: ${{ runner.temp }}/tgg-android-evidence/
           retention-days: 7
           if-no-files-found: warn
+
+  verify-evidence:
+    if: always()
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove missing, wrong-run, wrong-build and corrupted evidence are rejected
+        run: node --test test/moving-day-android-verifier.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: moving-day-actual-android-os
+          path: ${{ runner.temp }}/tgg-independent-evidence
+      - name: Match the observed evidence to this run and the approved exact game
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-independent-evidence
+          TGG_EXPECT_RUN: ${{ github.run_id }}
+          TGG_EXPECT_ATTEMPT: ${{ github.run_attempt }}
+          TGG_EXPECT_WORKFLOW_SHA: ${{ github.sha }}
+          TGG_EXPECT_SOURCE: f09d2252f6c379f380f8a70178e8c9dec3d8611f
+          TGG_EXPECT_MERGE: 7e0f49edb33bd1a07cb7065bfc2d1da026a91184
+          TGG_EXPECT_ARCHIVE: '16722738699'
+          TGG_EXPECT_DIGEST: e0bd11c8b2c53d808a128e92ae083fd4cb429796121fef73648a4570e3fc87c6
+        run: node scripts/verify-moving-day-android-evidence.mjs
