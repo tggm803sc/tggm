@@ -51,7 +51,7 @@ export async function revokeCredential(id){
 }
 export async function authenticateToken(token,masterToken){
   if(typeof token!=='string'||!token)return null;
-  if(same(token,masterToken))return {kind:'master',adapter_id:'tgg-connect',scopes:MASTER_SCOPES,projects:['*']};
+  if(same(token,masterToken))return {kind:'master',id:'tgg-connect-master',adapter_id:'tgg-connect',scopes:MASTER_SCOPES,projects:['*']};
   const digest=crypto.createHash('sha256').update(token).digest('hex');
   const record=(await read()).find(item=>same(item.token_hash,digest));
   if(!record||record.revoked_at||Date.parse(record.expires_at)<=Date.now())return null;
