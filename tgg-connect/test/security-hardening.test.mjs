@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {generateMasterToken,isMasterTokenFormat,requireMasterToken} from '../master-token.mjs';
+
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+async function freePort(){
+  const server=net.createServer();
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const port=server.address().port;
+  await new Promise(resolve=>server.close(resolve));
+  return port;
+}
+async function fixture(t){
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'connect-security-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const port=await freePort(),token=generateMasterToken(),base='http://127.0.0.1:'+port;
+  const child=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
+    env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),
+      TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:directory,TGG_CONNECT_LEGACY_TOKEN_MIGRATION:'0'},
+    stdio:['ignore','pipe','pipe'],
+  });
+  let errors='';child.stderr.on('data',data=>errors+=data);
+  t.after(()=>{if(child.exitCode===null)child.kill();});
+  for(let attempt=0;attempt<100;attempt++){
+    if(child.exitCode!==null)throw new Error('server_exited: '+errors);
+    try{if((await fetch(base+'/health')).ok)return {base,port,token};}catch{}
+    await new Promise(resolve=>setTimeout(resolve,75));
+  }
+  throw new Error('connect_server_timeout: '+errors);
+}
+function raw(port,host,origin){
+  return new Promise((resolve,reject)=>{
+    const headers={host};if(origin!==undefined)headers.origin=origin;
+    const req=http.request({hostname:'127.0.0.1',port,path:'/health',headers},res=>{
+      const chunks=[];res.on('data',x=>chunks.push(x));res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString())}));
+    });req.on('error',reject);req.end();
+  });
+}
+function envelope(operation,target_adapter,inputs,approval){
+  return {schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
+    requested_by:'security-regression',project_id:'tgg-world',operation,target_adapter,inputs,
+    idempotency_key:crypto.randomUUID(),approval:{required:approval,policy:'manual-operator-approval'}};
+}
+async function api(base,token,route,body){
+  const response=await fetch(base+route,{method:body?'POST':'GET',
+    headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+    body:body?JSON.stringify(body):undefined});
+  return {status:response.status,data:await response.json()};
+}
+test('master generator uses 32 cryptographically random bytes and explicit legacy migration',()=>{
+  const generated=generateMasterToken();
+  assert.ok(isMasterTokenFormat(generated));
+  assert.equal(Buffer.from(generated.slice(4),'base64url').length,32);
+  assert.equal(requireMasterToken(generated),'generated-format');
+  assert.throws(()=>requireMasterToken('x'.repeat(64)),/requires_generated/);
+  assert.equal(requireMasterToken('x'.repeat(64),{allowLegacy:true}),'legacy-migration');
+  assert.equal(isMasterTokenFormat('tgm_'+'a'.repeat(43)),false);
+});
+test('reject rebinding Host and cross-site browser Origin before even public routes',async t=>{
+  const {port}=await fixture(t);
+  assert.equal((await raw(port,'attacker.example:'+port)).status,403);
+  assert.equal((await raw(port,'127.0.0.1:'+port,'https://attacker.example')).status,403);
+  assert.equal((await raw(port,'127.0.0.1:'+port,'http://localhost:'+port)).status,403);
+  assert.equal((await raw(port,'127.0.0.1:'+port,'http://127.0.0.1:'+port)).status,200);
+});
+test('operator approval cannot be delegated to newly issued or legacy adapter credentials',async t=>{
+  const {base,token}=await fixture(t);
+  const created=await api(base,token,'/v1/credentials',{adapter_id:'freebuff',
+    scopes:['tasks:read','tasks:write','tasks:approve'],projects:['tgg-world']});
+  assert.equal(created.status,400);
+  const scoped=await api(base,token,'/v1/credentials',{adapter_id:'freebuff',
+    scopes:['tasks:read','tasks:write'],projects:['tgg-world']});
+  assert.equal(scoped.status,201);
+  const task=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:'freebuff/isolation',transfer_id:'fixture'},true));
+  assert.equal(task.status,201);
+  const denied=await api(base,scoped.data.token,'/v1/tasks/'+task.data.task.task_id+'/approve',{actor:'worker'});
+  assert.equal(denied.status,403);
+  const approved=await api(base,token,'/v1/tasks/'+task.data.task.task_id+'/approve',{actor:'operator'});
+  assert.equal(approved.status,200);
+});
+test('isolated worker branch targets are required and protected targets refused',async t=>{
+  const {base,token}=await fixture(t);
+  for(const inputs of [{target_branch:'main'},{target_branch:'star/other-agent'},
+    {target_branch:'dot/world-private-device-candidate'},{}]){
+    const response=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',inputs,true));
+    assert.equal(response.status,403);
+  }
+  const allowed=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:'freebuff/isolated-import'},true));
+  assert.equal(allowed.status,201);
+});
+test('forged GitHub success metadata fails closed and blocks a running code task',async t=>{
+  const {base,token}=await fixture(t);
+  const submitted=await api(base,token,'/v1/tasks',envelope('git.bundle.import','freebuff',
+    {target_branch:'freebuff/code',commit_sha:'a'.repeat(40),workflow_run_id:'42',workflow_id:'13'},true));
+  assert.equal(submitted.status,201);
+  const id=submitted.data.task.task_id;
+  assert.equal((await api(base,token,'/v1/tasks/'+id+'/approve',{actor:'operator'})).status,200);
+  const claim=await api(base,token,'/v1/tasks/'+id+'/claim',{adapter_id:'freebuff'});
+  assert.equal(claim.status,200);
+  const response=await api(base,token,'/v1/tasks/'+id+'/status',{status:'succeeded',claim_id:claim.data.task.claim_id,
+    evidence:[{source:'server-github-actions-api',verification_id:id,conclusion:'success'},
+      {source:'worker',sha256:'a'.repeat(64)}]});
+  assert.equal(response.status,409);
+  assert.equal((await api(base,token,'/v1/tasks/'+id)).data.task.status,'blocked');
+});
