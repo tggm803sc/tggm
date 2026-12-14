@@ -44,6 +44,7 @@ const deviceHint=browserTargetHint({
 const state = {
   advisorTarget: deviceHint.profile,
   advisorBusy: false,
+  handoffBuilding: false,
   advisorLevel: null,
   buffer: null,
   name: 'No asset',
@@ -337,7 +338,7 @@ function applyViewTransform() {
 let lodRoot = null;
 
 async function generateLODChain() {
-  if (!state.result?.optimizedScene || state.busy) return;
+  if (!state.result?.optimizedScene || state.busy || state.advisorBusy || state.handoffBuilding) return;
   state.busy = true;
   document.querySelector('#gx-lod-build').disabled = true;
   status(`Generating the ${PROFILE_BUDGETS[state.profile].label} LOD chain…`);
@@ -459,7 +460,7 @@ async function ensureProfileResult(profile) {
 }
 
 async function ensureChain(profile) {
-  if (state.chains[profile]) return state.chains[profile];
+  if (state.chains[profile]?.exported?.ok) return state.chains[profile];
   const result = await ensureProfileResult(profile);
   const chain = buildLODChain(result.optimizedScene, { profile, name: state.name });
   const exported = await exportLODChain(chain, { animations: result.source.animations });
@@ -469,7 +470,8 @@ async function ensureChain(profile) {
 }
 
 async function buildHandoffPackage() {
-  if (!state.result || state.busy || state.advisorBusy) return;
+  if (!state.result || state.busy || state.advisorBusy || state.handoffBuilding) return;
+  state.handoffBuilding=true;renderAdvisor();
   const button = document.querySelector('#gx-handoff-build');
   button.disabled = true;
   status('Packaging for TGG World: both chains are exported, hashed and checked…');
@@ -517,6 +519,7 @@ async function buildHandoffPackage() {
     setHandoffState('rejected');
     status(`Packaging failed: ${error.message}`, 'warn');
   } finally {
+    state.handoffBuilding=false;renderAdvisor();
     button.disabled = false;
   }
 }
@@ -711,7 +714,7 @@ function bindControls() {
 
   document.querySelectorAll('#gx-profile button').forEach((button) => {
     button.addEventListener('click', () => {
-      if(state.busy||state.advisorBusy)return;
+      if(state.busy||state.advisorBusy||state.handoffBuilding)return;
       state.profile = button.dataset.profile;
       document.querySelectorAll('#gx-profile button').forEach((entry) => {
         entry.classList.toggle('active', entry === button);
@@ -825,7 +828,7 @@ async function importFile(file) {
 /* -------------------------------------------------------------------- work */
 
 async function process(buffer, name) {
-  if (state.busy||state.advisorBusy) return;
+  if (state.busy||state.advisorBusy||state.handoffBuilding) return;
   const isNewAsset=buffer!==state.sourceBuffer;
   if(isNewAsset){state.result=null;state.advisorLevel=null;}
   state.busy = true;
@@ -974,12 +977,12 @@ function renderAdvisor(){
   }));
   advice.textContent=report.recommendations.join(' ')||(report.status==='unknown'?'Unknown values are not passes. Load or preview a validated asset.':'Check appearance and real performance on the intended device before shipping.');
   if(state.advisorLevel&&!preview)advice.textContent+=' The current viewport shows the other target; comparing the source.';
-  button.disabled=!state.result||state.busy||state.advisorBusy;
+  button.disabled=!state.result||state.busy||state.advisorBusy||state.handoffBuilding;
   button.textContent=state.advisorBusy?'Preparing target LOD…':state.chains[profile]?'Preview cached target LOD':'Build and preview target LOD';
 }
 
 async function previewTargetLOD(){
-  if(!state.result||state.busy||state.advisorBusy)return;
+  if(!state.result||state.busy||state.advisorBusy||state.handoffBuilding)return;
   const profile=state.advisorTarget;
   state.advisorBusy=true;renderAdvisor();
   try{
