@@ -137,10 +137,19 @@ function validateEntry(operation,value){
   return Object.freeze({workflow_id:String(value.workflow_id),path:value.path,event:'pull_request',
     ...(operation===DRAFT_CREATE?{base_branch:value.base_branch,draft_author:value.draft_author.toLowerCase()}:{})});
 }
+// A mode-0600 policy is not private when its owner differs from the relay:
+// e.g. root can read it while the original untrusted owner can still edit it.
+// Use full-width uid stats on POSIX, and retain Windows' separate protected ACL.
+function safePosixPolicyFileOwner(stat){
+  if(process.platform==='win32')return true;
+  const euid=process.geteuid?.();
+  return Number.isInteger(euid)&&stat.uid===BigInt(euid);
+}
 function samePolicyIdentity(before,after){
   // Always compare full-width identifiers; NTFS inode numbers may exceed
   // Number.MAX_SAFE_INTEGER, and fractional millisecond times lose precision.
   return before.isFile()&&after.isFile()&&!before.isSymbolicLink()&&!after.isSymbolicLink()
+    &&safePosixPolicyFileOwner(before)&&safePosixPolicyFileOwner(after)
     &&before.dev===after.dev&&before.ino===after.ino
     &&before.size===after.size&&before.mtimeNs===after.mtimeNs
     &&before.ctimeNs===after.ctimeNs&&before.birthtimeNs===after.birthtimeNs;
@@ -199,7 +208,8 @@ export async function loadOperationWorkflowPolicy(file){
   if(!path.isAbsolute(file))throw new Error('invalid_workflow_policy_path');
   const before=await fs.lstat(file,{bigint:true});
   if(!before.isFile()||before.isSymbolicLink()||before.size>16n*1024n
-    ||(process.platform!=='win32'&&(before.mode&0o077n)!==0n)
+    ||(process.platform!=='win32'&&((before.mode&0o077n)!==0n
+      ||!safePosixPolicyFileOwner(before)))
     ||(process.platform==='win32'&&before.ino===0n))throw new Error('unsafe_workflow_policy_file');
   const parents=await capturePolicyParents(file);
   // Read from the same opened handle that was identity-checked. The O_NOFOLLOW
