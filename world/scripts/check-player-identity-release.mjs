@@ -77,6 +77,7 @@ async function checkGameAssets(page) {
   const revision=JSON.parse(await readFile(await revisionDownload.path(),'utf8'));
   assert.equal(revision.schema,'tgg.family-bedroom-study.v1');
   assert.equal(revision.intensity,6);
+  await writeFile(path.join(evidenceDir,'bedroom-revision.json'), JSON.stringify(revision));
   await page.screenshot({path:path.join(evidenceDir,'builder-family-bedroom-study.png'),timeout:15000});
   await builder.getByRole('tab',{name:/Workshop/}).tap();
   assert.equal(await stats.innerText(),workshop,'leaving restores the editable Workshop subject');
