@@ -10,8 +10,9 @@
  * sedans and the local 77X coach yield to the player and other traffic.
  */
 import * as THREE from 'three';
-import { box, readableSignMaterial } from './meshes.js';
+import { box, material, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
+import { buildStackhousePorch, buildStackhouseFrontDoor } from './family-frontage.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
@@ -66,9 +67,7 @@ const HYDRANT_RED = pbrMaterial('brick-painted', { color: 0x9d2f28, roughness: 0
 const BIN_GREEN = pbrMaterial('steel-dark', { color: 0x2f4038, roughness: 0.75, metalness: 0.2 });
 const LAMP_STEEL = pbrMaterial('steel-dark', { color: 0x4d5359, roughness: 0.55, metalness: 0.6 });
 const LAMP_GLOW = new THREE.MeshStandardMaterial({ color: '#ffe7bd', emissive: '#ffcf8a', emissiveIntensity: 1.7, roughness: 0.5, metalness: 0.0 });
-const CHIMNEY_BRICK = pbrMaterial('brick', { color: 0x7a4638, roughness: 0.95, metalness: 0.0 });
 const BRASS_POLISHED = pbrMaterial('brass');
-const MAILBOX_STEEL = pbrMaterial('steel-dark', { color: 0x35414d, metalness: 0.5, roughness: 0.5 });
 // One unit box, scaled per instance: siding bands, trim, balusters and pickets
 // cost one draw call each instead of one mesh each.
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -124,8 +123,21 @@ function plaque(root, id, label, { x, y, z, w, h, rotation = 0, bg = '#202d36' }
 }
 
 function house(root, colliders, row) {
+  // Do not replace the real porch with the generic large flat-roof proxy.
+  // Keep the original street collider; only the street-side render changes.
+  if (row.player) {
+    const walls = pbrMaterial('plaster', { color:'#c9bda8', roughness:0.89 });
+    root.add(box(18, 2.75, 13.9, walls, [0, 1.375, -0.05]));
+    for (const x of [-5, 5]) root.add(box(8.3, 2.75, 0.3, walls, [x, 1.375, 7.15]));
+    root.add(box(1.7, 0.65, 0.3, walls, [0, 2.425, 7.15]));
+    root.add(box(18.6, 0.16, 14.6, material('#c4bbaa', { roughness:0.98 }), [0, 2.83, 0]));
+    root.add(buildStackhousePorch(), buildStackhouseFrontDoor(0).group);
+    if (row.driveway) slab(root, { x:row.driveway.x, z:row.driveway.z, w:4.6, d:6.2,
+      y:0.035, color:'#565a5e', name:'chester-family-driveway' });
+    collider(colliders, { x:row.x, z:row.z, w:row.w, d:row.d, tag:'house' });
+    return;
+  }
   const wallColor = pbrColor(row.color);
-  const player = row.player === true;
   const w = row.w;
   const d = row.d;
   const h = 2.9;
@@ -232,41 +244,10 @@ function house(root, colliders, row) {
     root.add(porchLamp);
   }
 
-  // The player's house: a chimney, a side path round to the driveway, a mailbox
-  // on it, two porch planters, a bench and a picket fence on both side lines.
-  if (player) {
-    root.add(box(0.72, rise + 1.5, 0.72, CHIMNEY_BRICK, [row.x + w * 0.3, h + rise * 0.4, row.z - hd * 0.3]));
-    root.add(box(0.86, 0.14, 0.86, HOUSE_PORCH, [row.x + w * 0.3, h + rise * 0.9, row.z - hd * 0.3]));
-    slab(root, { x: row.x + w / 2 + 1.0, z: row.z + 1.2, w: 1.3, d: d + 1.4, color: '#8d8a80', y: 0.035 });
-    root.add(box(0.1, 1.05, 0.1, HOUSE_COLUMN, [row.x + w / 2 + 1.0, 0.52, frontZ + 1.6]));
-    const mailbox = box(0.42, 0.3, 0.34, MAILBOX_STEEL, [row.x + w / 2 + 1.0, 1.12, frontZ + 1.6]);
-    mailbox.name = 'chester-mailbox-home';
-    root.add(mailbox);
-    for (const side of [-1, 1]) {
-      root.add(box(0.52, 0.44, 0.52, pbrMaterial('terracotta', { roughness: 0.9 }), [row.x + side * 1.15, 0.22, frontZ + 2.35]));
-      root.add(box(0.42, 0.3, 0.42, HEDGE_LEAF, [row.x + side * 1.15, 0.56, frontZ + 2.35]));
-    }
-    root.add(box(1.9, 0.1, 0.48, HOUSE_COLUMN, [row.x - 5.4, 0.48, frontZ + 1.3]));
-    root.add(box(1.9, 0.5, 0.12, HOUSE_COLUMN, [row.x - 5.4, 0.72, frontZ + 1.52]));
-    for (const side of [-1, 1]) {
-      root.add(box(0.1, 0.48, 0.42, HOUSE_COLUMN, [row.x - 5.4 + side * 0.82, 0.24, frontZ + 1.3]));
-    }
-    const pickets = [];
-    for (const side of [-1, 1]) {
-      const fenceX = row.x + side * (w / 2 + 2.1);
-      for (let z = row.z - hd; z <= frontZ + 0.2; z += 0.34) {
-        const gate = Math.abs(z - (row.z - 1.5)) < 0.75;
-        if (!gate) pickets.push({ x: fenceX, y: 0.46, z, w: 0.09, h: 0.92, d: 0.05 });
-      }
-      pickets.push({ x: fenceX, y: 0.72, z: row.z, w: 0.06, h: 0.08, d: d + 0.2 });
-    }
-    root.add(instancedBoxes(TRIM_PAINT, pickets, 'chester-pickets-home'));
-  }
-
   if (row.driveway) {
     // Separate this pavement top from Main Street's asphalt at y=0.06.
     slab(root, { x: row.driveway.x, z: row.driveway.z, w: 4.6, d: 6.2,
-      y: player ? 0.035 : 0.025, color: '#565a5e', name: player ? 'chester-family-driveway' : null });
+      y: 0.025, color: '#565a5e' });
   }
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: 'house' });
 }

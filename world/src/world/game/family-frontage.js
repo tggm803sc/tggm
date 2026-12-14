@@ -4,6 +4,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { box, material } from './meshes.js';
+import { buildPassageDoor } from './door-system.js';
 import { SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 
 const PANEL = ['#c3b7a1', '#b9ac95', '#b1a68e', '#cbc0aa'];
@@ -115,4 +117,27 @@ export function buildFamilyFrontage() {
   mesh.name='family-frontage-batched';
   mesh.receiveShadow=true;
   return mesh;
+}
+
+/** Canonical visible Stackhouse porch, in the shared Chester world frame.
+ * Does not own any physics, doors or scene lifetime. Each region gets a fresh
+ * resource instance so disposing the other scene cannot delete its geometry. */
+export function buildStackhousePorch() {
+  const group = new THREE.Group();
+  group.name = 'stackhouse-canonical-porch';
+  const landing = box(6, 0.12, 2.4, material('#898574', { roughness: 0.95 }), [0, 0.06, 8.2]);
+  landing.name = 'stackhouse-porch-landing';
+  const step = box(6, 0.12, 0.5, material('#797568', { roughness: 0.95 }), [0, -0.02, 9.6]);
+  step.name = 'stackhouse-porch-step';
+  group.add(landing, step, buildFamilyFrontage());
+  for (const mesh of group.children) mesh.userData.keep = true;
+  return group;
+}
+
+/** The street only needs the closed visual leaf; the home still owns its real
+ * movement/physics and the normal automatic open radius. */
+export function buildStackhouseFrontDoor(open = 1) {
+  return buildPassageDoor({
+    id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1, open,
+  });
 }

@@ -1305,7 +1305,38 @@ async function closeNightAndReturnToChester() {
 
 async function returnToFamilyDoorAfterContinue() {
   const directions = /Tap ACT for family door directions/i;
+  const porchVisual = process.env.TGG_FAMILY_PORCH_VISUAL;
+  let canonicalPorch;
+  async function inspectRenderedPorch(label, side, expectedScene) {
+    if (!porchVisual) return;
+    const inspected = await page.evaluate(() => {
+      const session=window.__TGG_WORLD__.session;
+      const scene=session.debugScene();
+      const player=session.debugPose().player;
+      session.debugObserve({x:0.15,y:2.85,z:14.35,tx:0,ty:1.55,tz:8.4});
+      return {scene:scene.sceneId, player, porches:scene.stackhousePorches ?? null};
+    });
+    try {
+      if (inspected.scene !== expectedScene) throw new Error(label+' '+side+' wrong render scene: '+inspected.scene);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await captureCheckpoint(label+'-porch-'+side);
+    } finally {
+      await page.evaluate(() => window.__TGG_WORLD__.session.debugObserve());
+    }
+    if (porchVisual === 'candidate') {
+      if (inspected.porches?.length !== 1 || inspected.porches[0].length !== 3 ||
+          !inspected.porches[0].some(part=>part.name==='family-frontage-batched' && part.vertices > 1000)) {
+        throw new Error('Canonical visible porch missing or duplicated: '+JSON.stringify(inspected));
+      }
+      canonicalPorch ??= inspected.porches[0];
+      if (!isDeepStrictEqual(canonicalPorch, inspected.porches[0])) {
+        throw new Error('Porch geometry/material/world alignment changed at the seam: '+JSON.stringify(inspected));
+      }
+    }
+    record('family-door:matched-porch-render',{label,side,...inspected});
+  }
   async function traceWalking(label, targets, expected) {
+    await inspectRenderedPorch(label,'before',expected==='scene-neighborhood'?'scene-family-home':'scene-neighborhood');
     await page.evaluate(() => {
       const trace=[];
       window.__stackhouseProofTrace=trace;
@@ -1327,8 +1358,15 @@ async function returnToFamilyDoorAfterContinue() {
         if(moved>=.48) throw new Error(label+' moved too far for one frame: '+JSON.stringify({a,b,moved}));
         if(a.scene===b.scene) continue;
         const camera=Math.hypot(a.camera.x-b.camera.x,a.camera.y-b.camera.y,a.camera.z-b.camera.z);
-        if(Math.abs(b.player.z-10.85)>.30 || b.player.speed<=0 || camera>=1.25 ||
-            Math.abs(norm(b.player.yaw-a.player.yaw))>=.04) {
+        const leaving=a.scene==='scene-family-home';
+        const brackets=leaving ? a.player.z<=10.85 && b.player.z>=10.85
+          : a.player.z>=10.85 && b.player.z<=10.85;
+        // The baseline control may sample a full touch frame on either side
+        // of the line. Require the directional segment to cross the exact
+        // seam within the unchanged movement cap; keep the candidate's
+        // original post-sample distance gate as well.
+        if(!brackets || (porchVisual!=='baseline' && Math.abs(b.player.z-10.85)>.30) ||
+            b.player.speed<=0 || camera>=1.25 || Math.abs(norm(b.player.yaw-a.player.yaw))>=.04) {
           throw new Error(label+' did not preserve a held touch step at the seam: '+JSON.stringify({a,b,moved,camera}));
         }
         seams.push({from:a.scene,to:b.scene,z:b.player.z,moved,camera});
@@ -1337,6 +1375,7 @@ async function returnToFamilyDoorAfterContinue() {
       if(seams.length!==1 || seams[0].to!==expected) throw new Error(label+' did not cross exactly once: '+JSON.stringify(seams));
       record('family-door:continuous-crossing',{label,...seams[0],heldTouch:true});
     }
+    await inspectRenderedPorch(label,'after',expected);
   }
   const snapshot = () => page.evaluate(() => {
     const {save,session} = window.__TGG_WORLD__;
@@ -1345,7 +1384,7 @@ async function returnToFamilyDoorAfterContinue() {
     return {scene:session.debugPose().scene, pos:session.debugPose().player, sleeping:body?.openingBed,
       stable:{slot:save.slot,profileId:profile.id,cash:profile.cash,entry:world.entry,
         ownedCar:world.garage?.activeVehicleId,garage:world.garage,
-        story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment}};
+        story:world.story,missions:progress.missionsCompleted,apartment:world.life?.apartment ?? null}};
   });
   await interact(/get out of bed/i,'wake');
   for (const [x,z,label,tolerance] of [
