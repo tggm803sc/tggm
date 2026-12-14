@@ -1,6 +1,37 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+
+const execFileAsync=promisify(execFile);
+const WINDOWS_POLICY_ACL=String.raw`
+$ErrorActionPreference = 'Stop'
+$sidType = [System.Security.Principal.SecurityIdentifier]
+$owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$acl = Get-Acl -LiteralPath $env:TGG_CONNECT_ACL_POLICY_PATH
+if (-not $acl.AreAccessRulesProtected -or $acl.GetOwner($sidType).Value -ne $owner) {
+  throw 'The policy must have a protected ACL owned by the relay identity.'
+}
+$allows = @($acl.GetAccessRules($true, $true, $sidType) | Where-Object { $_.AccessControlType -eq 'Allow' })
+if ($allows.Count -eq 0 -or @($allows | Where-Object { $_.IdentityReference.Value -ne $owner }).Count -gt 0) {
+  throw 'The policy ACL must grant access only to the relay identity.'
+}
+`;
+
+async function assertWindowsPolicyAcl(file){
+  const root=process.env.SystemRoot;
+  if(!root||!path.isAbsolute(root))throw new Error('unsafe_workflow_policy_file');
+  const powershell=path.join(root,'System32','WindowsPowerShell','v1.0','powershell.exe');
+  try{
+    await execFileAsync(powershell,['-NoLogo','-NoProfile','-NonInteractive','-Command',WINDOWS_POLICY_ACL],{
+      env:{...process.env,TGG_CONNECT_ACL_POLICY_PATH:file},
+      windowsHide:true,timeout:8000,maxBuffer:16*1024
+    });
+  }catch{
+    throw new Error('unsafe_workflow_policy_file');
+  }
+}
 
 // These are the only repository-writing operations CONNECT currently recognizes.
 // Approval policies live in a private relay-owned file, never in a task envelope.
@@ -60,6 +91,7 @@ export async function loadOperationWorkflowPolicy(file){
   const stat=await fs.lstat(file);
   if(!stat.isFile()||stat.isSymbolicLink()||stat.size>16*1024
     ||(process.platform!=='win32'&&(stat.mode&0o077)!==0))throw new Error('unsafe_workflow_policy_file');
+  if(process.platform==='win32')await assertWindowsPolicyAcl(file);
   const parsed=JSON.parse(await fs.readFile(file,'utf8'));
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('invalid_workflow_policy');
   const policy=Object.create(null);
