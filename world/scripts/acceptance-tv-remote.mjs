@@ -17,11 +17,15 @@ const installResourceAudit = async page => {
     const stats={createdWebglContexts:0,lostWebglContexts:0,restoredWebglContexts:0,
       loadedImageCount:0,approxDecodedImageBytes:0,largestImageEdge:0,contextSurfaces:[],contextRecords:[]};
     const contexts=new WeakSet(),images=new WeakSet();
+    // Report bundle call sites, never local origins or private hostnames.
+    const stackSite=()=>String(new Error().stack||'').split('\n').slice(2,6)
+      .map(line=>line.replace(/https?:\/\/[^/\s)]+/g,'<origin>').trim()).join(' | ').slice(0,300);
 
     // Playwright-only, read-only observation of active WebGL canvas and uploads.
     const observeContext=(gl,canvas)=>{
-      const bound=new Map(),allocations=new Map();
-      stats.contextRecords.push({gl,canvas,allocations});
+      const bound=new Map(),allocations=new Map(),textureOrigins=new Map(),framebufferTextures=new Set();
+      stats.contextRecords.push({gl,canvas,allocations,textureOrigins,framebufferTextures,
+        createdAt:stackSite()});
       const wrap=(name,observe)=>{
         const original=gl[name];
         if(typeof original!=='function')return;
@@ -31,7 +35,10 @@ const installResourceAudit = async page => {
           return result;
         };}catch{}
       };
-      wrap('createTexture',(_args,texture)=>{if(texture)allocations.set(texture,new Map());});
+      wrap('createTexture',(_args,texture)=>{if(texture){
+        allocations.set(texture,new Map());
+        textureOrigins.set(texture,stackSite());
+      }});
       wrap('bindTexture',([target,texture])=>{
         bound.set(target,texture);
         if(target===gl.TEXTURE_CUBE_MAP)for(let f=0;f<6;f++)bound.set(gl.TEXTURE_CUBE_MAP_POSITIVE_X+f,texture);
@@ -55,7 +62,15 @@ const installResourceAudit = async page => {
         for(let i=0;i<Math.min(levels||0,16);i++)level(target,i,Math.max(1,width>>i),Math.max(1,height>>i),format,'rgba-estimate');
       });
       wrap('compressedTexImage2D',([target,index,format,width,height])=>level(target,index,width,height,format,'compressed'));
-      wrap('deleteTexture',([texture])=>{if(texture)allocations.delete(texture);});
+      wrap('framebufferTexture2D',([_target,_attachment,_textarget,texture])=>{
+        if(texture)framebufferTextures.add(texture);
+      });
+      wrap('framebufferTextureLayer',([_target,_attachment,texture])=>{
+        if(texture)framebufferTextures.add(texture);
+      });
+      wrap('deleteTexture',([texture])=>{
+        if(texture){allocations.delete(texture);textureOrigins.delete(texture);framebufferTextures.delete(texture);}
+      });
     };
     const original=HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext=function(type,...args){
@@ -97,9 +112,18 @@ const resourceSnapshot=page=>page.evaluate(()=>{
     approxDecodedImageBytes:audit.approxDecodedImageBytes||0,
     largestImageEdge:audit.largestImageEdge||0,
     canvasCount:document.querySelectorAll('canvas').length,
-    canvases:(audit.contextRecords||[]).map(({canvas,gl,allocations},index)=>{
+    canvases:(audit.contextRecords||[]).map(({canvas,gl,allocations,textureOrigins,framebufferTextures,createdAt},index)=>{
       const levels=[...allocations.values()].flatMap(levelMap=>[...levelMap.values()]);
+      const origins=new Map();
+      for(const texture of allocations.keys()){
+        const site=textureOrigins.get(texture)||'unknown';
+        const category=framebufferTextures.has(texture)?'framebuffer-attached':'not-framebuffer-attached';
+        const key=category+' :: '+site;
+        origins.set(key,(origins.get(key)||0)+1);
+      }
       return {index,id:canvas.id||null,role:canvas.dataset?.tggRole||null,
+        createdAt,framebufferAttachedTextures:[...framebufferTextures].filter(texture=>allocations.has(texture)).length,
+        textureOriginGroups:[...origins].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([site,count])=>({site,count})),
         label:canvas.getAttribute('aria-label')||null,attached:document.contains(canvas),
         canvasWidth:canvas.width,canvasHeight:canvas.height,
         drawingBufferWidth:gl.drawingBufferWidth,drawingBufferHeight:gl.drawingBufferHeight,
