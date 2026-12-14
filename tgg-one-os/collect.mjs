@@ -64,6 +64,10 @@ const markdown=snapshot=>{
   if(preview.artifactUrl)rows.push('- [Download the exact draft preview]('+preview.artifactUrl+'). Not a public game link.');
   const qa=preview.openingChapterQa;
   rows.push('- Opening Chapter QA: '+(qa?.runUrl?'['+qa.status+']('+qa.runUrl+')':'unavailable')+'.');
+  const beta=preview.extendedBeta;
+  rows.push('- World Extended Beta: '+(beta?.runUrl?'['+beta.status+']('+beta.runUrl+')':'unavailable')+'.');
+  if(beta?.sharedBuild)rows.push('- Keyboard and touch passed on one checksum-verified build.');
+  if(beta?.evidenceUrl)rows.push('- [Download Extended Beta evidence]('+beta.evidenceUrl+').');
   rows.push('','## Blockers','');
   for(const t of snapshot.tracks)rows.push('- '+t.name+': '+t.ownerGate);
   return rows.join('\n')+'\n';

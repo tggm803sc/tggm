@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchPreview} from './world-preview.mjs';
+import {matchPreview,matchExtendedBeta} from './world-preview.mjs';
 const full_name='tggm803sc/tggm', head='b4ac6f3c8d81bf29c7eea7acf0cadc72c1f487d8', branch='codex/world-opening-touch-frontage';
 const pr={number:610,state:'open',draft:true,head:{sha:head,ref:branch,repo:{full_name}},base:{ref:'dot/world-close-moving-day-2b'}};
 const run={id:1,workflow_id:443377167,event:'pull_request',head_sha:head,head_branch:branch,status:'completed',conclusion:'success'};
@@ -38,4 +38,31 @@ test('Opening Chapter QA matches the pinned candidate and never reuses an older 
   assert.equal(result.status,'unavailable');
   assert.equal(result.artifactUrl,undefined);
   assert.equal(result.openingChapterQa,undefined);
+});
+
+test('Extended Beta binds both checksum checks to the approved run and one candidate archive',()=>{
+  const runId=49224224869, runnerHead='830e415a0b6c2d74a073068a8f7bd14974d419ba';
+  const beta={id:runId,workflow_id:444931651,head_sha:runnerHead,
+    head_branch:'codex/verify-610-extended-beta-b4ac6f3',head_repository:{full_name},
+    event:'pull_request',status:'completed',conclusion:'success'};
+  const jobs=[
+    ['Build exact beta candidate','Package the exact production bytes for both shards'],
+    ['Beta routes (keyboard)','Verify and unpack the exact beta candidate'],
+    ['Beta routes (touch)','Verify and unpack the exact beta candidate'],
+    ['continuous','Collect both shards and require all four routes to pass'],
+  ].map(([name,step])=>({name,run_id:runId,status:'completed',conclusion:'success',
+    steps:[{name:step,conclusion:'success'}]}));
+  const build={...artifact,name:'tgg-beta-build-'+head,workflow_run:{id:runId,head_sha:runnerHead}};
+  const report={...build,id:3,name:'tgg-world-extended-beta-'+head};
+  const result=matchExtendedBeta(beta,jobs,[build,report]);
+  assert.equal(result.status,'passed');
+  assert.equal(result.head,head);
+  assert.equal(result.keyboard,'passed');
+  assert.equal(result.touch,'passed');
+  assert.equal(result.sharedBuild.artifactId,build.id);
+  assert.match(result.evidenceUrl,/runs\/49224224869\/artifacts\/3$/);
+  assert.equal(matchExtendedBeta({...beta,head_sha:head},jobs,[build,report]).status,'unavailable');
+  assert.equal(matchExtendedBeta(beta,jobs.filter(job=>job.name!=='Beta routes (touch)'),[build,report]).status,'unavailable');
+  const wrongBuild={...build,workflow_run:{...build.workflow_run,id:runId+1}};
+  assert.equal(matchExtendedBeta(beta,jobs,[wrongBuild,report]).sharedBuild,undefined);
 });

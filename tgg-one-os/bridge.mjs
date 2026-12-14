@@ -136,11 +136,18 @@ export function renderDashboard(snapshot){
   const qa=preview?.openingChapterQa;
   const qaStatus=escapeHtml(qa?.status||'unavailable');
   const qaLine=safeRun.test(qa?.runUrl||'')?'<a href="'+escapeHtml(qa.runUrl)+'">'+qaStatus+'</a>':qaStatus;
+  const beta=preview?.extendedBeta;
+  const betaStatus=escapeHtml(beta?.status||'unavailable');
+  const betaLine=safeRun.test(beta?.runUrl||'')?'<a href="'+escapeHtml(beta.runUrl)+'">'+betaStatus+'</a>':betaStatus;
+  const betaEvidence=safeArtifact.test(beta?.evidenceUrl||'')?'<p><a href="'+escapeHtml(beta.evidenceUrl)+
+    '">Download Extended Beta evidence</a></p>':'';
   const previewCard=preview?'<article><h2>TGG World · Moving Day preview</h2>'+
     '<p class="status">'+escapeHtml(preview.status)+'</p>'+
     '<p class="small">PR head: '+escapeHtml(preview.head||'unavailable')+'</p>'+
     (Number.isSafeInteger(preview.pr)?'<p><a href="'+prefix+'/pull/'+preview.pr+'">Open draft PR #'+preview.pr+'</a></p>':'')+
     '<p>Opening Chapter QA: '+qaLine+'</p>'+
+    '<p>World Extended Beta: '+betaLine+'</p>'+
+    (beta?.sharedBuild?'<p>Keyboard and touch passed on one checksum-verified build.</p>':'')+betaEvidence+
     (safeArtifact.test(preview.artifactUrl||'')?'<p><a href="'+escapeHtml(preview.artifactUrl)+
       '">Download exact draft build</a></p>':'')+
     '<p>This is a draft build. Gameplay checks and publication approval are separate.</p></article>':'';
