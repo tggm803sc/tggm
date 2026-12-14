@@ -13,7 +13,7 @@ import {enforceBranchOwnership} from '../core-store.mjs';
 import {attestGithubRun} from '../workflow-policy.mjs';
 
 const CONNECT_POLICY=Object.freeze({workflow_id:'441423100',path:'.github/workflows/tgg-connect.yml',event:'pull_request'});
-const privatePolicy=()=>({'git.bundle.import':CONNECT_POLICY});
+const privatePolicy=()=>({'git.bundle.import':CONNECT_POLICY,'git.pull-request':CONNECT_POLICY,'git.pull-request.create':CONNECT_POLICY,'git.pull-request.update':CONNECT_POLICY});
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 async function freePort(){
@@ -243,4 +243,14 @@ test('old task records without the exact current server policy cannot be approve
   const claim=await api(base,token,'/v1/tasks/'+id+'/claim',{adapter_id:'freebuff'});
   assert.equal(claim.status,403);
   assert.equal(claim.data.error,'workflow_policy_violation');
+});
+
+test('all classified code mutations require master approval even when operation name is not a sensitive keyword',async t=>{
+  const {base,token}=await fixture(t);
+  for(const operation of ['git.pull-request','git.pull-request.create','git.pull-request.update']){
+    const response=await api(base,token,'/v1/tasks',envelope(operation,'freebuff',
+      {target_branch:'freebuff/isolated-code-review'},false));
+    assert.equal(response.status,403);
+    assert.equal(response.data.error,'approval_required_by_policy');
+  }
 });
