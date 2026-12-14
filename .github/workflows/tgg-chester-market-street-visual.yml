@@ -1,0 +1,80 @@
+name: TGG Chester Market and street visual proof
+on:
+  pull_request:
+    paths:
+      - world/src/world/game/chester.js
+      - world/scripts/capture-chester-market-street.mjs
+      - .github/workflows/tgg-chester-market-street-visual.yml
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Build both matching candidates
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          BASEDIR="$RUNNER_TEMP/chester-street-before"
+          git worktree add --detach "$BASEDIR" "$BASE_SHA"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          cmp "$BASEDIR/world/package-lock.json" world/package-lock.json
+          ln -s "$PWD/world/node_modules" "$BASEDIR/world/node_modules"
+          (cd "$BASEDIR/world" && npm run build)
+          (cd world && npm run build)
+          mkdir -p "$RUNNER_TEMP/chester-street-evidence"
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/chester-street-evidence/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Capture the same facade poses in both production builds
+        working-directory: world
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4171 --bind 127.0.0.1 --directory "$RUNNER_TEMP/chester-street-before/world/dist" > "$RUNNER_TEMP/chester-street-evidence/before-server.log" 2>&1 &
+          before=$!
+          python3 -m http.server 4172 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/chester-street-evidence/after-server.log" 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4171/world.html >/dev/null
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
+          node scripts/capture-chester-market-street.mjs http://127.0.0.1:4171/world.html before "$RUNNER_TEMP/chester-street-evidence"
+          node scripts/capture-chester-market-street.mjs http://127.0.0.1:4172/world.html after "$RUNNER_TEMP/chester-street-evidence"
+          node --input-type=module - "$RUNNER_TEMP/chester-street-evidence" <<'CHECK'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const dir = process.argv[2];
+          const load = label => JSON.parse(readFileSync(join(dir, label + '.json'), 'utf8'));
+          const before = load('before');
+          const after = load('after');
+          assert.deepEqual(after.footprint, before.footprint);
+          assert.deepEqual(after.viewport, before.viewport);
+          for (let i = 0; i < before.frames.length; i++) {
+            const a = before.frames[i], b = after.frames[i];
+            assert.equal(a.name, b.name);
+            assert.deepEqual(a.actual, b.actual);
+            assert.ok(b.draws <= a.draws + 2, `${a.name}: excessive submitted draw calls`);
+            assert.notDeepEqual(readFileSync(join(dir, 'before-' + a.name + '.png')),
+              readFileSync(join(dir, 'after-' + b.name + '.png')), 'visual change expected');
+            console.log(`${a.name}: ${a.draws} -> ${b.draws} draws; triangles ${a.triangles} -> ${b.triangles}`);
+          }
+          CHECK
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-market-street-comparison
+          path: ${{ runner.temp }}/chester-street-evidence
+          if-no-files-found: error
