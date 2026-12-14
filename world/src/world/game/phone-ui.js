@@ -10,6 +10,7 @@
 import { PAINTS } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
+import { localBookingDistance } from '../booking-compare.js';
 import '../ui/phone-2027.css';
 import crownArt from '../assets/bookings/the-crown.jpg';
 import neonArt from '../assets/bookings/neon-room.jpg';
@@ -1347,6 +1348,28 @@ function bookingReportCard(report) {
   );
 }
 
+function bookingCompare(rows,map) {
+  if(!rows?.length)return null;
+  const section=h('details',{class:'w-booking-card','aria-label':'Compare tonight',open:true},
+    h('summary',{class:'w-booking-section',text:'Compare tonight'}),
+    h('p',{class:'w-phone-sub',text:'Read only. Use the booking cards below or Studio 808 desk to commit.'}));
+  for(const row of rows){
+    const distance=localBookingDistance(row.venueId,map);
+    section.appendChild(h('article',{class:'w-booking-body','aria-label':row.venueName+' comparison'},
+      h('strong',{text:row.venueName+' · '+row.title}),
+      h('span',{class:'w-phone-sub',text:row.status+' · '+(row.open?'Open now':'Closed now')}),
+      h('div',{class:'w-contract'},
+        contractRow('Hours',row.hours),
+        row.capacity==null?null:contractRow('Room cap',row.capacity.toLocaleString('en-US')),
+        row.audience==null?null:contractRow('Expected crowd',row.audience.toLocaleString('en-US')),
+        contractRow('Travel',distance==null?'Distance unavailable on this map':distance.toLocaleString('en-US')+' m straight line'),
+        row.setup?contractRow('Setup',row.setup):null,
+        row.payout?contractRow('Payout terms',row.payout):null,
+        row.guarantee==null?null:contractRow('Listed guarantee',money(row.guarantee)))));
+  }
+  return section;
+}
+
 function renderBookings({ data, act, nav }) {
   // `data.liveCircuit` is the promoter standing attached by the session.
   const board = data.bookings;
@@ -1375,6 +1398,8 @@ function renderBookings({ data, act, nav }) {
   if (board.reliability) {
     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
   }
+  const compare=bookingCompare(board.compare,data.map);
+  if(compare)wrap.appendChild(compare);
   const circuit = data.liveCircuit;
   if (circuit?.venues?.length) {
     wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Live circuit' }));
