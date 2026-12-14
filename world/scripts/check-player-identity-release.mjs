@@ -79,17 +79,42 @@ async function waitLicensed(page) {
   }, null, { timeout: 45000 });
 }
 
-async function wake(page) {
+async function wake(page, name) {
   const skip = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
   await page.waitForFunction(() => /get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || '')
     || Boolean(document.querySelector('.w-cinema:not([hidden]) .w-cinema-skip')), null, { timeout: 30000 });
   if (await skip.isVisible()) await skip.tap();
   await page.waitForFunction(() => /get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || ''), null, { timeout: 30000 });
+  const body = () => page.evaluate(() => {
+    const game = window.__TGG_WORLD__;
+    return { ...game.session.debugBody(), woke:game.save.world.entry.movingDay.done.includes('wake') };
+  });
+  const sleeping = await body();
+  await page.screenshot({ path:path.join(evidenceDir, `${name}-sleeping.png`) });
+  const held = await body();
+  assert.equal(sleeping.visible, true);
+  assert.equal(held.openingBed,'lying');
+  assert.equal(held.woke,false);
+  assert.ok(Math.abs(sleeping.rx + Math.PI / 2) < 0.05, 'player mesh is not lying down');
+  const {min,max} = sleeping.bounds;
+  assert.ok(min[1]>=.72 && min[1]<=.90 && max[2]-min[2] > max[1]-min[1], 'visible skin is not horizontal on the mattress');
+  assert.ok(Math.abs((min[0]+max[0])/2 + 6)<.12 && Math.abs((min[2]+max[2])/2 + 5.3)<.12,'skin is not centered on the real family bed');
   await page.locator('.w-touch-btn.interact').tap();
   await page.waitForFunction(() => {
-    const game = window.__TGG_WORLD__;
-    return game.save.world.entry.movingDay.done.includes('wake') && !game.session.debugBody()?.cinematic;
+    const body=window.__TGG_WORLD__.session.debugBody();
+    return body?.openingBed==='rising' && body.rx> -1.5 && body.rx< -.15;
   }, null, { timeout: 30000 });
+  const rising = await body();
+  await page.waitForFunction(() => {
+    const game = window.__TGG_WORLD__;
+    const body = game.session.debugBody();
+    return game.save.world.entry.movingDay.done.includes('wake') && !body?.cinematic && !body?.openingBed;
+  }, null, { timeout: 30000 });
+  const standing = await body();
+  assert(standing.visible && standing.woke && Math.abs(standing.rx)<.1 && standing.bounds.max[1]-standing.bounds.min[1]>1,
+    'ACT did not yield the visible upright rig');
+  await page.screenshot({ path:path.join(evidenceDir, `${name}-standing.png`) });
+  return {sleeping,heldUntilAct:held.openingBed,rising,standing};
 }
 
 async function walk(page, evidencePath) {
@@ -196,11 +221,12 @@ async function runCase(name, mode) {
       assert.equal(entry.loaded.identity.variant, 'mobile', 'default phone launch did not use the reduced asset');
       assert.ok(entry.requests.some(row => row.variant === 'mobile' && row.outcome === 200), 'no mobile Grab3D asset downloaded');
     }
-    await wake(page);
+    entry.wake = await wake(page, name);
     entry.walk = await walk(page, path.join(evidenceDir, `${name}.png`));
     assertVisibleLicensed(entry.walk);
     assert.deepEqual(entry.errors, [], 'uncaught browser exceptions');
     entry.ok = true;
+    console.log('NEW CAREER BED', JSON.stringify({ name, held:entry.wake.heldUntilAct, sleepingPitch:entry.wake.sleeping.rx, risingPitch:entry.wake.rising.rx, standingPitch:entry.wake.standing.rx }));
     console.log(`PASS ${name}: ${entry.loaded.identity.variant} Casual Man, touchscreen walk, ${entry.walk.body.visibleTriangles} visible skinned triangles`);
   } catch (error) {
     entry.ok = false;

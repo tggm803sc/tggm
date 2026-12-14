@@ -466,6 +466,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicShotKey = null;
   let cinematicRestore = null;
   let sleepingRig = null;
+  let openingBed = null;
   let cinematicTravelRestore = null;
   let cinematicTravelClock = 0;
   let cinematicSpeakerName = null;
@@ -1248,6 +1249,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     clearScene();
+    openingBed = null;
     frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
@@ -6070,6 +6072,63 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
   }
 
+  // This is only the fresh-profile launch. Keep the real foot capsule at
+  // the authored bedroom spawn; the bed motion is visual, not saved movement.
+  function updateOpeningBed(delta, blocked) {
+    if (!openingBed || !playerMesh) return false;
+    if (sleepingRig?.mesh !== playerMesh) {
+      const start = bedExitPose(0);
+      playerMesh.position.set(start.x, start.y, start.z);
+      playerMesh.rotation.set(start.pitch, start.heading, 0, 'YXZ');
+      playerMesh.visible = true;
+      fitSleepingRig();
+    }
+    if (!blocked) {
+      inputVector(0);
+      if (interactPressed && openingBed.phase === 'lying') {
+        openingBed.phase = 'rising';
+        openingBed.elapsed = 0;
+      }
+      interactPressed = false;
+      if (openingBed.phase === 'rising') {
+        openingBed.elapsed += delta;
+        const progress = reducedMotion ? 1 : Math.min(1, openingBed.elapsed / 1.7);
+        const start = sleepingRig.start;
+        const rig = sleepingRig.procedural;
+        const pose = rig ? proceduralBedExitPose(progress, rig, start, reducedMotion) : bedExitPose(progress, reducedMotion);
+        if (rig) {
+          rig.hips.forEach(joint => { joint.rotation.x = pose.hip; });
+          rig.knees.forEach(joint => { joint.rotation.x = pose.knee; });
+        }
+        const reference = bedExitPose(0);
+        const blend = rig ? 0 : 1 - progress;
+        playerMesh.position.set(pose.x + (start.x-reference.x)*blend, pose.y + (start.y-reference.y)*blend,
+          pose.z + (start.z-reference.z)*blend);
+        playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+        if (progress === 1) {
+          openingBed = null;
+          releaseSleepingRig();
+          playerMesh.position.set(player.x, player.y || 0, player.z);
+          playerMesh.rotation.set(0, player.heading, 0, 'YXZ');
+          callbacks.onHomeAction?.('bed', { save, sceneId:currentSceneId, day:cityDay, hour:cityHour });
+          updateCamera(delta, true);
+          return true;
+        }
+      }
+      setPrompt(openingBed.phase === 'lying' ? 'Press E to get out of bed' : 'Getting out of bed…');
+    } else {
+      hud.consumeTouchAction?.();
+      interactPressed = false;
+    }
+    // Existing authored bedroom framing. The far side of the room never
+    // becomes a new play camera, and normal controls return after the rise.
+    engine.camera.position.set(-4.65, 2.32, -2.15);
+    engine.camera.lookAt(-6, .98, -5.15);
+    applyCameraFov(65);
+    easeCameraFov(delta, true);
+    return true;
+  }
+
   function stageCinematicActor(stage = {}) {
     if (!stage?.actor) return;
     if (stage.actor === 'player') {
@@ -7830,11 +7889,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       window.__TGG_WORLD__.character = characterSnapshot;
       window.__TGG_WORLD__.loading = () => loadingScreen.state;
     }
-    if (playerCharacter?.update) {
+    if (!openingBed && playerCharacter?.update) {
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
     const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    if (openingBed && updateOpeningBed(delta, blocked)) return;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -8207,7 +8267,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ------------------------------------------------------------------ api ---
 
-  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false } = {}) {
+  function start(missionId, { venueId = null, focus = null, bypassAvailability = false, inPlace = false, opening = false } = {}) {
     const previousMissionId = currentMissionId;
     // A scene id is a place, not a mission: the Life hub and the Atlas use this
     // to move the player without touching progress or mission state.
@@ -8298,6 +8358,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The house is part of ordinary life, not a mission: no mission id, no
       // objective ring, no timer.
       loadScene('scene-family-home', null, { freeRoam: true, intro: false });
+      if (opening === true && save.world?.entry?.stage === 'family-home' && !save.world.entry.movingDay?.done?.includes('wake')) {
+        openingBed = { phase:'lying', elapsed:0 };
+      }
       updateCamera(1 / 60, true);
       hud.showTutorial(awaitingStarterGarageDeparture(save)
         ? 'Moving Day · get out of bed and pack · your car is in the family garage'
@@ -9131,6 +9194,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
         rx: playerMesh.rotation.x, visible: playerMesh.visible && (!approvedOnly || !!playerFigure),
         cinematic: Boolean(cinematicPlayer?.active),
+        openingBed: openingBed?.phase || null,
         bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       };
     },
