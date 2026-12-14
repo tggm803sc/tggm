@@ -20,6 +20,6 @@ test('controls are only short movement, brake and interaction commands', () => {
   for (const key of ['Alt+F4', 'Enter', 'Escape', 'any shell command']) assert.equal(betaCommand(event({ kind: 'pulse', key }), host), null);
   assert.equal(betaCommand(event({ kind: 'run', key: 'w' }), host), null);
   assert.equal(PULSE_MS, 220);
-  assert.equal(LEASE_MS, 5 * 60 * 1000);
+  assert.equal(LEASE_MS, 2 * 60 * 60 * 1000);
   assert.deepEqual(betaCommand(event({ kind: 'revoke' }), host), { kind: 'revoke' });
 });

@@ -22,7 +22,7 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-key=" ">Brake</button>
         <button type="button" class="button secondary" data-key="e">Interact</button>
       </div>
-      <p class="note">Handoff lasts five minutes. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
+      <p class="note">Handoff lasts up to two hours. Take back controls anytime. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
     </div>
   </div>`;
   const room = host.querySelector('.beta-game');

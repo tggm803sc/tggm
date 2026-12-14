@@ -1,6 +1,6 @@
 export const SCOPE = 'tgg-beta-room-v1';
 export const PULSE_MS = 220;
-export const LEASE_MS = 5 * 60 * 1000;
+export const LEASE_MS = 2 * 60 * 60 * 1000;
 const actions = new Set(['w', 'a', 's', 'd', ' ', 'e']);
 export const validBetaId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
