@@ -21,6 +21,7 @@ import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
+import { applyCorridorLayout } from './beta-corridor-layout.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { refreshApartmentFurniture } from './apartment-furniture.js';
@@ -8387,6 +8388,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     betaSetCorridorLook(target, variant) {
       return currentSceneId === 'scene-corridor' && sceneInfo?.setCorridorLook?.(target, variant) === true;
+    },
+    betaApplyCorridorLayout(layout) {
+      return currentSceneId === 'scene-corridor' && sceneInfo?.root
+        ? applyCorridorLayout(sceneInfo.root, layout) : null;
     },
     betaMove(input, ms) {
       if (!['w', 'a', 's', 'd', ' '].includes(input) || !Number.isFinite(ms) ||

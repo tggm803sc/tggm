@@ -41,9 +41,24 @@ try {
     await page.getByRole('button', {name:button}).click();
     await page.getByText(message, {exact:true}).waitFor();
   }
+  await page.getByText('Building & road layout', {exact:true}).click();
+  await page.getByRole('button', {name:'Place or move building'}).click();
+  await page.getByText('Building placed in preview.', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Preview road sketch'}).click();
+  await page.getByText('Road sketch updated in preview.', {exact:true}).waitFor();
+  await page.getByLabel('Scene version name').fill('Rock Hill QA');
+  await page.getByRole('button', {name:'Save scene version'}).click();
+  await page.getByText('Scene version saved on this browser.', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Clear layout preview'}).click();
+  await page.getByText('Layout preview cleared.', {exact:true}).waitFor();
+  await page.getByLabel('Saved scene versions').selectOption({label:'Rock Hill QA'});
+  await page.getByRole('button', {name:'Load scene version'}).click();
+  await page.getByText('Scene version restored in preview.', {exact:true}).waitFor();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tgg-world:qa:builder:layout-versions:v1')));
+  assert.ok(JSON.stringify(saved).includes('Rock Hill QA'));
   const after = await game.locator('body').evaluate(() => ({url:location.href, pos:window.__TGG_WORLD__.session.betaReadout(), save:localStorage.getItem('tgg-world:saves:v1')}));
   assert.equal(after.pos.scene,'scene-corridor');
   assert.deepEqual(after,before);
   assert.deepEqual(errors,[]);
-  console.log('PASS: real embedded game acknowledged all four live editor tools and reset; scene, URL and live-save sentinel unchanged.');
+  console.log('PASS: real embedded game acknowledged all live editor tools, reset, and layout-version restore; scene, URL and live-save sentinel unchanged.');
 } finally { await browser.close(); }

@@ -63,3 +63,9 @@ nav.actions { display: flex; flex-wrap: wrap; }
 .beta-pad{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .beta-pad button{touch-action:none;user-select:none}
 @media(max-width:900px){.beta-game{grid-template-columns:1fr}.beta-game iframe{height:min(55vh,520px)}}
+
+.beta-layout { margin-block: .75rem; padding: .75rem; border: 1px solid currentColor; border-radius: .6rem; }
+.beta-layout summary { cursor: pointer; font-weight: 650; }
+.beta-layout form { display: grid; gap: .35rem; margin-block: .75rem; }
+.beta-layout label { display: grid; grid-template-columns: 1fr minmax(4rem, 45%); gap: .45rem; align-items: center; }
+.beta-layout input, .beta-layout select { min-width: 0; width: 100%; }

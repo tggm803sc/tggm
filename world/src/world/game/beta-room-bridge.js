@@ -1,3 +1,5 @@
+import { normalizeLayoutState } from '../../../game-studio/src/beta-layout-versions.js';
+
 export const SCOPE = 'tgg-beta-room-v1';
 export const PULSE_MS = 220;
 export const DRIVE_PULSE_MS = 900;
@@ -16,6 +18,10 @@ export function betaCommand(event, { parent, origin, token }) {
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if (p.kind === 'corridor-layout') {
+    const layout = normalizeLayoutState(p.key);
+    return layout && { kind: p.kind, layout };
+  }
   if (p.kind === 'corridor-look' && lookChoices.get(p.key?.target)?.includes(p.key?.variant)) return { kind: p.kind, target: p.key.target, variant: p.key.variant };
   if (p.kind === 'exit-guide-contrast' && typeof p.key === 'boolean') return { kind: p.kind, key: p.key };
   if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key };
@@ -51,6 +57,13 @@ export function installBetaRoom(session) {
     if (cmd.kind === 'grant') {
       revoke(); armed = true;
       emit({ kind: 'state', armed: true });
+      return;
+    }
+    if (cmd.kind === 'corridor-layout') {
+      if (!document.hidden) {
+        const layout = session.betaApplyCorridorLayout?.(cmd.layout);
+        if (layout) emit({ kind: 'corridor-layout', layout, armed });
+      }
       return;
     }
     if (cmd.kind === 'corridor-look') {

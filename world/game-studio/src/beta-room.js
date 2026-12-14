@@ -1,3 +1,4 @@
+import { mountLayoutPanel } from './beta-layout-panel.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
 
 export function mountBetaRoom() {
@@ -41,6 +42,7 @@ export function mountBetaRoom() {
         </div>
         <p class="note">Visual comparisons only. No changes to routes, collision, or your saved game.</p>
         <p role="status" data-guide-result></p>
+        <div data-layout-panel></div>
       </div>
       <p class="note">No countdown while the test room is visible. Take back controls or end the session anytime. You can still use your own keyboard in the game. The test career autosaves every minute. Reopen the room and choose Continue to resume.</p>
     </div>
@@ -60,6 +62,8 @@ export function mountBetaRoom() {
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
   let token = '', armed = false, ready = false, vehicle = false, rpt;
   const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
+  const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
+  let currentScene = '';
   const update = () => {
     grant.disabled = !ready || armed;
     stop.disabled = !armed;
@@ -94,7 +98,7 @@ export function mountBetaRoom() {
   };
   stop.onclick = disarm;
   host.querySelector('[data-beta-close]').onclick = () => {
-    disarm(); ready = false; token = ''; frame.removeAttribute('src');
+    disarm(); ready = false; token = ''; currentScene = ''; layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();
   };
   window.addEventListener('message', e => {
@@ -102,6 +106,7 @@ export function mountBetaRoom() {
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
     ready = true; armed = m.armed === true;
+    if (m.kind === 'corridor-layout') layout.acknowledge(m.layout);
     if (m.kind === 'corridor-look') guideResult.textContent = ({
       trees: 'Roadside pines changed live.', lamps: 'Streetlamps changed live.',
       store: 'Store facade changed live.', reset: 'Original graphics restored.',
@@ -109,6 +114,7 @@ export function mountBetaRoom() {
     if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
     if (m.kind === 'scene') {
       vehicle = m.mode === 'vehicle';
+      if (currentScene !== m.scene) { currentScene = m.scene; if (m.scene !== 'scene-corridor') layout.resetRoom(); }
       guides.hidden = m.scene !== 'scene-corridor';
       if (guides.hidden) guideResult.textContent = '';
     }
