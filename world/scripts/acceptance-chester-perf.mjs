@@ -29,6 +29,11 @@ const browser=await chromium.launch({headless:true,args:[
 ]});
 const page=await browser.newPage({viewport:{width:430,height:970},deviceScaleFactor:1});
 const browserErrors=[],results=[];
+const requestedCheckpoints=process.env.TGG_CHESTER_CHECKPOINTS||'';
+if(requestedCheckpoints&&requestedCheckpoints!=='grass-overview')
+  throw Error('chester_benchmark_checkpoint_not_allowlisted');
+const checkpoints=requestedCheckpoints==='grass-overview'?
+  ['grass-overview']:['handoff','family-frontage'];
 page.on('pageerror',err=>{browserErrors.push(String(err.stack||err.message).slice(0,1500));});
 page.on('console',message=>{if(message.type()==='error')
   browserErrors.push(message.text().slice(0,700));});
@@ -93,7 +98,7 @@ try{
     sessionId:startState.sessionId,scene:startState.sceneIdentity,
     grass:startState.grassBatch,mode:startState.mode,
   }));
-  for(const checkpoint of ['handoff','family-frontage']){
+  for(const checkpoint of checkpoints){
     const captures=[],images=[];
     const configured=await page.evaluate(label=>
       window.__TGG_CHESTER_PERF__.setCheckpoint(label),checkpoint);
@@ -116,6 +121,7 @@ try{
         checkpoint,mode,frames:capture.frames,
         drawCalls:capture.drawCalls,triangles:capture.triangles,
         p50Ms:capture.p50Ms,p95Ms:capture.p95Ms,fps:capture.observedFps,
+        sourceGrassFrustum:capture.sourceGrassFrustum,
       }));
     }
     let visual=null;
@@ -133,9 +139,11 @@ try{
   }
   const summary={
     schema:1,headSha:head,browser:'Chromium SwiftShader software-only',
+    diagnosticOverviewOnly:requestedCheckpoints==='grass-overview',
+    replacesGameplayPerformanceEvidence:false,
     checkpoints:results,source:'same build, same tab, same scene; frozen local traffic',
     normalTouchRoute:'separate unmodified CI job',physicalAndroid:false,
-    ownerVisualSignoff:false,strictPass:results.length===2&&results.every(r=>r.strictPass),
+    ownerVisualSignoff:false,strictPass:results.length===checkpoints.length&&results.every(r=>r.strictPass),
     browserErrors,
   };
   await writeFile(path.join(output,'chester-matched-summary.json'),

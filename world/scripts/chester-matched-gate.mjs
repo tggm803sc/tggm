@@ -26,7 +26,7 @@ export function compareMatchedChester(baseline,candidate,{visual}={}){
   claim(typeof baseline?.sceneIdentity==='string'&&baseline.sceneIdentity.length>0
     &&baseline?.sceneIdentity===candidate?.sceneIdentity,'different_scene_instance');
   claim(baseline?.checkpoint===candidate?.checkpoint
-    &&['handoff','family-frontage'].includes(baseline?.checkpoint),'different_checkpoint');
+    &&['handoff','family-frontage','grass-overview'].includes(baseline?.checkpoint),'different_checkpoint');
   claim(baseline?.trafficFrozen===true&&candidate?.trafficFrozen===true
     &&baseline.trafficFingerprint===candidate.trafficFingerprint,'traffic_not_frozen');
   claim(equalPose(baseline?.camera,candidate?.camera,CAMERA_FIELDS),'camera_moved');
@@ -39,6 +39,18 @@ export function compareMatchedChester(baseline,candidate,{visual}={}){
     'software_renderer_not_verified');
   claim(baseline?.physicalHardware===false&&candidate?.physicalHardware===false,
     'invalid_hardware_claim');
+  // The extra diagnostic overview is ONLY valid when the true source
+  // geometries are in the exact same camera frustum in both modes.
+  // This does not infer screen visibility, image quality or gameplay FPS.
+  if(baseline?.checkpoint==='grass-overview'){
+    const a=baseline?.sourceGrassFrustum,b=candidate?.sourceGrassFrustum;
+    claim(a?.sourceTotal===216&&b?.sourceTotal===216&&
+      a?.sourceInFrustum===216&&b?.sourceInFrustum===216&&
+      a?.sourceOutOfFrustum===0&&b?.sourceOutOfFrustum===0&&
+      a?.method==='THREE.Frustum.intersectsObject'&&
+      b?.method==='THREE.Frustum.intersectsObject',
+      'diagnostic_overview_must_include_all_216_grass_blades');
+  }
   claim(baseline?.grassBatch?.applied===true&&candidate?.grassBatch?.applied===true
     &&baseline.grassBatch.blades===216&&candidate.grassBatch.blades===216,
     'grass_batch_provenance_missing');
@@ -78,6 +90,9 @@ export function compareMatchedChester(baseline,candidate,{visual}={}){
       camera:candidate?.camera,vehicle:candidate?.vehicle},
     drawCallsSaved:rawSavings,requiredDrawCallsSaved:CHESTER_AB_REQUIRED_DRAW_SAVINGS,
     visual:visual??null,allowedChangedFraction:CHESTER_AB_MAX_PIXEL_DIFFERENCE,
+    sourceGrassFrustum:{baseline:baseline?.sourceGrassFrustum??null,
+      candidate:candidate?.sourceGrassFrustum??null},
+    diagnosticOnly:baseline?.checkpoint==='grass-overview',
     comparabilityOk:matched,strictPass,findings,
     ownerVisualSignoff:false,androidHardwareAcceptance:false,
   };
