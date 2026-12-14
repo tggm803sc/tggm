@@ -167,6 +167,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import { resolveLegacyPorchFootPose } from './stackhouse-porch-foot.js';
 import { resolveStackhouseFollow, clampStackhouseEasing, traceStackhouseLens } from './stackhouse-follow-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
@@ -1310,7 +1311,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // kerb by the vista and stands the player at its door; missions keep the
     // spawn their scripts expect.
     const ownCar = freeRoam && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
-    const restored = freeRoam && checkpoint?.sceneId === sceneId && safeWorldCheckpoint(checkpoint) ? checkpoint : null;
+    const requested = freeRoam && checkpoint?.sceneId === sceneId ? checkpoint : null;
+    const adjusted = requested?.mode === 'foot' ? resolveLegacyPorchFootPose(requested.player,
+      sceneInfo.footFixtures, walkerColliders(), point=>groundAt(footSurfaces,point.x,point.z,{feetY:point.y})?.top) : null;
+    const possible = adjusted ? {...requested,player:adjusted} : requested;
+    const restored = possible && safeWorldCheckpoint(possible) ? possible : null;
     if (restored) {
       spawn = restored.player;
       if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
@@ -1751,6 +1756,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         .map((door) => overheadBarrier(door.lift, vehicleClearance ?? FOOT.height)).filter(Boolean),
       ...(ownVehicle ? vehicleDoorBoxes() : [])];
     return leaves.length ? [...base, ...leaves] : base;
+  }
+
+  function walkerColliders() {
+    const solids=solidColliders();
+    return sceneInfo?.footFixtures?.length ? [...solids,...sceneInfo.footFixtures] : solids;
   }
 
   /**
@@ -3606,7 +3616,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (point.mode === 'foot') {
       const ground = groundAt(footSurfaces,point.player.x,point.player.z,{feetY:point.player.y});
       if (!ground || Math.abs(ground.top-point.player.y)>0.35 ||
-          blockedByCapsule(solidColliders(),point.player.x,point.player.z,point.player.y)) return false;
+          blockedByCapsule(walkerColliders(),point.player.x,point.player.z,point.player.y)) return false;
     }
     if (point.vehicle) {
       const car = point.vehicle;
@@ -5758,7 +5768,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
     // Keep the capsule and visible player together even when a door or a car
     // pushes a stationary player. A boundary clamp also belongs to both states.
-    const solids = solidColliders();
+    const solids = walkerColliders();
     const tick = stepFoot(
       footState,
       { dirX: moveX, dirZ: moveZ, speed: player.speed },
