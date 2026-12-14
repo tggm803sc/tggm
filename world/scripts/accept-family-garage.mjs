@@ -27,7 +27,11 @@ async function updateTouch() {
   const y = walkAxes?.y ?? (Number(held.has('s')) - Number(held.has('w')));
   if (x || y) {
     const rect = await page.locator('.w-stick').boundingBox();
-    const reach = rect.width * (walkAxes ? 0.28 : 0.42) / Math.hypot(x, y);
+    const distance = Math.hypot(x, y);
+    // Taper test stick input near the last step so low-FPS touch frames do
+    // not coast/correct back across the threshold after reaching the target.
+    const magnitude = walkAxes ? Math.max(0.18, Math.min(0.28, distance * 0.42)) : 0.42;
+    const reach = rect.width * magnitude / distance;
     points.push({ id: 1, x: rect.x + rect.width / 2 + x * reach, y: rect.y + rect.height / 2 + y * reach });
   }
   if (held.has('Space')) {
@@ -150,9 +154,34 @@ try {
     console.log('Garage exit path',JSON.stringify({onFoot:onFoot.player,car:await drive(),route:leg.route}));
     for(const waypoint of leg.route.slice(0,-1)) await walkToInterior(waypoint.x,waypoint.z);
     await walkToInterior(door.x+0.85,door.z);
-    await walkToInterior(door.x-1.2,door.z);
-    assert.equal((await guidance()).phase,'inside');
-    assert.equal((await guidance()).arrived,true);
+    // Get a full step into the kitchen before asserting arrival. Use the
+    // player pose and the real guidance from the same settled world frame.
+    const kitchen = {x:door.x-1.55,z:door.z};
+    await walkToInterior(kitchen.x,kitchen.z);
+    const insideRead = () => {
+      const session=window.__TGG_WORLD__.session;
+      const {scene,mode,player}=session.debugPose();
+      const guide=session.guidance();
+      return {scene,mode,player,guide};
+    };
+    try {
+      await page.waitForFunction(() => {
+        const session=window.__TGG_WORLD__.session;
+        const {scene,mode,player}=session.debugPose();
+        const guide=session.guidance();
+        return scene==='scene-family-home' && mode==='foot' && player.x<8 && Math.abs(player.z-3.25)<0.4 &&
+          guide?.phase==='inside' && guide.arrived===true;
+      },null,{timeout:8000});
+    } catch(error) {
+      console.error('Garage kitchen arrival did not settle',JSON.stringify(await query(insideRead)));
+      throw error;
+    }
+    const inside = await query(insideRead);
+    assert.equal(inside.scene,'scene-family-home');
+    assert.equal(inside.mode,'foot');
+    assert(inside.player.x<8 && Math.abs(inside.player.z-3.25)<0.4,'player must physically reach the kitchen clear of the threshold');
+    assert.equal(inside.guide?.phase,'inside');
+    assert.equal(inside.guide?.arrived,true);
     assert.doesNotMatch(await page.locator('.w-prompt-label').textContent() || '', /get in your car/);
     await write('touch-family-return-inside');
     console.log(JSON.stringify({input:'emulated touch',stagedOnlyAtDrivewayApproach:true,walkedIntoKitchen:true,
