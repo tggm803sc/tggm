@@ -243,6 +243,13 @@ function bollardGeometry() {
   return merged;
 }
 
+/** New caller-owned copy of the exact static geometry used by districts. */
+export function makeStreetPropGeometry(kind) {
+  if (kind === 'bike-rack') return rackGeometry();
+  if (kind === 'bollard') return bollardGeometry();
+  return null;
+}
+
 function mergeInstances(geometry, instances, material, name) {
   if (!instances.length) return null;
   const parts = instances.map((entry) => {
