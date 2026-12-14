@@ -1,0 +1,30 @@
+name: TGG Music Setlist Builder
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-music-setlist-builder.yml'
+      - 'world/film-studio/src/app.js'
+      - 'world/film-studio/src/setlist-builder*'
+      - 'world/film-studio/test/setlist-builder.test.js'
+      - 'world/src/world/venues.js'
+      - 'world/scripts/test-setlist-builder.mjs'
+permissions:
+  contents: read
+jobs:
+  setlist-builder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test film-studio/test/setlist-builder.test.js
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node scripts/test-setlist-builder.mjs
