@@ -57,7 +57,7 @@ test('QA-only reversible A/B retains 216 exact original blades and same world tr
   assert.equal(off.mode,'0');assert.equal(visibleCylinders(root),216);
   root.updateMatrixWorld(true);
   source.forEach((x,i)=>assert.deepEqual(x.matrixWorld.toArray(),original[i]));
-  assert.throws(()=>setChesterGrassBenchmarkMode(root,'2'),/invalid_toggle/);
+  assert.throws(()=>setChesterGrassBenchmarkMode(root,'3'),/invalid_toggle/);
   assert.equal(root.userData.chesterGrassBenchmark.count,216);
 });
 test('Production grass batching still removes and disposes originals',()=>{
