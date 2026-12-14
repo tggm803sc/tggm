@@ -146,6 +146,23 @@ function samePolicyIdentity(before,after){
     &&before.ctimeNs===after.ctimeNs&&before.birthtimeNs===after.birthtimeNs;
 }
 
+// A secure policy file is still replaceable if an attacker can rename its
+// containing directory. On POSIX, constrain the *entire* parent chain to
+// directories controlled by the relay uid or root. A root-owned sticky
+// ancestor such as /tmp may be shared safely, but the immediate parent must
+// never be writable by another user/group, even with a sticky bit.
+function assertSafePosixPolicyParent(stat,immediate){
+  if(process.platform==='win32')return; // Windows: separate ACL/reparse audit
+  const euid=process.geteuid?.();
+  if(!Number.isInteger(euid))throw new Error('unsafe_workflow_policy_file');
+  if(stat.uid!==BigInt(euid)&&stat.uid!==0n)
+    throw new Error('unsafe_workflow_policy_file');
+  if((stat.mode&0o022n)!==0n){
+    const trustedStickyAncestor=!immediate&&stat.uid===0n&&(stat.mode&0o1000n)!==0n;
+    if(!trustedStickyAncestor)throw new Error('unsafe_workflow_policy_file');
+  }
+}
+
 // Reject symlinked/junction path components on every platform, not only when
 // the separate Windows ACL command checks reparse-point attributes.
 async function capturePolicyParents(file){
@@ -153,6 +170,7 @@ async function capturePolicyParents(file){
   for(let directory=path.dirname(file);;){
     const stat=await fs.lstat(directory,{bigint:true});
     if(!stat.isDirectory()||stat.isSymbolicLink())throw new Error('unsafe_workflow_policy_file');
+    assertSafePosixPolicyParent(stat,parents.length===0);
     parents.push({directory,stat});
     const next=path.dirname(directory);
     if(next===directory)break;
@@ -161,10 +179,16 @@ async function capturePolicyParents(file){
   return parents;
 }
 async function assertPolicyParentsUnchanged(parents){
-  for(const {directory,stat} of parents){
+  for(let i=0;i<parents.length;i++){
+    const {directory,stat}=parents[i];
     const current=await fs.lstat(directory,{bigint:true});
     if(!current.isDirectory()||current.isSymbolicLink()
       ||current.dev!==stat.dev||current.ino!==stat.ino)
+      throw new Error('unsafe_workflow_policy_file');
+    assertSafePosixPolicyParent(current,i===0);
+    // Reject permission/ownership changes even if a path keeps the same inode.
+    if(process.platform!=='win32'&&(current.uid!==stat.uid
+      ||(current.mode&0o7777n)!==(stat.mode&0o7777n)))
       throw new Error('unsafe_workflow_policy_file');
   }
 }
