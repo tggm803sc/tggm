@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
-import {BrowserEngine} from '../src/engine.mjs';
+import {Session} from '../src/engine.mjs';
 import {MISSION_ORIGINS,validateMission,safePageUrl,displayUrl,validateOutboundRequest,publicText} from './policy.mjs';
 
 const id=process.argv[3];
@@ -33,9 +33,10 @@ const result={
 };
 try{
   browser=await chromium.launch({headless:true});
-  const engine=new BrowserEngine(browser,{evidenceDir:output});
-  session=await engine.session({name:'reef-'+id,viewport:'laptop'});
-  const context=session.context,page=session.page;
+  const context=await browser.newContext({viewport:{width:1280,height:800},
+    serviceWorkers:'block',acceptDownloads:false,permissions:[]});
+  const page=await context.newPage();
+  session=new Session({name:'reef-'+id,context,page,evidenceDir:output,viewport:'laptop'});
   await context.route('**/*',route=>{
     if(validateOutboundRequest(route.request(),mission.origin))return route.continue();
     return route.abort('blockedbyclient');
