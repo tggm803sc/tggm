@@ -4,13 +4,13 @@ import {TRACKS,TRACK_IDS,getTrack,PROTECTED_PRS} from './registry.mjs';
 import {evaluateTrack,buildSnapshot,planTask,renderDashboard} from './bridge.mjs';
 
 const HEAD='a'.repeat(40),OLD='b'.repeat(40);
-const pr=t=>({number:t.pr,head:{sha:HEAD,ref:t.branch},
+const pr=t=>({number:t.pr,head:{sha:t.expectedHead||HEAD,ref:t.branch},
   base:{ref:t.base},state:'open',draft:true,merged_at:null});
 const runs=t=>t.workflows.map((name,i)=>({name,id:1000+i,status:'completed',
-  conclusion:'success',head_sha:HEAD,head_branch:t.branch,event:'pull_request',
+  conclusion:'success',head_sha:t.expectedHead||HEAD,head_branch:t.branch,event:'pull_request',
   html_url:'https://github.com/tggm803sc/tggm/actions/runs/'+(1000+i)}));
 const input=t=>({id:t.id,pr:pr(t),runs:runs(t),contractPresent:true});
-test('five original PRs are registered once, preserving protected TV base',()=>{
+test('five PR tracks are registered once, preserving protected TV base',()=>{
   assert.deepEqual(TRACK_IDS,['connect','native','fish','review','tv']);
   assert.equal(new Set(TRACKS.map(t=>t.pr)).size,5);
   assert.equal(getTrack('tv').base,'dot/world-tv-static-creator-comparison');
@@ -19,12 +19,20 @@ test('five original PRs are registered once, preserving protected TV base',()=>{
 });
 test('current SHA, exact branch and exact event are required for green CI',()=>{
   const t=getTrack('connect'),value=evaluateTrack(t,pr(t),runs(t),true);
-  assert.equal(value.passed,8);
+  assert.equal(value.passed,1);
   assert.equal(value.failed,0);
   assert.equal(value.status,'ci-green');
   assert.equal(value.activated,false);
-  assert.equal(value.checks.length,8);
+  assert.equal(value.checks.length,1);
   assert.ok(value.ownerGate.includes('human'));
+});
+test('CONNECT rejects green CI when the draft moves beyond its pinned revision',()=>{
+  const track=getTrack('connect');
+  const changed={...pr(track),head:{sha:OLD,ref:track.branch}};
+  const green=runs(track).map(run=>({...run,head_sha:OLD}));
+  const result=evaluateTrack(track,changed,green,true);
+  assert.equal(result.status,'drift');
+  assert.equal(result.passed,0);
 });
 test('missing workflow remains pending, never silently green',()=>{
   const t=getTrack('native'),v=evaluateTrack(t,pr(t),runs(t).slice(0,3),true);
@@ -69,10 +77,10 @@ test('missing source contract blocks even if all workflows are green',()=>{
   assert.equal(v.status,'contract-missing');
   assert.equal(v.sourceAvailable,false);
 });
-test('summary connects all 31 checks without claiming activation',()=>{
+test('summary connects all 24 checks without claiming activation',()=>{
   const snap=buildSnapshot(TRACKS.map(input),'2026-12-13T23:00:00Z');
-  assert.equal(snap.summary.total,31);
-  assert.equal(snap.summary.passed,31);
+  assert.equal(snap.summary.total,24);
+  assert.equal(snap.summary.passed,24);
   assert.equal(snap.summary.active,0);
   assert.equal(snap.summary.ciGreen,5);
   assert.equal(snap.handoffs.length,4);
@@ -104,8 +112,8 @@ test('fish preview restricts destinations and relative paths',()=>{
     assert.throws(()=>planTask({operation:'fish-inspect',site:'example',path}),/unsafe_site_path/);
 });
 test('review routing accepts only the five existing tracked PR numbers',()=>{
-  assert.equal(planTask({operation:'review-report',prNumber:588}).target,'review');
-  for(const n of [522,531,537,1,0,99999])
+  assert.equal(planTask({operation:'review-report',prNumber:getTrack('connect').pr}).target,'review');
+  for(const n of [522,531,537,588,1,0,99999])
     assert.throws(()=>planTask({operation:'review-report',prNumber:n}),/unapproved_pr/);
 });
 test('unapproved operations and injected request keys fail closed',()=>{

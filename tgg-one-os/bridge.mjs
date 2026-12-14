@@ -31,10 +31,11 @@ export function evaluateTrack(track,pr,runs,contractPresent){
   const branch=String(pr.head?.ref||'');
   const base=String(pr.base?.ref||'');
   const mismatch=pr.number!==track.pr||!SHA.test(head)||
+    (track.expectedHead&&head!==track.expectedHead)||
     branch!==track.branch||base!==track.base||pr.draft!==true||
     pr.merged_at!==null && pr.merged_at!==undefined ||pr.state!=='open';
   if(mismatch)return {id:track.id,pr:track.pr,status:'drift',head:head||null,
-    reason:'Pull request is missing, no longer draft, or does not match expected branch/base.',
+    reason:'Pull request is missing, no longer draft, or does not match the expected branch, base or pinned SHA.',
     checks:[],passed:0,pending:track.workflows.length,failed:0,expected:track.workflows.length,
     sourceAvailable:false,ownerGate:track.gate,activated:false};
   const latest=new Map();
@@ -96,7 +97,7 @@ export function planTask(request){
     target='connect';route='git-readonly-status';
   }else if(request.operation==='review-report'){
     target='review';route='pull-request-review';
-    if(![588,589,592,594,595].includes(request.prNumber))throw new Error('one_os_unapproved_pr');
+    if(!TRACKS.some(track=>track.pr===request.prNumber))throw new Error('one_os_unapproved_pr');
     inputs={prNumber:request.prNumber};
   }else if(request.operation==='native-preview'){
     target='native';route='workflow_dispatch';

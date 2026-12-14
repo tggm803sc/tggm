@@ -1,12 +1,12 @@
 # ONE TGG OS — integrated evidence hub and safe handoff queue
 
-This branch connects the **five existing draft PRs** through a single GitHub-backed registry, typed handoff planner, CI verification gate, and downloadable HTML dashboard. **It does not merge any existing PR, deploy production, or activate an unmerged workflow.**
+This branch connects the **five draft PR tracks** through a single GitHub-backed registry, typed handoff planner, CI verification gate, and downloadable HTML dashboard. **It does not merge any existing PR, deploy production, or activate an unmerged workflow.**
 
 ## Five linked tracks
 
 | Source PR | Service | Shared integration interface | Remaining owner gate |
 | --- | --- | --- | --- |
-| [#588](https://github.com/tggm803sc/tggm/pull/588) | CONNECT Security | Protected task/evidence ledger and immutable workflow policy | Independent security review, relay setup and approval |
+| [#602](https://github.com/tggm803sc/tggm/pull/602) | CONNECT Security and Worker Queue | Scoped worker queue and protected task evidence | Independent security review, relay setup and approval |
 | [#592](https://github.com/tggm803sc/tggm/pull/592) | TGG Native Coding Agents | Issue-to-bounded-fix **preview** routing | Actions-created PR permission; separate owner activation |
 | [#594](https://github.com/tggm803sc/tggm/pull/594) | TGG Fish Browser | Approved public-site **inspection** plan and evidence | Owner privacy review; workflow activation |
 | [#595](https://github.com/tggm803sc/tggm/pull/595) | TGG Review Suite | GitHub PR risk, governance and verification evidence | Human finding review and owner activation |
@@ -16,7 +16,7 @@ This branch connects the **five existing draft PRs** through a single GitHub-bac
 
 1. GitHub Actions on this PR runs the **ONE TGG OS Integration** safety suite.
 2. With GitHub's short-lived read-only token, the collector reads the five *current* PR heads, exact-head GitHub Actions workflow runs, and source contract files from GitHub. **The collector never uses a previously green SHA to clear a new commit.**
-3. It checks that each PR is still an open draft with the intended branch and base. Freebuff's #589 specifically retains the protected #537-related base, not `main`.
+3. It checks that each PR is still an open draft with the intended branch and base. For CONNECT, it also requires the pinned combined revision `b6d16b6505df602110e55b304f8c8b15724dd330`. Freebuff's #589 specifically retains the protected #537-related base, not `main`.
 4. It writes one `snapshot.json`, readable `summary.md`, offline `dashboard.html`, and `handoff-plans.json` as a seven-day GitHub Actions artifact.
 5. Each route is **typed, read-only and preview-only**. It supplies the exact workflow filename and safe input schema for native-patch preview or public Fish inspection, and links other results via GitHub—not through a second, unauthorized task database.
 
@@ -65,7 +65,7 @@ node --check tgg-one-os/plan.mjs
 node --test tgg-one-os/bridge.test.mjs
 ```
 
-Tests cover five original PR identities, 31 exact-head workflow contracts, missing/running/failed/drifted checks, no owner approval from CI success alone, bounded native preview, public site path injection, forbidden PRs and operations, and offline dashboard HTML escaping.
+Tests cover five PR identities, 24 exact-head workflow contracts, missing/running/failed/drifted checks, no owner approval from CI success alone, bounded native preview, public site path injection, forbidden PRs and operations, and offline dashboard HTML escaping.
 
 **Still blocked until explicit owner action:** merging the individual reviewed drafts; configuring the private CONNECT master and scoped adapter credentials; enabling Actions-created PRs; activating default-branch dispatch workflows; Samsung hardware acceptance; deploying a unified mobile UI. CI evidence is not production readiness.
 

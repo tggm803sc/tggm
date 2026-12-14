@@ -5,17 +5,14 @@
 export const REPOSITORY='tggm803sc/tggm';
 export const TRACKS=Object.freeze([
   Object.freeze({
-    id:'connect',pr:588,branch:'star/connect-security-hardening',base:'main',
-    name:'TGG CONNECT Security',owner:'Star',
+    id:'connect',pr:602,branch:'codex/connect-security-queue-integration',
+    base:'dot/connect-private-sandbox-binding',
+    expectedHead:'b6d16b6505df602110e55b304f8c8b15724dd330',
+    name:'TGG CONNECT Security and Worker Queue',owner:'Star',
     contract:'tgg-connect/workflow-policy.mjs',
-    workflows:[
-      'TGG FLOW Regression','TGG Video AI Check','TGG Deploy Control Plane',
-      'TGG Cloud Adapter Checks','TGG CONNECT MCP and Worker',
-      'TGG Framework Build Automation','TGG World App Check',
-      'TGG Cinematic Studio Acceptance'
-    ],
+    workflows:['TGG CONNECT MCP and Worker'],
     gate:'Independent human security review and owner approval; private relay workflow policy defaults to deny.',
-    integration:'Authentication, guarded task ledger, immutable workflow verification.',
+    integration:'Authentication, scoped worker queue, and immutable workflow verification.',
     launch:'owner-gated'
   }),
   Object.freeze({
