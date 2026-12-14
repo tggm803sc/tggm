@@ -50,28 +50,33 @@ try {
   const records=[], encoded=new Map();
   for(const [name,z] of approaches){
     const pair={name};
-    for(const [period,hour] of [['day',13],['night',22]]){
-      await page.evaluate(({z,hour,date})=>{
-        const s=window.__TGG_WORLD__.session;
-        s.debugSetDay(date);
-        s.debugDrive({x:27.6,z,heading:Math.PI});
-        s.debugSetHour(hour);
-        s.debugSetVehicleCamera('chase');
-      },{z,hour,date:dates[period]});
-      await page.evaluate(()=>new Promise(resolve=>{
-        let count=0;const next=()=>++count===3?resolve():requestAnimationFrame(next);
-        requestAnimationFrame(next);
-      }));
-      const receipt=await page.evaluate(({viewport,hour})=>{
-        const s=window.__TGG_WORLD__.session;
+    await page.evaluate(({z,date})=>{
+      const s=window.__TGG_WORLD__.session;
+      s.debugSetDay(date);
+      s.debugDrive({x:27.6,z,heading:Math.PI});
+      s.debugSetHour(13);
+      s.debugSetVehicleCamera('chase');
+    },{z,date:dates.day});
+    await page.evaluate(()=>new Promise(resolve=>{
+      let count=0;const next=()=>++count===3?resolve():requestAnimationFrame(next);
+      requestAnimationFrame(next);
+    }));
+    // Idle heave is intentional on the original car and follows the render
+    // clock. Change the World time and capture each frame synchronously in
+    // one browser task, so no physics / idle camera tick separates them.
+    const both=await page.evaluate(({viewport,dates})=>{
+      const s=window.__TGG_WORLD__.session;
+      return [['day',13],['night',22]].map(([period,hour])=>{
+        s.debugSetDay(dates[period]);
         s.debugSetHour(hour);
         s.debugSetVehicleCamera('chase');
         const state=s.debugState, weather=state.weather;
-        return {scene:state.sceneId,vehicle:state.vehicle,profile:state.profile,hour:state.hour,date:state.day,
+        return {period,hour,receipt:{scene:state.sceneId,vehicle:state.vehicle,profile:state.profile,hour:state.hour,date:state.day,
           sky:state.sky,light:state.van.headlight,camera:s.debugVehicleCameraFrame(),viewport,
-          weather:{id:weather.id,rain:weather.rain,wetness:weather.wetness},
-          png:s.captureFrame()};
-      },{viewport,hour});
+          weather:{id:weather.id,rain:weather.rain,wetness:weather.wetness},png:s.captureFrame()}};
+      });
+    },{viewport,dates});
+    for(const {period,hour,receipt} of both){
       assert.equal(receipt.scene,'scene-corridor');
       assert.equal(receipt.vehicle,vehicle);
       assert.equal(receipt.profile,profile);
@@ -87,6 +92,7 @@ try {
         actualWidth:data.readUInt32BE(16),actualHeight:data.readUInt32BE(20)};
     }
     pair.match=matchDayAndNight(pair.day,pair.night);
+    assert.equal(pair.match.reportedVerticalShiftCm,0,'the synchronous pair advanced the reported idle camera');
     assert.equal(pair.day.actualWidth,pair.night.actualWidth);
     assert.equal(pair.day.actualHeight,pair.night.actualHeight);
     assert.notEqual(pair.day.sha256,pair.night.sha256);
