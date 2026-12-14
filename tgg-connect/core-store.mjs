@@ -1,13 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {CODE_MUTATION_OPERATIONS,requireTaskWorkflowPolicy} from './workflow-policy.mjs';
 
 const ID=/^[a-z][a-z0-9._-]{1,79}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Source-control mutations require a trusted target adapter and isolated branch.
 // No protected release branch may be submitted as a target.
 const READ_ONLY_GIT_OPERATIONS=new Set(['git.clone','git.fetch','git.bundle.export','git.bundle.verify','git.repository.read','git.checks']);
-const MUTATING_CODE_OPERATIONS=new Set(['git.push','git.bundle.import','git.pull-request','git.pull-request.create','git.pull-request.update']);
+const MUTATING_CODE_OPERATIONS=new Set(CODE_MUTATION_OPERATIONS);
 export function isCodeMutation(operation){
   if(MUTATING_CODE_OPERATIONS.has(operation))return true;
   if(READ_ONLY_GIT_OPERATIONS.has(operation))return false;
@@ -37,6 +38,7 @@ const TRANSITIONS={
   cancelled:new Set()
 };
 let ROOT,ADAPTERS,TASKS,INDEX,AUDIT;
+let OPERATION_WORKFLOW_POLICY=Object.freeze(Object.create(null));
 let createQueue=Promise.resolve();
 const taskLocks=new Map();
 const builtins=[
@@ -56,7 +58,8 @@ async function withTaskLock(id,fn){
   try{return await fn();}finally{release();if(taskLocks.get(id)===current)taskLocks.delete(id);}
 }
 async function audit(event){await fs.appendFile(AUDIT,JSON.stringify({event_id:crypto.randomUUID(),at:new Date().toISOString(),...event})+'\n',{mode:0o600});}
-export async function initCoreStore(dataRoot){
+export async function initCoreStore(dataRoot,policy=Object.freeze(Object.create(null))){
+  OPERATION_WORKFLOW_POLICY=policy;
   ROOT=path.join(dataRoot,'core');ADAPTERS=path.join(ROOT,'adapters.json');TASKS=path.join(ROOT,'tasks');INDEX=path.join(ROOT,'idempotency.json');AUDIT=path.join(ROOT,'audit.jsonl');
   await fs.mkdir(TASKS,{recursive:true,mode:0o700});
   await fs.mkdir(ROOT,{recursive:true,mode:0o700});
@@ -96,10 +99,12 @@ async function createTaskUnlocked(input){
   if(input.idempotency_key.length>200||input.requested_by.length>160||!Number.isFinite(Date.parse(input.created_at)))throw new Error('invalid_task_metadata');
   if(!input.inputs||typeof input.inputs!=='object'||Array.isArray(input.inputs))throw new Error('task_inputs_must_be_object');
   enforceBranchOwnership(input);
+  if(Object.hasOwn(input,'workflow_policy'))throw new Error('workflow_policy_violation');
   if(isCodeMutation(input.operation)){
-    const expected=input.inputs?.expected_workflow_id;
-    if(!/^[1-9][0-9]{0,17}$/.test(String(expected||''))||input.inputs?.expected_event!=='pull_request')
-      throw new Error('expected_github_workflow_policy_required');
+    // A caller can supply a GitHub run ID, but cannot select the workflow policy.
+    if(['expected_workflow_id','expected_workflow_file','expected_event','workflow_id','workflow_path','event']
+      .some(key=>Object.hasOwn(input.inputs,key)))throw new Error('workflow_policy_violation');
+    if(!OPERATION_WORKFLOW_POLICY[input.operation])throw new Error('workflow_policy_violation');
   }
   if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');
   const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(input.operation);
@@ -118,6 +123,7 @@ async function createTaskUnlocked(input){
   if(index[indexKey])return await getTask(index[indexKey]);
   const task={
     ...input,
+    workflow_policy:isCodeMutation(input.operation)?{...OPERATION_WORKFLOW_POLICY[input.operation]}:null,
     credential_refs:credentialRefs,
     status:input.approval.required?'blocked':'queued',
     approval:{...input.approval,approved:false,approved_by:null,approved_at:null},
@@ -171,6 +177,7 @@ export async function claimTask(id,adapterId,leaseMs=10*60*1000){
       task.status='queued';task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;
     }
     if(task.status!=='queued')throw new Error('task_not_claimable');
+    if(isCodeMutation(task.operation))requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
     if(task.approval.required&&!task.approval.approved)throw new Error('task_approval_required');
     const now=Date.now();
     task.status='running';task.claimed_by=adapterId;task.claim_id=crypto.randomUUID();task.claimed_at=new Date(now).toISOString();
@@ -195,6 +202,7 @@ export async function approveTask(id,actor){
   return withTaskLock(id,async()=>{
   const task=await getTask(id);
   if(task.status!=='blocked'||task.approval.approved)throw new Error('task_not_awaiting_approval');
+  if(isCodeMutation(task.operation))requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
   task.approval={...task.approval,approved:true,approved_by:String(actor||'authorized-user').slice(0,160),approved_at:new Date().toISOString()};
   task.status='queued';task.updated_at=new Date().toISOString();
   await write(path.join(TASKS,id+'.json'),task);
@@ -212,6 +220,7 @@ export async function transitionTask(id,input){
   if(task.status==='running'&&input.claim_id!==task.claim_id)throw new Error('task_claim_mismatch');
   if(task.status==='running'&&Date.parse(task.lease_expires_at)<=Date.now())throw new Error('task_lease_expired');
   if(next==='succeeded'&&(!Array.isArray(input.evidence)||input.evidence.length===0))throw new Error('success_evidence_required');
+  if(next==='succeeded'&&isCodeMutation(task.operation))requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
   if(next==='succeeded'&&isCodeMutation(task.operation)&&!input.evidence.some(item=>item?.source==='server-github-actions-api'&&item?.verification_id===task.task_id&&item?.conclusion==='success'))throw new Error('unverified_github_workflow_evidence');
   // Do not let workers insert synthetic server verification values anywhere in results.
   const reserved=/^(verified_|server_|github_run_)/i;
