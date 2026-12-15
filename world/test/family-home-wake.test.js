@@ -13,6 +13,7 @@ import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
+import { completeMovingDay } from '../src/world/entry.js';
 import { CINEMATIC_SEQUENCES } from '../src/world/game/cinematic-sequences.js';
 
 const dom = installDom();
@@ -113,5 +114,23 @@ test('partial touch input approaches a doorway slower than full input', () => {
     const full = session.debugFoot().x - spawn.x;
     assert.ok(slow > 0.03 && slow < 0.06);
     assert.ok(full > 0.16);
+  } finally { session.destroy(); }
+});
+
+test('the starter bed stops asking the standing player to wake once the save records wake', () => {
+  const { session, prompts, live } = homeSession();
+  try {
+    session.skipCinematic();
+    session.enterScene('scene-family-home', { spawn: { x: -5.6, z: -3, heading: Math.PI / 2 } });
+    session.debugTick(1 / 60);
+    assert.match(prompts.at(-1), /get out of bed/i);
+    const result = completeMovingDay(live(), 'wake');
+    assert.ok(result.ok);
+    session.syncSave(result.save);
+    session.debugTick(1 / 60);
+    assert.equal(prompts.at(-1), 'Walk to the wardrobe to get dressed');
+    session.enterScene('scene-family-home', { spawn: { x: -7, z: -3.2, heading: Math.PI / 2 } });
+    session.debugTick(1 / 60);
+    assert.match(prompts.at(-1), /open the wardrobe and get dressed/i);
   } finally { session.destroy(); }
 });

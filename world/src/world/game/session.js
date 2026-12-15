@@ -3423,9 +3423,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let near = null;
     let best = Infinity;
     let priority = -Infinity;
+    const homeDone = currentSceneId === 'scene-family-home' ? save?.world?.entry?.movingDay?.done : null;
+    let atFinishedBed = false;
     for (const anchor of anchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      // This static anchor is the one-off opening objective, not a furniture seat.
+      if (anchor.id === 'bed' && homeDone?.includes('wake')) {
+        atFinishedBed = gap <= anchor.radius;
+        continue;
+      }
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
         best = gap;
@@ -3482,6 +3489,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           interactPressed = false;
           enterVehicle('driver');
         }
+        return;
+      }
+      if (atFinishedBed && !homeDone.includes('dress')) {
+        setPrompt('Walk to the wardrobe to get dressed');
         return;
       }
       setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
