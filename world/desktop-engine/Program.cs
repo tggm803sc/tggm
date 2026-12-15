@@ -23,16 +23,32 @@ internal sealed record EnginePackage(string Root, string Commit)
 
 internal static class Program
 {
+    private static int RestoreBundled()
+    {
+        StudioUpdates.Rollback();
+        return 0;
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
-        bool check = args.Length == 1 && args[0] == "--validate-package";
+        bool check = args.Length > 0;
         try
         {
             var bundle = EnginePackage.Read(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "web")));
-            if (check) return 0;
+            if (check)
+            {
+                return args switch
+                {
+                    ["--validate-package"] => 0,
+                    ["--stage-content-update", var zip, var sha] => StudioUpdates.Stage(zip, sha).Length == 40 ? 0 : 2,
+                    ["--verify-selected-build", var commit] => StudioUpdates.Select(bundle).Commit == commit ? 0 : 2,
+                    ["--use-bundled-build"] => RestoreBundled(),
+                    _ => 2
+                };
+            }
             ApplicationConfiguration.Initialize();
-            Application.Run(new EngineWindow(bundle));
+            Application.Run(new EngineWindow(StudioUpdates.Select(bundle)));
             return 0;
         }
         catch (Exception ex)
@@ -81,13 +97,58 @@ internal sealed class EngineWindow : Form
         studio.Click += (_, _) => Navigate("");
         editor.Click += (_, _) => Navigate("#shared-test-room");
         production.Click += (_, _) => Navigate("#production-tools");
+        var updates = new ToolStripDropDownButton("Updates");
+        updates.DropDownItems.Add("Stage verified content ZIP…", null, async (_, _) => await StageUpdate());
+        updates.DropDownItems.Add("Use bundled version next launch", null, (_, _) =>
+        {
+            try
+            {
+                StudioUpdates.Rollback();
+                MessageBox.Show(this, "The bundled build will be used next launch. This session is unchanged.");
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
+        });
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, new ToolStripSeparator(), status });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, updates, new ToolStripSeparator(), status });
         tools.Enabled = false;
         Controls.Add(view);
         Controls.Add(tools);
         tools.Dock = DockStyle.Top;
         Shown += async (_, _) => await OpenStudio();
+    }
+
+    private async Task StageUpdate()
+    {
+        using var file = new OpenFileDialog { Filter = "TGG Studio content ZIP (*.zip)|*.zip" };
+        if (file.ShowDialog(this) != DialogResult.OK) return;
+        using var prompt = new Form { Text = "Verify Studio update", Width = 580, Height = 165,
+            StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
+            MinimizeBox = false, MaximizeBox = false };
+        var text = new TextBox { Dock = DockStyle.Top, MaxLength = 70 };
+        var label = new Label { Text = "Paste the SHA-256 from the trusted TGG build receipt (not from inside the ZIP).",
+            Dock = DockStyle.Top, Height = 29 };
+        var ok = new Button { Text = "Verify and stage", DialogResult = DialogResult.OK, Dock = DockStyle.Bottom };
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Dock = DockStyle.Bottom };
+        prompt.Controls.Add(text);
+        prompt.Controls.Add(label);
+        prompt.Controls.Add(cancel);
+        prompt.Controls.Add(ok);
+        prompt.AcceptButton = ok;
+        prompt.CancelButton = cancel;
+        if (prompt.ShowDialog(this) != DialogResult.OK) return;
+        status.Text = "Verifying update…";
+        var digest = text.Text.Trim();
+        var path = file.FileName;
+        try
+        {
+            var commit = await Task.Run(() => StudioUpdates.Stage(path, digest));
+            status.Text = "Update " + commit[..7] + " staged for next launch";
+        }
+        catch (Exception ex)
+        {
+            status.Text = "Update not applied";
+            MessageBox.Show(this, ex.Message, "TGG update");
+        }
     }
 
     private void Navigate(string section)
