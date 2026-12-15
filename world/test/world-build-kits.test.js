@@ -18,10 +18,12 @@ function fittingItem(c){
 test('120 built-in data kits provide 240 stable variants across 12 collections and 10 forms',()=>{
  assert.equal(BUILD_KITS.length,120);
  assert.equal(KIT_FURNITURE.length,240);
- assert.equal(FURNITURE_CATALOG.length,245);
+ assert.equal(FURNITURE_CATALOG.length,246);
+ const divider=FURNITURE_CATALOG.find(item=>item.id==='studio-room-divider');
+ assert.ok(divider && fittingItem(divider),'the new divider must fit a legal grid position');
  assert.equal(BUILD_THEMES.length,12);
  assert.equal(new Set(BUILD_KITS.map(k=>k.id)).size,120);
- assert.equal(new Set(FURNITURE_CATALOG.map(i=>i.id)).size,245);
+ assert.equal(new Set(FURNITURE_CATALOG.map(i=>i.id)).size,246);
  assert.equal(new Set(KIT_FURNITURE.map(i=>i.shape)).size,10);
  for(const k of BUILD_KITS){
   assert.equal(k.format,'tgg.build-kit.v1');
