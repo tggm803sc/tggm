@@ -2,6 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { FIRST_NIGHT_CLOSE_ANCHOR } from '../src/world/life/apartment-first-night.js';
 import { apartmentBedRest } from '../src/world/game/furniture-seating.js';
 
 // Stage entry to the leasing office and bedroom only; every interaction and
@@ -69,6 +70,13 @@ try {
  assert.equal((await state()).lease,'2b');
  const unlocked=await state();
  assert.equal(unlocked.movedIn.includes('bed'),false);
+ await stage(15.4,-6.8);
+ await act(/open the door to 2b/);
+ const arrival=page.locator('.w-toast:not(.hidden)').filter({hasText:'First night in 2B.'});
+ await arrival.waitFor();
+ assert.match(await arrival.textContent(),/recording corner/);
+ assert.match(await arrival.textContent(),/bed/);
+ await screenshot('2b-first-night-arrival');
  const anchor=apartmentBedRest({world:{life:{apartment:{lease:{unitId:'2b'},keys:true,movedIn:['bed']}}}});
  await stage(13.05,3.65);
  await walkTo(anchor.approachX,anchor.approachZ);
@@ -98,14 +106,24 @@ try {
  const up=await state();
  assert.ok(Math.hypot(up.body.x-floor.x,up.body.z-floor.z)<.05,'wake returns the actor to clear floor');
  assert.equal(up.cash,pre.cash);
+ assert.equal(up.cash,unlocked.cash);
+ assert.ok(up.movedIn.includes('boxes') && up.movedIn.includes('bed'));
+ assert.equal(up.movedIn.includes('studio'),false,'the recording corner is optional on the rest path');
  assert.deepEqual(up.room,pre.room);
  await screenshot('2b-bed-get-up');
+ await stage(FIRST_NIGHT_CLOSE_ANCHOR.x,FIRST_NIGHT_CLOSE_ANCHOR.z);
+ await act(/finish moving day for tonight/);
+ await page.waitForFunction(()=>window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.firstNightClosed === true);
  await page.reload({waitUntil:'domcontentloaded'});
  await tap(/^continue(?:\s|$)/i);
  await page.waitForFunction(()=>window.__TGG_WORLD__?.save?.world?.life?.apartment?.movedIn?.includes('bed'),null,{timeout:90000});
  const persisted=await state();
  assert.ok(persisted.keys && persisted.lease==='2b');
  assert.deepEqual(persisted.room,pre.room);
+ assert.deepEqual(persisted.movedIn,up.movedIn);
  assert.equal(persisted.cash,pre.cash);
- console.log(JSON.stringify({result:'PASS',input:'emulated Android touch',reduced,staged:['leasing-office','bedroom entry'],rest:rest.body,capsule:rest.pose.player,continuePreserved:true}));
+ assert.equal(await page.evaluate(()=>window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.firstNightClosed),true);
+ await arrival.waitFor({state:'hidden'});
+ assert.equal(await page.getByRole('heading',{name:/chapter complete/i}).count(),0,'no forced chapter completion');
+ console.log(JSON.stringify({result:'PASS',input:'emulated Android touch',reduced,staged:['leasing-office','2B door','bedroom entry','2B closing point'],firstNight:{arrival:true,bed:true,studioRequired:false,charged:false,replayed:false,closedExplicitly:true},rest:rest.body,capsule:rest.pose.player,continuePreserved:true}));
 } finally { await browser.close(); }

@@ -122,6 +122,7 @@ import {
   signLease as apartmentSignLease,
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
+import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
 import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
@@ -553,14 +554,34 @@ function handleHomeAction(action, context = {}) {
       }
       // Opening 2B is also carrying the two boxes in; the move-in checklist then
       // has what it needs for the recording corner without a separate fetch trip.
-      if (!apartment.movedIn.includes('boxes')) {
-        applyApartmentMove('boxes');
+      if (apartment.movedIn.includes('boxes')) return;
+      const before = RUNTIME.save;
+      const result = applyApartmentMove('boxes');
+      const arrival = firstNightArrival(before, result, context);
+      if (arrival) RUNTIME.hud?.showToast?.(arrival, 6.5);
+      return;
+    }
+    if (action === 'first-night-close') {
+      if (RUNTIME.session?.sceneName !== 'apartments') return;
+      const previous = RUNTIME.save;
+      const result = finishFirstNight(previous, { position: context.position });
+      if (!result.ok || result.already) return;
+      RUNTIME.save = result.save;
+      if (!persistSave()?.ok) {
+        RUNTIME.save = previous;
+        RUNTIME.hud?.showToast?.('Moving Day has not closed. The game could not save your choice.', 5);
+        return;
       }
-      RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. You put the boxes by the kitchen wall.', 4);
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+      RUNTIME.hud?.showToast?.(result.line, 6);
       return;
     }
     if (['boxes', 'bed', 'kitchen'].includes(action)) {
-      applyApartmentMove(action);
+      const result = applyApartmentMove(action);
+      if (action === 'bed' && result.ok && !result.already && firstNightClosureStatus(RUNTIME.save) === 'ready') {
+        RUNTIME.hud?.showToast?.('The bed is ready. Rest here, or finish Moving Day by the 2B entry when you choose.', 5);
+      }
       return;
     }
     if (action === 'studio') {
@@ -574,7 +595,9 @@ function handleHomeAction(action, context = {}) {
       if (setup.ok && storyOffer(RUNTIME.save)) {
         RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
       }
-      if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
+      if (setup.ok) RUNTIME.hud?.showToast?.(firstNightClosureStatus(RUNTIME.save) === 'ready'
+        ? 'Open your studio for a take, or finish Moving Day by the 2B entry when you choose.'
+        : 'Interact with the recording corner again to open your studio.', 5);
       return;
     }
     if (action === 'laundry') {

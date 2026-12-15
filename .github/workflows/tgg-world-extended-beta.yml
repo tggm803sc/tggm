@@ -102,6 +102,11 @@ jobs:
           mkdir -p "$visit"
           TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_FAMILY_VISIT_STOP="$STOP" TGG_EVIDENCE_DIR="$visit" \
             node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$visit/run.log" || result=1
+          if [ "$INPUT" = touch ]; then
+            firstNight="$TGG_EVIDENCE_DIR/first-night-bed"
+            mkdir -p "$firstNight"
+            TGG_EVIDENCE_DIR="$firstNight" node scripts/accept-apartment-bed-rest.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$firstNight/run.log" || result=1
+          fi
           exit "$result"
       - name: Upload shard evidence, including failed routes
         if: always()
