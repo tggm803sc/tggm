@@ -68,6 +68,7 @@ internal static class Program
 
 internal sealed class EngineWindow : Form
 {
+    private const string ReferenceTutorial = "https://www.youtube.com/watch?v=bJE2dUhmun8&t=2954s";
     private const string SiteHost = "tgg-engine-studio.local";
     private const string StudioPath = "https://" + SiteHost + "/game-studio/index.html";
     private readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(16, 23, 34) };
@@ -110,6 +111,19 @@ internal sealed class EngineWindow : Form
         var studio = new ToolStripButton("Game Studio");
         var editor = new ToolStripButton("Playtest / Live Editor");
         var production = new ToolStripButton("Production Tools");
+        var reference = new ToolStripButton("Reference tutorial");
+        reference.Click += (_, _) =>
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ReferenceTutorial) { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("Could not open the tutorial in your default browser.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        };
         studio.Click += (_, _) => Navigate("");
         editor.Click += (_, _) => Navigate("#shared-test-room");
         production.Click += (_, _) => Navigate("#production-tools");
@@ -125,7 +139,7 @@ internal sealed class EngineWindow : Form
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, updates, new ToolStripSeparator(), status, deliveryStatus });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
         Controls.Add(tools);
