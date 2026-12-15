@@ -43,7 +43,7 @@ jobs:
           const browser=await chromium.launch();
           const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,
             userAgent:'Mozilla/5.0 (Linux; Android 15; TGG QA Fixture) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',acceptDownloads:true,serviceWorkers:'block'});
-          let target='windows-local',unexpected=0;
+          let target='windows-local',commit=build,unexpected=0;
           const assets={
             '/game-studio-tools/phone-verifier.html':['text/html','dist/game-studio-tools/phone-verifier.html'],
             '/game-studio-tools/phone-verifier.mjs':['text/javascript','dist/game-studio-tools/phone-verifier.mjs'],
@@ -51,7 +51,7 @@ jobs:
           await ctx.route('**/*',async route=>{
             const url=new URL(route.request().url());
             if(url.origin===base&&url.pathname==='/build-receipt.json'){
-              return route.fulfill({contentType:'application/json',body:JSON.stringify({target,commit:build})});
+              return route.fulfill({contentType:'application/json',body:JSON.stringify({target,commit})});
             }
             if(url.origin===base&&assets[url.pathname]){
               const [contentType,file]=assets[url.pathname];
@@ -74,6 +74,13 @@ jobs:
             const receipt=JSON.parse(await readFile(await download.path(),'utf8'));
             assert.equal(receipt.build,build);assert.equal(receipt.touchObserved,true);
             assert.equal(receipt.physicalDeviceVerified,false);assert.equal(receipt.privateNetworkVerified,false);
+            // A new build between the touch and export must not receive a receipt
+            // for the old proof, even if this is the same origin and session.
+            commit='a'.repeat(40);
+            await page.getByRole('button',{name:'Save receipt locally'}).tap();
+            await page.locator('[data-state="build-mismatch"]').waitFor();
+            assert.equal(await page.getByRole('button',{name:'Save receipt locally'}).isDisabled(),true);
+            assert.equal(await page.getByRole('button',{name:'Tap to check touch'}).isDisabled(),true);
             assert.equal(unexpected,0);
           }finally{await browser.close();}
           TEST
