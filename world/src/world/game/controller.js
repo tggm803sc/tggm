@@ -46,8 +46,8 @@ export function gameplayPad(pad, deadzone = 0.16) {
   const remote=readPairedSample();
   const x=axis(0), y=-axis(1);
   const hasLocalWalk=Boolean(x||y);
-  const remoteX=remote?.direction==='east'?1:remote?.direction==='west'?-1:0;
-  const remoteY=remote?.direction==='north'?1:remote?.direction==='south'?-1:0;
+  const remoteX=['east','northeast'].includes(remote?.direction)?1:['west','northwest'].includes(remote?.direction)?-1:0;
+  const remoteY=['north','northwest','northeast'].includes(remote?.direction)?1:remote?.direction==='south'?-1:0;
   return { x:hasLocalWalk?x:remoteX, y:hasLocalWalk?y:remoteY, lookX: axis(2), lookY: axis(3),
     accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
     interact: Boolean(pad?.buttons?.[PAD.A]?.pressed)||remote?.interact===true,
