@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { box, material } from './meshes.js';
+import { box, material, signBoard } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { buildOverheadPanels, GARAGE_OVERHEAD } from './garage-overhead.mjs';
@@ -1055,6 +1055,20 @@ export function buildFamilyHome({ settings = {} } = {}) {
     id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
   });
   root.add(frontDoor.group);
+
+  // Interior wayfinding on each header, outside the player's clearance.
+  const exitPlaque = (label, hint, x, z, rotation) => {
+    const plaque = signBoard(label, hint, {
+      width: 1.06, height: 0.36, color: '#f3d9af', background: '#38291f',
+    });
+    plaque.name = 'family-home-' + label.toLowerCase().replace(' ', '-') + '-plaque';
+    plaque.position.set(x, 2.43, z);
+    plaque.rotation.y = rotation;
+    root.add(plaque);
+  };
+  exitPlaque('GARAGE', 'FAMILY CAR', passageX - WALL / 2 - 0.025,
+    passageStart + passageSpan / 2, -Math.PI / 2);
+  exitPlaque('FRONT DOOR', 'CHESTER STREET', 0, 7.15 - WALL / 2 - 0.025, Math.PI);
 
   for (const room of HOME_ROOMS) {
     const floor = root.getObjectByName('floor-' + room.id);
