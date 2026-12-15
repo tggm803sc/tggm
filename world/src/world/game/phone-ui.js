@@ -1871,6 +1871,27 @@ function renderRide({ data, act, nav }) {
   const career = app.career;
   const driver = app.driver;
   wrap.append(sectionHead('TGG RIDE', `${career.rankName} · level ${career.level} · ${career.ratingLabel}`));
+  const dispatch = app.artistDispatch;
+  if (dispatch) {
+    const quote = dispatch.estimate;
+    wrap.appendChild(
+      h('section', { class: 'w-phone-card', 'aria-label': 'Artist Ride Dispatch' },
+        h('div', { class: 'w-vehicle-head' },
+          h('strong', { text: 'Artist Ride Dispatch' }),
+          h('span', { class: 'w-plate', text: dispatch.doorsOpen ? 'Doors open' : 'Doors closed' })),
+        h('p', { class: 'w-phone-sub', text: `${dispatch.venue} · ${dispatch.title} · ${dispatch.hours}` }),
+        quote
+          ? h('p', { class: 'w-phone-sub', text: `Estimated from ${dispatch.from}: ${money(quote.fare)} · ${quote.pickupMinutes} min pickup · ${Number(quote.tripMinutes).toFixed(1)} min ride${quote.affordable ? '' : ' · over your balance'}` })
+          : h('p', { class: 'w-phone-sub', text: dispatch.sameStop
+              ? 'The nearest licensed stop is your venue. Follow its marker to the entrance.'
+              : 'Taxi estimates are available on the Meridian street grid.' }),
+        dispatch.route
+          ? h('button', { class: 'w-btn primary', type: 'button', text: dispatch.route.label, onclick: () => nav(dispatch.route.marker) })
+          : h('p', { class: 'w-phone-sub', text: 'Step onto the street or use the World Map to get to Meridian.' }),
+        h('p', { class: 'w-phone-sub', text: 'Route only. No ride booked or charged.' }),
+      ),
+    );
+  }
   wrap.appendChild(
     h(
       'div',
