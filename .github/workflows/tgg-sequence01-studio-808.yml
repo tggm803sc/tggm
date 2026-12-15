@@ -1,4 +1,4 @@
-name: TGG Sequence 01 - Chester to Studio 808
+name: TGG Sequence 01 - Studio 808 GPS and drive
 
 on:
   pull_request:
@@ -35,6 +35,7 @@ jobs:
       - name: Wake, drive, park, and enter Studio 808 using normal controls
         env:
           TGG_SEQUENCE_01_STUDIO_808: '1'
+          TGG_SEQUENCE_01_GPS: '1'
           TGG_INPUT: touch
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-sequence01-studio-808
         run: |

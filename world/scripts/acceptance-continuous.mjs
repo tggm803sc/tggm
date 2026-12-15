@@ -39,6 +39,8 @@ const garageSave = process.env.TGG_GARAGE_SAVE;
 const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const studio808Drive = process.env.TGG_SEQUENCE_01_STUDIO_808 === '1';
+const verifyStudioGps = process.env.TGG_SEQUENCE_01_GPS === '1';
+if (verifyStudioGps && !studio808Drive) throw Error('The GPS check needs the continuous Studio 808 drive.');
 const chapterOne = studio808Drive || process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 if (studio808Drive && (firstCareer || !['127.0.0.1','localhost'].includes(new URL(base).hostname))) throw Error('Sequence 01 needs an isolated localhost build.');
@@ -426,6 +428,19 @@ async function garageDeparture() {
 
 async function movingDay() {
   await interact(/get out of bed/i, 'wake');
+  if (verifyStudioGps) {
+    await page.getByRole('button',{name:/^pause/i}).first().click();
+    await page.getByRole('button',{name:/world map/i}).click();
+    const map=page.getByRole('dialog',{name:'World map'});
+    await map.getByRole('button',{name:/^Studio 808,/i}).click();
+    await map.getByRole('button',{name:/^set gps/i}).click();
+    await map.waitFor({state:'hidden'});
+    const nav=(await pose()).navigation;
+    if(nav?.journey!=='meridian'||nav.pendingVenue!=='studio-808'||nav.target!==null) {
+      throw Error('Studio 808 GPS did not accept a regional leg from Chester: '+JSON.stringify(nav));
+    }
+    record('sequence01:gps-studio-808-set-in-chester',nav);
+  }
   await captureCheckpoint('family-home');
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');
@@ -835,6 +850,13 @@ async function driveAndWalkIntoStudio808() {
   await waitForSeatedDriver('721 East to Studio Row');
   await driveUntil('w', current => current==='scene-district','sequence01:meridian-entered');
   const arrival=await waitForSeatedDriver('Meridian Avenue arrival');
+  if (verifyStudioGps) {
+    const nav=(await pose()).navigation;
+    if(nav?.target!=='venue:studio-808'||nav.pendingVenue!==null) {
+      throw Error('GPS did not hand off to Studio 808 after entering Meridian: '+JSON.stringify(nav));
+    }
+    record('sequence01:gps-local-studio-808',nav);
+  }
   await followRoad('sequence01:studio-row-drive',[[arrival.x,arrival.z],[0,-108],[-6,-96],[-95,-96],[-118,-101],[-124,-101]],{cruise:7,tolerance:3});
   await driveUntil('Space',(_, state)=>Math.abs(state.speed)<=.5,'sequence01:studio-row-stopped');
   const stop=await drive();
