@@ -1,3 +1,6 @@
+import { mountMindset } from './game/digital-mindset-panel.js';
+import { advanceMindset } from './digital-mindset.js';
+const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
 import './game/coop-panel.css';
 import { mountCoopPanel } from './game/coop-session.js';
 import { awaitingStarterGarageDeparture, recordStarterGarageDeparture } from './entry.js';
@@ -253,7 +256,7 @@ function persistSave({ force = false } = {}) {
   }
   if (!force && RUNTIME.session) {
     const position = RUNTIME.session.worldPosition?.();
-    if (position !== undefined) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
+    if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
   const result = writeSave(RUNTIME.save, undefined, { force });
   if (result.ok) {
@@ -290,7 +293,10 @@ function clearRoot() {
 }
 
 let disposeCoopPanel;
+let disposeMindset;
 function teardownGame() {
+  disposeMindset?.();
+  disposeMindset = null;
   disposeCoopPanel?.();
   disposeCoopPanel = null;
   if (RUNTIME.session) {
@@ -2439,6 +2445,24 @@ function startGame(missionId, options = {}) {
 
   if (checkpoint) session.restoreWorldPosition(checkpoint);
   else session.start(missionId, options);
+  if (mindsetPreview) {
+    disposeMindset = mountMindset({
+      root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
+      route: () => session.navigateTo(session.digitalMindsetContext().inDistrict ? 'venue:studio-808' : 'journey:meridian'),
+      transition: (action) => {
+        const previous = RUNTIME.save;
+        const next = advanceMindset(previous, action, session.digitalMindsetContext());
+        if (!next) return false;
+        RUNTIME.save = next;
+        if (!persistSave()?.ok) { RUNTIME.save = previous; return false; }
+        session.syncSave(next);
+        session.syncPhone();
+        hud.setSave(next);
+        return true;
+      },
+    });
+  }
+
 
   // An authored timeline plays through the session's own player.
   const previewTimelineInWorld = (timeline, options = {}) => session.previewTimeline(timeline, options);

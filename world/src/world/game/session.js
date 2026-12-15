@@ -8376,6 +8376,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     loading: () => loadingScreen.state,
     phoneAction,
     openStudioConsole,
+    digitalMindsetContext: () => ({
+      inMission: Boolean(currentMissionId),
+      inChester: ['scene-family-home', 'scene-neighborhood'].includes(currentSceneId),
+      inDistrict: currentSceneId === 'scene-district',
+      onFoot: mode === 'foot',
+      insideStudio: sceneInfo?.venue?.id === 'studio-808',
+      atDesk: mode === 'foot' && sceneInfo?.venue?.id === 'studio-808'
+        && distance(player, sceneInfo.venue.activity) <= sceneInfo.venue.activity.radius,
+    }),
     navigateTo,
     tapInteract,
     syncPhone,
