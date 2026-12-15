@@ -10,12 +10,23 @@ permissions:
   contents: read
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: world
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Detect changed Studio identity proof paths
+        id: studio_identity
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only HEAD^1 HEAD -- ../.github/workflows/tgg-live-preview.yml vite.config.js game-studio/src/app.js game-studio/src/preview-build-identity.mjs scripts/accept-compiled-preview-identity.mjs)
+          if [ -n "$changed" ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -32,6 +43,12 @@ jobs:
           test -f dist/universe.html
           test -f dist/game-studio/index.html
           node -e 'require("fs").writeFileSync("dist/tgg-preview-build.json", JSON.stringify({commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT}))'
+      - name: Install Chromium on the supported runner
+        if: steps.studio_identity.outputs.run == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Verify exact Studio identity through the compiled preview
+        if: steps.studio_identity.outputs.run == 'true'
+        run: node scripts/accept-compiled-preview-identity.mjs dist
       - uses: actions/upload-artifact@v4
         with:
           name: tgg-live-preview
