@@ -29,3 +29,25 @@ test('GLB uses just the district geometry and disposes it on pass or failure',as
  await assert.rejects(exportMapGlb(district,create,exporter),/valid GLB/);
  assert.equal(disposed,2);
 });
+
+import * as THREE from 'three';
+import { createGeoScene } from '../src/world/game/geo-renderer.js';
+
+test('moving one exported building carries its own glazing, with live-preview batching unchanged',()=>{
+ const building=(id,x)=>({id,height:12,rings:[[[x,8],[x+12,8],[x+12,20],[x,20],[x,8]]]});
+ const district={roads:[],buildings:[building('studio',16),building('neighbor',40)]};
+ const root=createGeoScene(district,{attachBuildingGlazing:true}), preview=createGeoScene(district);
+ try{
+  const studio=root.getObjectByName('building:studio');
+  const glazing=root.getObjectByName('glazing:studio');
+  const neighbor=root.getObjectByName('glazing:neighbor');
+  assert.equal(glazing.parent,studio);
+  assert.equal(root.getObjectByName('facade-glazing'),undefined);
+  const pos=n=>n.getWorldPosition(new THREE.Vector3());
+  const start=pos(glazing),other=pos(neighbor);
+  studio.position.x+=8;
+  assert.equal(pos(glazing).x,start.x+8);
+  assert.deepEqual(pos(neighbor).toArray(),other.toArray());
+  assert.ok(preview.getObjectByName('facade-glazing'));
+ }finally{root.userData.dispose();preview.userData.dispose();}
+});
