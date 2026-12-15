@@ -77,6 +77,18 @@ jobs:
                   await page.getByLabel('Character name').first().fill('Career QA');
                   const next=page.getByRole('button',{name:'Continue',exact:true}).first();
                   await press(next);
+                  await page.locator('[data-step="background"]').waitFor({timeout:5000});
+                  assert.equal(await next.isDisabled(),true,'missing background must not advance or skip setup');
+                  assert.ok(await page.getByText('Choose one card to continue.',{exact:true}).isVisible());
+                  const noBackgroundBox=await next.boundingBox();
+                  assert.ok(noBackgroundBox,'disabled Continue must remain discoverable');
+                  const nx=noBackgroundBox.x+noBackgroundBox.width/2;
+                  const ny=noBackgroundBox.y+noBackgroundBox.height/2;
+                  if (user.id==='touch') await page.touchscreen.tap(nx,ny); else await page.mouse.click(nx,ny);
+                  assert.equal(await page.locator('[data-step="background"]').count(),1);
+                  assert.equal(await page.locator('[data-step="look"]').count(),0);
+                  assert.equal(await page.locator('[data-step="origin"]').count(),0);
+                  result.missingBackground='Stayed on Background with a visible prompt';
                   const card=page.getByRole('button',{name:/Conservatory Dropout/i});
                   await press(card);
                   assert.equal(await card.getAttribute('aria-pressed'),'true');
