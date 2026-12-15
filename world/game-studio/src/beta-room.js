@@ -1,3 +1,4 @@
+import { mountStudioVehicleRemote } from './beta-vehicle-remote.js';
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
@@ -18,6 +19,7 @@ export function mountBetaRoom() {
     <div class="beta-controls">
       <p role="status" data-beta-status>Waiting for the game…</p>
       <p data-live-vehicle aria-label="Live vehicle readout" hidden></p>
+      <div data-beta-vehicle-remote></div>
       <button type="button" class="button primary" data-beta-grant>Hand over game controls</button>
       <label><input type="checkbox" data-beta-auto-grant> Auto-approve game control for this room</label>
       <button type="button" class="button secondary" data-beta-stop>Take back controls</button>
@@ -84,6 +86,12 @@ export function mountBetaRoom() {
   const feedFresh = () => lastSceneAt != null &&
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
   const canDrive = () => armed && feedFresh();
+  let remoteFrame=null;
+  const remote=mountStudioVehicleRemote(host.querySelector('[data-beta-vehicle-remote]'),{
+    read:()=>canDrive()&&vehicle&&remoteFrame&&Date.now()-lastSceneAt<1200?remoteFrame:null,
+    drive:key=>{if(canDrive()&&vehicle)post('remote-drive',key);},
+    cancelInput:()=>post('remote-stop'),
+  });
   const update = () => {
     grant.disabled = !ready || requested;
     autoGrant.disabled = !ready;
@@ -104,6 +112,8 @@ export function mountBetaRoom() {
     update();
   };
   const disarm = (clearApproval = false) => {
+    remoteFrame=null;
+    void remote.stop();
     if (clearApproval) autoGrant.checked = false;
     requested = false; armed = false;
     if (token) post('revoke');
@@ -179,6 +189,7 @@ export function mountBetaRoom() {
     if (m.kind === 'scene') {
       if (autoGrant.checked) arm();
       const v = m.vehicle;
+      remoteFrame=armed&&vehicle&&v&&[v.x,v.z,v.heading,v.speed].every(Number.isFinite)?{x:v.x,z:v.z,heading:v.heading,speed:v.speed}:null;
       if (armed && vehicle && v && [v.x, v.z, v.heading, v.speed].every(Number.isFinite)) {
         live.hidden = false;
         live.textContent = `Live truck · x ${v.x} · z ${v.z} · heading ${v.heading}° · speed ${v.speed} m/s`;
