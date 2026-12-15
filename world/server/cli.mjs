@@ -20,6 +20,8 @@
  * this is a local operator tool, not a second implementation.
  */
 import { randomBytes } from 'node:crypto';
+import { createInterface } from 'node:readline';
+import { createStudioConnector } from './lib/studio-connector.mjs';
 import { existsSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, resolve } from 'node:path';
@@ -209,9 +211,17 @@ async function main() {
     const appHost = flags['app-host'] || flags['apps-host'] || process.env.TGG_APP_HOST || process.env.TGG_APPS_HOST || null;
     const controlOrigin = flags['control-origin'] || process.env.TGG_CONTROL_ORIGIN || null;
     const appOrigin = flags['app-origin'] || flags['apps-origin'] || process.env.TGG_APP_ORIGIN || process.env.TGG_APPS_ORIGIN || null;
+    let studioConnector=null;
+    if(flags['studio-connector']){
+      if(!process.stdin.isTTY||!process.stdout.isTTY||!appOrigin||!controlHost||!appHost
+          ||!['127.0.0.1','::1'].includes(host)){
+        throw new Error('Studio connector requires a local terminal, a loopback bind, and separate app/control hosts.');
+      }
+      studioConnector=createStudioConnector({origin:appOrigin});
+    }
     const server = await createTggServer({
       dataDir: dir, adminToken: token, viewerToken: process.env.TGG_VIEWER_TOKEN || null,
-      host, port, quotaBytes, controlHost, appHost, controlOrigin, appOrigin,
+      host, port, quotaBytes, controlHost, appHost, controlOrigin, appOrigin, studioConnector,
     });
     console.log(`TGG Server listening on ${server.url}`);
     console.log(`Control panel: ${server.url}/admin`);
@@ -224,7 +234,24 @@ async function main() {
     if (!/^(127\.0\.0\.1|localhost|::1)$/.test(host)) {
       console.log('WARNING: this host is not loopback. Put TLS and authentication in front before exposing it; the panel is not a public service.');
     }
+    const consoleInput=studioConnector?createInterface({input:process.stdin,output:process.stdout}):null;
+    if(consoleInput){
+      console.log('Private room connector ready. Type pair to issue one-use codes, or revoke to end access.');
+      consoleInput.on('line',line=>{
+        if(line.trim()==='pair'){
+          const {host,pad}=studioConnector.issuePair();
+          console.log('Disposable game claim: '+host);
+          console.log('Controller claim: '+pad);
+          console.log('Codes expire in 2 minutes. Share only with the intended operator; do not post publicly.');
+        }else if(line.trim()==='revoke'){
+          studioConnector.revoke();console.log('Private room access revoked.');
+        }
+      });
+      consoleInput.on('close',()=>studioConnector.revoke());
+    }
     const stop = async () => {
+      studioConnector?.revoke();
+      consoleInput?.close();
       console.log('\nStopping TGG Server…');
       await server.close();
       process.exit(0);
