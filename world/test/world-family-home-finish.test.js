@@ -17,3 +17,19 @@ test('laundry fixtures are visible without closing the kitchen connection', () =
   assert.equal(doorExit.to, 'scene-neighborhood');
   assert.ok(batching.merged > 0 && batching.after <= 185, `keep mobile static scene below 185 meshes (${batching.after})`);
 });
+
+test('Chester bedroom has a close-fit diffuser and practical lights can still be disabled', () => {
+  const low = buildFamilyHome({ settings: { dynamicLights: 0 } });
+  const lit = buildFamilyHome({ settings: { dynamicLights: 4 } });
+  for (const home of [low, lit]) {
+    const lens = home.root.getObjectByName('chester-bedroom-opal-diffuser');
+    assert.ok(lens?.isMesh, 'original diffuser is in the actual room');
+    assert.ok(lens.position.y < home.ceiling && home.ceiling-lens.position.y < .12);
+    assert.ok(home.root.getObjectByName('chester-bedroom-flush-plate')?.isMesh);
+    assert.ok(home.batching.after <= 185, 'keeps the mobile mesh budget');
+  }
+  assert.equal(low.root.getObjectByName('chester-bedroom-soft-pool'), undefined);
+  assert.equal(lit.root.getObjectByName('chester-bedroom-soft-pool')?.intensity, 2.75);
+  assert.deepEqual(low.colliders, lit.colliders);
+  assert.deepEqual(low.homeAnchors, lit.homeAnchors);
+});
