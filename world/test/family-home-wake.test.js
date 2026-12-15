@@ -21,7 +21,7 @@ after(() => dom.restore());
 // The family home publishes its bed as a solid: centre, size and the mattress.
 const BED = { x: -6, z: -5.3, w: 2.2, d: 2.1, mattressTop: 0.66 };
 
-function homeSession() {
+function homeSession({ fresh = false, reduced = false, callbacks = {} } = {}) {
   const profile = createPlayerProfile({
     avatar: defaultAvatarConfig({ name: 'Wake QA' }),
     backgroundId: 'graft',
@@ -29,11 +29,14 @@ function homeSession() {
     now: 10,
   }).profile;
   const save = createCareerSave({ profile, now: 20 }).save;
-  save.settings = { ...save.settings, reducedMotion: false };
-  const harness = createHeadlessSession({ dom, save });
+  save.settings = { ...save.settings, reducedMotion: reduced };
+  const harness = createHeadlessSession({ dom, save, callbacks });
   const { session } = harness;
-  session.start('free-roam');
-  session.enterScene('scene-family-home');
+  if (fresh) session.start('family-home', { opening: true });
+  else {
+    session.start('free-roam');
+    session.enterScene('scene-family-home');
+  }
   for (let frame = 0; frame < 20; frame += 1) session.debugTick(1 / 60);
   return harness;
 }
@@ -113,5 +116,44 @@ test('partial touch input approaches a doorway slower than full input', () => {
     const full = session.debugFoot().x - spawn.x;
     assert.ok(slow > 0.03 && slow < 0.06);
     assert.ok(full > 0.16);
+  } finally { session.destroy(); }
+});
+
+test('fresh entry waits in bed until ACT, then skipping the rise restores normal walking', () => {
+  const actions = [];
+  const { session } = homeSession({ fresh: true, callbacks: { onHomeAction: (action) => actions.push(action) } });
+  try {
+    const spawn = session.debugPose().player;
+    let body = session.debugBody();
+    assert.ok(body.visible && body.rx < -1.5 && body.bounds.min[1] > 0.74);
+    assert.deepEqual(actions, []);
+    session.tapInteract();
+    session.debugTick(1 / 60);
+    assert.equal(session.cinematicActive, true);
+    assert.equal(session.debugPose().player.x, spawn.x, 'rise changes the rendered actor only');
+    assert.equal(session.debugPose().player.z, spawn.z);
+    assert.deepEqual(actions, ['bed']);
+    session.debugTick(1);
+    assert.ok(session.cinematicActive && session.debugBody().rx < -1,
+      'slow render tick must not skip the visible beginning of the rise');
+    session.skipCinematic();
+    body = session.debugBody();
+    assert.ok(body.visible && !body.cinematic && Math.abs(body.rx) < 0.01 && Math.abs(body.y) < 0.01);
+    assert.equal(session.debugPose().player.x, spawn.x);
+    assert.equal(session.debugPose().player.z, spawn.z);
+    assert.deepEqual(actions, ['bed']);
+  } finally { session.destroy(); }
+});
+
+test('reduced motion rests in bed, cuts to standing on ACT and does not restage a return', () => {
+  const { session } = homeSession({ fresh: true, reduced: true });
+  try {
+    assert.ok(session.debugBody().rx < -1.5);
+    session.tapInteract();
+    session.debugTick(1 / 60);
+    assert.ok(!session.cinematicActive && Math.abs(session.debugBody().rx) < 0.01);
+    session.start('family-home');
+    session.debugTick(1 / 60);
+    assert.ok(Math.abs(session.debugBody().rx) < 0.01);
   } finally { session.destroy(); }
 });

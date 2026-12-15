@@ -424,6 +424,13 @@ async function garageDeparture() {
 
 async function movingDay() {
   await interact(/get out of bed/i, 'wake');
+  // Let the short wake rise complete; a skip click can race its disappearing overlay.
+  await page.waitForFunction(() => {
+    const world = window.__TGG_WORLD__;
+    const done = world?.save?.world?.entry?.movingDay?.done;
+    return done?.filter(id => id === 'wake').length === 1 &&
+      world?.session?.cinematicActive === false;
+  }, null, { timeout: 15000 });
   await captureCheckpoint('family-home');
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');

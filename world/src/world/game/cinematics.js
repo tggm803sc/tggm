@@ -250,13 +250,15 @@ export function createCinematicPlayer({
     finish(true);
   }
 
-  function update(delta) {
+  function update(delta, { maxStepSeconds = Infinity } = {}) {
     if (!active || !sequence) return;
     const now = typeof performance !== 'undefined' ? performance.now() : 0;
     const wall = lastTick && now ? Math.min(1.25, Math.max(0, (now - lastTick) / 1000)) : 0;
     // The larger of the two: a headless test can pass a step directly, while a
     // slow device gets the wall-clock time the renderer's cap threw away.
-    const step = Math.max(0, Number(delta) || 0, wall);
+    // The short interactive wake asks for multiple actually rendered poses
+    // even on slow devices. Other authored movies keep their wall-clock pace.
+    const step = Math.min(maxStepSeconds, Math.max(0, Number(delta) || 0, wall));
     lastTick = now;
     elapsed += step;
     const found = shotAt(sequence, elapsed);
