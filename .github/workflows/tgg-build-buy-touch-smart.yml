@@ -23,7 +23,7 @@ jobs:
       - run: node --test test/furniture-advertisements.test.js test/world-build-kits.test.js
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Place, cancel, buy and sit in disposable Apartment 2B
+      - name: Place, rotate, buy and restore the real fridge in disposable 2B
         run: |
           set -euo pipefail
           export TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-build-buy-evidence"

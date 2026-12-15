@@ -45,7 +45,7 @@ test('catalog filters preserve identity and combine collection, category and sea
  assert.ok(BUILD_CATEGORIES.includes('Seating'));
 });
 test('every furniture form has actual scene geometry and purchase/save/collision integration',()=>{
- const reps=KIT_FURNITURE.filter(i=>i.theme==='modern'&&i.finish==='A');
+ const reps=[...KIT_FURNITURE.filter(i=>i.theme==='modern'&&i.finish==='A'),FURNITURE_CATALOG.find(i=>i.id==='tgg-compact-fridge')];
  for(const c of reps){
   const item=fittingItem(c);assert.ok(item,c.id);
   const save={profile:{cash:1000},world:{life:{apartment:{lease:{unitId:'2b'},keys:true}}}};
@@ -56,6 +56,7 @@ test('every furniture form has actual scene geometry and purchase/save/collision
   refreshApartmentFurniture(scene,bought.save);
   const node=scene.playerFurniture.group.children[0];
   assert.ok(node,c.id);
+  if(c.shape==='fridge')assert.ok(node.getObjectByName('tgg-generated-fridge'));
   let meshes=0;
   node.traverse(m=>{if(m.isMesh){meshes++;assert.ok(m.geometry.attributes.position.count>0);}});
   assert.ok(meshes>=1&&meshes<=12,c.id+' mesh count '+meshes);
