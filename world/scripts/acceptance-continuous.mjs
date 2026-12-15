@@ -1107,6 +1107,15 @@ async function apartmentAndStudio() {
     await walkTo(x, z, { tolerance: 0.65, timeout: 35000, label });
   }
   await interact(/set up the recording corner/i, 'studio');
+  // The normal-control tap can land before the save update is observed on a
+  // busy software-rendered touch run. Keep the success condition tied to the
+  // actual setup flag; never retry the input or accept opening the console.
+  try {
+    await page.waitForFunction(() => Boolean(window.__TGG_WORLD__?.save?.world?.life?.apartment?.studio),
+      null, { timeout: 15000 });
+  } catch {
+    // Keep the existing strict failure and allow its diagnostics to run.
+  }
   const studio = await apartment();
   record('apartment:studio', { studio: studio?.studio || false });
   if (!studio?.studio) fail('apartment:studio', 'recording corner did not set up');
