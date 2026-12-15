@@ -19,6 +19,9 @@ on:
       - 'world/game-studio/src/studio-window-view.js'
       - 'world/test/tgg-server-private-controller.test.js'
       - 'world/test/studio-vehicle-remote.test.js'
+      - 'world/server/cli.mjs'
+      - 'world/server/lib/private-studio-route-plan.mjs'
+      - 'world/test/private-studio-route-plan.test.mjs'
       - '.github/workflows/studio-vehicle-remote.yml'
 permissions:
   contents: read
@@ -33,4 +36,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '20'
-      - run: node --test world/test/studio-vehicle-remote.test.js world/test/tgg-server-private-controller.test.js world/test/studio-connector.test.js world/test/studio-window-view.test.js
+      - run: node --test world/test/studio-vehicle-remote.test.js world/test/tgg-server-private-controller.test.js world/test/studio-connector.test.js world/test/studio-window-view.test.js world/test/private-studio-route-plan.test.mjs
+      - name: Exercise the TGG Serve CLI without publishing or opening a socket
+        shell: bash
+        run: |
+          request="$(node -e 'console.log(JSON.stringify({app:"disposable",origin:"https://studio.fixture.ts.net:10443",loopbackPort:19881,seconds:60,inventory:{source:"operator-observation",observedAt:Date.now(),httpsPorts:[443],loopbackPorts:[10050,8789]}}))')"
+          proposal="$(printf '%s' "$request" | node world/server/cli.mjs tgg-serve plan)"
+          printf '%s' "$proposal" | node world/server/cli.mjs tgg-serve status | node -e 'const s=JSON.parse(require("fs").readFileSync(0)); if(s.routeLive!==false||s.accessVerified!==false||s.state!=="proposal-only")process.exit(1)'
+          printf '%s' "$proposal" | node world/server/cli.mjs tgg-serve revoke | node -e 'const s=JSON.parse(require("fs").readFileSync(0)); if(s.settingsChanged!==false||s.state!=="revoke-recipe-only")process.exit(1)'
+          if public="$(node world/server/cli.mjs tgg-funnel)"; then
+            echo "Funnel unexpectedly accepted" >&2
+            exit 1
+          fi
+          printf '%s' "$public" | node -e 'const s=JSON.parse(require("fs").readFileSync(0)); if(s.publicAccess!=="disabled"||s.routeLive!==false)process.exit(1)'

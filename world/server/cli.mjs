@@ -37,6 +37,7 @@ import { DeploymentEngine } from './lib/deploy.mjs';
 import { deployZip } from './lib/deploy-zip.mjs';
 import { LocalStorage } from './lib/storage.mjs';
 import { createTggServer, mimeType } from './lib/tgg-server.mjs';
+import { runTggPrivateRouteCli } from './lib/private-studio-route-plan.mjs';
 
 const HEAVY = new Set(['.glb', '.gltf', '.bin', '.hdr', '.exr', '.ktx2', '.jpg', '.jpeg', '.png', '.webp', '.avif', '.mp4', '.webm', '.mp3', '.ogg', '.wav', '.zip']);
 
@@ -101,6 +102,8 @@ function usage() {
   node server/cli.mjs serve [--host 127.0.0.1] [--port 8787] [--data .tgg-server]
     [--control-host panel.example.com --app-host apps.example.com]
     [--control-origin https://panel.example.com --app-origin https://apps.example.com]
+  node server/cli.mjs tgg-serve plan|status|revoke  (read-only JSON via stdin)
+  node server/cli.mjs tgg-funnel  (public access disabled)
   node server/cli.mjs token
   node server/cli.mjs app-create <id> [--name "Display name"]
   node server/cli.mjs deploy <app-id> <build-directory> [--version name]
@@ -188,6 +191,7 @@ async function livingCity(flags) {
 }
 
 async function main() {
+  if (await runTggPrivateRouteCli(process.argv.slice(2))) return;
   const { positional, flags } = parse(process.argv.slice(2));
   const command = positional[0] || 'serve';
   const dir = dataDir(flags);
