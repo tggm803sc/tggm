@@ -29,6 +29,12 @@ internal static class Program
         return 0;
     }
 
+    private static int VerifyBandwidth()
+    {
+        StudioBandwidthChecks.Run().GetAwaiter().GetResult();
+        return 0;
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -41,6 +47,7 @@ internal static class Program
                 return args switch
                 {
                     ["--validate-package"] => 0,
+                    ["--verify-bandwidth"] => VerifyBandwidth(),
                     ["--stage-content-update", var zip, var sha] => StudioUpdates.Stage(zip, sha).Length == 40 ? 0 : 2,
                     ["--verify-selected-build", var commit] => StudioUpdates.Select(bundle).Commit == commit ? 0 : 2,
                     ["--use-bundled-build"] => RestoreBundled(),
