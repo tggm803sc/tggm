@@ -81,6 +81,7 @@ internal sealed class EngineWindow : Form
     private string? lastFailedReceipt;
     private int transientFailures;
     private readonly ToolStripLabel deliveryStatus = new();
+    private (Rectangle Bounds, FormWindowState State, FormBorderStyle Border)? presentation;
 
     private static bool Local(Uri? url) =>
         url is { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true } &&
@@ -209,6 +210,29 @@ internal sealed class EngineWindow : Form
         }
     }
 
+    // Web content requests fullscreen for its existing beta room. Expand the
+    // same native window onto its current display and keep the WebView alive.
+    private void SetPresentation(bool enabled)
+    {
+        if (enabled && presentation is null)
+        {
+            var screen = Screen.FromControl(this);
+            presentation = (WindowState == FormWindowState.Normal ? Bounds : RestoreBounds, WindowState, FormBorderStyle);
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            tools.Visible = false;
+            Bounds = screen.Bounds;
+        }
+        else if (!enabled && presentation is { } previous)
+        {
+            presentation = null;
+            FormBorderStyle = previous.Border;
+            Bounds = previous.Bounds;
+            WindowState = previous.State;
+            tools.Visible = true;
+        }
+    }
+
     private void Navigate(string section)
     {
         view.CoreWebView2?.Navigate(StudioPath + section);
@@ -233,6 +257,7 @@ internal sealed class EngineWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreDefaultContextMenusEnabled = false;
             web.SetVirtualHostNameToFolderMapping(SiteHost, bundle.Root, CoreWebView2HostResourceAccessKind.Deny);
+            web.ContainsFullScreenElementChanged += (_, _) => SetPresentation(web.ContainsFullScreenElement);
             web.NavigationStarting += (_, e) => { e.Cancel = !AllowedNavigation(e.Uri); };
             web.FrameNavigationStarting += (_, e) => { e.Cancel = !AllowedNavigation(e.Uri, blankFrame: true); };
             web.NewWindowRequested += (_, e) => e.Handled = true;
