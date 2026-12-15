@@ -1,0 +1,27 @@
+name: TGG Apartment 2B placement diagram
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-2b-placement-diagram.yml'
+      - 'world/src/world/ui/furniture-build.js'
+      - 'world/test/furniture-placement-diagram.test.js'
+permissions:
+  contents: read
+jobs:
+  placement:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/2b-cutaway-placement-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Check the optional diagram and inherited real 3D cutaway
+        run: node --test test/furniture-placement-diagram.test.js test/world-furniture-room.test.js

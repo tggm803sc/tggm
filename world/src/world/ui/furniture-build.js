@@ -9,6 +9,49 @@ import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES, filterBuildItems } from '..
 const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
 const money=n=>'$'+Number(n).toLocaleString('en-US');
 
+/** Isometric view of the same furnishing zone, with no second renderer or save path. */
+export function renderBuildCutaway(svg,{items,ghost,valid,selected,colliders=[]}){
+ const doc=svg.ownerDocument,ns='http://www.w3.org/2000/svg';
+ const zone=BUILD_ZONE,baseX=zone.minX,baseZ=zone.minZ;
+ const p=(x,z,y=0)=>[290+(x-baseX-z+baseZ)*126,144+(x-baseX+z-baseZ)*52-y*76];
+ const poly=(id,vertices,fill,stroke='#141d29')=>{
+  const e=doc.createElementNS(ns,'polygon');
+  for(const [k,v] of Object.entries({'data-part':id,points:vertices.map(v=>p(...v).join(',')).join(' '),fill,stroke,'stroke-width':1,'stroke-linejoin':'round'}))e.setAttribute(k,v);
+  svg.append(e);
+ };
+ const face=(b,y=0)=>[[b.minX,b.minZ,y],[b.maxX,b.minZ,y],[b.maxX,b.maxZ,y],[b.minX,b.maxZ,y]];
+ const solid=(id,b,h,colors)=>{
+  const q=face(b),t=face(b,h);
+  poly(id,[q[1],q[2],t[2],t[1]],colors[0]);
+  poly(id,[q[2],q[3],t[3],t[2]],colors[1]);
+  poly(id,t,colors[2]);
+ };
+ svg.replaceChildren();
+ const title=doc.createElementNS(ns,'title');title.textContent=ghost?(valid?'Fits here':'Blocked here')+' · '+(FURNITURE_CATALOG.find(x=>x.id===ghost.catalogId)?.label??'Furniture'):'Apartment 2B furnishing zone cutaway';svg.append(title);
+ svg.setAttribute('aria-label',title.textContent);
+ const far=face(zone),top=face(zone,.95);
+ poly('rear-wall',[far[0],far[1],top[1],top[0]],'#445d70');
+ poly('rear-wall',[far[0],far[3],top[3],top[0]],'#344d61');
+ poly('floor',far,'#526b78','#aac1c8');
+ for(let row=0;row<6;row++)for(let col=0;col<8;col++){
+  const x=baseX+col/4,z=baseZ+row/4;
+  poly('grid',face({minX:x,maxX:x+.25,minZ:z,maxZ:z+.25}),'none','#697f89');
+ }
+ for(const b of colliders){
+  const clipped={minX:Math.max(zone.minX,b.minX),maxX:Math.min(zone.maxX,b.maxX),minZ:Math.max(zone.minZ,b.minZ),maxZ:Math.min(zone.maxZ,b.maxZ)};
+  if(clipped.minX<clipped.maxX&&clipped.minZ<clipped.maxZ)poly('obstacle',face(clipped),'#623f46','#cc92a0');
+ }
+ const drawn=items.filter(i=>i.id!==selected).map(item=>({item,preview:false}));
+ if(ghost)drawn.push({item:ghost,preview:true});
+ drawn.sort((a,b)=>a.item.x+a.item.z-b.item.x-b.item.z);
+ for(const {item,preview} of drawn){
+  const b=footprint(item),c=FURNITURE_CATALOG.find(x=>x.id===item.catalogId);
+  if(!b||!c)continue;
+  const colors=preview?(valid?['#176852','#25876a','#8cf1bd']:['#7a2c32','#a54449','#ff9a9a']):['#3d515e','#526c7e',typeof c.color==='number'?'#'+c.color.toString(16).padStart(6,'0'):'#8aa5ad'];
+  solid(preview?(valid?'valid-preview':'blocked-preview'):'staged-item',b,Math.min(1.65,c.h??.6),colors);
+ }
+}
+
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
 export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
@@ -37,6 +80,14 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
  const catalogCount=make('p');catalogCount.setAttribute('role','status');
  let page=0,expanded=false,drag=null,cutaway=false;
  const grid=make('div');Object.assign(grid.style,{position:'relative',display:'grid',gridTemplateColumns:'repeat(9,1fr)',gap:'3px',margin:'12px 0'});
+ const diagram=make('details');
+ diagram.append(make('summary','Placement diagram'));
+ const cutawaySvg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ cutawaySvg.setAttribute('viewBox','55 0 535 355');
+ cutawaySvg.setAttribute('role','img');
+ Object.assign(cutawaySvg.style,{display:'block',width:'100%',background:'#1b2938',borderRadius:'10px'});
+ diagram.append(cutawaySvg,make('p','2B furnishing zone · Green fits. Red is blocked.'));
+ diagram.addEventListener('toggle',()=>{if(diagram.open&&!cutaway)render();});
  const coords=make('p');
  const planHeading=make('h3','2B floor plan');planHeading.tabIndex=-1;
  const planHint=make('p','Tap a furniture card, tap a square, then choose Place / move. You can also drag from the catalog onto a square.');
@@ -118,6 +169,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
  skin.textContent="dialog[data-furniture-view='cutaway']::backdrop{background:rgba(11,17,25,.08)}";
  const resize=()=>{
   dialog.dataset.furnitureView=cutaway?'cutaway':'plan';
+  diagram.hidden=cutaway;
   if(cutaway){
    const wide=window.matchMedia('(min-width: 920px)').matches;
    Object.assign(dialog.style,{width:wide?'min(38vw,560px)':'min(95vw,700px)', margin:wide?'0':'0 auto',
@@ -145,6 +197,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
   coords.textContent='Grid '+x.toFixed(2)+', '+z.toFixed(2)+' · '+rotation+'°';
   const p=showCandidate?proposed():null,preview=p?footprint(p.items.at(-1)):null;
   const valid=p?validateRoom(p,{colliders}):null;
+  if(diagram.open&&!cutaway)renderBuildCutaway(cutawaySvg,{items:draft.items,ghost:p?.items.at(-1),valid:valid?.ok===true,selected:showCandidate?selected:null,colliders});
   onPreview?.(cutaway?{room:draft,candidate:p?.items.at(-1)??null,valid:valid?.ok===true,selected:showCandidate?selected:null}:null);
   for(let row=0;row<=6;row++)for(let col=0;col<=8;col++){
    const gx=BUILD_ZONE.minX+col/4,gz=BUILD_ZONE.minZ+row/4;
@@ -206,7 +259,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
  const browse=btn('Browse prebuilt furniture',()=>{
   catalogHeading.focus({preventScroll:true});catalogHeading.scrollIntoView({block:'start',inline:'nearest'});
  });
- dialog.append(skin,heading,checkout,note,toggle,browse,starterPanel,planHeading,planHint,select,coords,grid,
+ dialog.append(skin,heading,checkout,note,toggle,browse,starterPanel,planHeading,planHint,diagram,select,coords,grid,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),
   btn('Place / move',placeDraft),
   btn('New item',()=>{selected=null;showCandidate=true;render();}),catalogPanel,list,usePanel,
