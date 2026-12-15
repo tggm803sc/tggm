@@ -41,6 +41,7 @@ const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 const cooktopOnly = process.env.TGG_COOKTOP_ONLY === '1';
+const tableReceiptOnly = process.env.TGG_TABLE_RECEIPT_ONLY === '1';
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -456,8 +457,9 @@ async function checkFamilyCooktop() {
     await walkTo(x,z,{tolerance:0.19,timeout:30000,label});
   }
   const beforeTable=await read();
-  await interact(/eat something/i,'same-day-table');
-  await page.getByText('You already had a plate today. Come back tomorrow.',{exact:true}).waitFor({timeout:10000});
+  await page.waitForFunction(()=>document.querySelector('.w-prompt-label')?.textContent?.includes('Breakfast already eaten today'));
+  await controls.press('e');
+  record('stove:table-shows-already-eaten');
   const table=await read();
   failUnless(table.meal===meal.meal && table.cash===meal.cash && table.hunger<=beforeTable.hunger+.1,
     'The table must not grant a second same-day meal');
@@ -503,7 +505,24 @@ async function movingDay() {
     return;
   }
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
+  const beforeTableMeal = tableReceiptOnly ? await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash) : null;
   await interact(/eat something/i, 'breakfast');
+  if (tableReceiptOnly) {
+    await page.getByText('Breakfast eaten. No charge.',{exact:true}).waitFor({timeout:10000});
+    const confirmed = () => page.evaluate(()=>document.querySelector('.w-prompt-label')?.textContent||'');
+    await page.waitForFunction(()=>document.querySelector('.w-prompt-label')?.textContent?.includes('Breakfast already eaten today'));
+    await controls.press('e');
+    await page.reload({waitUntil:'domcontentloaded'});
+    const resume=page.getByRole('button',{name:/^continue\b/i}).first();
+    await (touch ? resume.tap() : resume.click());
+    await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home');
+    await page.waitForFunction(()=>document.querySelector('.w-prompt-label')?.textContent?.includes('Breakfast already eaten today'));
+    const state = await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash, breakfast:window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('breakfast')}));
+    if(state.cash!==beforeTableMeal || !state.breakfast) throw new Error('Breakfast feedback must survive Continue without charging');
+    record('breakfast:toast-and-continued-table-status',{...state,prompt:await confirmed()});
+    await captureCheckpoint('chester-table-breakfast-confirmed');
+    return;
+  }
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
   if (pending) {
     for (const [x,z,label,tolerance] of [
@@ -1200,8 +1219,8 @@ try {
     await createLife();
     await movingDay();
   }
-  if (!cooktopOnly && (failures.length || (await scene()) !== 'scene-neighborhood')) throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly && !cooktopOnly) {
+  if (!cooktopOnly && !tableReceiptOnly && (failures.length || (await scene()) !== 'scene-neighborhood')) throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if (!garageStartOnly && !cooktopOnly && !tableReceiptOnly) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1225,7 +1244,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: cooktopOnly ? 'chester-stove-normal-controls' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: tableReceiptOnly ? 'chester-table-breakfast-receipt' : cooktopOnly ? 'chester-stove-normal-controls' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
