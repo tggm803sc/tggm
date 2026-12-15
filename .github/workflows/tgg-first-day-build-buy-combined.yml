@@ -1,7 +1,7 @@
 name: TGG first-day and apartment Build Buy
 on:
   pull_request:
-    paths: ['.github/workflows/tgg-first-day-build-buy-combined.yml']
+    paths: ['.github/workflows/tgg-first-day-build-buy-combined.yml', 'world/scripts/accept-first-furnishing.mjs', 'world/src/world/game/apartment-build-preview.js', 'world/src/world/ui/furniture-build.js']
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,7 @@ jobs:
       - run: node --test test/furniture-advertisements.test.js test/world-build-kits.test.js test/world-starter-bedroom-build.test.js test/world-furniture-room.test.js
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Place, cancel, buy and sit in disposable Apartment 2B
+      - name: Preview, place, cancel, buy and sit in disposable Apartment 2B
         run: |
           set -euo pipefail
           export TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-build-buy-evidence"
