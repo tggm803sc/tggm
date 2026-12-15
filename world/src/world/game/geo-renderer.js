@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 // Meter-space geographic scene adapter. Flat terrain prototype; no collision or traffic.
-export function createGeoScene(world){
+export function createGeoScene(world,{attachBuildingGlazing=false}={}){
  const root=new THREE.Group();root.name='geographic-district';
  root.userData.provenance=world.provenance;
  const roadMat=new THREE.MeshStandardMaterial({color:0x35383b,roughness:.94,side:THREE.DoubleSide});
@@ -44,12 +44,16 @@ export function createGeoScene(world){
  const g=new THREE.ExtrudeGeometry(shape,{depth:b.height,bevelEnabled:false});g.rotateX(-Math.PI/2);
  const mesh=new THREE.Mesh(g,buildingMat);mesh.position.set(ox,0,oz);mesh.name='building:'+b.id;mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
  // Decorative glazing on exterior walls, capped to control geometry cost.
- const exterior=b.rings[0];let count=0;
+ const exterior=b.rings[0], glass=attachBuildingGlazing?[]:windows;let count=0;
  for(let i=1;i<exterior.length;i++){const [ax,az]=exterior[i-1],[bx,bz]=exterior[i],len=Math.hypot(bx-ax,bz-az);if(len<3)continue;const ux=(bx-ax)/len,uz=(bz-az)/len;
- for(let y=1.4;y+1.4<b.height&&count<240;y+=3.2)for(let d=1.5;d+1.2<len&&count<240;d+=3){const x=ax+ux*d,z=az+uz*d;for(const side of [-1,1]){const a=x-uz*.025*side,c=z+ux*.025*side,ex=a+ux*1.2,ez=c+uz*1.2;windows.push(a,y,c,ex,y,ez,a,y+1.4,c,ex,y,ez,ex,y+1.4,ez,a,y+1.4,c);}count++;}
+ for(let y=1.4;y+1.4<b.height&&count<240;y+=3.2)for(let d=1.5;d+1.2<len&&count<240;d+=3){const x=ax+ux*d,z=az+uz*d;for(const side of [-1,1]){const a=x-uz*.025*side,c=z+ux*.025*side,ex=a+ux*1.2,ez=c+uz*1.2;glass.push(a,y,c,ex,y,ez,a,y+1.4,c,ex,y,ez,ex,y+1.4,ez,a,y+1.4,c);}count++;}
+ }
+ if(attachBuildingGlazing&&glass.length){
+  const facade=detail('glazing:'+b.id,glass,windowMat,mesh);
+  facade.position.set(-ox,0,-oz);
  }
  }
- function detail(name,positions,material){if(!positions.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const mesh=new THREE.Mesh(g,material);mesh.name=name;root.add(mesh);}
+ function detail(name,positions,material,parent=root){if(!positions.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const mesh=new THREE.Mesh(g,material);mesh.name=name;parent.add(mesh);return mesh;}
  detail('sidewalks',sidewalks,sidewalkMat);detail('curbs',curbs,curbMat);
  detail('road-markings',markings,markMat);detail('facade-glazing',windows,windowMat);
  root.userData.dispose=()=>{root.traverse(o=>o.geometry?.dispose());roadMat.dispose();buildingMat.dispose();markMat.dispose();windowMat.dispose();sidewalkMat.dispose();curbMat.dispose();};

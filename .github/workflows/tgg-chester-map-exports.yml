@@ -1,0 +1,48 @@
+name: TGG Chester render and 3D model
+on:
+  pull_request:
+    paths:
+      - 'world/real-city.html'
+      - 'world/src/world/geo-preview.js'
+      - 'world/src/world/game/tgg-map-render-export.js'
+      - 'world/scripts/accept-chester-map-exports.mjs'
+      - '.github/workflows/tgg-chester-map-exports.yml'
+permissions:
+  contents: read
+jobs:
+  exports:
+    timeout-minutes: 12
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test test/tgg-map-render-export.test.js test/tgg-chester-map.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Render PNG and export a GLB with the placed building
+        env:
+          TGG_EXPORT_EVIDENCE_DIR: ${{ runner.temp }}/chester-export-evidence
+        run: |
+          set -eu
+          npm run preview -- --host 127.0.0.1 > /tmp/tgg-chester-preview.log 2>&1 &
+          trap 'cat /tmp/tgg-chester-preview.log' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/real-city.html >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/accept-chester-map-exports.mjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: tgg-chester-render-and-model
+          path: ${{ runner.temp }}/chester-export-evidence
+          if-no-files-found: error
+          retention-days: 7
