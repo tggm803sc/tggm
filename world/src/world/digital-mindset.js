@@ -40,3 +40,9 @@ export function advanceMindset(save, { action, choice, mix, heard = false } = {}
   if (!note || threadFor(readPhone(updated), PRODUCER)?.messages?.some(m => m.text === note)) return updated;
   return receiveMessage(updated, PRODUCER, note, at);
 }
+
+// Venue-scoped playback only. Entering the room never advances the mission.
+export function studioEntranceMusicAllowed(step, place = {}) {
+  return place.insideStudio === true && place.onFoot === true && !place.inMission &&
+    ['drive', 'listen', 'mix'].includes(step);
+}

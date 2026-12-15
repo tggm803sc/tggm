@@ -1,0 +1,59 @@
+name: TGG Studio 808 combined candidate check
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-studio808-combined-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  same-build:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/qa-combined-chester-studio808'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check the Studio-only audio gate and mission/save logic
+        run: node --test test/digital-mindset.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Replay bedroom to garage with keyboard and simulated touch on the same build
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/studio808-combined"
+          git rev-parse HEAD > "$RUNNER_TEMP/studio808-combined/build-commit.txt"
+          python3 -m http.server 4193 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/studio808-combined/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4193/world.html >/dev/null
+          for input in keyboard touch; do
+            export TGG_INPUT="$input" TGG_GARAGE_START_ONLY=1 TGG_EVIDENCE_DIR="$RUNNER_TEMP/studio808-combined/$input"
+            mkdir -p "$TGG_EVIDENCE_DIR"
+            node scripts/acceptance-continuous.mjs http://127.0.0.1:4193/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+            node - "$TGG_EVIDENCE_DIR/batch17-acceptance.json" <<'JS'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const ev=JSON.parse(fs.readFileSync(process.argv[2]));
+          assert.ok(ev.passed && ev.normalControlsOnly && !ev.debugTeleportUsed);
+          assert.equal(ev.buildRef,process.env.GITHUB_SHA);
+          assert.equal(ev.input,process.env.TGG_INPUT);
+          for(const label of ['walk:clear bedroom doorway','walk:garage side door approach','walk:inside garage','walk:garage car loading side'])
+            assert.ok(ev.steps.some(s=>s.name===label),'Missing '+label);
+          console.log('VERIFIED fresh career to starter garage:',ev.buildRef,ev.input);
+          JS
+          done
+          printf '%s\n' 'Studio 808 drive/park/walk-in, Low graphics matched view, and owner-approved audible MP3: not run by this workflow.' > "$RUNNER_TEMP/studio808-combined/remaining.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-studio808-combined-proof
+          path: ${{ runner.temp }}/studio808-combined
+          if-no-files-found: warn
+          retention-days: 7
