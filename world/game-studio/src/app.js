@@ -4,8 +4,10 @@ import {
   createInitialState, readGameProductionPack, summarizeGameProduction, validateProject, validateState,
 } from './domain.js';
 import { mountBuildDesk } from './build-desk.js';
+import { mountPreviewBuildIdentity } from './preview-build-identity.mjs';
 
 mountBuildDesk();
+mountPreviewBuildIdentity(document, __TGG_STUDIO_PREVIEW_IDENTITY__);
 const quickRoom = document.querySelector('#chester-edit-play');
 quickRoom?.querySelector('button').addEventListener('click', async (event) => {
   const button = event.currentTarget;
