@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { furnitureAdvertisements, suggestFurnitureAction } from '../src/world/life/furniture-advertisements.js';
+import { FURNITURE_CATALOG } from '../src/world/life/furniture-room.js';
 import { DEFAULT_NEEDS } from '../src/world/life/needs.js';
 const room={items:[
   {id:'fridge',catalogId:'tgg-compact-fridge',x:13.25,z:6.25,rotation:0},
@@ -27,4 +28,10 @@ test('rotated fridge has an authored approach and blocked items do not get picke
   assert.equal(options.find(o=>o.action==='snack').clear,false);
   assert.equal(suggestFurnitureAction({...DEFAULT_NEEDS,hunger:2,comfort:10},options,{planned:true}).option.action,'sit');
   assert.equal(suggestFurnitureAction(DEFAULT_NEEDS,options,{planned:true}),null);
+});
+
+test('registers the authored compact fridge once in the real 2B catalog',()=>{
+  const matches=FURNITURE_CATALOG.filter(item=>item.id==='tgg-compact-fridge');
+  assert.equal(matches.length,1);
+  assert.deepEqual([matches[0].category,matches[0].shape,matches[0].w,matches[0].d,matches[0].h,matches[0].price],['Appliances','fridge',.5,.5,.88,145]);
 });

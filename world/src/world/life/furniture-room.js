@@ -12,6 +12,7 @@ export const FURNITURE_CATALOG=Object.freeze([
  Object.freeze({id:'studio-stool',label:'Studio stool',w:0.5,d:0.5,h:0.48,seatY:0.48,price:55,color:0x393e48}),
  Object.freeze({id:'side-table',label:'Side table',w:0.5,d:0.5,h:0.55,price:65,color:0x79583d}),
  Object.freeze({id:'two-seat-sofa',label:'Compact sofa',w:1.5,d:0.75,h:0.9,seatY:0.46,price:260,color:0x536c68}),
+ Object.freeze({id:'tgg-compact-fridge',label:'TGG compact fridge',category:'Appliances',shape:'fridge',w:.5,d:.5,h:.88,price:145,color:0xadb7bf}),
  ...KIT_FURNITURE,
 ]);
 export const MAX_ROOM_ITEMS=8;
