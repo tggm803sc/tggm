@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 64
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -32,8 +33,10 @@ jobs:
           connector=382a095f338550ac84c01fab7f9b22ad17d622f5
           common=ef258a6257ab7b41fc1d9cd97fa2f6e9a2d786e3
           emulator_proof=69629f8299b2574ed29e659c9d802dd9d8769057
-          git fetch --no-tags origin "$receiver" "$connector" "$common" "$emulator_proof"
-          test "$(git merge-base "$receiver" "$connector")" = "$common"
+          git fetch --no-tags --depth=64 origin "$receiver" "$connector" "$common" "$emulator_proof"
+          actual_base=$(git merge-base "$receiver" "$connector")
+          echo "Pinned sibling base: $actual_base, checkout: $(git rev-parse HEAD)"
+          test "$actual_base" = "$common"
           git merge-base --is-ancestor "$receiver" HEAD
           test -z "$(comm -12 <(git diff --name-only "$common" "$receiver" | sort) <(git diff --name-only "$common" "$connector" | sort))"
           git -c user.name=TGG-QA -c user.email=qa@example.invalid merge --no-ff --no-commit "$connector"
