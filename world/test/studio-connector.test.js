@@ -16,7 +16,7 @@ test('owner-only TGG connector scopes one-time claims to an isolated driving pai
   const connector=createStudioConnector({origin:appOrigin,now:()=>clock});
   let instance;
   try{
-    instance=await createTggServer({adminToken:'test-management',dataDir:directory,port:0,appHost,
+    instance=await createTggServer({adminToken:'test-management-token',dataDir:directory,port:0,appHost,
       appOrigin,controlHost,controlOrigin,studioConnector:connector});
     const call=(path,value,overrides={})=>new Promise((resolve,reject)=>{
       const body=JSON.stringify(value);
@@ -44,7 +44,7 @@ test('owner-only TGG connector scopes one-time claims to an isolated driving pai
     assert.notEqual(H.cookie,P.cookie);
     assert.equal((await call(claim,{code:a.host,role:'host'})).status,409);
     assert.equal((await call(at+'start',{mode:'vehicle'},P)).status,401);
-    assert.equal((await call(at+'start',{mode:'vehicle'},{authorization:'Bearer test-management'})).status,401);
+    assert.equal((await call(at+'start',{mode:'vehicle'},{authorization:'Bearer test-management-token'})).status,401);
     const started=await call(at+'start',{mode:'vehicle'},H);
     assert.equal(started.status,200);
     const {pairId,code}=started.body;
