@@ -15,6 +15,16 @@ export function refreshApartmentFurniture(scene,save,dispose){
  const key=JSON.stringify(items);
  if(old?.key===key)return;
  if(old){scene.root.remove(old.group);dispose?.(old.group);}
+ const group=buildApartmentFurnitureMeshes(items);
+ scene.root.add(group);
+ scene.colliders.splice(0,scene.colliders.length,...base,...items.map(footprint));
+ const fixed=(scene.furnitureSeats||[]).filter(s=>!s.id.startsWith('bought:'));
+ scene.furnitureSeats=[...fixed,...furnitureSlots({items})];
+ scene.playerFurniture={key,group};
+}
+
+/** Shared geometry for owned furniture and the temporary Build/Buy preview. */
+export function buildApartmentFurnitureMeshes(items){
  const group=new THREE.Group();group.name='player-furniture-2b';
  for(const item of items){
   const c=FURNITURE_CATALOG.find(x=>x.id===item.catalogId);
@@ -85,9 +95,5 @@ export function refreshApartmentFurniture(scene,save,dispose){
   }
   group.add(node);
  }
- scene.root.add(group);
- scene.colliders.splice(0,scene.colliders.length,...base,...items.map(footprint));
- const fixed=(scene.furnitureSeats||[]).filter(s=>!s.id.startsWith('bought:'));
- scene.furnitureSeats=[...fixed,...furnitureSlots({items})];
- scene.playerFurniture={key,group};
+ return group;
 }

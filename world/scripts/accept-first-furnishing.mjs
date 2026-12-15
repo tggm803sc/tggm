@@ -75,6 +75,12 @@ try {
  const dialog=page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
  await dialog.waitFor();
  assert.equal(await button('Apply layout').isEnabled(),false);
+ const playCamera=await page.evaluate(()=>window.__TGG_WORLD__.session.debugCamera().position);
+ await tap('3D room preview');
+ await dialog.getByRole('button',{name:'Return to floor plan'}).waitFor();
+ assert.equal(await dialog.getAttribute('data-furniture-view'),'cutaway');
+ const cutawayCamera=await page.evaluate(()=>window.__TGG_WORLD__.session.debugCamera().position);
+ assert.ok(cutawayCamera.y>7 && cutawayCamera.y>playCamera.y+2,'Actual game camera must be lifted in 3D preview');
  await tap('Browse prebuilt furniture');
  const catalog=dialog.getByRole('region',{name:'Expandable furniture catalog'});
  await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('side-table');
@@ -87,8 +93,9 @@ try {
  await dialog.getByText(/Layout cost \$65/).waitFor();
  assert.equal((await state()).cash,before.cash);
  assert.equal((await state()).room?.items?.length||0,0);
- await screenshot('2b-catalog-placement');
+ await screenshot('2b-actual-room-cutaway');
  await tap('Cancel');await dialog.waitFor({state:'hidden'});
+ await page.waitForFunction(y=>Math.abs(window.__TGG_WORLD__.session.debugCamera().position.y-y)<.1,playCamera.y);
  await act(/build \/ buy/);
  await tap('Preview Recording corner');
  await dialog.getByText(/Layout cost \$120/).waitFor();

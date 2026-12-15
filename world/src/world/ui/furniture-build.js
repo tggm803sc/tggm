@@ -9,7 +9,6 @@ import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES, filterBuildItems } from '..
 const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
 const money=n=>'$'+Number(n).toLocaleString('en-US');
 
-
 /** Isometric view of the same furnishing zone, with no second renderer or save path. */
 export function renderBuildCutaway(svg,{items,ghost,valid,selected,colliders=[]}){
  const doc=svg.ownerDocument,ns='http://www.w3.org/2000/svg';
@@ -55,7 +54,7 @@ export function renderBuildCutaway(svg,{items,ghost,valid,selected,colliders=[]}
 
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
-export function openFurnitureBuild({save,colliders,onApply,onClose}){
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
  const original=readRoom(save);
  let draft=original, serial=0, selected=null, showCandidate=false, x=12.25,z=7,rotation=180;
  const dialog=make('dialog');
@@ -79,14 +78,16 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  for(const [value,label] of [['','All collections'],...BUILD_THEMES.map(c=>[c.id,c.label])]){const o=make('option',label);o.value=value;theme.append(o);}
  const tiles=make('div');Object.assign(tiles.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:'6px'});
  const catalogCount=make('p');catalogCount.setAttribute('role','status');
- let page=0,expanded=false,drag=null;
+ let page=0,expanded=false,drag=null,cutaway=false;
  const grid=make('div');Object.assign(grid.style,{position:'relative',display:'grid',gridTemplateColumns:'repeat(9,1fr)',gap:'3px',margin:'12px 0'});
- const cutaway=make('figure');cutaway.style.margin='10px 0';
+ const diagram=make('details');
+ diagram.append(make('summary','Placement diagram'));
  const cutawaySvg=document.createElementNS('http://www.w3.org/2000/svg','svg');
- cutawaySvg.setAttribute('viewBox','55 0 535 355');cutawaySvg.setAttribute('role','img');
+ cutawaySvg.setAttribute('viewBox','55 0 535 355');
+ cutawaySvg.setAttribute('role','img');
  Object.assign(cutawaySvg.style,{display:'block',width:'100%',background:'#1b2938',borderRadius:'10px'});
- const cutawayHint=make('figcaption','2B furnishing zone · Green fits. Red is blocked.');
- cutaway.append(cutawaySvg,cutawayHint);
+ diagram.append(cutawaySvg,make('p','2B furnishing zone · Green fits. Red is blocked.'));
+ diagram.addEventListener('toggle',()=>{if(diagram.open&&!cutaway)render();});
  const coords=make('p');
  const planHeading=make('h3','2B floor plan');planHeading.tabIndex=-1;
  const planHint=make('p','Tap a furniture card, tap a square, then choose Place / move. You can also drag from the catalog onto a square.');
@@ -164,7 +165,25 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   }
  }
  for(const input of [search,category,theme])input.addEventListener(input===search?'input':'change',()=>{page=0;renderCatalog();});
- const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';dialog.style.width=expanded?'min(96vw,920px)':'min(92vw,560px)';page=0;renderCatalog();});
+ const skin=make('style');
+ skin.textContent="dialog[data-furniture-view='cutaway']::backdrop{background:rgba(11,17,25,.08)}";
+ const resize=()=>{
+  dialog.dataset.furnitureView=cutaway?'cutaway':'plan';
+  diagram.hidden=cutaway;
+  if(cutaway){
+   const wide=window.matchMedia('(min-width: 920px)').matches;
+   Object.assign(dialog.style,{width:wide?'min(38vw,560px)':'min(95vw,700px)', margin:wide?'0':'0 auto',
+    position:'fixed',inset:wide?'1dvh 1vw auto auto':'auto 0 1dvh 0',maxHeight:wide?'94dvh':'46dvh'});
+  }else Object.assign(dialog.style,{width:expanded?'min(96vw,920px)':'min(92vw,560px)',
+    margin:'auto',position:'fixed',inset:'0',maxHeight:'88dvh'});
+ };
+ const toggle=btn('3D room preview',()=>{
+  cutaway=!cutaway;toggle.textContent=cutaway?'Return to floor plan':'3D room preview';
+  toggle.setAttribute('aria-pressed',String(cutaway));resize();render();
+ });
+ toggle.setAttribute('aria-pressed','false');
+ toggle.hidden=typeof onPreview!=='function';
+ const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';resize();page=0;renderCatalog();});
  catalogPanel.append(catalogHeading,catalogHint,search,category,theme,expand,catalogCount,tiles,
   btn('Previous items',()=>{page--;renderCatalog();}),btn('Next items',()=>{page++;renderCatalog();}));
  function candidate(){
@@ -178,7 +197,8 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   coords.textContent='Grid '+x.toFixed(2)+', '+z.toFixed(2)+' · '+rotation+'°';
   const p=showCandidate?proposed():null,preview=p?footprint(p.items.at(-1)):null;
   const valid=p?validateRoom(p,{colliders}):null;
-  renderBuildCutaway(cutawaySvg,{items:draft.items,ghost:p?.items.at(-1),valid:valid?.ok,selected,colliders});
+  if(diagram.open&&!cutaway)renderBuildCutaway(cutawaySvg,{items:draft.items,ghost:p?.items.at(-1),valid:valid?.ok===true,selected:showCandidate?selected:null,colliders});
+  onPreview?.(cutaway?{room:draft,candidate:p?.items.at(-1)??null,valid:valid?.ok===true,selected:showCandidate?selected:null}:null);
   for(let row=0;row<=6;row++)for(let col=0;col<=8;col++){
    const gx=BUILD_ZONE.minX+col/4,gz=BUILD_ZONE.minZ+row/4;
    const hit=b=>b&&gx>=b.minX&&gx<=b.maxX&&gz>=b.minZ&&gz<=b.maxZ;
@@ -239,7 +259,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  const browse=btn('Browse prebuilt furniture',()=>{
   catalogHeading.focus({preventScroll:true});catalogHeading.scrollIntoView({block:'start',inline:'nearest'});
  });
- dialog.append(heading,checkout,note,browse,starterPanel,planHeading,planHint,cutaway,select,coords,grid,
+ dialog.append(skin,heading,checkout,note,toggle,browse,starterPanel,planHeading,planHint,diagram,select,coords,grid,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),
   btn('Place / move',placeDraft),
   btn('New item',()=>{selected=null;showCandidate=true;render();}),catalogPanel,list,usePanel,
@@ -259,7 +279,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   btn('Load blueprint',()=>{const r=validateRoom(json.value,{colliders});if(!r.ok){report(r.reason);return;}draft=r.room;selected=null;showCandidate=false;render();}),
   status);
  select.addEventListener('change',()=>{showCandidate=true;render();});
- dialog.addEventListener('close',()=>{dialog.remove();onClose?.();},{once:true});
+ dialog.addEventListener('close',()=>{onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();
  return {close:()=>{if(dialog.open)dialog.close();else dialog.remove();}};
 }
