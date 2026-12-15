@@ -19,7 +19,7 @@ import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
-import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
+import { canReachFamilyFridge, canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
@@ -3372,6 +3372,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (interactPressed) {
         interactPressed = false;
         startFurnitureSeat(seat);
+      }
+      return;
+    }
+    if (currentSceneId === 'scene-family-home' && !currentMissionId &&
+        footState.grounded && canReachFamilyFridge(player, save)) {
+      setPrompt("Press E to get Mom's plate from the fridge");
+      if (interactPressed) {
+        interactPressed = false;
+        callbacks.onHomeAction?.('family-fridge', { save, sceneId: currentSceneId, day: cityDay });
       }
       return;
     }

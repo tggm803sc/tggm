@@ -102,7 +102,7 @@ import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
-import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { eatFamilyFridgePlate, eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -650,6 +650,12 @@ function handleHomeAction(action, context = {}) {
   }
 
   // --- The family home -------------------------------------------------------
+  if (sceneId === 'scene-family-home' && action === 'family-fridge') {
+    const plate = eatFamilyFridgePlate(RUNTIME.save, { day: context.day });
+    if (plate && !plate.already) applyLifeAction({ save: plate.save });
+    if (plate) RUNTIME.hud?.showToast?.(plate.line, 4.4);
+    return;
+  }
   if (sceneId === 'scene-family-home' && action === 'watch-family-tv') {
     const viewing = finishFamilyTv(RUNTIME.save, { day: context.day });
     if (viewing && !viewing.already) applyLifeAction(viewing);
