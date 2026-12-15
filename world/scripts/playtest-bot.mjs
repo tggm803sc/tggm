@@ -107,23 +107,34 @@ function execute(build) {
   }
   return async evidence=>{
     const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!name.startsWith('TGG_')));
-    const vite=spawn(process.execPath,[join(root,'node_modules/vite/bin/vite.js'),'preview','--host','127.0.0.1','--port','4173','--strictPort'],
-      {cwd:root,env,stdio:['ignore','pipe','inherit']});
+    // Use server ownership and an actual HTML response, never a CLI banner.
+    const { preview } = await import('vite');
+    const server=await preview({
+      root, preview:{host:'127.0.0.1',port:4173,strictPort:true},
+    });
     try {
-      await new Promise((ok,fail)=>{
-        const timer=setTimeout(()=>fail(Error('Built game did not start on its loopback port.')),20000);
-        let out='';
-        const done=(error)=>{clearTimeout(timer);error?fail(error):ok();};
-        vite.once('error',done);
-        vite.once('exit',()=>done(Error('Local game preview exited before startup.')));
-        vite.stdout.on('data',chunk=>{out=(out+chunk).slice(-4096);if(out.includes('http://127.0.0.1:4173/'))done();});
-      });
+      const address=server.httpServer.address();
+      if(!address||typeof address==='string'||address.address!=='127.0.0.1'||address.port!==4173) {
+        throw Error('Preview did not bind the bot-owned loopback address.');
+      }
+      const response=await fetch(BASE,{redirect:'error',signal:AbortSignal.timeout(20000)});
+      if(!response.ok||!response.headers.get('content-type')?.includes('text/html')) {
+        throw Error('Built world.html not available from the bot-owned preview: '+response.status);
+      }
+      const html=await response.text();
+      if(!/<html(?:\s|>)/i.test(html))throw Error('The preview did not serve a built HTML document.');
+      console.log('TGG BOT preview ready',BASE);
       const child=spawn(process.execPath,[join(root,'scripts/acceptance-continuous.mjs'),BASE],{
         cwd:root,stdio:'inherit',env:{...env,GITHUB_SHA:build,TGG_INPUT:'touch',
           TGG_SEQUENCE_01_STUDIO_808:'1',TGG_SEQUENCE_01_GPS:'1',TGG_SEQUENCE_01_MINDSET:'1',TGG_EVIDENCE_DIR:evidence},
       });
       await awaitExit(child,35*60*1000);
-    } finally {vite.kill();}
+    } finally {
+      await new Promise(resolve=>{
+        server.httpServer.close(resolve);
+        server.httpServer.closeAllConnections?.();
+      });
+    }
   };
 }
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
