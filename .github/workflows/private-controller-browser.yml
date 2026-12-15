@@ -6,6 +6,7 @@ on:
       - 'world/src/world/game/private-controller-*.mjs'
       - 'world/src/world/game/controller.js'
       - 'world/scripts/check-private-controller.mjs'
+      - 'world/test/private-controller.test.js'
       - '.github/workflows/private-controller-browser.yml'
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '20'
+      - run: node --test world/test/private-controller.test.js
       - run: npm ci --prefix world
       - run: cd world && npx playwright install --with-deps chromium
       - run: node world/scripts/check-private-controller.mjs
