@@ -435,8 +435,8 @@ async function checkFamilyCooktop() {
     return touch ? button.tap() : button.click();
   };
   const failUnless=(condition,message)=>{ if (!condition) throw new Error(message); };
-  for (const [x,z,label] of [[4.85,5.65,'south kitchen aisle'],[6.3,5.65,'clear of the table'],[7.3,5.52,'stove']]) {
-    await walkTo(x,z,{tolerance:0.36,timeout:30000,label});
+  for (const [x,z,label] of [[4.4,3.0,'west of the dining chairs'],[7.8,3.0,'north of the table'],[7.82,5.55,'east aisle to the counter'],[7.38,5.55,'stove']]) {
+    await walkTo(x,z,{tolerance:0.19,timeout:30000,label});
   }
   const before=await read();
   failUnless(before.meal!==before.day && !before.breakfast,'Fresh career must not have eaten before the first stove choice');
@@ -452,8 +452,8 @@ async function checkFamilyCooktop() {
   failUnless(meal.hunger>before.hunger && meal.cash===before.cash && meal.meal===meal.day,
     'Cooking must record a free meal and raise fullness');
   await captureCheckpoint('chester-cooked-breakfast');
-  for (const [x,z,label] of [[7.75,4.45,'past the counter'],[7.8,3.4,'kitchen table']]) {
-    await walkTo(x,z,{tolerance:0.4,timeout:30000,label});
+  for (const [x,z,label] of [[7.82,5.55,'east of the counter'],[7.82,3.0,'kitchen table']]) {
+    await walkTo(x,z,{tolerance:0.19,timeout:30000,label});
   }
   const beforeTable=await read();
   await interact(/eat something/i,'same-day-table');
