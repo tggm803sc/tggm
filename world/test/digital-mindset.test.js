@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceMindset, missionState, PRODUCER, TRACK_HASHES } from '../src/world/digital-mindset.js';
+import { advanceMindset, missionState, PRODUCER, TRACK_HASHES, studioEntranceMusicAllowed } from '../src/world/digital-mindset.js';
 import { createCareerSave, writeSave, readSaveSlots } from '../src/world/save.js';
 import { readPhone, threadFor } from '../src/world/phone.js';
 
@@ -47,4 +47,14 @@ test('the real career save serializer keeps the cue, choice and producer exactly
   assert.deepEqual(missionState(resumed), { step: 'complete', choice: 'play', mix, producer: PRODUCER });
   assert.equal(threadFor(readPhone(resumed), PRODUCER).messages.length, 2);
   assert.deepEqual(resumed.world.entry, before.world.entry);
+});
+
+test('entrance music gate allows an opted-in cue in Studio 808 before the desk, never outside it', () => {
+  const entrance = { insideStudio: true, onFoot: true, atDesk: false };
+  for (const step of ['drive', 'listen', 'mix']) assert.equal(studioEntranceMusicAllowed(step, entrance), true);
+  for (const step of ['invite', 'complete']) assert.equal(studioEntranceMusicAllowed(step, entrance), false);
+  assert.equal(studioEntranceMusicAllowed('drive', { ...entrance, insideStudio: false }), false);
+  assert.equal(studioEntranceMusicAllowed('drive', { ...entrance, onFoot: false }), false);
+  assert.equal(studioEntranceMusicAllowed('drive', { ...entrance, inMission: true }), false);
+  assert.equal(studioEntranceMusicAllowed('drive'), false);
 });
