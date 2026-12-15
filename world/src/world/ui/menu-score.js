@@ -17,6 +17,63 @@ const CHORDS = Object.freeze([
   { root: 98, notes: [196, 246.94, 293.66, 392], label: 'G6' },
 ]);
 
+/** Device-only playlist. Files are held in memory, not uploaded or saved. */
+export function createLocalMenuPlaylist({makeAudio, makeUrl, revokeUrl, canPlay, beforePlay, onFailure}){
+  const listeners = new Set();
+  let files = [], index = 0, audio = null, url = null, epoch = 0, message = '', volume = .45;
+  const snapshot = () => ({count:files.length,index,name:files[index]?.name || '',tracks:files.map(f=>f.name),volume,playing:!!audio&&!audio.paused,message});
+  const emit = () => listeners.forEach(fn => fn(snapshot()));
+  function stop(){
+    epoch++;
+    if(audio){audio.onended=null;audio.onerror=null;audio.pause();audio.removeAttribute('src');}
+    audio=null;
+    if(url)revokeUrl(url);
+    url=null;
+    emit();
+  }
+  function load(list){
+    stop();
+    files=Array.from(list||[]).filter(f=>Number.isFinite(f.size)&&f.size>0&&f.size<=50*1024*1024&&(/^(audio\/)/i.test(f.type)||(!f.type&&/\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(f.name)))).slice(0,12);
+    index=0;
+    message=files.length?'Playlist loaded for this tab. Press Play.':'No supported audio files selected.';
+    emit();return files.length;
+  }
+  async function play(i=index){
+    if(!files.length||!canPlay())return false;
+    stop();
+    index=(i+files.length)%files.length;
+    const now=epoch;
+    const fail=()=>{
+      if(now!==epoch)return;
+      stop();message='Could not play this song. Try Next or use the default score.';emit();onFailure?.();
+    };
+    try{
+      beforePlay?.();
+      url=makeUrl(files[index]);
+      audio=makeAudio(url);
+      audio.volume=volume;
+      audio.onended=()=>{if(now===epoch)void play(index+1);};
+      audio.onerror=fail;
+      await audio.play();
+      if(now!==epoch)return false;
+      message='Playing on this device only.';emit();return true;
+    }catch{fail();return false;}
+  }
+  function select(i){
+    if(!Number.isInteger(i)||i<0||i>=files.length)return false;
+    if(audio)return play(i);
+    index=i;message='Track selected. Press Play.';emit();return true;
+  }
+  function setVolume(value){
+    if(!Number.isFinite(value))return volume;
+    volume=Math.min(1,Math.max(0,value));
+    if(audio)audio.volume=volume;
+    emit();return volume;
+  }
+  return {load,play,select,setVolume,next:()=>play(index+1),stop,clear(){load([]);message='Using the default score.';emit();},snapshot,
+    subscribe(fn){listeners.add(fn);fn(snapshot());return ()=>listeners.delete(fn);}};
+}
+
 function createMenuScore() {
   let ctx = null;
   let master = null;
@@ -33,6 +90,8 @@ function createMenuScore() {
   let unlocked = false;
   let nodes = [];
   let visibilityBound = false;
+  let localSelected = false;
+  const playlist = createLocalMenuPlaylist({makeAudio:url=>new Audio(url),makeUrl:f=>URL.createObjectURL(f),revokeUrl:url=>URL.revokeObjectURL(url),canPlay:()=>wanted&&enabled&&!document.hidden,beforePlay:()=>{localSelected=true;stopPads();}});
 
   function ensure() {
     if (!enabled) return null;
@@ -146,7 +205,7 @@ function createMenuScore() {
   }
 
   function beginPads() {
-    if (!ctx || !enabled || !wanted) return;
+    if (!ctx || !enabled || !wanted || localSelected) return;
     if (!chordTimer) {
       playChord(chordIndex);
       chordIndex += 1;
@@ -164,7 +223,7 @@ function createMenuScore() {
       }, 3800);
     }
     if (master && ctx) master.gain.setTargetAtTime(0.5, ctx.currentTime, 1.6);
-    if (padGain && ctx) padGain.gain.setTargetAtTime(0.8, ctx.currentTime, 1.2);
+    if (padGain && ctx) padGain.gain.setTargetAtTime(0.8 * playlist.snapshot().volume / .45, ctx.currentTime, 1.2);
   }
 
   function stopPads({ keepContext = true } = {}) {
@@ -205,11 +264,13 @@ function createMenuScore() {
     /** Leave the menu for the world. */
     stop() {
       wanted = false;
+      playlist.stop();
       stopPads();
     },
     setEnabled(value) {
       enabled = !!value;
       if (!enabled) {
+        playlist.stop();
         stopPads();
         if (master && ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.2);
         return false;
@@ -220,6 +281,23 @@ function createMenuScore() {
         beginPads();
       }
       return true;
+    },
+    playlist,
+    setMusicVolume(value){
+      const volume=playlist.setVolume(value);
+      if(padGain&&ctx)padGain.gain.setTargetAtTime(.8*volume/.45,ctx.currentTime,.08);
+      return volume;
+    },
+    chooseLocal(files){
+      const count=playlist.load(files);
+      localSelected=count>0;
+      if(localSelected)stopPads();
+      else if(enabled&&wanted&&unlocked){ensure();beginPads();}
+    },
+    chooseScore(){
+      playlist.clear();
+      localSelected=false;
+      if(enabled&&wanted&&unlocked){ensure();beginPads();}
     },
     /** Menu movement briefly opens the pad instead of adding a second loop. */
     focus() {
@@ -250,7 +328,9 @@ const wiredRoots = new WeakSet();
 
 /** Delegated selection cues for a menu root; safe to call on every remount. */
 export function attachMenuAudio(root) {
-  if (!root || wiredRoots.has(root)) return;
+  if (!root) return;
+  mountMenuPlaylist(root);
+  if (wiredRoots.has(root)) return;
   wiredRoots.add(root);
   root.addEventListener(
     'pointerdown',
@@ -266,4 +346,48 @@ export function attachMenuAudio(root) {
     const target = event.target;
     if (target?.classList?.contains('tgg-nav-item')) menuScore.focus();
   });
+}
+
+const menuPlaylistMounts = new WeakMap();
+function mountMenuPlaylist(root){
+  const host=root.querySelector('.w-game-front .tgg-top-actions');
+  if(!host||host.querySelector('[data-local-menu-playlist]'))return;
+  menuPlaylistMounts.get(root)?.();
+  const doc=root.ownerDocument;
+  const toggle=doc.createElement('button');toggle.type='button';toggle.className='tgg-top-btn';
+  toggle.dataset.localMenuPlaylist='';toggle.textContent='Menu music';
+  const dialog=doc.createElement('dialog');dialog.setAttribute('aria-label','Menu music');
+  Object.assign(dialog.style,{background:'#17242f',color:'#f1f5f8',border:'1px solid #748698',borderRadius:'12px',padding:'18px',maxWidth:'min(90vw,36rem)'});
+  const info=doc.createElement('p');info.textContent='Choose up to 12 audio files for the title menu only. Files stay on your device and are forgotten when you reload.';
+  const file=doc.createElement('input');file.type='file';file.multiple=true;file.accept='audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac';
+  file.setAttribute('aria-label','Choose local menu songs');
+  file.addEventListener('change',()=>{menuScore.chooseLocal(file.files);file.value='';});
+  const song=doc.createElement('select');song.setAttribute('aria-label','Select menu song');
+  song.onchange=()=>void menuScore.playlist.select(Number(song.value));
+  const volumeLabel=doc.createElement('label');volumeLabel.textContent='Menu music volume ';
+  const volume=doc.createElement('input');volume.type='range';volume.min='0';volume.max='100';volume.step='1';volume.setAttribute('aria-label','Menu music volume');
+  const volumeValue=doc.createElement('span');
+  volume.oninput=()=>menuScore.setMusicVolume(Number(volume.value)/100);
+  volumeLabel.append(volume,volumeValue);
+  let lastTracks='';
+  const status=doc.createElement('p');status.setAttribute('role','status');
+  function button(label,fn){const b=doc.createElement('button');b.type='button';b.className='tgg-top-btn';b.textContent=label;b.onclick=fn;return b;}
+  const play=button('Play playlist',()=>void menuScore.playlist.play());
+  const next=button('Next song',()=>void menuScore.playlist.next());
+  const pause=button('Stop track',()=>menuScore.playlist.stop());
+  const unsub=menuScore.playlist.subscribe(s=>{
+    status.textContent=s.count?(s.index+1)+' / '+s.count+' · '+s.name+' · '+(s.playing?'Playing':s.message):s.message||'Default score selected.';
+    const trackKey=JSON.stringify(s.tracks);
+    if(trackKey!==lastTracks){
+      lastTracks=trackKey;song.replaceChildren();
+      s.tracks.forEach((name,i)=>{const o=doc.createElement('option');o.value=String(i);o.textContent=name;song.append(o);});
+    }
+    song.disabled=!s.count;song.value=String(s.index);
+    volume.value=String(Math.round(s.volume*100));volumeValue.textContent=volume.value+'%';
+    play.disabled=!s.count;next.disabled=s.count<2;pause.disabled=!s.playing;
+  });
+  menuPlaylistMounts.set(root,unsub);
+  toggle.onclick=()=>dialog.showModal();
+  dialog.append(info,file,song,volumeLabel,status,play,next,pause,button('Use default score',()=>menuScore.chooseScore()),button('Close',()=>dialog.close()));
+  host.append(toggle,dialog);
 }
