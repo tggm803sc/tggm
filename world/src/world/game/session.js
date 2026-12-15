@@ -9319,6 +9319,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * QA read-out: what the player is standing in right now. Primitives only so
      * it survives being serialised across the browser boundary.
      */
+    debugPurchasedFridge() {
+      const group = sceneInfo?.playerFurniture?.group;
+      if (!group) return [];
+      return group.children.flatMap(node => {
+        const model = node.getObjectByName('tgg-generated-fridge');
+        return !model ? [] : [{
+          id: node.name.replace(/^bought:/, ''),
+          x: node.position.x,
+          z: node.position.z,
+          rotation: Math.round(node.rotation.y * 180 / Math.PI),
+          parts: model.children.filter(part => part.isMesh && part.visible).map(part => part.name),
+        }];
+      });
+    },
     debugScene() {
       const root = sceneInfo?.root || null;
       const signature = root?.userData?.signature || null;
