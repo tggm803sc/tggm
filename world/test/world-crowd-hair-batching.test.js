@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createCrowd, CROWD_HAIRS } from '../src/world/game/crowd-figures.js';
+import { createCrowd, CROWD_HAIRS, CROWD_SKINS } from '../src/world/game/crowd-figures.js';
 
 function originalStyle(index, seed) {
   const raw = Math.sin((index + 1) * 12.9898 + (seed + 31) * 78.233) * 43758.5453;
@@ -55,4 +55,26 @@ test('single-character proxies do not submit unassigned hair buffers', () => {
   const hair = crowd.meshes.filter(m => m.name.startsWith('crowd-hair-'));
   assert.equal(hair.filter(m=>m.visible).length,1);
   assert.equal(hair.reduce((n,m)=>n+m.instanceMatrix.count,0),1);
+});
+
+test('default crowds cycle all skin tones deterministically; a single-tone proxy stays unchanged', () => {
+  const seed = 23;
+  const count = CROWD_SKINS.length;
+  const colorsOf = (crowd) => {
+    const head = crowd.meshes[3];
+    const color = new THREE.Color();
+    return Array.from({ length: crowd.count }, (_, index) => {
+      head.getColorAt(index, color);
+      return '#' + color.getHexString();
+    });
+  };
+  const crowd = createCrowd({ count, seed });
+  const sameCrowd = createCrowd({ count, seed });
+  const palette = colorsOf(crowd);
+  assert.deepEqual(new Set(palette), new Set(CROWD_SKINS));
+  assert.deepEqual(colorsOf(sameCrowd), palette);
+  const override = '#b98265';
+  const singleTone = createCrowd({ count, seed, skins: [override] });
+  assert.deepEqual(colorsOf(singleTone), Array(count).fill(override));
+  assert.equal(singleTone.meshes.length, crowd.meshes.length);
 });

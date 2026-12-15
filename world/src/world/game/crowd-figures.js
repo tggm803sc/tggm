@@ -342,12 +342,15 @@ export function createCrowd({
   const meshes = [legs, shoeMesh, torso, head, ...hairMeshes, face];
 
   const dummy = new THREE.Object3D();
+  // Rotate a complete palette cycle per crowd. A fixed stride of three
+  // sampled only two of the six default tones.
+  const skinOffset = Math.floor(seeded(0, seed + 43) * skins.length);
 
   for (let index = 0; index < count; index += 1) {
     legs.setColorAt(index, new THREE.Color(trousers[index % trousers.length]));
     shoeMesh.setColorAt(index, new THREE.Color(shoes[index % shoes.length]));
     torso.setColorAt(index, new THREE.Color(coats[index % coats.length]));
-    const skin = new THREE.Color(skins[(index * 3 + 1) % skins.length]);
+    const skin = new THREE.Color(skins[(index + skinOffset) % skins.length]);
     head.setColorAt(index, skin);
     // Hair colour is drawn from a different stride so a dark coat does not
     // imply a dark head, and so neighbouring figures rarely match.
