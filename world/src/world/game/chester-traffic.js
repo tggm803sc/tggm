@@ -63,7 +63,14 @@ export function advanceChesterTraffic(actors, seconds, { vehicle, player } = {})
     const { clearance, blockedBy } = freeDistance(actor, [...blockers, ...actors.map(other => volume(other))]);
     const free = Math.max(0, clearance - PAD);
     const allowed = Math.min(stopGap, free);
-    const target = Math.min(actor.cruise, Math.sqrt(2 * 3.4 * allowed));
+    // Match a moving driver's pace before using the last of the physical gap.
+    // Only same-lane NPC leaders affect following; keep all player and stop checks.
+    const leader = actors.find(other => other.id === blockedBy);
+    const pacing = leader && leader.dir === actor.dir && leader.speed > 0.25 &&
+      Math.abs(leader.z - actor.z) <= Math.min(leader.halfWidth, actor.halfWidth);
+    const paceTarget = pacing ?
+      Math.max(0, leader.speed + 0.55 * (free - (1 + actor.speed * 0.9))) : Infinity;
+    const target = Math.min(actor.cruise, Math.sqrt(2 * 3.4 * allowed), paceTarget);
     const acceleration = target > actor.speed ? 2.4 : 7.5;
     actor.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, target - actor.speed));
     const travel = Math.min(allowed, actor.speed * dt);
