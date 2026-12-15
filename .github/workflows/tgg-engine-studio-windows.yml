@@ -47,6 +47,11 @@ jobs:
             $bad = Start-Process -FilePath $exe -ArgumentList '--validate-package' -WindowStyle Hidden -Wait -PassThru
             if ($bad.ExitCode -ne 2) { throw 'Native EXE did not reject a missing build stamp.' }
           } finally { Move-Item -LiteralPath $moved -Destination $stamp }
+      - name: Check resumable delivery in the Windows Studio executable
+        run: |
+          $exe = (Resolve-Path out/TGG-Engine-Studio/TGG-Engine-Studio.exe).Path
+          $check = Start-Process -FilePath $exe -ArgumentList '--verify-bandwidth' -WindowStyle Hidden -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw 'TGG Bandwidth acceptance checks failed.' }
       - name: Prove content update and rollback without replacing the EXE
         run: |
           $root = (Resolve-Path out/TGG-Engine-Studio).Path
