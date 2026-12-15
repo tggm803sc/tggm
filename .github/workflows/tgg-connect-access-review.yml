@@ -1,0 +1,21 @@
+name: TGG CONNECT Access Review
+on:
+  pull_request:
+    paths:
+      - 'tgg-connect/access-inventory.mjs'
+      - 'tgg-connect/test/access-inventory.test.mjs'
+      - '.github/workflows/tgg-connect-access-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tgg-connect/test/access-inventory.test.mjs
