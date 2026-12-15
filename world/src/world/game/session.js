@@ -25,6 +25,7 @@ import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { refreshApartmentFurniture } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
+import { availableApartmentSnack } from '../life/apartment-snack.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
@@ -3361,6 +3362,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
       }
       return;
+    }
+    if(currentSceneId==='scene-apartments' && !currentMissionId && footState.grounded && ownsBuildZone(save)){
+      const colliders=solidColliders();
+      const snack=availableApartmentSnack(save,player,colliders);
+      if(snack){
+        setPrompt('Press E to grab a snack · compact fridge');
+        if(interactPressed){
+          interactPressed=false;
+          const result=callbacks.onApartmentSnack?.({id:snack.id,player:{x:player.x,z:player.z},colliders,day:cityDay,hour:cityHour});
+          if(result?.ok){save=result.save;hud.setSave?.(save);hud.showToast('Snack eaten · fullness +'+Math.round(result.gain),2.5);}
+          else if(result?.reason)hud.showToast(result.reason,2.5);
+        }
+        return;
+      }
     }
     const bed = currentSceneId === 'scene-apartments' ? apartmentBedRest(save) : null;
     const seats = sceneInfo?.furnitureSeats || [];

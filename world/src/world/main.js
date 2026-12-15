@@ -123,6 +123,7 @@ import {
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
 import { changeRoom } from './life/furniture-room.js';
+import { eatApartmentSnack } from './life/apartment-snack.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
@@ -2270,6 +2271,16 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
+      },
+      onApartmentSnack: context => {
+        const previous=RUNTIME.save;
+        if(!previous||RUNTIME.session?.sceneName!=='apartments')return {ok:false,reason:'Visit your 2B apartment first.'};
+        const result=eatApartmentSnack(previous,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return {ok:false,reason:written?.message||'Save failed; no snack used.'};}
+        return result;
       },
       onFurnitureRoom: (draft, colliders) => {
         if (!RUNTIME.save || RUNTIME.session?.sceneName !== 'apartments') return { ok: false, reason: 'Visit your apartment first.' };
