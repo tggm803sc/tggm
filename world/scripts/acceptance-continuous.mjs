@@ -24,7 +24,10 @@ import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
+const silentStory = process.env.TGG_SEQUENCE_01_MINDSET === '1';
+const baseUrl = new URL(process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html');
+if (silentStory) baseUrl.searchParams.set('mission-preview', 'digital-mindset');
+const base = baseUrl.href;
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
   ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
@@ -41,6 +44,7 @@ const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const studio808Drive = process.env.TGG_SEQUENCE_01_STUDIO_808 === '1';
 const verifyStudioGps = process.env.TGG_SEQUENCE_01_GPS === '1';
 if (verifyStudioGps && !studio808Drive) throw Error('The GPS check needs the continuous Studio 808 drive.');
+if (silentStory && (!studio808Drive || !verifyStudioGps)) throw Error('Silent Mission One needs the full drive and GPS checks.');
 const chapterOne = studio808Drive || process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 if (studio808Drive && (firstCareer || !['127.0.0.1','localhost'].includes(new URL(base).hostname))) throw Error('Sequence 01 needs an isolated localhost build.');
@@ -53,7 +57,11 @@ if (streetRevealCheck && (!garageStartOnly || !['play','skip','reduced'].include
 }
 const width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
 const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
-const storageState = garageSave ? { cookies: [], origins: [{
+const untouchedRegular = 'untouched-regular-save-sentinel';
+const storageState = silentStory ? { cookies: [], origins: [{
+  origin: new URL(base).origin,
+  localStorage: [{ name:'tgg-world:saves:v1', value:untouchedRegular }],
+}] } : garageSave ? { cookies: [], origins: [{
   origin: new URL(base).origin,
   localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
 }] } : undefined;
@@ -326,7 +334,7 @@ async function interact(expected, label) {
 async function createLife() {
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /^start a new life/i }).first().click();
-  await page.getByLabel('Character name').first().fill('Route QA');
+  await page.getByLabel('Character name').first().fill(silentStory ? 'Jordan' : 'Route QA');
   await page.getByRole('button', { name: /^continue$/i }).first().click();
   await page.locator('.w-card-choice').first().click();
   await page.getByRole('button', { name: /^continue$/i }).first().click();
@@ -428,7 +436,16 @@ async function garageDeparture() {
 
 async function movingDay() {
   await interact(/get out of bed/i, 'wake');
-  if (verifyStudioGps) {
+  if (silentStory) {
+    await page.getByRole('button',{name:'Studio text · Digital Mindset',exact:true}).click();
+    await page.getByRole('button',{name:'Accept studio invite',exact:true}).click();
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+    const nav=(await pose()).navigation;
+    if(nav?.journey!=='meridian'||nav.pendingVenue!=='studio-808'||nav.target!==null) {
+      throw Error('Maya’s invitation did not set the real regional route: '+JSON.stringify(nav));
+    }
+    record('sequence01:maya-invite-gps-from-chester',nav);
+  } else if (verifyStudioGps) {
     await page.getByRole('button',{name:/^pause/i}).first().click();
     await page.getByRole('button',{name:/world map/i}).click();
     const map=page.getByRole('dialog',{name:'World map'});
@@ -867,13 +884,51 @@ async function driveAndWalkIntoStudio808() {
   await captureCheckpoint('studio-808-parking');
   await walkTo(-124,-107,{tolerance:.7,label:'Studio 808 forecourt'});
   await walkTo(-124,-114.7,{tolerance:.55,label:'Studio 808 entrance'});
-  const expected=/(enter Studio 808|Cut the hook at Studio 808)/i,door=await prompt();
+  const expected=silentStory ? /enter Studio 808 · Digital Mindset/i : /(enter Studio 808|Cut the hook at Studio 808)/i;
+  const door=await prompt();
   record('sequence01:studio-door',{scene:await scene(),prompt:door});
   if(!expected.test(door))throw Error('Reached 808 but no open entrance was offered: '+JSON.stringify({prompt:door,position:(await pose()).player}));
   await interact(expected,'Studio 808 entrance');
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-venue-studio-808');
   record('sequence01:studio-808-entered',{scene:await scene(),position:(await pose()).player});
   await captureCheckpoint('studio-808-interior');
+  if (silentStory) await finishSilentStudioMission();
+}
+
+async function finishSilentStudioMission() {
+  await walkTo(3.1,3.1,{tolerance:.65,label:'Studio right aisle'});
+  await walkTo(3.1,-4.9,{tolerance:.65,label:'Studio back aisle'});
+  await walkTo(0,-4.55,{tolerance:.42,label:'Maya desk'});
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.digitalMindsetContext().atDesk);
+  const button=(name)=>page.getByRole('button',{name,exact:true}).first();
+  await button('Digital Mindset · open desk').click();
+  await button('Sit at the desk').click();
+  await button('Tell her: I know what happens when I go back').click();
+  await page.getByLabel('Session cue in seconds').fill('36');
+  await page.getByLabel('Session direction').selectOption('raw');
+  await button('Save Session').click();
+  const title='Jordan · Digital Mindset';
+  await page.getByText(title,{exact:true}).first().waitFor();
+  const checkReceipt=async()=>{
+    const captured=await page.evaluate(()=>({
+      regular:localStorage.getItem('tgg-world:saves:v1'),
+      qa:JSON.parse(localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1'))?.slots?.[0]?.world?.musicMissions?.['digital-mindset'],
+    }));
+    const q=captured.qa;
+    if(captured.regular!==untouchedRegular||q?.step!=='complete'||q.session?.title!==title||
+       q.session?.artist!=='Yung Superstar'||q.session?.cue!==36||q.session?.direction!=='raw') {
+      throw Error('Expected the isolated silent session receipt, found '+JSON.stringify(q));
+    }
+    return q.session;
+  };
+  record('sequence01:silent-session-saved',await checkReceipt());
+  await captureCheckpoint('digital-mindset-saved');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('navigation',{name:'Main menu'}).getByRole('button',{name:/^Continue\b/i}).click();
+  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session),null,{timeout:90000});
+  await button('Digital Mindset · saved').click();
+  await page.getByText(title,{exact:true}).first().waitFor();
+  record('sequence01:silent-session-restored',await checkReceipt());
 }
 
 async function richburgAndChesterReturn() {
@@ -1227,7 +1282,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: studio808Drive ? 'sequence-01-chester-to-studio-808' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: silentStory ? 'sequence-01-chester-to-silent-mission-and-continue' : studio808Drive ? 'sequence-01-chester-to-studio-808' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
