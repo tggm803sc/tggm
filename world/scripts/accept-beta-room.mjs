@@ -9,7 +9,18 @@ page.setDefaultTimeout(45000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 try {
+  const previewUrl = 'https://www.youtube-nocookie.com/embed/Kt_JlRAzB0Q';
+  let previewLoads = 0;
+  await page.route(previewUrl, route => {
+    previewLoads += 1;
+    return route.fulfill({ body: '<p>Reference player fixture</p>', contentType: 'text/html' });
+  });
   await page.goto(address, { waitUntil: 'domcontentloaded' });
+  assert.equal(await page.locator('#restaurant-preview iframe').count(), 0);
+  assert.equal(previewLoads, 0, 'No reference video request before user action');
+  const map = page.getByRole('link', { name: 'Open Chester in Google Maps', exact: true });
+  assert.equal(await map.getAttribute('href'), 'https://www.google.com/maps/search/?api=1&query=Main+Street%2C+Chester%2C+SC');
+  assert.equal(await map.getAttribute('target'), '_blank', 'Opening the map leaves Studio mounted');
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'beta-room-must-not-touch'));
   await page.getByRole('button', { name: 'Open disposable game' }).click();
   const game = page.frameLocator('iframe[title="TGG World beta gameplay"]');
@@ -39,6 +50,17 @@ try {
   await grant.click();
   await page.getByRole('status').filter({ hasText: 'Handoff active' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), true);
+  const embeddedGame = page.locator('iframe[title="TGG World beta gameplay"]');
+  const beforeReference = await embeddedGame.getAttribute('src');
+  await page.getByRole('button', { name: 'Show restaurant preview', exact: true }).click();
+  const reference = page.frameLocator('#restaurant-preview iframe');
+  await reference.getByText('Reference player fixture').waitFor({ state: 'visible' });
+  assert.equal(previewLoads, 1);
+  assert.equal(await embeddedGame.getAttribute('src'), beforeReference);
+  await page.getByRole('status').filter({ hasText: 'Handoff active' }).waitFor();
+  await page.getByRole('button', { name: 'Hide restaurant preview', exact: true }).click();
+  assert.equal(await page.locator('#restaurant-preview iframe').count(), 0, 'Closing reference removes the external player');
+  console.log('PASS: opt-in restaurant reference opens beside the unchanged running game');
   await stop.click();
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), false);
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');

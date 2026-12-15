@@ -15,6 +15,26 @@ mountTggAssetLab();
 if (window.chrome?.webview && document.querySelector('[data-native-reference]')) {
   document.querySelector('[data-browser-reference]').hidden = true;
   document.querySelector('[data-native-reference]').hidden = false;
+} else {
+  const toggle = document.querySelector('[data-restaurant-preview]');
+  const player = document.getElementById('restaurant-preview');
+  if (toggle && player) toggle.addEventListener('click', () => {
+    const show = player.hidden;
+    if (show) {
+      const video = document.createElement('iframe');
+      video.title = 'The Sims 4 restaurant gameplay reference';
+      video.referrerPolicy = 'strict-origin-when-cross-origin';
+      video.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+      video.allowFullscreen = true;
+      video.src = 'https://www.youtube-nocookie.com/embed/Kt_JlRAzB0Q';
+      player.replaceChildren(video);
+    } else {
+      player.replaceChildren();
+    }
+    player.hidden = !show;
+    toggle.setAttribute('aria-expanded', String(show));
+    toggle.textContent = show ? 'Hide restaurant preview' : 'Show restaurant preview';
+  });
 }
 
 const $ = (selector) => document.querySelector(selector);

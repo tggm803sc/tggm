@@ -69,6 +69,8 @@ internal static class Program
 internal sealed class EngineWindow : Form
 {
     private const string ReferenceTutorial = "https://www.youtube.com/watch?v=bJE2dUhmun8&t=2954s";
+    private const string RestaurantReference = "https://www.youtube.com/watch?v=Kt_JlRAzB0Q";
+    private const string ChesterMapReference = "https://www.google.com/maps/search/?api=1&query=Main+Street%2C+Chester%2C+SC";
     private const string SiteHost = "tgg-engine-studio.local";
     private const string StudioPath = "https://" + SiteHost + "/game-studio/index.html";
     private readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(16, 23, 34) };
@@ -111,19 +113,22 @@ internal sealed class EngineWindow : Form
         var studio = new ToolStripButton("Game Studio");
         var editor = new ToolStripButton("Playtest / Live Editor");
         var production = new ToolStripButton("Production Tools");
-        var reference = new ToolStripButton("Reference tutorial");
-        reference.Click += (_, _) =>
+        var reference = new ToolStripDropDownButton("References");
+        void OpenReference(string address)
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ReferenceTutorial) { UseShellExecute = true });
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true });
             }
             catch (Exception)
             {
-                MessageBox.Show("Could not open the tutorial in your default browser.", Text,
+                MessageBox.Show("Could not open the reference in your default browser.", Text,
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-        };
+        }
+        reference.DropDownItems.Add("Build/Buy tutorial (49:14)", null, (_, _) => OpenReference(ReferenceTutorial));
+        reference.DropDownItems.Add("Sims 4 restaurant gameplay", null, (_, _) => OpenReference(RestaurantReference));
+        reference.DropDownItems.Add("Chester Main Street map", null, (_, _) => OpenReference(ChesterMapReference));
         studio.Click += (_, _) => Navigate("");
         editor.Click += (_, _) => Navigate("#shared-test-room");
         production.Click += (_, _) => Navigate("#production-tools");
