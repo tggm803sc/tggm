@@ -1,13 +1,13 @@
 # TGG World: 100 delivery tasks
 This is the execution queue for the existing game, alongside the [Reality 150 tracker](./TGG-WORLD-REALITY-150-TRACKER.md) and [story bible](./TGG-WORLD-STORY-BIBLE.md). A checked task needs an exact build plus evidence. Keep browser, physical-device and live results separate. If blocked by a dependency, mark what is missing and move to independent work. No live-save edits, private-file uploads, paid jobs, forced merges, or skipped independent review.
 
-**Starting point:** On the local Windows Chrome build `c32305a`, the opening through 2B, the console self-test, The Vault drive, Rome's one-time $380 payout, and the payout after Continue passed. The Jobs badge passed in a separate focused fixture. #001 is in test. #460's detour and direct West End blockage are distinct; a passing detour does not fix the direct road. Nothing in this queue declares a release.
+**Starting point:** On the local Windows Chrome build `c32305a`, the opening through 2B, the console self-test, The Vault drive, Rome's one-time $380 payout, and the payout after Continue passed. The Jobs badge passed in a separate focused fixture. #001 has a route pass and an unresolved save check. #002 reproduced the direct West End collision on the local build. #460's detour and direct West End blockage remain distinct. Nothing in this queue declares a release.
 
 ## 1. Opening and return
 | ID | Deliverable |
 |---|---|
-| 001 | Drive The Vault → 721 East → Richburg → Chester garage; reload and verify the same car, 2B lease/keys, wallet and Rome receipt. |
-| 002 | Check the direct West End frontage separately and record the exact blockage or pass. |
+| 001 | Drive The Vault → 721 East → Richburg → Chester garage; reload and verify the same car, 2B lease/keys, wallet and Rome receipt. **Partial:** garage and kitchen reached after the real payout; the combined wallet/receipt comparison changed before reload, so persistence is not passed. |
+| 002 | Check the direct West End frontage separately and record the exact blockage or pass. **Verified blocked:** three northbound approaches stopped at z = -59.16 on local build `c32305a`. |
 | 003 | Verify every starter vehicle fits the garage gate without changing vehicle dimensions. |
 | 004 | Check that the garage door’s collision matches its visible open and closed position. |
 | 005 | Show loaded boxes and gear in the trunk, including after Continue. |
