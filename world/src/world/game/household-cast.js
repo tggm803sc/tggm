@@ -33,6 +33,7 @@ export function createHouseholdVisual(id, {
   let styledHair = null;
   let idleAction = null;
   let talkAction = null;
+  let motionTime = 0;
   const materials = new Map();
   let hasFallback = true;
   function releaseFallback() {
@@ -71,7 +72,6 @@ export function createHouseholdVisual(id, {
     if (status === 'disposed') return false;
     if (!resource?.scene) throw new Error('Missing household cast scene');
     const idle = resource.roleClip?.('idle');
-    if (!idle) throw new Error('Missing household idle clip');
     model = cloneSkinned(resource.scene);
     mixer = new THREE.AnimationMixer(model);
     let skinned = 0;
@@ -119,10 +119,10 @@ export function createHouseholdVisual(id, {
     model.scale.setScalar(resource.scale || 1);
     model.position.y = resource.groundOffset || 0;
     holder.add(model);
-    idleAction = mixer.clipAction(idle);
+    idleAction = idle ? mixer.clipAction(idle) : null;
     const talk = resource.roleClip?.('talk');
-    talkAction = talk && talk !== idle ? mixer.clipAction(talk) : idleAction;
-    action = idleAction.play();
+    talkAction = talk && talk !== idle ? mixer.clipAction(talk) : null;
+    action = idleAction?.play() || null;
     mixer.update(0);
     root.add(holder);
     releaseFallback();
@@ -142,13 +142,20 @@ export function createHouseholdVisual(id, {
     get outfit() { return spec.outfit; },
     update(delta, talking) {
       if (status !== 'authored') return false;
-      const next = talking ? talkAction : idleAction;
+      const next = (talking && talkAction) || idleAction;
       if (next !== action) {
-        next.reset().setEffectiveWeight(1).play();
-        action.crossFadeTo(next, 0.22, false);
+        next?.reset().setEffectiveWeight(1).play();
+        if (next && action) action.crossFadeTo(next, 0.22, false);
+        else action?.fadeOut(0.22);
         action = next;
       }
       mixer.update(delta);
+      // A valid household rig is still preferable to a proxy when an idle
+      // or talk clip is absent. Shift its stance without moving its anchor.
+      motionTime += Math.max(0, Math.min(delta, 0.1));
+      const needsMotion = !next || (talking && !talkAction);
+      const targetYaw = needsMotion ? Math.sin(motionTime * (talking ? 3.2 : 1.4)) * (talking ? 0.07 : 0.035) : 0;
+      holder.rotation.y += (targetYaw - holder.rotation.y) * Math.min(1, delta * 8);
       return true;
     },
     dispose() {
