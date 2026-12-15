@@ -1,0 +1,31 @@
+name: TGG Studio Android-sized live preview
+on:
+  pull_request:
+    paths:
+      - 'world/game-studio/**'
+      - 'world/scripts/accept-beta-room.mjs'
+      - '.github/workflows/tgg-studio-android-preview.yml'
+permissions:
+  contents: read
+jobs:
+  portrait-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - working-directory: world
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run dev -- --port 4173 --strictPort &
+          trap 'kill $! || true' EXIT
+          for try in {1..30}; do
+            curl --fail --silent http://127.0.0.1:4173/game-studio/ >/dev/null && break
+            sleep 1
+          done
+          node scripts/accept-beta-room.mjs http://127.0.0.1:4173/game-studio/index.html
