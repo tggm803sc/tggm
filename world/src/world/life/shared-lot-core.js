@@ -106,3 +106,51 @@ export function findLotRooms(input){
   for(let z=0;z<d;z++)for(let x=0;x<w;x++)if(ids[index(x,z)]<0)flood([[x,z]],++rooms);
   return {width:w,depth:d,rooms,ids};
 }
+
+// Data-only path preview. On this unit-cost, four-neighbor grid BFS gives the
+// same shortest length as A*. A renderer still owns continuous body clearance.
+export function planLotAction(input,start,needs){
+  const lot=readLot(input),{width:w,depth:d}=lot;
+  const onLot=(x,z)=>int(x,0,w-1)&&int(z,0,d-1);
+  if(!onLot(start?.x,start?.z))return null;
+  const occupied=new Set(),walls=new Set(lot.walls.map(o=>edge(o.axis,o.x,o.z)));
+  const candidates=lot.objects.map(o=>{
+    const m=LOT_CATALOG[o.catalogId];
+    for(let z=0;z<m.d;z++)for(let x=0;x<m.w;x++){
+      const [rx,rz]=rotate(x,z,m.w,m.d,o.turns);occupied.add(key(o.x+rx,o.z+rz));
+    }
+    const [rx,rz]=rotate(...m.slot,m.w,m.d,o.turns);
+    return {objectId:o.id,catalogId:o.catalogId,action:m.action,goal:{x:o.x+rx,z:o.z+rz},ads:m.needs};
+  });
+  const first=key(start.x,start.z);
+  if(occupied.has(first))return null;
+  const queue=[{x:start.x,z:start.z}],parents=new Map([[first,null]]),distances=new Map([[first,0]]);
+  for(let i=0;i<queue.length;i++){
+    const {x,z}=queue[i],from=key(x,z);
+    for(const [nx,nz,wall] of [[x+1,z,edge('v',x+1,z)],[x-1,z,edge('v',x,z)],[x,z+1,edge('h',x,z+1)],[x,z-1,edge('h',x,z)]]){
+      const to=key(nx,nz);
+      if(!onLot(nx,nz)||parents.has(to)||occupied.has(to)||walls.has(wall))continue;
+      parents.set(to,from);distances.set(to,distances.get(from)+1);queue.push({x:nx,z:nz});
+    }
+  }
+  const needValue=(stage,value)=>Number.isFinite(value)?Math.max(0,Math.min(100,value)):stage==='stress'?0:100;
+  const viable=candidates.flatMap(o=>{
+    const target=key(o.goal.x,o.goal.z);
+    if(!distances.has(target))return [];
+    const utility=Object.entries(o.ads).reduce((sum,[k,ad])=>{
+      const n=needValue(k,needs?.[k]);
+      return sum+Math.abs(ad)*(k==='stress'?n:100-n)/100;
+    },0);
+    const distance=distances.get(target)*lot.tileMetres;
+    const score=utility-distance*1.5;
+    return score>0?[{...o,target,score,distance}]:[];
+  }).sort((a,b)=>b.score-a.score||a.distance-b.distance||a.objectId.localeCompare(b.objectId));
+  const best=viable[0];
+  if(!best)return null;
+  const path=[];
+  for(let k=best.target;k!==null;k=parents.get(k)){
+    const [x,z]=k.split(',').map(Number);path.push({x,z});
+  }
+  path.reverse();
+  return {objectId:best.objectId,catalogId:best.catalogId,action:best.action,path,distanceMetres:best.distance,score:best.score};
+}
