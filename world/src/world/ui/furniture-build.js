@@ -11,12 +11,14 @@ const money=n=>'$'+Number(n).toLocaleString('en-US');
 
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
-export function openFurnitureBuild({save,colliders,onApply,onClose}){
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
  const original=readRoom(save);
  let draft=original, serial=0, selected=null, showCandidate=false, x=12.25,z=7,rotation=180;
  const dialog=make('dialog');
  dialog.setAttribute('aria-label','Apartment 2B Build and Buy');
  Object.assign(dialog.style,{width:'min(92vw,560px)',maxHeight:'88dvh',overflow:'auto',background:'#141d29',color:'#f2f4f7',border:'1px solid #65748b',borderRadius:'14px',padding:'16px',zIndex:'150'});
+ const wide=!!onPreview&&typeof window!=='undefined'&&window.matchMedia?.('(min-width: 960px)').matches;
+ if(wide)Object.assign(dialog.style,{margin:'auto auto auto 2vw',width:'min(41vw,560px)'});
  const heading=make('h2','Apartment 2B · Build / Buy');
  const note=make('p','Choose a prebuilt item or a furnished corner. Nothing is charged until you apply your layout.');
  const status=make('p');status.setAttribute('role','status');
@@ -114,7 +116,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   }
  }
  for(const input of [search,category,theme])input.addEventListener(input===search?'input':'change',()=>{page=0;renderCatalog();});
- const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';dialog.style.width=expanded?'min(96vw,920px)':'min(92vw,560px)';page=0;renderCatalog();});
+ const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';dialog.style.width=wide?'min(41vw,560px)':expanded?'min(96vw,920px)':'min(92vw,560px)';page=0;renderCatalog();});
  catalogPanel.append(catalogHeading,catalogHint,search,category,theme,expand,catalogCount,tiles,
   btn('Previous items',()=>{page--;renderCatalog();}),btn('Next items',()=>{page++;renderCatalog();}));
  function candidate(){
@@ -128,6 +130,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   coords.textContent='Grid '+x.toFixed(2)+', '+z.toFixed(2)+' · '+rotation+'°';
   const p=showCandidate?proposed():null,preview=p?footprint(p.items.at(-1)):null;
   const valid=p?validateRoom(p,{colliders}):null;
+  onPreview?.(p?{item:p.items.at(-1),valid:valid.ok,wide}:null);
   for(let row=0;row<=6;row++)for(let col=0;col<=8;col++){
    const gx=BUILD_ZONE.minX+col/4,gz=BUILD_ZONE.minZ+row/4;
    const hit=b=>b&&gx>=b.minX&&gx<=b.maxX&&gz>=b.minZ&&gz<=b.maxZ;
@@ -208,7 +211,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   btn('Load blueprint',()=>{const r=validateRoom(json.value,{colliders});if(!r.ok){report(r.reason);return;}draft=r.room;selected=null;showCandidate=false;render();}),
   status);
  select.addEventListener('change',()=>{showCandidate=true;render();});
- dialog.addEventListener('close',()=>{dialog.remove();onClose?.();},{once:true});
+ dialog.addEventListener('close',()=>{onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();
  return {close:()=>{if(dialog.open)dialog.close();else dialog.remove();}};
 }
