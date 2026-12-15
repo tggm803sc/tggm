@@ -3,7 +3,7 @@
  * Exact-head TGG World release gate. Caller must separately approve that SHA.
  * This helper never bypasses GitHub, enables auto-merge or deletes a branch.
  *
- * node scripts/merge-when-green.mjs PR --approved-head SHA [--required CHECK]... [--timeout SECONDS]
+ * node scripts/merge-when-green.mjs PR --approved-head SHA [--required CHECK]... [--timeout SECONDS] [--report-only]
  */
 import { execFileSync } from 'node:child_process';
 
@@ -18,9 +18,12 @@ const required = new Set(['Test, build and prove the bundle']);
 let seconds = 2700;
 let approved;
 let seenTimeout = false;
+let reportOnly = false;
 if (!/^[1-9][0-9]{0,8}$/.test(pr || '')) die('pass the pull request number first');
 while (args.length) {
-  const flag = args.shift(), value = args.shift();
+  const flag = args.shift();
+  if (flag === '--report-only' && !reportOnly) { reportOnly = true; continue; }
+  const value = args.shift();
   if (flag === '--approved-head' && !approved && shaPattern.test(value || '')) approved = value;
   else if (flag === '--required' && label(value) && !value.startsWith('--')) required.add(value);
   else if (flag === '--timeout' && !seenTimeout && /^[1-9][0-9]{0,3}$/.test(value || '') && Number(value) <= 7200) {
@@ -114,6 +117,16 @@ for (;;) {
 const last = exactState(',mergeable,mergeStateStatus');
 if (last.mergeable !== 'MERGEABLE' || last.mergeStateStatus !== 'CLEAN') die('GitHub does not report a clean, mergeable PR');
 if (Date.now() >= deadline) die('release approval window expired');
+if (reportOnly) {
+  // This receipt is informational. It does not grant release authority or
+  // cover device/signoff gates outside the independently supplied checks.
+  console.log(JSON.stringify({
+    status:'github-gates-passed', repo, pr:Number(pr), target:'main',
+    head:approved, required:[...required], review:last.reviewDecision || 'not-reported',
+    observedAt:new Date().toISOString(), authorizedToRelease:false, merged:false, published:false,
+  }));
+  process.exit(0);
+}
 gh(['pr','merge',pr,'--repo',repo,'--squash','--match-head-commit',approved]);
 const merged = view('number,mergedAt,mergeCommit,headRefOid,state');
 if (merged?.number !== Number(pr) || merged.headRefOid !== approved || merged.state !== 'MERGED' ||
