@@ -23,6 +23,10 @@ await page.addInitScript(() => {
 });
 try {
   await page.goto(address, { waitUntil: 'domcontentloaded' });
+  assert.equal(await page.getByRole('button', {name:'Pause game feed',exact:true}).count(),0);
+  const isolated = new URL(address);
+  isolated.searchParams.set('android-reconnect-test','1');
+  await page.goto(isolated.href, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'beta-room-must-not-touch'));
   await page.getByRole('button', { name: 'Open disposable game' }).click();
   const game = page.frameLocator('iframe[title="TGG World beta gameplay"]');
@@ -138,6 +142,22 @@ try {
   await page.getByText(/^Your controls · scene-corridor/).waitFor();
   assert.equal(await approval.isChecked(), false);
   assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
+  const pause = page.getByRole('button',{name:'Pause game feed',exact:true});
+  const resume = page.getByRole('button',{name:'Resume game feed',exact:true});
+  await approval.check();
+  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await pause.click();
+  await page.getByText('Driving controls off. Tap Take back controls, then Resume game feed.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Forward',exact:true}).isDisabled(),true);
+  await stop.click();
+  await page.getByText('Take Back confirmed. Resume game feed.',{exact:true}).waitFor();
+  await resume.click();
+  await page.getByText('Feed returned. Driving handoff stayed off.',{exact:true}).waitFor();
+  await page.getByText(/^Your controls · scene-corridor/).waitFor();
+  assert.equal(await approval.isChecked(),false);
+  assert.equal(await page.getByRole('button',{name:'Forward',exact:true}).isDisabled(),true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')),'beta-room-must-not-touch');
+  console.log('PASS: isolated reconnect test button pauses real feed, Take Back persists, and save sentinel stays unchanged.');
   assert.equal(await game.locator('body').evaluate(() => location.href),before.url);
   console.log('PASS: missed game updates revoke driving; auto-approval reconnects without reload, but Take Back stays in effect.');
   await page.getByRole('button', { name:'End test session' }).click();
