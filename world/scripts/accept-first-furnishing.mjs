@@ -126,5 +126,45 @@ try {
  assert.deepEqual(continued.room,bought.room);
  assert.equal(continued.lease,'2b');
  assert.equal(continued.keys,true);
+ // Exercise a new purchase on the already-restored disposable 2B career.
+ await stage(12.5,5.2);
+ await act(/build \/ buy/);
+ await dialog.waitFor();
+ await tap('Browse prebuilt furniture');
+ await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('compact fridge');
+ await catalog.getByRole('button',{name:'TGG compact fridge · $145',exact:true}).tap();
+ await tap('Rotate 90°');
+ let fit=false;
+ for (const cell of ['13.25, 6.25','12.25, 6.25','13.5, 7.25','12, 7.25','12.75, 6.25']) {
+   await dialog.getByRole('button',{name:'Grid '+cell,exact:true}).tap();
+   if(await dialog.getByText(/TGG compact fridge fits here/i).count()){fit=true;break;}
+ }
+ assert.equal(fit,true,'A fridge must fit a valid cell without overriding other furniture');
+ await tap('Place / move');
+ await dialog.getByText(/Layout cost \$145/).waitFor();
+ assert.equal((await state()).cash,continued.cash);
+ await tap('Apply layout');
+ await dialog.waitFor({state:'hidden'});
+ const afterFridge=await state();
+ assert.equal(afterFridge.cash,continued.cash-145);
+ const fridge=afterFridge.room.items.find(item=>item.catalogId==='tgg-compact-fridge');
+ assert.ok(fridge,'The fridge must exist in the layout after purchase');
+ assert.equal(fridge.rotation,270);
+ const readFridge=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugPurchasedFridge());
+ const mesh=(await readFridge()).find(x=>x.id===fridge.id);
+ assert.ok(mesh,'The purchased item must mount the actual fridge, not the generic fallback');
+ assert.deepEqual([mesh.x,mesh.z,mesh.rotation],[fridge.x,fridge.z,fridge.rotation]);
+ for(const part of ['cabinet','door-0','pull-0'])assert.ok(mesh.parts.includes(part),'Missing fridge geometry '+part);
+ const fridgeCamera=()=>page.evaluate(({x,z})=>window.__TGG_WORLD__.session.debugObserve({x:x-1.05,y:1.35,z:z-1.05,tx:x,ty:.47,tz:z}),fridge);
+ await fridgeCamera();await paint();await screenshot('2b-rotated-fridge');await camera(false);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await tap(/^continue(?:\s|$)/i);
+ await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPurchasedFridge?.().length===1,null,{timeout:90000});
+ const fridgeRestored=await state();
+ assert.equal(fridgeRestored.cash,afterFridge.cash,'Continue must not charge again');
+ assert.deepEqual(fridgeRestored.room,afterFridge.room);
+ assert.deepEqual((await readFridge())[0],mesh);
+ await fridgeCamera();await paint();await screenshot('2b-restored-fridge');await camera(false);
+ console.log(JSON.stringify({result:'PASS actual fridge on simulated touch',fridge,parts:mesh.parts,charge:145,continuePreserved:true}));
  console.log(JSON.stringify({result:'PASS',input:'emulated Android touch',staged:['leasing-office','2B build point'],transaction:{cost:120,cash:continued.cash},mountedItems:continued.room.items,seatUsed:true,continuePreserved:true}));
 } finally { await browser.close(); }
