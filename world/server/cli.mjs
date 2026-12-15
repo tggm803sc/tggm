@@ -22,6 +22,7 @@
 import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { createStudioConnector } from './lib/studio-connector.mjs';
+import { createStudioWindowView } from './lib/studio-window-view.mjs';
 import { existsSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, resolve } from 'node:path';
@@ -212,16 +213,19 @@ async function main() {
     const controlOrigin = flags['control-origin'] || process.env.TGG_CONTROL_ORIGIN || null;
     const appOrigin = flags['app-origin'] || flags['apps-origin'] || process.env.TGG_APP_ORIGIN || process.env.TGG_APPS_ORIGIN || null;
     let studioConnector=null;
+    let studioWindowView=null;
     if(flags['studio-connector']){
       if(!process.stdin.isTTY||!process.stdout.isTTY||!appOrigin||!controlHost||!appHost
           ||!['127.0.0.1','::1'].includes(host)){
         throw new Error('Studio connector requires a local terminal, a loopback bind, and separate app/control hosts.');
       }
       studioConnector=createStudioConnector({origin:appOrigin});
+      if(flags['studio-window-view'])studioWindowView=createStudioWindowView({origin:appOrigin});
     }
+    if(flags['studio-window-view']&&!studioWindowView)throw new Error('Window View requires the private Studio connector.');
     const server = await createTggServer({
       dataDir: dir, adminToken: token, viewerToken: process.env.TGG_VIEWER_TOKEN || null,
-      host, port, quotaBytes, controlHost, appHost, controlOrigin, appOrigin, studioConnector,
+      host, port, quotaBytes, controlHost, appHost, controlOrigin, appOrigin, studioConnector, studioWindowView,
     });
     console.log(`TGG Server listening on ${server.url}`);
     console.log(`Control panel: ${server.url}/admin`);
@@ -243,14 +247,22 @@ async function main() {
           console.log('Disposable game claim: '+host);
           console.log('Controller claim: '+pad);
           console.log('Codes expire in 2 minutes. Share only with the intended operator; do not post publicly.');
+        }else if(line.trim()==='view' && studioWindowView){
+          const {owner,viewer}=studioWindowView.issue();
+          console.log('Studio window owner claim: '+owner);
+          console.log('Studio window view-only claim: '+viewer);
+          console.log('Codes expire in 2 minutes. Share viewer code privately only.');
+        }else if(line.trim()==='stop-view' && studioWindowView){
+          studioWindowView.revoke();console.log('Window sharing stopped.');
         }else if(line.trim()==='revoke'){
-          studioConnector.revoke();console.log('Private room access revoked.');
+          studioConnector.revoke();studioWindowView?.revoke();console.log('Private room access revoked.');
         }
       });
-      consoleInput.on('close',()=>studioConnector.revoke());
+      consoleInput.on('close',()=>{studioConnector.revoke(); studioWindowView?.revoke();});
     }
     const stop = async () => {
       studioConnector?.revoke();
+      studioWindowView?.revoke();
       consoleInput?.close();
       console.log('\nStopping TGG Server…');
       await server.close();
