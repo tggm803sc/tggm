@@ -41,6 +41,7 @@ internal static class Program
                 return args switch
                 {
                     ["--validate-package"] => 0,
+                    ["--validate-content-approval", var approval] => StudioStartupUpdate.ReadApproval(approval).Commit.Length == 40 ? 0 : 2,
                     ["--stage-content-update", var zip, var sha] => StudioUpdates.Stage(zip, sha).Length == 40 ? 0 : 2,
                     ["--verify-selected-build", var commit] => StudioUpdates.Select(bundle).Commit == commit ? 0 : 2,
                     ["--use-bundled-build"] => RestoreBundled(),
@@ -67,6 +68,7 @@ internal sealed class EngineWindow : Form
     private readonly ToolStrip tools = new() { GripStyle = ToolStripGripStyle.Hidden };
     private readonly ToolStripLabel status = new();
     private readonly EnginePackage bundle;
+    private readonly CancellationTokenSource startupUpdate = new();
 
     private static bool Local(Uri? url) =>
         url is { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true } &&
@@ -114,7 +116,31 @@ internal sealed class EngineWindow : Form
         Controls.Add(view);
         Controls.Add(tools);
         tools.Dock = DockStyle.Top;
-        Shown += async (_, _) => await OpenStudio();
+        FormClosed += (_, _) => startupUpdate.Cancel();
+        Shown += async (_, _) =>
+        {
+            await OpenStudio();
+            if (!IsDisposed) _ = CheckApprovedStartupUpdate();
+        };
+    }
+
+    private async Task CheckApprovedStartupUpdate()
+    {
+        try
+        {
+            var staged = await StudioStartupUpdate.CheckAndStage(bundle, startupUpdate.Token);
+            if (staged is not null && !IsDisposed)
+                status.Text = "Verified content staged for next launch. Running session unchanged.";
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed && !startupUpdate.IsCancellationRequested)
+                status.Text = "Update paused; next launch can resume. Running session unchanged.";
+        }
+        catch (Exception)
+        {
+            if (!IsDisposed) status.Text = "Automatic update not staged. The verified ZIP option is still available.";
+        }
     }
 
     private async Task StageUpdate()

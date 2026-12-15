@@ -61,6 +61,19 @@ jobs:
             $process = Start-Process -FilePath $exe -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru
             if ($process.ExitCode -ne $Expected) { throw "Unexpected Studio exit: $($process.ExitCode)" }
           }
+          $approval = Join-Path (Resolve-Path out).Path "test-content-approval.json"
+          $release = @{ commit=$env:GITHUB_SHA; sha256=$hash; bytes=(Get-Item $archive).Length; url="https://github.com/tggm803sc/tggm/releases/download/validation-only/TGG-Engine-Studio-Content.zip" }
+          $release | ConvertTo-Json -Compress | Set-Content -LiteralPath $approval -Encoding utf8NoBOM
+          Run-Studio ('--validate-content-approval "{0}"' -f $approval) 0
+          $release.url = "https://github.com/other/project/releases/download/test/TGG-Engine-Studio-Content.zip"
+          $release | ConvertTo-Json -Compress | Set-Content -LiteralPath $approval -Encoding utf8NoBOM
+          Run-Studio ('--validate-content-approval "{0}"' -f $approval) 2
+          $release.url = "https://github.com/tggm803sc/tggm/releases/download/validation-only/TGG-Engine-Studio-Content.zip"
+          $release.sha256 = "not-a-pinned-hash"
+          $release | ConvertTo-Json -Compress | Set-Content -LiteralPath $approval -Encoding utf8NoBOM
+          Run-Studio ('--validate-content-approval "{0}"' -f $approval) 2
+          if (Test-Path (Join-Path $root "studio-updates/selected.txt")) { throw "Approval validation changed the selected revision" }
+          Write-Host "PASS: exact official approval accepted; wrong repository and missing digest rejected without staging"
           Run-Studio "--stage-content-update `"$archive`" $('0' * 64)" 2
           if (Test-Path (Join-Path $root 'studio-updates/selected.txt')) { throw 'Rejected update touched the selected revision' }
           Run-Studio "--stage-content-update `"$archive`" $hash" 0

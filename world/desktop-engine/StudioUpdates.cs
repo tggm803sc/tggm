@@ -28,9 +28,39 @@ internal static class StudioUpdates
         }
     }
 
-    internal static void Rollback() => File.Delete(Active);
+    private static FileStream UpdateLock()
+    {
+        Directory.CreateDirectory(Root);
+        return new FileStream(Path.Combine(Root, "stage.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+    }
+
+    internal static string? SelectionStamp()
+    {
+        try { return File.ReadAllText(Active).Trim(); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    internal static void Rollback()
+    {
+        using var updateLock = UpdateLock();
+        File.Delete(Active);
+    }
 
     internal static string Stage(string archivePath, string digest)
+    {
+        using var updateLock = UpdateLock();
+        return StageCore(archivePath, digest);
+    }
+
+    internal static string? StageApproved(string archivePath, string digest, string? expectedSelection)
+    {
+        using var updateLock = UpdateLock();
+        if (SelectionStamp() != expectedSelection) return null;
+        return StageCore(archivePath, digest);
+    }
+
+    private static string StageCore(string archivePath, string digest)
     {
         if (!Regex.IsMatch(digest, @"\A[0-9a-fA-F]{64}\z"))
             throw new InvalidDataException("Enter the 64-character SHA-256 from the trusted build receipt.");
