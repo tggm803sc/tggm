@@ -1,3 +1,4 @@
+import { openStarterBuild, showStarterShelf, starterShelf } from './starter-bedroom-build.js';
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
@@ -1870,6 +1871,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
+      showStarterShelf(sceneInfo,starterShelf(save),group=>engine.disposeScene(group));
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
     } else if (sceneId === 'scene-corridor') {
@@ -3335,6 +3337,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const sleeping = furnitureSeat.seat.kind === 'sleep';
       setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…'
         : sleeping ? 'Press E to get out of bed · move to get up' : 'Press E to stand up · move to stand');
+      return;
+    }
+    // Free, reversible first build, available before leaving the family house.
+    if (currentSceneId==='scene-family-home' && !currentMissionId && !furnitureBuild &&
+        Math.hypot(player.x+5.25,player.z+2.0)<0.68) {
+      setPrompt('Press E for Build Mode · place a bedroom shelf');
+      if (interactPressed) {
+        interactPressed=false; keys.clear();
+        const scene=sceneInfo;
+        const display=slot=>{if(sceneInfo===scene)showStarterShelf(scene,slot,group=>engine.disposeScene(group));};
+        furnitureBuild=openStarterBuild({
+          initial:starterShelf(save),
+          onPreview:display,
+          onApply:slot=>{
+            if(sceneInfo!==scene || mode!=='foot')return false;
+            const next=callbacks.onStarterShelf?.(slot);
+            if(!next)return false;
+            save=next; display(starterShelf(save)); return true;
+          },
+          onClose:()=>{display(starterShelf(save));furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();},
+        });
+      }
       return;
     }
     // Build/Buy is local to the tenant's reserved furnishing area. The
