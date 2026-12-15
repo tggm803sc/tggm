@@ -1,0 +1,146 @@
+# TGG World: 100 delivery tasks
+This is the execution queue for the existing game, alongside the [Reality 150 tracker](./TGG-WORLD-REALITY-150-TRACKER.md) and [story bible](./TGG-WORLD-STORY-BIBLE.md). A checked task needs an exact build plus evidence. Keep browser, physical-device and live results separate. If blocked by a dependency, mark what is missing and move to independent work. No live-save edits, private-file uploads, paid jobs, forced merges, or skipped independent review.
+
+**Starting point:** On the local Windows Chrome build `c32305a`, the opening through 2B, the console self-test, The Vault drive, Rome's one-time $380 payout, and the payout after Continue passed. The Jobs badge passed in a separate focused fixture. #001 is in test. #460's detour and direct West End blockage are distinct; a passing detour does not fix the direct road. Nothing in this queue declares a release.
+
+## 1. Opening and return
+| ID | Deliverable |
+|---|---|
+| 001 | Drive The Vault → 721 East → Richburg → Chester garage; reload and verify the same car, 2B lease/keys, wallet and Rome receipt. |
+| 002 | Check the direct West End frontage separately and record the exact blockage or pass. |
+| 003 | Verify every starter vehicle fits the garage gate without changing vehicle dimensions. |
+| 004 | Check that the garage door’s collision matches its visible open and closed position. |
+| 005 | Show loaded boxes and gear in the trunk, including after Continue. |
+| 006 | Verify garage props leave the walk aisle, trunk and doors usable. |
+| 007 | Verify the driveway pull-out works behind moving street traffic without a reset. |
+| 008 | Save and Continue before load, after load and after departure with one starter car. |
+| 009 | Verify porch visibility, collision and camera framing through the house/street seam in both directions. |
+| 010 | Generate one exact-build opening beta receipt with stage timings and a last-good checkpoint. |
+
+## 2. Roads and travel
+| ID | Deliverable |
+|---|---|
+| 011 | Align lanes, signs, traffic and GPS at the Chester I-77 split. |
+| 012 | Finish remaining Richburg southbound ramp markings and compare matched driver views. |
+| 013 | Check Exit 78 sign readability in daylight, rain and headlights. |
+| 014 | Fix shoulder and guardrail transitions without narrowing real lanes. |
+| 015 | Test bridge approaches for wheel jolts, clipped views and invisible collisions. |
+| 016 | Verify NPC merge gaps when the player stops, accelerates or changes lanes. |
+| 017 | Reduce distracting wet-road streaks while keeping reflective markings legible. |
+| 018 | Park and return to the proper carriageway at both Richburg stops. |
+| 019 | Prove two-way Rock Hill → Fort Mill → Charlotte travel through real road seams. |
+| 020 | Verify GPS recovers from a missed exit without routing through a wall or closed door. |
+
+## 3. Family home and Apartment 2B
+| ID | Deliverable |
+|---|---|
+| 021 | On the seated-breakfast candidate, test Cancel, finish, one daily meal and Continue. |
+| 022 | Verify keyboard and touch can enter and leave the breakfast chair without snagging. |
+| 023 | Reflect packed belongings in the bedroom without advancing Moving Day early. |
+| 024 | Tie the farewell to normal gameplay and return control cleanly. |
+| 025 | Keep the 2B lease, door and mailbox consistent when keys are issued. |
+| 026 | Add one selectable first-evening apartment task without a mandatory cinematic. |
+| 027 | Verify the intended 3D fridge model rotates in preview without charging. |
+| 028 | Verify furniture Cancel, placement, one charge, seating collision and restoration. |
+| 029 | Verify washer/dryer cycles survive leaving and reload without charging twice. |
+| 030 | Show apartment charges before confirmation and let the player decline without losing cash. |
+
+## 4. Locations and world life
+| ID | Deliverable |
+|---|---|
+| 031 | Finish a continuous Chester sidewalk route past stores, a crossing and the family home. |
+| 032 | Make Chester Market shelves, register and queue support one shopping visit. |
+| 033 | Verify one local shift pays the wallet exactly once. |
+| 034 | Verify Chester map pins, zoom and reset in the public Studio candidate. |
+| 035 | Give both Richburg stops distinct arrivals and unambiguous signage. |
+| 036 | Check real entry paths at Studio 808, The Vault, Neon Room and The Crown. |
+| 037 | Give one 721 East neighbor a routine that survives scene re-entry. |
+| 038 | Verify a usable alternative route to leasing and 2B when the elevator is unavailable. |
+| 039 | Show one Meridian block changing from daytime deliveries to nighttime venue queues. |
+| 040 | Identify what draws or loads at the measured Chester doorway hitch and fix the confirmed cause. |
+
+## 5. CGI, characters and vehicles
+| ID | Deliverable |
+|---|---|
+| 041 | Keep the optional CGI candidate behind matched nonblank frames, Android fallback and independent review. |
+| 042 | Carry the approved lighting into one extra house room with matched-camera comparison. |
+| 043 | Compare road, building, jacket, vehicle and furniture materials under reference lighting. |
+| 044 | Verify car, wet-road and wood-floor reflections at normal gameplay distance. |
+| 045 | Compare Chester planting variants on the same route and quality preset. |
+| 046 | Match the selected car’s exterior with its cabin, dashboard, wheel and mirrors. |
+| 047 | Verify trunk, doors, wheels, suspension, brake and reverse lamps follow game state. |
+| 048 | Verify Jordan’s materials and silhouette indoors, outdoors and at night. |
+| 049 | Verify existing wardrobe looks while seated, driving, walking and after reload. |
+| 050 | Give three recurring NPCs distinct fully 3D silhouettes with mobile fallbacks. |
+
+## 6. Animation, sound and accessibility
+| ID | Deliverable |
+|---|---|
+| 051 | Fix or verify bed-exit camera/body clipping with a normal Wake action. |
+| 052 | Verify foot contact in turns, stops, stairs and door approaches. |
+| 053 | Align hands to one door handle and one packed box at gameplay distance. |
+| 054 | Verify NPC look-at during dialogue and return to their prior activity. |
+| 055 | Verify departure cinematics support Skip, reduced motion and normal steering afterward. |
+| 056 | Blend bedroom, garage and street ambience across departure. |
+| 057 | Verify engine, tires and door audio match speed, surface and interaction. |
+| 058 | Check subtitle readability in bright, dark and narrow views. |
+| 059 | Give essential actions equivalent keyboard, touch and supported TV focus labels. |
+| 060 | Check approved menu music controls and gameplay stop behavior separately from silent missions. |
+
+## 7. Campaign and music story
+| ID | Deliverable |
+|---|---|
+| 061 | Reconcile the separate New Life and bus/Tariq entry lanes before changing either. |
+| 062 | Polish the approved bus arrival and first player-controlled movement. |
+| 063 | Stage the changed street and returning familiar face without inventing identities or dialogue. |
+| 064 | Verify Tariq’s Gate 9 offer occurs only after all intended opening beats. |
+| 065 | Verify assigned van pickup and normal-control travel to the airport. |
+| 066 | Verify loading, correct cargo handoff and required van return before Maya unlocks. |
+| 067 | Test alternate doors, navigation and Continue cannot bypass Maya’s prerequisites. |
+| 068 | Implement only approved beats of The Room; keep unapproved scripts out of releases. |
+| 069 | Verify the exact silent Digital Mindset mission and Continue; track physical proof separately. |
+| 070 | Separate Studio 808 recording, review and approval without uploading private audio. |
+
+## 8. Careers and progression
+| ID | Deliverable |
+|---|---|
+| 071 | Artist: record, review and credit one approved test take exactly once. |
+| 072 | Producer: verify an approved arrangement and credit beyond Rome’s first payout. |
+| 073 | DJ: test a playable crowd-reactive set with a clear result and receipt. |
+| 074 | Actor/filmmaker: test audition through shot using existing production tools. |
+| 075 | Creator: complete one brief → edited story → scored result without external posting. |
+| 076 | Entrepreneur: verify one venue shift, visible costs and single settlement. |
+| 077 | Promoter: test one in-game event’s planning, booking, turnout and settlement. |
+| 078 | Link two careers through one job without combining or duplicating their rewards. |
+| 079 | Verify local reputation changes the intended venue but not unrelated districts. |
+| 080 | Verify changing careers preserves earlier credits and save identity. |
+
+## 9. Android, TV and co-op
+| ID | Deliverable |
+|---|---|
+| 081 | Measure cold/warm load time and data use under a representative mobile connection. |
+| 082 | Time matched doorway runs on physical Android before changing graphics budgets. |
+| 083 | Verify Android draw, texture and memory budgets; keep heavier PC/TV effects optional. |
+| 084 | Verify physical Android New Life → Wake → walk → Continue on an exact approved build. |
+| 085 | Verify touch driving, brakes, reverse and pause survive focus loss without replaying input. |
+| 086 | Verify physical Samsung remote focus, OK and Back from menu through gameplay and Continue. |
+| 087 | Verify physical TV fullscreen, reconnect and immediate local Take Back on the exact candidate. |
+| 088 | Prove one motion, Stop, lock/reconnect and revocation for opt-in Android control on the approved private route. |
+| 089 | Verify owner-only access, build stamp and expiry before requesting a device run. |
+| 090 | Verify private two-player movement, reconnection, separate saves and control revocation. |
+
+## 10. Build, evidence and release
+| ID | Deliverable |
+|---|---|
+| 091 | Map exact heads, owners and dependencies in Headquarters without duplicating projects. |
+| 092 | Give each active scene a production card with entrypoint, owner and acceptance checks. |
+| 093 | Save a disposable checkpoint and receipt only after major verified routes. |
+| 094 | Require the running app, test receipt and private shelf to agree on the exact build ID. |
+| 095 | Reject blank, HUD-only or mismatched-camera visual comparisons. |
+| 096 | Distinguish setup outages, gameplay failures and artifact upload failures in Autopilot. |
+| 097 | Verify private installer bytes, checksum, revision, expiry and allowed recipient. |
+| 098 | Test a delta update and rollback in a disposable setup without changing ordinary saves. |
+| 099 | Attach exact-head evidence and keep genuinely independent approval mandatory. |
+| 100 | Verify public smoke and deployed build stamp before counting any milestone as live. |
+
+Existing lanes: [drive-home detour #460](https://github.com/tggm803sc/tggm/pull/460), [seated breakfast #719](https://github.com/tggm803sc/tggm/pull/719), [silent Studio 808 #720](https://github.com/tggm803sc/tggm/pull/720), [optional CGI #723](https://github.com/tggm803sc/tggm/pull/723), [PR Stack #753](https://github.com/tggm803sc/tggm/pull/753).
