@@ -7,10 +7,10 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   const audio = document.createElement('audio');
   let hash, url, context, low, high, active = true, loadId = 0;
   let heard = false, loop, cue = 0, lowDb = 0, highDb = 0;
-  let musicVolume = 0.8, replayOnEntry = false, wasAtDesk = false, fade = 0, playbackId = 0;
+  let musicVolume = 0.8, replayOnEntry = false, wasInside = false, fade = 0, playbackId = 0;
   const playingInStudio = () => {
-    const { atDesk, inMission } = place();
-    return atDesk && !inMission && ['listen', 'mix'].includes(missionState(getSave()).step);
+    const { insideStudio, onFoot, inMission } = place();
+    return insideStudio && onFoot && !inMission && ['drive', 'listen', 'mix'].includes(missionState(getSave()).step);
   };
   function adjustVolume(duration = 280) {
     cancelAnimationFrame(fade);
@@ -28,7 +28,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   function stopPlayback() {
     ++playbackId; cancelAnimationFrame(fade); audio.pause(); loop = false;
   }
-  async function playAtDesk({ fadeIn = false } = {}) {
+  async function playInStudio({ fadeIn = false, atDesk = false } = {}) {
     if (!active || !hash || !playingInStudio()) return false;
     const attempt = ++playbackId;
     if (fadeIn) { cancelAnimationFrame(fade); audio.volume = 0; }
@@ -36,6 +36,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     if (!active || attempt !== playbackId || !playingInStudio()) return false;
     await audio.play();
     if (!active || attempt !== playbackId || !playingInStudio()) return false;
+    if (atDesk && place().atDesk) heard = true;
     adjustVolume(fadeIn ? 900 : 280);
     return true;
   }
@@ -64,11 +65,55 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     opener.hidden = here.inMission || (step === 'invite' && (!here.inChester || !here.onFoot));
     opener.textContent = step === 'invite' ? 'Studio text · Digital Mindset'
       : step === 'complete' ? 'Digital Mindset · saved' : here.atDesk ? 'Digital Mindset · open desk' : 'Digital Mindset';
-    const atDesk = playingInStudio();
-    if (!atDesk && wasAtDesk) stopPlayback();
-    else if (atDesk && !wasAtDesk && hash && replayOnEntry) void playAtDesk({ fadeIn: true }).catch(() => {});
-    wasAtDesk = atDesk;
+    const inside = playingInStudio();
+    if (!inside && wasInside) stopPlayback();
+    else if (inside && !wasInside && hash && replayOnEntry) void playInStudio({ fadeIn: true }).catch(() => {});
+    wasInside = inside;
     if (panel.open && (here.inMission || !here.onFoot)) panel.close();
+  }
+  function musicControls(atDesk, status) {
+    const label = make('label', 'Select your Digital Mindset MP3 ');
+    const file = make('input', null, label);
+    file.type = 'file'; file.accept = '.mp3,audio/mpeg';
+    const playing = button(atDesk ? 'Play Digital Mindset' : 'Enable Studio entrance music', async () => {
+      if (!hash) return;
+      try {
+        if (!atDesk && !playingInStudio()) {
+          // Explicit user choice arms this local track; nothing plays outside Studio 808.
+          replayOnEntry = true;
+          status.textContent = 'Entrance music armed. If autoplay is blocked, open this panel inside Studio 808 and press Enable.';
+        } else if (await playInStudio({ fadeIn: audio.paused, atDesk })) {
+          replayOnEntry = true;
+          status.textContent = 'Playing your recording. It can fade back in when you return to Studio 808.';
+        }
+      } catch { status.textContent = 'Playback could not start. Try again from inside Studio 808.'; }
+    });
+    playing.disabled = !hash;
+    button('Pause', () => { replayOnEntry = false; stopPlayback(); });
+    const volumeLabel = make('label', 'Studio music volume ');
+    const volume = make('input', null, volumeLabel);
+    volume.type = 'range'; volume.min = '0'; volume.max = '100';
+    volume.value = String(Math.round(musicVolume * 100));
+    volume.oninput = () => { musicVolume = Number(volume.value) / 100; if (!audio.paused) adjustVolume(); };
+    file.onchange = async () => {
+      const f = file.files[0];
+      const attempt = ++loadId;
+      if (!f) return;
+      replayOnEntry = false; stopPlayback(); audio.removeAttribute('src'); audio.load(); heard = false; hash = null; playing.disabled = true;
+      if (url) URL.revokeObjectURL(url);
+      if (f.size > 20 * 1024 * 1024 || !crypto.subtle) {
+        status.textContent = 'Use the original MP3 (up to 20 MB) on HTTPS or localhost.';
+        return;
+      }
+      try {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
+        if (!active || attempt !== loadId || !file.isConnected) return;
+        const id = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
+        if (!TRACK_HASHES.has(id)) { status.textContent = 'That file does not match either approved Digital Mindset recording.'; return; }
+        hash = id; url = URL.createObjectURL(f); audio.src = url;
+        status.textContent = 'Track matched. No upload needed.'; playing.disabled = false;
+      } catch { status.textContent = 'Could not open this file.'; }
+    };
   }
   function render() {
     const run = missionState(getSave());
@@ -93,6 +138,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
       make('p', 'Take SC‑9 to I‑77 North. At 721 East, stay in the car and take the east exit to Main City / Meridian. Park at Studio 808 and walk inside.');
       if (here.atDesk) button('Sit at the desk', () => act('arrive'));
       else button('Pin Studio 808', () => { panel.close(); route(); });
+      musicControls(false, status);
     }
     if (run.step === 'listen' || run.step === 'mix') {
       if (!here.atDesk) {
@@ -100,44 +146,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         button('Pin Studio 808', () => { panel.close(); route(); });
       } else {
         make('p', run.step === 'listen' ? 'Maya: What were you trying not to go back to?' : 'Set the cue and shape the playback EQ. Your recording stays unchanged.');
-        const label = make('label', 'Select your Digital Mindset MP3 ');
-        const file = make('input', null, label);
-        file.type = 'file'; file.accept = '.mp3,audio/mpeg';
-        const playing = button('Play Digital Mindset', async () => {
-          if (!hash) return;
-          try {
-            if (await playAtDesk({ fadeIn: audio.paused })) {
-              replayOnEntry = true;
-              status.textContent = 'Playing your recording. It can fade back in when you return to this desk.';
-            }
-          } catch { status.textContent = 'Playback could not start. Re-select your MP3 and try again.'; }
-        });
-        playing.disabled = !hash;
-        button('Pause', () => { replayOnEntry = false; stopPlayback(); });
-        const volumeLabel = make('label', 'Studio music volume ');
-        const volume = make('input', null, volumeLabel);
-        volume.type = 'range'; volume.min = '0'; volume.max = '100';
-        volume.value = String(Math.round(musicVolume * 100));
-        volume.oninput = () => { musicVolume = Number(volume.value) / 100; adjustVolume(); };
-        file.onchange = async () => {
-          const f = file.files[0];
-          const attempt = ++loadId;
-          if (!f) return;
-          replayOnEntry = false; stopPlayback(); audio.removeAttribute('src'); audio.load(); heard = false; hash = null; playing.disabled = true;
-          if (url) URL.revokeObjectURL(url);
-          if (f.size > 20 * 1024 * 1024 || !crypto.subtle) {
-            status.textContent = 'Use the original MP3 (up to 20 MB) on HTTPS or localhost.';
-            return;
-          }
-          try {
-            const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
-            if (!active || attempt !== loadId || !file.isConnected) return;
-            const id = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
-            if (!TRACK_HASHES.has(id)) { status.textContent = 'That file does not match either approved Digital Mindset recording.'; return; }
-            hash = id; url = URL.createObjectURL(f); audio.src = url;
-            status.textContent = 'Track matched. No upload needed.'; playing.disabled = false;
-          } catch { status.textContent = 'Could not open this file.'; }
-        };
+        musicControls(true, status);
         if (run.step === 'listen') {
           button('Tell Maya what it means', () => heard ? act('answer', { choice: 'tell', heard }) : status.textContent = 'Play your track for Maya first.');
           button('Let the record answer', () => heard ? act('answer', { choice: 'play', heard }) : status.textContent = 'Play your track for Maya first.');
@@ -183,7 +192,6 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     }
     button('Close', () => panel.close());
   }
-  audio.addEventListener('playing', () => { heard = true; }, { signal });
   audio.addEventListener('timeupdate', () => {
     if (loop && audio.currentTime > cue + 8) audio.currentTime = cue;
   }, { signal });
