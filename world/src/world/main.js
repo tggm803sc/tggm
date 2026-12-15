@@ -1,3 +1,4 @@
+import { withStarterShelf } from './game/starter-bedroom-build.js';
 import { startPreviewAutosave } from './game/beta-autosave.js';
 import { installBetaRoom, validBetaId } from './game/beta-room-bridge.js';
 import { mountMindset } from './game/digital-mindset-panel.js';
@@ -2272,6 +2273,16 @@ function startGame(missionId, options = {}) {
           { kind: 'fine', title: 'Traffic violation', body: `Fined $${fine}. Drive it clean or pay it twice.`, section: 'alerts' },
         );
         persistSave();
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
+      onStarterShelf: (slot) => {
+        if (!RUNTIME.save || RUNTIME.session?.sceneName !== 'family-home') return null;
+        const previous=RUNTIME.save;
+        const next=withStarterShelf(previous,slot);
+        if (!next) return null;
+        RUNTIME.save=next;
+        if (!persistSave()?.ok) {RUNTIME.save=previous;return null;}
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
