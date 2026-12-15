@@ -319,10 +319,10 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
    * mix untouched and crossfade only the place bed at the handoff.
    */
   function startAmbience(request = {}) {
-    const { city = true, sceneId = null, venueId = null, weather = null } = request;
+    const { city = true, sceneId = null, venueId = null, roomId = null, weather = null } = request;
     ambienceRequest = { ...request };
     const resolvedScene = sceneId || (city ? 'scene-district' : 'scene-studio');
-    const profile = ambienceFor({ venueId, sceneId: resolvedScene });
+    const profile = ambienceFor({ venueId, sceneId: resolvedScene, roomId });
     if (weather) latestWeather = weather;
     if (ambience && ambienceKey === profile.key) {
       setWeather(latestWeather);
