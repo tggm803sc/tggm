@@ -25,7 +25,7 @@ import { buildNeighbourhood } from './chester.js';
 import { applyCorridorLayout } from './beta-corridor-layout.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
-import { refreshApartmentFurniture } from './apartment-furniture.js';
+import { createApartmentFurnitureGhost, refreshApartmentFurniture } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
@@ -371,6 +371,61 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let furnitureBuild = null;
+  let furnitureGhost = null;
+  let betaProp = null, betaPropTicket = 0;
+  function clearBetaProp() {
+    betaPropTicket++;
+    if (!betaProp) return;
+    betaProp.removeFromParent();
+    engine.disposeScene(betaProp);
+    betaProp = null;
+  }
+  const canPlaceBetaProp = () => typeof window !== 'undefined' && window.parent !== window &&
+    /^[a-f0-9]{32}$/.test(new URLSearchParams(window.location.search).get('beta-room') || '') &&
+    currentSceneId === 'scene-family-home' && mode === 'foot' &&
+    !currentMissionId && !!sceneInfo?.root && !furnitureBuild;
+  async function placeBetaProp(bytes, permitted) {
+    if (!canPlaceBetaProp() || !permitted()) return false;
+    const root = sceneInfo.root, ticket = ++betaPropTicket;
+    const { loadStudioGlb, disposeStudioGlb } = await import('../../../game-studio/src/tgg-model-preview.js');
+    const model = await loadStudioGlb(bytes);
+    if (ticket !== betaPropTicket || !canPlaceBetaProp() || sceneInfo.root !== root || !permitted()) {
+      disposeStudioGlb(model);
+      return false;
+    }
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+    if (bounds.isEmpty() || ![size.x,size.y,size.z,center.x,center.y,center.z,bounds.min.y].every(Number.isFinite) ||
+        Math.max(size.x,size.y,size.z) < 1e-5) {
+      disposeStudioGlb(model);
+      return false;
+    }
+    // Visual trial only. Fit within a small empty footprint in the Chester bedroom.
+    const scale = Math.min(.8 / Math.max(size.x,size.z,1e-5), .95 / Math.max(size.y,1e-5));
+    const dx = Math.max(.08, size.x * scale / 2), dz = Math.max(.08, size.z * scale / 2);
+    const all = solidColliders();
+    const spot = [[-5.85,-2.05],[-6.8,-2.1],[-4.8,-2.35],[-4.5,-1.0]].find(([x,z]) =>
+      Math.hypot(player.x-x,player.z-z) > .65 &&
+      !all.some(c => x+dx+.08>c.minX && x-dx-.08<c.maxX && z+dz+.08>c.minZ && z-dz-.08<c.maxZ));
+    if (!spot) { disposeStudioGlb(model); return false; }
+    const wrapper = new THREE.Group();
+    wrapper.name = 'tgg-beta-imported-prop';
+    wrapper.position.set(spot[0], .02, spot[1]);
+    const fitted = new THREE.Group();
+    fitted.scale.setScalar(scale);
+    fitted.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+    fitted.add(model); wrapper.add(fitted);
+    clearBetaProp();
+    betaProp = wrapper;
+    root.add(wrapper);
+    return true;
+  }
+  function clearFurnitureGhost(){
+    if(!furnitureGhost)return;
+    furnitureGhost.node.removeFromParent();
+    engine.disposeScene(furnitureGhost.node);
+    furnitureGhost=null;
+  }
   let furnitureRig = null;
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
@@ -628,6 +683,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    clearBetaProp();
+    clearFurnitureGhost();
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -3373,6 +3430,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const scene=sceneInfo;
         const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
         furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
+          onPreview:preview=>{
+            clearFurnitureGhost();
+            if(!preview || sceneInfo!==scene)return;
+            const node=createApartmentFurnitureGhost(preview.item,preview.valid);
+            if(!node)return;
+            scene.root.add(node);
+            furnitureGhost={node,wide:preview.wide};
+          },
           onApply:draft=>{
             if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
             const result=callbacks.onFurnitureRoom?.(draft,obstacles());
@@ -3383,7 +3448,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             }
             return result;
           },
-          onClose:()=>{furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
+          onClose:()=>{clearFurnitureGhost();furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
         });
       }
       return;
@@ -6595,6 +6660,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCinematicCamera(delta);
       return;
     }
+    if (furnitureBuild && furnitureGhost?.wide && currentSceneId==='scene-apartments' && mode==='foot') {
+      const {x,z}=furnitureGhost.node.position;
+      engine.camera.position.set(10.7,1.72,4.08);
+      // Looking toward +Z puts smaller world X at screen-right.
+      engine.camera.lookAt(x+.92,.55,z);
+      return;
+    }
     if (collisionOverlay) {
       collisionOverlay.ring.position.set(player.x, (player.y || 0) + 0.04, player.z);
     }
@@ -8411,6 +8483,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const publicApi = {
     betaReadout: () => ({ scene: currentSceneId || 'Starting', mode,
       vehicle: mode === 'vehicle' ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null }),
+    betaPlaceImportedProp: placeBetaProp,
+    betaClearImportedProp() {
+      if (!canPlaceBetaProp()) return false;
+      clearBetaProp();
+      return true;
+    },
     betaParkedForUpdate() {
       return mode === 'vehicle' && Number.isFinite(vanState.speed) && Math.abs(vanState.speed) < .12 &&
         !currentMissionId && !hud.phoneOpen && !hud.dialogueOpen && !hud.state.completeOpen &&

@@ -41,9 +41,20 @@ internal static class StudioBandwidthChecks
             { Files = [.. files, file with { Path = "WORLD.HTML" }] })); return Task.CompletedTask; });
         var dir = Directory.CreateTempSubdirectory("tgg-bandwidth-check-");
         var partial = Path.Combine(dir.FullName, "download.partial");
+        var approval = Path.Combine(dir.FullName, "approved-delivery.json");
         var url = new Uri(receipt.BlobBaseUrl + digest);
         try
         {
+            var approvalBytes = JsonSerializer.SerializeToUtf8Bytes(receipt);
+            var expected = SHA256.HashData(approvalBytes);
+            await File.WriteAllBytesAsync(approval, approvalBytes);
+            StudioUpdates.VerifyApproval(approval, expected);
+            await File.WriteAllTextAsync(approval, "replacement receipt");
+            try { StudioUpdates.VerifyApproval(approval, expected); throw new InvalidOperationException("Replaced receipt was accepted."); }
+            catch (IOException) { }
+            File.Delete(approval);
+            try { StudioUpdates.VerifyApproval(approval, expected); throw new InvalidOperationException("Revoked receipt was accepted."); }
+            catch (FileNotFoundException) { }
             using (var first = new HttpClient(new Responses(_ =>
                 new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes[..5]) })))
             {
@@ -74,6 +85,7 @@ internal static class StudioBandwidthChecks
         finally
         {
             File.Delete(partial);
+            File.Delete(approval);
             Directory.Delete(dir.FullName);
         }
     }

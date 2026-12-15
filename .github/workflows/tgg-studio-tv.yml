@@ -29,3 +29,5 @@ jobs:
             sleep 1
           done
           node scripts/accept-studio-tv.mjs
+          node scripts/accept-beta-room.mjs http://127.0.0.1:4173/game-studio/index.html
+          node scripts/accept-tgg-model-preview.mjs http://127.0.0.1:4173/game-studio/index.html

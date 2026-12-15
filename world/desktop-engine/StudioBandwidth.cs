@@ -124,10 +124,13 @@ internal static class StudioBandwidth
     internal static async Task<string?> Prepare(EnginePackage original, CancellationToken ct)
     {
         if (!File.Exists(ApprovalPath)) return null;
-        using var approval = File.OpenRead(ApprovalPath);
-        Require(approval.Length is > 0 and <= 4 * 1024 * 1024, "Invalid approval size.");
-        var json = new byte[(int)approval.Length];
-        await approval.ReadExactlyAsync(json, ct);
+        byte[] json;
+        using (var approval = File.OpenRead(ApprovalPath))
+        {
+            Require(approval.Length is > 0 and <= 4 * 1024 * 1024, "Invalid approval size.");
+            json = new byte[(int)approval.Length];
+            await approval.ReadExactlyAsync(json, ct);
+        }
         var expected = Parse(json);
         var selected = StudioUpdates.Select(original);
         if (selected.Commit == expected.TargetCommit) return null;
@@ -172,6 +175,7 @@ internal static class StudioBandwidth
         ct.ThrowIfCancellationRequested();
         string digest;
         using (var zip = File.OpenRead(archive)) digest = Convert.ToHexString(SHA256.HashData(zip));
-        return StudioUpdates.Stage(archive, digest, expectedSelected: selected.Commit, bundled: original);
+        return StudioUpdates.Stage(archive, digest, expectedSelected: selected.Commit, bundled: original,
+            expectedApproval: SHA256.HashData(json));
     }
 }

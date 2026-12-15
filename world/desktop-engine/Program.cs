@@ -69,6 +69,8 @@ internal static class Program
 internal sealed class EngineWindow : Form
 {
     private const string ReferenceTutorial = "https://www.youtube.com/watch?v=bJE2dUhmun8&t=2954s";
+    private const string RestaurantReference = "https://www.youtube.com/watch?v=Kt_JlRAzB0Q";
+    private const string ChesterMapReference = "https://www.google.com/maps/search/?api=1&query=Main+Street%2C+Chester%2C+SC";
     private const string SiteHost = "tgg-engine-studio.local";
     private const string StudioPath = "https://" + SiteHost + "/game-studio/index.html";
     private readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(16, 23, 34) };
@@ -111,19 +113,22 @@ internal sealed class EngineWindow : Form
         var studio = new ToolStripButton("Game Studio");
         var editor = new ToolStripButton("Playtest / Live Editor");
         var production = new ToolStripButton("Production Tools");
-        var reference = new ToolStripButton("Reference tutorial");
-        reference.Click += (_, _) =>
+        var reference = new ToolStripDropDownButton("References");
+        void OpenReference(string address)
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ReferenceTutorial) { UseShellExecute = true });
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true });
             }
             catch (Exception)
             {
-                MessageBox.Show("Could not open the tutorial in your default browser.", Text,
+                MessageBox.Show("Could not open the reference in your default browser.", Text,
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-        };
+        }
+        reference.DropDownItems.Add("Build/Buy tutorial (49:14)", null, (_, _) => OpenReference(ReferenceTutorial));
+        reference.DropDownItems.Add("Sims 4 restaurant gameplay", null, (_, _) => OpenReference(RestaurantReference));
+        reference.DropDownItems.Add("Chester Main Street map", null, (_, _) => OpenReference(ChesterMapReference));
         studio.Click += (_, _) => Navigate("");
         editor.Click += (_, _) => Navigate("#shared-test-room");
         production.Click += (_, _) => Navigate("#production-tools");
@@ -134,11 +139,14 @@ internal sealed class EngineWindow : Form
             try
             {
                 StudioUpdates.Rollback();
-                MessageBox.Show(this, "The bundled build will be used next launch. This session is unchanged.");
+                deliveryStatus.Text = "Auto-update idle: local approval required";
+                MessageBox.Show(this, "The bundled build will be used next launch. The approved download was revoked. This session is unchanged.");
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
         status.Text = "Opening local studio…";
+        deliveryStatus.Text = File.Exists(StudioBandwidth.ApprovalPath)
+            ? "Checking approved delivery…" : "Auto-update idle: local approval required";
         tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
@@ -168,7 +176,7 @@ internal sealed class EngineWindow : Form
             if (receiptKey != lastFailedReceipt) transientFailures = 0;
             if (transientFailures >= 5) return;
             var commit = await Task.Run(() => StudioBandwidth.Prepare(original, deliveryStop.Token));
-            if (!IsDisposed && commit is not null)
+            if (!IsDisposed && commit is not null && File.Exists(StudioBandwidth.ApprovalPath))
                 deliveryStatus.Text = "Update " + commit[..7] + " ready for next launch";
             lastFailedReceipt = null;
             transientFailures = 0;
@@ -179,6 +187,11 @@ internal sealed class EngineWindow : Form
         {
             if (!IsDisposed && !deliveryStop.IsCancellationRequested)
             {
+                if (!File.Exists(StudioBandwidth.ApprovalPath))
+                {
+                    deliveryStatus.Text = "Auto-update idle: local approval required";
+                    return;
+                }
                 lastFailedReceipt = receiptKey;
                 // Invalid receipts won't improve with retries. Interrupted transfers can resume.
                 transientFailures = ex is InvalidDataException or System.Text.Json.JsonException ? 5 : transientFailures + 1;

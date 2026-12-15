@@ -18,12 +18,15 @@ function fittingItem(c){
 test('120 built-in data kits provide 240 stable variants across 12 collections and 10 forms',()=>{
  assert.equal(BUILD_KITS.length,120);
  assert.equal(KIT_FURNITURE.length,240);
- assert.equal(FURNITURE_CATALOG.length,246);
+ const authoredIds=['lounge-chair','studio-stool','side-table','two-seat-sofa','tgg-compact-fridge','studio-room-divider'];
+ const kitIds=KIT_FURNITURE.map(i=>i.id);
+ assert.equal(FURNITURE_CATALOG.length,kitIds.length+authoredIds.length);
+ assert.deepEqual(FURNITURE_CATALOG.map(i=>i.id).sort(),[...kitIds,...authoredIds].sort());
  const divider=FURNITURE_CATALOG.find(item=>item.id==='studio-room-divider');
- assert.ok(divider && fittingItem(divider),'the new divider must fit a legal grid position');
+ assert.ok(divider && fittingItem(divider),'the divider still fits a legal grid position');
  assert.equal(BUILD_THEMES.length,12);
  assert.equal(new Set(BUILD_KITS.map(k=>k.id)).size,120);
- assert.equal(new Set(FURNITURE_CATALOG.map(i=>i.id)).size,246);
+ assert.equal(new Set(FURNITURE_CATALOG.map(i=>i.id)).size,FURNITURE_CATALOG.length);
  assert.equal(new Set(KIT_FURNITURE.map(i=>i.shape)).size,10);
  for(const k of BUILD_KITS){
   assert.equal(k.format,'tgg.build-kit.v1');
@@ -44,7 +47,7 @@ test('catalog filters preserve identity and combine collection, category and sea
  assert.ok(BUILD_CATEGORIES.includes('Seating'));
 });
 test('every furniture form has actual scene geometry and purchase/save/collision integration',()=>{
- const reps=KIT_FURNITURE.filter(i=>i.theme==='modern'&&i.finish==='A');
+ const reps=[...KIT_FURNITURE.filter(i=>i.theme==='modern'&&i.finish==='A'),FURNITURE_CATALOG.find(i=>i.id==='tgg-compact-fridge')];
  for(const c of reps){
   const item=fittingItem(c);assert.ok(item,c.id);
   const save={profile:{cash:1000},world:{life:{apartment:{lease:{unitId:'2b'},keys:true}}}};
@@ -55,6 +58,7 @@ test('every furniture form has actual scene geometry and purchase/save/collision
   refreshApartmentFurniture(scene,bought.save);
   const node=scene.playerFurniture.group.children[0];
   assert.ok(node,c.id);
+  if(c.shape==='fridge')assert.ok(node.getObjectByName('tgg-generated-fridge'));
   let meshes=0;
   node.traverse(m=>{if(m.isMesh){meshes++;assert.ok(m.geometry.attributes.position.count>0);}});
   assert.ok(meshes>=1&&meshes<=12,c.id+' mesh count '+meshes);
