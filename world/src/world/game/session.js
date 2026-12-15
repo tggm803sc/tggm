@@ -158,6 +158,8 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { createFurnitureFootPlant } from './furniture-foot-plant.js';
+import { calibratedWalkRate, createPlayerWalkContact } from './player-walk-contact.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
@@ -361,6 +363,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigure = null;
   let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
   let playerFootStride = INITIAL_FOOT_STRIDE;
+  let playerWalkContact = null;
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
@@ -922,6 +925,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footCameraSide = 0;
     footBodyHidden = false;
     playerFootStride = INITIAL_FOOT_STRIDE;
+    playerWalkContact = null;
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
@@ -970,6 +974,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         engine.disposeScene(playerMesh);
         playerFigure = figure;
         playerMesh = figure.lod;
+        playerWalkContact = approvedOnly ? createPlayerWalkContact(playerMesh, figure.model) : null;
         addFaceFill(playerMesh);
         playerMesh.position.set(player.x, 0, player.z);
         playerMesh.rotation.y = player.heading;
@@ -5559,7 +5564,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Capture the arms too: the seated pose rests forearms on the thighs, and
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
-    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
+    const footPlant = playerFigure && createFurnitureFootPlant({
+      root: playerMesh, model: playerFigure.model, seat, floorY: player.y || 0,
+    });
+    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY, footPlant,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
     if (seat.kind === 'sleep') {
@@ -5619,8 +5627,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
       playerFigure.mixer.update(delta);
+      furnitureRig.footPlant?.moveBody(playerMesh.position, pose.weight);
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+      furnitureRig.footPlant?.apply(pose.weight);
     } else {
       // One pose owns every joint: hips/knees fold to the seat and the arms
       // settle toward the thighs by the same weight, instead of bent legs
@@ -5741,8 +5751,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       playerFootStride = gait;
       if (gait.role !== playerFigure.role) playerFigure.setRole(gait.role, { fade: 0.22 });
-      playerFigure.action?.setEffectiveTimeScale(gait.rate);
+      const walk = playerWalkContact && gait.role === 'walk' && footLastTick?.grounded;
+      if (walk) playerMesh.rotation.y = playerWalkContact.face(player.heading, delta);
+      else playerWalkContact?.reset();
+      playerFigure.action?.setEffectiveTimeScale(walk ? calibratedWalkRate(gaitSpeed, gait.direction) : gait.rate);
       playerFigure.mixer.update(delta);
+      if (walk && playerFigure.action) {
+        const action = playerFigure.action;
+        playerWalkContact.apply({
+          phase: action.time / action.getClip().duration,
+          speed: gaitSpeed, direction: gait.direction, grounded: true, floorY: player.y,
+        });
+      }
     } else {
       animateAvatar(playerMesh, { speed: gaitSpeed, time: breathing, delta, talking: false });
       updateStudioFace(playerMesh, {
@@ -10251,6 +10271,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         body: playerFigure ? playerIdentity.id : approvedOnly ? null : 'studio-2026',
         bodyRole: playerFigure?.role || null,
         strideRate: mode === 'foot' && playerFigure ? playerFootStride.rate : null,
+        gaitContact: mode === 'foot' && !furnitureSeat && playerFigure?.role === 'walk' ? playerWalkContact?.state() || null : null,
         bodyVisible: !!playerMesh?.visible && (!approvedOnly || !!playerFigure),
         seated: playerSeated,
         seat: playerSeatId,
