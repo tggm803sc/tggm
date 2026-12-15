@@ -1,0 +1,55 @@
+name: TGG Engine Studio Windows alpha
+on:
+  pull_request:
+    paths:
+      - 'world/desktop-engine/**'
+      - 'world/src/**'
+      - 'world/game-studio/**'
+      - '.github/workflows/tgg-engine-studio-windows.yml'
+permissions:
+  contents: read
+jobs:
+  portable-windows:
+    runs-on: windows-2022
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - name: Build the same TGG World and Game Studio assets
+        run: |
+          npm ci --prefix world
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build --prefix world
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publish the native editor and stage local game files
+        run: |
+          dotnet publish world/desktop-engine/Tgg.Engine.Studio.csproj -c Release -r win-x64 --self-contained true -o out/TGG-Engine-Studio
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path out/TGG-Engine-Studio/web | Out-Null
+          Copy-Item -Path world/dist/* -Destination out/TGG-Engine-Studio/web -Recurse
+          Copy-Item world/desktop-engine/README.md out/TGG-Engine-Studio/START-HERE.md
+          @{ commit=$env:GITHUB_SHA; run=$env:GITHUB_RUN_ID } | ConvertTo-Json -Compress |
+            Set-Content -Path out/TGG-Engine-Studio/web/tgg-desktop-build.json -Encoding utf8NoBOM
+      - name: Check the native EXE accepts only a complete package
+        run: |
+          $root = (Resolve-Path out/TGG-Engine-Studio).Path
+          $exe = Join-Path $root 'TGG-Engine-Studio.exe'
+          $ok = Start-Process -FilePath $exe -ArgumentList '--validate-package' -WindowStyle Hidden -Wait -PassThru
+          if ($ok.ExitCode -ne 0) { throw 'Native EXE did not validate its packaged world and Studio pages.' }
+          $stamp = Join-Path $root 'web/tgg-desktop-build.json'
+          $moved = Join-Path $root 'web/tgg-desktop-build.tmp'
+          Move-Item -LiteralPath $stamp -Destination $moved
+          try {
+            $bad = Start-Process -FilePath $exe -ArgumentList '--validate-package' -WindowStyle Hidden -Wait -PassThru
+            if ($bad.ExitCode -ne 2) { throw 'Native EXE did not reject a missing build stamp.' }
+          } finally { Move-Item -LiteralPath $moved -Destination $stamp }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Engine-Studio-Windows-x64
+          path: out/TGG-Engine-Studio
+          if-no-files-found: error
+          retention-days: 7
