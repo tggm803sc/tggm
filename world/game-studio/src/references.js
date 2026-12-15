@@ -15,9 +15,8 @@ export function mountReferences(doc){
  function clear(){
   video.replaceChildren();link.hidden=true;link.removeAttribute('href');stop.hidden=true;copy.hidden=true;chosen=null;
  }
- form.addEventListener('submit',event=>{
-  event.preventDefault();
-  const ref=parseReference(input.value);
+ function openReference(raw){
+  const ref=parseReference(raw);
   if(!ref){status.textContent='Enter a valid HTTPS YouTube video link. Your playtest is unchanged.';return;}
   clear();chosen=ref;link.href=ref.url;link.hidden=false;
   const frame=doc.createElement('iframe');
@@ -25,6 +24,11 @@ export function mountReferences(doc){
   frame.style.cssText='display:block;width:100%;aspect-ratio:16/9;border:0;max-width:54rem;margin-top:1rem';
   frame.src='https://www.youtube-nocookie.com/embed/'+ref.id+(ref.start?'?start='+ref.start:'');video.append(frame);
   stop.hidden=false;copy.hidden=false;status.textContent='Reference opened. If YouTube blocks the embed, use Open on YouTube.';
+ }
+ form.addEventListener('submit',event=>{event.preventDefault();openReference(input.value);});
+ root.querySelector('[data-reference-preset]')?.addEventListener('click',event=>{
+  const url=event.currentTarget.dataset.referencePreset;
+  if(parseReference(url)){input.value=url;openReference(url);}
  });
  stop.addEventListener('click',()=>{clear();status.textContent='Reference closed. Your playtest is unchanged.';});
  copy.addEventListener('click',async()=>{
