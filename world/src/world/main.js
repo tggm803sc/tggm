@@ -938,15 +938,11 @@ function showWorldMap(initialLayer = 'meridian') {
       else showMenu();
     },
     onNavigate: (pointId) => {
+      if (!RUNTIME.session?.navigateTo(pointId)) return false;
       RUNTIME.worldMap?.close?.();
       RUNTIME.worldMap = null;
-      if (RUNTIME.session) {
-        RUNTIME.hud?.setPaused?.(false);
-        RUNTIME.session.navigateTo(pointId);
-        return;
-      }
-      startGame('free-roam');
-      RUNTIME.session?.navigateTo?.(pointId);
+      RUNTIME.hud?.setPaused?.(false);
+      return true;
     },
     onTravel: () => {
       RUNTIME.worldMap?.close?.();
@@ -2450,7 +2446,7 @@ function startGame(missionId, options = {}) {
   if (mindsetPreview) {
     disposeMindset = mountMindset({
       root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
-      route: () => session.navigateTo(session.digitalMindsetContext().inDistrict ? 'venue:studio-808' : 'journey:meridian'),
+      route: () => session.navigateTo('venue:studio-808'),
       transition: (action) => {
         const previous = RUNTIME.save;
         const next = advanceMindset(previous, action, session.digitalMindsetContext());

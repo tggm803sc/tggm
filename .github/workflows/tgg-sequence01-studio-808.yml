@@ -1,0 +1,51 @@
+name: TGG Sequence 01 - Chester to silent Digital Mindset
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/acceptance-continuous.mjs'
+      - 'world/scripts/playtest-bot*.mjs'
+      - '.github/workflows/tgg-sequence01-studio-808.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-sequence01-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  studio-808-touch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Check TGG Bot queue and exact-proof rules
+        run: node --test scripts/playtest-bot.test.mjs
+      - name: Start or resume the TGG Bot for Digital Mindset
+        env:
+          TGG_PLAYTEST_BOT_DIR: ${{ runner.temp }}/tgg-sequence01-studio-808
+        run: |
+          mkdir -p "$TGG_PLAYTEST_BOT_DIR"
+          set -o pipefail
+          node scripts/playtest-bot.mjs 2>&1 | tee "$TGG_PLAYTEST_BOT_DIR/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-sequence01-studio-808-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-sequence01-studio-808/
+          retention-days: 14
+          if-no-files-found: warn
