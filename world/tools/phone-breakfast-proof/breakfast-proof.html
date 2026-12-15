@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TGG Phone Playtest · Chester Breakfast</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#101828;color:#eef4ff}
+body{margin:0;padding:12px;max-width:1060px;margin-inline:auto}h1{font-size:1.3rem;margin:0 0 6px}
+p{margin:6px 0 10px}button{padding:.7rem;margin:0 4px 5px 0;font:inherit;min-height:44px}
+iframe{width:100%;height:68dvh;min-height:410px;border:1px solid #60779c;background:#101828}
+#state{color:#b8eaff} [hidden]{display:none}
+</style>
+<h1>TGG Phone Playtest · Chester Breakfast</h1>
+<p>Disposable career only. Start fresh, walk to the kitchen table, and follow the checks. No upload.</p>
+<p id="state" role="status">Checking the package…</p>
+<button id="before" disabled>Mark before breakfast</button>
+<button id="after" disabled>Check breakfast</button>
+<button id="reload" disabled>Reload for Continue</button>
+<button id="finish" disabled>Export receipt</button>
+<iframe id="game" title="Disposable TGG World test career" hidden></iframe>
+<script type="module">
+import { EXPECTED, snapshot, validMeal, receipt } from './breakfast-proof-core.mjs';
+const $ = id => document.getElementById(id);
+const frame = $('game'), say = value => $('state').textContent = value;
+const packageURL = new URL('./', location.href);
+const hashes = {};
+let baseline, eaten, documentAtMeal, touchCount = 0, touchAtBaseline = 0;
+function current() { return snapshot(frame.contentWindow.__TGG_WORLD__); }
+frame.addEventListener('load', () => {
+  frame.contentDocument?.addEventListener('pointerup', event => {
+    if (event.isTrusted && event.pointerType === 'touch') touchCount++;
+  }, true);
+});
+async function fetchFile(name) {
+  const r = await fetch(new URL(name, packageURL), { cache: 'no-store', redirect: 'error' });
+  if (!r.ok) throw Error('Missing packaged file: ' + name);
+  return r;
+}
+try {
+  if (!crypto.subtle) throw Error('Use localhost or a private HTTPS connection for this proof.');
+  const manifest = await (await fetchFile('tgg-preview-build.json')).json();
+  if (manifest.commit !== EXPECTED.commit || String(manifest.run) !== EXPECTED.run) throw Error('Wrong preview build.');
+  for (const [name, expected] of Object.entries(EXPECTED.files)) {
+    const bytes = await (await fetchFile(name)).arrayBuffer();
+    hashes[name] = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte =>
+      byte.toString(16).padStart(2, '0')).join('');
+    if (hashes[name] !== expected) throw Error('Packaged file did not match: ' + name);
+  }
+  frame.src = new URL('world.html?mission-preview=digital-mindset', packageURL);
+  frame.hidden = false;
+  $('before').disabled = false;
+  say('Build matched. Start a fresh disposable career. Mark the baseline at the table before ordering.');
+} catch (e) { say(e.message); }
+$('before').onclick = () => {
+  const currentState = current();
+  const prompt = frame.contentDocument?.querySelector('.w-prompt-label')?.textContent || '';
+  if (currentState?.scene !== 'scene-family-home' || currentState.meal === currentState.day ||
+      currentState.objective || !/kitchen table/i.test(prompt)) return say('Stand at the kitchen table in a fresh disposable career before recording breakfast.');
+  baseline = currentState; touchAtBaseline = touchCount;
+  $('before').disabled = true; $('after').disabled = false;
+  say('Baseline saved. Tap the in-game ACT button, let Jordan finish, then check breakfast.');
+};
+$('after').onclick = () => {
+  const result = current();
+  if (touchCount <= touchAtBaseline || !validMeal(baseline, result)) return say('Waiting for an in-game touch and a recorded free breakfast.');
+  eaten = result; documentAtMeal = frame.contentDocument;
+  $('after').disabled = true; $('reload').disabled = false;
+  say('Breakfast recorded and cash unchanged. Reload the disposable game and choose Continue.');
+};
+$('reload').onclick = () => {
+  $('reload').disabled = true; $('finish').disabled = false;
+  frame.contentWindow.location.reload();
+  say('Choose Continue in the game, then export your receipt.');
+};
+$('finish').onclick = () => {
+  const proof = receipt({before:baseline,after:eaten,resumed:current(),touch:touchCount>touchAtBaseline,
+    reloaded:frame.contentDocument!==documentAtMeal,hashes});
+  if (!proof) return say('Continue has not restored the same completed breakfast yet.');
+  const href = URL.createObjectURL(new Blob([JSON.stringify(proof, null, 2)], { type:'application/json' }));
+  const link = document.createElement('a'); link.href=href; link.download='tgg-breakfast-phone-proof.json'; link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+  say('Receipt saved locally. Browser touch was observed; physical hardware is not independently attested.');
+};
+</script>
+</html>
