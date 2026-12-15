@@ -6,6 +6,20 @@ import {
 import { mountBuildDesk } from './build-desk.js';
 
 mountBuildDesk();
+const quickRoom = document.querySelector('#chester-edit-play');
+quickRoom?.querySelector('button').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  const message = quickRoom.querySelector('[role=status]');
+  message.textContent = 'Loading local 3D room…';
+  try {
+    const { mountChesterQuickRoom } = await import('./chester-quick-room.js');
+    mountChesterQuickRoom(quickRoom);
+  } catch {
+    message.textContent = 'The 3D preview could not start. Check whether this browser supports WebGL and try again.';
+    button.disabled = false;
+  }
+});
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-game-production-supervisor-v1';

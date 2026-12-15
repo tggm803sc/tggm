@@ -36,3 +36,22 @@ Open `index.html` from the Vite-served world app at `/game-studio/index.html`. R
 node --test game-studio/test/*.test.mjs
 npm run build
 ```
+
+## Chester: Edit & Play
+
+Open **Chester: Edit & Play** on the existing Game Studio page. It lazily opens
+a small dining-room preview using the original Chester chair geometry. Move the
+chair, set lamp brightness, then select **Play** to walk using the arrows or the
+on-screen buttons. Return to **Stop and edit** to keep editing the same draft;
+**Close room** or reloading discards it. No full-game build, live save, file
+upload, server request for edits, or publish happens in that loop. This is a
+test room, not the Moving Day gameplay or a replacement for TGG World.
+
+Comparison steps: move Chair position from 0 to 1.00 m, Lamp brightness from
+25% to 75%, press Play, step forward, then Stop and edit. Time the edits and Play
+separately on the same computer if comparing engines. Run the local-source
+browser check with the app on port 4173:
+
+```sh
+node game-studio/test/accepted-edit-play.mjs
+```
