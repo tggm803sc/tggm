@@ -16,7 +16,11 @@ function call(instance,host,origin,headers={}){
     const req=request({hostname:'127.0.0.1',port:instance.port,path:'/__tgg/controller/start',method:'POST',
       headers:{host,origin,'content-type':'application/json','sec-fetch-site':'same-origin',...headers}},res=>{
       const chunks=[];res.on('data',x=>chunks.push(x));
-      res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString('utf8'))}));
+      res.on('end',()=>{
+        const raw=Buffer.concat(chunks).toString('utf8');
+        let parsed=raw;try{parsed=JSON.parse(raw);}catch{/* host denials can be plain text */}
+        resolve({status:res.statusCode,body:parsed});
+      });
       res.on('error',reject);
     });
     req.on('error',reject);req.end('{"mode":"vehicle"}');

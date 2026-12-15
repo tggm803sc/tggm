@@ -115,6 +115,8 @@ export default defineConfig({
         cloud: 'cloud.html',
         animatorsSupervisor: 'animators-supervisor/index.html',
         gameSupervisor: 'game-studio/index.html',
+        privateTruckController: 'game-studio/truck-controller.html',
+        studioWindowView: 'game-studio/window-view.html',
         digitalProductionSupervisor: 'film-studio/digital-production.html',
         conceptDesignerSupervisor: 'film-studio/concept-designer.html',
         studiosAssetReview: 'film-studio/asset-review.html',

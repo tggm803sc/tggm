@@ -107,3 +107,15 @@ export function createControllerPadClient({fetchImpl=globalThis.fetch}={}){
     clear(){id=null;vehicle=false;generation++;},
   });
 }
+
+// Consumed once by the local private server; kept out of storage and URLs.
+export async function claimStudioRole(code,role,fetchImpl=globalThis.fetch){
+  if(typeof code!=='string'||!PAIR.test(code)||!['host','pad'].includes(role))throw inputError('controller_invalid_code');
+  const response=await fetchImpl('/__tgg/connector/claim',{method:'POST',credentials:'same-origin',
+    headers:{'content-type':'application/json'},redirect:'error',
+    signal:AbortSignal.timeout(1500),body:JSON.stringify({code,role})});
+  if(!response.ok)throw inputError('controller_claim_denied');
+  const value=await response.json();
+  if(value?.ok!==true||value.role!==role)throw inputError('controller_claim_denied');
+  return true;
+}

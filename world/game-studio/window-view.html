@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TGG Remote · Studio Window</title>
+<style>body{background:#101722;color:#ecf2fa;font:1rem system-ui;margin:2rem auto;padding:0 1rem;max-width:50rem}button,input{font:inherit;padding:.6rem;margin:.2rem}img{display:block;width:100%;background:#000;margin-top:1rem}img:not([src]){display:none}label{display:block}button:focus-visible,input:focus-visible{outline:3px solid #87e8da}</style>
+<main><h1>TGG Remote · Studio Window</h1><p>View only. One approved Windows game window, no sound or remote input. The owner picks a window every time and can stop sharing immediately.</p>
+<form id="join"><label>One-time code <input id="code" type="password" maxlength="32" autocomplete="off" required></label>
+<button value="owner">Set up sharing</button><button value="viewer">Watch only</button></form>
+<button id="begin" hidden>Choose Studio window</button><button id="end" hidden>Stop sharing</button>
+<p id="status" role="status">Use an owner-issued private code. Do not put codes in links.</p>
+<img id="frame" alt="Live frame from the shared Studio window"></main>
+<script type="module" src="./src/studio-window-view.js"></script></html>

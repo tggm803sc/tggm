@@ -339,6 +339,8 @@ export async function createTggServer({
   appOrigin = null,
   localCoopPreview = null,
   authenticatePrivateController = null,
+  studioConnector = null,
+  studioWindowView = null,
 } = {}) {
   if (!adminToken) throw new Error('createTggServer needs an adminToken.');
   const strictControlHost = normalizeHostValue(controlHost, 'controlHost');
@@ -355,6 +357,16 @@ export async function createTggServer({
   if (strictPlanes && strictControlOrigin === strictAppOrigin) {
     throw new Error('controlOrigin and appOrigin must be different origins.');
   }
+  if(studioConnector && (!strictPlanes || studioConnector.origin!==strictAppOrigin
+      || !['127.0.0.1','::1'].includes(host) || typeof studioConnector.claim!=='function'
+      || typeof studioConnector.authenticate!=='function' || authenticatePrivateController!==null)){
+    throw new Error('Studio connector needs a matching, loopback-bound private application host.');
+  }
+  if(studioWindowView && (!studioConnector || studioWindowView.origin!==strictAppOrigin ||
+      typeof studioWindowView.handle!=='function')){
+    throw new Error('Studio Window View needs the existing private connector.');
+  }
+  const controllerAuth=studioConnector?studioConnector.authenticate:authenticatePrivateController;
   // Controller identity is injected by the private application host, never
   // inferred from viewer/admin credentials or client-provided identity headers.
   if (authenticatePrivateController !== null && (!strictPlanes || typeof authenticatePrivateController !== 'function')) {
@@ -362,7 +374,7 @@ export async function createTggServer({
   }
   const privateController = createPrivateControllerRelay({
     appOrigin: strictAppOrigin,
-    authenticate: authenticatePrivateController,
+    authenticate: controllerAuth,
   });
   const coop = createLocalCoopBoundary({
     bind: host, port, appOrigin: strictAppOrigin, controlOrigin: strictControlOrigin, handler: localCoopPreview,
@@ -463,10 +475,25 @@ export async function createTggServer({
       }
     }
 
+    if (pathname.startsWith('/__tgg/window-view/')) {
+      if (!studioWindowView || String(req.headers.host || '').toLowerCase()!==strictAppHost)
+        throw httpError(404,'Not found.','TGG_WINDOW_VIEW_OFF');
+      await studioWindowView.handle(req,res);
+      return;
+    }
+
+    if (pathname==='/__tgg/connector/claim') {
+      if (!studioConnector || String(req.headers.host || '').toLowerCase()!==strictAppHost) {
+        throw httpError(404,'Not found.','TGG_STUDIO_CONNECTOR_OFF');
+      }
+      await studioConnector.claim(req,res);
+      return;
+    }
+
     if (pathname.startsWith('/__tgg/controller/')) {
       // The relay below also enforces exact application Origin/Host and scope.
       // Do not let admin or viewer tokens grant game-input privileges.
-      if (!strictPlanes || !authenticatePrivateController
+      if (!strictPlanes || !controllerAuth
           || String(req.headers.host || '').toLowerCase() !== strictAppHost) {
         throw httpError(404, 'Not found.', 'TGG_PRIVATE_CONTROLLER_OFF');
       }

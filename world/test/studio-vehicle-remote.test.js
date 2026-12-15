@@ -30,7 +30,7 @@ test('private Studio remote requires active truck handoff, sends bounded driving
   };
   const remote=mountStudioVehicleRemote(root,{location:{href:'http://127.0.0.1:41858/'},client,
     read:()=>readout,drive:key=>directions.push(key),cancelInput:()=>cancels++});
-  const [start,,status,code]=root.children[0].children;
+  const [start,,status,code]=root.children[0].children.slice(-4);
   try{
     await start.onclick();
     assert.equal(starts,0);

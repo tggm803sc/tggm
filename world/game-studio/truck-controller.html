@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TGG Private Truck Controller</title>
+<style>body{font:system-ui, sans-serif;background:#111923;color:#eef4ff;margin:auto;padding:1rem;max-width:31rem}label,button{display:block;margin:.6rem 0}input,button{font:inherit;max-width:100%;min-height:44px}fieldset{border:1px solid #778;display:grid;grid-template-columns:1fr 1fr;gap:.5rem}fieldset button{touch-action:none}</style>
+<main><h1>Private Truck Controller</h1><p>Disposable room only. No desktop or save access.</p>
+<form id="claim"><label>One-time controller claim <input name="code" type="password" maxlength="32" autocomplete="off" required></label><button>Verify controller code</button></form>
+<form id="join" hidden><label>Game pairing code <input name="code" type="password" maxlength="20" autocomplete="off" required></label><button>Pair with truck</button></form>
+<output id="truck" role="status">Not connected.</output>
+<fieldset id="drive" disabled><legend>Hold to drive</legend>
+<button type="button" data-action="northwest">Drive left</button><button type="button" data-action="northeast">Drive right</button>
+<button type="button" data-action="north">Forward</button><button type="button" data-action="south">Reverse</button>
+</fieldset><button id="leave" type="button">Disconnect controller</button>
+</main><script type="module" src="./src/private-truck-controller.js"></script></html>
