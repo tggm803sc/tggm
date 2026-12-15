@@ -25,8 +25,11 @@ test('owner-only TGG connector scopes one-time claims to an isolated driving pai
         'content-length':Buffer.byteLength(body),...overrides,
       }},res=>{
         const chunks=[];res.on('data',x=>chunks.push(x));res.on('error',reject);
-        res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString('utf8')),
-          cookie:res.headers['set-cookie']?.[0]}));
+        res.on('end',()=>{
+        const raw=Buffer.concat(chunks).toString('utf8');
+        let parsed=raw;try{parsed=JSON.parse(raw);}catch{/* older server denial is plain text */}
+        resolve({status:res.statusCode,body:parsed,cookie:res.headers['set-cookie']?.[0]});
+      });
       });
       req.on('error',reject);req.end(body);
     });
