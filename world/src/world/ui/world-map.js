@@ -542,9 +542,11 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
               primary: true,
               key: 'TRACK',
               onclick: () => {
-                onNavigate(`venue:${venue.id}`);
-                notice = `GPS set · ${venue.name}`;
-                render();
+                const accepted = onNavigate(`venue:${venue.id}`);
+                if (!accepted) {
+                  notice = 'GPS not set. Resume your career or finish the current objective, then try again.';
+                  render();
+                }
               },
             })
           : null,

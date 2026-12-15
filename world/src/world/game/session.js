@@ -412,7 +412,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
-  let pinnedOpeningVenue = null; // transient final marker beyond the Meridian road leg
+  let pinnedOpeningVenue = null; // transient first-gig marker beyond the Meridian road leg
+  let pinnedMapVenue = null; // explicit venue selected on the world map
   let familyWelcomeShown = false;
   let guidance = null;
   const regionalPreloader = createRegionalPreloader();
@@ -3714,7 +3715,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
-    if (link.to === 'scene-district' && pinnedOpeningVenue) {
+    if (link.to === 'scene-district' && pinnedMapVenue) {
+      const target = pinnedMapVenue;
+      navigateTo('venue:' + target);
+    } else if (link.to === 'scene-district' && pinnedOpeningVenue) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       const target = pinnedOpeningVenue;
       pinnedOpeningVenue = null;
@@ -4471,8 +4475,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (routed) pinnedOpeningVenue = gig.venueId;
       return routed;
     }
-    // A manual destination or clear action replaces the previous gig route.
+    if (typeof pointId === 'string' && pointId.startsWith('venue:') && currentSceneId !== 'scene-district') {
+      const venue = venueById(pointId.slice('venue:'.length));
+      const hasRoad = currentSceneId === 'scene-family-home' || regionalRoadRoute(currentSceneId, 'scene-district')?.length;
+      if (!venue || !hasRoad || currentMissionId || sceneInfo?.venue) {
+        hud.showToast('No road route to that venue from here.', 3);
+        return false;
+      }
+      if (!navigateTo('journey:meridian')) return false;
+      pinnedMapVenue = venue.id;
+      hud.showToast(`GPS set · ${venue.name} via Meridian`, 5);
+      return true;
+    }
+    // A new direct destination or clear action replaces the deferred venue.
     pinnedOpeningVenue = null;
+    pinnedMapVenue = null;
     // A destination is a journey, not a marker: it swaps which gates the drive
     // passes through and rebuilds the route for the whole chain of scenes.
     if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
@@ -9154,6 +9171,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return {
         scene: currentSceneId,
         mode,
+        navigation: { journey: pinnedJourney, pendingVenue: pinnedMapVenue, target: navTarget?.id || null },
         player: {
           x: Number(player.x.toFixed(2)),
           y: Number((player.y || 0).toFixed(2)),

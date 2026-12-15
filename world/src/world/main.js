@@ -938,15 +938,11 @@ function showWorldMap(initialLayer = 'meridian') {
       else showMenu();
     },
     onNavigate: (pointId) => {
+      if (!RUNTIME.session?.navigateTo(pointId)) return false;
       RUNTIME.worldMap?.close?.();
       RUNTIME.worldMap = null;
-      if (RUNTIME.session) {
-        RUNTIME.hud?.setPaused?.(false);
-        RUNTIME.session.navigateTo(pointId);
-        return;
-      }
-      startGame('free-roam');
-      RUNTIME.session?.navigateTo?.(pointId);
+      RUNTIME.hud?.setPaused?.(false);
+      return true;
     },
     onTravel: () => {
       RUNTIME.worldMap?.close?.();
