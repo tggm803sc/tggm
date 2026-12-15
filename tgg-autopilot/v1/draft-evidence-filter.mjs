@@ -17,7 +17,7 @@ export function filterDraftEvidence({expectedHead,pr,policy={},checks=[],artifac
   const blockers=[];
   const finish=()=>({status:blockers.length?'held':'evidence_complete',head:sha(expectedHead)?expectedHead:null,blockers,readOnly:true});
   if(!sha(expectedHead)||pr?.head!==expectedHead){blockers.push(issues('head_unverified','identity'));return finish();}
-  if(!actor(pr.author)||!Array.isArray(policy.checks)||!policy.checks.length||
+  if(!actor(pr.author)||!Array.isArray(pr.contributors)||!Array.isArray(policy.checks)||!policy.checks.length||
     !Array.isArray(policy.artifacts)||!policy.artifacts.length||!Array.isArray(policy.eligibleHumans)||
     !Array.isArray(checks)||!Array.isArray(artifacts)||!Array.isArray(reviews)){
     blockers.push(issues('trusted_policy_missing','policy'));return finish();
@@ -37,11 +37,14 @@ export function filterDraftEvidence({expectedHead,pr,policy={},checks=[],artifac
   const excluded=new Set([actor(pr.author),...(Array.isArray(pr.contributors)?pr.contributors.map(actor):[])]);
   const allowed=new Set(policy.eligibleHumans.map(actor).filter(Boolean));
   const decisionStates=new Set(['APPROVED','CHANGES_REQUESTED','DISMISSED']);
-  const human=[...allowed].some(name=>{
+  let changesRequested=false;
+  const decisions=[...allowed].map(name=>{
     if(!name||excluded.has(name))return false;
     const decision=latest(reviews.filter(x=>x?.type==='User'&&actor(x.login)===name&&decisionStates.has(x.state)));
+    if(decision?.head===expectedHead&&decision.state==='CHANGES_REQUESTED')changesRequested=true;
     return decision?.head===expectedHead&&decision.state==='APPROVED';
   });
-  if(!human)blockers.push(issues('independent_exact_head_review_missing','human_review'));
+  if(changesRequested)blockers.push(issues('independent_changes_requested','human_review'));
+  if(!decisions.includes(true))blockers.push(issues('independent_exact_head_review_missing','human_review'));
   return finish();
 }
