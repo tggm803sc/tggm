@@ -12,6 +12,15 @@ try {
   await page.goto(address, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'beta-room-must-not-touch'));
   await page.getByRole('button', { name: 'Open disposable game' }).click();
+  const iframe = page.locator('iframe[title="TGG World beta gameplay"]');
+  const originalSrc = await iframe.getAttribute('src');
+  const android = page.getByRole('button', { name: 'Android-sized live preview' });
+  await android.click();
+  assert.equal(await android.getAttribute('aria-pressed'), 'true');
+  await page.getByText('Browser simulation, not a connected Android device.', { exact: false }).waitFor();
+  const viewport = await iframe.evaluate(el => [el.contentWindow.innerWidth, el.contentWindow.innerHeight]);
+  assert.deepEqual(viewport, [390, 844], 'same live game at a portrait Android-sized viewport');
+  assert.equal(await iframe.getAttribute('src'), originalSrc);
   const game = page.frameLocator('iframe[title="TGG World beta gameplay"]');
   await game.getByRole('button', { name: /^start a new life/i }).evaluate(x => x.click());
   const click = name => game.getByRole('button', { name }).first().evaluate(x => x.click());
@@ -36,6 +45,10 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1')), null);
   assert.ok(await page.evaluate(() => Boolean(localStorage.getItem('tgg-world:qa:beta-room:saves:v1'))));
+  await android.click();
+  assert.equal(await android.getAttribute('aria-pressed'), 'false');
+  assert.equal(await iframe.getAttribute('src'), originalSrc, 'leaving preview must not navigate');
+  assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await page.getByRole('button', { name: 'End test session' }).click();
   assert.equal(await page.locator('.beta-game').isVisible(), false);
