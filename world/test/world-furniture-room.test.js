@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyRoom, readRoom, validateRoom, changeRoom, furnitureSlots, roomPreset, footprint, ROOM_FORMAT } from '../src/world/life/furniture-room.js';
 import { buildApartments } from '../src/world/game/apartment-scene.js';
+import { createApartmentBuildPreview } from '../src/world/game/apartment-build-preview.js';
 import { refreshApartmentFurniture } from '../src/world/game/apartment-furniture.js';
 import { blockedByCapsule } from '../src/world/game/foot-physics.js';
 import { availableFurnitureSeat } from '../src/world/game/furniture-seating.js';
@@ -124,4 +125,29 @@ test('players place, rotate and remove a physical divider in the real apartment'
  assert.ok(sold.ok,sold.reason);
  refreshApartmentFurniture(scene,sold.save);
  assert.ok(!scene.colliders.some(c=>c.tag==='bought:divide-1'));
+});
+
+test('actual 2B cutaway restores ceiling and furniture and never changes gameplay state',()=>{
+ const scene=buildApartments({settings:{dynamicLights:0}});
+ const purchase=changeRoom(save(),room(),{colliders:scene.colliders});
+ assert.ok(purchase.ok,purchase.reason);
+ refreshApartmentFurniture(scene,purchase.save);
+ const ceiling=scene.root.getObjectByName('apartment-ceiling-unit-2b');
+ const owned=scene.playerFurniture.group;
+ const frozen=JSON.stringify([scene.colliders,scene.furnitureSeats,purchase.save]);
+ const disposed=[];
+ const preview=createApartmentBuildPreview(scene,node=>disposed.push(node));
+ assert.equal(ceiling.visible,false);
+ assert.equal(owned.visible,false);
+ preview.render({room:room(),candidate:{...item,x:item.x+.25},valid:true,selected:item.id});
+ const root=scene.root.getObjectByName('apartment-2b-build-preview');
+ assert.equal(root.getObjectByName('apartment-2b-placement-footprint').material.color.getHex(),0x30e0a1);
+ preview.render({room:room(),candidate:item,valid:false,selected:item.id});
+ assert.equal(root.getObjectByName('apartment-2b-placement-footprint').material.color.getHex(),0xff6377);
+ assert.equal(frozen,JSON.stringify([scene.colliders,scene.furnitureSeats,purchase.save]));
+ preview.close();preview.close();
+ assert.equal(ceiling.visible,true);
+ assert.equal(owned.visible,true);
+ assert.equal(scene.root.getObjectByName('apartment-2b-build-preview'),undefined);
+ assert.equal(disposed.filter(node=>node===root).length,1);
 });
