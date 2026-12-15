@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-2b-in-room-preview'
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'dot/world-2b-in-room-preview' || github.head_ref == 'dot/windows-studio-apartment-2b-mission1')
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     defaults:
