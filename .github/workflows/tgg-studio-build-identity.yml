@@ -1,0 +1,32 @@
+name: TGG Studio build identity
+on:
+  pull_request:
+    paths:
+      - 'world/game-studio/**'
+      - 'world/scripts/accept-studio-build-identity.mjs'
+      - '.github/workflows/tgg-studio-build-identity.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4173 --strictPort > /tmp/studio-identity-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 25); do
+            if curl -fs http://127.0.0.1:4173/game-studio/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/accept-studio-build-identity.mjs
