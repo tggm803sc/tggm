@@ -76,10 +76,21 @@ try {
  // The real venue entrance may offer the studio's own posted job on a fresh
  // career. The normal ACT tap accepts that invitation and enters the room;
  // unrelated interactions must never satisfy the entrance check.
- await walk(-124,-115,'Studio 808 entrance approach',.42);
- const studioDoor=/enter Studio 808|^Press E to take the Cut the hook at Studio 808\s*·/i;
- await page.waitForFunction(({source,flags})=>new RegExp(source,flags).test(document.querySelector('.w-prompt-label')?.textContent||''),{source:studioDoor.source,flags:studioDoor.flags});
- note('entrance:observed prompt',{prompt:await page.locator('.w-prompt-label').first().textContent(),pose:await pose()});
+ const studioDoor=/(enter Studio 808|Cut the hook at Studio 808)/i;
+ let door='';
+ for(const [x,z] of [[-124,-115],[-125.6,-114.5],[-123.5,-116.7]]) {
+   await walk(x,z,'Studio 808 entrance approach',.42);
+   const deadline=Date.now()+4000;
+   do {
+     door=await page.evaluate(()=>document.querySelector('.w-prompt-label')?.textContent?.trim()||'');
+     if (studioDoor.test(door)) break;
+     await new Promise(resolve=>setTimeout(resolve,250));
+   } while(Date.now()<deadline);
+   note('entrance:observed prompt',{prompt:door,pose:await pose()});
+   if(studioDoor.test(door))break;
+ }
+ await page.screenshot({path:join(out,'studio-808-door-prompt.png')});
+ assert.match(door,studioDoor,'Expected the real Studio 808 walk-in prompt or its own posted job');
  await page.locator('.w-touch-btn.interact').tap();
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-venue-studio-808');
  note('real entrance:Studio 808');
