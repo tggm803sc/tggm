@@ -145,6 +145,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
   coords.textContent='Grid '+x.toFixed(2)+', '+z.toFixed(2)+' · '+rotation+'°';
   const p=showCandidate?proposed():null,preview=p?footprint(p.items.at(-1)):null;
   const valid=p?validateRoom(p,{colliders}):null;
+  dialog.dataset.placementFeedback=valid?(valid.ok?'fits':'blocked'):'idle';
   onPreview?.(cutaway?{room:draft,candidate:p?.items.at(-1)??null,valid:valid?.ok===true,selected:showCandidate?selected:null}:null);
   for(let row=0;row<=6;row++)for(let col=0;col<=8;col++){
    const gx=BUILD_ZONE.minX+col/4,gz=BUILD_ZONE.minZ+row/4;

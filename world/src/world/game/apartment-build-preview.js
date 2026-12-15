@@ -14,7 +14,7 @@ export function createApartmentBuildPreview(scene,dispose){
  if(owned)owned.visible=false;
  const preview=new THREE.Group();preview.name='apartment-2b-build-preview';
  scene.root.add(preview);
- let draftMeshes=null,lastDraft=null,ghost=null,closed=false;
+ let draftMeshes=null,lastDraft=null,ghost=null,lastCandidate=null,closed=false;
  const zone=new THREE.BufferGeometry().setFromPoints([
   new THREE.Vector3(BUILD_ZONE.minX,.019,BUILD_ZONE.minZ),
   new THREE.Vector3(BUILD_ZONE.maxX,.019,BUILD_ZONE.minZ),
@@ -29,16 +29,22 @@ export function createApartmentBuildPreview(scene,dispose){
   const items=room.items.filter(item=>item.id!==selected);
   const key=JSON.stringify(items);
   if(key!==lastDraft){remove(draftMeshes);draftMeshes=buildApartmentFurnitureMeshes(items);preview.add(draftMeshes);lastDraft=key;}
+  const candidateKey=candidate?JSON.stringify([candidate,valid]):null;
+  if(candidateKey===lastCandidate)return;
+  lastCandidate=candidateKey;
   remove(ghost);ghost=null;
   if(!candidate)return;
   const p=footprint(candidate);
   if(!p)return;
   const w=p.maxX-p.minX,d=p.maxZ-p.minZ;
-  ghost=new THREE.Mesh(new THREE.BoxGeometry(w,.045,d),new THREE.MeshBasicMaterial({
-   color:valid?0x30e0a1:0xff6377,transparent:true,opacity:.72,depthWrite:false,
+  ghost=buildApartmentFurnitureMeshes([candidate]);
+  ghost.name='apartment-2b-placement-model';
+  const marker=new THREE.Mesh(new THREE.BoxGeometry(w+.055,.045,d+.055),new THREE.MeshBasicMaterial({
+   color:valid?0x30e0a1:0xff6377,transparent:true,opacity:.82,depthWrite:false,
   }));
-  ghost.name='apartment-2b-placement-footprint';
-  ghost.position.set((p.minX+p.maxX)/2,.043,(p.minZ+p.maxZ)/2);
+  marker.name='apartment-2b-placement-footprint';
+  marker.position.set((p.minX+p.maxX)/2,.043,(p.minZ+p.maxZ)/2);
+  ghost.add(marker);
   preview.add(ghost);
  }
  function show(camera){

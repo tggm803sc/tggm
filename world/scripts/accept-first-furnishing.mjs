@@ -88,7 +88,16 @@ try {
  assert.equal(await card.locator('svg[data-furniture-form="table"]').count(),1);
  await card.tap();
  assert.equal(await dialog.getByRole('heading',{name:'2B floor plan'}).evaluate(n=>document.activeElement===n),true);
+ await dialog.getByRole('button',{name:'Grid 11.75, 6',exact:true}).tap();
+ assert.equal(await dialog.getAttribute('data-placement-feedback'),'blocked');
+ assert.equal((await state()).cash,before.cash);
+ await screenshot('2b-preview-blocked');
  await dialog.getByRole('button',{name:'Grid 12.25, 7',exact:true}).tap();
+ await tap('Rotate 90°');
+ assert.equal(await dialog.getAttribute('data-placement-feedback'),'fits');
+ assert.equal((await state()).cash,before.cash);
+ assert.equal((await state()).room?.items?.length||0,0);
+ await screenshot('2b-preview-fits-rotated');
  await tap('Place / move');
  await dialog.getByText(/Layout cost \$65/).waitFor();
  assert.equal((await state()).cash,before.cash);
