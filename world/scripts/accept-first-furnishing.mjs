@@ -163,5 +163,29 @@ try {
  assert.equal(restored.lease,'2b');
  assert.equal(restored.keys,true);
  console.log('PASS: real fridge model mounted, rotated 270 degrees, charged exactly $145, and survived Continue.');
+
+ if(process.env.TGG_TEST_APARTMENT_SNACK==='1'){
+  const life=()=>page.evaluate(()=>{
+   const s=window.__TGG_WORLD__.save,a=s.world.life.activities||{};
+   return {hunger:a.stats?.hunger??75,snackHour:a.apartmentSnackHour,cash:s.profile.cash,apartment:s.world.life.apartment};
+  });
+  await stage(fridge.x-.77,fridge.z);
+  const prior=await life();
+  assert.ok(prior.hunger<100,'Disposable player has room for a snack');
+  await act(/grab a snack/);
+  await page.waitForFunction(()=>Number.isFinite(window.__TGG_WORLD__?.save?.world?.life?.activities?.apartmentSnackHour));
+  const ate=await life();
+  assert.ok(ate.hunger>prior.hunger);
+  assert.equal(ate.cash,prior.cash);assert.deepEqual(ate.apartment,prior.apartment);
+  await act(/grab a snack/);
+  assert.equal((await life()).snackHour,ate.snackHour);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await tap(/^continue(?:\s|$)/i);
+  await page.waitForFunction(()=>Number.isFinite(window.__TGG_WORLD__?.save?.world?.life?.activities?.apartmentSnackHour),null,{timeout:90000});
+  const saved=await life();
+  assert.equal(saved.snackHour,ate.snackHour);assert.equal(saved.cash,ate.cash);assert.deepEqual(saved.apartment,ate.apartment);
+  assert.ok(saved.hunger>prior.hunger);
+  console.log('PASS: 2B fridge snack increased fullness, changed no cash or lease, and survived Continue.');
+ }
  console.log(JSON.stringify({result:'PASS',input:'emulated Android touch',staged:['leasing-office','2B build point'],transaction:{cost:120,cash:continued.cash},mountedItems:continued.room.items,seatUsed:true,continuePreserved:true}));
 } finally { await browser.close(); }
