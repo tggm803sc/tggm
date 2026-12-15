@@ -55,7 +55,21 @@ const storageState = garageSave ? { cookies: [], origins: [{
   origin: new URL(base).origin,
   localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
 }] } : undefined;
-const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch });
+const noExternal=breakfastAnimation && process.env.TGG_BREAKFAST_NO_EXTERNAL==='1';
+const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch,
+  ...(noExternal ? {serviceWorkers:'block'} : {}),
+});
+const outsideRequests = new Set();
+if(noExternal){
+  const loopback=new URL(base);
+  if(loopback.protocol!=='http:'||loopback.hostname!=='127.0.0.1')throw Error('Offline breakfast needs the packaged loopback game.');
+  await page.context().route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(['blob:','data:'].includes(url.protocol)||url.origin===loopback.origin)return route.continue();
+    outsideRequests.add(url.origin);
+    return route.abort('blockedbyclient');
+  });
+}
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
@@ -1240,6 +1254,7 @@ try {
     batch: 17,
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
+    ...(noExternal ? {externalRequestsAllowed:false,blockedExternalOrigins:[...outsideRequests].sort(),packageOrigin:new URL(base).origin} : {}),
     viewport: { width, height },
     route: breakfastOnly ? 'chester-breakfast-feedback' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
