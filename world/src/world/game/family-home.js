@@ -151,6 +151,18 @@ function rug(root, x, z, w, d, color) {
   return mesh;
 }
 
+// TGG's own animated-feature palette: warm key lights, a restrained cobalt
+// counter-color, and matte materials. It does not add lights or post effects.
+export const CHESTER_STORYBOOK_PALETTE = Object.freeze({
+  ceilingKey: '#ffd4a1',
+  bedsideKey: '#ffc38a',
+  deskFill: '#9fbde8',
+  duvet: '#547580',
+  headboard: '#8f6656',
+  throw: '#754454',
+  windowGlass: '#759ac7',
+});
+
 function bedroomCeilingFixture(root, withLight) {
   const plate = new THREE.Mesh(new THREE.CylinderGeometry(.225, .225, .042, 24),
     material('#403a35', { roughness: .42, metalness: .25 }));
@@ -163,7 +175,7 @@ function bedroomCeilingFixture(root, withLight) {
   diffuser.position.set(-6, CEILING - .078, -3.4);
   root.add(plate, diffuser);
   if (withLight) {
-    const light = new THREE.PointLight('#ffe4c6', 2.75, 6.5, 2);
+    const light = new THREE.PointLight(CHESTER_STORYBOOK_PALETTE.ceilingKey, 2.75, 6.5, 2);
     light.name = 'chester-bedroom-soft-pool';
     light.position.set(-6, CEILING - .62, -3.4);
     root.add(light);
@@ -193,7 +205,7 @@ function ceilingLamp(root, x, z, withLight) {
  * and the view with geometry only — no canvas, no DOM, no texture download —
  * so the home still builds in a headless test.
  */
-function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
+function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2, tint = null) {
   const group = new THREE.Group();
   group.name = 'window';
   const frameMat = material('#332c26', { roughness: 0.75 });
@@ -237,10 +249,11 @@ function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(innerW, innerH),
     new THREE.MeshStandardMaterial({
-      color: '#dfeef6', metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.16, depthWrite: false,
+      color: tint ?? '#dfeef6', metalness: 0.1, roughness: 0.06, transparent: true, opacity: tint ? .35 : .16, depthWrite: false,
     }),
   );
   glass.position.set(0, 0, 0.035);
+  if (tint) glass.name = 'chester-bedroom-blue-window';
   group.add(glass);
   group.position.set(x, y, z);
   group.rotation.y = rotationY;
@@ -256,8 +269,8 @@ function bedroom(root, colliders, withLight) {
   colliders.push({ minX: -7, maxX: -5, minZ: -6.25, maxZ: -4.35, tag: 'bed-cover' });
   const wood = pbrMaterial('walnut', { color: '#49352a' });
   const linen = pbrMaterial('linen', { color: '#e5dfd1' });
-  const duvet = pbrMaterial('duvet', { color: '#848c99' });
-  const upholstered = pbrMaterial('fabric', { color: '#a39b8f' });
+  const duvet = pbrMaterial('duvet', { color: CHESTER_STORYBOOK_PALETTE.duvet, roughness: .93 });
+  const upholstered = pbrMaterial('fabric', { color: CHESTER_STORYBOOK_PALETTE.headboard, roughness: .91 });
   const soft = (name, w, h, d, radius, mat, x, y, z) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
     mesh.name = name;
@@ -279,7 +292,7 @@ function bedroom(root, colliders, withLight) {
   }
   // A folded throw stays below the actor's established sleeping height.
   soft('bed-folded-throw', 1.98, 0.045, 0.32, 0.02,
-    pbrMaterial('fabric', { color: '#394958' }), -6, 0.754, -4.56);
+    pbrMaterial('fabric', { color: CHESTER_STORYBOOK_PALETTE.throw, roughness: .97 }), -6, 0.754, -4.56);
   // Nightstand and lamp.
   solid(root, colliders, { x: -7.6, z: -5.9, w: 0.5, d: 0.45, h: 0.55, color: '#3d2c24', tag: 'nightstand' });
   const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.26, 24), pbrMaterial('warmShade'));
@@ -289,8 +302,9 @@ function bedroom(root, colliders, withLight) {
   lampStem.position.set(-7.6, 0.65, -5.9);
   root.add(lampStem);
   if (withLight) {
-    const bedside = new THREE.PointLight('#ffd0a0', 3, 3.5, 2);
+    const bedside = new THREE.PointLight(CHESTER_STORYBOOK_PALETTE.bedsideKey, 3, 3.5, 2);
     bedside.position.set(-7.6, 0.88, -5.9);
+    bedside.name = 'chester-bedroom-amber-bedside';
     root.add(bedside);
   }
   // Wardrobe.
@@ -329,7 +343,7 @@ function bedroom(root, colliders, withLight) {
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
   // The previous picture was mounted inside the bedroom doorway. Move it onto solid wall.
   roofArt(root, -3.19, 1.8, -1.65, -1);
-  windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2);
+  windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2, CHESTER_STORYBOOK_PALETTE.windowGlass);
   bedroomCeilingFixture(root, withLight);
 }
 
@@ -902,7 +916,7 @@ function finishings(root, withPracticals, walls) {
   add(0.5, 0.34, 0.05, material('#22262b'), -8.9, 1.32, -5.6);
   add(0.4, 0.5, 0.04, material('#c9a25c', { roughness: 0.8 }), -3.19, 1.75, -4.7);
   // Keep the desk readable without a second light washing the bedroom ceiling.
-  practical(-3.66, 1.21, -5.83, '#dcebf2', 1.8, 2.4);
+  practical(-3.66, 1.21, -5.83, CHESTER_STORYBOOK_PALETTE.deskFill, 1.8, 2.4);
 
   // --- Bathroom: mirror, vanity, fixtures, towels -------------------------
   add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
