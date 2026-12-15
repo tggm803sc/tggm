@@ -68,7 +68,7 @@ for(const [id,working,label,make] of [
  ['tgg-map-render','Rendering current camera…','PNG rendered',()=>captureMapPng(renderer,scene,camera)],
  ['tgg-map-model','Exporting Chester meshes…','3D model exported',async()=>{
   const p=buildChesterPackage(placements);
-  return exportMapGlb(importGeoWorld(p.collection,p),createGeoScene,new GLTFExporter());
+  return exportMapGlb(importGeoWorld(p.collection,p),district=>createGeoScene(district,{attachBuildingGlazing:true}),new GLTFExporter());
  }],
 ]){
  const button=document.getElementById(id);
