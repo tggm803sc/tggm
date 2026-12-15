@@ -6572,8 +6572,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (furnitureBuild && furnitureGhost?.wide && currentSceneId==='scene-apartments' && mode==='foot') {
       const {x,z}=furnitureGhost.node.position;
-      engine.camera.position.set(Math.max(10.8,x-1.05),2.15,Math.max(4.65,z-2.6));
-      engine.camera.lookAt(x-.88,.58,z);
+      engine.camera.position.set(10.7,1.72,4.08);
+      // Looking toward +Z puts smaller world X at screen-right.
+      engine.camera.lookAt(x+.92,.55,z);
       return;
     }
     if (collisionOverlay) {

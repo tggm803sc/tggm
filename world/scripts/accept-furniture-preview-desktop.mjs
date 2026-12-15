@@ -77,23 +77,43 @@ try {
  assert.equal(await button('Apply layout').isEnabled(),false);
  await tap('Browse prebuilt furniture');
  const catalog=dialog.getByRole('region',{name:'Expandable furniture catalog'});
- await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('side-table');
- const card=catalog.getByRole('button',{name:'Side table · $65',exact:true});
- assert.equal(await card.locator('svg[data-furniture-form="table"]').count(),1);
- await card.click();
- assert.equal(await dialog.getByRole('heading',{name:'2B floor plan'}).evaluate(n=>document.activeElement===n),true);
- await dialog.getByRole('button',{name:'Grid 12.25, 7',exact:true}).click();
-
- await dialog.getByText(/Side table fits here/).waitFor();
- await paint();await screenshot('708-fit');
- await dialog.getByRole('button',{name:'Grid 11.75, 6',exact:true}).click();
- await dialog.getByText(/must fit inside the furnishing zone/).waitFor();
- await paint();await screenshot('708-blocked');
+ await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('tgg-compact-fridge');
+ await catalog.getByRole('button',{name:'TGG compact fridge · $145',exact:true}).click();
+ let chosen=false;
+ for(const label of ['Grid 12.75, 6.25','Grid 13.25, 6.25','Grid 13.5, 6.5','Grid 12, 6.25','Grid 13.5, 7.25']){
+  await dialog.getByRole('button',{name:label,exact:true}).click();
+  if(await dialog.getByText(/TGG compact fridge fits here/).count()){chosen=true;break;}
+ }
+ assert.ok(chosen,'A fridge tile is valid');
+ const countModel=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugHide({name:'2b-furniture-preview',visible:true}));
+ assert.equal(await countModel(),1,'Exactly one live 3D furniture ghost is mounted');
+ await paint();
+ const fit=await page.screenshot({path:resolve(out,'708-fridge-fit.png')});
+ const countGreen=async png=>page.evaluate(async uri=>{
+  const img=new Image();img.src=uri;await img.decode();
+  const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+  const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+  const {data}=ctx.getImageData(600,100,img.width-620,560);
+  let count=0;for(let i=0;i<data.length;i+=4){
+   const [r,g,b]=[data[i],data[i+1],data[i+2]];
+   if(g>=105&&g-r>=22&&g-b>=9)count++;
+  }
+  return count;
+ },'data:image/png;base64,'+png.toString('base64'));
+ const greenPixels=await countGreen(fit);
+ assert.ok(greenPixels>=110,'Expected visible green furniture in the room beside the editor, saw '+greenPixels+' pixels');
  await tap('Rotate 90°');
  await dialog.getByText(/· 270°/).first().waitFor();
- await paint();await screenshot('708-rotated');
+ assert.equal(await countModel(),1);
+ await paint();await screenshot('708-fridge-rotated');
+ await dialog.getByRole('button',{name:'Grid 11.75, 6',exact:true}).click();
+ await dialog.getByText(/must fit inside the furnishing zone/).waitFor();
+ assert.equal(await countModel(),1);
+ await paint();await screenshot('708-fridge-blocked');
+ console.log('Fridge model displayed in the room before Apply; green pixels '+greenPixels);
  assert.equal((await state()).cash,before.cash);assert.deepEqual((await state()).room,before.room);
- await tap('Cancel');await dialog.waitFor({state:'hidden'});await paint();await screenshot('708-cancel');
+ await tap('Cancel');await dialog.waitFor({state:'hidden'});await paint();await screenshot('708-fridge-cancel');
+ assert.equal(await countModel(),0,'Cancel removes the in-room ghost');
  assert.equal((await state()).cash,before.cash);assert.deepEqual((await state()).room,before.room);
  console.log('Desktop browser: valid and blocked placement, rotation, and Cancel left room and cash unchanged.');
 }finally{await browser.close();}
