@@ -97,7 +97,8 @@ try {
  await page.screenshot({path:join(out,'studio-808-walk-in.png')});
  await walk(3.1,3.1,'right aisle');
  await walk(3.1,-4.9,'back aisle');
- await walk(0,-5.75,'Maya desk');
+ // Stop on the accessible side of the desk collision; the game's own atDesk check still gates the interaction.
+ await walk(0,-4.55,'Maya desk approach',.42);
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.digitalMindsetContext().atDesk);
  await tap('Digital Mindset · open desk');
  await tap('Sit at the desk');
