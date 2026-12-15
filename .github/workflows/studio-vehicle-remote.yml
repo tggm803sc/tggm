@@ -13,6 +13,10 @@ on:
       - 'world/game-studio/truck-controller.html'
       - 'world/game-studio/src/private-truck-controller.js'
       - 'world/test/studio-connector.test.js'
+      - 'world/test/studio-window-view.test.js'
+      - 'world/server/lib/studio-window-view.mjs'
+      - 'world/game-studio/window-view.html'
+      - 'world/game-studio/src/studio-window-view.js'
       - 'world/test/tgg-server-private-controller.test.js'
       - 'world/test/studio-vehicle-remote.test.js'
       - '.github/workflows/studio-vehicle-remote.yml'
@@ -29,4 +33,4 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '20'
-      - run: node --test world/test/studio-vehicle-remote.test.js world/test/tgg-server-private-controller.test.js world/test/studio-connector.test.js
+      - run: node --test world/test/studio-vehicle-remote.test.js world/test/tgg-server-private-controller.test.js world/test/studio-connector.test.js world/test/studio-window-view.test.js
