@@ -6,6 +6,7 @@
  */
 import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
+import { tvWorldPrompt } from './tv-remote.js';
 import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
@@ -95,7 +96,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Bottom-center: prompt, subtitles, toast.
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
   const promptFill = h('span', { class: 'w-prompt-fill' });
-  const promptHint = h('span', { class: 'w-prompt-hint', 'aria-hidden': 'true', text: touch ? 'ACT' : 'E' });
+  const tvRemote = document.documentElement?.dataset?.tggControls === 'tv';
+  const promptHint = h('span', { class: 'w-prompt-hint', 'aria-hidden': 'true', text: tvRemote ? 'OK' : touch ? 'ACT' : 'E' });
   const prompt = h(
     'button',
     {
@@ -592,13 +594,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     prompt.classList.remove('hidden');
-    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
+    const label = tvRemote ? tvWorldPrompt(text) : text;
+    if (promptLabel.textContent !== label || prompt.dataset.kind !== promptKind(text, progress)) {
       const kind = promptKind(text, progress);
-      promptLabel.textContent = text;
+      promptLabel.textContent = label;
       prompt.dataset.kind = kind;
-      prompt.setAttribute('aria-label', text);
+      prompt.setAttribute('aria-label', label);
       prompt.tabIndex = kind === 'guide' ? -1 : 0;
-      promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+      promptHint.textContent = tvRemote ? (kind === 'hold' ? 'HOLD OK' : 'OK')
+        : kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
     }
     promptFill.style.width = `${Math.round((progress || 0) * 100)}%`;
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
@@ -632,7 +636,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       tutorial.classList.add('hidden');
       return;
     }
-    tutorial.textContent = tutorialForControls(text, touch);
+    tutorial.textContent = tvRemote ? tvWorldPrompt(text).replace(/\bWASD to walk\b/g, 'D-pad to walk')
+      : tutorialForControls(text, touch);
     tutorial.classList.remove('hidden');
     clearTimeout(tutorial.dataset.timer);
     tutorial.dataset.timer = String(

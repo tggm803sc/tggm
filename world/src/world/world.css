@@ -6928,3 +6928,31 @@ body[data-world-display="tv"] .w-hud {
 .w-menu-settings[hidden] {
   display: none;
 }
+
+/* Browser TV controls are opt-in (or a Samsung Tizen browser) and don't
+   change the standard keyboard and touch layouts. */
+html[data-tgg-controls="tv"] .w-tv-remote-hint {
+  position: fixed;
+  z-index: 170;
+  right: max(3vw, env(safe-area-inset-right, 0px));
+  bottom: max(2vh, env(safe-area-inset-bottom, 0px));
+  max-width: 70vw;
+  padding: .4rem .65rem;
+  border: 1px solid #bda775;
+  border-radius: .4rem;
+  background: #141923;
+  color: #fff2d6;
+  font: 700 clamp(.75rem, 1.25vw, 1.1rem)/1.3 system-ui, sans-serif;
+  pointer-events: none;
+}
+html[data-tgg-controls="tv"] #world-root :is(button, a, [role="tab"]):focus {
+  outline: 3px solid #ffe0a0;
+  outline-offset: 3px;
+}
+html[data-tgg-controls="tv"] .tgg-pause-esc {
+  font-size: 0;
+}
+html[data-tgg-controls="tv"] .tgg-pause-esc::after {
+  content: "BACK · RESUME";
+  font-size: .75rem;
+}

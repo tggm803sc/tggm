@@ -91,6 +91,7 @@ import { detectProfile, webglSupported } from './game/engine.js';
 import { effectiveDisplayProfile, normalizeDisplayProfile, uiScaleFor } from './display.js';
 import { enterFullscreen } from './fullscreen.js';
 import { isFullscreenLaunch, launchMissionId } from './launch.js';
+import { installTVRemote } from './game/tv-remote.js';
 import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
@@ -199,6 +200,7 @@ import { executionMode } from '../agency/workflow.js';
 import { h } from '../ui/dom.js';
 
 const root = document.getElementById('world-root');
+installTVRemote(root);
 const RUNTIME = {
   project: null,
   save: null,

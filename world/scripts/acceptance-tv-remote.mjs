@@ -1,0 +1,140 @@
+// Chromium maps a keyboard to the TV's DOM keys; this is not a Tizen emulator.
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const url = new URL(process.argv[2] || 'http://127.0.0.1:4173/world.html');
+url.searchParams.set('controls', 'tv');
+const output = process.env.TGG_EVIDENCE_DIR || '/tmp/tgg-tv-remote';
+await mkdir(output, { recursive: true });
+const fixtures = await readFile(new URL('../test/fixtures/garage-before-load.json', import.meta.url), 'utf8');
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--disable-dev-shm-usage', '--no-sandbox'] });
+const errors = [];
+const pageFor = async options => {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 }, reducedMotion: 'reduce', ...options });
+  page.setDefaultTimeout(90000);
+  page.on('pageerror', error => errors.push(error.message));
+  return page;
+};
+
+async function choose(page, label) {
+  const visited = new Set();
+  for (let count = 0; count < 90; count++) {
+    const name = await page.evaluate(() => {
+      const el = document.activeElement;
+      return (el?.getAttribute('aria-label') || el?.querySelector('.w-menu-entry-label')?.textContent ||
+        el?.textContent || '').trim().replace(/\s+/g, ' ');
+    });
+    visited.add(name.slice(0, 90));
+    if (label.test(name)) {
+      await page.keyboard.press('Enter');
+      return;
+    }
+    await page.keyboard.press('ArrowDown');
+  }
+  throw new Error('TV focus never found ' + label + ': ' + [...visited].join(' · '));
+}
+
+async function back(page) {
+  // Emulate the browser's Samsung semantic Back event; no privileged API.
+  await page.evaluate(() => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Back', bubbles: true, cancelable: true,
+  })));
+}
+
+async function holdUntil(page, key, predicate, arg) {
+  await page.keyboard.down(key);
+  try { await page.waitForFunction(predicate, arg, { timeout: 60000 }); }
+  finally { await page.keyboard.up(key); }
+}
+
+async function started(page) {
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session.debugPose().scene === 'scene-family-home');
+  assert.equal(await page.locator('html').getAttribute('data-tgg-controls'), 'tv');
+}
+
+try {
+  const fresh = await pageFor();
+  await fresh.goto(url.href, { waitUntil: 'domcontentloaded' });
+  await fresh.getByRole('button', { name: /^start a new life/i }).first().waitFor();
+  await choose(fresh, /^start a new life/i);
+  const characterName = fresh.getByLabel('Character name');
+  await characterName.waitFor();
+  // Deliberately establish editor focus with automation; arrows and Backspace
+  // then run as genuine browser editing keys, not game movement/actions.
+  await characterName.focus();
+  await characterName.fill('JordanQ');
+  await fresh.keyboard.press('Backspace');
+  assert.equal(await characterName.inputValue(), 'Jordan');
+  await characterName.blur();
+  const menu = name => fresh.getByRole('button', { name }).first();
+  // Creator choice screens are unchanged; use existing buttons for setup to
+  // keep this gate scoped to initial TV focus and gameplay controls.
+  await menu(/^continue$/i).click();
+  await fresh.locator('.w-card-choice').first().click();
+  await menu(/^continue$/i).click();
+  await menu(/^continue$/i).click();
+  await fresh.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).click();
+  await menu(/^continue$/i).click();
+  await menu(/^start career$/i).click();
+  await fresh.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
+  await fresh.locator('.w-menu-entry:not(.is-disabled)').first().click({ noWaitAfter: true });
+  await started(fresh);
+  await fresh.waitForFunction(() => /OK.*get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || ''));
+  const wakePrompt = fresh.locator('.w-prompt');
+  await wakePrompt.focus();
+  await wakePrompt.evaluate(el => {
+    el.dataset.qaClicks = '0';
+    el.addEventListener('click', () => { el.dataset.qaClicks = String(Number(el.dataset.qaClicks) + 1); });
+  });
+  assert.equal(await wakePrompt.evaluate(el => document.activeElement === el), true);
+  assert.equal(await wakePrompt.locator('.w-prompt-hint').textContent(), 'OK');
+  await fresh.screenshot({ path: output + '/tv-bedroom-ok.png' });
+  await fresh.keyboard.press('Enter');
+  await fresh.waitForFunction(() => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('wake'));
+  assert.equal(await wakePrompt.getAttribute('data-qa-clicks'), '0');
+  console.log('PASS focused bedroom OK reaches ACT, no duplicate native button click');
+  const start = await fresh.evaluate(() => window.__TGG_WORLD__.session.debugPose().player);
+  await holdUntil(fresh, 'ArrowUp', ({x,z}) => {
+    const p = window.__TGG_WORLD__.session.debugPose().player;
+    return Math.hypot(p.x-x,p.z-z)>0.22;
+  }, start);
+  await back(fresh);
+  await fresh.locator('.w-pause:not([hidden])').waitFor();
+  await fresh.screenshot({ path: output + '/tv-pause.png' });
+  await choose(fresh, /save career/i);
+  await fresh.locator('.w-pause').waitFor({ state: 'hidden' });
+  const saved = await fresh.evaluate(() => JSON.parse(localStorage.getItem('tgg-world:saves:v1')));
+  assert.ok(saved.slots.some(s => s.world.entry.movingDay.done.includes('wake')));
+  console.log('PASS title D-pad/Enter, native name editing, OK bed, D-pad movement, Back pause, D-pad save');
+  await fresh.close();
+
+  const garage = await pageFor({storageState:{cookies:[],origins:[{origin:url.origin,
+    localStorage:[{name:'tgg-world:saves:v1',value:fixtures}],
+  }]}});
+  await garage.goto(url.href,{waitUntil:'domcontentloaded'});
+  await garage.getByRole('button',{name:/^continue\b/i}).first().waitFor();
+  await choose(garage,/^continue\b/i);
+  await started(garage);
+  console.log('Fixture resumed on foot in the family garage');
+  await garage.waitForFunction(() => /OK.*load the boxes/i.test(document.querySelector('.w-prompt-label')?.textContent || ''));
+  await garage.keyboard.press('Enter');
+  await garage.waitForFunction(() => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('load'));
+  await garage.waitForFunction(() => /OK.*get in your car/i.test(document.querySelector('.w-prompt-label')?.textContent || ''));
+  await garage.keyboard.press('Enter');
+  await garage.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  const car = await garage.evaluate(() => window.__TGG_WORLD__.session.debugDriveState());
+  await holdUntil(garage, 'ArrowUp', ({x,z}) => {
+    const p = window.__TGG_WORLD__.session.debugDriveState();
+    return p.canDrive && Math.hypot(p.x-x,p.z-z)>0.35;
+  },car);
+  await garage.screenshot({path:output+'/tv-driving.png'});
+  await back(garage);
+  await garage.locator('.w-pause:not([hidden])').waitFor();
+  await back(garage);
+  await garage.locator('.w-pause').waitFor({state:'hidden'});
+  assert.deepEqual(errors, []);
+  console.log('PASS garage fixture Continue, OK load, OK driver seat, D-pad throttle, Back pause/resume');
+} finally {
+  await browser.close();
+}

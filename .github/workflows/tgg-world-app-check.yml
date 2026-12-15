@@ -72,6 +72,7 @@ jobs:
           node scripts/browser/smoke-production-supervisors.mjs http://127.0.0.1:4173
           node tools/tgg-browser/run.mjs --base http://127.0.0.1:4173 --only mission,mobile --evidence "$TGG_WORLD_EVIDENCE/browser-runs"
           node scripts/measure-world-perf.mjs http://127.0.0.1:4173 "$TGG_WORLD_EVIDENCE/perf/world-perf.json"
+          TGG_EVIDENCE_DIR="$TGG_WORLD_EVIDENCE/tv-remote" node scripts/acceptance-tv-remote.mjs http://127.0.0.1:4173/world.html
 
       # Keep the screenshots, reports and performance sample even when gameplay
       # fails: a failure without evidence cannot be fixed.
