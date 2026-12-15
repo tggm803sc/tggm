@@ -340,6 +340,7 @@ export async function createTggServer({
   localCoopPreview = null,
   authenticatePrivateController = null,
   studioConnector = null,
+  studioWindowView = null,
 } = {}) {
   if (!adminToken) throw new Error('createTggServer needs an adminToken.');
   const strictControlHost = normalizeHostValue(controlHost, 'controlHost');
@@ -360,6 +361,10 @@ export async function createTggServer({
       || !['127.0.0.1','::1'].includes(host) || typeof studioConnector.claim!=='function'
       || typeof studioConnector.authenticate!=='function' || authenticatePrivateController!==null)){
     throw new Error('Studio connector needs a matching, loopback-bound private application host.');
+  }
+  if(studioWindowView && (!studioConnector || studioWindowView.origin!==strictAppOrigin ||
+      typeof studioWindowView.handle!=='function')){
+    throw new Error('Studio Window View needs the existing private connector.');
   }
   const controllerAuth=studioConnector?studioConnector.authenticate:authenticatePrivateController;
   // Controller identity is injected by the private application host, never
@@ -468,6 +473,13 @@ export async function createTggServer({
           return;
         }
       }
+    }
+
+    if (pathname.startsWith('/__tgg/window-view/')) {
+      if (!studioWindowView || String(req.headers.host || '').toLowerCase()!==strictAppHost)
+        throw httpError(404,'Not found.','TGG_WINDOW_VIEW_OFF');
+      await studioWindowView.handle(req,res);
+      return;
     }
 
     if (pathname==='/__tgg/connector/claim') {
