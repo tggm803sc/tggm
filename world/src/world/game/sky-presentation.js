@@ -17,9 +17,10 @@ export function resolveSceneSky(scene, cached) {
   }
   if (!dome) dome = scene?.getObjectByName?.('sky-dome') || null;
   if (dome?.material) {
-    dome.material.depthTest = false;
+    const opaqueOcclusion = dome.userData.opaqueOcclusion === true;
+    dome.material.depthTest = opaqueOcclusion;
     dome.material.depthWrite = false;
-    dome.renderOrder = -1000;
+    dome.renderOrder = opaqueOcclusion ? 1000 : -1000;
     dome.frustumCulled = false;
   }
   return dome;
@@ -46,13 +47,13 @@ export function skyPalette({ mode = 'night', sky = '#0b131f', fog = '#101a27',
 // A camera-centred background, not scenery: robust to every moving far plane,
 // zoom and AO budget. Translation is removed from viewMatrix and projected
 // depth is forced to w, so the horizon doesn't move with the garage handoff.
-export function buildRegionalSky() {
+export function buildRegionalSky({ opaqueOcclusion = false } = {}) {
   const uniforms = {
     zenith: { value: new Color() }, middle: { value: new Color() },
     horizon: { value: new Color() }, ground: { value: new Color() },
   };
   const material = new ShaderMaterial({
-    uniforms, side: BackSide, depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+    uniforms, side: BackSide, depthTest: opaqueOcclusion, depthWrite: false, fog: false, toneMapped: false,
     vertexShader: `
       varying vec3 worldDirection;
       void main() {
@@ -74,7 +75,11 @@ export function buildRegionalSky() {
   });
   const dome = new Mesh(new SphereGeometry(1, 32, 16), material);
   dome.name = 'sky-dome';
-  dome.renderOrder = -1000;
+  // Depth is already pegged to the far plane, so opaque walls can reject
+  // sky fragments before the shader runs. The opaque queue still precedes
+  // windows and all other transparent draws; they see the same backdrop.
+  dome.userData.opaqueOcclusion = opaqueOcclusion;
+  dome.renderOrder = opaqueOcclusion ? 1000 : -1000;
   dome.frustumCulled = false;
   let paintedKey;
   dome.userData.paint = (options) => {
