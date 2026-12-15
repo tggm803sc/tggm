@@ -911,6 +911,26 @@ export const livingCity = {
             await session.screenshot('mobile-touch');
             return `${probe.width}px · buttons ${probe.buttons.join('/')} · joystick ${probe.joystick}`;
           } },
+          { label: 'open TGG Assistant on the real touch phone', check: async ({ session }) => {
+            const page = session.page;
+            await page.locator('.w-hud-buttons button[title="Phone (P)"]').tap();
+            // Opening the normal phone clears the existing "check phone" goal.
+            // Compare career state only after opening it so we isolate Assistant.
+            const careerBefore = await session.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save));
+            const phone = page.getByRole('dialog', { name: 'Phone', exact: true });
+            await phone.getByRole('button', { name: 'TGG Assistant', exact: true }).tap();
+            await phone.getByRole('heading', { name: 'Wake up', exact: true }).waitFor();
+            if (!(await phone.getByText('Stand up in your bedroom.', { exact: true }).isVisible())) {
+              throw new Error('Assistant did not show the real Moving Day hint');
+            }
+            if (careerBefore !== await session.evaluate(() => JSON.stringify(window.__TGG_WORLD__.save))) {
+              throw new Error('Opening the Assistant changed the career');
+            }
+            await phone.getByRole('button', { name: 'Back to phone home' }).tap();
+            await phone.getByRole('button', { name: 'TGG Assistant', exact: true }).waitFor();
+            await phone.getByRole('button', { name: 'Close phone', exact: true }).tap();
+            return 'opened on emulated touch, read the live objective, returned to game; career unchanged';
+          } },
           { label: 'tap controls', check: async ({ session }) => {
             const before = await session.evaluate(() => window.__TGG_WORLD__.hud.interactHeld ?? null);
             const act = session.page.locator('.w-touch-btn.interact').first();

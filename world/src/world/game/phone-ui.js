@@ -7,6 +7,7 @@
  * retrieved and settings are written to the save.
  */
 
+import { assistantHint } from './assistant-hint.js';
 import { PAINTS } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
@@ -22,6 +23,7 @@ const ICONS = {
   map: '◎',
   ride: '⇄',
   missions: '▣',
+  assistant: '◇',
   jobs: '⌂',
   bookings: '✦',
   records: '♪',
@@ -37,6 +39,7 @@ export const PHONE_TABS = [
   { id: 'map', label: 'Map' },
   { id: 'ride', label: 'TGG RIDE' },
   { id: 'missions', label: 'Missions' },
+  { id: 'assistant', label: 'TGG Assistant' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
@@ -57,6 +60,7 @@ export const PHONE_HOME_APPS = [
   { id: 'messages', label: 'Messages', icon: '✉', tone: 'gold', group: 'People' },
   { id: 'contacts', label: 'Contacts', icon: '☰', tone: 'mint', group: 'People' },
   { id: 'alerts', label: 'Alerts', icon: '!', tone: 'pink', group: 'People' },
+  { id: 'assistant', label: 'TGG Assistant', icon: '◇', tone: 'violet', group: 'World' },
   { id: 'map', label: 'Map', icon: '◎', tone: 'blue', group: 'World' },
   { id: 'ride', label: 'RIDE', icon: '⇄', tone: 'mint', group: 'World' },
   { id: 'missions', label: 'Missions', icon: '▣', tone: 'gold', group: 'World' },
@@ -160,6 +164,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderRide({ data, act, nav }));
   } else if (section === 'missions') {
     body.appendChild(renderMissions({ data, act }));
+  } else if (section === 'assistant') {
+    body.appendChild(renderAssistant({ data, act }));
   } else if (section === 'jobs') {
     body.appendChild(renderJobs({ data, act, nav }));
   } else if (section === 'bookings') {
@@ -178,6 +184,27 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderInbox({ data, act, state }));
   }
   return body;
+}
+
+function renderAssistant({ data, act }) {
+  const answer = data.assistant || assistantHint();
+  const destination = PHONE_TABS.find((tab) => tab.id === answer.app);
+  const wrap = h('div', { class: 'w-phone-assistant', 'aria-label': 'TGG Assistant' });
+  wrap.append(
+    sectionHead('What’s next?', 'Local guide using your actual game progress. No chat or online service.'),
+    h('div', { class: 'w-phone-card' },
+      h('span', { class: 'w-home-now-kicker', text: answer.source }),
+      h('h4', { text: answer.title }),
+      h('p', { class: 'w-phone-sub', text: answer.detail }),
+      destination ? h('button', {
+        class: 'w-home-now-btn',
+        type: 'button',
+        text: `Open ${destination.label}`,
+        onclick: () => act('openApp', { id: destination.id }),
+      }) : null,
+    ),
+  );
+  return wrap;
 }
 
 function sectionHead(title, sub) {
