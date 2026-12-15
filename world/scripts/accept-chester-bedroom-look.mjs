@@ -26,7 +26,12 @@ try{
   const prompt=page.locator('.w-prompt-label');
   await prompt.filter({hasText:/get out of bed/i}).waitFor();
   await page.keyboard.press('e');
-  await page.waitForFunction(()=>!document.querySelector('.w-prompt-label')?.textContent.match(/get out of bed/i));
+  // Completion is recorded before the old bed proximity label disappears.
+  await page.waitForFunction(()=>{
+   const game=window.__TGG_WORLD__;
+   return game?.save?.world?.entry?.movingDay?.done.includes('wake') &&
+     game.session.debugPose().mode==='foot' && Math.abs(game.session.debugBody()?.rx ?? Infinity)<0.1;
+  },null,{timeout:45000});
   await page.evaluate(()=>{const s=window.__TGG_WORLD__.session;s.debugSetHour(11);s.debugObserve({x:-6.7,y:1.45,z:-2.44,tx:-5.01,ty:1.44,tz:-5.85});});
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   await page.screenshot({path:out+'/'+name+'.png',timeout:45000});
