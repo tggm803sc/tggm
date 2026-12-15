@@ -12,7 +12,8 @@
 import * as THREE from 'three';
 import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { box, material, signTexture } from './meshes.js';
+import { box, material } from './meshes.js';
+import { familyExitPlaqueTexture } from './family-exit-plaque.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { buildOverheadPanels, GARAGE_OVERHEAD } from './garage-overhead.mjs';
@@ -1058,13 +1059,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
 
   // Interior wayfinding on each header, outside the player's clearance.
   const exitPlaque = (label, hint, x, z, rotation) => {
-    // The label needs a browser canvas; the same scene geometry also runs
-    // in Node for collision and mesh-budget checks.
-    const face = typeof document === 'undefined'
-      ? new THREE.MeshBasicMaterial({ color: '#38291f' })
-      : new THREE.MeshBasicMaterial({ map: signTexture(label, {
-        sub: hint, color: '#f3d9af', background: '#38291f',
-      }) });
+    const face = new THREE.MeshBasicMaterial({ map: familyExitPlaqueTexture(label, hint) });
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.36), face);
     plaque.name = 'family-home-' + label.toLowerCase().replace(' ', '-') + '-plaque';
     plaque.position.set(x, 2.43, z);
