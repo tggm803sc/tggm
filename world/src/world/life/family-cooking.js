@@ -2,7 +2,7 @@ import { completeMovingDay, isNewLife } from '../entry.js';
 import { eatFamilyMeal } from './family-visits.js';
 
 export const FAMILY_COOKTOP = Object.freeze({ id:'cook-breakfast', label:'Cook breakfast',
-  prompt:'Cook breakfast at the stove', x:7.3, z:5.52, radius:.85 });
+  prompt:'Cook breakfast at the stove', x:7.3, z:5.52, radius:1 });
 export const FAMILY_RECIPES = Object.freeze([
   Object.freeze({ id:'skillet-eggs', name:'Skillet eggs and toast' }),
   Object.freeze({ id:'apple-oats', name:'Apple cinnamon oats' }),
