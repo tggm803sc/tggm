@@ -2,7 +2,7 @@ name: TGG World Opening Chapter QA
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dot/world-close-moving-day-2b]
     paths:
       - 'world/scripts/acceptance-continuous.mjs'
       - 'world/src/world/game/apartment-scene.js'
@@ -36,6 +36,7 @@ jobs:
       - name: Fresh save, furnish and resume by emulated touch
         env:
           TGG_OPENING_CHAPTER: '1'
+          TGG_FIRST_NIGHT_RETURN: ${{ github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'dot/world-close-moving-day-2b' || (github.head_ref == 'codex/world-moving-day-combined' && github.base_ref == 'main') || (github.head_ref == 'codex/world-opening-touch-frontage' && github.base_ref == 'dot/world-close-moving-day-2b')) && '1' || '0' }}
           TGG_INPUT: touch
           # Require the paid-career path only on the official combined candidate.
           TGG_FIRST_CAREER: ${{ ((github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'dot/moving-day-opening-production' || github.head_ref == 'dot/moving-day-opening-quality' || github.head_ref == 'dot/721-east-arrival-production')) || (github.event_name == 'workflow_dispatch' && github.repository == 'tggm803sc/tggm' && (github.ref_name == 'dot/moving-day-opening-production' || github.ref_name == 'dot/moving-day-opening-quality' || github.ref_name == 'dot/721-east-arrival-production'))) && '1' || '0' }}

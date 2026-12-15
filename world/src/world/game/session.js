@@ -12,6 +12,7 @@ import { createHouseholdVisual } from './household-cast.js';
 import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
+import { apartmentListeningRoom, apartmentStudioPrompt, firstNightClosureStatus } from '../life/apartment-first-night.js';
 import { sceneRainAmount } from './weather-exclusion.js';
 import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
@@ -594,6 +595,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }, 0);
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
+  let listeningRoom = null;
   // Hysteresis state for the rain overlay: it goes off above one frame time
   // and only comes back well below it, so a phone near the line does not
   // flicker the whole screen pass on and off.
@@ -1230,7 +1232,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     weather = next;
     engine.applyWeather?.(next);
     applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
-    audio.setWeather?.(weatherFxEnabled ? next : { ...next, rain: 0 });
+    const audioWeather = weatherFxEnabled ? next : { ...next, rain: 0 };
+    const room = apartmentListeningRoom({
+      save, sceneId: currentSceneId, mode, position: player, rooms: sceneInfo?.apartmentRooms, previous: listeningRoom,
+    });
+    if (room !== listeningRoom) {
+      listeningRoom = room;
+      audio.startAmbience?.({ sceneId: currentSceneId, roomId: room, venueId: sceneInfo?.venue?.id || null, weather: audioWeather });
+    } else audio.setWeather?.(audioWeather);
     if (announce && previous?.id !== next.id) {
       hud.showToast(weatherNotice(next), 3.2);
     }
@@ -1951,6 +1960,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.scene.fog.far = engine.settings.drawDistance;
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
+    listeningRoom = null;
     audio.startAmbience?.({
       sceneId,
       venueId: sceneInfo.venue?.id || null,
@@ -3410,6 +3420,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     for (const anchor of anchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      if (anchor.id === 'first-night-close' &&
+          (gap > anchor.radius || currentMissionId || Math.abs(player.y || 0) >= 0.55 || firstNightClosureStatus(save) !== 'ready')) continue;
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
         best = gap;
@@ -3473,7 +3485,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : 'WASD to walk · E to interact · P for the phone');
       return;
     }
-    setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
+    const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
+    setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
@@ -3482,7 +3495,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       leaveHome();
       return;
     }
-    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
+    callbacks.onHomeAction?.(near.id, {
+      save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
+      ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
+    });
   }
 
   /**
