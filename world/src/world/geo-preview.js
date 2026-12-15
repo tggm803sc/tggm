@@ -1,3 +1,6 @@
+import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
+import {createGeoScene} from './game/geo-renderer.js';
+import {captureMapPng,exportMapGlb} from './game/tgg-map-render-export.js';
 import {buildChesterPackage,TGG_LOTS,TGG_BUILDINGS} from './game/tgg-chester-map.js';
 import {moveCapsule} from './game/foot-physics.js';
 import {importGeoWorld} from './game/geo-world.js';
@@ -56,6 +59,27 @@ document.getElementById('tgg-map-export').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(url),1000);
  result.textContent='Exported TGG Chester map. Import this file in Real City Lab to reopen it.';
 };
+function downloadMapAsset(blob,name){
+ const url=URL.createObjectURL(blob), a=document.createElement('a');
+ a.href=url; a.download=name; document.body.append(a); a.click(); a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+for(const [id,working,label,make] of [
+ ['tgg-map-render','Rendering current camera…','PNG rendered',()=>captureMapPng(renderer,scene,camera)],
+ ['tgg-map-model','Exporting Chester meshes…','3D model exported',async()=>{
+  const p=buildChesterPackage(placements);
+  return exportMapGlb(importGeoWorld(p.collection,p),createGeoScene,new GLTFExporter());
+ }],
+]){
+ const button=document.getElementById(id);
+ button.onclick=async()=>{
+  if(!inChester){result.textContent='Open the original Chester block first.';return;}
+  button.disabled=true;result.textContent=working;
+  try{const asset=await make();downloadMapAsset(asset.blob,asset.filename);result.textContent=label+': '+asset.filename;}
+  catch(error){result.textContent='Export failed: '+error.message;}
+  finally{button.disabled=false;}
+ };
+}
 const input=document.createElement('input');input.type='file';input.accept='.json,.geojson';input.setAttribute('aria-label','Import geographic dataset');panel.append(input);
 const note=document.createElement('p');note.textContent='Import a licensed GeoJSON package with origin, source, license, version and collection fields.';panel.append(note);
 input.onchange=async()=>{try{const file=input.files[0];if(!file)return;if(file.size>10000000)throw Error('Dataset exceeds 10 MB preview limit');const p=JSON.parse(await file.text());const data=importGeoWorld(p.collection,p);if(!data.roads.length&&!data.buildings.length)throw Error('No supported features');if(data.roads.length+data.buildings.length>5000)throw Error('Preview limited to 5000 features');showDistrict(data,0,0);inChester=false;result.textContent='Imported map is read-only. Open Chester to edit the original block.';note.textContent='Imported static district: '+data.provenance.source+' · '+data.provenance.license+' · '+data.roads.length+' roads · '+data.buildings.length+' buildings · '+data.rejected.length+' rejected. Not live map data.';}catch(e){note.textContent='Import failed: '+e.message;}finally{input.value='';}};
