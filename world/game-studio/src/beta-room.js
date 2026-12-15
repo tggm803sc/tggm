@@ -68,7 +68,8 @@ export function mountBetaRoom() {
   const status = host.querySelector('[data-beta-status]');
   const live = host.querySelector('[data-live-vehicle]');
   const GAME_FEED_TIMEOUT_MS = 3500;
-  let sceneExpiry;
+  const TRUCK_PAIR_FRESH_MS = 1200;
+  let sceneExpiry, pairingExpiry;
   const guides = host.querySelector('[data-exit-guides]');
   const guideResult = host.querySelector('[data-guide-result]');
   const buttons = [...host.querySelectorAll('[data-key]')];
@@ -88,10 +89,18 @@ export function mountBetaRoom() {
   const canDrive = () => armed && feedFresh();
   let remoteFrame=null;
   const remote=mountStudioVehicleRemote(host.querySelector('[data-beta-vehicle-remote]'),{
-    read:()=>canDrive()&&vehicle&&remoteFrame&&Date.now()-lastSceneAt<1200?remoteFrame:null,
+    read:()=>canDrive()&&vehicle&&remoteFrame&&Date.now()-lastSceneAt<TRUCK_PAIR_FRESH_MS?remoteFrame:null,
+    hasTruckHandoff:()=>canDrive()&&vehicle,
     drive:key=>{if(canDrive()&&vehicle)post('remote-drive',key);},
     cancelInput:()=>post('remote-stop'),
   });
+  function refreshPairingReadiness(){
+    clearTimeout(pairingExpiry);
+    remote.syncReadiness();
+    if(!canDrive()||!vehicle||!remoteFrame)return;
+    const remaining=TRUCK_PAIR_FRESH_MS-(Date.now()-lastSceneAt);
+    if(remaining>0)pairingExpiry=setTimeout(refreshPairingReadiness,remaining);
+  }
   const update = () => {
     grant.disabled = !ready || requested;
     autoGrant.disabled = !ready;
@@ -118,6 +127,7 @@ export function mountBetaRoom() {
     requested = false; armed = false;
     if (token) post('revoke');
     update();
+    refreshPairingReadiness();
   };
   const loseFeed = () => {
     clearTimeout(sceneExpiry);
@@ -138,6 +148,7 @@ export function mountBetaRoom() {
     frame.src = url.href;
     status.textContent = 'Start or continue your separate test career to enable handoff.';
     room.hidden = false; open.disabled = true; update();
+    refreshPairingReadiness();
   };
   host.querySelector('[data-guide-fog]').onclick = () => post('exit-guide-contrast', false);
   host.querySelector('[data-guide-clear]').onclick = () => post('exit-guide-contrast', true);
@@ -200,6 +211,7 @@ export function mountBetaRoom() {
       }
       status.textContent = `${armed ? 'Handoff active' : 'Your controls'} · ${m.scene} · ${m.mode}`;
     }
+    refreshPairingReadiness();
   });
   for (const button of buttons) {
     function stopRepeat() { clearInterval(rpt); rpt = null; }
