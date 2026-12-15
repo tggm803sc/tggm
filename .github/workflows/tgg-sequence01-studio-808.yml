@@ -1,4 +1,4 @@
-name: TGG Sequence 01 - Studio 808 GPS and drive
+name: TGG Sequence 01 - Chester to silent Digital Mindset
 
 on:
   pull_request:
@@ -32,10 +32,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Wake, drive, park, and enter Studio 808 using normal controls
+      - name: Play Chester to Studio 808, save Maya’s session, and Continue
         env:
           TGG_SEQUENCE_01_STUDIO_808: '1'
           TGG_SEQUENCE_01_GPS: '1'
+          TGG_SEQUENCE_01_MINDSET: '1'
           TGG_INPUT: touch
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-sequence01-studio-808
         run: |
