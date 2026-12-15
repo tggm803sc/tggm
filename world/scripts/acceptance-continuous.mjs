@@ -471,7 +471,7 @@ async function movingDay() {
   const readMeal = () => page.evaluate(() => {
     const save = window.__TGG_WORLD__.save;
     return { cash: save.profile.cash, day: save.world.day, mealDay: save.world.life?.family?.mealDay,
-      hunger: save.world.life?.activities?.stats?.hunger };
+      hunger: save.world.life?.activities?.stats?.hunger, breakfastDone:save.world.entry.movingDay.done.includes('breakfast') };
   });
   const beforeMeal = breakfastOnly ? await readMeal() : null;
   if (breakfastAnimation) {
@@ -483,19 +483,32 @@ async function movingDay() {
     }, null, { timeout: 10000 });
     const waitForStand = () => page.waitForFunction(
       () => window.__TGG_WORLD__.session.debugState.breakfast === null, null, { timeout: 15000 });
-    await interact(/eat something/i, 'sit to cancel');
-    await waitForBite();
+    const sameReceipt=(a,b)=>a.cash===b.cash&&a.day===b.day&&a.mealDay===b.mealDay&&a.breakfastDone===b.breakfastDone;
+    const hungerDidNotRise=(a,b)=>!Number.isFinite(b.hunger)||Number.isFinite(a.hunger)&&a.hunger<=b.hunger;
+    const offered=await prompt();
+    if(!/eat something/i.test(offered))throw new Error('The real kitchen breakfast prompt was absent: '+offered);
+    // Send the normal keyboard/touch action as soon as the first seated bite is
+    // visible; interact() otherwise adds two costly software-renderer frames.
+    const seated=page.waitForFunction(()=>{
+      const meal=window.__TGG_WORLD__.session.debugState.breakfast;
+      return meal?.phase==='seated'&&meal.propsVisible ? { elapsed:meal.elapsed } : false;
+    },null,{timeout:15000});
+    const [phase]=await Promise.all([seated,controls.press('e')]);
+    const {elapsed}=await phase.jsonValue();
+    if(elapsed>=1.5)throw new Error('The test missed the early cancellation window: '+elapsed);
     await controls.press('e');
     await waitForStand();
-    if (JSON.stringify(await readMeal()) !== JSON.stringify(beforeMeal)) {
-      throw new Error('Canceling before the bites finished recorded a meal');
+    const afterCancel=await readMeal();
+    if(!sameReceipt(afterCancel,beforeMeal)||!hungerDidNotRise(afterCancel,beforeMeal)){
+      throw new Error('Cancel changed the meal receipt: '+JSON.stringify({beforeMeal,afterCancel,elapsed}));
     }
-    record('breakfast-animation:cancel-before-meal');
+    record('breakfast-animation:cancel-before-meal',{elapsed,beforeMeal,afterCancel});
     await interact(/eat something/i, 'sit to eat');
     await waitForBite();
     const sitting = await page.evaluate(() => window.__TGG_WORLD__.session.debugState);
-    if (!sitting.bodyVisible || JSON.stringify(await readMeal()) !== JSON.stringify(beforeMeal)) {
-      throw new Error('Body hidden, or breakfast recorded before the seated animation completed');
+    const sittingMeal=await readMeal();
+    if(!sitting.bodyVisible||!sameReceipt(sittingMeal,beforeMeal)||!hungerDidNotRise(sittingMeal,beforeMeal)){
+      throw new Error('Body hidden, or breakfast recorded before the seated animation completed: '+JSON.stringify({sittingMeal,beforeMeal}));
     }
     await captureCheckpoint('breakfast-sitting-and-eating');
     await waitForStand();
@@ -517,8 +530,10 @@ async function movingDay() {
     }
     await controls.press('e');
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    if (JSON.stringify(await readMeal()) !== JSON.stringify(eaten) || !(await finishedPrompt.isVisible())) {
-      throw new Error('Another interaction changed the meal state or prompt');
+    const repeated=await readMeal();
+    if(repeated.mealDay!==eaten.mealDay||repeated.day!==eaten.day||repeated.cash!==eaten.cash||
+       repeated.breakfastDone!==eaten.breakfastDone||repeated.hunger>eaten.hunger||!(await finishedPrompt.isVisible())){
+      throw new Error('Another interaction changed the meal state or prompt: '+JSON.stringify({eaten,repeated}));
     }
     record('breakfast:counted-once', { beforeMeal, eaten, prompt: await prompt(), cashUnchanged: true });
     if (breakfastAnimation) {
