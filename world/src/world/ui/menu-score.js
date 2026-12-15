@@ -161,7 +161,7 @@ function createMenuScore() {
       pulseTimer = setInterval(() => {
         if (!wanted || !enabled) return;
         // A soft heartbeat under the pad, at the edge of hearing.
-        blip(146.83, 0.5, 0.018);
+        if (menuVolume > 0) blip(146.83, 0.5, 0.018 * menuVolume);
       }, 3800);
     }
     if (master && ctx) master.gain.setTargetAtTime(0.5, ctx.currentTime, 1.6);
@@ -375,7 +375,7 @@ export function leaveMenuPlaylist() {
 }
 
 export function mountMenuPlaylist(root, sound) {
-  const host = root.querySelector('.tgg-side');
+  const host = root.querySelector('.tgg-hero');
   if (!host) return;
   const make = (tag, text) => {
     const el = document.createElement(tag);
@@ -407,7 +407,7 @@ export function mountMenuPlaylist(root, sound) {
   const status = make('small');
   status.setAttribute('role','status');
   details.append(files, tracks, buttons, label, status);
-  host.append(details);
+  host.insertBefore(details, host.querySelector('nav'));
   playlistPanel = state => {
     if (tracks.options.length !== state.titles.length ||
         state.titles.some((title, i) => title !== tracks.options[i]?.textContent)) {
