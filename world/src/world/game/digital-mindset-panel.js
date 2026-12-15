@@ -1,4 +1,4 @@
-import { INVITE, FOLLOW_UP, TRACK_HASHES, missionState } from '../digital-mindset.js';
+import { INVITE, FOLLOW_UP, TRACK_HASHES, missionState, studioEntranceMusicAllowed } from '../digital-mindset.js';
 import './digital-mindset.css';
 
 export function mountMindset({ root, getSave, place, transition, route }) {
@@ -8,10 +8,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   let hash, url, context, low, high, active = true, loadId = 0;
   let heard = false, loop, cue = 0, lowDb = 0, highDb = 0;
   let musicVolume = 0.8, replayOnEntry = false, wasInside = false, fade = 0, playbackId = 0;
-  const playingInStudio = () => {
-    const { insideStudio, onFoot, inMission } = place();
-    return insideStudio && onFoot && !inMission && ['drive', 'listen', 'mix'].includes(missionState(getSave()).step);
-  };
+  const playingInStudio = () => studioEntranceMusicAllowed(missionState(getSave()).step, place());
   function adjustVolume(duration = 280) {
     cancelAnimationFrame(fade);
     const target = musicVolume * (panel.open && missionState(getSave()).step === 'listen' ? 0.28 : 1);
