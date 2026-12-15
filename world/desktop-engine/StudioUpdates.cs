@@ -28,9 +28,28 @@ internal static class StudioUpdates
         }
     }
 
-    internal static void Rollback() => File.Delete(Active);
+    private static Mutex SelectionLock() => new(false,
+        "Local\\TggStudioSelection-" + Convert.ToHexString(SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(Root.ToUpperInvariant()))));
 
-    internal static string Stage(string archivePath, string digest)
+    private static void Lock(Mutex mutex)
+    {
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(10))) throw new IOException("Studio updater is busy.");
+        }
+        catch (AbandonedMutexException) { } // Ownership is acquired; revalidate selection.
+    }
+
+    internal static void Rollback()
+    {
+        using var mutex = SelectionLock();
+        Lock(mutex);
+        try { File.Delete(Active); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    internal static string Stage(string archivePath, string digest, string? expectedSelected = null, EnginePackage? bundled = null)
     {
         if (!Regex.IsMatch(digest, @"\A[0-9a-fA-F]{64}\z"))
             throw new InvalidDataException("Enter the 64-character SHA-256 from the trusted build receipt.");
@@ -82,6 +101,12 @@ internal static class StudioUpdates
             }
             var package = EnginePackage.Read(staging);
             if (!Sha(package.Commit)) throw new InvalidDataException("Invalid update build stamp.");
+            using var mutex = SelectionLock();
+            Lock(mutex);
+            try
+            {
+                if (expectedSelected is not null && (bundled is null || Select(bundled).Commit != expectedSelected))
+                    throw new IOException("Another update changed the selected build. Nothing was switched.");
             var installed = Version(package.Commit);
             if (Directory.Exists(installed))
                 throw new IOException("That build is already stored. Use the bundled build or stage a newer revision.");
@@ -94,6 +119,8 @@ internal static class StudioUpdates
             }
             finally { File.Delete(pointer); }
             return package.Commit;
+            }
+            finally { mutex.ReleaseMutex(); }
         }
         finally
         {
