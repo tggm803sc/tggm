@@ -157,8 +157,8 @@ import {
 import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
-import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
-import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
+import { createDrivingAnimator, boneFor, AUTHORED_GROUPS, solveTwoBoneReach } from './driving-animation.js';
+import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION, FAMILY_BREAKFAST_SECONDS, breakfastBiteProgress } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
@@ -364,6 +364,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
+  let breakfastDining = null;
   let familyTv = null;
   // Only unblocked, simulated free-roam time contributes to life needs.
   let needsActiveMinutes = 0;
@@ -3338,6 +3339,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (furnitureSeat) {
+      if (breakfastDining && furnitureSeat.phase !== 'standing-up') {
+        setPrompt(furnitureSeat.phase === 'seated' ? 'Eating breakfast…' : 'Sitting down for breakfast…');
+        return;
+      }
       const sleeping = furnitureSeat.seat.kind === 'sleep';
       setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…'
         : sleeping ? 'Press E to get out of bed · move to get up' : 'Press E to stand up · move to stand');
@@ -3493,6 +3498,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hasEatenFamilyMealToday(save, cityDay)) {
       interactPressed = false;
       setPrompt('Already ate today · come back tomorrow');
+      return;
+    }
+    if (currentSceneId === 'scene-family-home' && near.id === 'breakfast') {
+      const seat = footState.grounded && playerIdentityStatus !== 'loading'
+        ? availableFurnitureSeat([sceneInfo.breakfastSeat].filter(Boolean), player, solidColliders(), 1.5)
+        : null;
+      setPrompt(seat ? 'Press E to eat something from the kitchen table' : 'Move to the open chair by the kitchen table');
+      if (interactPressed) {
+        interactPressed = false;
+        if (seat && startFurnitureSeat(seat)) {
+          breakfastDining = { elapsed: 0, complete: false, props: null, rotations: [] };
+          setPrompt('Sitting down for breakfast…');
+        }
+      }
       return;
     }
     setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
@@ -5599,8 +5618,61 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function restoreBreakfastPose(dining) {
+    for (const [joint, rotation] of dining?.rotations || []) joint.quaternion.copy(rotation);
+    if (dining) dining.rotations.length = 0;
+  }
+
+  function drawBreakfastBite(dining) {
+    if (!dining.props) {
+      const tray = new THREE.Group();
+      tray.name = 'chester-breakfast-plate-and-bite';
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.113, 0.095, 0.018, 16),
+        new THREE.MeshStandardMaterial({ color: '#e7e0d2' }));
+      const portion = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.025, 0.076),
+        new THREE.MeshStandardMaterial({ color: '#c99448' }));
+      const utensil = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.013, 0.024),
+        new THREE.MeshStandardMaterial({ color: '#c9d1d9', metalness: 0.45, roughness: 0.38 }));
+      plate.position.set(6.60, 0.76, 4.37);
+      portion.position.copy(plate.position).y += 0.019;
+      tray.add(plate, portion, utensil);
+      sceneInfo.root.add(tray);
+      dining.props = { tray, plate, portion, utensil };
+    }
+    const { plate, portion, utensil } = dining.props;
+    const rig = playerMesh.userData?.rig;
+    const bone = names => playerFigure ? boneFor(playerFigure.model, names) : null;
+    const upper = bone(AUTHORED_GROUPS.upperArm[1]) || rig?.arms?.[1];
+    const lower = bone(AUTHORED_GROUPS.lowerArm[1]) || rig?.elbows?.[1];
+    const hand = bone(AUTHORED_GROUPS.hand[1]) || rig?.palms?.[1] || rig?.wrists?.[1];
+    const head = bone(AUTHORED_GROUPS.head) || rig?.headGroup;
+    const bite = breakfastBiteProgress(dining.elapsed, reducedMotion);
+    const target = plate.position.clone().add(new THREE.Vector3(0, 0.09, 0));
+    if (head) {
+      playerMesh.updateMatrixWorld(true);
+      const mouth = head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.11, 0.14));
+      target.lerp(mouth, bite);
+    }
+    if (!reducedMotion && upper && lower && hand) {
+      dining.rotations = [upper, lower].map(joint => [joint, joint.quaternion.clone()]);
+      solveTwoBoneReach({ upper, lower, effector: hand, target, weight: 0.88 });
+      hand.getWorldPosition(utensil.position);
+    } else {
+      utensil.position.copy(target);
+    }
+    utensil.rotation.x = bite * 0.7;
+    portion.scale.setScalar(Math.max(0.22, 1 - dining.elapsed / FAMILY_BREAKFAST_SECONDS));
+  }
+
   function clearFurnitureSeat() {
     if (!furnitureSeat) return;
+    restoreBreakfastPose(breakfastDining);
+    if (breakfastDining?.props) {
+      const { tray } = breakfastDining.props;
+      tray.removeFromParent();
+      tray.traverse(node => { node.geometry?.dispose(); node.material?.dispose(); });
+    }
+    breakfastDining = null;
     if (furnitureSeat.seat.kind === 'sleep') releaseSleepingRig();
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
       for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
@@ -5619,6 +5691,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateFurnitureSeat(delta, input) {
     if (!furnitureSeat) return false;
     if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
+    restoreBreakfastPose(breakfastDining);
     if (furnitureSeat.phase !== 'standing-up' &&
         (interactPressed || Math.hypot(input.x,input.y) > 0.2)) {
       furnitureSeat = requestFurnitureStand(furnitureSeat);
@@ -5626,7 +5699,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     interactPressed = false;
     const next = advanceFurnitureSeat(furnitureSeat,delta,reducedMotion);
-    if (!next) { clearFurnitureSeat(); return true; }
+    if (!next) {
+      const completed = breakfastDining?.complete && currentSceneId === 'scene-family-home';
+      clearFurnitureSeat();
+      if (completed && !hasEatenFamilyMealToday(save, cityDay)) {
+        callbacks.onHomeAction?.('breakfast', { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
+      }
+      return true;
+    }
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
     const pose = furnitureSeatPose(next,standingHipY);
@@ -5650,6 +5730,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       animateAvatar(playerMesh, { speed: 0, time: elapsed, delta, pose: 'sit', poseWeight: pose.weight });
       playerMesh.position.y = pose.pelvisY-standingHipY;
       updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
+    }
+    if (breakfastDining && next.phase === 'seated') {
+      breakfastDining.elapsed += delta;
+      drawBreakfastBite(breakfastDining);
+      if (breakfastDining.elapsed >= FAMILY_BREAKFAST_SECONDS) {
+        breakfastDining.complete = true;
+        furnitureSeat = requestFurnitureStand(next);
+        if (playerFigure) playerFigure.setRole('idle', { fade: SEAT_DURATION });
+      }
     }
     player.speed = 0;
     return true;
@@ -10293,6 +10382,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         seated: playerSeated,
         seat: playerSeatId,
         seatLabel: currentSeat()?.label || null,
+        breakfast: breakfastDining ? { phase: furnitureSeat.phase,
+          elapsed: breakfastDining.elapsed, propsVisible: !!breakfastDining.props?.tray.parent } : null,
         entering: !!seatEntry,
         exiting: !!seatExit,
         bodyParent: playerMesh?.parent?.name || null,
