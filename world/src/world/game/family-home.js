@@ -21,6 +21,7 @@ import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
 import { buildFamilyFrontage } from './family-frontage.js';
+import { FAMILY_COOKTOP } from '../life/family-cooking.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
@@ -54,6 +55,7 @@ export const HOME_ANCHORS = Object.freeze([
   { id: 'gear', label: 'Pack the music equipment', prompt: 'Unplug and pack the studio gear', x: -3.9, z: -4.6, radius: 1.5 },
   { id: 'family', label: 'Talk to your family', prompt: 'Talk to your mother', x: 5.2, z: 3.4, radius: 1.8 },
   { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 7.2, z: 3.0, radius: 1.5 },
+  FAMILY_COOKTOP,
   { id: 'door', label: 'Leave home', prompt: 'Open the front door', x: 0, z: 6.6, radius: 1.5 },
   // The artifact, where a book would actually be: on the coffee table. It is
   // optional, it is not a mission, and the front door works whether or not you
@@ -456,6 +458,11 @@ function kitchen(root, colliders, withLight) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105,0.008,6,20),steel);
     ring.rotation.x = -Math.PI/2; ring.position.set(x,1.009,z); root.add(ring);
   }
+  const panMat = material('#292d32', { roughness: .56, metalness: .25 });
+  const pan = new THREE.Mesh(new THREE.CylinderGeometry(.12,.105,.035,20),panMat);
+  pan.name='family-breakfast-skillet';
+  pan.position.set(7.16,1.038,6.36);
+  root.add(pan,box(.027,.025,.16,panMat,[7.16,1.063,6.19]));
   // Fridge.
   solid(root, colliders, { x: 8.5, z: 2.0, w: 0.7, d: 0.7, h: 1.9, color: '#c9cfd4', tag: 'fridge' });
   for (const [y,h] of [[0.65,1.26],[1.61,0.52]]) {
