@@ -25,7 +25,8 @@ export function betaCommand(event, { parent, origin, token }) {
   }
   if (p.kind === 'corridor-look' && lookChoices.get(p.key?.target)?.includes(p.key?.variant)) return { kind: p.kind, target: p.key.target, variant: p.key.variant };
   if (p.kind === 'exit-guide-contrast' && typeof p.key === 'boolean') return { kind: p.kind, key: p.key };
-  if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key };
+  if (['drive','remote-drive'].includes(p.kind) && driveKeys.has(p.key)) return { kind:p.kind,key:p.key };
+  if (p.kind === 'remote-stop') return { kind:'remote-stop' };
   if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key };
   return null;
 }
@@ -86,11 +87,14 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
       }
       return;
     }
+    if (cmd.kind === 'remote-stop') {
+      stopActions(); stopActions = () => {}; return;
+    }
     if (!armed || document.hidden || document.querySelector('dialog[open]')) return;
     stopActions(); stopActions = () => {};
-    if (cmd.kind === 'drive') {
+    if (cmd.kind === 'drive' || cmd.kind === 'remote-drive') {
       if (session.betaReadout().mode !== 'vehicle') return;
-      const releases = driveKeys.get(cmd.key).map(key => session.betaMove(key, DRIVE_PULSE_MS));
+      const releases = driveKeys.get(cmd.key).map(key => session.betaMove(key, cmd.kind === 'remote-drive' ? 180 : DRIVE_PULSE_MS));
       stopActions = () => { for (const release of releases) release(); };
     } else if (cmd.key === 'e') session.tapInteract();
     else stopActions = session.betaMove(cmd.key, PULSE_MS);
