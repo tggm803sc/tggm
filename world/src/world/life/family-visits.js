@@ -96,6 +96,10 @@ export function talkToFamily(save, id, { day, hour, opening = false, at = Date.n
   { speaker: person.name, line, already: false });
 }
 
+export function hasEatenFamilyMealToday(save, day) {
+  return readFamilyVisits(save).mealDay === dayIndex(day);
+}
+
 /** One free meal per simulation day. This never changes rent, story or cash. */
 export function eatFamilyMeal(save, { day, at = Date.now() } = {}) {
   if (!save) return null;

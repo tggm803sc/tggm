@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { hudIsFreeRoam, promptKind, tutorialForControls } from '../src/world/ui/hud-context.js';
 
 test('route and onboarding cues do not display a false interaction affordance', () => {
-  for (const cue of ['I-77 South / Chester · 32 m · straight ahead', 'WASD to walk · E to interact · P for the phone', 'Find Zara under the marquee']) {
+  for (const cue of ['I-77 South / Chester · 32 m · straight ahead', 'WASD to walk · E to interact · P for the phone', 'Find Zara under the marquee', 'Already ate today · come back tomorrow']) {
     assert.equal(promptKind(cue), 'guide');
   }
 });

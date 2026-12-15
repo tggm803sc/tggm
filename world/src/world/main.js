@@ -377,7 +377,6 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
   pack: 'pack',
   gear: 'gear',
   family: 'family',
-  breakfast: 'breakfast',
   load: 'load',
   leave: 'leave',
 });
@@ -691,6 +690,10 @@ function handleHomeAction(action, context = {}) {
         });
     if (!visit) return;
     if (!visit.already) applyLifeAction({ save: visit.save });
+    if (action === 'breakfast') {
+      markMovingDay('breakfast');
+      RUNTIME.hud?.showToast?.(visit.already ? 'Already ate today · come back tomorrow' : 'Breakfast counted · one free meal per day', 4);
+    }
     RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
     return;
   }

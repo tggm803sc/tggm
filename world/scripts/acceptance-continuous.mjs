@@ -38,6 +38,7 @@ const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const garageSave = process.env.TGG_GARAGE_SAVE;
 const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
+const breakfastOnly = process.env.TGG_BREAKFAST_ONLY === '1';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
@@ -452,7 +453,30 @@ async function movingDay() {
   }
   await interact(/talk to your mother/i, 'family');
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
+  const readMeal = () => page.evaluate(() => {
+    const save = window.__TGG_WORLD__.save;
+    return { cash: save.profile.cash, day: save.world.day, mealDay: save.world.life?.family?.mealDay,
+      hunger: save.world.life?.activities?.stats?.hunger };
+  });
+  const beforeMeal = breakfastOnly ? await readMeal() : null;
   await interact(/eat something/i, 'breakfast');
+  if (breakfastOnly) {
+    const feedback = page.locator('.w-toast:not(.hidden)').filter({ hasText: 'Breakfast counted' });
+    await feedback.waitFor({ state: 'visible' });
+    const finishedPrompt = page.locator('.w-prompt[data-kind="guide"]').filter({ hasText: 'Already ate today' });
+    await finishedPrompt.waitFor({ state: 'visible' });
+    const eaten = await readMeal();
+    if (eaten.cash !== beforeMeal.cash || !Number.isSafeInteger(eaten.mealDay)) {
+      throw new Error('Breakfast must be recorded without charging');
+    }
+    await controls.press('e');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (JSON.stringify(await readMeal()) !== JSON.stringify(eaten) || !(await finishedPrompt.isVisible())) {
+      throw new Error('Another interaction changed the meal state or prompt');
+    }
+    record('breakfast:counted-once', { beforeMeal, eaten, prompt: await prompt(), cashUnchanged: true });
+    return;
+  }
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
   if (pending) {
     for (const [x,z,label,tolerance] of [
@@ -1149,8 +1173,8 @@ try {
     await createLife();
     await movingDay();
   }
-  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly) {
+  if (!breakfastOnly && (failures.length || (await scene()) !== 'scene-neighborhood')) throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if (!garageStartOnly && !breakfastOnly) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1174,7 +1198,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: breakfastOnly ? 'chester-breakfast-feedback' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
