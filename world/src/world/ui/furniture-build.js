@@ -9,6 +9,21 @@ import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES, filterBuildItems } from '..
 const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
 const money=n=>'$'+Number(n).toLocaleString('en-US');
 
+/** Find a valid preview without staging a purchase or moving an existing item. */
+export function nearestPreviewTile(room,item,colliders){
+ const other=room.items.filter(i=>i.id!==item.id);
+ let best=null,distance=Infinity;
+ for(let row=0;row<=6;row++)for(let col=0;col<=8;col++){
+  const x=BUILD_ZONE.minX+col/4,z=BUILD_ZONE.minZ+row/4;
+  const d=(x-item.x)**2+(z-item.z)**2;
+  if(d>=distance)continue;
+  if(!validateRoom({...room,items:[...other,{...item,x,z}]},{colliders}).ok)continue;
+  best={x,z};distance=d;
+  if(d===0)return best;
+ }
+ return best;
+}
+
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
 export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
@@ -69,7 +84,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
  }
  function chooseCatalogItem(item,{jump=false}={}){
   if(!FURNITURE_CATALOG.some(c=>c.id===item.id))return;
-  selected=null;showCandidate=true;select.value=item.id;render();
+  selected=null;showCandidate=true;select.value=item.id;snapCandidate();render();
   if(jump){
    planHeading.focus({preventScroll:true});
    planHeading.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -125,6 +140,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
   return {id,catalogId:select.value,x,z,rotation};
  }
  function proposed(){const item=candidate();return {...draft,items:[...draft.items.filter(i=>i.id!==item.id),item]};}
+ function snapCandidate(){const tile=nearestPreviewTile(draft,candidate(),colliders);if(tile){x=tile.x;z=tile.z;}}
  function render(){
   grid.replaceChildren();list.replaceChildren();
   coords.textContent='Grid '+x.toFixed(2)+', '+z.toFixed(2)+' · '+rotation+'°';
@@ -194,7 +210,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
  dialog.append(heading,checkout,note,browse,starterPanel,planHeading,planHint,select,coords,grid,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),
   btn('Place / move',placeDraft),
-  btn('New item',()=>{selected=null;showCandidate=true;render();}),catalogPanel,list,usePanel,
+  btn('New item',()=>{selected=null;showCandidate=true;snapCandidate();render();}),catalogPanel,list,usePanel,
   make('h3','TGG Room Designer · offline'),
   make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
   description,btn('Generate layout preview',()=>{
@@ -210,7 +226,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview}){
   json,btn('Export blueprint',()=>{json.value=JSON.stringify(draft,null,2);}),
   btn('Load blueprint',()=>{const r=validateRoom(json.value,{colliders});if(!r.ok){report(r.reason);return;}draft=r.room;selected=null;showCandidate=false;render();}),
   status);
- select.addEventListener('change',()=>{showCandidate=true;render();});
+ select.addEventListener('change',()=>{selected=null;showCandidate=true;snapCandidate();render();});
  dialog.addEventListener('close',()=>{onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();
  return {close:()=>{if(dialog.open)dialog.close();else dialog.remove();}};

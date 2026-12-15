@@ -1,10 +1,10 @@
 # Studio content updates
 
-This first updater keeps the EXE and shortcut in place after the updater-enabled alpha is installed once. Content packages contain only the built Game Studio and TGG World web files, never an EXE. The release delivery channel is not automatic yet.
+This first updater keeps the EXE and shortcut in place after the updater-enabled alpha is installed once. Content packages contain only the built Game Studio and TGG World web files, never an EXE. No release feed is configured by default.
 
 In Studio, choose **Updates → Stage verified content ZIP**, select the dedicated `TGG-Engine-Studio-Content.zip` (not a portable Windows ZIP), and paste the separately verified SHA-256. Keep playing; the staged version is only selected when Studio next launches. The running game is not restarted. **Use bundled version next launch** restores the original package; existing per-build disposable profiles stay separate. Only use content from the official tested TGG build.
 
-An owner-approved delivery process can run `TGG-Engine-Studio.exe --stage-content-update <zip> <sha256>` to stage without interacting with the current window. Use the verified receipt, not a checksum from an untrusted archive. No background service, auto-download, elevation, public hosting, or binary self-replacement is enabled.
+An owner-approved delivery process can run `TGG-Engine-Studio.exe --stage-content-update <zip> <sha256>` to stage without interacting with the current window. Use the verified receipt, not a checksum from an untrusted archive. This manual fallback does not enable a background service, elevation, public hosting, or binary self-replacement.
 
 ## TGG Bandwidth (approved pilot)
 
@@ -34,4 +34,4 @@ without resume support can use the established verified full ZIP fallback.
 Downloads and package staging do not reload a window, replace the EXE, change
 the existing shortcut, or touch game saves. The packaged content is selected
 on the next normal launch; in-window switching and EXE self-updates are not
-enabled. Existing rollback remains available in Updates.
+enabled. Choosing **Use bundled version next launch** also revokes the local approved receipt, so an in-flight download cannot undo rollback. An authorized release operator must provide a fresh receipt to resume automatic delivery.

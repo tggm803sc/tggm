@@ -45,11 +45,24 @@ internal static class StudioUpdates
     {
         using var mutex = SelectionLock();
         Lock(mutex);
-        try { File.Delete(Active); }
+        try
+        {
+            if (!Directory.Exists(Root)) return;
+            File.Delete(StudioBandwidth.ApprovalPath);
+            File.Delete(Active);
+        }
         finally { mutex.ReleaseMutex(); }
     }
 
-    internal static string Stage(string archivePath, string digest, string? expectedSelected = null, EnginePackage? bundled = null)
+    internal static void VerifyApproval(string path, byte[] expected)
+    {
+        using var receipt = File.OpenRead(path);
+        if (receipt.Length > 4 * 1024 * 1024 ||
+            !CryptographicOperations.FixedTimeEquals(SHA256.HashData(receipt), expected))
+            throw new IOException("Owner approval changed. Nothing was switched.");
+    }
+
+    internal static string Stage(string archivePath, string digest, string? expectedSelected = null, EnginePackage? bundled = null, byte[]? expectedApproval = null)
     {
         if (!Regex.IsMatch(digest, @"\A[0-9a-fA-F]{64}\z"))
             throw new InvalidDataException("Enter the 64-character SHA-256 from the trusted build receipt.");
@@ -107,6 +120,7 @@ internal static class StudioUpdates
             {
                 if (expectedSelected is not null && (bundled is null || Select(bundled).Commit != expectedSelected))
                     throw new IOException("Another update changed the selected build. Nothing was switched.");
+            if (expectedApproval is not null) VerifyApproval(StudioBandwidth.ApprovalPath, expectedApproval);
             var installed = Version(package.Commit);
             if (Directory.Exists(installed))
                 throw new IOException("That build is already stored. Use the bundled build or stage a newer revision.");

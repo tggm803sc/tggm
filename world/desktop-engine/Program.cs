@@ -134,11 +134,14 @@ internal sealed class EngineWindow : Form
             try
             {
                 StudioUpdates.Rollback();
-                MessageBox.Show(this, "The bundled build will be used next launch. This session is unchanged.");
+                deliveryStatus.Text = "Auto-update idle: local approval required";
+                MessageBox.Show(this, "The bundled build will be used next launch. The approved download was revoked. This session is unchanged.");
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
         status.Text = "Opening local studio…";
+        deliveryStatus.Text = File.Exists(StudioBandwidth.ApprovalPath)
+            ? "Checking approved delivery…" : "Auto-update idle: local approval required";
         tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
@@ -168,7 +171,7 @@ internal sealed class EngineWindow : Form
             if (receiptKey != lastFailedReceipt) transientFailures = 0;
             if (transientFailures >= 5) return;
             var commit = await Task.Run(() => StudioBandwidth.Prepare(original, deliveryStop.Token));
-            if (!IsDisposed && commit is not null)
+            if (!IsDisposed && commit is not null && File.Exists(StudioBandwidth.ApprovalPath))
                 deliveryStatus.Text = "Update " + commit[..7] + " ready for next launch";
             lastFailedReceipt = null;
             transientFailures = 0;
@@ -179,6 +182,11 @@ internal sealed class EngineWindow : Form
         {
             if (!IsDisposed && !deliveryStop.IsCancellationRequested)
             {
+                if (!File.Exists(StudioBandwidth.ApprovalPath))
+                {
+                    deliveryStatus.Text = "Auto-update idle: local approval required";
+                    return;
+                }
                 lastFailedReceipt = receiptKey;
                 // Invalid receipts won't improve with retries. Interrupted transfers can resume.
                 transientFailures = ex is InvalidDataException or System.Text.Json.JsonException ? 5 : transientFailures + 1;
