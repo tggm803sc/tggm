@@ -15,7 +15,9 @@ export function mountBetaRoom() {
   <button type="button" class="button primary" data-open-room>Open disposable game</button>
   <div class="beta-game" hidden>
     <iframe title="TGG World beta gameplay"></iframe>
-    <div class="beta-presentation-rail" aria-label="TV presentation">
+    <div class="beta-presentation-rail" aria-label="Game presentation">
+      <button type="button" class="button secondary" data-beta-android aria-pressed="false">Android-sized live preview</button>
+      <span data-beta-android-note hidden>390 × 844 target viewport. Browser simulation, not a connected Android device.</span>
       <button type="button" class="button secondary" data-beta-tv aria-pressed="false">TV fullscreen</button>
       <button type="button" class="button secondary" data-beta-tv-controls aria-expanded="false" hidden>Show game controls</button>
       <button type="button" class="button primary" data-beta-tv-stop hidden>Take back controls</button>
@@ -67,6 +69,14 @@ export function mountBetaRoom() {
   const open = host.querySelector('[data-open-room]');
   const grant = host.querySelector('[data-beta-grant]');
   const stop = host.querySelector('[data-beta-stop]');
+  const android = host.querySelector('[data-beta-android]');
+  const androidNote = host.querySelector('[data-beta-android-note]');
+  android.onclick = () => {
+    if (room.hidden || document.fullscreenElement === room) return;
+    const enabled = room.classList.toggle('beta-android-preview');
+    android.setAttribute('aria-pressed', String(enabled));
+    androidNote.hidden = !enabled;
+  };
   const tv = host.querySelector('[data-beta-tv]');
   const tvControls = host.querySelector('[data-beta-tv-controls]');
   const tvStop = host.querySelector('[data-beta-tv-stop]');
@@ -81,6 +91,8 @@ export function mountBetaRoom() {
     tv.setAttribute('aria-pressed', String(active));
     tv.textContent = active ? 'Exit TV fullscreen' : 'TV fullscreen';
     tvControls.hidden = tvStop.hidden = !active;
+    android.hidden = active;
+    androidNote.hidden = active || !room.classList.contains('beta-android-preview');
     tvControls.setAttribute('aria-expanded', 'false');
     tvControls.textContent = 'Show game controls';
     if (!active) tvMessage.textContent = '';
