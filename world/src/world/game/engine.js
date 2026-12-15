@@ -946,6 +946,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     });
   }
 
+  const renderedFrameObservers = new Set();
+
   function loop(now) {
     if (!running) return;
     frame = requestAnimationFrame(loop);
@@ -981,6 +983,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     if (renderer.shadowMap.enabled) refreshShadows(delta, camera);
     if (composer) composer.render();
     else renderer.render(scene, camera);
+    for (const notify of renderedFrameObservers) {
+      try { notify(renderer.domElement, now); } catch { renderedFrameObservers.delete(notify); }
+    }
     // Rolling half-second sample on wall-clock timestamps. Using the clamped
     // simulation delta here would hide any frame slower than 50 ms.
     if (!sampleStart) sampleStart = now;
@@ -1139,6 +1144,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene,
     camera,
     settings,
+    observeRenderedFrames(notify) {
+      renderedFrameObservers.add(notify);
+      return () => renderedFrameObservers.delete(notify);
+    },
     /**
      * Render the current frame through the active post chain and read it back
      * as a PNG. This is the only honest photo path: the canvas has no
@@ -1248,6 +1257,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     stop() {
       if (!running) return;
       running = false;
+      renderedFrameObservers.clear();
       environmentDisposed = true;
       environmentToken += 1;
       if (frame) cancelAnimationFrame(frame);

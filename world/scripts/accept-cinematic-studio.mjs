@@ -161,6 +161,43 @@ async function run() {
   await page.waitForTimeout(200);
   check(await editor.count() === 0, 'the Studio closes');
   await shot('06-closed');
+
+  // 8. Author a real camera frame and capture the same rendered preview.
+  await openStudio();
+  await page.getByRole('button', { name: 'Frame shot 1 from game' }).click();
+  check(/uses the current game camera/.test(await status.textContent()), 'the shot references the live game camera');
+  await page.getByRole('button', { name: 'Copy JSON' }).click();
+  const frame = JSON.parse(await page.locator('.tgg-timeline-export').inputValue()).shots[0].story;
+  check(frame?.pos?.length === 3 && frame?.target?.length === 3 && Number.isFinite(frame?.fov), 'the actual camera pose exports as editable shot data');
+  const hold = page.locator('.tgg-timeline-shot').first().locator('input').nth(3);
+  await hold.fill('900');
+  await hold.blur();
+  await page.getByRole('button', { name: 'Record review take' }).click();
+  const recorded = page.getByLabel('Recorded game preview');
+  await page.waitForFunction(() => Boolean(
+    document.querySelector('.tgg-timeline-review-video, .tgg-timeline-status.is-error'),
+  ), null, { timeout: 95_000 });
+  if (!await recorded.count()) throw Error('Review take failed: ' + await status.textContent());
+  await recorded.evaluate((video) => video.play());
+  await page.waitForFunction(() => {
+    const video = document.querySelector('.tgg-timeline-review-video');
+    return video?.videoWidth > 0 && video?.videoHeight > 0 && video.currentTime > 0.15;
+  });
+  check(Number((await status.textContent()).match(/^(\d+) game frames/)?.[1]) >= 5, 'a short export contains at least five real rendered frames');
+  const nonblank = await recorded.evaluate((video) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16; canvas.height = 9;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    video.pause();
+    const rgb = Array.from(ctx.getImageData(0, 0, canvas.width, canvas.height).data)
+      .filter((_, index) => index % 4 !== 3);
+    return Math.max(...rgb) - Math.min(...rgb) > 10;
+  });
+  check(nonblank && (await recorded.getAttribute('src')).startsWith('blob:'), 'the local take plays a decoded, nonblank game frame');
+  check(/^tgg-review-take\.(webm|mp4)$/.test(await page.getByRole('link', { name: 'Save take' }).getAttribute('download')), 'local export identifies the recorded format');
+  await shot('07-review-take');
+  await headerClose.click();
 }
 
 try {
