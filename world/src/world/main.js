@@ -106,6 +106,7 @@ import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { canCookFamilyMeal, cookFamilyMeal, FAMILY_RECIPES } from './life/family-cooking.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -666,6 +667,31 @@ function handleHomeAction(action, context = {}) {
     openAtlasInWorld();
     return;
   }
+  if (action === 'cook-breakfast' && sceneId === 'scene-family-home') {
+    void openFamilyCooktop(context);
+    return;
+  }
+  if (action === 'breakfast' && sceneId === 'scene-family-home') {
+    const previous = RUNTIME.save;
+    const meal = eatFamilyMeal(previous, { day: context.day });
+    if (!meal) return;
+    const step = isNewLife(meal.save) ? completeMovingDay(meal.save, 'breakfast') : null;
+    const next = step?.ok && !step.already ? step.save : meal.save;
+    if (next !== previous) {
+      RUNTIME.save = next;
+      if (!persistSave()?.ok) {
+        RUNTIME.save = previous;
+        RUNTIME.hud?.showToast?.('Breakfast could not be saved. Nothing changed.', 4);
+        return;
+      }
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+    }
+    RUNTIME.hud?.showToast?.(meal.already ? 'Breakfast already eaten today.' : 'Breakfast eaten. No charge.', 4);
+    RUNTIME.hud?.showSubtitle?.(meal.speaker, meal.line, 4.4);
+    return;
+  }
   const objective = HOME_ACTION_OBJECTIVE[action];
   if (objective) markMovingDay(objective);
   if (action === 'leave') {
@@ -682,11 +708,9 @@ function handleHomeAction(action, context = {}) {
     return;
   }
   if (sceneId === 'scene-family-home' &&
-      (action === 'family' || action === 'breakfast' || action.startsWith('family-talk:'))) {
+      (action === 'family' || action.startsWith('family-talk:'))) {
     const { day, hour } = context;
-    const visit = action === 'breakfast'
-      ? eatFamilyMeal(RUNTIME.save, { day })
-      : talkToFamily(RUNTIME.save, action === 'family' ? FAMILY_MOTHER : action.slice('family-talk:'.length), {
+    const visit = talkToFamily(RUNTIME.save, action === 'family' ? FAMILY_MOTHER : action.slice('family-talk:'.length), {
           day, hour, opening: readEntry(RUNTIME.save).stage === 'family-home',
         });
     if (!visit) return;
@@ -697,6 +721,40 @@ function handleHomeAction(action, context = {}) {
   if (action === 'gear') {
     RUNTIME.hud?.showToast?.('Interface, monitors and headphones boxed. One car load.', 3.4);
   }
+}
+
+const cooktopPanels = new WeakSet();
+async function openFamilyCooktop(context) {
+  const session=RUNTIME.session, hud=RUNTIME.hud;
+  if(!session || !hud?.choose || !RUNTIME.save || cooktopPanels.has(session) ||
+      !canCookFamilyMeal(session.worldPosition?.())) return;
+  cooktopPanels.add(session);
+  try {
+    const choice=await hud.choose({
+      speaker:'Chester kitchen',
+      line:'Cook a free breakfast from what is already in the kitchen.',
+      options:[...FAMILY_RECIPES.map(recipe=>({id:recipe.id,label:'Make '+recipe.name})),
+        {id:'leave',label:'Step away from the stove',kind:'close'}],
+    });
+    if(!choice || RUNTIME.session!==session || !RUNTIME.save ||
+        !canCookFamilyMeal(session.worldPosition?.())) return;
+    const previous=RUNTIME.save;
+    const result=cookFamilyMeal(previous,choice,{day:session.clock?.()?.day??context.day});
+    if(!result) return;
+    if(!result.already){
+      RUNTIME.save=result.save;
+      if(!persistSave()?.ok){
+        RUNTIME.save=previous;
+        hud.showToast?.('Breakfast could not be saved. Nothing changed.',4);
+        return;
+      }
+      hud.setSave?.(RUNTIME.save);
+      syncInterfaceSave(session,RUNTIME.save);
+      session.syncSave?.(RUNTIME.save);
+      session.syncPhone?.();
+    }
+    hud.showSubtitle?.(result.speaker,result.line,4.4);
+  } finally { cooktopPanels.delete(session); }
 }
 
 const laundryPanels = new WeakSet();

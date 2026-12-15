@@ -1,0 +1,51 @@
+name: TGG Chester stove playtest
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/life/family-cooking.js'
+      - 'world/scripts/acceptance-continuous.mjs'
+      - '.github/workflows/tgg-chester-stove.yml'
+permissions:
+  contents: read
+jobs:
+  cooktop:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-chester-cooking'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/family-cooking.test.js test/world-entry.test.js test/world-family-home.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Use the real Chester stove and Continue without a teleport
+        env:
+          TGG_INPUT: touch
+          TGG_COOKTOP_ONLY: '1'
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/chester-cooktop
+        run: |
+          set -euo pipefail
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          python3 -m http.server 4198 --bind 127.0.0.1 --directory dist > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:4198/world.html >/dev/null
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:4198/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/chester-cooktop/table"
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          TGG_COOKTOP_ONLY=0 TGG_TABLE_RECEIPT_ONLY=1 node scripts/acceptance-continuous.mjs http://127.0.0.1:4198/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-chester-stove-disposable-touch
+          path: ${{ runner.temp }}/chester-cooktop
+          if-no-files-found: warn
+          retention-days: 7

@@ -19,7 +19,7 @@ import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
-import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
+import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV, readFamilyVisits } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
@@ -3487,6 +3487,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
         ? 'Your car is in the garage · take the side door from the kitchen'
         : 'WASD to walk · E to interact · P for the phone');
+      return;
+    }
+    if (currentSceneId === 'scene-family-home' && near.id === 'breakfast' &&
+        readFamilyVisits(save).mealDay === cityDay && !(starterGarage && !moving.has('breakfast'))) {
+      setPrompt('Breakfast already eaten today');
+      interactPressed = false;
       return;
     }
     setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
