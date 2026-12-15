@@ -40,11 +40,14 @@ handler=createPrivateControllerRelay({appOrigin:origin,authenticate:req=>{
   return scope?{privateIngress:true,active:true,revoked:false,subject:'fixture-user',sessionId:session,
     scopes:[scope],expiresAt:Date.now()+60000}:null;
 }});
-let browser;
+let browser, mobileBrowser;
 try{
-  browser=await chromium.launch({headless:true,args:['--single-process','--no-zygote','--no-sandbox']});
+  const local=process.env.TGG_SINGLE_PROCESS==='1';
+  const options={headless:true,...(local?{args:['--single-process','--no-zygote','--no-sandbox']}:{})};
+  browser=await chromium.launch(options);
+  mobileBrowser=local?await chromium.launch(options):browser;
   const one=await browser.newContext();
-  const two=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const two=await mobileBrowser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await one.addCookies([{name:'local-test',value:'host-fixture',url:origin,httpOnly:true,sameSite:'Strict'}]);
   await two.addCookies([{name:'local-test',value:'phone-fixture',url:origin,httpOnly:true,sameSite:'Strict'}]);
   const host=await one.newPage(),phone=await two.newPage();
@@ -77,16 +80,16 @@ try{
   await host.waitForFunction(()=>/^[a-f0-9]{20}$/.test(document.querySelector('output')?.textContent));
   await phone.getByLabel('Private pairing code').fill(await host.locator('output').textContent());
   await phone.getByRole('button',{name:'Join phone controller'}).click();
-  await phone.getByLabel('Truck readout').getByText('X 14.2',{exact:false}).waitFor();
+  await phone.getByText('Truck · X 14.2',{exact:false}).waitFor();
   const steering=await phone.getByRole('button',{name:'Drive left'}).boundingBox();
   const turn=await two.newCDPSession(phone);
   await turn.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:steering.x+steering.width/2,y:steering.y+steering.height/2}]});
   await host.waitForFunction(()=>{const s=window.sample();return s.x===-1&&s.y===1});
   await host.evaluate(()=>{window.qaTruck=null});
   await host.waitForFunction(()=>window.sample().x===0&&window.sample().y===0);
-  await phone.getByLabel('Truck readout').getByText('Truck feed paused',{exact:true}).waitFor();
+  await phone.getByText('Truck feed paused',{exact:true}).waitFor();
   await host.evaluate(()=>{window.qaTruck={x:17,z:-51,heading:87,speed:0}});
-  await phone.getByLabel('Truck readout').getByText('X 17',{exact:false}).waitFor();
+  await phone.getByText('Truck · X 17',{exact:false}).waitFor();
   assert.deepEqual(await host.evaluate(()=>[window.sample().x,window.sample().y]),[0,0]);
   await turn.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await host.getByRole('button',{name:'Stop phone controller'}).click();
@@ -96,6 +99,7 @@ try{
   console.log('Private truck: fresh readout, combined turn, stale cutoff, no replay after recovery, take-back.');
   console.log('Two authenticated browser contexts: private join, emulated touch D-pad up/release, one interaction, zero synthetic keys, revocation passed.');
 }finally{
+  if(mobileBrowser!==browser)await mobileBrowser?.close();
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
 }
