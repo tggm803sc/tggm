@@ -1,0 +1,18 @@
+name: TGG shared lot round trip
+on:
+  pull_request:
+    paths: ['world/src/world/life/shared-lot-core.js', 'world/game-studio/src/shared-lot-lab.js', 'world/game-studio/src/app.js', 'world/test/shared-lot-core.test.js', '.github/workflows/tgg-shared-lot.yml']
+permissions:
+  contents: read
+jobs:
+  lot-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - run: node --test world/test/shared-lot-core.test.js
