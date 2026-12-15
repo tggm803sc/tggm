@@ -3,6 +3,9 @@ import { mountLayoutPanel } from './beta-layout-panel.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
 
 export function mountBetaRoom() {
+  const reconnectTest = new URLSearchParams(location.search).get('android-reconnect-test') === '1' &&
+    (['localhost','127.0.0.1','[::1]'].includes(location.hostname) ||
+      /^tgg-studio-android-reconnect-test(?:-[a-z0-9]+)?\.[a-z0-9-]+\.chatgpt\.site$/.test(location.hostname));
   const host = document.querySelector('[data-beta-room]');
   if (!host) return;
   host.innerHTML = `
@@ -22,6 +25,7 @@ export function mountBetaRoom() {
       <label><input type="checkbox" data-beta-auto-grant> Auto-approve game control for this room</label>
       <button type="button" class="button secondary" data-beta-stop>Take back controls</button>
       <button type="button" class="button secondary" data-beta-close>End test session</button>
+      ${reconnectTest ? '<aside aria-label="Android reconnect test"><button type="button" class="button secondary" data-reconnect-pause aria-pressed="false">Pause game feed</button> <small role="status" data-reconnect-receipt></small></aside>' : ''}
       <div class="beta-pad" aria-label="Game controls">
         <button type="button" class="button secondary" data-key="w">Forward</button>
         <button type="button" class="button secondary" data-key="a">Left</button>
@@ -67,6 +71,17 @@ export function mountBetaRoom() {
   const live = host.querySelector('[data-live-vehicle]');
   const GAME_FEED_TIMEOUT_MS = 3500;
   let sceneExpiry;
+  const testButton = host.querySelector('[data-reconnect-pause]');
+  const testReceipt = host.querySelector('[data-reconnect-receipt]');
+  let droppingScene = false, dropped = 0, tookBack = false, returning = false;
+  const resetFeedTest = () => {
+    droppingScene = false; dropped = 0; tookBack = false; returning = false;
+    if (testButton) {
+      testButton.textContent = 'Pause game feed';
+      testButton.setAttribute('aria-pressed','false');
+      testReceipt.textContent = '';
+    }
+  };
   const guides = host.querySelector('[data-exit-guides]');
   const guideResult = host.querySelector('[data-guide-result]');
   const buttons = [...host.querySelectorAll('[data-key]')];
@@ -114,8 +129,10 @@ export function mountBetaRoom() {
     lastSceneAt = null; parkedSince = null; ready = false;
     disarm();
     if (!room.hidden) status.textContent = 'Game feed paused · waiting to reconnect';
+    if (droppingScene && dropped > 0) testReceipt.textContent = 'Driving controls off. Tap Take back controls, then Resume game feed.';
   };
   open.onclick = () => {
+    resetFeedTest();
     clearTimeout(sceneExpiry);
     lastSceneAt = null; parkedSince = null;
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
@@ -140,17 +157,33 @@ export function mountBetaRoom() {
     if (autoGrant.checked) arm();
     else disarm(true);
   };
-  stop.onclick = () => disarm(true);
+  stop.onclick = () => {
+    disarm(true);
+    if (droppingScene && !ready) {
+      tookBack = true;
+      testReceipt.textContent = 'Take Back confirmed. Resume game feed.';
+    }
+  };
+  if (testButton) testButton.onclick = () => {
+    if (!droppingScene && !ready) return;
+    if (!droppingScene) { dropped = 0; tookBack = false; returning = false; }
+    else returning = true;
+    droppingScene = !droppingScene;
+    testButton.textContent = droppingScene ? 'Resume game feed' : 'Pause game feed';
+    testButton.setAttribute('aria-pressed',String(droppingScene));
+    testReceipt.textContent = droppingScene ? 'Pausing updates. Wait for driving controls to turn off.' : 'Waiting for a new update…';
+  };
   host.querySelector('[data-beta-close]').onclick = () => {
     clearTimeout(sceneExpiry);
     disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
-    room.hidden = true; open.disabled = false; update();
+    room.hidden = true; open.disabled = false; resetFeedTest(); update();
   };
   window.addEventListener('message', e => {
     const m = e.data;
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
     if (document.hidden || room.hidden) return;
+    if (droppingScene && m.kind === 'scene') { dropped++; return; }
     if (m.kind === 'scene') {
       clearTimeout(sceneExpiry);
       const now = Date.now();
@@ -177,6 +210,12 @@ export function mountBetaRoom() {
     }
     update();
     if (m.kind === 'scene') {
+      if (returning) {
+        returning = false;
+        testReceipt.textContent = tookBack && !autoGrant.checked && !armed
+          ? 'Feed returned. Driving handoff stayed off.'
+          : 'Feed returned. Take Back was not verified in this attempt.';
+      }
       if (autoGrant.checked) arm();
       const v = m.vehicle;
       if (armed && vehicle && v && [v.x, v.z, v.heading, v.speed].every(Number.isFinite)) {
