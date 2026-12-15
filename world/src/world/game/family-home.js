@@ -26,6 +26,7 @@ import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
 import { FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
+import { buildChesterDiningChair } from './chester-dining-chair.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -483,16 +484,10 @@ function kitchen(root, colliders, withLight) {
   // narrower than the player, so leaving the kitchen west was impossible.
   [[5.3, 4.0], [6.7, 4.0], [6.9, 4.7]].forEach(([x, z]) => {
     colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: 'chair' });
-    const chair = new THREE.Group();
+    const chair = buildChesterDiningChair(diningWood);
     chair.position.set(x, 0, z);
     chair.rotation.y = x > 6.8 ? -Math.PI / 2 : 0;
     root.add(chair);
-    roundedProp(chair, 'dining-chair-seat', [0.42, 0.075, 0.42], 0.025, diningWood, [0, 0.4125, 0]);
-    for (const lx of [-0.16, 0.16]) for (const lz of [-0.16, 0.16]) {
-      chair.add(box(0.045, 0.375, 0.045, diningWood, [lx, 0.1875, lz]));
-    }
-    for (const lx of [-0.17, 0.17]) chair.add(box(0.045, 0.48, 0.045, diningWood, [lx, 0.67, -0.18]));
-    roundedProp(chair, 'dining-chair-back', [0.37, 0.20, 0.055], 0.02, diningWood, [0, 0.82, -0.18]);
   });
   root.add(box(0.3, 0.06, 0.22, material('#e8e2d4', { roughness: 0.6 }), [6.0, 0.78, 4.7]));
   rug(root, 6.3, 3.0, 2.6, 2.4, '#4b4b52');
