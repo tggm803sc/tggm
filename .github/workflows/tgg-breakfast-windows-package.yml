@@ -64,8 +64,8 @@ jobs:
             $env:TGG_BREAKFAST_NO_EXTERNAL = '1'
             foreach ($inputMode in @('keyboard','touch')) {
               $env:TGG_INPUT = $inputMode
-              $env:TGG_VIEWPORT_WIDTH = if ($inputMode -eq 'touch') {'390'} else {'1280'}
-              $env:TGG_VIEWPORT_HEIGHT = if ($inputMode -eq 'touch') {'844'} else {'800'}
+              $env:TGG_VIEWPORT_WIDTH = if ($inputMode -eq 'touch') {'390'} else {'960'}
+              $env:TGG_VIEWPORT_HEIGHT = if ($inputMode -eq 'touch') {'844'} else {'640'}
               $env:TGG_EVIDENCE_DIR = Join-Path $output $inputMode
               & $nodeExe (Join-Path $workspace 'scripts/acceptance-continuous.mjs') $url
               if ($LASTEXITCODE -ne 0) { throw "Packaged game failed $inputMode." }
