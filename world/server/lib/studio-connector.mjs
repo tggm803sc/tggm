@@ -67,9 +67,9 @@ export function createStudioConnector({origin,now=Date.now}={}){
       }
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if(room!==target||now()>=target.inviteEnd||!body||typeof body.code!=='string'||
-        Object.keys(body).length!==1||!VALUE.test(body.code)){reply(res,400,{ok:false});return;}
+        Object.keys(body).length!==2||!['host','pad'].includes(body.role)||!VALUE.test(body.code)){reply(res,400,{ok:false});return;}
       const key=digest(body.code),role=target.invites.get(key);
-      if(!role){reply(res,409,{ok:false});return;}
+      if(!role||role!==body.role){reply(res,409,{ok:false});return;}
       target.invites.delete(key);
       const session=random();
       target.sessions.set(digest(session),{id:random(),scope:'controller:'+role});
