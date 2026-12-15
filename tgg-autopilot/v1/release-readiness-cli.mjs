@@ -1,3 +1,4 @@
+import { buildReviewPacket } from './review-packet.mjs';
 import { superviseAndDirect } from './supervise-and-direct.mjs';
 import { planReleaseWork } from './release-readiness-worker.mjs';
 try {
@@ -10,7 +11,8 @@ try {
   }
   const input=JSON.parse(Buffer.concat(chunks).toString('utf8'));
   const roles=process.argv.slice(2).includes('--roles');
-  const plan=roles ? superviseAndDirect(input, { previousFingerprint:input?.previousFingerprint }) : planReleaseWork(input);
+  const packet=process.argv.slice(2).includes('--review-packet');
+  const plan=packet ? buildReviewPacket(input) : roles ? superviseAndDirect(input, { previousFingerprint:input?.previousFingerprint }) : planReleaseWork(input);
   process.stdout.write(JSON.stringify(plan,null,2)+'\n');
   if (plan.status==='invalid_snapshot' || plan.star?.status==='invalid_snapshot') process.exitCode=2;
 } catch {
