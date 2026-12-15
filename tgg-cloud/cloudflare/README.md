@@ -59,3 +59,19 @@ No Cloudflare API token, GitHub token, or application secret is stored in this r
 - There is intentionally no delete or production-deploy API in this first slice.
 - Configure Cloudflare rate limiting/WAF and monitor Worker/R2 usage before broad rollout.
 - Keep large game bundles on the existing TGG CONNECT resumable relay until a separate chunked R2 protocol is implemented; this first Worker limit is intentionally conservative.
+
+
+### Private build receipts
+
+An owner-authorized upload can include the optional `x-tgg-build-sha` (full 40-character commit).
+The response returns a stable, relative `downloadPath` inside this existing Cloud relay.
+It does not grant access: both GET and HEAD still require the existing Access identity and allowlist.
+Use authenticated HEAD to read size, SHA-256, and build revision before downloading. After
+retrieval, verify SHA-256 against the independently approved build receipt; HEAD is not an
+independent re-hash of the download. Get the actual file before calling it downloadable.
+
+The upload body is checked incrementally against its declared size and SHA-256 before it enters
+the private bucket. The optional `TGG_ARTIFACT_MAX_BYTES` keeps the default 25 MiB unless a
+trusted operator configures a different size; the compiled safety ceiling is 48 MiB. Do not
+enable public bucket access or turn an artifact link into a bypass. This change provisions
+nothing, activates no release, and does not configure TGG Cloud billing or storage.
