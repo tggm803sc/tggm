@@ -1149,6 +1149,13 @@ export function buildFamilyHome({ settings = {} } = {}) {
     // Camera-only solids: the foot camera resolves its boom against these as
     // well as the walls, so an overhang above head height cannot swallow the
     // lens. They are not walk colliders and do not change the floor plan.
+    // Both exterior headers sit at 2.10 m, lower than the household ceiling.
+    // Shorten/lower the follow camera on both approaches, including the
+    // backyard where the character remains in the same family-home scene.
+    cameraRooms: [
+      { minX: -1.55, maxX: 1.55, minZ: 4.45, maxZ: 9.85, ceiling: 2.10 },
+      { minX: -1.55, maxX: 1.55, minZ: -9.85, maxZ: -4.45, ceiling: 2.10 },
+    ],
     cameraBlockers: [
       { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
     ],

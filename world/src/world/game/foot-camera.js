@@ -178,3 +178,15 @@ export function constrainIndoorFootLens(target, lens, ceiling, colliders) {
   const safe = resolveCameraCollision(origin, candidate, colliders);
   return { x: safe.x, y: safe.y, z: safe.z };
 }
+
+// Resolve the lowest applicable ceiling where coverage overlaps (e.g. a door
+// header at the edge of a higher room). These volumes affect only the camera.
+export function findFootCameraRoom(rooms = [], player) {
+  let lowest;
+  for (const room of rooms) {
+    if (!Number.isFinite(room.ceiling) || player.x < room.minX || player.x > room.maxX ||
+        player.z < room.minZ || player.z > room.maxZ || (player.y || 0) >= room.ceiling - 0.6) continue;
+    if (!lowest || room.ceiling < lowest.ceiling) lowest = room;
+  }
+  return lowest;
+}
