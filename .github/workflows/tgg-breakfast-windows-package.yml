@@ -1,0 +1,102 @@
+name: TGG seated breakfast Windows local package
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-breakfast-windows-package.yml'
+      - 'world/packaging/breakfast-local/**'
+permissions:
+  contents: read
+concurrency:
+  group: tgg-breakfast-local-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-breakfast:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: world
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install chromium
+      - name: Assemble a Windows-local package and test the exact bundled game
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workspace = (Get-Location).Path
+          $output = Join-Path $env:RUNNER_TEMP 'breakfast-output'
+          $package = Join-Path $output 'TGG-Seated-Breakfast'
+          $runtime = Join-Path $package 'runtime'
+          New-Item -ItemType Directory -Path $runtime -Force | Out-Null
+          Copy-Item -Path 'packaging/breakfast-local/*' -Destination $package
+          Copy-Item -LiteralPath (Resolve-Path dist).Path -Destination (Join-Path $package 'web') -Recurse
+          $node = (Get-Command node.exe).Source
+          $license = Join-Path (Split-Path $node) 'LICENSE'
+          if (!(Test-Path -LiteralPath $license)) { throw 'Cannot bundle runtime without its original license.' }
+          Copy-Item -LiteralPath $node,$license -Destination $runtime
+          @{commit=$env:GITHUB_SHA;target='windows-local';externalGameNetwork=$false} |
+            ConvertTo-Json -Compress | Set-Content (Join-Path $package 'build-receipt.json')
+          $env:TGG_BREAKFAST_PORT = '4173'
+          $nodeExe = Join-Path $runtime 'node.exe'
+          $s = Start-Process -FilePath $nodeExe -ArgumentList 'serve.mjs' -WorkingDirectory $package -PassThru -RedirectStandardOutput (Join-Path $output 'server.log') -RedirectStandardError (Join-Path $output 'server-errors.log')
+          try {
+            $url = 'http://127.0.0.1:4173/world.html'
+            $response = $null
+            for ($i = 0; $i -lt 25; $i++) {
+              if ($s.HasExited) { throw 'The bundled game server exited before startup.' }
+              try { $response = Invoke-WebRequest -Uri $url -TimeoutSec 2; break }
+              catch { Start-Sleep -Seconds 1 }
+            }
+            if (!$response -or ($response.Headers['Content-Security-Policy'] -notmatch "connect-src 'self'")) {
+              throw 'Bundled game did not serve its local-only policy.'
+            }
+            $env:TGG_BREAKFAST_ONLY = '1'
+            $env:TGG_BREAKFAST_ANIMATION = '1'
+            $env:TGG_BREAKFAST_NO_EXTERNAL = '1'
+            foreach ($inputMode in @('keyboard','touch')) {
+              $env:TGG_INPUT = $inputMode
+              $env:TGG_VIEWPORT_WIDTH = if ($inputMode -eq 'touch') {'390'} else {'960'}
+              $env:TGG_VIEWPORT_HEIGHT = if ($inputMode -eq 'touch') {'844'} else {'640'}
+              $env:TGG_EVIDENCE_DIR = Join-Path $output $inputMode
+              & $nodeExe (Join-Path $workspace 'scripts/acceptance-continuous.mjs') $url
+              if ($LASTEXITCODE -ne 0) { throw "Packaged game failed $inputMode." }
+              $receipt = Get-Content (Join-Path $env:TGG_EVIDENCE_DIR 'batch17-acceptance.json') -Raw | ConvertFrom-Json
+              if ($receipt.passed -ne $true -or $receipt.externalRequestsAllowed -ne $false -or $receipt.buildRef -ne $env:GITHUB_SHA) {
+                throw "Wrong, incomplete, or nonlocal $inputMode receipt."
+              }
+            }
+          } finally {
+            if (!$s.HasExited) { Stop-Process -Id $s.Id }
+          }
+          $archive = Join-Path $output 'TGG-Seated-Breakfast-Windows-x64.zip'
+          Compress-Archive -LiteralPath $package -DestinationPath $archive -CompressionLevel Optimal
+          (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash |
+            Set-Content (Join-Path $output 'TGG-Seated-Breakfast-Windows-x64.sha256')
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: TGG-Seated-Breakfast-Windows-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/breakfast-output/*.zip
+            ${{ runner.temp }}/breakfast-output/*.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TGG-Seated-Breakfast-Windows-evidence-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/breakfast-output/server*.log
+            ${{ runner.temp }}/breakfast-output/keyboard/
+            ${{ runner.temp }}/breakfast-output/touch/
+          if-no-files-found: warn
+          retention-days: 7
