@@ -7,10 +7,10 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   const audio = document.createElement('audio');
   let hash, url, context, low, high, active = true, loadId = 0;
   let heard = false, loop, cue = 0, lowDb = 0, highDb = 0;
-  let musicVolume = 0.8, replayOnEntry = false, wasAtDesk = false, fade = 0, playbackId = 0;
+  let musicVolume = 0.8, replayOnEntry = false, wasInStudio = false, fade = 0, playbackId = 0;
   const playingInStudio = () => {
-    const { atDesk, inMission } = place();
-    return atDesk && !inMission && ['listen', 'mix'].includes(missionState(getSave()).step);
+    const { insideStudio, onFoot, inMission } = place();
+    return insideStudio && onFoot && !inMission && ['listen', 'mix'].includes(missionState(getSave()).step);
   };
   function adjustVolume(duration = 280) {
     cancelAnimationFrame(fade);
@@ -28,7 +28,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   function stopPlayback() {
     ++playbackId; cancelAnimationFrame(fade); audio.pause(); loop = false;
   }
-  async function playAtDesk({ fadeIn = false } = {}) {
+  async function playInStudio({ fadeIn = false } = {}) {
     if (!active || !hash || !playingInStudio()) return false;
     const attempt = ++playbackId;
     if (fadeIn) { cancelAnimationFrame(fade); audio.volume = 0; }
@@ -64,10 +64,10 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     opener.hidden = here.inMission || (step === 'invite' && (!here.inChester || !here.onFoot));
     opener.textContent = step === 'invite' ? 'Studio text · Digital Mindset'
       : step === 'complete' ? 'Digital Mindset · saved' : here.atDesk ? 'Digital Mindset · open desk' : 'Digital Mindset';
-    const atDesk = playingInStudio();
-    if (!atDesk && wasAtDesk) stopPlayback();
-    else if (atDesk && !wasAtDesk && hash && replayOnEntry) void playAtDesk({ fadeIn: true }).catch(() => {});
-    wasAtDesk = atDesk;
+    const inStudio = playingInStudio();
+    if (!inStudio && wasInStudio) stopPlayback();
+    else if (inStudio && !wasInStudio && hash && replayOnEntry) void playInStudio({ fadeIn: true }).catch(() => {});
+    wasInStudio = inStudio;
     if (panel.open && (here.inMission || !here.onFoot)) panel.close();
   }
   function render() {
@@ -106,9 +106,9 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         const playing = button('Play Digital Mindset', async () => {
           if (!hash) return;
           try {
-            if (await playAtDesk({ fadeIn: audio.paused })) {
+            if (await playInStudio({ fadeIn: audio.paused })) {
               replayOnEntry = true;
-              status.textContent = 'Playing your recording. It can fade back in when you return to this desk.';
+              status.textContent = 'Playing your recording. It can fade back in when you re-enter Studio 808.';
             }
           } catch { status.textContent = 'Playback could not start. Re-select your MP3 and try again.'; }
         });
