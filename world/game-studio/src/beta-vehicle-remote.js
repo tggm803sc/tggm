@@ -1,4 +1,4 @@
-import { createControllerHostClient } from '../../src/world/game/private-controller-client.mjs';
+import { claimStudioRole, createControllerHostClient } from '../../src/world/game/private-controller-client.mjs';
 
 const actions=Object.freeze({north:'w',south:'s',northwest:'wa',northeast:'wd'});
 const allowedOrigin=url=>(url.protocol==='http:'&&url.hostname==='127.0.0.1')
@@ -21,7 +21,18 @@ export function mountStudioVehicleRemote(root,{read,drive,cancelInput,
   take.type='button';take.textContent='Stop private truck remote';take.disabled=true;
   const code=doc.createElement('output');
   code.setAttribute('aria-label','Private truck pairing code');
-  section.append(start,take,status,code);root.append(section);
+  const claim=doc.createElement('input');
+  claim.type='password';claim.autocomplete='off';claim.maxLength=32;
+  claim.setAttribute('aria-label','Disposable game claim code');
+  const authorize=doc.createElement('button');
+  authorize.type='button';authorize.textContent='Verify one-time game code';
+  authorize.onclick=async()=>{
+    const value=claim.value.trim();claim.value='';authorize.disabled=true;
+    try {await claimStudioRole(value,'host');status.textContent='Private game session approved. You can now start truck pairing.';}
+    catch {status.textContent='Code unavailable or expired. Remote stays off.';}
+    finally{authorize.disabled=false;}
+  };
+  section.append(claim,authorize,start,take,status,code);root.append(section);
 
   let timer=null,busy=false,wants=false,epoch=0,stopping=false,started=false;
   let producedAt=0,sentMotion=false;
