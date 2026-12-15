@@ -1,30 +1,13 @@
 import * as THREE from 'three';
-import { generateTggFridge } from './tgg-appliance-generator.js';
 import { box, material } from './meshes.js';
+import { generateTggFridge } from './tgg-appliance-generator.js';
 import { FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
-/** Mount only owned, validated catalog furniture. The scene owns the mesh
- * lifetime and the walking solver reads the same generated footprints. */
-export function refreshApartmentFurniture(scene,save,dispose){
- if(!scene?.root)return;
- const old=scene.playerFurniture;
- const base=scene.colliders.filter(b=>!b.tag?.startsWith('bought:'));
- const room=ownsBuildZone(save)?readRoom(save):{items:[]};
- const checked=validateRoom({format:'tgg.room-blueprint.v1',unit:'2b',items:room.items},{colliders:base});
- const items=checked.ok?checked.room.items:[];
- const key=JSON.stringify(items);
- if(old?.key===key)return;
- if(old){scene.root.remove(old.group);dispose?.(old.group);}
- const group=new THREE.Group();group.name='player-furniture-2b';
- for(const item of items){
+function makeFurnitureVisual(item){
   const c=FURNITURE_CATALOG.find(x=>x.id===item.catalogId);
+  if(!c)return null;
   const node=new THREE.Group();node.name='bought:'+item.id;
   node.position.set(item.x,0,item.z);node.rotation.y=item.rotation*Math.PI/180;
-  if(c.shape==='fridge'){
-   node.add(generateTggFridge({w:c.w,d:c.d,h:c.h}));
-   group.add(node);
-   continue;
-  }
   const fabric=material(c.color,{roughness:0.78});
   const legs=material('#30363c',{roughness:0.55,metalness:0.28});
   const wood=material(c.color,{roughness:0.62,metalness:0.03});
@@ -35,7 +18,9 @@ export function refreshApartmentFurniture(scene,save,dispose){
    for(const x of [-c.w*0.38,c.w*0.38])for(const z of [-depth*0.38,depth*0.38])
     part(0.065,height,0.065,legs,x,height/2,z);
   };
-  if(shape==='divider'){
+  if(shape==='fridge'){
+   node.add(generateTggFridge({w:c.w,d:c.d,h:c.h}));
+  }else if(shape==='divider'){
    // Freestanding, not a structural wall. All parts are within its rotated footprint.
    part(c.w,.065,c.d,legs,0,.0325,0);
    part(c.w,.045,.12,wood,0,c.h-.0225,0);
@@ -83,7 +68,42 @@ export function refreshApartmentFurniture(scene,save,dispose){
     }
    }
   }
-  group.add(node);
+  return node;
+}
+
+export function createApartmentFurnitureGhost(item,valid){
+ if(!item||!Number.isFinite(item.x)||!Number.isFinite(item.z)||![0,90,180,270].includes(item.rotation))return null;
+ const node=makeFurnitureVisual(item);
+ if(!node)return null;
+ node.name='2b-furniture-preview';node.userData.placementValid=!!valid;
+ const tint=new THREE.Color(valid?0x67efac:0xff6c70);
+ node.traverse(mesh=>{
+  if(!mesh.isMesh)return;
+  mesh.castShadow=false;mesh.receiveShadow=false;
+  for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+   m.color?.lerp(tint,.68);m.emissive?.copy(tint);
+   if(m.emissive)m.emissiveIntensity=.22;
+   m.transparent=true;m.opacity=.55;m.depthWrite=false;m.needsUpdate=true;
+  }
+ });
+ return node;
+}
+/** Mount only owned, validated catalog furniture. The scene owns the mesh
+ * lifetime and the walking solver reads the same generated footprints. */
+export function refreshApartmentFurniture(scene,save,dispose){
+ if(!scene?.root)return;
+ const old=scene.playerFurniture;
+ const base=scene.colliders.filter(b=>!b.tag?.startsWith('bought:'));
+ const room=ownsBuildZone(save)?readRoom(save):{items:[]};
+ const checked=validateRoom({format:'tgg.room-blueprint.v1',unit:'2b',items:room.items},{colliders:base});
+ const items=checked.ok?checked.room.items:[];
+ const key=JSON.stringify(items);
+ if(old?.key===key)return;
+ if(old){scene.root.remove(old.group);dispose?.(old.group);}
+ const group=new THREE.Group();group.name='player-furniture-2b';
+ for(const item of items){
+  const node=makeFurnitureVisual(item);
+  if(node)group.add(node);
  }
  scene.root.add(group);
  scene.colliders.splice(0,scene.colliders.length,...base,...items.map(footprint));

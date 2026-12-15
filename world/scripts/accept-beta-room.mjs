@@ -25,6 +25,14 @@ try {
   await click(/^start career$/i);
   await game.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
   await game.locator('.w-menu-entry:not(.is-disabled)').first().evaluate(x => x.click());
+  const entry = game.getByRole('button', { name: 'Studio text · Digital Mindset', exact: true });
+  await entry.waitFor({ state: 'visible' });
+  await entry.evaluate(x => x.click());
+  await game.getByRole('button', { name: 'Accept studio invite', exact: true }).waitFor({ state: 'visible' });
+  await click('Accept studio invite');
+  await game.getByText(/Park at Studio 808 and walk inside/).waitFor({ state: 'visible' });
+  await click(/^close$/i);
+  console.log('PASS: Digital Mindset appears in Studio and the first invite advances without an MP3');
   const grant = page.getByRole('button', { name: 'Hand over game controls' });
   const stop = page.getByRole('button', { name: 'Take back controls' });
   await page.waitForFunction(() => !document.querySelector('[data-beta-grant]').disabled);

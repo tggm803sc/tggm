@@ -30,6 +30,7 @@ function createMenuScore() {
   let gestureBound = false;
   let lastBlip = 0;
   let intensity = 0.62;
+  let menuVolume = 0.65;
   let unlocked = false;
   let nodes = [];
   let visibilityBound = false;
@@ -160,11 +161,11 @@ function createMenuScore() {
       pulseTimer = setInterval(() => {
         if (!wanted || !enabled) return;
         // A soft heartbeat under the pad, at the edge of hearing.
-        blip(146.83, 0.5, 0.018);
+        if (menuVolume > 0) blip(146.83, 0.5, 0.018 * menuVolume);
       }, 3800);
     }
     if (master && ctx) master.gain.setTargetAtTime(0.5, ctx.currentTime, 1.6);
-    if (padGain && ctx) padGain.gain.setTargetAtTime(0.8, ctx.currentTime, 1.2);
+    if (padGain && ctx) padGain.gain.setTargetAtTime(0.8 * menuVolume, ctx.currentTime, 1.2);
   }
 
   function stopPads({ keepContext = true } = {}) {
@@ -221,6 +222,10 @@ function createMenuScore() {
       }
       return true;
     },
+    setVolume(value) {
+      menuVolume = Math.max(0, Math.min(1, Number(value) || 0));
+      if (wanted && chordTimer && ctx && padGain) padGain.gain.setTargetAtTime(0.8 * menuVolume, ctx.currentTime, 0.12);
+    },
     /** Menu movement briefly opens the pad instead of adding a second loop. */
     focus() {
       intensity = Math.min(1, intensity + 0.08);
@@ -266,4 +271,170 @@ export function attachMenuAudio(root) {
     const target = event.target;
     if (target?.classList?.contains('tgg-nav-item')) menuScore.focus();
   });
+}
+
+/** The menu owns the media element and only ever receives user-selected local files. */
+export function createMenuPlaylist({ audio, urls, score, render = () => {} }) {
+  let files = [];
+  let index = 0;
+  let src = '';
+  let requested = false;
+  let mounted = false;
+  let enabled = true;
+  let volume = 0.65;
+  let epoch = 0;
+  let message = '';
+  const state = () => ({ titles: files.map(file => file.name.replace(/\.[^.]+$/, '')), index, requested, enabled, volume, message });
+  const emit = () => render(state());
+  function unload() {
+    epoch += 1; requested = false;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    if (src) urls.revokeObjectURL(src);
+    src = '';
+  }
+  function play() {
+    if (!enabled || !mounted || !files.length) return;
+    if (!src) {
+      src = urls.createObjectURL(files[index]);
+      audio.src = src;
+    }
+    score.stop();
+    requested = true; message = '';
+    const attempt = ++epoch;
+    emit();
+    const failed = () => {
+      if (attempt !== epoch) return;
+      requested = false;
+      message = 'Could not play this track. Try another local audio file.';
+      emit();
+    };
+    try { Promise.resolve(audio.play()).catch(failed); } catch { failed(); }
+  }
+  function pick(value) {
+    if (!Number.isInteger(value) || value < 0 || value >= files.length || value === index) return;
+    const keepPlaying = requested;
+    unload();
+    index = value; message = '';
+    if (keepPlaying) play();
+    else emit();
+  }
+  audio.addEventListener('ended', () => {
+    if (!mounted || !enabled || !requested) return;
+    unload();
+    index = (index + 1) % files.length;
+    play();
+  });
+  return {
+    state,
+    mount(sound) {
+      mounted = true; enabled = Boolean(sound);
+      this.setVolume(volume);
+      if (files.length) score.stop();
+      emit();
+    },
+    leave() { mounted = false; unload(); },
+    add(newFiles) {
+      const accepted = Array.from(newFiles).filter(file =>
+        file.size > 0 && (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(file.name)));
+      if (!accepted.length) { message = 'Choose a local audio file.'; emit(); return; }
+      const wasEmpty = !files.length;
+      files.push(...accepted);
+      if (wasEmpty) play();
+      else { message = ''; emit(); }
+    },
+    pick,
+    next(delta) { if (files.length > 1) pick((index + delta + files.length) % files.length); },
+    toggle() {
+      if (!enabled) return;
+      if (!requested) { play(); return; }
+      epoch += 1; requested = false; audio.pause(); emit();
+    },
+    clear() {
+      unload(); files = []; index = 0; message = '';
+      if (mounted && enabled) score.start();
+      emit();
+    },
+    setVolume(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return;
+      volume = Math.max(0, Math.min(1, n));
+      audio.volume = volume;
+      score.setVolume(volume);
+      emit();
+    },
+  };
+}
+
+let menuPlaylist;
+let playlistPanel;
+export function leaveMenuPlaylist() {
+  playlistPanel = null;
+  menuPlaylist?.leave();
+}
+
+export function mountMenuPlaylist(root, sound) {
+  const host = root.querySelector('.tgg-hero');
+  if (!host) return;
+  const make = (tag, text) => {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    return el;
+  };
+  const details = make('details');
+  details.className = 'tgg-info-card';
+  details.setAttribute('aria-label', 'Menu music');
+  details.append(make('summary', 'Menu music'));
+  details.append(make('p', 'Choose songs from this device. Nothing is uploaded.'));
+  const files = make('input');
+  files.type = 'file'; files.accept = 'audio/*,.mp3,.wav,.m4a,.flac,.ogg,.opus'; files.multiple = true;
+  files.setAttribute('aria-label', 'Add local songs');
+  const tracks = make('select');
+  tracks.setAttribute('aria-label', 'Menu soundtrack track');
+  tracks.style.maxWidth = '100%';
+  const buttons = make('div');
+  const prev = make('button','Previous');
+  const toggle = make('button','Play');
+  const next = make('button','Next');
+  const clear = make('button','Use built-in music');
+  for (const b of [prev,toggle,next,clear]) { b.type = 'button'; b.className = 'w-btn'; }
+  buttons.append(prev, toggle, next, clear);
+  const label = make('label','Menu music volume ');
+  const volume = make('input');
+  volume.type = 'range'; volume.min = '0'; volume.max = '100';
+  label.append(volume);
+  const status = make('small');
+  status.setAttribute('role','status');
+  details.append(files, tracks, buttons, label, status);
+  host.insertBefore(details, host.querySelector('nav'));
+  playlistPanel = state => {
+    if (tracks.options.length !== state.titles.length ||
+        state.titles.some((title, i) => title !== tracks.options[i]?.textContent)) {
+      tracks.replaceChildren(...state.titles.map((title,i) => {
+        const option = make('option',title); option.value = String(i); return option;
+      }));
+    }
+    tracks.value = String(state.index); volume.value = String(Math.round(state.volume * 100));
+    toggle.textContent = state.requested ? 'Pause' : 'Play';
+    toggle.disabled = !state.enabled || !state.titles.length;
+    tracks.disabled = !state.titles.length;
+    prev.disabled = next.disabled = state.titles.length < 2;
+    clear.disabled = !state.titles.length;
+    status.textContent = state.message || (!state.enabled ? 'Sound is off in Settings.' :
+      state.titles.length ? state.titles[state.index] : 'Built-in score selected.');
+  };
+  if (!menuPlaylist) {
+    const audio = new Audio();
+    audio.preload = 'none';
+    menuPlaylist = createMenuPlaylist({ audio, urls: URL, score: menuScore, render: s => playlistPanel?.(s) });
+  }
+  files.addEventListener('change', () => { menuPlaylist.add(files.files); files.value = ''; });
+  tracks.addEventListener('change', () => menuPlaylist.pick(Number(tracks.value)));
+  prev.onclick = () => menuPlaylist.next(-1);
+  next.onclick = () => menuPlaylist.next(1);
+  clear.onclick = () => menuPlaylist.clear();
+  toggle.onclick = () => menuPlaylist.toggle();
+  volume.oninput = () => menuPlaylist.setVolume(Number(volume.value) / 100);
+  menuPlaylist.mount(sound);
 }

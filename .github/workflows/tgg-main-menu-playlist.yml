@@ -1,0 +1,75 @@
+name: TGG main-menu playlist
+on:
+  pull_request:
+    paths:
+      - world/src/world/ui/menu-score.js
+      - world/src/world/main.js
+      - world/test/menu-playlist.test.js
+      - .github/workflows/tgg-main-menu-playlist.yml
+permissions:
+  contents: read
+jobs:
+  playlist:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test test/menu-playlist.test.js
+      - run: npx playwright install --with-deps chromium
+      - name: Switch two synthetic local tracks on the actual touch title screen
+        run: |
+          set -euo pipefail
+          npm run dev -- --host 127.0.0.1 --port 4199 > "$RUNNER_TEMP/menu-playlist-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4199/world.html >/dev/null
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          try {
+            const page=await browser.newPage({viewport:{width:900,height:620},hasTouch:true});
+            await page.addInitScript(()=>{
+              const RealAudio=window.Audio;
+              window.menuMedia=[];
+              window.Audio=function(...args){const a=new RealAudio(...args);window.menuMedia.push(a);return a;};
+            });
+            const wav=(frequency)=>{
+              const rate=8000, frames=rate*12;
+              const b=Buffer.alloc(44+frames*2);
+              b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);
+              b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);
+              b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);
+              b.write('data',36);b.writeUInt32LE(frames*2,40);
+              for(let i=0;i<frames;i++) b.writeInt16LE(Math.round(1000*Math.sin(i*2*Math.PI*frequency/rate)),44+i*2);
+              return b;
+            };
+            await page.goto('http://127.0.0.1:4199/world.html');
+            await page.locator('summary').filter({hasText:'Menu music'}).tap();
+            await page.getByLabel('Add local songs').setInputFiles([
+              {name:'QA First.wav',mimeType:'audio/wav',buffer:wav(330)},
+              {name:'QA Second.wav',mimeType:'audio/wav',buffer:wav(440)},
+            ]);
+            await page.getByRole('button',{name:'Pause',exact:true}).waitFor();
+            await page.waitForFunction(()=>window.menuMedia.some(a=>a.src.startsWith('blob:')&&!a.paused&&a.currentTime>0));
+            const first=await page.evaluate(()=>window.menuMedia.find(a=>a.src.startsWith('blob:')).src);
+            await page.getByRole('slider',{name:'Menu music volume'}).fill('23');
+            await page.getByRole('button',{name:'Next',exact:true}).tap();
+            await page.waitForFunction(first=>window.menuMedia.some(a=>a.src.startsWith('blob:')&&a.src!==first&&!a.paused&&a.currentTime>0&&a.volume===.23),first);
+            assert.equal(await page.getByLabel('Menu soundtrack track').inputValue(),'1');
+            await page.getByRole('button',{name:'Start a New Life',exact:true}).tap();
+            await page.waitForFunction(()=>window.menuMedia.every(a=>!a.src.startsWith('blob:')||a.paused));
+            assert.equal(await page.getByLabel('Add local songs').count(),0);
+            console.log('PASS: menu file selection, actual playback, track switch, retained 23% volume, and audio stops on career setup.');
+          } finally { await browser.close(); }
+          JS

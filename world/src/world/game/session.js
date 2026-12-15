@@ -25,7 +25,7 @@ import { buildNeighbourhood } from './chester.js';
 import { applyCorridorLayout } from './beta-corridor-layout.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
-import { refreshApartmentFurniture } from './apartment-furniture.js';
+import { createApartmentFurnitureGhost, refreshApartmentFurniture } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
@@ -371,6 +371,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let furnitureBuild = null;
+  let furnitureGhost = null;
+  function clearFurnitureGhost(){
+    if(!furnitureGhost)return;
+    furnitureGhost.node.removeFromParent();
+    engine.disposeScene(furnitureGhost.node);
+    furnitureGhost=null;
+  }
   let furnitureRig = null;
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
@@ -628,6 +635,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    clearFurnitureGhost();
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -3373,6 +3381,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const scene=sceneInfo;
         const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
         furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
+          onPreview:preview=>{
+            clearFurnitureGhost();
+            if(!preview || sceneInfo!==scene)return;
+            const node=createApartmentFurnitureGhost(preview.item,preview.valid);
+            if(!node)return;
+            scene.root.add(node);
+            furnitureGhost={node,wide:preview.wide};
+          },
           onApply:draft=>{
             if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
             const result=callbacks.onFurnitureRoom?.(draft,obstacles());
@@ -3383,7 +3399,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             }
             return result;
           },
-          onClose:()=>{furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
+          onClose:()=>{clearFurnitureGhost();furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
         });
       }
       return;
@@ -6593,6 +6609,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (cinematicFrame) {
       applyCinematicCamera(delta);
+      return;
+    }
+    if (furnitureBuild && furnitureGhost?.wide && currentSceneId==='scene-apartments' && mode==='foot') {
+      const {x,z}=furnitureGhost.node.position;
+      engine.camera.position.set(10.7,1.72,4.08);
+      // Looking toward +Z puts smaller world X at screen-right.
+      engine.camera.lookAt(x+.92,.55,z);
       return;
     }
     if (collisionOverlay) {
