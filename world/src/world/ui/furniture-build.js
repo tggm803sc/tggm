@@ -1,3 +1,5 @@
+import { furnitureAdvertisements, suggestFurnitureAction } from '../life/furniture-advertisements.js';
+import { readNeeds } from '../life/needs.js';
 import { BUILD_ZONE, FURNITURE_CATALOG, footprint, readRoom, changeRoom, validateRoom } from '../life/furniture-room.js';
 
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
@@ -37,6 +39,8 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  const description=make('input');description.type='text';description.maxLength=240;description.placeholder='Recording workspace under $200';description.setAttribute('aria-label','Describe furniture layout');description.style.width='100%';
  const designStatus=make('p');designStatus.setAttribute('role','status');
  const list=make('div');
+ const usePanel=make('section');usePanel.setAttribute('aria-label','Smart furniture previews');
+ const needs=readNeeds(save);
  const json=make('textarea');json.rows=4;json.placeholder='Paste a JSON room blueprint';json.setAttribute('aria-label','Room blueprint JSON');json.style.width='100%';
  const btn=(label,fn)=>{
   const b=make('button',label);b.type='button';
@@ -121,6 +125,13 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
     btn('Sell',()=>{draft={...draft,items:draft.items.filter(v=>v.id!==i.id)};selected=null;showCandidate=false;render();}));
    list.append(row);
   }
+  const actions=furnitureAdvertisements(valid?.ok?valid.room:draft,{colliders});
+  const suggestion=suggestFurnitureAction(needs,actions,{planned:true});
+  usePanel.replaceChildren(make('h3','Smart furniture'));
+  if(!actions.length)usePanel.append(make('p','Place a seat or fridge to preview what it could do.'));
+  for(const o of actions)usePanel.append(make('p',o.label+' · '+(o.action==='sit'?'Sit':'Grab snack')+
+    (o.clear?' · Clear approach':' · Approach blocked')+(o.availableInLive?'':' · Planned interaction')));
+  if(suggestion)usePanel.append(make('p','Best match for current needs: '+suggestion.option.label+' · '+suggestion.need+'. Preview only.'));
   const result=changeRoom(save,draft,{colliders});
   const changed=JSON.stringify([...draft.items].sort((a,b)=>a.id.localeCompare(b.id))) !==
    JSON.stringify([...original.items].sort((a,b)=>a.id.localeCompare(b.id)));
@@ -156,7 +167,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  dialog.append(heading,checkout,note,starterPanel,select,coords,grid,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),
   btn('Place / move',placeDraft),
-  btn('New item',()=>{selected=null;showCandidate=true;render();}),catalogPanel,list,
+  btn('New item',()=>{selected=null;showCandidate=true;render();}),catalogPanel,list,usePanel,
   make('h3','TGG Room Designer · offline'),
   make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
   description,btn('Generate layout preview',()=>{
