@@ -48,7 +48,7 @@ internal static class Program
                 };
             }
             ApplicationConfiguration.Initialize();
-            Application.Run(new EngineWindow(StudioUpdates.Select(bundle)));
+            Application.Run(new EngineWindow(StudioUpdates.Select(bundle), bundle));
             return 0;
         }
         catch (Exception ex)
@@ -67,6 +67,13 @@ internal sealed class EngineWindow : Form
     private readonly ToolStrip tools = new() { GripStyle = ToolStripGripStyle.Hidden };
     private readonly ToolStripLabel status = new();
     private readonly EnginePackage bundle;
+    private readonly EnginePackage original;
+    private readonly CancellationTokenSource deliveryStop = new();
+    private readonly System.Windows.Forms.Timer deliveryTimer = new() { Interval = 60_000 };
+    private bool deliveryBusy;
+    private string? lastFailedReceipt;
+    private int transientFailures;
+    private readonly ToolStripLabel deliveryStatus = new();
 
     private static bool Local(Uri? url) =>
         url is { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true } &&
@@ -83,9 +90,10 @@ internal sealed class EngineWindow : Form
             && Regex.IsMatch(url.Query, @"(?:^\?|&)mission-preview=digital-mindset(?:&|$)");
     }
 
-    internal EngineWindow(EnginePackage package)
+    internal EngineWindow(EnginePackage package, EnginePackage original)
     {
         bundle = package;
+        this.original = original;
         Text = "TGG Engine Studio 2027";
         MinimumSize = new Size(840, 570);
         Size = new Size(1350, 860);
@@ -109,12 +117,55 @@ internal sealed class EngineWindow : Form
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, updates, new ToolStripSeparator(), status });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, updates, new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
         Controls.Add(tools);
         tools.Dock = DockStyle.Top;
-        Shown += async (_, _) => await OpenStudio();
+        Shown += async (_, _) =>
+        {
+            await OpenStudio();
+            if (IsDisposed) return;
+            deliveryTimer.Start();
+            await CheckDelivery();
+        };
+        deliveryTimer.Tick += async (_, _) => await CheckDelivery();
+        FormClosed += (_, _) => { deliveryStop.Cancel(); deliveryTimer.Dispose(); };
+    }
+
+    private async Task CheckDelivery()
+    {
+        if (deliveryBusy || deliveryStop.IsCancellationRequested || !File.Exists(StudioBandwidth.ApprovalPath))
+            return;
+        deliveryBusy = true;
+        string? receiptKey = null;
+        try
+        {
+            var approval = new FileInfo(StudioBandwidth.ApprovalPath);
+            receiptKey = approval.LastWriteTimeUtc.Ticks.ToString() + ":" + approval.Length;
+            if (receiptKey != lastFailedReceipt) transientFailures = 0;
+            if (transientFailures >= 5) return;
+            var commit = await Task.Run(() => StudioBandwidth.Prepare(original, deliveryStop.Token));
+            if (!IsDisposed && commit is not null)
+                deliveryStatus.Text = "Update " + commit[..7] + " ready for next launch";
+            lastFailedReceipt = null;
+            transientFailures = 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or System.Text.Json.JsonException or HttpRequestException or
+            OperationCanceledException or KeyNotFoundException or InvalidOperationException or ArgumentException)
+        {
+            if (!IsDisposed && !deliveryStop.IsCancellationRequested)
+            {
+                lastFailedReceipt = receiptKey;
+                // Invalid receipts won't improve with retries. Interrupted transfers can resume.
+                transientFailures = ex is InvalidDataException or System.Text.Json.JsonException ? 5 : transientFailures + 1;
+                deliveryStatus.Text = transientFailures >= 5
+                    ? "Auto-update paused; verified ZIP still available"
+                    : "Update paused; retrying in the background";
+            }
+        }
+        finally { deliveryBusy = false; }
     }
 
     private async Task StageUpdate()
