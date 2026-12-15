@@ -154,7 +154,7 @@ export function createPrivateControllerRelay({appOrigin,authenticate,now=Date.no
       p.pulse=false;return out(200,sample);
     }
     if(!exact(body,['pairId','seq','direction','interact'])||!Number.isSafeInteger(body.seq)||body.seq<1||
-      !(p.vehicle?VEHICLE_DIRECTIONS:DIRECTIONS).has(body.direction)||typeof body.interact!=='boolean')return err(400,'controller_invalid_input');
+      !(p.vehicle?VEHICLE_DIRECTIONS:DIRECTIONS).has(body.direction)||typeof body.interact!=='boolean'||(p.vehicle&&body.interact))return err(400,'controller_invalid_input');
     if(!within('input\u0000'+principal.sessionId,time,1000,18))return err(429,'controller_rate');
     if(body.seq<=p.seq)return err(409,'controller_replay');
     if(p.vehicle&&!freshVehicle(p,time)){p.sample=idleSample();p.pulse=false;return err(409,'controller_vehicle_view_stale');}
