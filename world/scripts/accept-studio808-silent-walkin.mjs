@@ -73,8 +73,17 @@ try {
  });
  assert.equal((await pose()).scene,'scene-district');
  note('fixture:outside Studio 808');
- await walk(-123.36,-117.32,'Studio 808 entrance');
- await page.waitForFunction(()=>/enter Studio 808/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+ // The real venue entrance is (-124,-115); start from the public pavement.
+ const prompt=()=>page.locator('.w-prompt-label').first().textContent({timeout:2000}).catch(()=>null);
+ let door=null;
+ for (const [x,z] of [[-124,-115],[-125.6,-114.5],[-123.5,-116.7]]) {
+   await walk(x,z,'Studio 808 entrance approach',.42);
+   const found=await page.waitForFunction(()=>/enter Studio 808/i.test(document.querySelector('.w-prompt-label')?.textContent||''),null,{timeout:3000}).then(()=>true).catch(()=>false);
+   door=await prompt();
+   note('entrance:observed prompt',{prompt:door,pose:await pose()});
+   if(found)break;
+ }
+ assert.match(door||'',/enter Studio 808/i,'Expected the real Studio 808 walk-in prompt, not an unrelated interaction');
  await page.locator('.w-touch-btn.interact').tap();
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-venue-studio-808');
  note('real entrance:Studio 808');
@@ -98,7 +107,7 @@ try {
  await page.getByText('Jordan · Digital Mindset',{exact:true}).waitFor();
  const retained=await page.evaluate(()=>({
    live:localStorage.getItem('tgg-world:saves:v1'),
-   mission:window.__TGG_WORLD__.save.world.musicMissions['digital-mindset'],
+   mission:JSON.parse(localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1')).slots[0].world.musicMissions['digital-mindset'],
  }));
  assert.equal(retained.live,'untouched-live-save-sentinel');
  assert.equal(retained.mission.step,'complete');
