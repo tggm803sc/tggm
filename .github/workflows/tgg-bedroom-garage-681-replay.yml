@@ -1,0 +1,77 @@
+name: TGG exact bedroom to garage replay
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-bedroom-garage-681-replay.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  route:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/qa-681-bedroom-garage-normal-controls'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [keyboard, touch]
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Download and verify the exact #681 playable preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          curl -fsSL --max-time 60 -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/tggm803sc/tggm/actions/artifacts/16855982614/zip -o "$RUNNER_TEMP/garage.zip"
+          printf '%s  %s\n' 6f88138a49b2f912f06951b023b16d6ed21c093ec01f69bb2b6034f422fe7c46 "$RUNNER_TEMP/garage.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/garage-build" "$RUNNER_TEMP/garage-evidence"
+          unzip -q "$RUNNER_TEMP/garage.zip" -d "$RUNNER_TEMP/garage-build"
+          cp "$RUNNER_TEMP/garage-build/tgg-preview-build.json" "$RUNNER_TEMP/garage-evidence/"
+          node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1])); require("assert/strict").equal(s.commit,"5e663e14347a4786a04c74a7ff874a5d979a62f8"); require("assert/strict").equal(String(s.run),"49492416629"); console.log(s)' "$RUNNER_TEMP/garage-evidence/tgg-preview-build.json"
+      - name: Create a disposable career and walk to the starter car
+        env:
+          TGG_GARAGE_START_ONLY: '1'
+          TGG_INPUT: ${{ matrix.input }}
+        run: |
+          set -euo pipefail
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/garage-evidence"
+          git rev-parse HEAD > "$TGG_EVIDENCE_DIR/harness-revision.txt"
+          python3 -m http.server 4192 --bind 127.0.0.1 --directory "$RUNNER_TEMP/garage-build" > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4192/world.html >/dev/null
+          GITHUB_SHA=5e663e14347a4786a04c74a7ff874a5d979a62f8 node scripts/acceptance-continuous.mjs http://127.0.0.1:4192/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+          node - "$TGG_EVIDENCE_DIR/batch17-acceptance.json" <<'JS'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const data=JSON.parse(fs.readFileSync(process.argv[2]));
+          assert.equal(data.passed,true);
+          assert.equal(data.normalControlsOnly,true);
+          assert.equal(data.debugTeleportUsed,false);
+          assert.equal(data.input,process.env.TGG_INPUT);
+          assert.equal(data.buildRef,'5e663e14347a4786a04c74a7ff874a5d979a62f8');
+          let i=-1;
+          for (const checkpoint of ['walk:clear bedroom doorway','walk:garage side door approach','walk:inside garage','walk:garage car loading side']) {
+            const next=data.steps.findIndex((step,j)=>j>i&&step.name===checkpoint);
+            assert.ok(next>i,'Missing ordered normal-control checkpoint '+checkpoint);
+            i=next;
+          }
+          console.log('VERIFIED bedroom → garage starter car:',data.input);
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-681-garage-${{ matrix.input }}
+          path: ${{ runner.temp }}/garage-evidence
+          if-no-files-found: warn
+          retention-days: 7
