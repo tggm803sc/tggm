@@ -1,0 +1,53 @@
+name: TGG exact Studio 808 walk-in and silent mission
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-studio808-silent-walkin.yml', 'world/scripts/accept-studio808-silent-walkin.mjs']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  touch:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/qa-combined-chester-studio808'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Pin Studio 808 content from the verified private Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 60 -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/tggm803sc/tggm/actions/artifacts/16858783651/zip -o "$RUNNER_TEMP/wrapped-699.zip"
+          printf '%s  %s\n' 124f5e78311e18a7670e1a02b9bd4294701fa523cfa2f5d22d2b1cf164ba16ad "$RUNNER_TEMP/wrapped-699.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/studio699-build" "$RUNNER_TEMP/studio699-evidence"
+          unzip -p "$RUNNER_TEMP/wrapped-699.zip" TGG-Engine-Studio-Content.zip > "$RUNNER_TEMP/studio699-content.zip"
+          unzip -q "$RUNNER_TEMP/studio699-content.zip" -d "$RUNNER_TEMP/studio699-build"
+          cp "$RUNNER_TEMP/studio699-build/tgg-desktop-build.json" "$RUNNER_TEMP/studio699-evidence/"
+          node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8").replace(/^\uFEFF/,"")); require("assert/strict").equal(s.commit,"5d88e10be78b431c37dda30d62b0bf7b5e9d4f86"); require("assert/strict").equal(String(s.run),"49500258171"); console.log(s)' "$RUNNER_TEMP/studio699-evidence/tgg-desktop-build.json"
+      - name: Walk in using the real door and complete the story with no audio file
+        run: |
+          set -euo pipefail
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/studio699-evidence"
+          python3 -m http.server 4196 --bind 127.0.0.1 --directory "$RUNNER_TEMP/studio699-build" > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4196/world.html >/dev/null
+          node scripts/accept-studio808-silent-walkin.mjs http://127.0.0.1:4196/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-699-studio808-silent-walkin
+          path: ${{ runner.temp }}/studio699-evidence
+          if-no-files-found: warn
+          retention-days: 7
