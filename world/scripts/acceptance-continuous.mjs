@@ -170,6 +170,15 @@ async function captureCheckpoint(name) {
     audioProfile: window.__TGG_WORLD__.session.debugState?.weather?.ambience ?? null,
   }));
   const viewport = page.viewportSize();
+  const { cameraFar, roadDrawScale, adaptiveScale, drawDistance, stats } = sample.graphics;
+  if (name === 'i77-driving-stream-window' && stats.drawScale < 1) {
+    if (!(roadDrawScale < 1) || Math.abs(cameraFar - (drawDistance * adaptiveScale * roadDrawScale + 80)) > 0.02) {
+      throw new Error('I-77 mobile draw-distance rung did not reach the actual camera projection.');
+    }
+  }
+  if (name === 'charlotte-arrival' && (roadDrawScale !== 1 || Math.abs(cameraFar - (drawDistance * adaptiveScale + 80)) > 0.02)) {
+    throw new Error('I-77 draw-distance rung carried over to the apartment.');
+  }
   const screenshot = path.join(evidenceDir, `${name}.png`);
   await mkdir(evidenceDir, { recursive: true });
   await page.screenshot({ path: screenshot, fullPage: false });
@@ -625,6 +634,34 @@ async function driveToCharlotte() {
       entered = true;
       await skipCinematic('interstate');
       record('i77:entered', { second, speed: (await drive()).speed, position: await pose().then((p) => p.player) });
+      await page.evaluate(() => {
+        // Observe natural frame cadence with normal driving held. No synthetic
+        // tick, forced pose, screenshot loop or position update in this sampler.
+        let last = null, handle = null;
+        const bins = [[], [], [], []], edges = [30, 210, 420, 650, 865];
+        function measure(now) {
+          const session = window.__TGG_WORLD__?.session;
+          if (session?.sceneName === 'corridor') {
+            const car = session.debugDriveState();
+            const zone = edges.findIndex((edge, i) => i < edges.length - 1 && car.z >= edge && car.z < edges[i+1]);
+            if (car.mode === 'vehicle' && car.speed >= 3 && zone >= 0) {
+              if (last?.zone === zone) bins[zone].push(now - last.now);
+              last = { now, zone };
+            } else last = null;
+          } else last = null;
+          handle = requestAnimationFrame(measure);
+        }
+        window.__tggI77FrameEvidence = () => {
+          cancelAnimationFrame(handle);
+          return bins.map((times, i) => {
+            times.sort((x,y) => x-y);
+            const percentile = p => times.length ? Number(times[Math.floor((times.length - 1) * p)].toFixed(1)) : null;
+            return { fromZ: edges[i], toZ: edges[i+1], movingFrames: times.length, p50Ms: percentile(.5), p95Ms: percentile(.95), maxMs: times.at(-1) ?? null,
+              over100Ms: times.filter(ms => ms > 100).length };
+          });
+        };
+        handle = requestAnimationFrame(measure);
+      });
       await captureCheckpoint('interstate');
       break;
     }
@@ -634,15 +671,21 @@ async function driveToCharlotte() {
     throw new Error(`Main Street did not hand over to the corridor: ${JSON.stringify(await drive())}`);
   }
 
+  let i77SceneryCaptured = false;
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
     if ((await scene()) === 'scene-apartments') break;
     await skipCinematic('interstate');
     const state = await drive();
     if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
+    if (!i77SceneryCaptured && state.z >= 450 && state.z < 570 && state.speed >= 3) {
+      i77SceneryCaptured = true;
+      await captureCheckpoint('i77-driving-stream-window');
+    }
     if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
   }
   await controls.up('w');
+  record('i77:moving-frame-windows', { renderer: 'Chromium software renderer', bands: await page.evaluate(() => window.__tggI77FrameEvidence?.() ?? []) });
   if ((await scene()) !== 'scene-apartments') {
     await controls.down('Space');
     await page.waitForTimeout(2200);

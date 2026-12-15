@@ -21,7 +21,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
 import { addCinematicPasses } from './cinematic-post.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
-import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy } from './android-performance.js';
+import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy, corridorDrawDistanceScale } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const MOBILE_NIGHT_HDR = HDR_ASSET('sky_night_512.hdr');
@@ -649,7 +649,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     moon.position.copy(shadowAnchor.position).add(sunOffset);
     scene.background.set(preset.sky);
     scene.fog.color.set(preset.fog);
-    const far = settings.drawDistance * adaptiveScale * preset.fogScale;
+    const far = settings.drawDistance * adaptiveScale * roadDrawScale() * preset.fogScale;
     scene.fog.far = far;
     scene.fog.near = far * 0.38;
     renderer.toneMappingExposure = preset.exposure;
@@ -694,7 +694,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     if (!weatherState) { applyPreset(activePreset); return null; }
     applyWeatherLighting({ sun: moon, hemisphere: hemi, preset: activePreset, weather: weatherState, mobile: settings.mobile });
     const fogFactor = weatherState.fog || 1;
-    const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
+    const far = settings.drawDistance * adaptiveScale * roadDrawScale() * (activePreset.fogScale || 1) * fogFactor;
     scene.fog.far = far;
     scene.fog.near = far * 0.38;
     weatherTint.set(weatherState.skyTint || activePreset.fog);
@@ -854,14 +854,18 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   // own distance; the draw-distance lever pulls it in without touching the
   // resolution the player is looking through.
   let farScale = 1;
+  const roadDrawScale = () => corridorDrawDistanceScale(activeSceneId, settings.mobile, farScale);
   function setSceneId(next) {
     const id = String(next || 'default');
     if (id === activeSceneId) return activeSceneId;
+    const resetRoadRung = roadDrawScale() < 1;
     activeSceneId = id;
     spentDrawCallLevers.length = 0;
     if (farScale !== 1) {
       farScale = 1;
-      applyAdaptiveScale();
+      stats.drawScale = 1;
+      // Restore normal projection immediately when the road hands off indoors.
+      applyAdaptiveScale({ refreshVisibility: resetRoadRung });
     }
     return activeSceneId;
   }
@@ -871,18 +875,22 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * far plane. Draw distance is the lever that removes draws; resolution only
    * makes them cheaper.
    */
-  function applyAdaptiveScale() {
+  function applyAdaptiveScale({ refreshVisibility = false } = {}) {
     const scale = Math.min(pressureScale, ladderScale);
-    if (scale === adaptiveScale) return;
+    const resizeTarget = scale !== adaptiveScale;
+    if (!resizeTarget && !refreshVisibility) return;
     adaptiveScale = scale;
-    renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
     const far = settings.drawDistance * adaptiveScale * farScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
     scene.fog.far = far;
-    scene.fog.near = far * 0.42;
-    camera.far = settings.drawDistance * adaptiveScale + 80;
+    scene.fog.near = far * (refreshVisibility ? 0.38 : 0.42);
+    camera.far = settings.drawDistance * adaptiveScale * roadDrawScale() + 80;
     camera.updateProjectionMatrix();
-    renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
-    resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
+    // A visibility-only rung must not allocate a new framebuffer on the road.
+    if (resizeTarget) {
+      renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
+      renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
+      resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
+    }
     return adaptiveScale;
   }
 
@@ -1027,7 +1035,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
             teardownPost();
           } else if (callPolicy.lever === 'drawDistance') {
             farScale = callPolicy.distanceScale;
-            applyAdaptiveScale();
+            applyAdaptiveScale({ refreshVisibility: roadDrawScale() < 1 });
             stats.drawScale = farScale;
           } else if (callPolicy.lever === 'renderScale') {
             ladderScale = callPolicy.renderScale;
@@ -1096,6 +1104,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       shadowMapSize: settings.shadowMapSize,
       shadowExtent: settings.shadowExtent,
       drawDistance: settings.drawDistance,
+      roadDrawScale: roadDrawScale(),
+      adaptiveScale,
+      cameraFar: camera.far,
+      fogFar: scene.fog.far,
       propDensity: settings.propDensity,
       dynamicLights: settings.dynamicLights,
       post: !!composer,
