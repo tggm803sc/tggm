@@ -149,7 +149,7 @@ import { openWorldMap } from './ui/world-map.js';
 import { openInventory } from './ui/inventory.js';
 import { openCareerSelect } from './ui/career-select.js';
 import { openSettings } from './ui/settings-2027.js';
-import { attachMenuAudio, menuScore } from './ui/menu-score.js';
+import { attachMenuAudio, leaveMenuPlaylist, menuScore, mountMenuPlaylist } from './ui/menu-score.js';
 import './ui/cinematic-2027.css';
 import './ui/cinematic-timeline.css';
 import { isTimelinePreviewing, openTimelineEditor, starterTimeline } from './ui/cinematic-timeline.js';
@@ -286,6 +286,7 @@ function persistProject() {
 }
 
 function clearRoot() {
+  leaveMenuPlaylist();
   menuScore.stop();
   teardownGame();
   root.querySelectorAll('.w-fullscreen-btn').forEach((button) => button.destroy?.());
@@ -1191,6 +1192,7 @@ function showMenu() {
   const sound = RUNTIME.save?.settings?.sound !== false;
   menuScore.setEnabled(sound);
   menuScore.start();
+  mountMenuPlaylist(root, sound);
 }
 
 function showCreation() {
