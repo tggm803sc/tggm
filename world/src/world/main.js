@@ -671,6 +671,27 @@ function handleHomeAction(action, context = {}) {
     void openFamilyCooktop(context);
     return;
   }
+  if (action === 'breakfast' && sceneId === 'scene-family-home') {
+    const previous = RUNTIME.save;
+    const meal = eatFamilyMeal(previous, { day: context.day });
+    if (!meal) return;
+    const step = isNewLife(meal.save) ? completeMovingDay(meal.save, 'breakfast') : null;
+    const next = step?.ok && !step.already ? step.save : meal.save;
+    if (next !== previous) {
+      RUNTIME.save = next;
+      if (!persistSave()?.ok) {
+        RUNTIME.save = previous;
+        RUNTIME.hud?.showToast?.('Breakfast could not be saved. Nothing changed.', 4);
+        return;
+      }
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      RUNTIME.session?.syncSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+    }
+    RUNTIME.hud?.showToast?.(meal.already ? 'Breakfast already eaten today.' : 'Breakfast eaten. No charge.', 4);
+    RUNTIME.hud?.showSubtitle?.(meal.speaker, meal.line, 4.4);
+    return;
+  }
   const objective = HOME_ACTION_OBJECTIVE[action];
   if (objective) markMovingDay(objective);
   if (action === 'leave') {
@@ -687,11 +708,9 @@ function handleHomeAction(action, context = {}) {
     return;
   }
   if (sceneId === 'scene-family-home' &&
-      (action === 'family' || action === 'breakfast' || action.startsWith('family-talk:'))) {
+      (action === 'family' || action.startsWith('family-talk:'))) {
     const { day, hour } = context;
-    const visit = action === 'breakfast'
-      ? eatFamilyMeal(RUNTIME.save, { day })
-      : talkToFamily(RUNTIME.save, action === 'family' ? FAMILY_MOTHER : action.slice('family-talk:'.length), {
+    const visit = talkToFamily(RUNTIME.save, action === 'family' ? FAMILY_MOTHER : action.slice('family-talk:'.length), {
           day, hour, opening: readEntry(RUNTIME.save).stage === 'family-home',
         });
     if (!visit) return;
