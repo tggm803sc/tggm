@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { resolveCrowdPalette } from '../src/world/game/crowd-palette.js';
 import { applyStarterWardrobe, starterClothWeights } from '../src/world/game/player-wardrobe.js';
 
 test('clothing masks distinguish the starter jacket and denim from face, hair and sneakers', () => {
@@ -31,6 +32,8 @@ test('the active player gets private colour uniforms without cloning the atlas o
   assert.match(aShader.fragmentShader,/texture2D\( map, vMapUv \)/);
   assert.match(aShader.fragmentShader,/garmentDenim/);
   assert.match(aShader.fragmentShader,/float backJacket/);
+  assert.ok(aShader.fragmentShader.includes('backJacket * seamCoverage'));
+  assert.ok(aShader.fragmentShader.includes('fwidth(tggRest.x)'));
   assert.match(aShader.vertexShader,/tggRest = position/);
   assert.notEqual(aShader.uniforms.tggJacket.value.getHex(),bShader.uniforms.tggJacket.value.getHex());
 });
@@ -41,4 +44,13 @@ test('untextured fallback and static assets are not retinted',()=>{
   const root=new THREE.Group().add(untextured,still);
   assert.deepEqual(applyStarterWardrobe(root,{top:'#ddd',bottom:'#122'}),[]);
   assert.equal(untextured.material,blank);
+});
+
+test('new starter looks reach the gameplay palette and old saves keep their fallback',()=>{
+  const ids=['chester-canvas','studio-noir','green-room','night-drive'];
+  const looks=ids.map(outfit=>resolveCrowdPalette({outfit}).outfit);
+  assert.deepEqual(looks.map(look=>look.id),ids);
+  assert.equal(new Set(looks.map(look=>look.top)).size,ids.length);
+  assert.ok(looks.every(look=>/^#[0-9a-f]{6}$/.test(look.bottom)));
+  assert.equal(resolveCrowdPalette({}).outfit.id,'street');
 });
