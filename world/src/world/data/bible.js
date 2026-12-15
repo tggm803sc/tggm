@@ -282,6 +282,10 @@ export const APPEARANCE_OPTIONS = {
     { id: 'stage', label: 'Stage Fit', top: '#121216', bottom: '#212127', shoes: '#e8e8ee', accent: '#d94f8a' },
     { id: 'suit', label: 'Business Cut', top: '#232a38', bottom: '#191e28', shoes: '#101216', accent: '#8fb6ff' },
     { id: 'workwear', label: 'Workwear', top: '#4d5b46', bottom: '#2f382c', shoes: '#5a4a36', accent: '#e8c76a' },
+    { id: 'chester-canvas', label: 'Chester Canvas', top: '#836a49', bottom: '#343c4a', shoes: '#bdb4a7', accent: '#b48b4a' },
+    { id: 'studio-noir', label: 'Studio Noir', top: '#24212b', bottom: '#34313d', shoes: '#202128', accent: '#bca679' },
+    { id: 'green-room', label: 'Green Room', top: '#713d48', bottom: '#282b31', shoes: '#d2c6b9', accent: '#c38a72' },
+    { id: 'night-drive', label: 'Night Drive', top: '#436277', bottom: '#242b39', shoes: '#303743', accent: '#8cc1c9' },
   ],
   accessories: [
     { id: 'none', label: 'None' },
