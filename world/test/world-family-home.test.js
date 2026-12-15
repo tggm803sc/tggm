@@ -86,3 +86,23 @@ test('the living-room opening clears the walking capsule beside the coat rack', 
     assert.equal(crossing.blocked, false);
   }
 });
+
+test('the in-game kitchen can use the stove without replacing the table interaction', () => {
+  const actions = [];
+  const { session } = createHeadlessSession({
+    dom,
+    save: save(),
+    callbacks: { onHomeAction: (action) => actions.push(action) },
+  });
+  session.start('family-home');
+  session.debugTeleport(7.3, 5.52, 0);
+  session.debugTick(1 / 60);
+  session.tapInteract();
+  session.debugTick(1 / 60);
+  assert.ok(actions.includes('cook-breakfast'), 'the cooktop can be used from the clear kitchen floor');
+  session.debugTeleport(7.2, 3, 0);
+  session.debugTick(1 / 60);
+  session.tapInteract();
+  session.debugTick(1 / 60);
+  assert.ok(actions.includes('breakfast'), 'the existing table meal is still reachable');
+});
