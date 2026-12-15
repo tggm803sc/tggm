@@ -1,0 +1,23 @@
+name: TGG PR author proposal contract
+on:
+  pull_request:
+    branches: [dot/tgg-garage-code-worker]
+    paths:
+      - '.github/workflows/tgg-ai-pr-author.yml'
+      - 'world/scripts/tgg-ai-pr-author.mjs'
+      - 'world/test/tgg-ai-pr-author.test.mjs'
+permissions:
+  contents: read
+jobs:
+  contract:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/tgg-ai-pr-author-proposal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test world/test/tgg-ai-pr-author.test.mjs
