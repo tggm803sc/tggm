@@ -16,7 +16,7 @@ import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { buildOverheadPanels, GARAGE_OVERHEAD } from './garage-overhead.mjs';
-import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
+import { FAMILY_BREAKFAST_SEAT, HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
@@ -482,7 +482,8 @@ function kitchen(root, colliders, withLight) {
   // at (5.3, 5.4) its capsule band and the hall wall left a 0.59 m gap, which is
   // narrower than the player, so leaving the kitchen west was impossible.
   [[5.3, 4.0], [6.7, 4.0], [6.9, 4.7]].forEach(([x, z]) => {
-    colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: 'chair' });
+    colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: 'chair',
+      ...(x === FAMILY_BREAKFAST_SEAT.x ? { seatId: FAMILY_BREAKFAST_SEAT.id } : {}) });
     const chair = new THREE.Group();
     chair.position.set(x, 0, z);
     chair.rotation.y = x > 6.8 ? -Math.PI / 2 : 0;
@@ -1154,6 +1155,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     ],
     homeAnchors: HOME_ANCHORS,
     furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_YARD_SEATS],
+    breakfastSeat: FAMILY_BREAKFAST_SEAT,
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,

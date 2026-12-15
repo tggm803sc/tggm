@@ -9,6 +9,21 @@ export const HOME_FURNITURE_SEATS = Object.freeze([
   Object.freeze({id:'home-sofa-left',label:'sofa',x:-6.85,z:4.72,y:0.52,heading:0,approachX:-7.14,approachZ:5.60,colliderTag:'sofa'}),
   Object.freeze({id:'home-sofa-right',label:'sofa',x:-5.15,z:4.72,y:0.52,heading:0,approachX:-4.86,approachZ:5.60,colliderTag:'sofa'}),
 ]);
+// The matching named chair is deliberately not a generic furniture action.
+// A single breakfast interaction owns sit, eat, and stand in that order.
+export const FAMILY_BREAKFAST_SEAT = Object.freeze({
+  id: 'home-breakfast-chair', label: 'dining chair', kind: 'breakfast',
+  x: 6.7, z: 3.98, y: 0.45, heading: 0, approachX: 6.7, approachZ: 3.0,
+  colliderSeatId: 'home-breakfast-chair',
+});
+export const FAMILY_BREAKFAST_SECONDS = 2.4;
+// The cursor travels from the plate to the mouth twice; it remains readable
+// without the motion when the player prefers reduced motion.
+export function breakfastBiteProgress(seconds, reduced = false) {
+  if (reduced) return 0;
+  const t = clamp(seconds / FAMILY_BREAKFAST_SECONDS);
+  return Math.sin(t * Math.PI * 2) ** 2;
+}
 // The standing capsule stays beside the bed; only the rendered body moves
 // to the bedding. Legacy saves use their existing completed 'bed' milestone.
 const APARTMENT_BED_REST = Object.freeze({
@@ -38,7 +53,8 @@ export function availableFurnitureSeat(seats, player, colliders, radius=0.36) {
        blockedByCapsule(colliders,seat.approachX,seat.approachZ,0)) continue;
     // The rendered body may enter its own cushion, never another piece of
     // furniture. Use a conservative body-centre sweep for this short motion.
-    const other=(colliders||[]).filter(box=>box.tag!==seat.colliderTag);
+    const other=(colliders||[]).filter(box=>seat.colliderSeatId
+      ? box.seatId!==seat.colliderSeatId : box.tag!==seat.colliderTag);
     let clear=true;
     for(let i=0;i<=12;i++){
       const t=i/12;
