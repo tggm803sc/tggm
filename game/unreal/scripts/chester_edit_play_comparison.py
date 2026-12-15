@@ -34,7 +34,7 @@ def create_comparison():
     if editor.get_game_world() is not None:
         raise RuntimeError("Stop Play before opening a comparison map.")
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
-    if registry.get_asset_by_object_path(unreal.SoftObjectPath(MAP + ".ChesterDiningEditPlay")).is_valid():
+    if registry.k2_get_asset_by_object_path(unreal.SoftObjectPath(MAP + ".ChesterDiningEditPlay")).is_valid():
         raise RuntimeError("This comparison map already exists. Open it from the Content Browser.")
     mesh = unreal.load_asset(CUBE)
     if mesh is None:
