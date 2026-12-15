@@ -165,7 +165,7 @@ import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision, vehicleCameraRoomFloor } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
-import { resolveFootCamera } from './foot-camera.js';
+import { constrainIndoorFootLens, resolveFootCamera } from './foot-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
 import {
@@ -6669,7 +6669,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       (player.y || 0) < room.ceiling - 0.6);
     // The market is an interior in the outdoor Chester scene. Keep the camera
     // below its roof before solving occlusion, not after the boom left the shop.
-    if (localCameraRoom) targetPoint.y = Math.min(targetPoint.y, localCameraRoom.ceiling - 0.7);
+    const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
+    const indoors = Number.isFinite(ceiling) && (player.y || 0) < ceiling - 0.6;
+    if (indoors) targetPoint.y = Math.min(targetPoint.y, ceiling - 0.7);
     const distance = localCameraRoom ? Math.min(2.7, cameraDistance) : cameraDistance;
     const height = 2.1 + orbitPitch * 4.4;
     const desired = new THREE.Vector3(
@@ -6677,7 +6679,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
     );
-    desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : 9));
+    desired.y = Math.max(0.8, Math.min(desired.y, indoors ? ceiling - 0.35 : 9));
+    const footObstacles = [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
     // Indoors the boom points straight into a wall a metre behind the player, so
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
@@ -6688,7 +6691,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       target: targetPoint,
       desired,
       heading,
-      colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
+      colliders: footObstacles,
       shoulder: footShoulder,
       side: footCameraSide,
     });
@@ -6704,8 +6707,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
     // the room renders as a bright empty plane. The rooftop terrace is above
     // the ceiling, so the clamp only applies while the feet are indoors.
-    const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
-    if (Number.isFinite(ceiling) && (player.y || 0) < ceiling - 0.6) {
+    if (indoors) {
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
@@ -6716,6 +6718,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (snap) {
       cameraPosition.copy(solved);
       cameraTarget.copy(aim);
+    }
+    if (indoors) {
+      const safe = constrainIndoorFootLens(targetPoint, cameraPosition, ceiling, footObstacles);
+      cameraPosition.set(safe.x, safe.y, safe.z);
+      cameraTarget.y = Math.min(cameraTarget.y, ceiling - 0.7);
     }
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking
