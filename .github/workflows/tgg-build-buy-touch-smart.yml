@@ -1,0 +1,43 @@
+name: TGG playable touch Build Buy
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-build-buy-touch-smart.yml']
+permissions:
+  contents: read
+jobs:
+  furnished:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-menu-and-2b-update'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/furniture-advertisements.test.js test/world-build-kits.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Place, cancel, buy and sit in disposable Apartment 2B
+        run: |
+          set -euo pipefail
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-build-buy-evidence"
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          git rev-parse HEAD > "$TGG_EVIDENCE_DIR/build-commit.txt"
+          python3 -m http.server 4195 --bind 127.0.0.1 --directory dist > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4195/world.html >/dev/null
+          node scripts/accept-first-furnishing.mjs http://127.0.0.1:4195/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-build-buy-touch-smart-evidence
+          path: ${{ runner.temp }}/tgg-build-buy-evidence
+          if-no-files-found: warn
+          retention-days: 7

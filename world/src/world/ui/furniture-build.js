@@ -1,5 +1,8 @@
+import { furnitureAdvertisements, suggestFurnitureAction } from '../life/furniture-advertisements.js';
+import { readNeeds } from '../life/needs.js';
 import { BUILD_ZONE, FURNITURE_CATALOG, footprint, readRoom, changeRoom, validateRoom } from '../life/furniture-room.js';
 
+import { createFurnitureIcon } from './furniture-catalog-icon.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES, filterBuildItems } from '../life/build-kits.js';
 
@@ -15,7 +18,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  dialog.setAttribute('aria-label','Apartment 2B Build and Buy');
  Object.assign(dialog.style,{width:'min(92vw,560px)',maxHeight:'88dvh',overflow:'auto',background:'#141d29',color:'#f2f4f7',border:'1px solid #65748b',borderRadius:'14px',padding:'16px',zIndex:'150'});
  const heading=make('h2','Apartment 2B · Build / Buy');
- const note=make('p','Preview a furnished corner, or make your own layout. Nothing is charged until you apply it.');
+ const note=make('p','Choose a prebuilt item or a furnished corner. Nothing is charged until you apply your layout.');
  const status=make('p');status.setAttribute('role','status');
  const draftNotice=make('p');draftNotice.setAttribute('role','status');
  const checkout=make('div');checkout.setAttribute('aria-label','Layout checkout');
@@ -24,6 +27,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  const select=make('select');select.setAttribute('aria-label','Furniture catalog');
  for(const c of FURNITURE_CATALOG){const option=make('option',c.label+' · '+money(c.price));option.value=c.id;select.append(option);}
  const catalogPanel=make('section');catalogPanel.setAttribute('aria-label','Expandable furniture catalog');
+ const catalogHeading=make('h3','Furniture catalog');catalogHeading.tabIndex=-1;
  const search=make('input');search.type='search';search.placeholder='Search furniture';search.setAttribute('aria-label','Search furniture');
  const category=make('select');category.setAttribute('aria-label','Furniture category');
  const theme=make('select');theme.setAttribute('aria-label','Furniture collection');
@@ -34,9 +38,14 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  let page=0,expanded=false,drag=null;
  const grid=make('div');Object.assign(grid.style,{position:'relative',display:'grid',gridTemplateColumns:'repeat(9,1fr)',gap:'3px',margin:'12px 0'});
  const coords=make('p');
+ const planHeading=make('h3','2B floor plan');planHeading.tabIndex=-1;
+ const planHint=make('p','Tap a furniture card, tap a square, then choose Place / move. You can also drag from the catalog onto a square.');
+ const catalogHint=make('p','Pick an item to jump to the floor plan, or drag it onto a visible square.');
  const description=make('input');description.type='text';description.maxLength=240;description.placeholder='Recording workspace under $200';description.setAttribute('aria-label','Describe furniture layout');description.style.width='100%';
  const designStatus=make('p');designStatus.setAttribute('role','status');
  const list=make('div');
+ const usePanel=make('section');usePanel.setAttribute('aria-label','Smart furniture previews');
+ const needs=readNeeds(save);
  const json=make('textarea');json.rows=4;json.placeholder='Paste a JSON room blueprint';json.setAttribute('aria-label','Room blueprint JSON');json.style.width='100%';
  const btn=(label,fn)=>{
   const b=make('button',label);b.type='button';
@@ -56,6 +65,14 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   const row=Math.min(6,Math.max(0,Math.floor((event.clientY-r.top)/r.height*7)));
   return {x:BUILD_ZONE.minX+col/4,z:BUILD_ZONE.minZ+row/4};
  }
+ function chooseCatalogItem(item,{jump=false}={}){
+  if(!FURNITURE_CATALOG.some(c=>c.id===item.id))return;
+  selected=null;showCandidate=true;select.value=item.id;render();
+  if(jump){
+   planHeading.focus({preventScroll:true});
+   planHeading.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+ }
  function renderCatalog(){
   const results=filterBuildItems(FURNITURE_CATALOG,{query:search.value,category:category.value,theme:theme.value});
   const size=expanded?24:8,pages=Math.max(1,Math.ceil(results.length/size));
@@ -63,16 +80,22 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   catalogCount.textContent=BUILD_KITS.length+' starter kits · '+results.length+' matching items · page '+(page+1)+' / '+pages;
   for(const item of results.slice(page*size,(page+1)*size)){
    const tile=make('div');Object.assign(tile.style,{border:'1px solid #607086',borderRadius:'8px',padding:'6px',minWidth:'0'});
-   const swatch=make('span');Object.assign(swatch.style,{display:'block',height:'10px',borderRadius:'4px',background:'#'+item.color.toString(16).padStart(6,'0')});
-   const choose=btn(item.label+' · '+money(item.price),()=>{selected=null;showCandidate=true;select.value=item.id;render();});
-   choose.style.width='100%';choose.style.margin='2px 0';
-   const handle=btn('Drag to grid',()=>{selected=null;showCandidate=true;select.value=item.id;render();});
+   const choose=btn(item.label+' · '+money(item.price),()=>chooseCatalogItem(item,{jump:true}));
+   const caption=make('span',choose.textContent);
+   const icon=createFurnitureIcon(document,item);
+   if(icon){
+    Object.assign(icon.style,{display:'block',width:'100%',height:'53px',marginBottom:'3px'});
+    choose.replaceChildren(icon,caption);
+   }
+   choose.dataset.catalogId=item.id;
+   Object.assign(choose.style,{width:'100%',margin:'2px 0',overflowWrap:'anywhere',background:'#1d2939'});
+   const handle=btn('Drag to grid',()=>chooseCatalogItem(item,{jump:true}));
    handle.style.touchAction='none';handle.style.margin='0';handle.style.width='100%';
    handle.setAttribute('aria-label','Drag '+item.label+' to grid');
    handle.addEventListener('pointerdown',event=>{
     if(!event.isPrimary||event.button!==0)return;
-    event.preventDefault();selected=null;showCandidate=true;select.value=item.id;render();
-    drag={pointerId:event.pointerId};handle.setPointerCapture(event.pointerId);
+    event.preventDefault();chooseCatalogItem(item);
+    drag={pointerId:event.pointerId,x:event.clientX,y:event.clientY};handle.setPointerCapture(event.pointerId);
    });
    handle.addEventListener('pointermove',event=>{
     if(drag?.pointerId!==event.pointerId)return;
@@ -80,17 +103,19 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
    });
    handle.addEventListener('pointerup',event=>{
     if(drag?.pointerId!==event.pointerId)return;
-    drag=null;const p=gridPoint(event);
+    const {x:startX,y:startY}=drag;drag=null;
+    if(Math.hypot(event.clientX-startX,event.clientY-startY)<6){chooseCatalogItem(item,{jump:true});return;}
+    const p=gridPoint(event);
     if(p){x=p.x;z=p.z;placeDraft();}else report('Drop on the floor grid to place a draft item.');
    });
    handle.addEventListener('pointercancel',()=>{drag=null;});
    handle.addEventListener('lostpointercapture',()=>{drag=null;});
-   tile.append(swatch,choose,handle);tiles.append(tile);
+   tile.append(choose,handle);tiles.append(tile);
   }
  }
  for(const input of [search,category,theme])input.addEventListener(input===search?'input':'change',()=>{page=0;renderCatalog();});
  const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';dialog.style.width=expanded?'min(96vw,920px)':'min(92vw,560px)';page=0;renderCatalog();});
- catalogPanel.append(search,category,theme,expand,catalogCount,tiles,
+ catalogPanel.append(catalogHeading,catalogHint,search,category,theme,expand,catalogCount,tiles,
   btn('Previous items',()=>{page--;renderCatalog();}),btn('Next items',()=>{page++;renderCatalog();}));
  function candidate(){
   let id=selected;
@@ -121,6 +146,13 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
     btn('Sell',()=>{draft={...draft,items:draft.items.filter(v=>v.id!==i.id)};selected=null;showCandidate=false;render();}));
    list.append(row);
   }
+  const actions=furnitureAdvertisements(valid?.ok?valid.room:draft,{colliders});
+  const suggestion=suggestFurnitureAction(needs,actions,{planned:true});
+  usePanel.replaceChildren(make('h3','Smart furniture'));
+  if(!actions.length)usePanel.append(make('p','Place a seat or fridge to preview what it could do.'));
+  for(const o of actions)usePanel.append(make('p',o.label+' · '+(o.action==='sit'?'Sit':'Grab snack')+
+    (o.clear?' · Clear approach':' · Approach blocked')+(o.availableInLive?'':' · Planned interaction')));
+  if(suggestion)usePanel.append(make('p','Best match for current needs: '+suggestion.option.label+' · '+suggestion.need+'. Preview only.'));
   const result=changeRoom(save,draft,{colliders});
   const changed=JSON.stringify([...draft.items].sort((a,b)=>a.id.localeCompare(b.id))) !==
    JSON.stringify([...original.items].sort((a,b)=>a.id.localeCompare(b.id)));
@@ -129,7 +161,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
   balance.textContent=result.ok
    ? 'Cash '+money(save.profile.cash)+' · '+(changed?(result.cost<0?'Refund ':'Layout cost ')+money(Math.abs(result.cost))+' · After '+money(save.profile.cash-result.cost):'No pending purchase')
    : result.reason;
-  report(valid?(valid.ok?'Selected grid preview fits.':valid.reason):'Green squares show furniture already in the draft.');
+  report(valid?(valid.ok?FURNITURE_CATALOG.find(c=>c.id===select.value).label+' fits here. Choose Place / move to stage it.':valid.reason):'Green squares show furniture already in the draft.');
  }
  function close(){dialog.close();}
  const apply=btn('Apply layout',()=>{
@@ -153,10 +185,13 @@ export function openFurnitureBuild({save,colliders,onApply,onClose}){
  }
  starterPanel.append(draftNotice);
  checkout.append(balance,apply,btn('Cancel',close));
- dialog.append(heading,checkout,note,starterPanel,select,coords,grid,
+ const browse=btn('Browse prebuilt furniture',()=>{
+  catalogHeading.focus({preventScroll:true});catalogHeading.scrollIntoView({block:'start',inline:'nearest'});
+ });
+ dialog.append(heading,checkout,note,browse,starterPanel,planHeading,planHint,select,coords,grid,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),
   btn('Place / move',placeDraft),
-  btn('New item',()=>{selected=null;showCandidate=true;render();}),catalogPanel,list,
+  btn('New item',()=>{selected=null;showCandidate=true;render();}),catalogPanel,list,usePanel,
   make('h3','TGG Room Designer · offline'),
   make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
   description,btn('Generate layout preview',()=>{
