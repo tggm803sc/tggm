@@ -26,6 +26,7 @@ import { applyCorridorLayout } from './beta-corridor-layout.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { refreshApartmentFurniture } from './apartment-furniture.js';
+import { createApartmentBuildPreview } from './apartment-build-preview.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
@@ -371,6 +372,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let furnitureBuild = null;
+  let apartmentBuildPreview = null;
   let furnitureRig = null;
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
@@ -628,6 +630,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    apartmentBuildPreview?.close();
+    apartmentBuildPreview=null;
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -3373,6 +3377,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const scene=sceneInfo;
         const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
         furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
+          onPreview: state=>{
+            if(!state || sceneInfo!==scene){apartmentBuildPreview?.close();apartmentBuildPreview=null;return;}
+            if(!apartmentBuildPreview)apartmentBuildPreview=createApartmentBuildPreview(scene,group=>engine.disposeScene(group));
+            apartmentBuildPreview.render(state);
+          },
           onApply:draft=>{
             if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
             const result=callbacks.onFurnitureRoom?.(draft,obstacles());
@@ -6586,6 +6595,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (apartmentBuildPreview) {
+      hud.setPortraitHorizon?.(null);
+      apartmentBuildPreview.show(engine.camera);
+      return;
+    }
     if (mode !== 'vehicle' || photoMode || cinematicFrame || observePose) hud.setPortraitHorizon?.(null);
     if (photoMode) {
       applyPhotoCamera(delta);
