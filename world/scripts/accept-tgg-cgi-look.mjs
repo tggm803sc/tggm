@@ -37,6 +37,13 @@ async function run(name,{cgi=false,mobile=false}={}) {
     const profile=await page.evaluate(()=>window.__TGG_WORLD__.graphics());
     assert.equal(profile.artLook,cgi&&!mobile?'warm-cgi':'standard');
     if(!mobile){
+      await page.locator('.w-prompt-label').filter({hasText:/get out of bed/i}).waitFor();
+      await page.keyboard.press('e');
+      await page.waitForFunction(()=>{
+        const game=window.__TGG_WORLD__;
+        return game?.save?.world?.entry?.movingDay?.done?.includes('wake') &&
+          game.session?.debugPose()?.mode==='foot' && Math.abs(game.session?.debugBody()?.rx ?? Infinity)<0.1;
+      },null,{timeout:45000});
       for(const shot of [
         {label:'chester-bedroom',scene:'scene-family-home',hour:11,cam:{x:-6.7,y:1.45,z:-2.44,tx:-5.01,ty:1.44,tz:-5.85}},
         {label:'meridian-street',scene:'scene-district',hour:19,spawn:{x:-124,z:-107,heading:Math.PI},cam:{x:-126,y:3,z:-103,tx:-124,ty:1.55,tz:-114}},
@@ -49,8 +56,41 @@ async function run(name,{cgi=false,mobile=false}={}) {
           s.debugObserve(cam);
         },shot);
         await page.waitForFunction(scene=>window.__TGG_WORLD__.session.debugPose().scene===scene,shot.scene);
-        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-        await page.screenshot({path:join(out,name+'-'+shot.label+'.png'),timeout:60000});
+        const label=name+'-'+shot.label;
+        let last, proof;
+        for(let tries=0;tries<3;tries++){
+          await page.waitForFunction(()=>{
+            const s=window.__TGG_WORLD__?.session;
+            return s?.debugPose()?.mode==='foot';
+          });
+          await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))));
+          last=await page.screenshot({timeout:60000});
+          proof=await page.evaluate(async encoded=>{
+            const bytes=Uint8Array.from(atob(encoded),ch=>ch.charCodeAt(0));
+            const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+            const canvas=new OffscreenCanvas(120,78);
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            ctx.drawImage(bitmap,0,0,120,78);
+            const pixels=ctx.getImageData(18,14,84,45).data;
+            let sharp=0,total=0;
+            const lum=i=>0.2126*pixels[4*i]+0.7152*pixels[4*i+1]+0.0722*pixels[4*i+2];
+            for(let y=1;y<45;y++)for(let x=1;x<84;x++){
+              const i=y*84+x;
+              if(Math.abs(lum(i)-lum(i-1))>8||Math.abs(lum(i)-lum(i-84))>8)sharp++;
+              total++;
+            }
+            bitmap.close();
+            return {edges:sharp,total};
+          },last.toString('base64'));
+          // A flat gradient plus HUD isn't a rendered room; test the center only.
+          if(proof.edges>=30)break;
+        }
+        if(proof.edges<30){
+          await writeFile(join(out,label+'-rejected.png'),last);
+          throw Error(label+' has no usable rendered scene: '+JSON.stringify(proof));
+        }
+        await writeFile(join(out,label+'.png'),last);
+        console.log('FRAME',label,JSON.stringify(proof));
       }
     }
     assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),sentinel);
