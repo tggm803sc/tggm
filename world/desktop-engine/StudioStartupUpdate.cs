@@ -51,6 +51,7 @@ internal static class StudioStartupUpdate
     internal static async Task<string?> CheckAndStage(EnginePackage running, CancellationToken cancellationToken)
     {
         if (!File.Exists(Approval)) return null;
+        var selection = StudioUpdates.SelectionStamp();
         var approval = ReadApproval(Approval);
         if (approval.Commit == running.Commit || StudioUpdates.Select(running).Commit == approval.Commit) return null;
         Directory.CreateDirectory(DirectoryPath);
@@ -112,7 +113,9 @@ internal static class StudioStartupUpdate
         }
         token.ThrowIfCancellationRequested();
         if (!File.Exists(Approval) || ReadApproval(Approval) != approval) return null;
-        return StudioUpdates.StageApproved(partial, approval.Sha256, running.Commit);
+        var staged = StudioUpdates.StageApproved(partial, approval.Sha256, selection);
+        if (staged is not null) File.Delete(partial);
+        return staged;
     }
 
     private static async Task<HttpResponseMessage> Get(Uri uri, long offset, CancellationToken token)
