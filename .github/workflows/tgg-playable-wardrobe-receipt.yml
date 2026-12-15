@@ -1,0 +1,86 @@
+name: TGG playable wardrobe visual receipt
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-playable-wardrobe-receipt.yml']
+permissions:
+  contents: read
+jobs:
+  wardrobe:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/jordan-starter-jacket-detail'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test test/world-player-wardrobe.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Capture the actual wardrobe preview and start a disposable career
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wardrobe-evidence"
+          python3 -m http.server 4194 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/wardrobe-evidence/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4194/world.html >/dev/null
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs');
+          const { chromium }=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            const out=process.env.RUNNER_TEMP+'/wardrobe-evidence';
+            try {
+              const p=await browser.newPage({viewport:{width:1280,height:800}});
+              p.setDefaultTimeout(20000);
+              await p.goto('http://127.0.0.1:4194/world.html',{waitUntil:'domcontentloaded'});
+              await p.getByRole('button',{name:/^start a new life/i}).first().click();
+              const wardrobe=p.getByLabel('Outfit colourway');
+              const ids=['chester-canvas','studio-noir','green-room','night-drive'];
+              const available=await wardrobe.locator('option').evaluateAll(ns=>ns.map(n=>n.value));
+              for (const id of ids) assert.ok(available.includes(id),'Missing '+id);
+              const preview=p.locator('.w-create-preview canvas').first();
+              await preview.waitFor({timeout:30000});
+              await preview.screenshot({path:out+'/default-street-layer.png'});
+              for (const id of ids) {
+                await wardrobe.selectOption(id);
+                assert.equal(await wardrobe.inputValue(),id);
+                await p.waitForTimeout(700);
+                await preview.screenshot({path:out+'/'+id+'.png'});
+              }
+              await wardrobe.selectOption('green-room');
+              const next=()=>p.getByRole('button',{name:'Continue',exact:true}).first().click();
+              await next();
+              await p.getByRole('button',{name:/Conservatory Dropout/i}).click();
+              await next();
+              await p.getByRole('button',{name:/Leaving parents/i}).click();
+              await next();
+              await p.locator('.w-card-choice').filter({hasText:'Music Producer'}).click();
+              await next();
+              await p.getByRole('button',{name:/^start career$/i}).first().click();
+              await p.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
+              await p.locator('.w-menu-entry:not(.is-disabled)').first().click();
+              await p.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose()?.scene==='scene-family-home',null,{timeout:90000});
+              const selected=await p.evaluate(()=>window.__TGG_WORLD__.save.profile.avatar.outfit);
+              assert.equal(selected,'green-room');
+              await p.screenshot({path:out+'/green-room-family-home.png'});
+              fs.writeFileSync(out+'/receipt.json',JSON.stringify({checkedOut:process.env.GITHUB_SHA,available:ids,selected,landed:'scene-family-home',physicalAndroid:false,previewRendersCaptured:true},null,2));
+              console.log('PASS: four wardrobe choices appeared and Green Room carried into disposable gameplay');
+            } finally { await browser.close(); }
+          })().catch(error=>{console.error(error);process.exitCode=1});
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-playable-wardrobe-visual-receipt
+          path: ${{ runner.temp }}/wardrobe-evidence
+          if-no-files-found: warn
+          retention-days: 7
