@@ -1,6 +1,7 @@
 import { normalizeLayoutState } from '../../../game-studio/src/beta-layout-versions.js';
 
 export const SCOPE = 'tgg-beta-room-v1';
+const MAX_ASSET_PREVIEW_BYTES = 8 * 1024 * 1024;
 export const PULSE_MS = 220;
 export const DRIVE_PULSE_MS = 900;
 const driveKeys = new Map([
@@ -18,6 +19,12 @@ export function betaCommand(event, { parent, origin, token }) {
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if (p.kind === 'asset-preview-place' && validBetaId(p.key?.nonce) &&
+      p.key.bytes instanceof ArrayBuffer && p.key.bytes.byteLength >= 20 &&
+      p.key.bytes.byteLength <= MAX_ASSET_PREVIEW_BYTES) {
+    return { kind: p.kind, nonce: p.key.nonce, bytes: p.key.bytes };
+  }
+  if (p.kind === 'asset-preview-clear' && validBetaId(p.key?.nonce)) return { kind: p.kind, nonce: p.key.nonce };
   if (p.kind === 'update-checkpoint' && validBetaId(p.key)) return { kind: p.kind, nonce: p.key };
   if (p.kind === 'corridor-layout') {
     const layout = normalizeLayoutState(p.key);
@@ -43,7 +50,8 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   const token = new URLSearchParams(location.search).get('beta-room');
   if (window.parent === window || !validBetaId(token)) return () => {};
   const context = { parent: window.parent, origin: location.origin, token };
-  let armed = false, sequence = 0;
+  let armed = false, sequence = 0, closed = false;
+  const mayPlaceAsset = () => !closed && !armed && !document.hidden && !document.querySelector('dialog[open]');
   let stopActions = () => {};
   const emit = data => context.parent.postMessage({ ...data, scope: SCOPE, token, sequence: ++sequence }, context.origin);
   function revoke() {
@@ -58,6 +66,13 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
     if (cmd.kind === 'grant') {
       revoke(); armed = true;
       emit({ kind: 'state', armed: true });
+      return;
+    }
+    if (cmd.kind === 'asset-preview-place' || cmd.kind === 'asset-preview-clear') {
+      const result = ok => { if (!closed) emit({ kind: 'asset-preview-result', nonce: cmd.nonce, ok: ok === true, armed }); };
+      if (!mayPlaceAsset()) { result(false); return; }
+      if (cmd.kind === 'asset-preview-clear') { result(session.betaClearImportedProp?.()); return; }
+      Promise.resolve(session.betaPlaceImportedProp?.(cmd.bytes, mayPlaceAsset)).then(result, () => result(false));
       return;
     }
     if (cmd.kind === 'update-checkpoint') {
@@ -108,5 +123,5 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   document.addEventListener('visibilitychange', onVisibility);
   const ticks = setInterval(heartbeat, 1000);
   heartbeat();
-  return () => { window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); };
+  return () => { closed = true; window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); };
 }

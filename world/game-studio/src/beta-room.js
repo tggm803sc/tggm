@@ -115,6 +115,26 @@ export function mountBetaRoom() {
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
   let token = '', armed = false, requested = false, ready = false, vehicle = false, rpt;
   const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
+  let pendingAsset;
+  function finishAsset(ok, reason) {
+    if (!pendingAsset) return;
+    const { timer, resolve, reject } = pendingAsset;
+    pendingAsset = null;
+    clearTimeout(timer);
+    if (ok) resolve(); else reject(new Error(reason));
+  }
+  function requestAsset(kind, bytes) {
+    if (!feedFresh() || !ready || armed || requested || currentScene !== 'scene-family-home')
+      return Promise.reject(new Error('Open your Chester test career, keep your controls, and return to the family home.'));
+    if (pendingAsset) return Promise.reject(new Error('Wait for the current placement to finish.'));
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => finishAsset(false, 'The test room did not confirm placement.'), 10000);
+      pendingAsset = { nonce, resolve, reject, timer };
+      try { post(kind, { nonce, bytes }); }
+      catch { finishAsset(false, 'The model could not be sent to the test room.'); }
+    });
+  }
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
   let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
   let autoResume = new URLSearchParams(location.search).get('resume-test') === '1';
@@ -151,6 +171,7 @@ export function mountBetaRoom() {
     update();
   };
   const loseFeed = () => {
+    finishAsset(false, 'The test room connection paused.');
     clearTimeout(sceneExpiry);
     lastSceneAt = null; parkedSince = null; ready = false;
     disarm();
@@ -184,6 +205,7 @@ export function mountBetaRoom() {
   stop.onclick = () => disarm(true);
   host.querySelector('[data-beta-close]').onclick = () => {
     if (presenting()) void document.exitFullscreen().catch(() => {});
+    finishAsset(false, 'The disposable game was closed.');
     clearTimeout(sceneExpiry);
     disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();
@@ -193,6 +215,11 @@ export function mountBetaRoom() {
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
     if (document.hidden || room.hidden) return;
+    if (m.kind === 'asset-preview-result') {
+      if (pendingAsset && m.nonce === pendingAsset.nonce)
+        finishAsset(m.ok === true, 'The model could not be placed in the Chester test area.');
+      return;
+    }
     if (m.kind === 'scene') {
       clearTimeout(sceneExpiry);
       const now = Date.now();
@@ -257,4 +284,8 @@ export function mountBetaRoom() {
     history.replaceState(history.state, '', cleaned);
     open.click();
   }
+  return {
+    placeInGame: bytes => requestAsset('asset-preview-place', bytes),
+    clearInGame: () => requestAsset('asset-preview-clear'),
+  };
 }

@@ -1,7 +1,8 @@
+import { mountLocalModelPreview } from './tgg-model-preview.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { generateTggFridge } from '../../src/world/game/tgg-appliance-generator.js';
 
-export function mountTggAssetLab() {
+export function mountTggAssetLab({placeInGame,clearInGame}={}) {
   const panel=document.querySelector('[data-tgg-asset-lab]');
   if(!panel)return;
   panel.innerHTML=`<h2>TGG 3D Asset Lab</h2>
@@ -14,7 +15,8 @@ export function mountTggAssetLab() {
     <label>Separate freezer door<input type="checkbox" name="split"></label>
     <button class="button primary" type="submit">Generate and download fridge GLB</button>
     <p role="status"></p>
-  </form>`;
+  </form><section data-local-model-preview></section>`;
+  mountLocalModelPreview(panel.querySelector('[data-local-model-preview]'),{placeInGame,clearInGame});
   const form=panel.querySelector('form'),status=panel.querySelector('[role=status]'),button=form.querySelector('button');
   form.onsubmit=async event=>{
     event.preventDefault();

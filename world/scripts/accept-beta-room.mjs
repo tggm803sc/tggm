@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { fixture } from './fixtures/studio-local-glb.mjs';
 const address = process.argv[2] || 'http://127.0.0.1:4187/game-studio/index.html';
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
@@ -44,6 +45,24 @@ try {
   await game.getByText(/Park at Studio 808 and walk inside/).waitFor({ state: 'visible' });
   await click(/^close$/i);
   console.log('PASS: Digital Mindset appears in Studio and the first invite advances without an MP3');
+  await page.locator('[data-tgg-chester-map]').getByRole('heading', {name:/TGG Maps · Downtown Chester/}).waitFor();
+  const mapEntry=page.locator('[data-tgg-chester-map]').getByRole('button',{name:/City Hall/i}).last();
+  await mapEntry.click();
+  assert.equal(await mapEntry.getAttribute('aria-pressed'),'true');
+  const lab = page.locator('[data-local-model-preview]');
+  await lab.locator('input[type=file]').setInputFiles({name:'triangle.glb',mimeType:'model/gltf-binary',buffer:fixture()});
+  await lab.getByText('Model preview ready.',{exact:false}).waitFor();
+  const surface = game.locator('body');
+  const countProp = () => surface.evaluate(() => window.__TGG_WORLD__.session.debugHide({name:'tgg-beta-imported-prop',visible:true}));
+  const cashBefore = await surface.evaluate(() => window.__TGG_WORLD__.save.profile.cash);
+  await lab.getByRole('button',{name:'Place in Chester test room',exact:true}).click();
+  await lab.getByText('Model placed in the Chester test room.',{exact:true}).waitFor();
+  assert.equal(await countProp(),1);
+  await lab.getByRole('button',{name:'Remove from Chester test room',exact:true}).click();
+  await lab.getByText('Model removed from the Chester test room.',{exact:true}).waitFor();
+  assert.equal(await countProp(),0);
+  assert.equal(await surface.evaluate(() => window.__TGG_WORLD__.save.profile.cash),cashBefore);
+  console.log('PASS: Chester landmarks and local model mounted and removed in actual disposable World');
   const grant = page.getByRole('button', { name: 'Hand over game controls' });
   const stop = page.getByRole('button', { name: 'Take back controls' });
   await page.waitForFunction(() => !document.querySelector('[data-beta-grant]').disabled);

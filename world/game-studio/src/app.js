@@ -1,4 +1,5 @@
 import { mountTggAssetLab } from './tgg-asset-lab.js';
+import { mountChesterMap } from './tgg-chester-map.js';
 import { mountSharedLotLab } from './shared-lot-lab.js';
 import { mountBetaRoom } from './beta-room.js';
 import {
@@ -10,8 +11,9 @@ import { mountBuildDesk } from './build-desk.js';
 
 mountBuildDesk();
 mountSharedLotLab();
-mountBetaRoom();
-mountTggAssetLab();
+const betaRoom = mountBetaRoom();
+mountTggAssetLab(betaRoom);
+mountChesterMap();
 if (window.chrome?.webview && document.querySelector('[data-native-reference]')) {
   document.querySelector('[data-browser-reference]').hidden = true;
   document.querySelector('[data-native-reference]').hidden = false;
