@@ -16,6 +16,7 @@ import { resolveCameraCollision } from '../src/world/game/vehicle-camera.js';
 
 import {
   constrainIndoorFootLens,
+  findFootCameraRoom,
   EYE_AIM,
   EYE_RIG_BOOM,
   MIN_FOOT_BOOM,
@@ -178,4 +179,18 @@ test('a lagging indoor camera cannot stay above the roof or behind a doorway wal
   assert.ok(safe.z > wall.maxZ);
   const outdoor = { x: 0, y: 4.2, z: -2 };
   assert.equal(constrainIndoorFootLens(TARGET, outdoor, undefined, [wall]), outdoor);
+});
+
+test('the low header wins on both sides of the exterior doorway without lowering the whole yard', () => {
+  const wholeRoom = { minX: -9, maxX: 9, minZ: -8, maxZ: 8, ceiling: 2.75 };
+  const header = { minX: -1.55, maxX: 1.55, minZ: -9.85, maxZ: -4.45, ceiling: 2.10 };
+  for (const z of [-6.5, -7.15, -8.2]) {
+    const player = { x: 0, y: 0.12, z };
+    const room = findFootCameraRoom([wholeRoom, header], player);
+    assert.equal(room, header);
+    const rendered = constrainIndoorFootLens({ ...player, y: 1.25 }, { x: 0, y: 3, z: z + 2 }, room.ceiling, []);
+    assert.ok(rendered.y <= 1.8);
+  }
+  assert.equal(findFootCameraRoom([wholeRoom, header], { x: 3, y: 0, z: -9 }), undefined);
+  assert.equal(findFootCameraRoom([wholeRoom, header], { x: 0, y: 2.1, z: -8.2 }), undefined);
 });

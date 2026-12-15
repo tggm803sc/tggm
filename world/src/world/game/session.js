@@ -165,7 +165,7 @@ import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision, vehicleCameraRoomFloor } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
-import { constrainIndoorFootLens, resolveFootCamera } from './foot-camera.js';
+import { constrainIndoorFootLens, findFootCameraRoom, resolveFootCamera } from './foot-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
 import {
@@ -6663,10 +6663,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
     targetPoint.y += lookLift;
-    const localCameraRoom = sceneInfo?.cameraRooms?.find(room =>
-      player.x >= room.minX && player.x <= room.maxX &&
-      player.z >= room.minZ && player.z <= room.maxZ &&
-      (player.y || 0) < room.ceiling - 0.6);
+    const localCameraRoom = findFootCameraRoom(sceneInfo?.cameraRooms, player);
     // The market is an interior in the outdoor Chester scene. Keep the camera
     // below its roof before solving occlusion, not after the boom left the shop.
     const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
