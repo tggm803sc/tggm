@@ -22,7 +22,8 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const dir=await mkdtemp(join(tmpdir(),'tgg-android-receiver-'));
 const proof={androidChrome:false,physicalDevice:false,started:Date.now(),fixtureSetup:true};
 const connector=createStudioConnector({origin});
-let server, browser;
+let server, browser, frame;
+const responses=[];
 let phase='server setup';
 try {
   server=await createTggServer({dataDir:dir,port:4173,host:'127.0.0.1',appHost:host,appOrigin:origin,
@@ -42,6 +43,10 @@ try {
   const page=context.pages().find(p=>p.url()===url);
   assert.ok(page,'native Android Chrome tab not found');
   page.setDefaultTimeout(50000);
+  page.on('response',response=>{
+    const path=new URL(response.url()).pathname;
+    if(path===claim||path.startsWith(api))responses.push([path,response.status()]);
+  });
   assert.match(await page.evaluate(()=>navigator.userAgent),/Android/);
   assert.equal(await page.evaluate(()=>window.isSecureContext),true);
   proof.androidChrome=true;
@@ -74,7 +79,7 @@ try {
   await click(/^start career$/i);
   await game.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
   await game.locator('.w-menu-entry:not(.is-disabled)').first().evaluate(x=>x.click());
-  const frame=await (await page.locator(selector).elementHandle()).contentFrame();
+  frame=await (await page.locator(selector).elementHandle()).contentFrame();
   await frame.waitForFunction(()=>window.__TGG_WORLD__?.session?.betaReadout().scene==='scene-family-home');
   // Setup only: wake Jordan through the actual game action, with no pose or input overrides.
   await frame.evaluate(()=>window.__TGG_WORLD__.session.tapInteract());
@@ -100,6 +105,14 @@ try {
   assert.ok(c,'missing scoped pad cookie');
   const padCookie=c.split(';',1)[0];
   assert.equal((await call(api+'start',{},padCookie)).status,401,'pad role cannot arm host');
+  await frame.waitForFunction(()=>document.visibilityState==='visible'&&!document.querySelector('dialog[open]'));
+  await start.evaluate(button=>{
+    const samples=window.__tggAndroidReceiverProbe=[];
+    const target=e=>e.target===button||button.contains(e.target);
+    for(const type of ['pointerdown','pointerup','click']) document.addEventListener(type,e=>{
+      if(samples.length<12)samples.push({type,receiver:target(e),trusted:e.isTrusted,disabled:button.disabled});
+    },true);
+  });
   await touch(start);
   const prompt=phone.locator('[role="status"]');
   await prompt.evaluate(x=>new Promise((resolve,reject)=>{
@@ -172,6 +185,13 @@ try {
 } catch (error) {
   // Avoid printing transient pair credentials from page-level selector stacks.
   console.error('ANDROID_RECEIVER_BLOCKED '+phase+' :: '+String(error?.message??error).replace(/[a-f0-9]{20,}/g,'[redacted]').split('\n')[0]);
+  if(frame) console.error('ANDROID_RECEIVER_DIAGNOSTICS '+JSON.stringify(await frame.evaluate(()=>({
+    events:window.__tggAndroidReceiverProbe??[],
+    visible:document.visibilityState==='visible', dialogOpen:!!document.querySelector('dialog[open]'),
+    mode:window.__TGG_WORLD__?.session?.betaReadout().mode,
+    phoneStatus:(document.querySelector('[aria-label="TGG Phone Remote"] [role="status"]')?.textContent??'').split(':',1)[0],
+  })).catch(()=>null)));
+  console.error('ANDROID_RECEIVER_SCOPED_HTTP '+JSON.stringify(responses.slice(-16)));
   process.exitCode=1;
 } finally {
   connector.revoke();
