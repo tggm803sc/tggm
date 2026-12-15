@@ -35,7 +35,14 @@ export function refreshApartmentFurniture(scene,save,dispose){
    for(const x of [-c.w*0.38,c.w*0.38])for(const z of [-depth*0.38,depth*0.38])
     part(0.065,height,0.065,legs,x,height/2,z);
   };
-  if(shape==='bed'){
+  if(shape==='divider'){
+   // Freestanding, not a structural wall. All parts are within its rotated footprint.
+   part(c.w,.065,c.d,legs,0,.0325,0);
+   part(c.w,.045,.12,wood,0,c.h-.0225,0);
+   part(c.w,.045,.12,wood,0,.19,0);
+   for (const x of [-.47,.47]) part(.06,c.h-.065,.12,wood,x,(c.h+.065)/2,0);
+   for (let i=0;i<9;i++) part(.055,1.40,.085,wood,-.40+i*.10,.91,0);
+  }else if(shape==='bed'){
    part(c.w,.24,c.d,wood,0,.19,0);
    part(c.w*.96,.20,c.d*.92,linen,0,.41,0);
    part(c.w,.70,.09,wood,0,.35,-c.d/2+.045);
