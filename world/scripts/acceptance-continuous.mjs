@@ -40,6 +40,7 @@ const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+const cooktopOnly = process.env.TGG_COOKTOP_ONLY === '1';
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -422,6 +423,52 @@ async function garageDeparture() {
   if (garageSave) await checkpoint('street');
 }
 
+async function checkFamilyCooktop() {
+  const read = () => page.evaluate(() => {
+    const {save,session} = window.__TGG_WORLD__;
+    return { cash:save.profile.cash, meal:save.world.life?.family?.mealDay ?? null,
+      hunger:save.world.life?.activities?.stats?.hunger ?? 75,
+      breakfast:save.world.entry.movingDay.done.includes('breakfast'), day:session.clock().day };
+  });
+  const choose = name => {
+    const button=page.getByRole('button',{name,exact:true});
+    return touch ? button.tap() : button.click();
+  };
+  const failUnless=(condition,message)=>{ if (!condition) throw new Error(message); };
+  for (const [x,z,label] of [[4.85,5.65,'south kitchen aisle'],[6.3,5.65,'clear of the table'],[7.3,5.52,'stove']]) {
+    await walkTo(x,z,{tolerance:0.36,timeout:30000,label});
+  }
+  const before=await read();
+  failUnless(before.meal!==before.day && !before.breakfast,'Fresh career must not have eaten before the first stove choice');
+  await interact(/cook breakfast at the stove/i,'stove-cancel');
+  await choose('Step away from the stove');
+  const canceled=await read();
+  failUnless(canceled.meal===before.meal && canceled.cash===before.cash && !canceled.breakfast &&
+    canceled.hunger<=before.hunger+.1,'Cancel must not feed, charge or advance breakfast');
+  await interact(/cook breakfast at the stove/i,'stove-cook');
+  await choose('Make Apple cinnamon oats');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('breakfast'));
+  const meal=await read();
+  failUnless(meal.hunger>before.hunger && meal.cash===before.cash && meal.meal===meal.day,
+    'Cooking must record a free meal and raise fullness');
+  await captureCheckpoint('chester-cooked-breakfast');
+  for (const [x,z,label] of [[7.75,4.45,'past the counter'],[7.8,3.4,'kitchen table']]) {
+    await walkTo(x,z,{tolerance:0.4,timeout:30000,label});
+  }
+  const beforeTable=await read();
+  await interact(/eat something/i,'same-day-table');
+  await page.getByText('You already had a plate today. Come back tomorrow.',{exact:true}).waitFor({timeout:10000});
+  const table=await read();
+  failUnless(table.meal===meal.meal && table.cash===meal.cash && table.hunger<=beforeTable.hunger+.1,
+    'The table must not grant a second same-day meal');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:/^continue\b/i}).first().tap();
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose().scene==='scene-family-home');
+  const restored=await read();
+  failUnless(restored.meal===meal.meal && restored.cash===meal.cash && restored.breakfast,
+    'Continue must restore the stove meal, cash, and Moving Day breakfast');
+  record('stove:free-meal-limit-and-continue',{before,canceled,meal,table,restored});
+}
 async function movingDay() {
   await interact(/get out of bed/i, 'wake');
   await captureCheckpoint('family-home');
@@ -451,6 +498,10 @@ async function movingDay() {
     await walkTo(x, z, { tolerance: 0.6, timeout: 30000, label });
   }
   await interact(/talk to your mother/i, 'family');
+  if (cooktopOnly) {
+    await checkFamilyCooktop();
+    return;
+  }
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
   await interact(/eat something/i, 'breakfast');
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
@@ -1149,8 +1200,8 @@ try {
     await createLife();
     await movingDay();
   }
-  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly) {
+  if (!cooktopOnly && (failures.length || (await scene()) !== 'scene-neighborhood')) throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if (!garageStartOnly && !cooktopOnly) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1174,7 +1225,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: cooktopOnly ? 'chester-stove-normal-controls' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
