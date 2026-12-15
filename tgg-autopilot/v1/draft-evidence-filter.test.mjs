@@ -24,3 +24,7 @@ test('rejects stale, bot, contributor, and withdrawn human decisions; requires a
   }
   assert.deepEqual(reasons({reviews:[review,{...review,state:'DISMISSED',updatedAt:'2026-01-02T00:00:00Z'}],artifacts:[]}),['artifact_unverified','independent_exact_head_review_missing']);
 });
+test('one eligible approval does not erase another eligible change request',()=>{
+  assert.deepEqual(reasons({policy:{...sample.policy,eligibleHumans:['reviewer','second']},
+    reviews:[review,{...review,login:'second',state:'CHANGES_REQUESTED'}]}),['independent_changes_requested']);
+});
