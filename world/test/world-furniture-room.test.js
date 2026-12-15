@@ -96,3 +96,32 @@ test('real career storage commits furniture and money together and refuses stale
  assert.equal(loadSave('slot-1',storage).save.profile.cash,940);
  assert.deepEqual(readRoom(loadSave('slot-1',storage).save),emptyRoom());
 });
+
+test('players place, rotate and remove a physical divider in the real apartment',()=>{
+ const scene=buildApartments({settings:{dynamicLights:0}});
+ const divider={id:'divide-1',catalogId:'studio-room-divider',x:12.75,z:6.75,rotation:0};
+ const placed=changeRoom(save(),room([divider]),{colliders:scene.colliders});
+ assert.ok(placed.ok,placed.reason);
+ assert.equal(placed.cost,85);
+ refreshApartmentFurniture(scene,placed.save);
+ const object=scene.playerFurniture.group.getObjectByName('bought:divide-1');
+ assert.ok(object?.children.length>5,'visible slatted partition in the world');
+ const first=footprint(divider);
+ assert.equal(first.maxX-first.minX,1);
+ assert.equal(first.maxZ-first.minZ,.25);
+ assert.ok(blockedByCapsule(scene.colliders,divider.x,divider.z,0));
+ const rotated=changeRoom(placed.save,room([{...divider,rotation:90}]),
+   {colliders:scene.colliders.filter(x=>!x.tag?.startsWith('bought:'))});
+ assert.ok(rotated.ok,rotated.reason);
+ assert.equal(rotated.cost,0);
+ const resumed=JSON.parse(JSON.stringify(rotated.save));
+ refreshApartmentFurniture(scene,resumed);
+ const second=scene.colliders.find(c=>c.tag==='bought:divide-1');
+ assert.equal(second.maxX-second.minX,.25);
+ assert.equal(second.maxZ-second.minZ,1);
+ assert.equal(readRoom(resumed).items[0].rotation,90);
+ const sold=changeRoom(resumed,emptyRoom());
+ assert.ok(sold.ok,sold.reason);
+ refreshApartmentFurniture(scene,sold.save);
+ assert.ok(!scene.colliders.some(c=>c.tag==='bought:divide-1'));
+});
