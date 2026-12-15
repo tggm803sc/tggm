@@ -23,7 +23,7 @@ export function furnitureAdvertisements(room,{colliders=[]}={}){
   const appliances=items.filter(i=>i.catalogId==='tgg-compact-fridge').map(i=>{
     const model=CATALOG.get(i.catalogId),heading=i.rotation*Math.PI/180,dist=model.d/2+0.52;
     const x=i.x+Math.sin(heading)*dist,z=i.z+Math.cos(heading)*dist;
-    const slot={id:'bought:'+i.id+':snack',kind:'stand',x,z,heading:(heading+Math.PI)%(2*Math.PI),
+    const slot={id:'bought:'+i.id+':snack',kind:'stand',x,y:0,z,heading:(heading+Math.PI)%(2*Math.PI),
       approachX:x,approachZ:z,colliderTag:'bought:'+i.id};
     return {id:slot.id,action:'snack',label:model.label,slot,effects:{hunger:HUNGER_GAIN},
       clear:clearFloor(slot,obstacles),availableInLive:false};
