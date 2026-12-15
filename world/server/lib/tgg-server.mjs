@@ -29,6 +29,7 @@ import {
 } from './backup.mjs';
 import { createAuth } from './auth.mjs';
 import { createLocalCoopBoundary } from './local-coop-boundary.mjs';
+import { createPrivateControllerRelay } from './private-controller-relay.mjs';
 import { DeploymentEngine } from './deploy.mjs';
 import { deployZip, inspectDeploymentZip, ZIP_LIMITS } from './deploy-zip.mjs';
 import { LocalStorage, normalizeStorageKey } from './storage.mjs';
@@ -337,6 +338,7 @@ export async function createTggServer({
   controlOrigin = null,
   appOrigin = null,
   localCoopPreview = null,
+  authenticatePrivateController = null,
 } = {}) {
   if (!adminToken) throw new Error('createTggServer needs an adminToken.');
   const strictControlHost = normalizeHostValue(controlHost, 'controlHost');
@@ -353,6 +355,15 @@ export async function createTggServer({
   if (strictPlanes && strictControlOrigin === strictAppOrigin) {
     throw new Error('controlOrigin and appOrigin must be different origins.');
   }
+  // Controller identity is injected by the private application host, never
+  // inferred from viewer/admin credentials or client-provided identity headers.
+  if (authenticatePrivateController !== null && (!strictPlanes || typeof authenticatePrivateController !== 'function')) {
+    throw new Error('Private controller requires separated hosts and a scoped authenticator.');
+  }
+  const privateController = createPrivateControllerRelay({
+    appOrigin: strictAppOrigin,
+    authenticate: authenticatePrivateController,
+  });
   const coop = createLocalCoopBoundary({
     bind: host, port, appOrigin: strictAppOrigin, controlOrigin: strictControlOrigin, handler: localCoopPreview,
   });
@@ -450,6 +461,17 @@ export async function createTggServer({
           return;
         }
       }
+    }
+
+    if (pathname.startsWith('/__tgg/controller/')) {
+      // The relay below also enforces exact application Origin/Host and scope.
+      // Do not let admin or viewer tokens grant game-input privileges.
+      if (!strictPlanes || !authenticatePrivateController
+          || String(req.headers.host || '').toLowerCase() !== strictAppHost) {
+        throw httpError(404, 'Not found.', 'TGG_PRIVATE_CONTROLLER_OFF');
+      }
+      await privateController(req, res, pathname);
+      return;
     }
 
     if (pathname === '/health' || pathname === '/api/v1/health') {
