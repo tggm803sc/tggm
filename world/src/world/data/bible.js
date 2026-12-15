@@ -282,6 +282,9 @@ export const APPEARANCE_OPTIONS = {
     { id: 'stage', label: 'Stage Fit', top: '#121216', bottom: '#212127', shoes: '#e8e8ee', accent: '#d94f8a' },
     { id: 'suit', label: 'Business Cut', top: '#232a38', bottom: '#191e28', shoes: '#101216', accent: '#8fb6ff' },
     { id: 'workwear', label: 'Workwear', top: '#4d5b46', bottom: '#2f382c', shoes: '#5a4a36', accent: '#e8c76a' },
+    { id: 'chester-varsity', label: 'Chester Varsity', top: '#793543', bottom: '#334151', shoes: '#f1e5d2', accent: '#eac581' },
+    { id: 'studio-slate', label: 'Studio Slate', top: '#375c70', bottom: '#20282e', shoes: '#c9d4df', accent: '#9adfd4' },
+    { id: 'stage-cream', label: 'Stage Cream', top: '#dbbc85', bottom: '#24233c', shoes: '#e5d9be', accent: '#eb7f56' },
   ],
   accessories: [
     { id: 'none', label: 'None' },
