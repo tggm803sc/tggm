@@ -8,6 +8,7 @@ import { KIT_FURNITURE } from './build-kits.js';
 export const ROOM_FORMAT='tgg.room-blueprint.v1';
 export const BUILD_ZONE=Object.freeze({minX:11.75,maxX:13.75,minZ:6,maxZ:7.5});
 export const FURNITURE_CATALOG=Object.freeze([
+ Object.freeze({id:'tgg-compact-fridge',label:'TGG compact fridge',category:'Appliances',shape:'fridge',w:.5,d:.5,h:.88,price:145,color:0xadb7bf}),
  Object.freeze({id:'lounge-chair',label:'Lounge chair',w:0.75,d:0.75,h:0.88,seatY:0.46,price:120,color:0x687c85}),
  Object.freeze({id:'studio-stool',label:'Studio stool',w:0.5,d:0.5,h:0.48,seatY:0.48,price:55,color:0x393e48}),
  Object.freeze({id:'side-table',label:'Side table',w:0.5,d:0.5,h:0.55,price:65,color:0x79583d}),
