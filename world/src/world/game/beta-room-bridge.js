@@ -1,4 +1,5 @@
 import { normalizeLayoutState } from '../../../game-studio/src/beta-layout-versions.js';
+import { mountDisposablePhoneRemote } from './phone-game-handoff.mjs';
 
 export const SCOPE = 'tgg-beta-room-v1';
 export const PULSE_MS = 220;
@@ -46,9 +47,13 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   const context = { parent: window.parent, origin: location.origin, token };
   let armed = false, sequence = 0;
   let stopActions = () => {};
+  const disposePhoneRemote=mountDisposablePhoneRemote({
+    canvas:document.querySelector('.w-canvas-host canvas'),session,armed:()=>armed,
+  });
   const emit = data => context.parent.postMessage({ ...data, scope: SCOPE, token, sequence: ++sequence }, context.origin);
   function revoke() {
     armed = false;
+    disposePhoneRemote.stop?.();
     stopActions(); stopActions = () => {};
     emit({ kind: 'state', armed: false });
   }
@@ -112,5 +117,5 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   document.addEventListener('visibilitychange', onVisibility);
   const ticks = setInterval(heartbeat, 1000);
   heartbeat();
-  return () => { window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); };
+  return () => { window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); disposePhoneRemote(); };
 }
