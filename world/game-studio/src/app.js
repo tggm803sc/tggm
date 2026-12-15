@@ -12,6 +12,10 @@ mountBuildDesk();
 mountSharedLotLab();
 mountBetaRoom();
 mountTggAssetLab();
+if (window.chrome?.webview && document.querySelector('[data-native-reference]')) {
+  document.querySelector('[data-browser-reference]').hidden = true;
+  document.querySelector('[data-native-reference]').hidden = false;
+}
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-game-production-supervisor-v1';
