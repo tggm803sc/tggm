@@ -75,6 +75,9 @@ try {
  const dialog=page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
  await dialog.waitFor();
  assert.equal(await button('Apply layout').isEnabled(),false);
+ await tap('3D room preview');
+ await dialog.getByRole('button',{name:'Return to floor plan'}).waitFor();
+ assert.equal(await dialog.getAttribute('data-furniture-view'),'cutaway');
  await tap('Browse prebuilt furniture');
  const catalog=dialog.getByRole('region',{name:'Expandable furniture catalog'});
  await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('side-table');
@@ -87,7 +90,7 @@ try {
  await dialog.getByText(/Layout cost \$65/).waitFor();
  assert.equal((await state()).cash,before.cash);
  assert.equal((await state()).room?.items?.length||0,0);
- await screenshot('2b-catalog-placement');
+ await screenshot('2b-actual-room-cutaway');
  await tap('Cancel');await dialog.waitFor({state:'hidden'});
  await act(/build \/ buy/);
  await tap('Preview Recording corner');
