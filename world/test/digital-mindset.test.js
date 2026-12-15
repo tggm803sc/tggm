@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceMindset, missionState, PRODUCER, TRACK_HASHES } from '../src/world/digital-mindset.js';
+import { advanceMindset, missionState, studioInviteDoorActive, PRODUCER, TRACK_HASHES } from '../src/world/digital-mindset.js';
 import { createCareerSave, writeSave, readSaveSlots } from '../src/world/save.js';
 import { readPhone, threadFor } from '../src/world/phone.js';
 
@@ -68,4 +68,18 @@ test('the silent story saves under the player name and preserves original artist
     });
     assert.equal(threadFor(readPhone(resumed), PRODUCER).messages.length, 2);
   }
+});
+
+test('only Maya’s accepted appointment overrides the ordinary Studio 808 door', () => {
+  const uninvited = fresh();
+  const invited = accept(uninvited);
+  const door = { venueId: 'studio-808', onFoot: true, inMission: false };
+  assert.equal(studioInviteDoorActive(invited, door), true);
+  assert.equal(studioInviteDoorActive(uninvited, door), false);
+  assert.equal(studioInviteDoorActive(arrive(invited), door), false);
+  assert.equal(studioInviteDoorActive(invited, { ...door, venueId: 'the-vault' }), false);
+  assert.equal(studioInviteDoorActive(invited, { ...door, onFoot: false }), false);
+  assert.equal(studioInviteDoorActive(invited, { ...door, inMission: true }), false);
+  assert.equal(studioInviteDoorActive(null, door), false);
+  assert.equal(missionState(invited).step, 'drive');
 });
