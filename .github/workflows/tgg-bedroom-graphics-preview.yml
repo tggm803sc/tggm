@@ -1,0 +1,56 @@
+name: TGG Bedroom Graphics Preview
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-bedroom-graphics-preview.yml'
+      - 'world/scripts/accept-chester-bedroom-look.mjs'
+      - 'world/src/world/game/family-home.js'
+permissions:
+  contents: read
+jobs:
+  bedroom-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 99f889ef8bc4efad054c135c2e055f2579e131e0
+          path: baseline
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install browser and project dependencies
+        run: |
+          npm ci --prefix candidate/world
+          npm ci --prefix baseline/world
+          cd candidate/world
+          npx playwright install --with-deps chromium
+      - name: Compare two isolated playable worlds
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TGG_GRAPHICS_PROOF="$RUNNER_TEMP/tgg-bedroom-look"
+          mkdir -p "$TGG_GRAPHICS_PROOF"
+          git -C baseline rev-parse HEAD > "$TGG_GRAPHICS_PROOF/baseline.txt"
+          git -C candidate rev-parse HEAD > "$TGG_GRAPHICS_PROOF/candidate.txt"
+          (cd baseline/world && exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4184 --strictPort) > "$RUNNER_TEMP/bedroom-before.log" 2>&1 &
+          before=$!
+          (cd candidate/world && exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4185 --strictPort) > "$RUNNER_TEMP/bedroom-after.log" 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" 2>/dev/null || true' EXIT
+          for port in 4184 4185; do
+            curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/world.html" >/dev/null
+          done
+          node candidate/world/scripts/accept-chester-bedroom-look.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-bedroom-matched-preview
+          path: ${{ runner.temp }}/tgg-bedroom-look
+          if-no-files-found: warn
+          retention-days: 7
