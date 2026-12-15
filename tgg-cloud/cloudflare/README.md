@@ -93,3 +93,16 @@ not establish receipt provenance, require an active provider, follow redirects,
 make network calls, or issue any release. Browser preview identity and manually
 entered data are not trusted QA evidence. No application caller is wired by
 this draft; the legacy authenticated transport is unchanged.
+
+### Hosted Beta evidence adapter (unwired)
+
+`src/extended-beta-receipt.mjs` is a Node-only adapter for the existing
+`TGG World Extended Beta` workflow. It accepts only trusted Actions metadata
+from the official first-attempt, main-branch manual run and requires the
+successful build, both input shards, and aggregate job with their named checks.
+Pass the exact run-bound archive's `world-beta-dist.tar` and its accompanying
+checksum file, not the outer Actions ZIP or its digest. The adapter measures
+the tar bytes and refuses stale, incomplete, expired, oversized, or mismatched
+evidence. The usual relay size configuration is still enforced independently.
+No existing workflow emits or stores this receipt yet. The adapter makes no
+network or storage requests, and fixture tests do not verify a real package.
