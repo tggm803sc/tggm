@@ -3,6 +3,8 @@ import { safeFilename, verifyAccessAssertion } from "./security.mjs";
 const DEFAULT_UPLOAD_BYTES = 25 * 1024 * 1024;
 const HARD_UPLOAD_BYTES = 48 * 1024 * 1024;
 const BUILD_SHA = /^[a-f0-9]{40}$/;
+const LOWER_SHA256 = /^[a-f0-9]{64}$/;
+const TEST_RECEIPT_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 function uploadLimit(env) {
   const desired=Number(env.TGG_ARTIFACT_MAX_BYTES ?? DEFAULT_UPLOAD_BYTES);
   return Number.isSafeInteger(desired)&&desired>0 ? Math.min(desired,HARD_UPLOAD_BYTES) : DEFAULT_UPLOAD_BYTES;
@@ -29,6 +31,41 @@ export async function readPrivateArtifactBody(body,length,max) {
 
 const HEX_SHA256 = /^[a-f0-9]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+
+/**
+ * Match a trusted passing test receipt with an authenticated HEAD response.
+ * Caller must retrieve both from its trusted sources, never from manual input
+ * or the browser's self-reported playback stamp. This is a pure comparison:
+ * it does not authenticate, make requests, publish or serve bytes.
+ */
+export function resolveExactTestedDownload({ buildRevision, downloadPath, trustedPassingReceipt, authenticatedHead } = {}) {
+  const fail = error => ({ ok: false, error });
+  if (typeof buildRevision !== "string" || !BUILD_SHA.test(buildRevision)) return fail("invalid_build_revision");
+  const route = typeof downloadPath === "string" &&
+    /^\/v1\/artifacts\/([a-f0-9-]+)\/([A-Za-z0-9._-]{1,100})$/.exec(downloadPath);
+  if (!route || !UUID.test(route[1]) || safeFilename(route[2]) !== route[2]) return fail("invalid_download_path");
+  const receipt = trustedPassingReceipt;
+  if (receipt?.schema !== "tgg.qa.artifact-test-receipt.v1" || receipt.status !== "PASS" || typeof receipt.receiptId !== "string" || !TEST_RECEIPT_ID.test(receipt.receiptId) ||
+      typeof receipt.buildRevision !== "string" || !BUILD_SHA.test(receipt.buildRevision) ||
+      typeof receipt.artifactSha256 !== "string" || !LOWER_SHA256.test(receipt.artifactSha256) ||
+      !Number.isSafeInteger(receipt.artifactBytes) || receipt.artifactBytes <= 0) return fail("passing_test_receipt_required");
+  if (receipt.buildRevision !== buildRevision) return fail("tested_build_mismatch");
+
+  const response = authenticatedHead?.response;
+  if (authenticatedHead?.requestMethod !== "HEAD" || authenticatedHead.requestPath !== downloadPath ||
+      response?.status !== 200 || response.redirected !== false || response.body !== null ||
+      typeof response.headers?.get !== "function") return fail("authenticated_head_required");
+  const h = response.headers;
+  const cacheDirectives = (h.get("cache-control") ?? "").toLowerCase().split(",").map(x => x.trim());
+  if (!cacheDirectives.includes("private") || !cacheDirectives.includes("no-store") || cacheDirectives.includes("public") ||
+      h.get("content-disposition") !== 'attachment; filename="' + route[2] + '"') return fail("private_artifact_metadata_required");
+  if (h.get("x-tgg-build-sha") !== buildRevision ||
+      h.get("x-tgg-sha256") !== receipt.artifactSha256 ||
+      h.get("content-length") !== String(receipt.artifactBytes)) return fail("tested_artifact_mismatch");
+  return { ok: true, receiptId: receipt.receiptId, buildRevision, artifactId: route[1],
+    sha256: receipt.artifactSha256, bytes: receipt.artifactBytes, downloadPath };
+}
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {

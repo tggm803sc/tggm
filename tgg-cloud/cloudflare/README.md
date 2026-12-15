@@ -75,3 +75,21 @@ the private bucket. The optional `TGG_ARTIFACT_MAX_BYTES` keeps the default 25 M
 trusted operator configures a different size; the compiled safety ceiling is 48 MiB. Do not
 enable public bucket access or turn an artifact link into a bypass. This change provisions
 nothing, activates no release, and does not configure TGG Cloud billing or storage.
+
+## Exact tested download guard (source only)
+
+`resolveExactTestedDownload` is a pure caller-side consistency check, not a new
+route or publisher. Supply a full lower-case Git SHA and canonical relative
+artifact path, a trusted QA receipt (`tgg.qa.artifact-test-receipt.v1` with
+`receiptId`, `status: "PASS"`, `buildRevision`, `artifactSha256` and integer
+`artifactBytes`), and the authenticated HEAD observation
+(`{requestMethod: "HEAD", requestPath, response}`). The tested revision, SHA-256
+and measured byte count must match the same path’s private/no-store HEAD
+headers. Missing evidence, an access denial, or a mismatch returns no link.
+
+The caller must obtain the QA receipt from an independently trusted source and
+issue HEAD through its existing authenticated relay client. The helper does
+not establish receipt provenance, require an active provider, follow redirects,
+make network calls, or issue any release. Browser preview identity and manually
+entered data are not trusted QA evidence. No application caller is wired by
+this draft; the legacy authenticated transport is unchanged.
