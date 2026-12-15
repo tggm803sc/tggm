@@ -8,12 +8,6 @@ import { defineDoorExit } from './door-exits.js';
 import { dressInterior } from './interior-dressing.js';
 import { buildStudio808Signature } from './signature-furniture.js';
 
-function acousticPanel(x, y, z, rotationY = 0) {
-  const panel = box(1.2, 1.2, 0.14, material('#2a2228', { roughness: 0.95 }), [x, y, z]);
-  panel.rotation.y = rotationY;
-  return panel;
-}
-
 export function buildStudio({ settings = {} } = {}) {
   const withPracticals = (settings.dynamicLights ?? 4) > 0;
   const root = new THREE.Group();
@@ -55,13 +49,37 @@ export function buildStudio({ settings = {} } = {}) {
     { minX: -width / 2, maxX: width / 2, minZ: depth / 2 - 0.4, maxZ: depth / 2 + 0.4, tag: 'wall' },
   );
 
-  // Acoustic treatment.
+  // Control-room wall treatment: seven raised walnut slats per fabric panel.
+  // Batch the repeating geometry; nothing below head height changes the walk path.
+  const treatment = [];
   for (let i = 0; i < 6; i += 1) {
     const x = -5.5 + i * 2.2;
     if (x - 0.6 > boothWindow.right || x + 0.6 < boothWindow.left)
-      root.add(acousticPanel(x, 2.6, northZ + 0.22));
-    root.add(acousticPanel(-5.5 + i * 2.2, 2.6, depth / 2 - 0.22));
+      treatment.push([x, northZ + 0.23, 0]);
+    treatment.push([x, depth / 2 - 0.23, Math.PI]);
   }
+  for (const side of [-1, 1]) {
+    for (const z of [-3.8, -1.6, 0.6])
+      treatment.push([side * (width / 2 - 0.23), z, -side * Math.PI / 2]);
+  }
+  const fabrics = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 1.2, 0.13),
+    material('#26242b', { roughness: 0.98 }), treatment.length);
+  const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.085, 1.08, 0.06),
+    material('#70503d', { roughness: 0.8 }), treatment.length * 7);
+  const mount = new THREE.Matrix4();
+  treatment.forEach(([x, z, yaw], index) => {
+    mount.makeRotationY(yaw).setPosition(x, 2.6, z);
+    fabrics.setMatrixAt(index, mount);
+    for (let rib = 0; rib < 7; rib += 1) {
+      const offset = (rib - 3) * 0.16;
+      mount.setPosition(x + Math.cos(yaw) * offset + Math.sin(yaw) * 0.08,
+        2.6, z - Math.sin(yaw) * offset + Math.cos(yaw) * 0.08);
+      ribs.setMatrixAt(index * 7 + rib, mount);
+    }
+  });
+  fabrics.name = 'studio-808-control-room-fabric';
+  ribs.name = 'studio-808-control-room-walnut';
+  root.add(fabrics, ribs);
 
   // Live room window.
   const trim = material('#201a1c', { roughness: 0.62 });
