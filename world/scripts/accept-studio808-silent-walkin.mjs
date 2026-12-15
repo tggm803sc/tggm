@@ -108,8 +108,13 @@ try {
  await tap('Save Session');
  await page.getByText('Jordan · Digital Mindset',{exact:true}).waitFor();
  await page.screenshot({path:join(out,'jordan-silent-session.png')});
+ const savedBeforeReload=await page.evaluate(()=>JSON.parse(localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1')).slots[0].world.musicMissions['digital-mindset']);
+ assert.equal(savedBeforeReload.session.title,'Jordan · Digital Mindset');
+ note('silent session written',{title:savedBeforeReload.session.title,cue:savedBeforeReload.session.cue});
  await page.reload();
- await tap(/^continue(?: career)?$/i);
+ // Main-menu Continue includes the career subtitle in its accessible name.
+ const resume=page.getByRole('navigation',{name:'Main menu'}).getByRole('button',{name:/^Continue\b/i});
+ await resume.tap();
  await ready();
  await tap('Digital Mindset · saved');
  await page.getByText('Jordan · Digital Mindset',{exact:true}).waitFor();
