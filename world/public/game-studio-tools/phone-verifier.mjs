@@ -26,29 +26,46 @@ export async function mountVerifier(document) {
   const page=document.defaultView;
   const status=document.querySelector('#status'), button=document.querySelector('#touch'), save=document.querySelector('#save');
   const expected=new URL(page.location.href).searchParams.get('build');
-  let manifest, touch=false;
+  let manifest, touch=false, verifying=false;
   const screen=()=>({android:/Android/i.test(page.navigator.userAgent),
     coarse:page.matchMedia('(pointer: coarse)').matches,points:page.navigator.maxTouchPoints||0,
     narrow:Math.min(page.innerWidth,page.innerHeight)<=700});
   function state(){
     const {protocol,hostname}=page.location;
     const state=screenGate({target:manifest?.target,actual:manifest?.commit,expected,protocol,hostname,screen:screen(),touch});
-    status.textContent=messages[state];status.dataset.state=state;
-    button.disabled=state!=='touch-required'&&state!=='touch-observed';
-    save.disabled=state!=='touch-observed';
+    status.textContent=verifying?'Rechecking the exact build…':messages[state];
+    status.dataset.state=verifying?'rechecking':state;
+    button.disabled=verifying||state!=='touch-required'&&state!=='touch-observed';
+    save.disabled=verifying||state!=='touch-observed';
     return state;
   }
   // Same-origin build metadata only: no save access, URL supplied by the player,
   // external service, analytics, uploads, or public posting.
-  try {
-    const url=new URL('../build-receipt.json',page.location.href);
-    const response=await page.fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000)});
-    if(response.ok && response.headers.get('content-type')?.includes('json'))manifest=await response.json();
-  }catch{/* Fail closed. */}
+  async function readManifest() {
+    try {
+      const url=new URL('../build-receipt.json',page.location.href);
+      const response=await page.fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000)});
+      if(response.ok && response.headers.get('content-type')?.includes('json')) {
+        const data=await response.json();
+        return {target:data?.target,commit:data?.commit};
+      }
+    }catch{/* Fail closed. */}
+    return null;
+  }
+  manifest=await readManifest();
   button.addEventListener('pointerup',event=>{
-    if(event.isTrusted&&event.pointerType==='touch'){touch=true;state();}
+    if(!verifying&&!button.disabled&&event.isTrusted&&event.pointerType==='touch'){touch=true;state();}
   });
-  save.addEventListener('click',()=>{
+  save.addEventListener('click',async()=>{
+    if(verifying||state()!=='touch-observed')return;
+    const before=manifest;
+    verifying=true;state();
+    const fresh=await readManifest();
+    verifying=false;
+    manifest=fresh;
+    if(!fresh||fresh.commit!==before.commit||fresh.target!==before.target){
+      touch=false;state();return;
+    }
     if(state()!=='touch-observed')return;
     const data=phoneReceipt({actual:manifest.commit,screen:screen(),touch});
     const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}));
