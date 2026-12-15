@@ -75,3 +75,34 @@ the private bucket. The optional `TGG_ARTIFACT_MAX_BYTES` keeps the default 25 M
 trusted operator configures a different size; the compiled safety ceiling is 48 MiB. Do not
 enable public bucket access or turn an artifact link into a bypass. This change provisions
 nothing, activates no release, and does not configure TGG Cloud billing or storage.
+
+## Exact tested download guard (source only)
+
+`resolveExactTestedDownload` is a pure caller-side consistency check, not a new
+route or publisher. Supply a full lower-case Git SHA and canonical relative
+artifact path, a trusted QA receipt (`tgg.qa.artifact-test-receipt.v1` with
+`receiptId`, `status: "PASS"`, `buildRevision`, `artifactSha256` and integer
+`artifactBytes`), and the authenticated HEAD observation
+(`{requestMethod: "HEAD", requestPath, response}`). The tested revision, SHA-256
+and measured byte count must match the same path’s private/no-store HEAD
+headers. Missing evidence, an access denial, or a mismatch returns no link.
+
+The caller must obtain the QA receipt from an independently trusted source and
+issue HEAD through its existing authenticated relay client. The helper does
+not establish receipt provenance, require an active provider, follow redirects,
+make network calls, or issue any release. Browser preview identity and manually
+entered data are not trusted QA evidence. No application caller is wired by
+this draft; the legacy authenticated transport is unchanged.
+
+### Hosted Beta evidence adapter (unwired)
+
+`src/extended-beta-receipt.mjs` is a Node-only adapter for the existing
+`TGG World Extended Beta` workflow. It accepts only trusted Actions metadata
+from the official first-attempt, main-branch manual run and requires the
+successful build, both input shards, and aggregate job with their named checks.
+Pass the exact run-bound archive's `world-beta-dist.tar` and its accompanying
+checksum file, not the outer Actions ZIP or its digest. The adapter measures
+the tar bytes and refuses stale, incomplete, expired, oversized, or mismatched
+evidence. The usual relay size configuration is still enforced independently.
+No existing workflow emits or stores this receipt yet. The adapter makes no
+network or storage requests, and fixture tests do not verify a real package.
