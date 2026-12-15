@@ -20,13 +20,18 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npm run build
+      - name: Verify and build the exact preview checkout
+        env:
+          TGG_STAMPED_PREVIEW: '1'
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm run build
       - name: Verify preview entrypoints and stamp build
         run: |
           test -f dist/world.html
           test -f dist/universe.html
           test -f dist/game-studio/index.html
-          node -e 'require("fs").writeFileSync("dist/tgg-preview-build.json", JSON.stringify({commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID}))'
+          node -e 'require("fs").writeFileSync("dist/tgg-preview-build.json", JSON.stringify({commit:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT}))'
       - uses: actions/upload-artifact@v4
         with:
           name: tgg-live-preview

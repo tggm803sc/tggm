@@ -74,7 +74,20 @@ const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_H
   .map((host) => host.trim())
   .filter(Boolean);
 
+// Pair the generated preview manifest with the JavaScript that actually loaded.
+const previewIdentity=process.env.TGG_STAMPED_PREVIEW==='1' ? {
+  commit:process.env.GITHUB_SHA,
+  run:process.env.GITHUB_RUN_ID,
+  attempt:process.env.GITHUB_RUN_ATTEMPT,
+} : null;
+if(previewIdentity&&(!/^[a-f0-9]{40}$/.test(previewIdentity.commit??'')||
+  !/^[1-9][0-9]{0,15}$/.test(previewIdentity.run??'')||
+  !/^[1-9][0-9]{0,5}$/.test(previewIdentity.attempt??''))){
+  throw new Error('The preview build identity is incomplete.');
+}
+
 export default defineConfig({
+  define: {__TGG_STUDIO_PREVIEW_IDENTITY__:JSON.stringify(previewIdentity)},
   base: './',
   plugins: [assetFilesAreFiles(), cinematicSequencesSource(), privateCoop()],
   server: {
