@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {findLotRooms, makeLot, readLot, writeLot} from '../src/world/life/shared-lot-core.js';
+import {findLotRooms, makeLot, planLotAction, readLot, writeLot} from '../src/world/life/shared-lot-core.js';
 test('closed edges separate indoors; opening one edge reconnects outside',()=>{
   const lot=makeLot(6,6);
   for(const n of [1,2]){
@@ -33,4 +33,22 @@ test('rotation, reserved stand tiles, walls and unknown executable fields are bo
   assert.throws(()=>readLot({...lot,script:'do not execute'}));
   const drift=structuredClone(lot);drift.tileMetres=1;
   assert.throws(()=>readLot(drift));
+});
+
+test('smart action preview goes around a wall and never recommends an unreachable fridge',()=>{
+  const lot=makeLot(10,8);
+  lot.objects.push({id:'chair',catalogId:'lounge-chair',x:1,z:2,turns:0},
+    {id:'fridge',catalogId:'tgg-compact-fridge',x:7,z:2,turns:0});
+  const start={x:0,z:0},needs={hunger:5,comfort:55,energy:100,stress:0};
+  assert.equal(planLotAction(lot,start,needs).action,'snack');
+  for(let z=0;z<8;z++)lot.walls.push({axis:'v',x:5,z});
+  assert.equal(planLotAction(lot,start,needs).action,'sit');
+  lot.walls.pop();
+  const ready=planLotAction(lot,start,needs);
+  assert.equal(ready.action,'snack');
+  assert.deepEqual(ready.path[0],start);
+  assert.ok(ready.path.some(t=>t.z===7&&t.x===5));
+  assert.deepEqual(ready.path.at(-1),{x:7,z:4});
+  assert.equal(planLotAction(lot,{x:1,z:2},needs),null);
+  assert.equal(needs.hunger,5);
 });
