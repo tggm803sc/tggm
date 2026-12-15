@@ -46,6 +46,15 @@ const shaderMap = ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffu
   float shade = dot(original, vec3(0.2126, 0.7152, 0.0722));
   float jacketShade = mix(shade, min(shade, 0.132), backJacket);
   vec3 jacketTint = tggJacket * clamp(0.43 + jacketShade * 7.8, 0.43, 1.72);
+  // Tailoring detail in bind-pose space follows the existing skinning. Keep
+  // the seam near the centre back and soften its edges as it gets smaller
+  // on screen so the follow camera does not show a sparkling one-pixel line.
+  float seamDistance = abs(tggRest.x);
+  float seamAA = clamp(fwidth(tggRest.x), 0.002, 0.022);
+  float seamCore = 1.0 - smoothstep(0.005, 0.012 + seamAA, seamDistance);
+  float seamEdge = 1.0 - smoothstep(0.020, 0.034 + seamAA, seamDistance);
+  float seamCoverage = 1.0 - smoothstep(0.012, 0.035, seamAA);
+  jacketTint *= 1.0 + backJacket * seamCoverage * (0.062 * seamEdge - 0.145 * seamCore);
   vec3 denimTint = tggDenim * clamp(0.53 + shade * 10.5, 0.53, 1.65);
   sampledDiffuseColor.rgb = mix(original, jacketTint, max(garmentJacket * 0.88, backJacket * 0.96));
   sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, denimTint, garmentDenim * 0.8);
@@ -64,7 +73,7 @@ export function applyStarterWardrobe(model, outfit) {
     if (privateMaterials.has(source)) return privateMaterials.get(source);
     const material = source.clone();
     const sourceKey = source.customProgramCacheKey();
-    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v2';
+    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v3';
     material.onBeforeCompile = (shader, renderer) => {
       source.onBeforeCompile.call(material, shader, renderer);
       shader.uniforms.tggJacket={value:jacket};
