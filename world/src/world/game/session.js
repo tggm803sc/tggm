@@ -42,6 +42,7 @@ import { createRegionalPreloader } from '../geo/regional-preload.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
+import { studioInviteDoorActive } from '../digital-mindset.js';
 import {
   VENUES,
   applyVenueShift,
@@ -2201,13 +2202,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     navTarget = null;
     swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
     audio.door();
-    hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
+    const storyAppointment = studioInviteDoorActive(save, {
+      venueId: venue.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
+    });
+    hud.showTutorial(storyAppointment
+      ? 'Digital Mindset · Walk to the studio desk, then open the Digital Mindset panel.'
+      : `${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
     const host = roomHost(venue);
     const openNow = isVenueOpen(venue, cityHour);
     // The host remembers the last night you worked this room: a new name gets
     // the door list, a trusted one gets the room, a missed booking gets said.
     const greeting = openNow ? hostGreeting(save, { hostId: host?.id, venueId }) : null;
-    hud.showSubtitle(
+    if (storyAppointment) {
+      hud.showSubtitle('Studio 808', 'Maya’s invite is good. The desk is straight ahead.', 4.2);
+    } else hud.showSubtitle(
       openNow ? host.name : venue.name,
       openNow
         ? greeting?.line || host.barks?.[0] || venue.blurb
@@ -7286,6 +7294,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (interactPressed) openPressHouse();
         return;
       }
+    }
+    // An accepted Digital Mindset invite takes the normal Studio 808 door,
+    // ahead of the optional public job prompt, without opening other venues.
+    const inviteDoor = currentSceneId === 'scene-district' && !currentMissionId ? nearestVenueDoor() : null;
+    if (inviteDoor && studioInviteDoorActive(save, {
+      venueId: inviteDoor.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
+    })) {
+      setPrompt('Press E to enter Studio 808 · Digital Mindset');
+      if (interactPressed) enterVenue(inviteDoor.id);
+      return;
     }
     // A venue door is usable in free roam and between objectives, but never
     // overrides a character standing in front of the player: Zara holds the
