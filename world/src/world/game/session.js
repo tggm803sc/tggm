@@ -22,7 +22,7 @@ import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RET
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
-import { buildApartments } from './apartment-scene.js';
+import { buildApartments, apartmentTvWithinReach, toggleApartmentTv } from './apartment-scene.js';
 import { refreshApartmentFurniture } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
@@ -3374,6 +3374,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         startFurnitureSeat(seat);
       }
       return;
+    }
+    if (currentSceneId === 'scene-apartments' && !currentMissionId &&
+        footState.grounded && ownsBuildZone(save) && apartmentTvWithinReach(player)) {
+      const screen = sceneInfo.root.getObjectByName('apartment-television-screen');
+      if (screen?.material?.color) {
+        setPrompt(screen.userData.powerOn ? 'Press E to switch off the 2B TV' : 'Press E to switch on the 2B TV');
+        if (interactPressed) {
+          interactPressed = false;
+          const on = toggleApartmentTv(screen);
+          hud.showToast(on ? '2B television · on' : '2B television · off', 2.5);
+        }
+        return;
+      }
     }
     if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
       const screen = sceneInfo.root.getObjectByName('family-television-screen');
