@@ -7,8 +7,8 @@ const allowedOrigin=url=>(url.protocol==='http:'&&url.hostname==='127.0.0.1')
 // Optional same-origin private relay. An ordinary static preview has no authenticated
 // endpoint; it cannot establish a pair. No alternate endpoint or credentials are accepted.
 export function mountStudioVehicleRemote(root,{read,drive,cancelInput,
-  location=globalThis.location,client=createControllerHostClient({vehicle:true}),now=Date.now}={}){
-  if(!root||!allowedOrigin(new URL(location.href)))return {stop(){}};
+  hasTruckHandoff=()=>false,location=globalThis.location,client=createControllerHostClient({vehicle:true}),now=Date.now}={}){
+  if(!root||!allowedOrigin(new URL(location.href)))return {stop(){},syncReadiness(){}};
   const doc=root.ownerDocument;
   const section=doc.createElement('section');
   section.setAttribute('aria-label','Private truck remote');
@@ -35,7 +35,20 @@ export function mountStudioVehicleRemote(root,{read,drive,cancelInput,
   section.append(claim,authorize,start,take,status,code);root.append(section);
 
   let timer=null,busy=false,wants=false,epoch=0,stopping=false,started=false;
-  let producedAt=0,sentMotion=false;
+  let producedAt=0,sentMotion=false,lastReadiness=null;
+  function pairingReadiness(){
+    if(doc.hidden)return {ready:false,message:'Keep the disposable game visible and hand over controls again.'};
+    if(read())return {ready:true,message:'Live truck update received. Ready to pair.'};
+    if(hasTruckHandoff())return {ready:false,message:'Waiting for a fresh game update. Pairing is paused.'};
+    return {ready:false,message:'Hand over controls while seated in the disposable truck first.'};
+  }
+  function syncReadiness({announce=true}={}){
+    const state=pairingReadiness();
+    start.disabled=wants||busy||stopping||!state.ready;
+    if(announce&&!wants&&!busy&&!stopping&&state.message!==lastReadiness)status.textContent=state.message;
+    lastReadiness=state.message;
+    return state;
+  }
   function neutral(){
     if(sentMotion){sentMotion=false;cancelInput();}
   }
@@ -49,7 +62,7 @@ export function mountStudioVehicleRemote(root,{read,drive,cancelInput,
       try{await client.stop();}catch{/* local input is already stopped */}
       finally{stopping=false;}
     }
-    start.disabled=busy||stopping;
+    syncReadiness({announce:false});
   }
 
   async function tick(){
@@ -78,12 +91,13 @@ export function mountStudioVehicleRemote(root,{read,drive,cancelInput,
     }catch{
       if(run===epoch)await stop({label:'Private truck connection lost. Start a new pairing.'});
     }finally{
-      busy=false;if(!wants&&!stopping)start.disabled=false;
+      busy=false;syncReadiness({announce:false});
     }
   }
   start.onclick=async()=>{
     if(wants||busy||stopping)return;
-    if(doc.hidden||!read()){status.textContent='Hand over controls while seated in the disposable truck first.';return;}
+    const readiness=syncReadiness();
+    if(!readiness.ready){status.textContent=readiness.message;return;}
     wants=true;busy=true;start.disabled=true;take.disabled=false;
     const run=++epoch;
     try{
@@ -99,9 +113,10 @@ export function mountStudioVehicleRemote(root,{read,drive,cancelInput,
     }catch{
       if(run===epoch)await stop({label:'Private relay unavailable. No driving was enabled.'});
     }finally{
-      busy=false;if(!wants&&!stopping)start.disabled=false;
+      busy=false;syncReadiness({announce:false});
     }
   };
   take.onclick=()=>void stop();
-  return {stop};
+  syncReadiness();
+  return {stop,syncReadiness};
 }
