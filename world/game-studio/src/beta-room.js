@@ -15,6 +15,12 @@ export function mountBetaRoom() {
   <button type="button" class="button primary" data-open-room>Open disposable game</button>
   <div class="beta-game" hidden>
     <iframe title="TGG World beta gameplay"></iframe>
+    <div class="beta-presentation-rail" aria-label="TV presentation">
+      <button type="button" class="button secondary" data-beta-tv aria-pressed="false">TV fullscreen</button>
+      <button type="button" class="button secondary" data-beta-tv-controls aria-expanded="false" hidden>Show game controls</button>
+      <button type="button" class="button primary" data-beta-tv-stop hidden>Take back controls</button>
+      <span data-beta-tv-message role="status"></span>
+    </div>
     <div class="beta-controls">
       <p role="status" data-beta-status>Waiting for the game…</p>
       <p data-live-vehicle aria-label="Live vehicle readout" hidden></p>
@@ -61,6 +67,41 @@ export function mountBetaRoom() {
   const open = host.querySelector('[data-open-room]');
   const grant = host.querySelector('[data-beta-grant]');
   const stop = host.querySelector('[data-beta-stop]');
+  const tv = host.querySelector('[data-beta-tv]');
+  const tvControls = host.querySelector('[data-beta-tv-controls]');
+  const tvStop = host.querySelector('[data-beta-tv-stop]');
+  const tvMessage = host.querySelector('[data-beta-tv-message]');
+  const panel = host.querySelector('.beta-controls');
+  panel.id = 'beta-handoff-controls';
+  tvControls.setAttribute('aria-controls', panel.id);
+  const presenting = () => document.fullscreenElement === room;
+  function resetPresentation() {
+    const active = presenting();
+    room.classList.remove('beta-show-controls');
+    tv.setAttribute('aria-pressed', String(active));
+    tv.textContent = active ? 'Exit TV fullscreen' : 'TV fullscreen';
+    tvControls.hidden = tvStop.hidden = !active;
+    tvControls.setAttribute('aria-expanded', 'false');
+    tvControls.textContent = 'Show game controls';
+    if (!active) tvMessage.textContent = '';
+  }
+  document.addEventListener('fullscreenchange', resetPresentation);
+  tv.onclick = async () => {
+    if (room.hidden) return;
+    try {
+      if (presenting()) await document.exitFullscreen();
+      else if (room.requestFullscreen) await room.requestFullscreen();
+      else throw new Error('Fullscreen unavailable');
+    } catch {
+      tvMessage.textContent = 'TV fullscreen is unavailable in this window. The game is still running.';
+    }
+  };
+  tvControls.onclick = () => {
+    const shown = room.classList.toggle('beta-show-controls');
+    tvControls.setAttribute('aria-expanded', String(shown));
+    tvControls.textContent = shown ? 'Hide game controls' : 'Show game controls';
+  };
+  tvStop.onclick = () => stop.click();
   const autoGrant = host.querySelector('[data-beta-auto-grant]');
   autoGrant.checked = false;
   const status = host.querySelector('[data-beta-status]');
@@ -87,7 +128,7 @@ export function mountBetaRoom() {
   const update = () => {
     grant.disabled = !ready || requested;
     autoGrant.disabled = !ready;
-    stop.disabled = !armed && !requested && !autoGrant.checked;
+    stop.disabled = tvStop.disabled = !armed && !requested && !autoGrant.checked;
     if (!armed && !requested && ready) status.textContent = 'Your controls';
     for (const b of buttons) b.disabled = !armed;
     vehiclePad.hidden = !vehicle;
@@ -142,6 +183,7 @@ export function mountBetaRoom() {
   };
   stop.onclick = () => disarm(true);
   host.querySelector('[data-beta-close]').onclick = () => {
+    if (presenting()) void document.exitFullscreen().catch(() => {});
     clearTimeout(sceneExpiry);
     disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();

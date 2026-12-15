@@ -68,6 +68,7 @@ internal static class Program
 
 internal sealed class EngineWindow : Form
 {
+    private const string ReferenceTutorial = "https://www.youtube.com/watch?v=bJE2dUhmun8&t=2954s";
     private const string SiteHost = "tgg-engine-studio.local";
     private const string StudioPath = "https://" + SiteHost + "/game-studio/index.html";
     private readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(16, 23, 34) };
@@ -81,6 +82,7 @@ internal sealed class EngineWindow : Form
     private string? lastFailedReceipt;
     private int transientFailures;
     private readonly ToolStripLabel deliveryStatus = new();
+    private (Rectangle Bounds, FormWindowState State, FormBorderStyle Border)? presentation;
 
     private static bool Local(Uri? url) =>
         url is { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true } &&
@@ -109,6 +111,19 @@ internal sealed class EngineWindow : Form
         var studio = new ToolStripButton("Game Studio");
         var editor = new ToolStripButton("Playtest / Live Editor");
         var production = new ToolStripButton("Production Tools");
+        var reference = new ToolStripButton("Reference tutorial");
+        reference.Click += (_, _) =>
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ReferenceTutorial) { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("Could not open the tutorial in your default browser.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        };
         studio.Click += (_, _) => Navigate("");
         editor.Click += (_, _) => Navigate("#shared-test-room");
         production.Click += (_, _) => Navigate("#production-tools");
@@ -124,7 +139,7 @@ internal sealed class EngineWindow : Form
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, updates, new ToolStripSeparator(), status, deliveryStatus });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
         Controls.Add(tools);
@@ -209,6 +224,29 @@ internal sealed class EngineWindow : Form
         }
     }
 
+    // Web content requests fullscreen for its existing beta room. Expand the
+    // same native window onto its current display and keep the WebView alive.
+    private void SetPresentation(bool enabled)
+    {
+        if (enabled && presentation is null)
+        {
+            var screen = Screen.FromControl(this);
+            presentation = (WindowState == FormWindowState.Normal ? Bounds : RestoreBounds, WindowState, FormBorderStyle);
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            tools.Visible = false;
+            Bounds = screen.Bounds;
+        }
+        else if (!enabled && presentation is { } previous)
+        {
+            presentation = null;
+            FormBorderStyle = previous.Border;
+            Bounds = previous.Bounds;
+            WindowState = previous.State;
+            tools.Visible = true;
+        }
+    }
+
     private void Navigate(string section)
     {
         view.CoreWebView2?.Navigate(StudioPath + section);
@@ -233,6 +271,7 @@ internal sealed class EngineWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreDefaultContextMenusEnabled = false;
             web.SetVirtualHostNameToFolderMapping(SiteHost, bundle.Root, CoreWebView2HostResourceAccessKind.Deny);
+            web.ContainsFullScreenElementChanged += (_, _) => SetPresentation(web.ContainsFullScreenElement);
             web.NavigationStarting += (_, e) => { e.Cancel = !AllowedNavigation(e.Uri); };
             web.FrameNavigationStarting += (_, e) => { e.Cancel = !AllowedNavigation(e.Uri, blankFrame: true); };
             web.NewWindowRequested += (_, e) => e.Handled = true;
