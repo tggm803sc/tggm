@@ -1,0 +1,67 @@
+name: TGG combined house-to-city acceptance
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-combined-house-to-city-qa.yml']
+permissions:
+  contents: read
+jobs:
+  route:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/tgg-house-to-studio-808-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [keyboard, touch]
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check family-home geometry and Digital Mindset mission rules
+        run: node --test test/world-family-home-finish.test.js test/world-family-home-garage-detail.test.js test/digital-mindset.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Drive the combined build from the family house to Meridian
+        env:
+          TGG_INPUT: ${{ matrix.input }}
+        run: |
+          set -euo pipefail
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/combined-evidence"
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD > "$TGG_EVIDENCE_DIR/build-revision.txt"
+          python3 -m http.server 4193 --bind 127.0.0.1 --directory dist > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:4193/world.html >/dev/null
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:4193/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+          node --input-type=commonjs - "$TGG_EVIDENCE_DIR/batch17-acceptance.json" <<'JS'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const r = JSON.parse(fs.readFileSync(process.argv[2]));
+          assert.equal(r.passed, true);
+          assert.equal(r.buildRef, process.env.GITHUB_SHA);
+          assert.equal(r.input, process.env.TGG_INPUT);
+          assert.equal(r.normalControlsOnly, true);
+          assert.equal(r.debugTeleportUsed, false);
+          let i = -1;
+          for (const name of ['walk:clear bedroom doorway', 'walk:garage side door approach', 'walk:inside garage', 'meridian:entered']) {
+            i = r.steps.findIndex((step, j) => j > i && step.name === name);
+            assert.ok(i >= 0, 'Missing ordered checkpoint ' + name);
+          }
+          console.log('Verified same-build bedroom → garage → Meridian. Studio 808 parking, entry and audible playback are not part of this hosted result.');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-combined-${{ matrix.input }}
+          path: ${{ runner.temp }}/combined-evidence
+          if-no-files-found: warn
+          retention-days: 7
