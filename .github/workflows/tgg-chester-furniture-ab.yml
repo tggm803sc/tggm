@@ -1,0 +1,85 @@
+name: TGG Chester furniture A/B beta
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-chester-furniture-ab.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tgg-chester-furniture-ab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare-indoor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test test/chester-threshold-view.test.js test/chester-mobile-furniture-batching.test.js test/world-furniture-seating.test.js
+      - run: npx playwright install chromium
+      - name: Build and compare the same real touch route
+        env:
+          BASE: "99f889ef8bc4efad054c135c2e055f2579e131e0"
+          CANDIDATE: "f45fe8519c0739af0bd603e20793d8f79b75da42"
+          HARNESS: "1ba7adc4170a2a04c12d34020d7edbdcfafd1458"
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          TGG_INDOOR_PERF_ONLY: '1'
+          TGG_INPUT: touch
+          TGG_VIEWPORT_WIDTH: '390'
+          TGG_VIEWPORT_HEIGHT: '844'
+        run: |
+          set -euo pipefail
+          test "$PR_BASE" = "$CANDIDATE"
+          git fetch --depth=1 origin "$BASE" "$HARNESS"
+          test "$(git rev-parse "$BASE")" = "$BASE"
+          test "$(git rev-parse "$HARNESS")" = "$HARNESS"
+          test "$(git diff --name-only "$CANDIDATE" HEAD -- world)" = ""
+          for script in acceptance-continuous.mjs compare-indoor-pacing.mjs indoor-frame-sample.mjs; do
+            git show "$HARNESS:world/scripts/$script" > "scripts/$script"
+          done
+          out="$RUNNER_TEMP/tgg-chester-furniture-ab"
+          mkdir -p "$out"
+          npm run build
+          mv dist "$out/candidate-dist"
+          git show "$BASE:world/src/world/game/family-home.js" > src/world/game/family-home.js
+          npm run build
+          mv dist "$out/baseline-dist"
+          git restore --source=HEAD -- src/world/game/family-home.js
+          for attempt in baseline-1 candidate-1 candidate-2 baseline-2; do
+            variant="${attempt%-*}"
+            mkdir -p "$out/$attempt"
+            python3 -m http.server 4183 --bind 127.0.0.1 --directory "$out/$variant-dist" > "$out/$attempt/server.log" 2>&1 &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            curl --fail --silent --show-error --retry 8 --retry-connrefused http://127.0.0.1:4183/world.html -o /dev/null
+            ref="$CANDIDATE"
+            if [ "$variant" = baseline ]; then ref="$BASE"; fi
+            GITHUB_SHA="$ref" TGG_EVIDENCE_DIR="$out/$attempt" node scripts/acceptance-continuous.mjs http://127.0.0.1:4183/world.html 2>&1 | tee "$out/$attempt/route.log"
+            kill "$pid"; wait "$pid" || true
+            trap - EXIT
+          done
+          node scripts/compare-indoor-pacing.mjs "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-chester-furniture-ab-receipts
+          path: |
+            ${{ runner.temp }}/tgg-chester-furniture-ab/*/batch17-acceptance.json
+            ${{ runner.temp }}/tgg-chester-furniture-ab/*/*.png
+            ${{ runner.temp }}/tgg-chester-furniture-ab/*/*.log
+            ${{ runner.temp }}/tgg-chester-furniture-ab/indoor-a-b-result.json
+          if-no-files-found: warn
+          retention-days: 3
