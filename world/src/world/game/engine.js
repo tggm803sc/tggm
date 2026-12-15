@@ -227,6 +227,7 @@ export function detectProfile() {
 }
 
 export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night' }) {
+  const cgiRequested = new URLSearchParams(globalThis.location?.search || '').get('look') === 'cgi';
   const requestedProfile = profile === 'auto' ? detectProfile() : profile;
   let settings = {
     ...(QUALITY_PROFILES[requestedProfile] || PERFORMANCE_PROFILES[requestedProfile] || QUALITY_PROFILES['pc-high']),
@@ -392,7 +393,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // Cinematic presentation pass chain: filmic colour grading, grain and a
     // hint of chromatic aberration make every scene read as a modern game.
     // PC profiles carry the full chain; mobile profiles skip it to hold 30 FPS.
-    if (settings.reflections || settings.postProcessing !== false) {
+    if (cgiRequested && !settings.mobile) {
+      // Reuse the composer rather than stacking grain and fringe on the CGI grade.
+      addCinematicPasses(composer, { style: 'warm-cgi', grading: true, grain: false, aberration: false });
+    } else if (settings.reflections || settings.postProcessing !== false) {
       addCinematicPasses(composer, {
         grading: settings.reflections,
         grain: settings.reflections,
@@ -1088,6 +1092,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     return {
       profile: activeProfile,
       label: settings.label,
+      artLook: cgiRequested && !settings.mobile && Boolean(composer) ? 'warm-cgi' : 'standard',
       requested: profile,
       pixelRatio: renderer.getPixelRatio(),
       renderScale: settings.renderScale,
