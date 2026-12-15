@@ -8,6 +8,12 @@ import { defineDoorExit } from './door-exits.js';
 import { dressInterior } from './interior-dressing.js';
 import { buildStudio808Signature } from './signature-furniture.js';
 
+function acousticPanel(x, y, z, rotationY = 0) {
+  const panel = box(1.2, 1.2, 0.14, material('#2a2228', { roughness: 0.95 }), [x, y, z]);
+  panel.rotation.y = rotationY;
+  return panel;
+}
+
 export function buildStudio({ settings = {} } = {}) {
   const withPracticals = (settings.dynamicLights ?? 4) > 0;
   const root = new THREE.Group();
@@ -49,45 +55,27 @@ export function buildStudio({ settings = {} } = {}) {
     { minX: -width / 2, maxX: width / 2, minZ: depth / 2 - 0.4, maxZ: depth / 2 + 0.4, tag: 'wall' },
   );
 
-  // Control-room wall treatment: seven raised walnut slats per fabric panel.
-  // Batch the repeating geometry; nothing below head height changes the walk path.
-  const treatment = [];
+  // Acoustic treatment.
   for (let i = 0; i < 6; i += 1) {
     const x = -5.5 + i * 2.2;
     if (x - 0.6 > boothWindow.right || x + 0.6 < boothWindow.left)
-      treatment.push([x, northZ + 0.23, 0]);
-    treatment.push([x, depth / 2 - 0.23, Math.PI]);
+      root.add(acousticPanel(x, 2.6, northZ + 0.22));
+    root.add(acousticPanel(-5.5 + i * 2.2, 2.6, depth / 2 - 0.22));
   }
-  for (const side of [-1, 1]) {
-    for (const z of [-3.8, -1.6, 0.6])
-      treatment.push([side * (width / 2 - 0.23), z, -side * Math.PI / 2]);
-  }
-  const fabrics = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 1.2, 0.13),
-    material('#26242b', { roughness: 0.98 }), treatment.length);
-  const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.085, 1.08, 0.06),
-    material('#70503d', { roughness: 0.8 }), treatment.length * 7);
-  const mount = new THREE.Matrix4();
-  treatment.forEach(([x, z, yaw], index) => {
-    mount.makeRotationY(yaw).setPosition(x, 2.6, z);
-    fabrics.setMatrixAt(index, mount);
-    for (let rib = 0; rib < 7; rib += 1) {
-      const offset = (rib - 3) * 0.16;
-      mount.setPosition(x + Math.cos(yaw) * offset + Math.sin(yaw) * 0.08,
-        2.6, z - Math.sin(yaw) * offset + Math.cos(yaw) * 0.08);
-      ribs.setMatrixAt(index * 7 + rib, mount);
-    }
-  });
-  fabrics.name = 'studio-808-control-room-fabric';
-  ribs.name = 'studio-808-control-room-walnut';
-  root.add(fabrics, ribs);
 
   // Live room window.
   const trim = material('#201a1c', { roughness: 0.62 });
-  const oak = material('#745137', { roughness: 0.81 });
-  const boothDark = material('#41322d', { roughness: 0.92 });
+  // Mobile Low disables the practical light. Give existing surfaces a small
+  // warm fill through their materials, without adding lights, textures or meshes.
+  const lowFill = (color, roughness, intensity, metalness = 0) => new THREE.MeshStandardMaterial({
+    color, roughness, metalness, emissive: withPracticals ? '#000000' : color,
+    emissiveIntensity: withPracticals ? 0 : intensity,
+  });
+  const oak = lowFill('#745137', 0.81, 0.32);
+  const boothDark = lowFill('#41322d', 0.92, 0.16);
   const panes = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 1.9),
     new THREE.MeshStandardMaterial({ color: '#627687', roughness: 0.17,
-      transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }));
+      transparent: true, opacity: withPracticals ? 0.15 : 0.10, depthWrite: false, side: THREE.DoubleSide }));
   panes.name = 'studio-808-live-room-glass';
   panes.position.set(-4, 2.7, northZ + 0.07);
   root.add(panes);
@@ -106,7 +94,7 @@ export function buildStudio({ settings = {} } = {}) {
   }
   diffuser.name = 'studio-808-booth-diffuser';
   root.add(diffuser);
-  const stand = material('#303034', { roughness: 0.48, metalness: 0.45 });
+  const stand = withPracticals ? material('#303034', { roughness: 0.48, metalness: 0.45 }) : lowFill('#56545a', 0.48, 0.24, 0.45);
   root.add(box(0.05, 1.8, 0.05, stand, [-3.05, 0.9, northZ - 1.4]),
     box(0.68, 0.05, 0.48, stand, [-3.05, 0.05, northZ - 1.4]),
     box(0.13, 0.27, 0.13, stand, [-3.05, 1.88, northZ - 1.4]));
