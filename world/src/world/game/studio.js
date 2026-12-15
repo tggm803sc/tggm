@@ -65,11 +65,17 @@ export function buildStudio({ settings = {} } = {}) {
 
   // Live room window.
   const trim = material('#201a1c', { roughness: 0.62 });
-  const oak = material('#745137', { roughness: 0.81 });
-  const boothDark = material('#41322d', { roughness: 0.92 });
+  // Mobile Low disables the practical light. Give existing surfaces a small
+  // warm fill through their materials, without adding lights, textures or meshes.
+  const lowFill = (color, roughness, intensity, metalness = 0) => new THREE.MeshStandardMaterial({
+    color, roughness, metalness, emissive: withPracticals ? '#000000' : color,
+    emissiveIntensity: withPracticals ? 0 : intensity,
+  });
+  const oak = lowFill('#745137', 0.81, 0.32);
+  const boothDark = lowFill('#41322d', 0.92, 0.16);
   const panes = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 1.9),
     new THREE.MeshStandardMaterial({ color: '#627687', roughness: 0.17,
-      transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }));
+      transparent: true, opacity: withPracticals ? 0.15 : 0.10, depthWrite: false, side: THREE.DoubleSide }));
   panes.name = 'studio-808-live-room-glass';
   panes.position.set(-4, 2.7, northZ + 0.07);
   root.add(panes);
@@ -88,7 +94,7 @@ export function buildStudio({ settings = {} } = {}) {
   }
   diffuser.name = 'studio-808-booth-diffuser';
   root.add(diffuser);
-  const stand = material('#303034', { roughness: 0.48, metalness: 0.45 });
+  const stand = withPracticals ? material('#303034', { roughness: 0.48, metalness: 0.45 }) : lowFill('#56545a', 0.48, 0.24, 0.45);
   root.add(box(0.05, 1.8, 0.05, stand, [-3.05, 0.9, northZ - 1.4]),
     box(0.68, 0.05, 0.48, stand, [-3.05, 0.05, northZ - 1.4]),
     box(0.13, 0.27, 0.13, stand, [-3.05, 1.88, northZ - 1.4]));
