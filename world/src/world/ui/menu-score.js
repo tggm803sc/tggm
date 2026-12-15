@@ -350,7 +350,7 @@ function mountMenuPlaylist(root){
   function button(label,fn){const b=doc.createElement('button');b.type='button';b.className='tgg-top-btn';b.textContent=label;b.onclick=fn;return b;}
   const play=button('Play playlist',()=>void menuScore.playlist.play());
   const next=button('Next song',()=>void menuScore.playlist.next());
-  const pause=button('Pause music',()=>menuScore.playlist.stop());
+  const pause=button('Stop track',()=>menuScore.playlist.stop());
   const unsub=menuScore.playlist.subscribe(s=>{
     status.textContent=s.count?(s.index+1)+' / '+s.count+' · '+s.name+' · '+(s.playing?'Playing':s.message):s.message||'Default score selected.';
     play.disabled=!s.count;next.disabled=s.count<2;pause.disabled=!s.playing;
