@@ -7,6 +7,8 @@ on:
       - 'world/src/world/game/beta-room-bridge.js'
       - 'world/src/world/game/private-controller-client.mjs'
       - 'world/server/lib/private-controller-relay.mjs'
+      - 'world/server/lib/tgg-server.mjs'
+      - 'world/test/tgg-server-private-controller.test.js'
       - 'world/test/studio-vehicle-remote.test.js'
       - '.github/workflows/studio-vehicle-remote.yml'
 permissions:
@@ -22,4 +24,4 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '20'
-      - run: node --test world/test/studio-vehicle-remote.test.js
+      - run: node --test world/test/studio-vehicle-remote.test.js world/test/tgg-server-private-controller.test.js
