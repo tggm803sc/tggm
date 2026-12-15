@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { buildFamilyHome, CHESTER_STORYBOOK_PALETTE } from '../src/world/game/family-home.js';
 import { moveCapsule } from '../src/world/game/foot-physics.js';
 
 test('laundry fixtures are visible without closing the kitchen connection', () => {
@@ -32,4 +32,19 @@ test('Chester bedroom has a close-fit diffuser and practical lights can still be
   assert.equal(lit.root.getObjectByName('chester-bedroom-soft-pool')?.intensity, 2.75);
   assert.deepEqual(low.colliders, lit.colliders);
   assert.deepEqual(low.homeAnchors, lit.homeAnchors);
+});
+
+test('storybook color separation remains visible on the low device profile', () => {
+  for (const dynamicLights of [0, 4]) {
+    const { root, batching } = buildFamilyHome({ settings: { dynamicLights } });
+    const backdrop = root.getObjectByName('chester-bedroom-blue-window');
+    const lamp = root.getObjectByName('chester-bedroom-amber-bedside');
+    assert.equal(backdrop.material.color.getHexString(), CHESTER_STORYBOOK_PALETTE.windowGlass.slice(1));
+    if (dynamicLights) assert.equal(lamp.color.getHexString(), CHESTER_STORYBOOK_PALETTE.bedsideKey.slice(1));
+    else assert.equal(lamp, undefined);
+    const throwMesh = root.getObjectByName('bed-folded-throw');
+    assert.equal(throwMesh.material.color.getHexString(), CHESTER_STORYBOOK_PALETTE.throw.slice(1));
+    assert.ok(throwMesh.material.roughness >= .9);
+    assert.ok(batching.after <= 185);
+  }
 });
