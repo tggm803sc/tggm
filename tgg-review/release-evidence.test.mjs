@@ -41,3 +41,43 @@ test('dismissal, changes requested, private scope and physical-device gaps are h
   assert(labels({...good,includesPrivate:true}).includes('scope-unverified-or-private:'));
   assert(labels({...good,profile:'android-public'}).includes('evidence-missing:physical-android'));
 });
+
+const signed={kind:'signed-apk',commit:h,confirmed:true,signatureVerified:true,sha256:hash};
+const downloaded={kind:'verified-download',commit:h,confirmed:true,bytesVerified:true,sha256:hash,actualSha256:hash};
+const emulated={kind:'emulator-offline-launch',commit:h,confirmed:true,emulatorVerified:true,offline:true,menuPassed:true,sha256:hash};
+const phone={kind:'physical-android',commit:h,confirmed:true,physicalDeviceVerified:true,gameplayPassed:true,sha256:hash};
+const apk={...good,profile:'android-public',proof:[...good.proof,signed,downloaded,
+  {kind:'permissions-audit',commit:h,confirmed:true,noUnexpectedPermissions:true}],reviews:[approval]};
+
+test('operator summary keeps signed, downloadable, emulator menu and physical gameplay separate',()=>{
+  const s={...apk,proof:[...apk.proof,emulated]};
+  const a=review(s);
+  assert.deepEqual(a.operatorSummary.android,{signedApk:'verified',checksumVerifiedDownload:'verified-on-signed-apk',
+    offlineEmulatorMenu:'verified-on-signed-apk',physicalGameplay:'missing'});
+  assert(a.findings.some(x=>x.code==='evidence-missing'&&x.subject==='physical-android'));
+  assert.equal(a.operatorSummary.publicReview.independent,'verified-on-exact-revision');
+  const b=review({...s,proof:[...s.proof,phone]});
+  assert.equal(b.operatorSummary.android.physicalGameplay,'verified-on-signed-apk');
+  assert.equal(b.authorizesRelease,false);
+});
+test('old, mismatched, incomplete and ambiguous Android proofs cannot clear the summary',()=>{
+  const other='e'.repeat(64);
+  for(const [proof,state] of [
+    [[{...phone,sha256:other}],'different-apk'],[[{...phone,sha256:undefined}],'unbound-to-signed-apk'],
+    [[{...phone,commit:b}],'missing'],[[phone,phone],'ambiguous'],
+  ]){
+    const v=review({...apk,proof:[...apk.proof,...proof]});
+    assert.equal(v.operatorSummary.android.physicalGameplay,state);
+    assert.equal(v.state,'hold');
+  }
+  const v=review({...apk,proof:[...apk.proof,{...emulated,offline:false},phone]});
+  assert.equal(v.operatorSummary.android.offlineEmulatorMenu,'missing');
+  assert.equal(v.operatorSummary.android.physicalGameplay,'verified-on-signed-apk');
+});
+test('owner-readable status exports no paths, hashes, names or raw review details',()=>{
+  const val=review({...apk,proof:[...apk.proof,{...emulated,deviceName:'private-handset',url:'https://private.invalid'}],
+    reviews:[{...approval,commit:b,reviewer:'private-reviewer'}]});
+  assert.equal(val.operatorSummary.publicReview.independent,'missing-on-exact-revision');
+  assert.doesNotMatch(JSON.stringify(val.operatorSummary),/private-|private\.invalid|d{64}/);
+  assert.equal(review({...good,head:'invalid'}).operatorSummary,null);
+});
