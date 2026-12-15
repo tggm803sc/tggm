@@ -1,0 +1,113 @@
+name: TGG disposable career setup replay
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-career-45a3480-replay.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  replay:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/qa-45a3480-career-background'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Verify exact hosted build archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          curl -fsSL --max-time 60 -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/tggm803sc/tggm/actions/artifacts/16840661202/zip -o "$RUNNER_TEMP/career.zip"
+          printf '%s  %s\n' 7c6e7c141406ba5be5e631a7946a3ae17fd2b3dc3eacc820e84686ca05e3fe3a "$RUNNER_TEMP/career.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/career-build" "$RUNNER_TEMP/career-evidence"
+          unzip -q "$RUNNER_TEMP/career.zip" -d "$RUNNER_TEMP/career-build"
+          node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1])); require("assert/strict").equal(s.commit,"45a348029db4d571f3d3094cf866c27d760acfd7"); require("assert/strict").equal(String(s.run),"49456852950"); console.log(s)' "$RUNNER_TEMP/career-build/tgg-preview-build.json"
+      - name: Replay Studio Row Background Continue with disposable input
+        run: |
+          set -eu
+          python3 -m http.server 4191 --bind 127.0.0.1 --directory "$RUNNER_TEMP/career-build" > "$RUNNER_TEMP/career-evidence/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4191/world.html >/dev/null
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const { writeFile } = require('node:fs/promises');
+          const { chromium, devices } = require('playwright');
+          const out = process.env.RUNNER_TEMP + '/career-evidence';
+          const results = [];
+          (async () => {
+            const browser = await chromium.launch({ args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+            try {
+              for (const user of [
+                { id:'desktop', options:{ viewport:{ width:1280, height:720 } } },
+                { id:'touch', options:{ ...devices['Pixel 5'], viewport:{ width:393, height:720 } } },
+              ]) {
+                const page = await browser.newPage(user.options);
+                const events = [];
+                const result = { profile:user.id, events };
+                results.push(result);
+                page.on('pageerror', e => events.push({error:e.message}));
+                await page.exposeBinding('reportCareerInput', (_, data) => events.push(data));
+                await page.addInitScript(() => {
+                  for (const type of ['pointerdown','pointerup','click']) {
+                    document.addEventListener(type, e => {
+                      const button=e.target?.closest?.('button');
+                      if (button) window.reportCareerInput({type, button:button.textContent.trim().slice(0,90), step:document.querySelector('.w-create-screen')?.dataset.step || null});
+                    },true);
+                  }
+                });
+                const press = async (target) => {
+                  await target.scrollIntoViewIfNeeded({timeout:15000});
+                  if (user.id === 'touch') await target.tap({timeout:15000}); else await target.click({timeout:15000});
+                };
+                try {
+                  await page.goto('http://127.0.0.1:4191/world.html',{waitUntil:'domcontentloaded'});
+                  await press(page.getByRole('button',{name:/^start a new life/i}).first());
+                  await page.getByLabel('Character name').first().fill('Career QA');
+                  const next=page.getByRole('button',{name:'Continue',exact:true}).first();
+                  await press(next);
+                  const card=page.getByRole('button',{name:/Conservatory Dropout/i});
+                  await press(card);
+                  assert.equal(await card.getAttribute('aria-pressed'),'true');
+                  assert.equal(await next.isEnabled(),true);
+                  await next.scrollIntoViewIfNeeded();
+                  await page.screenshot({path:out+'/'+user.id+'-background.png',timeout:10000}).catch(()=>{});
+                  await press(next);
+                  await page.locator('[data-step="origin"]').waitFor({timeout:4000}).catch(()=>{});
+                  result.step=await page.locator('[data-step]').evaluateAll((nodes)=>nodes.map(n=>n.dataset.step));
+                  assert.ok(result.step.includes('origin'), 'Continue did not reach Origin');
+                  result.pass=true;
+                } catch (e) {
+                  result.error=e.message;
+                  result.pass=false;
+                } finally {
+                  await page.screenshot({path:out+'/'+user.id+'-after.png',timeout:10000}).catch(()=>{});
+                  await page.close();
+                }
+              }
+            } finally {
+              await browser.close();
+              await writeFile(out+'/replay.json',JSON.stringify({build:'45a348029db4d571f3d3094cf866c27d760acfd7',results},null,2));
+              console.log(JSON.stringify(results,null,2));
+            }
+            assert.ok(results.length===2 && results.every(r=>r.pass),'Background Continue did not reach Origin on every profile');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-career-45a3480-replay
+          path: ${{ runner.temp }}/career-evidence
+          if-no-files-found: warn
+          retention-days: 7
