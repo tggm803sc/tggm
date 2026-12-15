@@ -84,6 +84,14 @@ export function mountBetaRoom() {
   const feedFresh = () => lastSceneAt != null &&
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
   const canDrive = () => armed && feedFresh();
+  let footMode = false;
+  host.addEventListener('tgg-studio-one-test-step', event => {
+    const detail = event.detail;
+    if (location.origin !== 'https://tgg-engine-studio.local' || room.hidden || document.hidden ||
+        !footMode || !canDrive() || !detail || detail.queued !== false) return;
+    post('pulse', 'w');
+    detail.queued = true;
+  });
   const update = () => {
     grant.disabled = !ready || requested;
     autoGrant.disabled = !ready;
@@ -119,7 +127,7 @@ export function mountBetaRoom() {
     clearTimeout(sceneExpiry);
     lastSceneAt = null; parkedSince = null;
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
-    ready = false; armed = false; requested = false; vehicle = false; autoGrant.checked = false;
+    ready = false; armed = false; requested = false; vehicle = false; footMode = false; autoGrant.checked = false;
     const url = new URL('../world.html', location.href);
     url.searchParams.set('mission-preview', 'digital-mindset');
     url.searchParams.set('beta-room', token);
@@ -143,7 +151,7 @@ export function mountBetaRoom() {
   stop.onclick = () => disarm(true);
   host.querySelector('[data-beta-close]').onclick = () => {
     clearTimeout(sceneExpiry);
-    disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
+    disarm(true); ready = false; footMode = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();
   };
   window.addEventListener('message', e => {
@@ -171,6 +179,7 @@ export function mountBetaRoom() {
     if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
     if (m.kind === 'scene') {
       vehicle = m.mode === 'vehicle';
+      footMode = m.mode === 'foot';
       if (currentScene !== m.scene) { currentScene = m.scene; if (m.scene !== 'scene-corridor') layout.resetRoom(); }
       guides.hidden = m.scene !== 'scene-corridor';
       if (guides.hidden) guideResult.textContent = '';

@@ -76,6 +76,8 @@ jobs:
           Run-Studio "--verify-selected-build $other" 0
           Remove-Item -LiteralPath (Join-Path $probe 'world.html')
           Run-Studio "--verify-selected-build $env:GITHUB_SHA" 0
+          Run-Studio '--check-control-pipe' 0
+          Run-Studio '--queue-one-test-step' 2
           Run-Studio '--use-bundled-build' 0
           if (Test-Path $marker) { throw 'Rollback left update selected' }
           if ((Get-FileHash $exe).Hash -ne $original) { throw 'EXE bytes changed' }

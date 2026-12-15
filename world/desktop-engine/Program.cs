@@ -41,6 +41,8 @@ internal static class Program
                 return args switch
                 {
                     ["--validate-package"] => 0,
+                    ["--queue-one-test-step"] => StudioControlPipe.WalkOnce(),
+                    ["--check-control-pipe"] => StudioControlPipe.Check(),
                     ["--stage-content-update", var zip, var sha] => StudioUpdates.Stage(zip, sha).Length == 40 ? 0 : 2,
                     ["--verify-selected-build", var commit] => StudioUpdates.Select(bundle).Commit == commit ? 0 : 2,
                     ["--use-bundled-build"] => RestoreBundled(),
@@ -67,6 +69,7 @@ internal sealed class EngineWindow : Form
     private readonly ToolStrip tools = new() { GripStyle = ToolStripGripStyle.Hidden };
     private readonly ToolStripLabel status = new();
     private readonly EnginePackage bundle;
+    private CancellationTokenSource? walkPermit;
 
     private static bool Local(Uri? url) =>
         url is { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true } &&
@@ -108,13 +111,47 @@ internal sealed class EngineWindow : Form
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
+        var control = new ToolStripButton("Allow one test step");
+        control.Click += async (_, _) => await AllowOneStep();
+        FormClosing += (_, _) => walkPermit?.Cancel();
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, updates, new ToolStripSeparator(), status });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, updates, control, new ToolStripSeparator(), status });
         tools.Enabled = false;
         Controls.Add(view);
         Controls.Add(tools);
         tools.Dock = DockStyle.Top;
         Shown += async (_, _) => await OpenStudio();
+    }
+
+    private async Task AllowOneStep()
+    {
+        if (walkPermit is not null) { walkPermit.Cancel(); return; }
+        using var slot = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        walkPermit = slot;
+        status.Text = "Waiting for one private test step. Click Allow one test step again to cancel.";
+        try
+        {
+            bool queued = await StudioControlPipe.ReceiveOnceAsync(async () =>
+            {
+                if (slot.IsCancellationRequested || IsDisposed || view.CoreWebView2 is not { } web ||
+                    !Uri.TryCreate(web.Source, UriKind.Absolute, out var address) || !Local(address) ||
+                    address.AbsolutePath != "/game-studio/index.html") return false;
+                // Constant script and constant action. No coordinates, arbitrary code, or keys.
+                var reply = await web.ExecuteScriptAsync("""
+                    (() => {
+                      const host = document.querySelector('[data-beta-room]');
+                      const result = { queued: false };
+                      if (host) host.dispatchEvent(new CustomEvent('tgg-studio-one-test-step', { detail: result }));
+                      return result.queued === true;
+                    })()
+                    """);
+                return reply == "true";
+            }, slot.Token);
+            if (!IsDisposed) status.Text = queued ? "Test step queued. Verify movement in the game." : "Test step declined.";
+        }
+        catch (OperationCanceledException) { if (!IsDisposed) status.Text = "Test-step permission ended."; }
+        catch (Exception) { if (!IsDisposed) status.Text = "Test control unavailable."; }
+        finally { walkPermit = null; }
     }
 
     private async Task StageUpdate()
