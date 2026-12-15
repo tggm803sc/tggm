@@ -92,3 +92,24 @@ test('in the actual Chester session a moving player vehicle and the approaching 
   assert.ok(Math.abs(car.speed) < 0.6, 'head-on approach stopped the player body');
   assert.ok(closest > -0.05 && closest < 0.45, 'bumpers met without clipping: '+closest);
 });
+
+test('a Chester saloon matches a moving 77X with space, then resumes after the lane clears', () => {
+  for (const leaderFirst of [true, false]) {
+    const setup = createChesterTrafficState();
+    const lead = { ...setup.find(actor => actor.kind === 'bus'), speed: 5, cruise: 5, served: true };
+    const follow = { ...setup.find(actor => actor.kind === 'saloon'), x: 58, speed: 9.5 };
+    const actors = leaderFirst ? [lead, follow] : [follow, lead];
+    for (let i = 0; i < 145; i += 1) {
+      advanceChesterTraffic(actors, 0.1);
+      const gap = follow.x - follow.halfLength - (lead.x + lead.halfLength);
+      assert.ok(gap >= 5.25, 'moving coach gap shrank to ' + gap);
+      if (i >= 115) {
+        assert.ok(Math.abs(follow.speed - lead.speed) < 0.15, 'saloon did not settle to the coach pace');
+        assert.ok(gap <= 7, 'saloon unnecessarily fell behind');
+      }
+    }
+    lead.z -= 4.8;
+    for (let i = 0; i < 27; i += 1) advanceChesterTraffic(actors, 0.1);
+    assert.ok(follow.speed > 8.5, 'saloon must resume once the lane clears');
+  }
+});
