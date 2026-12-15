@@ -39,6 +39,7 @@ const garageSave = process.env.TGG_GARAGE_SAVE;
 const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const breakfastOnly = process.env.TGG_BREAKFAST_ONLY === '1';
+const breakfastAnimation = breakfastOnly && process.env.TGG_BREAKFAST_ANIMATION === '1';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
@@ -459,7 +460,38 @@ async function movingDay() {
       hunger: save.world.life?.activities?.stats?.hunger };
   });
   const beforeMeal = breakfastOnly ? await readMeal() : null;
-  await interact(/eat something/i, 'breakfast');
+  if (breakfastAnimation) {
+    await walkTo(6.70, 3.0, { tolerance: 0.34, timeout: 30000, label: 'dining chair approach' });
+    const beforeSit = await pose();
+    const waitForBite = () => page.waitForFunction(() => {
+      const meal = window.__TGG_WORLD__.session.debugState.breakfast;
+      return meal?.phase === 'seated' && meal.propsVisible && meal.elapsed > 0.08;
+    }, null, { timeout: 10000 });
+    const waitForStand = () => page.waitForFunction(
+      () => window.__TGG_WORLD__.session.debugState.breakfast === null, null, { timeout: 15000 });
+    await interact(/eat something/i, 'sit to cancel');
+    await waitForBite();
+    await controls.press('e');
+    await waitForStand();
+    if (JSON.stringify(await readMeal()) !== JSON.stringify(beforeMeal)) {
+      throw new Error('Canceling before the bites finished recorded a meal');
+    }
+    record('breakfast-animation:cancel-before-meal');
+    await interact(/eat something/i, 'sit to eat');
+    await waitForBite();
+    const sitting = await page.evaluate(() => window.__TGG_WORLD__.session.debugState);
+    if (!sitting.bodyVisible || JSON.stringify(await readMeal()) !== JSON.stringify(beforeMeal)) {
+      throw new Error('Body hidden, or breakfast recorded before the seated animation completed');
+    }
+    await captureCheckpoint('breakfast-sitting-and-eating');
+    await waitForStand();
+    const afterStand = await pose();
+    if (Math.hypot(beforeSit.player.x - afterStand.player.x, beforeSit.player.z - afterStand.player.z) > 0.08) {
+      throw new Error('Breakfast moved the collision body away from its clear standing position');
+    }
+    if (!(await moving()).includes('breakfast')) throw new Error('Completed breakfast did not complete Moving Day objective');
+    record('breakfast-animation:sit-eat-stand', { body: sitting.body, bodyY: sitting.bodyY, phase: sitting.breakfast.phase });
+  } else await interact(/eat something/i, 'breakfast');
   if (breakfastOnly) {
     const feedback = page.locator('.w-toast:not(.hidden)').filter({ hasText: 'Breakfast counted' });
     await feedback.waitFor({ state: 'visible' });
@@ -475,6 +507,17 @@ async function movingDay() {
       throw new Error('Another interaction changed the meal state or prompt');
     }
     record('breakfast:counted-once', { beforeMeal, eaten, prompt: await prompt(), cashUnchanged: true });
+    if (breakfastAnimation) {
+      await page.reload({waitUntil:'domcontentloaded'});
+      await chapterButton(page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first());
+      await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene === 'scene-family-home'
+        && window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('breakfast'), null, {timeout:45000});
+      const continued = await readMeal();
+      if (continued.mealDay !== eaten.mealDay || continued.cash !== eaten.cash) {
+        throw new Error('Continue lost breakfast or changed the wallet');
+      }
+      record('breakfast-animation:continued', { mealDay: continued.mealDay, cash: continued.cash });
+    }
     return;
   }
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
