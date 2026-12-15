@@ -7,6 +7,38 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   const audio = document.createElement('audio');
   let hash, url, context, low, high, active = true, loadId = 0;
   let heard = false, loop, cue = 0, lowDb = 0, highDb = 0;
+  let musicVolume = 0.8, replayOnEntry = false, wasAtDesk = false, fade = 0, playbackId = 0;
+  const playingInStudio = () => {
+    const { atDesk, inMission } = place();
+    return atDesk && !inMission && ['listen', 'mix'].includes(missionState(getSave()).step);
+  };
+  function adjustVolume(duration = 280) {
+    cancelAnimationFrame(fade);
+    const target = musicVolume * (panel.open && missionState(getSave()).step === 'listen' ? 0.28 : 1);
+    const from = audio.volume;
+    if (Math.abs(from - target) < 0.005) { audio.volume = target; return; }
+    const start = performance.now();
+    const tick = now => {
+      const t = Math.max(0, Math.min(1, (now - start) / duration));
+      audio.volume = from + (target - from) * t;
+      if (t < 1) fade = requestAnimationFrame(tick);
+    };
+    fade = requestAnimationFrame(tick);
+  }
+  function stopPlayback() {
+    ++playbackId; cancelAnimationFrame(fade); audio.pause(); loop = false;
+  }
+  async function playAtDesk({ fadeIn = false } = {}) {
+    if (!active || !hash || !playingInStudio()) return false;
+    const attempt = ++playbackId;
+    if (fadeIn) { cancelAnimationFrame(fade); audio.volume = 0; }
+    if (context) await context.resume();
+    if (!active || attempt !== playbackId || !playingInStudio()) return false;
+    await audio.play();
+    if (!active || attempt !== playbackId || !playingInStudio()) return false;
+    adjustVolume(fadeIn ? 900 : 280);
+    return true;
+  }
   const opener = document.createElement('button');
   opener.type = 'button';
   opener.className = 'mindset-opener';
@@ -32,6 +64,10 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     opener.hidden = here.inMission || (step === 'invite' && (!here.inChester || !here.onFoot));
     opener.textContent = step === 'invite' ? 'Studio text · Digital Mindset'
       : step === 'complete' ? 'Digital Mindset · saved' : here.atDesk ? 'Digital Mindset · open desk' : 'Digital Mindset';
+    const atDesk = playingInStudio();
+    if (!atDesk && wasAtDesk) stopPlayback();
+    else if (atDesk && !wasAtDesk && hash && replayOnEntry) void playAtDesk({ fadeIn: true }).catch(() => {});
+    wasAtDesk = atDesk;
     if (panel.open && (here.inMission || !here.onFoot)) panel.close();
   }
   function render() {
@@ -42,7 +78,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     const status = make('p', '');
     status.setAttribute('role', 'status');
     const act = (action, extra = {}) => {
-      if (transition({ action, ...extra })) render();
+      if (transition({ action, ...extra })) { render(); if (!audio.paused) adjustVolume(); }
       else status.textContent = 'That step could not be saved. Your previous progress is intact.';
     };
     if (run.step === 'invite') {
@@ -70,18 +106,24 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         const playing = button('Play Digital Mindset', async () => {
           if (!hash) return;
           try {
-            if (context) await context.resume();
-            await audio.play();
-            status.textContent = 'Playing your recording.';
+            if (await playAtDesk({ fadeIn: audio.paused })) {
+              replayOnEntry = true;
+              status.textContent = 'Playing your recording. It can fade back in when you return to this desk.';
+            }
           } catch { status.textContent = 'Playback could not start. Re-select your MP3 and try again.'; }
         });
         playing.disabled = !hash;
-        button('Pause', () => audio.pause());
+        button('Pause', () => { replayOnEntry = false; stopPlayback(); });
+        const volumeLabel = make('label', 'Studio music volume ');
+        const volume = make('input', null, volumeLabel);
+        volume.type = 'range'; volume.min = '0'; volume.max = '100';
+        volume.value = String(Math.round(musicVolume * 100));
+        volume.oninput = () => { musicVolume = Number(volume.value) / 100; adjustVolume(); };
         file.onchange = async () => {
           const f = file.files[0];
           const attempt = ++loadId;
           if (!f) return;
-          audio.pause(); audio.removeAttribute('src'); audio.load(); heard = false; hash = null; playing.disabled = true;
+          replayOnEntry = false; stopPlayback(); audio.removeAttribute('src'); audio.load(); heard = false; hash = null; playing.disabled = true;
           if (url) URL.revokeObjectURL(url);
           if (f.size > 20 * 1024 * 1024 || !crypto.subtle) {
             status.textContent = 'Use the original MP3 (up to 20 MB) on HTTPS or localhost.';
@@ -133,7 +175,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
       }
     }
     if (run.step === 'complete') {
-      audio.pause();
+      replayOnEntry = false; stopPlayback();
       make('p', 'Mix saved · Maya Osei added to your phone');
       make('blockquote', FOLLOW_UP[run.choice]);
       make('p', 'Cue ' + run.mix.cue + 's · Low EQ ' + run.mix.lowDb + ' dB · High EQ ' + run.mix.highDb + ' dB');
@@ -145,17 +187,21 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   audio.addEventListener('timeupdate', () => {
     if (loop && audio.currentTime > cue + 8) audio.currentTime = cue;
   }, { signal });
-  panel.addEventListener('close', () => { audio.pause(); loop = false; opener.focus(); }, { signal });
+  panel.addEventListener('close', () => {
+    if (!panel.open && playingInStudio() && !audio.paused) adjustVolume();
+    loop = false; opener.focus();
+  }, { signal });
   opener.onclick = () => {
     const here = place();
     if (!here.onFoot) return;
     render(); panel.showModal();
+    if (!audio.paused) adjustVolume();
   };
   sync();
   const interval = setInterval(sync, 500);
   return () => {
     active = false; controller.abort(); clearInterval(interval);
-    audio.pause(); audio.removeAttribute('src'); audio.load();
+    stopPlayback(); audio.removeAttribute('src'); audio.load();
     if (url) URL.revokeObjectURL(url);
     if (context) void context.close().catch(() => {});
     panel.remove(); opener.remove();
