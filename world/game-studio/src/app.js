@@ -1,4 +1,5 @@
 import { mountTggAssetLab } from './tgg-asset-lab.js';
+import { mountSharedLotLab } from './shared-lot-lab.js';
 import { mountBetaRoom } from './beta-room.js';
 import {
   GAME_PHASES, GAME_DEPARTMENTS, RELEASE_GATES, calculateBudgetAllocation, buildGameFlowImportPlan,
@@ -8,6 +9,7 @@ import {
 import { mountBuildDesk } from './build-desk.js';
 
 mountBuildDesk();
+mountSharedLotLab();
 mountBetaRoom();
 mountTggAssetLab();
 
