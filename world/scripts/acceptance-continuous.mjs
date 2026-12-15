@@ -38,8 +38,10 @@ const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const garageSave = process.env.TGG_GARAGE_SAVE;
 const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
-const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
+const studio808Drive = process.env.TGG_SEQUENCE_01_STUDIO_808 === '1';
+const chapterOne = studio808Drive || process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+if (studio808Drive && (firstCareer || !['127.0.0.1','localhost'].includes(new URL(base).hostname))) throw Error('Sequence 01 needs an isolated localhost build.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -826,6 +828,32 @@ async function waitForSeatedDriver(label) {
   throw new Error(label + ' failed to seat the driver: ' + JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
 }
 
+async function driveAndWalkIntoStudio808() {
+  const parked=await drive();
+  await walkTo(parked.x-2.5,parked.z,{tolerance:.65,label:'721 East same car'});
+  await interact(/get in your car/i,'721 East driver door');
+  await waitForSeatedDriver('721 East to Studio Row');
+  await driveUntil('w', current => current==='scene-district','sequence01:meridian-entered');
+  const arrival=await waitForSeatedDriver('Meridian Avenue arrival');
+  await followRoad('sequence01:studio-row-drive',[[arrival.x,arrival.z],[0,-108],[-6,-96],[-95,-96],[-118,-101],[-124,-101]],{cruise:7,tolerance:3});
+  await driveUntil('Space',(_, state)=>Math.abs(state.speed)<=.5,'sequence01:studio-row-stopped');
+  const stop=await drive();
+  if(stop.x < -131 || stop.x > -119 || stop.z < -105 || stop.z > -97) throw Error('Not parked by the 808 forecourt: '+JSON.stringify(stop));
+  await interact(/e to get out/i,'exit the driver seat near Studio 808');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot');
+  record('sequence01:studio-row-parked-on-foot',{vehicle:stop,position:(await pose()).player});
+  await captureCheckpoint('studio-808-parking');
+  await walkTo(-124,-107,{tolerance:.7,label:'Studio 808 forecourt'});
+  await walkTo(-124,-114.7,{tolerance:.55,label:'Studio 808 entrance'});
+  const expected=/(enter Studio 808|Cut the hook at Studio 808)/i,door=await prompt();
+  record('sequence01:studio-door',{scene:await scene(),prompt:door});
+  if(!expected.test(door))throw Error('Reached 808 but no open entrance was offered: '+JSON.stringify({prompt:door,position:(await pose()).player}));
+  await interact(expected,'Studio 808 entrance');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-venue-studio-808');
+  record('sequence01:studio-808-entered',{scene:await scene(),position:(await pose()).player});
+  await captureCheckpoint('studio-808-interior');
+}
+
 async function richburgAndChesterReturn() {
   // visitMainCity ends on foot beside the same west-facing parked car.
   await interact(/get in your car/i, 'return to Chester car');
@@ -1154,9 +1182,12 @@ try {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
-    if (!chapterOne) await visitMainCity();
-    if (richburgReturn) await richburgAndChesterReturn();
-    else await apartmentAndStudio();
+    if (studio808Drive) await driveAndWalkIntoStudio808();
+    else {
+      if (!chapterOne) await visitMainCity();
+      if (richburgReturn) await richburgAndChesterReturn();
+      else await apartmentAndStudio();
+    }
     if (firstCareer) await firstPaidProducerGig();
   }
 
@@ -1174,7 +1205,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: studio808Drive ? 'sequence-01-chester-to-studio-808' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
