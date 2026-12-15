@@ -75,10 +75,19 @@ try {
  const dialog=page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
  await dialog.waitFor();
  assert.equal(await button('Apply layout').isEnabled(),false);
+ const blockedStart=dialog.getByRole('button',{name:'Grid 11.75, 6',exact:true});
+ await blockedStart.click();
+ assert.equal(await blockedStart.getAttribute('aria-pressed'),'true');
  await tap('Browse prebuilt furniture');
  const catalog=dialog.getByRole('region',{name:'Expandable furniture catalog'});
  await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('tgg-compact-fridge');
  await catalog.getByRole('button',{name:'TGG compact fridge · $145',exact:true}).click();
+ await dialog.getByText(/TGG compact fridge fits here/).waitFor();
+ assert.equal(await blockedStart.getAttribute('aria-pressed'),'false','Selecting the fridge suggests a valid tile away from the blocked edge');
+ assert.equal(await button('Apply layout').isEnabled(),false,'Suggestion alone cannot be purchased');
+ assert.equal((await state()).cash,before.cash);
+ assert.deepEqual((await state()).room,before.room);
+ console.log('PASS: selecting the fridge snaps the preview off a blocked tile without staging a purchase');
  let chosen=false;
  for(const label of ['Grid 12.75, 6.25','Grid 13.25, 6.25','Grid 13.5, 6.5','Grid 12, 6.25','Grid 13.5, 7.25']){
   await dialog.getByRole('button',{name:label,exact:true}).click();
