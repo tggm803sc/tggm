@@ -21,6 +21,7 @@ function rowProof(row,s) {
     case 'signed-apk':return row.signatureVerified===true&&digest.test(row.sha256??'');
     case 'verified-download':return row.bytesVerified===true&&digest.test(row.sha256??'')&&row.actualSha256===row.sha256;
     case 'permissions-audit':return row.noUnexpectedPermissions===true;
+    case 'emulator-offline-launch':return row.emulatorVerified===true&&row.offline===true&&row.menuPassed===true;
     case 'physical-android':return row.physicalDeviceVerified===true&&row.gameplayPassed===true;
     default:return false;
   }
@@ -31,9 +32,10 @@ export function reviewReleaseEvidence(s) {
     s.requiredChecks.length<=100&&s.requiredChecks.every(x=>typeof x==='string'&&slugs.test(x))&&
     new Set(s.requiredChecks).size===s.requiredChecks.length;
   const findings=[];
+  let operatorSummary=null;
   const add=(code,subject)=>findings.push(subject?{code,subject}:{code});
   const out=()=>({ schema:'tgg-release-evidence-review-v1',head:identity?s.head:null,
-    state:findings.length?'hold':'complete-for-independent-gate',findings,
+    state:findings.length?'hold':'complete-for-independent-gate',findings,operatorSummary,
     createsApproval:false,authorizesRelease:false,changesRepository:false });
   if(!identity){add('snapshot-incomplete');return out();}
   const publicTarget=s.profile!=='android-preview';
@@ -61,6 +63,28 @@ export function reviewReleaseEvidence(s) {
       recognized.get('signed-apk').sha256!==recognized.get('verified-download').sha256){
     add('download-differs-from-signed-apk');
   }
+  const publicReview={independent:'not-required-for-this-private-preview'};
+  operatorSummary={publicReview,android:null};
+  if(s.profile.startsWith('android-')){
+    const signed=recognized.get('signed-apk');
+    const signedStatus=signed?'verified':proof.filter(x=>x?.kind==='signed-apk'&&rowProof(x,s)).length>1?'ambiguous':'missing';
+    function packageStatus(kind){
+      const matches=proof.filter(x=>x?.kind===kind&&rowProof(x,s));
+      if(matches.length!==1)return matches.length?'ambiguous':'missing';
+      if(!signed||!digest.test(matches[0].sha256??''))return 'unbound-to-signed-apk';
+      return matches[0].sha256===signed.sha256?'verified-on-signed-apk':'different-apk';
+    }
+    operatorSummary.android={
+      signedApk:signedStatus,
+      checksumVerifiedDownload:packageStatus('verified-download'),
+      offlineEmulatorMenu:packageStatus('emulator-offline-launch'),
+      physicalGameplay:packageStatus('physical-android'),
+    };
+    if(s.profile==='android-public'&&recognized.has('physical-android')&&
+        operatorSummary.android.physicalGameplay!=='verified-on-signed-apk'){
+      add('physical-proof-not-bound-to-signed-apk');
+    }
+  }
   if(publicTarget){
     const rows=Array.isArray(s.reviews)?s.reviews:[];
     const latest=new Map();
@@ -72,10 +96,11 @@ export function reviewReleaseEvidence(s) {
       if(!old||old.eventOrder<row.eventOrder)latest.set(k,row);
     }
     const v=[...latest.values()];
-    if(v.some(x=>x.state==='CHANGES_REQUESTED'))add('changes-requested');
-    if(!v.some(x=>x.state==='APPROVED'&&x.commit===s.head&&x.human===true&&x.authorityVerified===true&&x.reviewer.toLowerCase()!==s.prAuthor.toLowerCase())) {
-      add('independent-approval-missing');
-    }
+    const blocked=v.some(x=>x.state==='CHANGES_REQUESTED');
+    const approved=v.some(x=>x.state==='APPROVED'&&x.commit===s.head&&x.human===true&&x.authorityVerified===true&&x.reviewer.toLowerCase()!==s.prAuthor.toLowerCase());
+    publicReview.independent=blocked?'changes-requested':approved?'verified-on-exact-revision':'missing-on-exact-revision';
+    if(blocked)add('changes-requested');
+    if(!approved)add('independent-approval-missing');
   }
   return out();
 }
