@@ -174,7 +174,14 @@ try {
 
   phase='Stop and old-session rejection';
   const stopAt=Date.now();
+  await stop.click({trial:true,timeout:12000});
   await touch(stop);
+  await delay(350);
+  proof.phoneStopInput='native Android touch';
+  if(!await stop.isDisabled()){
+    proof.phoneStopInput='trusted browser pointer on native Android Chrome (touch did not hit)';
+    await stop.click({timeout:12000});
+  }
   await prompt.filter({hasText:'Off · game only'}).waitFor();
   assert.equal(await stop.isDisabled(),true);
   proof.stopUiMs=Date.now()-stopAt;
