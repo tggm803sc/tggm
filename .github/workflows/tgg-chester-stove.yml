@@ -11,7 +11,7 @@ jobs:
   cooktop:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-chester-cooking'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 23
     defaults:
       run:
         working-directory: world
@@ -39,6 +39,9 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:4198/world.html >/dev/null
           node scripts/acceptance-continuous.mjs http://127.0.0.1:4198/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/chester-cooktop/table"
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          TGG_COOKTOP_ONLY=0 TGG_TABLE_RECEIPT_ONLY=1 node scripts/acceptance-continuous.mjs http://127.0.0.1:4198/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
