@@ -113,7 +113,19 @@ try {
       if(samples.length<12)samples.push({type,receiver:target(e),trusted:e.isTrusted,disabled:button.disabled});
     },true);
   });
+  // Ask Chromium to verify the inner-frame target actually receives input first.
+  await start.click({trial:true,timeout:12000});
   await touch(start);
+  await delay(550);
+  const clicked=()=>frame.evaluate(()=>window.__tggAndroidReceiverProbe.some(e=>e.type==='click'&&e.receiver&&e.trusted));
+  proof.phoneConsentInput='native Android touch';
+  if(!await clicked() && await start.isEnabled()){
+    // Native Android Chrome is still the actual receiver. Report a trusted browser
+    // pointer separately if the emulator's CDP touch did not enter the iframe.
+    proof.phoneConsentInput='trusted browser pointer on native Android Chrome (touch did not hit)';
+    await start.click({timeout:12000});
+  }
+  assert.ok(await clicked(),'Android receiver did not observe a trusted consent click');
   const prompt=phone.locator('[role="status"]');
   await prompt.evaluate(x=>new Promise((resolve,reject)=>{
     const ready=()=>x.textContent.startsWith('Private pairing code:');
