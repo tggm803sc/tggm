@@ -1,0 +1,9 @@
+#studio-browser-live-view [hidden]{display:none!important}
+#studio-browser-live-view .browser-view-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;margin-top:1rem}
+#studio-browser-live-view .browser-view-card{min-width:0;padding:.9rem;border:1px solid #526987;border-radius:12px;background:#122137;color:#f2f8ff}
+#studio-browser-live-view .browser-view-picture{min-height:9rem;padding:.6rem;margin:.5rem 0;background:#0d182b;border-radius:8px;color:#f2f8ff}
+#studio-browser-live-view .browser-view-picture svg{display:block;width:100%;height:auto}
+#studio-browser-live-view .browser-view-glow{fill:#4d4a57}
+#studio-browser-live-view .lit .browser-view-glow{fill:#ffd97a}
+#studio-browser-live-view button{min-height:44px}
+#studio-browser-live-view button:disabled{opacity:.6;cursor:not-allowed}
