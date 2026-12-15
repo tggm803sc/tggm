@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { join } from 'node:path';
 
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
@@ -34,6 +35,16 @@ try{
  const names=new Set(scene.nodes.map(x=>x.name));
  assert.equal(scene.meshes.length>=6,true);
  for(const n of ['building:northwest','building:northeast','building:southwest','building:southeast'])assert.ok(names.has(n),n);
+ for(const id of ['northwest','northeast','southwest','southeast']){
+  const building=scene.nodes.find(n=>n.name==='building:'+id);
+  const panes=building.children?.map(i=>scene.nodes[i].name)??[];
+  assert.ok(panes.includes('glazing:'+id),'Windows must be children of building:'+id);
+ }
  assert.deepEqual(errors,[]);
+ const evidence=process.env.TGG_EXPORT_EVIDENCE_DIR;
+ if(evidence){
+  await mkdir(evidence,{recursive:true});
+  await Promise.all([writeFile(join(evidence,'tgg-chester-render.png'),png),writeFile(join(evidence,'tgg-chester-model.glb'),glb)]);
+ }
  console.log('PASS: placed fourth original building, rendered PNG, and exported all four editable buildings in GLB.');
 }finally{await browser.close();}
