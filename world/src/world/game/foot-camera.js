@@ -168,3 +168,13 @@ export function wallBehind(target, heading, meters, { halfWidth = 6, top = null 
   if (Number.isFinite(top)) box.top = top;
   return box;
 }
+
+// Check the actual smoothed indoor lens every frame, not just its destination.
+// The previous frame can be above a newly entered room or across a door jamb.
+export function constrainIndoorFootLens(target, lens, ceiling, colliders) {
+  if (!Number.isFinite(ceiling)) return lens;
+  const origin = { x: target.x, y: Math.min(target.y, ceiling - 0.7), z: target.z };
+  const candidate = { x: lens.x, y: Math.min(lens.y, ceiling - 0.3), z: lens.z };
+  const safe = resolveCameraCollision(origin, candidate, colliders);
+  return { x: safe.x, y: safe.y, z: safe.z };
+}

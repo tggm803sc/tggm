@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { resolveCameraCollision } from '../src/world/game/vehicle-camera.js';
 
 import {
+  constrainIndoorFootLens,
   EYE_AIM,
   EYE_RIG_BOOM,
   MIN_FOOT_BOOM,
@@ -168,4 +169,13 @@ test('no tier ever puts the lens behind the wall it resolved against', () => {
       `${meters} m: lens at z=${rig.position.z} is inside or past the wall (z=${wall.maxZ})`,
     );
   }
+});
+
+test('a lagging indoor camera cannot stay above the roof or behind a doorway wall', () => {
+  const wall = { minX: -6, maxX: 6, minZ: -1.2, maxZ: -1, top: 2.75 };
+  const safe = constrainIndoorFootLens(TARGET, { x: 0, y: 4.2, z: -2 }, 2.75, [wall]);
+  assert.ok(safe.y <= 2.45);
+  assert.ok(safe.z > wall.maxZ);
+  const outdoor = { x: 0, y: 4.2, z: -2 };
+  assert.equal(constrainIndoorFootLens(TARGET, outdoor, undefined, [wall]), outdoor);
 });
