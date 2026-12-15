@@ -58,3 +58,22 @@ test('race at the conditional API and unconfirmed exact receipt never report suc
     assert.ok(!res.stdout.includes('MERGED'));
   }
 });
+
+test('release desk audit is read-only, pins the head and never grants authorization',async()=>{
+  const {res,merges,calls}=await run('green',[...good,'--report-only']);
+  assert.equal(res.status,0,res.stderr);
+  assert.deepEqual(merges,[]);
+  assert.ok(calls.every(a=>a[0]==='pr'&&a[1]==='view'||a[0]==='api'&&a.includes('GET')));
+  const receipt=JSON.parse(res.stdout);
+  assert.equal(receipt.status,'github-gates-passed');
+  assert.equal(receipt.head,approved);
+  assert.equal(receipt.target,'main');
+  assert.equal(receipt.authorizedToRelease,false);
+  assert.equal(receipt.published,false);
+  for(const scenario of ['moved','draft','review','stale-check','failure']){
+    const blocked=await run(scenario,[...good,'--report-only']);
+    assert.equal(blocked.res.status,1,scenario);
+    assert.deepEqual(blocked.merges,[]);
+    assert.equal(blocked.res.stdout,'');
+  }
+});
