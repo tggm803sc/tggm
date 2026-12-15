@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
 import {chromium} from 'playwright';
 const url='http://127.0.0.1:4173/game-studio/index.html?android-reconnect-test=1';
 const dir=process.env.TGG_EVIDENCE_DIR;
+async function capture(name){
+  const png=execFileSync('adb',['-s','emulator-5554','exec-out','screencap','-p'],{timeout:10000,maxBuffer:10*1024*1024});
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a','capture is an Android PNG');
+  await writeFile(dir+'/'+name+'.png',png);
+}
 const b=await chromium.connectOverCDP('http://127.0.0.1:9223');
 try {
   const ctx=b.contexts()[0];
@@ -55,11 +61,13 @@ try {
   await touch(page.getByRole('button',{name:'Pause game feed',exact:true}));
   await page.getByText(/^Driving controls off/).waitFor();
   assert.equal(await drive.isDisabled(),true);
-  await page.screenshot({path:dir+'/01-controls-off.png'});
+  console.log('Android checkpoint: stale feed disabled the driving controls.');
+  await capture('01-controls-off');
   await touch(page.getByRole('button',{name:'Take back controls',exact:true}));
   await page.getByText(/Take Back confirmed/).waitFor();
   assert.equal(await auto.isChecked(),false);
-  await page.screenshot({path:dir+'/02-take-back.png'});
+  console.log('Android checkpoint: Take Back cleared auto-approval.');
+  await capture('02-take-back');
   await touch(page.getByRole('button',{name:'Resume game feed',exact:true}));
   await page.getByText('Feed returned. Driving handoff stayed off.',{exact:true}).waitFor();
   const restored=await events();
@@ -69,7 +77,8 @@ try {
   assert.equal(end.input,input,'no input replays after the feed returns');
   assert.equal(await drive.isDisabled(),true);
   assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),'emulator-only-sentinel');
-  await page.screenshot({path:dir+'/03-resumed-controls-remain-off.png'});
+  console.log('Android checkpoint: fresh updates did not replay driving input.');
+  await capture('03-resumed-controls-remain-off');
   await writeFile(dir+'/receipt.json',JSON.stringify({platform:'Android emulator',nativeChrome:true,physicalAndroid:false,ua,stagedVehicle:true,inputBeforePause:input,inputAfterResume:end.input,liveSaveSentinelUnchanged:true},null,2));
   console.log('PASS: native Android Chrome emulator revoked the parked vehicle handoff, Take Back survived reconnect with no replay, and the save sentinel stayed untouched.');
 } finally {await b.close()}
