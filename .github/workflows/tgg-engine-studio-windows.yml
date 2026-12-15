@@ -47,6 +47,48 @@ jobs:
             $bad = Start-Process -FilePath $exe -ArgumentList '--validate-package' -WindowStyle Hidden -Wait -PassThru
             if ($bad.ExitCode -ne 2) { throw 'Native EXE did not reject a missing build stamp.' }
           } finally { Move-Item -LiteralPath $moved -Destination $stamp }
+      - name: Prove content update and rollback without replacing the EXE
+        run: |
+          $root = (Resolve-Path out/TGG-Engine-Studio).Path
+          $exe = Join-Path $root 'TGG-Engine-Studio.exe'
+          $original = (Get-FileHash $exe).Hash
+          $bundle = Join-Path $root 'web'
+          $archive = Join-Path (Resolve-Path out).Path 'TGG-Engine-Studio-Content.zip'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory($bundle, $archive)
+          $hash = (Get-FileHash $archive).Hash.ToLowerInvariant()
+          function Run-Studio { param([string]$Arguments, [int]$Expected)
+            $process = Start-Process -FilePath $exe -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode -ne $Expected) { throw "Unexpected Studio exit: $($process.ExitCode)" }
+          }
+          Run-Studio "--stage-content-update `"$archive`" $('0' * 64)" 2
+          if (Test-Path (Join-Path $root 'studio-updates/selected.txt')) { throw 'Rejected update touched the selected revision' }
+          Run-Studio "--stage-content-update `"$archive`" $hash" 0
+          $marker = Join-Path $root 'studio-updates/selected.txt'
+          if ((Get-Content $marker -Raw) -ne $env:GITHUB_SHA) { throw 'Wrong staged revision' }
+          $staged = Join-Path $root "studio-updates/revisions/$env:GITHUB_SHA"
+          if (!(Test-Path (Join-Path $staged 'world.html'))) { throw 'Staged content missing' }
+          $other = '7' * 40
+          $probe = Join-Path $root "studio-updates/revisions/$other"
+          Copy-Item -LiteralPath $staged -Destination $probe -Recurse
+          @{ commit=$other } | ConvertTo-Json -Compress | Set-Content (Join-Path $probe 'tgg-desktop-build.json') -Encoding utf8NoBOM
+          Set-Content -LiteralPath $marker -Value $other -Encoding utf8NoBOM
+          Run-Studio "--verify-selected-build $other" 0
+          Remove-Item -LiteralPath (Join-Path $probe 'world.html')
+          Run-Studio "--verify-selected-build $env:GITHUB_SHA" 0
+          Run-Studio '--use-bundled-build' 0
+          if (Test-Path $marker) { throw 'Rollback left update selected' }
+          if ((Get-FileHash $exe).Hash -ne $original) { throw 'EXE bytes changed' }
+          Remove-Item -LiteralPath (Join-Path $root 'studio-updates') -Recurse -Force
+          "SHA-256: $hash" | Out-File -FilePath (Join-Path (Resolve-Path out).Path 'TGG-Engine-Studio-Content.sha256')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Engine-Studio-Content
+          path: |
+            out/TGG-Engine-Studio-Content.zip
+            out/TGG-Engine-Studio-Content.sha256
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: TGG-Engine-Studio-Windows-x64
