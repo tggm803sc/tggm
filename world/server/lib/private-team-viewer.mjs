@@ -61,7 +61,7 @@ export function createPrivateTeamViewer({ appOrigin, authenticate, now = Date.no
         (url.protocol === 'https:' && url.hostname.endsWith('.ts.net')))) origin = url;
   } catch {}
   const rooms = new Map();
-  const routes = new Set(['offer', 'claim', 'frame', 'watch', 'revoke']);
+  const routes = new Set(['offer', 'claim', 'frame', 'watch', 'revoke', 'status']);
   const watchOps = new Set(['claim', 'watch']);
   async function auth(req, scope) {
     const signal = AbortSignal.timeout(1500);
@@ -134,6 +134,10 @@ export function createPrivateTeamViewer({ appOrigin, authenticate, now = Date.no
     const room = rooms.get(body.id);
     if (!room || room.subject !== actor.subject || (op === 'watch' ? room.viewer : room.host) !== actor.sessionId)
       return deny(409, 'viewer_not_paired');
+    if (op === 'status') {
+      if (!exact(body, ['id'])) return deny(400, 'viewer_invalid_body');
+      return send(200, { ok: true, paired: Boolean(room.viewer) });
+    }
     if (op === 'revoke') {
       if (!exact(body, ['id'])) return deny(400, 'viewer_invalid_body');
       rooms.delete(body.id); return send(200, { ok: true, status: 'revoked' });
