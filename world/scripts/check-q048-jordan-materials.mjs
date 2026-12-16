@@ -42,8 +42,8 @@ try {
   }, null,{timeout:60000});
 
   const shots=[
-    {id:'indoor-living',scene:'scene-family-home',hour:11,x:-1.4,z:5.55,cx:1.85,cz:5.55},
-    {id:'indoor-alt',scene:'scene-family-home',hour:11,x:-.80,z:4.65,cx:2.45,cz:4.65},
+    {id:'indoor-living',scene:'scene-family-home',hour:11,x:-1.4,z:5.55,cx:2.40,cz:5.55},
+    {id:'indoor-alt',scene:'scene-family-home',hour:11,x:-.80,z:4.65,cx:2.9,cz:4.65},
     {id:'outdoor-day',scene:'scene-corridor',hour:14,x:33.6,z:164.3,cx:33.15,cz:161.5},
     {id:'outdoor-night',scene:'scene-corridor',hour:1,x:33.6,z:164.3,cx:33.15,cz:161.5},
   ];
