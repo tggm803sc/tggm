@@ -1,0 +1,41 @@
+{
+  "expectedHead": "REPLACE_WITH_EXACT_40_HEX_PR_HEAD",
+  "baseHead": "REPLACE_WITH_EXACT_40_HEX_PR_BASE",
+  "cwd": "/absolute/path/to/local/tggm-git-checkout",
+  "reviewGuide": {
+    "cliPath": "/absolute/path/to/local/review-guide-824/tgg-review/cli.mjs"
+  },
+  "specCheck": {
+    "scriptPath": "/absolute/path/to/local/spec-check-831/tgg-review/spec-check.mjs",
+    "specSha256": "REPLACE_WITH_REVIEWED_64_HEX_SPEC_SHA256",
+    "packet": {
+      "spec": {
+        "id": "example-spec",
+        "requirements": [
+          {
+            "id": "example-gameplay",
+            "kind": "gameplay",
+            "check": "example-check"
+          }
+        ]
+      },
+      "evidence": []
+    }
+  },
+  "deployBlueprint": {
+    "scriptPath": "/absolute/path/to/local/deploy-blueprints-832/tgg-deploy/blueprint-plan.mjs",
+    "blueprint": {
+      "schema": "tgg.deploy.blueprint.v1",
+      "services": [
+        {
+          "id": "world-preview",
+          "kind": "static-service",
+          "template": "tgg-game-preview",
+          "repository": "tggm803sc/tggm",
+          "revision": "REPLACE_WITH_EXACT_40_HEX_PR_HEAD"
+        }
+      ],
+      "receipts": []
+    }
+  }
+}
