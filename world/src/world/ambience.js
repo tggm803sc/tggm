@@ -24,6 +24,15 @@ export const AMBIENCE_PROFILES = {
     rainScale: 0.24,
     rainFilter: 780,
   },
+  'stackhouse-garage': {
+    label: 'Stackhouse family garage',
+    filter: 330,
+    gain: 0.085,
+    hum: 48,
+    humGain: 0.011,
+    rainScale: 0.43,
+    rainFilter: 1050,
+  },
   'chester-main-street': {
     label: 'Chester Main Street',
     filter: 620,
@@ -146,9 +155,10 @@ const SCENE_KEYS = {
 };
 
 /** Resolve a scene/venue pair to one profile, with the street as the fallback. */
-export function ambienceFor({ venueId = null, sceneId = null } = {}) {
-  const key = Object.hasOwn(AMBIENCE_PROFILES, venueId) ? venueId :
-    Object.hasOwn(SCENE_KEYS, sceneId) ? SCENE_KEYS[sceneId] : 'city';
+export function ambienceFor({ venueId = null, sceneId = null, familyGarage = false } = {}) {
+  const key = sceneId === 'scene-family-home' && familyGarage ? 'stackhouse-garage' :
+    venueId !== 'stackhouse-garage' && Object.hasOwn(AMBIENCE_PROFILES, venueId) ? venueId :
+      Object.hasOwn(SCENE_KEYS, sceneId) ? SCENE_KEYS[sceneId] : 'city';
   return { key, ...AMBIENCE_PROFILES[key] };
 }
 

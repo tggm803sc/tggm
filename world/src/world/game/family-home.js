@@ -30,6 +30,10 @@ import { buildChesterThresholdView } from './chester.js';
 const WALL = 0.3;
 const CEILING = 2.75;
 
+const HOME_GARAGE_ROOM = Object.freeze({
+  id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a',
+});
+
 /** Footprint and partitions, in metres. x is east, z is south (front of house). */
 export const HOME_ROOMS = Object.freeze([
   { id: 'bedroom', label: 'Bedroom', minX: -9, maxX: -3, minZ: -7, maxZ: -0.5, floor: '#4b3a34' },
@@ -40,7 +44,7 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
   { id: 'parents-ensuite', label: 'Parents’ ensuite', minX: 4.35, maxX: 8.25, minZ: -10.15, maxZ: -7.15, floor: '#797770' },
   { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -3.6, maxZ: 0, floor: '#41454a' },
-  { id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a' },
+  HOME_GARAGE_ROOM,
 ]);
 
 /** The interaction points. Radius is metres, measured on the floor plane. */
@@ -66,6 +70,14 @@ const inside = (room, x, z, pad = 0) =>
 
 export function homeRoomAt(x, z) {
   return HOME_ROOMS.find((room) => inside(room, x, z)) || null;
+}
+
+// Cross 20 cm into the room to enter the bed, or 20 cm out to leave it.
+// The same footprint already drives the floor and minimap; no separate audio
+// rectangle or parking-bay bounds can drift away from the walls.
+export function familyGarageAudibleAt(x, z, wasInside = null) {
+  const pad = wasInside === null ? 0 : wasInside ? -0.2 : 0.2;
+  return inside(HOME_GARAGE_ROOM, x, z, pad);
 }
 
 // Deterministic, DOM-free plank texture: shared pixels, world-scale UVs, no network assets.

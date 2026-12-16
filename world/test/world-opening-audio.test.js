@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ambienceFor } from '../src/world/ambience.js';
+import { familyGarageAudibleAt, HOME_ROOMS } from '../src/world/game/family-home.js';
 import { createAudio } from '../src/world/game/audio.js';
 
 const HOME = 'scene-family-home';
@@ -154,5 +155,42 @@ test('opening with audio off is lazy and a scene change while muted restores onl
   audio.setMuted(false);
   assert.equal(audio.ambienceKey, null);
   assert.equal(sources.length, 6);
+  audio.dispose();
+});
+
+
+test('garage occupancy uses the room footprint and holds through threshold jitter', () => {
+  const { minX, maxZ } = HOME_ROOMS.find(room => room.id === 'garage');
+  assert.equal(familyGarageAudibleAt(-6, -4.4), false); // bedroom
+  assert.equal(familyGarageAudibleAt(11.4, 2.6), true); // parked spawn
+  assert.equal(familyGarageAudibleAt(minX + 0.1, 3.25, false), false);
+  assert.equal(familyGarageAudibleAt(minX + 0.3, 3.25, false), true);
+  assert.equal(familyGarageAudibleAt(minX - 0.1, 3.25, true), true);
+  assert.equal(familyGarageAudibleAt(minX - 0.3, 3.25, true), false);
+  assert.equal(familyGarageAudibleAt(12, maxZ + 0.1, true), true);
+  assert.equal(familyGarageAudibleAt(12, maxZ + 0.3, true), false); // driveway apron
+  assert.equal(ambienceFor({ sceneId: STREET, familyGarage: true }).key, 'chester-main-street');
+});
+
+test('the in-scene garage bed crossfades, reuses buffers, and respects mute during movement', () => {
+  const { audio, ctx, sources, buffers } = fixture();
+  assert.equal(audio.startAmbience({ sceneId: HOME, weather: { rain: 0.5 } }), 'stackhouse-interior');
+  ctx.currentTime = 2;
+  const garage = { sceneId: HOME, familyGarage: true };
+  assert.equal(audio.startAmbience(garage), 'stackhouse-garage');
+  assert.equal(audio.rainLevel, 0.215);
+  assert.deepEqual(busOf(sources[0]).gain.events.at(-1), ['ramp', 0, 2.42]);
+  assert.deepEqual(busOf(sources[3]).gain.events.at(-1), ['ramp', 1, 2.42]);
+  for (let i = 0; i < 20; i++) audio.startAmbience(garage);
+  assert.equal(sources.length, 6);
+  assert.equal(buffers.length, 2);
+  audio.setMuted(true);
+  audio.startAmbience({ sceneId: HOME });
+  assert.equal(audio.ambienceKey, null);
+  assert.equal(sources.length, 6);
+  audio.setMuted(false);
+  assert.equal(audio.ambienceKey, 'stackhouse-interior');
+  assert.equal(sources.length, 9);
+  assert.equal(buffers.length, 2);
   audio.dispose();
 });
