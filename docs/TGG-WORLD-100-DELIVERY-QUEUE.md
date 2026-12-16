@@ -53,7 +53,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 033 | Verify one local shift pays the wallet exactly once. |
 | 034 | Verify Chester map pins, zoom and reset in the public Studio candidate. **Browser draft pass:** [#725](https://github.com/tggm803sc/tggm/pull/725) verified both Chester pins, zoom and reset at desktop and phone widths with no network requests. All nine exact hosted runs passed. Optional Studio planning map only; not published. |
 | 035 | Give both Richburg stops distinct arrivals and unambiguous signage. **Separate access proved:** the [#761 browser runner](https://github.com/tggm803sc/tggm/pull/761) parked and rejoined the correct Richburg carriageway both ways on exact main. Current localhost southbound GPS names Chester/SC‑9. Matched north/south arrival-sign visibility checks are still open. |
-| 036 | Check real entry paths at Studio 808, The Vault, Neon Room and The Crown. |
+| 036 | Check real entry paths at Studio 808, The Vault, Neon Room and The Crown. **Visible Windows Chrome localhost doorway proof (`c32305a`):** starting once on each venue sidewalk, emulated touch walked to the Neon Room and The Crown. At normal opening hour the real prompts took Jordan into the correct interiors. Studio 808 and The Vault already have separate drive/entry proof. A single continuous four-stop tour has not been run. |
 | 037 | Give one 721 East neighbor a routine that survives scene re-entry. |
 | 038 | Verify a usable alternative route to leasing and 2B when the elevator is unavailable. |
 | 039 | Show one Meridian block changing from daytime deliveries to nighttime venue queues. |
@@ -62,7 +62,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 ## 5. CGI, characters and vehicles
 | ID | Deliverable |
 |---|---|
-| 041 | Keep the optional CGI candidate behind matched nonblank frames, Android fallback and independent review. |
+| 041 | Keep the optional CGI candidate behind matched nonblank frames, Android fallback and independent review. **Exact [#723](https://github.com/tggm803sc/tggm/pull/723) draft proof:** matched nonblank Chester bedroom, Meridian and Studio 808 frames and unchanged default Android fallback passed. All nine hosted checks passed; independent human review is still outstanding. Not published. |
 | 042 | Carry the approved lighting into one extra house room with matched-camera comparison. |
 | 043 | Compare road, building, jacket, vehicle and furniture materials under reference lighting. |
 | 044 | Verify car, wet-road and wood-floor reflections at normal gameplay distance. |
