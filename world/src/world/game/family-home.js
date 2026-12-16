@@ -1052,7 +1052,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   });
   root.add(garageDoor.group);
   const frontDoor = buildPassageDoor({
-    id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1,
+    id: 'chester-front', x: 0.85, z: 7.15, heading: Math.PI, width: 1.7, hingeSide: -1, interiorHandle: true,
   });
   root.add(frontDoor.group);
 
