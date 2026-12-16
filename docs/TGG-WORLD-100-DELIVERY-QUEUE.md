@@ -49,10 +49,10 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | ID | Deliverable |
 |---|---|
 | 031 | Finish a continuous Chester sidewalk route past stores, a crossing and the family home. **Visible Windows Chrome localhost pass (`c32305a`):** one continuous emulated-touch walk from Second Spin Records past Chester Market, through the marked crossing and along the north apron to the family frontage. The straight sidewalk center at the market hits the real storefront wall; the curbside path at z16.67 passes. At the north side turn along the apron at z8.25 instead of steering into the house wall. |
-| 032 | Make Chester Market shelves, register and queue support one shopping visit. |
+| 032 | Make Chester Market shelves, register and queue support one shopping visit. **Visible Windows Chrome localhost pass (`c32305a`):** staged inside Chester Market’s entrance, walked to the checkout with the keyboard, opened the labeled wallet/price sheet, canceled without paying, then bought one $8 sandwich. Continue retained exactly one and the same debit. Queue behavior beyond that checkout is not covered. |
 | 033 | Verify one local shift pays the wallet exactly once. |
 | 034 | Verify Chester map pins, zoom and reset in the public Studio candidate. **Browser draft pass:** [#725](https://github.com/tggm803sc/tggm/pull/725) verified both Chester pins, zoom and reset at desktop and phone widths with no network requests. All nine exact hosted runs passed. Optional Studio planning map only; not published. |
-| 035 | Give both Richburg stops distinct arrivals and unambiguous signage. |
+| 035 | Give both Richburg stops distinct arrivals and unambiguous signage. **Separate access proved:** the [#761 browser runner](https://github.com/tggm803sc/tggm/pull/761) parked and rejoined the correct Richburg carriageway both ways on exact main. Current localhost southbound GPS names Chester/SC‑9. Matched north/south arrival-sign visibility checks are still open. |
 | 036 | Check real entry paths at Studio 808, The Vault, Neon Room and The Crown. |
 | 037 | Give one 721 East neighbor a routine that survives scene re-entry. |
 | 038 | Verify a usable alternative route to leasing and 2B when the elevator is unavailable. |
