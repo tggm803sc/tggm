@@ -10,7 +10,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 002 | Check the direct West End frontage separately and record the exact blockage or pass. **Verified blocked:** three northbound approaches stopped at z = -59.16 on local build `c32305a`. |
 | 003 | Verify every starter vehicle fits the garage gate without changing vehicle dimensions. **Centered approach passed:** all three choices available in a fresh Music Producer career crossed the fence and overhead door and parked on `c32305a`. Other backgrounds and angled approaches were not tested. |
 | 004 | Check that the garage door’s collision matches its visible open and closed position. **Windows Chrome verified:** solid at idle, clear through the centered approach, held above a stopped vehicle, and closed only when the sill cleared. |
-| 005 | Show loaded boxes and gear in the trunk, including after Continue. **Next:** loading and saved progress already exist; the visible cargo still needs a testable presentation. |
+| 005 | Show loaded boxes and gear in the trunk, including after Continue. **Sedan draft proof:** [#755](https://github.com/tggm803sc/tggm/pull/755) passed ten hosted workflows. A focused disposable Chromium run loaded the cargo with normal interaction, restored the visible sedan cargo state on Continue, and closed the trunk when the driver entered. Cargo van presentation and a matched image receipt remain open. |
 | 006 | Verify garage props leave the walk aisle, trunk and doors usable. |
 | 007 | Verify the driveway pull-out works behind moving street traffic without a reset. |
 | 008 | Save and Continue before load, after load and after departure with one starter car. |
