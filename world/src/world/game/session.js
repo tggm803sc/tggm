@@ -6717,11 +6717,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // all, rise over the obstruction and look down rather than clip through.
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
+    const overPorchSeam = !immediate && (currentSceneId === STACKHOUSE_FRONT.home || currentSceneId === STACKHOUSE_FRONT.street)
+      && Math.abs(player.x) <= STACKHOUSE_FRONT.halfWalk + STACKHOUSE_FRONT.radius
+      && player.z >= STACKHOUSE_FRONT.doorZ + 0.18 && player.z <= STACKHOUSE_FRONT.outerZ + 1.4
+      && (player.y || 0) < 0.45;
+    // The shared raised roof has empty space beneath it. Opt only this short
+    // walking path into true slab tests; ordinary walls keep their stock rig.
+    const blockers = (sceneInfo?.cameraBlockers || []).map(box =>
+      overPorchSeam && box.tag === 'porch-roof' ? {...box, cameraSlab:true} : box);
+    const cameraSolids = [...solidColliders(), ...blockers];
     const solvedRig = resolveFootCamera({
       target: targetPoint,
       desired,
       heading,
-      colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
+      colliders: cameraSolids,
       shoulder: footShoulder,
       side: footCameraSide,
     });
@@ -6743,13 +6752,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    const snap = immediate || sideJump;
-    const smooth = snap ? 1 : Math.min(1, delta * 7);
-    cameraPosition.lerp(solved, smooth);
-    cameraTarget.lerp(aim, Math.min(1, delta * 9));
-    if (snap) {
-      cameraPosition.copy(solved);
-      cameraTarget.copy(aim);
+    const snap = immediate || (sideJump && !overPorchSeam);
+    if (overPorchSeam) {
+      // At low frame rates a legal solver target can be a full camera tier
+      // away. Limit both eye and aim travel while their rigs blend. Check the
+      // blended lens against the destination geometry before rendering it;
+      // clearance wins if continuing the old eye would cut into a solid.
+      const mix = (from, to, speed) => Math.min(1, Math.min(delta, 0.1) * speed / Math.max(0.001, from.distanceTo(to)));
+      cameraPosition.lerp(solved, mix(cameraPosition, solved, 7));
+      cameraTarget.lerp(aim, mix(cameraTarget, aim, 6));
+      const safe = resolveCameraCollision(targetPoint, cameraPosition, cameraSolids);
+      if (safe.collided) cameraPosition.set(safe.x, safe.y, safe.z);
+    } else {
+      const smooth = snap ? 1 : Math.min(1, delta * 7);
+      cameraPosition.lerp(solved, smooth);
+      cameraTarget.lerp(aim, Math.min(1, delta * 9));
+      if (snap) {
+        cameraPosition.copy(solved);
+        cameraTarget.copy(aim);
+      }
     }
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking

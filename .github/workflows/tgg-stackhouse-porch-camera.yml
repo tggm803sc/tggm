@@ -1,0 +1,55 @@
+name: TGG Stackhouse porch camera continuity
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-stackhouse-porch-camera.yml','world/src/world/game/session.js','world/scripts/check-stackhouse-porch-camera.mjs']
+permissions:
+  contents: read
+jobs:
+  porch:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q009-porch-camera-continuity'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, candidate]
+    defaults:
+      run:
+        working-directory: game-checkout/world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.variant == 'control' && 'a8e0897de6cff7f26c7d70cc6ab43dbf43aa20bc' || github.event.pull_request.head.sha }}
+          path: game-checkout
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Walk the same threshold and record native views
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-porch"
+          git rev-parse HEAD > "$RUNNER_TEMP/tgg-porch/checkout.txt"
+          cp "$GITHUB_WORKSPACE/harness/world/scripts/check-stackhouse-porch-camera.mjs" scripts/check-stackhouse-porch-camera.mjs
+          python3 -m http.server 41919 --bind 127.0.0.1 --directory dist >/tmp/tgg-porch-camera-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41919/world.html >/dev/null
+          node scripts/check-stackhouse-porch-camera.mjs http://127.0.0.1:41919/world.html "$VARIANT" "$RUNNER_TEMP/tgg-porch" | tee "$RUNNER_TEMP/tgg-porch/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q009-porch-${{ matrix.variant }}
+          path: ${{ runner.temp }}/tgg-porch
+          if-no-files-found: warn
+          retention-days: 7
