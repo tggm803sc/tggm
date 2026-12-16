@@ -41,7 +41,7 @@ async function check(seat,action){
        x:state.foot.x,z:state.foot.z,cash:state.cash,doors:state.doors}));
     return state;
   };
-  const egress=async expected=>{
+  const egress=async (expected,liveSeat)=>{
     await page.waitForFunction(()=>/get out/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
     await page.evaluate(()=>{
       window.__q006SeatReads=[];
@@ -52,13 +52,12 @@ async function check(seat,action){
       };
       requestAnimationFrame(sample);
     });
-    if(action==='keep-seat')await page.locator('.w-touch-btn.interact').tap();
-    else await page.keyboard.press('e'); // Native keyboard action while the avatar is loading.
+    await page.locator('.w-touch-btn.interact').tap();
     await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot');
     const reads=await page.evaluate(()=>window.__q006SeatReads);
     const swings=reads.filter(r=>r.d.exiting);
     assert.ok(swings.length,'capture the actual exit animation, not just endpoint');
-    assert.ok(swings.every(r=>r.d.seat===seat),'the live seat during ACT stays the intended seat');
+    assert.ok(swings.every(r=>r.d.seat===liveSeat),'the live seat during ACT stays the intended seat');
     const active=[...new Set(swings.flatMap(r=>Object.keys(r.doors).filter(id=>r.doors[id].target===1)))];
     assert.deepEqual(active,[expected]);
     receipt[label].hinge={door:expected,max:Math.max(...swings.map(r=>r.doors[expected].open))};
@@ -78,10 +77,26 @@ async function check(seat,action){
       // loaded normally and the release does not replace avatar or save logic.
       const response=await r.fetch(),body=await response.text();
       const marker='    request.then((figure) => {';
+      const hook='    debugDriveState() {';
       assert.equal(body.split(marker).length,2);
+      assert.equal(body.split(hook).length,2);
       return r.fulfill({response,body:body.replace(marker,
         '    request.then(async figure => { window.__q006AvatarReady++; await window.__q006AvatarGate; return figure; }).then((figure) => {'
-      )});
+      ).replace(hook,`
+        debugQ006StagePendingTransition(nextSeat) {
+          const started = exitVehicle();
+          const door = seatExit?.door;
+          // The real initial loading screen blocks frames. Step only the real
+          // seat animation here to stage the concurrent fresh model handoff.
+          for (let i=0; seatExit && i<60; i++) {
+            updateVehicleDoors(vanMesh,1/60);
+            advanceSeatTransition(1/60);
+          }
+          const exited = mode==='foot';
+          if (exited && nextSeat) enterVehicle(nextSeat,{continuing:true});
+          return {started,door,exited,mode,seat:playerSeatId};
+        },
+      `+hook)});
     });
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:/^continue\b/i}).first().tap();
@@ -96,31 +111,37 @@ async function check(seat,action){
     assert.equal(prior.position.seatId,seat);
     assert.equal(prior.drive.canDrive,seat==='driver');
     assert.deepEqual([prior.drive.x,prior.drive.z,prior.drive.speed],[testPose.x,testPose.z,0]);
-    const expected=seat==='passenger'?'front-right':'front-left';
-    if(action==='exit-before-avatar'){
-      await egress(expected);
-      const foot=await take('exited-while-avatar-pending');
-      assert.equal(foot.drive.mode,'foot');
-      assert.equal(foot.identity,'loading');
+    const activeSeat=action==='switch-before-avatar'?'passenger':seat;
+    const expected=activeSeat==='passenger'?'front-right':'front-left';
+    if(action!=='keep-seat'){
+      const stage=await page.evaluate((nextSeat)=>window.__TGG_WORLD__.session.debugQ006StagePendingTransition(nextSeat),
+        action==='switch-before-avatar'?'passenger':null);
+      assert.deepEqual(stage,{started:true,door:seat==='passenger'?'front-right':'front-left',
+        exited:true,mode:action==='switch-before-avatar'?'vehicle':'foot',
+        seat:action==='switch-before-avatar'?'passenger':'driver'});
+      receipt[label].pendingTransition=stage;
+      const afterStage=await take('state-changed-while-avatar-pending');
+      assert.equal(afterStage.identity,'loading');
     }
     await release();
     await page.waitForFunction(()=>window.__TGG_WORLD__.session.playerIdentity.status==='licensed');
     const ready=await take('after-licensed-avatar');
     assert.ok(held.length,'the real loaded figure is gated before the session upgrade');
-    assert.equal(ready.drive.mode,action==='keep-seat'?'vehicle':'foot');
-    if(action==='keep-seat'){
-      assert.equal(ready.drive.seat,seat);
-      assert.equal(ready.position.seatId,seat);
-      assert.equal(ready.drive.canDrive,seat==='driver');
+    assert.equal(ready.drive.mode,action==='exit-before-avatar'?'foot':'vehicle');
+    if(action!=='exit-before-avatar'){
+      assert.equal(ready.drive.seat,activeSeat);
+      assert.equal(ready.position.seatId,activeSeat);
+      assert.equal(ready.drive.canDrive,activeSeat==='driver');
       const groundedBefore=await page.evaluate(()=>window.__TGG_WORLD__.session.debugGroundAt(13.332,2.298));
       assert.ok(groundedBefore);
-      await egress(expected);
+      await page.waitForFunction(()=>Object.values(window.__TGG_WORLD__.session.debugDoors()).every(d=>d.open===0&&d.target===0));
+      await egress(expected,activeSeat);
     }
     await page.waitForFunction(()=>Object.values(window.__TGG_WORLD__.session.debugDoors()).every(d=>d.open===0&&d.target===0));
     const end=await take('after-exit-and-close');
     assert.equal(end.drive.mode,'foot');
     assert.ok(end.foot.grounded&&!end.foot.blocked);
-    assert.equal(Math.sign(end.foot.x-testPose.x),seat==='passenger'?1:-1);
+    assert.equal(Math.sign(end.foot.x-testPose.x),activeSeat==='passenger'?1:-1);
     assert.ok(Math.abs(end.drive.x-testPose.x)<.005&&Math.abs(end.drive.z-testPose.z)<.005);
     assert.equal(end.cash,prior.cash);
     assert.equal(end.colliders,prior.colliders);
@@ -138,5 +159,6 @@ try{
   await check('passenger','keep-seat');
   await check('driver','keep-seat');
   await check('passenger','exit-before-avatar');
+  await check('driver','switch-before-avatar');
   console.log('PASS_Q006_CONTINUE_SEAT_STAYS_CURRENT_THROUGH_LICENSED_RIG');
 }finally{await browser.close();}
