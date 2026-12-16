@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
+import { createMovingDayVanBay } from './moving-day-van-bay.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
 import { applyPedals, pedalTravel, updateVehicleMotion } from './vehicle-motion.js';
 import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint, wheelRimGeometry } from './vehicle-finish.js';
@@ -114,7 +115,7 @@ export function objectiveRing(radius = 4) {
 /** Local anchor for the driver: the character origin sits at the van floor. */
 export const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
 
-export function makeVan() {
+export function makeVan(_config, { movingDayCargo = false } = {}) {
   const group = new THREE.Group();
   group.name = 'cargo-van';
   // Clear-coated paint and a polished grille are what make the van read as a
@@ -153,11 +154,13 @@ export function makeVan() {
     group.add(box(2.26, 0.04, 0.045, dark, [0, 2.272, -2.2 + i * 0.62]));
   }
   group.add(box(0.72, 0.09, 0.52, dark, [0.35, 2.28, -1.05]));
-  group.add(box(0.035, 1.12, 0.03, dark, [0, 1.67, -2.455]));
-  group.add(box(2.24, 0.03, 0.03, dark, [0, 1.13, -2.455]));
+  const rearDetail = movingDayCargo ? new THREE.Group() : group;
+  if (movingDayCargo) group.add(rearDetail);
+  rearDetail.add(box(0.035, 1.12, 0.03, dark, [0, 1.67, -2.455]));
+  rearDetail.add(box(2.24, 0.03, 0.03, dark, [0, 1.13, -2.455]));
   [-0.98, 0.98].forEach((x) => {
-    group.add(box(0.1, 0.1, 0.035, chrome, [x, 2.0, -2.462]));
-    group.add(box(0.1, 0.1, 0.035, chrome, [x, 1.52, -2.462]));
+    rearDetail.add(box(0.1, 0.1, 0.035, chrome, [x, 2.0, -2.462]));
+    rearDetail.add(box(0.1, 0.1, 0.035, chrome, [x, 1.52, -2.462]));
   });
   [-1.075, 1.075].forEach((x) => {
     group.add(box(0.15, 0.68, 1.55, paint, [x, 0.68, 1.675]));
@@ -300,7 +303,12 @@ export function makeVan() {
   });
   decal.position.set(0, 1.27, -2.47);
   decal.rotation.y = Math.PI;
-  group.add(decal);
+  rearDetail.add(decal);
+  if (movingDayCargo) {
+    const movingDayVanBay = createMovingDayVanBay({ cargo, rearDetail, paint });
+    group.userData.movingDayVanBay = movingDayVanBay;
+    group.add(movingDayVanBay.bay);
+  }
   group.userData.body = cargo;
   group.userData.chrome = chrome;
   group.userData.driverSeat = VAN_DRIVER_SEAT;

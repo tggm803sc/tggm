@@ -37,13 +37,14 @@ const BUILDERS = Object.freeze({
  * collection is nine real sizes on two silhouettes rather than nine ids that
  * all spawn the same cargo box.
  */
-export function buildVehicle(id, { paint = null } = {}) {
+export function buildVehicle(id, { paint = null, movingDayCargo = false } = {}) {
   if (!isVehicleType(id)) throw new Error(`Unknown vehicle type: ${id}`);
   const config = vehicleConfig(id);
   const body = config.bodyId || config.id;
   const builder = BUILDERS[body];
   if (!builder) throw new Error(`No builder registered for vehicle body: ${body}`);
-  const mesh = builder(config);
+  const preview = movingDayCargo === true && ['family-sedan', 'compact-sedan', 'cargo-van'].includes(id);
+  const mesh = preview ? builder(config, { movingDayCargo: true }) : builder(config);
   // Every body — shared or class-specific — is authored in base-body space and
   // the class scale maps it to its class size. The class cabins are authored in
   // the same space (see class-cabin.js), so shell, cabin and seat scale as one
