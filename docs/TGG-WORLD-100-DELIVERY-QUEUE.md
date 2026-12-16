@@ -8,8 +8,8 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 |---|---|
 | 001 | Drive The Vault → 721 East → Richburg → Chester garage; reload and verify the same car, 2B lease/keys, wallet and Rome receipt. **Partial:** garage and kitchen reached after the real payout; the combined wallet/receipt comparison changed before reload, so persistence is not passed. |
 | 002 | Check the direct West End frontage separately and record the exact blockage or pass. **Verified blocked:** three northbound approaches stopped at z = -59.16 on local build `c32305a`. |
-| 003 | Verify every starter vehicle fits the garage gate without changing vehicle dimensions. |
-| 004 | Check that the garage door’s collision matches its visible open and closed position. |
+| 003 | Verify every starter vehicle fits the garage gate without changing vehicle dimensions. **Centered approach passed:** all three choices available in a fresh Music Producer career crossed the fence and overhead door and parked on `c32305a`. Other backgrounds and angled approaches were not tested. |
+| 004 | Check that the garage door’s collision matches its visible open and closed position. **Windows Chrome verified:** solid at idle, clear through the centered approach, held above a stopped vehicle, and closed only when the sill cleared. |
 | 005 | Show loaded boxes and gear in the trunk, including after Continue. |
 | 006 | Verify garage props leave the walk aisle, trunk and doors usable. |
 | 007 | Verify the driveway pull-out works behind moving street traffic without a reset. |
