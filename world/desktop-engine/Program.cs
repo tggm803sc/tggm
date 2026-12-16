@@ -91,6 +91,7 @@ internal sealed class EngineWindow : Form
     private CancellationTokenSource? localQaStop;
     private StudioLocalQa.Result? lastLocalQa;
     private bool localQaAttempted;
+    private bool closeAfterLocalQa;
     private readonly ToolStripLabel deliveryStatus = new();
     private (Rectangle Bounds, FormWindowState State, FormBorderStyle Border)? presentation;
 
@@ -172,6 +173,7 @@ internal sealed class EngineWindow : Form
         FormClosing += (_, eventArgs) => {
             if (localQaStop is null) return;
             eventArgs.Cancel = true;
+            closeAfterLocalQa = true;
             localQaStatus.Text = "Stopping QA before closing…";
             localQaStop.Cancel();
         };
@@ -212,6 +214,7 @@ internal sealed class EngineWindow : Form
             runLocalQa.Enabled = watchLocalQa.Enabled = true;
             runLocalQa.Text = localQaAttempted ? "Run QA Again…" : "Run Next Test";
             stopLocalQa.Enabled = false;
+            if (closeAfterLocalQa && IsHandleCreated && !IsDisposed) BeginInvoke(new Action(Close));
         }
     }
 
