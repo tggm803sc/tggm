@@ -25,7 +25,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 013 | Check Exit 78 sign readability in daylight, rain and headlights. **Windows Chrome staged views (`c32305a`):** Exit 78’s advance board was readable from the same hood pose in overcast daylight, at night, and under the measured storm preset (88–89% rain, 75% road wetness). The HUD matched Exit 78 / Chester / SC-9. Headlights and visible raindrops were not confirmed, and the final exit marker needs its own view. |
 | 014 | Fix shoulder and guardrail transitions without narrowing real lanes. |
 | 015 | Test bridge approaches for wheel jolts, clipped views and invisible collisions. |
-| 016 | Verify NPC merge gaps when the player stops, accelerates or changes lanes. |
+| 016 | Verify NPC merge gaps when the player stops, accelerates or changes lanes. **Partial visible Windows Chrome localhost pass (`c32305a`):** in 24 samples the eastbound estate braked behind a stopped player, kept at least 5.03 m center-to-center, then resumed as the player accelerated. Zero hits/violations. Actual lane-change response remains open. |
 | 017 | Reduce distracting wet-road streaks while keeping reflective markings legible. |
 | 018 | Park and return to the proper carriageway at both Richburg stops. |
 | 019 | Prove two-way Rock Hill → Fort Mill → Charlotte travel through real road seams. |
