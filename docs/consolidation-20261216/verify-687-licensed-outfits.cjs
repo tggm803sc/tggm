@@ -10,8 +10,10 @@ const { networkInterfaces } = require('node:os');
 const { createServer } = require('node:http');
 const { createReadStream } = require('node:fs');
 const SOURCE_TREE='4df3e811667637d0b42f63514c053ce6ef6a9176';
-const FRAME={scene:'scene-studio',spawn:{x:0,z:-1,heading:0},hour:12,
-  cameras:{front:{yaw:Math.PI,pitch:.07,distance:3},rear:{yaw:0,pitch:.07,distance:3}}};
+// Center both Photo Mode lenses on unobstructed Studio floor: the z+ lens
+// stops before the console at z=3.2; the z- lens stays inside north wall z=-6.5.
+const FRAME={scene:'scene-studio',spawn:{x:0,z:-1.4,heading:0},hour:12,
+  cameras:{front:{yaw:Math.PI,pitch:.04,distance:3.65},rear:{yaw:0,pitch:.04,distance:3.65}}};
 const MIME={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css',
   '.json':'application/json','.glb':'model/gltf-binary','.gltf':'model/gltf+json','.png':'image/png',
   '.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2',
@@ -94,7 +96,13 @@ function regions(shot,which){
   const full=[];
   for(const x of [min[0],max[0]])for(const y of [min[1],max[1]])for(const z of [min[2],max[2]])full.push(project([x,y,z]));
   const [top,bottom]=[Math.min(...full.map(p=>p[1])),Math.max(...full.map(p=>p[1]))];
-  assert.ok(top>.025 && bottom<.975 && bottom-top>.36,'Cannot prove unobstructed full-body frame');
+  const [left,rightEdge]=[Math.min(...full.map(p=>p[0])),Math.max(...full.map(p=>p[0]))];
+  const projected={left,top,right:rightEdge,bottom,height:bottom-top,width:rightEdge-left};
+  assert.ok(left>.025 && rightEdge<.975 && top>.025 && bottom<.975 && bottom-top>.36,
+    'Cannot prove unobstructed full-body frame: '+JSON.stringify({
+      view:which,projected,actualCamera:shot.camera,player:shot.pose.player,bodyBounds:shot.body.bounds,
+      image:{width:shot.image.width,height:shot.image.height}
+    }));
   const cut=(band,offset,width,height)=>{
     const y=min[1]+band*h, axis=right.slice();
     const points=[[-1,-1],[-1,1],[1,-1],[1,1]].map(([dx,dy])=>{
@@ -167,7 +175,11 @@ async function snapshot(page,ctx,outfit,tag,view){
       if(pose.scene!==f.scene||pose.mode!=='foot'||Math.hypot(pose.player.x-f.spawn.x,pose.player.z-f.spawn.z)>.15)
         throw Error('Not at the source-specified foot-mode pose');
       const spacing=Math.hypot(camera.pos[0]-camera.target[0],camera.pos[2]-camera.target[2]);
-      if(spacing<2.75||spacing>3.04||Math.abs(camera.fov-40)>.1)throw Error('Photo camera clipped or unsettled');
+      const expectedSpacing=f.cameras[view].distance*Math.cos(f.cameras[view].pitch);
+      if(Math.abs(spacing-expectedSpacing)>.09||Math.abs(camera.fov-40)>.1)
+        throw Error('Photo camera clipped or unsettled: '+JSON.stringify({
+          view,spacing,expectedSpacing,camera,player:pose.player,bodyBounds:body.bounds
+        }));
       const image=s.capturePhoto({filter:'none'});
       if(!image?.dataUrl?.startsWith('data:image/png;base64,'))throw Error('No rendered game framebuffer PNG');
       return {identity,body,pose,camera,graphics:{profile:graphics.profile,pixelRatio:graphics.pixelRatio},

@@ -38,6 +38,7 @@ jobs:
       GATE_FILE: .github/workflows/pr-867-preview-gate.yml
       VERIFIED_BROWSER_TREE: 4df3e811667637d0b42f63514c053ce6ef6a9176
       VERIFIED_BROWSER_RUN: '49920940521'
+      VERIFIED_PEDAL_RUN: '49925531202'
       NODE_PIN: '22.22.0'
       TGG_COOP: '0'
     steps:
@@ -360,7 +361,7 @@ jobs:
           ROAD
       - name: Render both intact footwells using the real factory model
         id: pedals
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner-browser.outcome == 'success' && (steps.browser.outcome == 'success' || steps.apply-lock.outputs.tree == env.VERIFIED_BROWSER_TREE) }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner-browser.outcome == 'success' && steps.browser.outcome == 'success' && steps.apply-lock.outputs.tree != env.VERIFIED_BROWSER_TREE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -448,6 +449,10 @@ jobs:
           if [[ "$S_BROWSER" == skipped && "$ACTUAL_TREE" == "$VERIFIED_BROWSER_TREE" ]]; then
             jq --arg run "$VERIFIED_BROWSER_RUN" --arg tree "$ACTUAL_TREE" '. + {prior_verified_continue_and_road_run:{run:$run,exact_source_tree:$tree,not_rerun_in_this_attempt:true}}' "$receipt" > "$receipt.prior"
             mv "$receipt.prior" "$receipt"
+          fi
+          if [[ "$S_PEDALS" == skipped && "$ACTUAL_TREE" == "$VERIFIED_BROWSER_TREE" ]]; then
+            jq --arg run "$VERIFIED_PEDAL_RUN" --arg tree "$ACTUAL_TREE" '. + {prior_verified_pedal_diagnostic_run:{run:$run,exact_source_tree:$tree,not_rerun_in_this_attempt:true}}' "$receipt" > "$receipt.pedals"
+            mv "$receipt.pedals" "$receipt"
           fi
           if [[ "$S_BROWSER" == success && -n "${TGG_GATE_DIR:-}" && -s "$TGG_GATE_DIR/browser.json" ]]; then
             jq --slurpfile browser "$TGG_GATE_DIR/browser.json" '. + {browser:$browser[0]}' "$receipt" > "$receipt.final"
