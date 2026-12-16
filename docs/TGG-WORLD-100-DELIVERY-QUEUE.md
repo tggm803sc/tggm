@@ -71,7 +71,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 047 | Verify trunk, doors, wheels, suspension, brake and reverse lamps follow game state. **Scoped visible Windows Chrome localhost (`c32305a`):** actual steering moved the wheel (−0.42), stop reached zero speed, brake lamps brightened, and reverse reached −5.05 m/s without a hit. Task 005 separately verified the sedan trunk closes on driver entry. Reverse lamp direction, suspension, and individual wheel proof still separate. |
 | 048 | Verify Jordan’s materials and silhouette indoors, outdoors and at night. **Windows Chrome visual baseline (`c32305a`):** rear views kept hair and jacket visible in indoor, daylight and night captures. The first outdoor staging point hid the shoes behind nearby geometry, and the face was turned away. A correctly placed front/full-body capture is still needed. |
 | 049 | Verify existing wardrobe looks while seated, driving, walking and after reload. |
-| 050 | Give three recurring NPCs distinct fully 3D silhouettes with mobile fallbacks. |
+| 050 | Give three recurring NPCs distinct fully 3D silhouettes with mobile fallbacks. **Draft [#781](https://github.com/tggm803sc/tggm/pull/781):** keeps the existing full 3D rigs and gives Denise, Ray and Nia three distinct 3D silhouettes on forced asset failure. Build and ten tests passed; fallback geometry has nine fewer mesh objects and about 2,000 fewer triangles. No device timing, wardrobe edits or release. |
 
 ## 6. Animation, sound and accessibility
 | ID | Deliverable |
