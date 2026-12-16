@@ -88,3 +88,33 @@ test('Door, paint, glazing, lighting, named mount and rotating wheels stay indep
   updateVehicleLighting(vehicle,{brake:1,reverse:true});
   assert.ok(reverseMaterial.color.toArray().every(n=>n>1));
 });
+
+
+test('Horizon batches only fixed cabin surfaces and preserves every seat cushion and control mount', () => {
+  const before = makeSedan(horizon, { batchHorizon: false });
+  const after = makeSedan(horizon);
+  const beforeCabin = before.getObjectByName('sedan-cockpit');
+  const afterCabin = after.getObjectByName('sedan-cockpit');
+  assert.equal(draws(beforeCabin) - draws(afterCabin), 19);
+  assertSameVertexMultiset(submittedVertices(beforeCabin), submittedVertices(afterCabin));
+  const seatNames = ['front-left', 'front-right', 'rear-left', 'rear-right'].map(id => 'sedan-seat-' + id);
+  for (const name of seatNames) {
+    const reference = before.getObjectByName(name);
+    const seat = after.getObjectByName(name);
+    assert.equal(seat.userData.cushion.parent, seat);
+    assert.ok(after.userData.seatCushions.includes(seat.userData.cushion));
+    assert.deepEqual(seat.userData.cushion.position.toArray(), reference.userData.cushion.position.toArray());
+    assert.equal(seat.children.length, reference.children.length - 3);
+  }
+  const mountNames = ['sedan-steering-wheel', 'sedan-wheel-grip-left', 'sedan-wheel-grip-right',
+    'sedan-brake-pedal', 'sedan-accelerator-pedal', 'sedan-toe-contact-brake', 'sedan-toe-contact-accelerator',
+    'sedan-dome-light', 'sedan-rearview-mirror', 'sedan-gear-selector', 'horizon-status-screen'];
+  for (const name of mountNames) {
+    const reference = before.getObjectByName(name);
+    const mount = after.getObjectByName(name);
+    assert.ok(reference && mount, name);
+    assert.equal(draws(mount), draws(reference), name);
+    assert.deepEqual(mount.position.toArray(), reference.position.toArray(), name);
+  }
+  assert.ok(!makeSedan().getObjectByName('horizon-fixed-surface-batch'));
+});
