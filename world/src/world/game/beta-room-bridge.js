@@ -17,7 +17,11 @@ export function betaCommand(event, { parent, origin, token }) {
   if (!validBetaId(token) || event.origin !== origin || event.source !== parent) return null;
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
-  if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if (p.kind === 'grant') {
+    if (p.grantId === undefined) return { kind: 'grant' }; // Existing same-origin test clients.
+    return validBetaId(p.grantId) ? { kind: 'grant', grantId: p.grantId } : null;
+  }
+  if (p.kind === 'revoke') return { kind: 'revoke' };
   if (p.kind === 'update-checkpoint' && validBetaId(p.key)) return { kind: p.kind, nonce: p.key };
   if (p.kind === 'corridor-layout') {
     const layout = normalizeLayoutState(p.key);
@@ -57,7 +61,7 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
     if (cmd.kind === 'revoke') { revoke(); return; }
     if (cmd.kind === 'grant') {
       revoke(); armed = true;
-      emit({ kind: 'state', armed: true });
+      emit({ kind: 'state', armed: true, ...(cmd.grantId ? { grantId: cmd.grantId } : {}) });
       return;
     }
     if (cmd.kind === 'update-checkpoint') {

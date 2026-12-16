@@ -1,4 +1,6 @@
 import { mountTeamViewer } from './team-viewer.js';
+import { confirmsGameControl, connectionState } from './studio-connection-state.js';
+import './studio-connection.css';
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
@@ -12,6 +14,10 @@ export function mountBetaRoom() {
   <div data-preview-updater hidden>
     <label><input type="checkbox" data-preview-auto> Update automatically when parked</label>
     <p role="status" data-update-message></p>
+  </div>
+  <div class="tgg-connection-bar" aria-label="TGG Desktop Commander">
+    <div><strong>TGG Desktop Commander</strong><span data-studio-connection role="status" aria-live="polite">No test session</span></div>
+    <button type="button" class="button secondary" data-studio-disconnect disabled>Disconnect test room</button>
   </div>
   <button type="button" class="button primary" data-open-room>Open disposable game</button>
   <div class="beta-game" hidden>
@@ -114,6 +120,8 @@ export function mountBetaRoom() {
   const autoGrant = host.querySelector('[data-beta-auto-grant]');
   autoGrant.checked = false;
   const status = host.querySelector('[data-beta-status]');
+  const connectionLabel = host.querySelector('[data-studio-connection]');
+  const disconnect = host.querySelector('[data-studio-disconnect]');
   const live = host.querySelector('[data-live-vehicle]');
   const GAME_FEED_TIMEOUT_MS = 3500;
   let sceneExpiry;
@@ -122,8 +130,8 @@ export function mountBetaRoom() {
   const buttons = [...host.querySelectorAll('[data-key]')];
   const vehiclePad = host.querySelector('[aria-label="Vehicle controls"]');
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
-  let token = '', armed = false, requested = false, ready = false, vehicle = false, rpt;
-  const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
+  let token = '', grantId = '', feedLost = false, armed = false, requested = false, ready = false, vehicle = false, rpt;
+  const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key, ...(kind === 'grant' ? { grantId } : {}) }, location.origin);
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
   let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
   let autoResume = new URLSearchParams(location.search).get('resume-test') === '1';
@@ -136,19 +144,32 @@ export function mountBetaRoom() {
   const teamViewer = mountTeamViewer(host.querySelector('[data-team-viewer]'), () => {
     if (!feedFresh() || presenting()) return null;
     return frame.contentDocument?.querySelector('.w-canvas-host canvas');
+  }, renderConnection);
+  frame.addEventListener('load', () => {
+    if (lastSceneAt != null) loseFeed();
+    else teamViewer.setReady(false);
   });
-  frame.addEventListener('load', () => teamViewer.setReady(false));
+  function renderConnection() {
+    const next = connectionState({ open: !room.hidden, fresh: feedFresh(), lost: feedLost,
+      requested, confirmed: armed, viewing: teamViewer.isViewing() });
+    if (connectionLabel.dataset.state !== next.id) {
+      connectionLabel.dataset.state = next.id;
+      connectionLabel.textContent = next.label;
+    }
+    disconnect.disabled = room.hidden;
+  }
   document.addEventListener('fullscreenchange', () => teamViewer.setReady(feedFresh() && !presenting()));
   const canDrive = () => armed && feedFresh();
   const update = () => {
     teamViewer.setReady(feedFresh() && !presenting());
-    grant.disabled = !ready || requested;
+    grant.disabled = !ready || !feedFresh() || requested;
     autoGrant.disabled = !ready;
     stop.disabled = tvStop.disabled = !armed && !requested && !autoGrant.checked;
     if (!armed && !requested && ready) status.textContent = 'Your controls';
-    for (const b of buttons) b.disabled = !armed;
+    for (const b of buttons) b.disabled = !canDrive();
     vehiclePad.hidden = !vehicle;
-    for (const b of driveButtons) b.disabled = !armed || !vehicle;
+    for (const b of driveButtons) b.disabled = !canDrive() || !vehicle;
+    renderConnection();
     if (!armed) {
       clearInterval(rpt); rpt = null;
       live.hidden = true; live.textContent = '';
@@ -157,26 +178,28 @@ export function mountBetaRoom() {
   const arm = () => {
     if (!ready || !token || requested || !feedFresh()) return;
     requested = true;
+    grantId = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
     post('grant');
     update();
   };
   const disarm = (clearApproval = false) => {
     if (clearApproval) autoGrant.checked = false;
-    requested = false; armed = false;
+    requested = false; armed = false; grantId = '';
     if (token) post('revoke');
     update();
   };
   const loseFeed = () => {
     clearTimeout(sceneExpiry);
+    if (lastSceneAt != null || ready) feedLost = true;
     lastSceneAt = null; parkedSince = null; ready = false;
-    disarm();
+    disarm(true);
     if (!room.hidden) status.textContent = 'Game feed paused · waiting to reconnect';
   };
   open.onclick = () => {
     clearTimeout(sceneExpiry);
     lastSceneAt = null; parkedSince = null;
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
-    ready = false; armed = false; requested = false; vehicle = false; autoGrant.checked = false;
+    ready = false; armed = false; requested = false; grantId = ''; feedLost = false; vehicle = false; autoGrant.checked = false;
     const url = new URL('../world.html', location.href);
     url.searchParams.set('mission-preview', 'digital-mindset');
     url.searchParams.set('beta-room', token);
@@ -198,12 +221,13 @@ export function mountBetaRoom() {
     else disarm(true);
   };
   stop.onclick = () => disarm(true);
-  host.querySelector('[data-beta-close]').onclick = () => {
+  const closeRoom = () => {
     if (presenting()) void document.exitFullscreen().catch(() => {});
     clearTimeout(sceneExpiry);
     disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
-    room.hidden = true; open.disabled = false; update();
+    room.hidden = true; feedLost = false; open.disabled = false; update();
   };
+  host.querySelector('[data-beta-close]').onclick = disconnect.onclick = closeRoom;
   window.addEventListener('message', e => {
     const m = e.data;
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
@@ -213,12 +237,15 @@ export function mountBetaRoom() {
       clearTimeout(sceneExpiry);
       const now = Date.now();
       const fresh = lastSceneAt != null && now - lastSceneAt < GAME_FEED_TIMEOUT_MS;
+      if (!fresh && lastSceneAt != null) loseFeed();
+      feedLost = false;
       parkedSince = m.updateParked === true && !requested && !m.armed ? (fresh && parkedSince != null ? parkedSince : now) : null;
       lastSceneAt = now;
       ready = true;
       sceneExpiry = setTimeout(loseFeed, GAME_FEED_TIMEOUT_MS);
     }
-    armed = requested && feedFresh() && m.armed === true;
+    if (armed && (m.kind === 'state' || m.kind === 'scene') && m.armed === false) disarm(true);
+    if (requested && feedFresh() && confirmsGameControl(m, grantId)) armed = true;
     if (m.kind === 'update-checkpoint') { updateAck(m); return; }
     if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }
     if (m.kind === 'corridor-look' || m.kind === 'exit-guide-contrast') unsaved = true;
@@ -264,7 +291,7 @@ export function mountBetaRoom() {
   for (const button of driveButtons) button.onclick = () => {
     if (canDrive() && vehicle) post('drive', button.dataset.drive);
   };
-  window.addEventListener('pagehide', () => { clearTimeout(sceneExpiry); teamViewer.setReady(false); disarm(true); });
+  window.addEventListener('pagehide', loseFeed);
   document.addEventListener('visibilitychange', () => { if (document.hidden) loseFeed(); });
   update();
   if (autoResume) {

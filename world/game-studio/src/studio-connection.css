@@ -1,0 +1,6 @@
+.tgg-connection-bar{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.7rem .85rem;margin:.7rem 0 1rem;border:1px solid #36455b;border-radius:.65rem;background:#152134;color:#eef5ff}
+.tgg-connection-bar div{display:flex;align-items:baseline;gap:.55rem .8rem;flex-wrap:wrap}
+.tgg-connection-bar [data-studio-connection]{font-size:.94rem;color:#cbd9ec}
+.tgg-connection-bar [data-state="control"]{color:#91f4c4}
+.tgg-connection-bar [data-state="lost"]{color:#ffbb9b}
+.tgg-connection-bar button{min-height:44px}

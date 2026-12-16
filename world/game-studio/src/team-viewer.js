@@ -1,4 +1,4 @@
-export function mountTeamViewer(panel, getCanvas) {
+export function mountTeamViewer(panel, getCanvas, onViewingChange = () => {}) {
   const start = panel.querySelector('[data-team-viewer-start]');
   const end = panel.querySelector('[data-team-viewer-stop]');
   const status = panel.querySelector('[data-team-viewer-status]');
@@ -23,6 +23,7 @@ export function mountTeamViewer(panel, getCanvas) {
       }
       old.frame.remove();
       status.textContent = message;
+      onViewingChange();
     }
     render();
   }
@@ -65,7 +66,11 @@ export function mountTeamViewer(panel, getCanvas) {
         await video.play();
       };
       await Promise.race([playing(), cancellation, deadline]);
-      if (active === attempt) status.textContent = 'Live · game view only · this computer';
+      if (active === attempt) {
+        attempt.viewing = true;
+        status.textContent = 'Live · game view only · this computer';
+        onViewingChange();
+      }
     } catch {
       if (active === attempt) stop('No game picture reached the viewer. Start Live Share again while the test game is running.');
     } finally {
@@ -76,6 +81,7 @@ export function mountTeamViewer(panel, getCanvas) {
   render();
 
   return {
+    isViewing: () => active?.viewing === true,
     setReady(value) {
       ready = !!value;
       if (!ready) stop('Live Share stopped when the game feed paused.');
