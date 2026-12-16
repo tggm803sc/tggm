@@ -47,6 +47,18 @@ try {
     await form.getByLabel('View', { exact: true }).selectOption('top');
     assert.notEqual(await canvas.evaluate((e) => e.toDataURL()), initialPng);
     assert.equal(await canvas.evaluate((e) => e.getContext('2d').getImageData(0, 0, 1, 1).data[3]), 255, 'blueprint has a background');
+    await form.getByLabel('Model type').selectOption('bench');
+    await form.getByLabel('Model finish').selectOption('slate');
+    await form.getByLabel('Compact size').check();
+    const [modelName, glb] = await dl('Generate and download GLB');
+    assert.equal(modelName, 'tgg-bench-slate-compact.glb');
+    assert.equal(glb.toString('ascii',0,4),'glTF');
+    assert.equal(glb.readUInt32LE(4),2);
+    assert.equal(glb.readUInt32LE(8),glb.length);
+    const json = JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)).trim());
+    assert.equal(json.nodes.find(n=>n.extras?.kind==='bench').extras.units,'meters');
+    assert.ok(json.meshes.length>=2);
+    assert.ok(json.buffers.every(buffer=>!buffer.uri),'no external geometry URI');
     await form.getByLabel('Find furniture').fill('no matching catalog item');
     assert.equal(await form.getByRole('button', { name: 'Download PNG' }).isDisabled(), true);
     assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'disposable-career-sentinel');
