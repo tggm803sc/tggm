@@ -103,18 +103,21 @@ export async function verifyBuild(options, signal, { timeoutMs = 2400 } = {}) {
 
 export async function runBatch(options, {
   verify = verifyBuild, execute = launchTask, signal = new AbortController().signal,
-  output = () => {}, intervalMs = 2000, attemptMs = 12 * 60 * 1000, probeRetryDelayMs = 120,
+  output = () => {}, intervalMs = 2000, attemptMs = 12 * 60 * 1000, probeRetryDelayMs = 120, maxTasks = TASKS.length,
 } = {}) {
   options = checkedOptions(options);
   const first = options.startAt ? TASKS.findIndex(task => task.id === options.startAt) : 0;
+  if(!Number.isSafeInteger(maxTasks)||maxTasks<1||maxTasks>TASKS.length)throw new Error('Invalid fixed-runner task limit.');
+  const end=Math.min(first+maxTasks,TASKS.length);
+  const limited=end<TASKS.length;
   const receipt = { schema: 'tgg-world-local-qa/v1', buildId: options.sha,
     input: 'isolated-desktop-chromium-keyboard', browserMode: options.show ? 'headed' : 'headless',
-    scope: first > 0 ? 'suffix' : 'full', startAt: TASKS[first].id,
-    outcome: options.dryRun ? 'dry-run' : first > 0 ? 'partial-pass' : 'pass',
+    scope: limited ? 'bounded' : first > 0 ? 'suffix' : 'full', startAt: TASKS[first].id,
+    outcome: options.dryRun ? 'dry-run' : (limited||first>0) ? 'partial-pass' : 'pass',
     expectedEntrySha256: options.expectedEntryHash ?? null, entrySha256: null,
     reason: null, reasonCode: null, buildProbeRetries: 0,
     tasks: TASKS.map(({ id }, index) => ({
-      id, outcome: index < first ? 'not-selected' : options.dryRun ? 'planned' : 'not-run'
+      id, outcome: index < first || index >= end ? 'not-selected' : options.dryRun ? 'planned' : 'not-run'
     })) };
   if (options.dryRun) return receipt;
   const verifyPinned = async activeSignal => {
@@ -142,7 +145,7 @@ export async function runBatch(options, {
     receipt.entrySha256 = hash;
   };
 
-  for (let i = first; i < TASKS.length; i++) {
+  for (let i = first; i < end; i++) {
     const row = receipt.tasks[i];
     let why;
     const attempt = new AbortController();
