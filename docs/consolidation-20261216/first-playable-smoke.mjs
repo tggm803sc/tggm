@@ -8,7 +8,14 @@ import { isAbsolute, join, relative, resolve, sep, extname } from 'node:path';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(join(process.cwd(), 'package.json'))('playwright');
 
-const [dist, carrierSha, patchedTree, receipt] = process.argv.slice(2);
+const [dist, carrierSha, patchedTree, receipt, executablePath, browserProduct, runnerBrowserVersion] = process.argv.slice(2);
+const trustedBinaries = new Map([
+  ['/usr/local/share/chromium/chrome-linux/chrome','Chromium'],
+  ['/opt/google/chrome/google-chrome','Google Chrome'],
+]);
+assert.equal(trustedBinaries.get(executablePath), browserProduct);
+assert.ok(trustedBinaries.has(executablePath) && /^\d+\.\d+\.\d+\.\d+$/.test(runnerBrowserVersion ?? ''));
+const playwrightVersion = createRequire(join(process.cwd(), 'package.json'))('playwright/package.json').version;
 assert.ok(dist && /^[0-9a-f]{40}$/.test(carrierSha ?? '') && /^[0-9a-f]{40}$/.test(patchedTree ?? '') && receipt,
   'usage: smoke <dist> <carrier-sha> <tested-tree> <receipt>');
 const { networkInterfaces } = await import('node:os');
@@ -109,8 +116,9 @@ const plan = {code:'studio',plan:'Save the studio hour',mix:'Keep the rough take
 const blocked=[], errors=[], audio=[];
 let chapterActive=false, browser;
 try {
-  browser = await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader',
+  browser = await chromium.launch({executablePath,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader',
     '--ignore-gpu-blocklist','--disable-dev-shm-usage','--disable-background-networking','--disable-component-update']});
+  assert.equal(browser.version(), runnerBrowserVersion, 'selected browser version differs from Playwright handshake');
   const context=await browser.newContext({
     viewport:{width:plan.width,height:plan.height},serviceWorkers:'block',
     storageState:{cookies:[],origins:[
@@ -214,7 +222,9 @@ try {
     chapter_2_actual_save_continue:true,reload_receipt:restored.receipt,
     ordinary_save_sentinel_preserved:true,distinct_fake_production_origin_unchanged:true,
     prior_chapter_cash_career_music_releases_unchanged:true,chapter_media_attempts:0,
-    external_requests_and_websockets:0,chromium_version:browser.version(),
+    external_requests_and_websockets:0,
+    browser_executable:executablePath,browser_product:browserProduct,
+    browser_version:browser.version(),playwright_version:playwrightVersion,
   },null,2)+'\n',{flag:'wx',mode:0o600});
 } finally {
   try { if(browser) await browser.close(); }

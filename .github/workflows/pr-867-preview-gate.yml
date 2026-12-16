@@ -197,26 +197,54 @@ jobs:
           set -euo pipefail
           cd "$TGG_GATE_DIR/source/world"
           npm run build
-      - name: Install the lockfile's Playwright Chromium
-        id: chromium
+      - name: Select trusted runner-installed Chromium or Chrome (no downloads)
+        id: runner-browser
         shell: bash
         run: |
           set -euo pipefail
-          cd "$TGG_GATE_DIR/source/world"
-          ./node_modules/.bin/playwright install --with-deps chromium
+          runner_browser='' browser_version='' product=''
+          for entry in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable; do
+            [ -x "$entry" ] || continue
+            path="$(readlink -f -- "$entry")"
+            case "$path" in
+              /usr/local/share/chromium/chrome-linux/chrome) expected=Chromium ;;
+              /opt/google/chrome/google-chrome) expected='Google Chrome' ;;
+              *) continue ;;
+            esac
+            [[ -f "$path" && -x "$path" && "$(stat -c '%u' -- "$path")" == 0 ]] || continue
+            # No group/world write bit: the path must come from the runner image.
+            mode="$(stat -c %a -- "$path")"
+            [[ "$mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 0022) == 0 )) || continue
+            version="$(env -i HOME="$HOME" PATH=/usr/bin:/bin timeout 10 "$path" --version)" || continue
+            [[ "$version" =~ ^(Chromium|Google\ Chrome)\ ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+) ]] || continue
+            [[ "${BASH_REMATCH[1]}" == "$expected" ]] || continue
+            product="${BASH_REMATCH[1]}"
+            browser_version="${BASH_REMATCH[2]}"
+            runner_browser="$path"
+            break
+          done
+          if [[ -z "$runner_browser" ]]; then
+            echo 'No trusted runner-installed Chromium or Google Chrome found; refusing fallback download.' >&2
+            exit 1
+          fi
+          printf '%s\n%s\n%s\n' "$runner_browser" "$product" "$browser_version" > "$TGG_GATE_DIR/runner-browser.txt"
+          printf '%s %s (%s)\n' "$product" "$browser_version" "$runner_browser"
+          printf 'path=%s\nproduct=%s\nversion=%s\n' "$runner_browser" "$product" "$browser_version" >> "$GITHUB_OUTPUT"
       - name: Open exact built World with only loopback available
         id: browser
         shell: bash
         run: |
           set -euo pipefail
           cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
           sudo -n unshare --net -- bash -ceu '
             ip link set dev lo up
             test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
             exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
-              "$3" "$4" "$5" "$6" "$7" "$8"
+              "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
           ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/first-playable-smoke.mjs" \
-             "$PWD/dist" "$GITHUB_SHA" "$EXPECTED_PATCHED_TREE" "$TGG_GATE_DIR/browser.json"
+             "$PWD/dist" "$GITHUB_SHA" "$EXPECTED_PATCHED_TREE" "$TGG_GATE_DIR/browser.json" "${installed[@]}"
       - name: Recheck carrier, main, base and exact staged tree
         id: recheck
         shell: bash
@@ -240,7 +268,10 @@ jobs:
           S_INSTALL: ${{ steps.install.outcome }}
           S_UNIT: ${{ steps.unit.outcome }}
           S_BUILD: ${{ steps.build.outcome }}
-          S_CHROMIUM: ${{ steps.chromium.outcome }}
+          S_RUNNER_BROWSER: ${{ steps.runner-browser.outcome }}
+          RUNNER_BROWSER_PATH: ${{ steps.runner-browser.outputs.path }}
+          RUNNER_BROWSER_PRODUCT: ${{ steps.runner-browser.outputs.product }}
+          RUNNER_BROWSER_VERSION: ${{ steps.runner-browser.outputs.version }}
           S_BROWSER: ${{ steps.browser.outcome }}
           S_RECHECK: ${{ steps.recheck.outcome }}
         run: |
@@ -254,14 +285,16 @@ jobs:
             --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg node "$NODE_PIN" \
             --arg image_os "${ImageOS:-unknown}" --arg image_version "${ImageVersion:-unknown}" \
             --arg event "$S_EVENT" --arg scope "$S_CARRIER" --arg apply "$S_APPLY" --arg syntax "$S_SYNTAX" \
-            --arg install "$S_INSTALL" --arg unit "$S_UNIT" --arg build "$S_BUILD" --arg chromium "$S_CHROMIUM" \
+            --arg install "$S_INSTALL" --arg unit "$S_UNIT" --arg build "$S_BUILD" --arg runner_browser "$S_RUNNER_BROWSER" \
+            --arg executable "$RUNNER_BROWSER_PATH" --arg product "$RUNNER_BROWSER_PRODUCT" --arg version "$RUNNER_BROWSER_VERSION" \
             --arg browser "$S_BROWSER" --arg recheck "$S_RECHECK" \
             '{repository:$repo,ref:$ref,carrier_sha:$carrier,base_ref:$base_ref,base_sha:$base,pinned_main:$main,
               expected_patch_sha256:$patch,expected_tree:$tree,applied_tree:($applied|select(length>0)//null),
               verified_patch_sha256:($patch_observed|select(length>0)//null),run_id:$run,run_attempt:$attempt,
               runner:{label:"ubuntu-latest",image_os:$image_os,image_version:$image_version,node_pin:$node},
+              browser_executable:{path:$executable,product:$product,version:$version},
               checks:{event:$event,carrier:$scope,checked_apply:$apply,syntax:$syntax,npm_ci:$install,world_test:$unit,
-                world_build:$build,chromium_install:$chromium,chapter2_continue_and_fake_origin_isolation:$browser,refs_after:$recheck}}' > "$receipt"
+                world_build:$build,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,refs_after:$recheck}}' > "$receipt"
           if [[ "$S_BROWSER" == success && -n "${TGG_GATE_DIR:-}" && -s "$TGG_GATE_DIR/browser.json" ]]; then
             jq --slurpfile browser "$TGG_GATE_DIR/browser.json" '. + {browser:$browser[0]}' "$receipt" > "$receipt.final"
             mv "$receipt.final" "$receipt"
