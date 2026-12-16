@@ -117,7 +117,7 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         return;
       }
       if (currentScene !== startScene || !state.canDrive) throw new Error(name + ' lost its driving scene: ' + JSON.stringify({ currentScene, state }));
-      await onMotion?.(state, segment);
+      if (await onMotion?.(state, segment)) continue;
       const [x0, z0] = points[segment];
       const [x1, z1] = points[segment + 1];
       const dx = x1 - x0;
@@ -234,7 +234,11 @@ try {
     const ms=Date.now()-started;
     if(ms-last>=250){ samples.push({ms,segment,x:v.x,z:v.z,speed:v.speed,heading:v.heading});last=ms; }
     const [wanted,at]=desired[frames.length-1]||[];
-    if(at?.(v)) await stamp(wanted,v,segment);
+    if(!at?.(v)) return false;
+    // Native captures can take seconds; never hold a steering input through one.
+    await applyRoadKeys(new Set());
+    await stamp(wanted,v,segment);
+    return true;
   }});
   await driveUntil('Space', (_,v)=>Math.abs(v.speed)<=0.5,direction+':stop-in-aisle');
   const end=await drive();

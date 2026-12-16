@@ -25,6 +25,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: node --test test/corridor-exit-signs.test.js test/corridor-richburg-paired.test.js test/corridor-richburg-rest-area.test.js test/corridor-richburg-restrooms.test.js
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Capture real moving driver approach and facility entrance
@@ -39,7 +40,7 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41931/world.html >/dev/null
-          TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-richburg-signs" node scripts/check-richburg-arrival-signs.mjs http://127.0.0.1:41931/world.html | tee "$RUNNER_TEMP/tgg-richburg-signs/run.log"
+          TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-richburg-signs" node scripts/check-richburg-arrival-signs.mjs http://127.0.0.1:41931/world.html 2>&1 | tee "$RUNNER_TEMP/tgg-richburg-signs/run.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
