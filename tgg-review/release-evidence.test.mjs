@@ -81,3 +81,5 @@ test('owner-readable status exports no paths, hashes, names or raw review detail
   assert.doesNotMatch(JSON.stringify(val.operatorSummary),/private-|private\.invalid|d{64}/);
   assert.equal(review({...good,head:'invalid'}).operatorSummary,null);
 });
+
+import './release-evidence-shipper.test.mjs';
