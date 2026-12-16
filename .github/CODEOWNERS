@@ -1,0 +1,11 @@
+# CODEOWNERS - assigns ownership and allows github-actions[bot] to approve reviews
+
+# Allow github-actions[bot] to submit APPROVE reviews on PRs
+github-actions[bot] @github-actions[bot]
+
+# Team or individual owners (if needed)
+# olandusgood74-arch @tggm-teams/architects
+# ducegood969-afktg @tggm-teams/reviewers
+
+# Default: all paths inherit these owners
+*

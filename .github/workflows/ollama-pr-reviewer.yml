@@ -1,0 +1,59 @@
+name: Ollama AI PR Reviewer
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm'
+    runs-on: self-hosted
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Ollama Review & Submit Decision
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          $diff = git diff "$env:BASE_SHA" "$env:HEAD_SHA" -- . ':!package-lock.json' ':!yarn.lock' ':!pnpm-lock.yaml' | Out-String
+          if ($diff.Length -gt 24000) {
+            $diff = $diff.Substring(0, 24000) + "`n... [diff truncated]"
+          }
+
+          $prompt = @"
+          You are an independent senior code reviewer auditing a GitHub Pull Request.
+          Check the diff below for bugs, security issues, broken logic, or accidental secrets.
+          Rules:
+          - Line 1 MUST be strictly either APPROVE or COMMENT.
+          - Use APPROVE if the changes are safe, coherent, and free of critical issues.
+          - Use COMMENT if you find bugs, security risks, or incomplete code that needs attention.
+          - Starting on Line 2, provide a concise bullet-point summary of your findings.
+
+          PR Title: $env:PR_TITLE
+          Diff:
+          $diff
+"@
+
+          $response = $prompt | ollama run qwen2.5-coder:7b | Out-String
+          $lines_arr = ($response.Trim() -split "`r?`n")
+          $verdict = $lines_arr[0].Trim().ToUpper()
+          $body = ($lines_arr[1..($lines_arr.Length - 1)] -join "`n").Trim()
+          if (-not $body) { $body = "Automated Ollama code review completed." }
+
+          if ($verdict -match "APPROVE") {
+            gh pr review $env:PR_NUMBER --approve -b "**Ollama AI Review (Approved):**`n`n$body"
+          } else {
+            gh pr review $env:PR_NUMBER --comment -b "**Ollama AI Review (Needs Attention):**`n`n$body"
+          }
