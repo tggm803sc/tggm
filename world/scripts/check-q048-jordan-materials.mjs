@@ -42,8 +42,8 @@ try {
   }, null,{timeout:60000});
 
   const shots=[
-    {id:'indoor-living',scene:'scene-family-home',hour:11,x:-1.4,z:5.55,cx:-0.3,cz:2.95},
-    {id:'indoor-alt',scene:'scene-family-home',hour:11,x:0,z:1.25,cx:0.32,cz:4.2},
+    {id:'indoor-living',scene:'scene-family-home',hour:11,x:-1.4,z:5.55,cx:1.85,cz:5.55},
+    {id:'indoor-alt',scene:'scene-family-home',hour:11,x:-.80,z:4.65,cx:2.45,cz:4.65},
     {id:'outdoor-day',scene:'scene-corridor',hour:14,x:33.6,z:164.3,cx:33.15,cz:161.5},
     {id:'outdoor-night',scene:'scene-corridor',hour:1,x:33.6,z:164.3,cx:33.15,cz:161.5},
   ];
@@ -51,10 +51,20 @@ try {
   for(const shot of shots) {
     const camera=await page.evaluate(({scene,hour,x,z,cx,cz})=>{
       const s=window.__TGG_WORLD__.session;
+      s.endPhotoMode();
       if(s.debugState.sceneId!==scene) s.enterScene(scene);
       s.debugSetDay(1);
       s.debugSetHour(hour);
-      s.debugTeleport(x,z,Math.atan2(cx-x,cz-z));
+      const heading=Math.atan2(cx-x,cz-z);
+      s.debugTeleport(x,z,heading);
+      if(scene==='scene-family-home'){
+        // Use the native photo ray to keep the lens out of walls. Stay on a
+        // lateral line within the same room, not across a room boundary.
+        s.startPhotoMode();
+        const pose={yaw:heading+Math.PI,pitch:-.24,distance:Math.hypot(cx-x,cz-z)};
+        s.setPhotoPose(pose);
+        return {mode:'native-photo',request:pose,requestedEye:{x:cx,y:1.3,z:cz}};
+      }
       // A collision-driven eye camera can leave the model hidden when an
       // observer pose is pinned. First solve a clear third-person view.
       for(const yaw of [0,1.57,-1.57,3.14,.78,-.78,2.36,-2.36,0]) {
@@ -64,9 +74,9 @@ try {
       }
       return s.debugObserve({x:cx,y:1.3,z:cz,tx:x,ty:.88,tz:z});
     },shot);
-    await page.evaluate(()=>new Promise(resolve=>{
-      let n=0; const step=()=>++n>=8?resolve():requestAnimationFrame(step); requestAnimationFrame(step);
-    }));
+    await page.evaluate((count)=>new Promise(resolve=>{
+      let n=0; const step=()=>++n>=count?resolve():requestAnimationFrame(step); requestAnimationFrame(step);
+    }), camera.mode==='native-photo' ? 24 : 8);
     const r=await page.evaluate(()=>{
       const w=window.__TGG_WORLD__, s=w.session;
       return {pose:s.debugPose(),body:s.debugBody(),head:s.debugHead(),identity:s.playerIdentity,light:s.debugState.timeOfDay,
@@ -75,18 +85,21 @@ try {
     assert.equal(r.pose.scene,shot.scene);
     assert.equal(r.identity.asset,'casual-man-cc0');
     const meshVisible=r.body.visible && r.body.visibleSkinnedMeshes>0 && r.body.visibleTriangles>=1000;
-    const [dx,dz]=[camera.camera.x-r.head.x,camera.camera.z-r.head.z];
-    const front=(dx*r.head.fx+dz*r.head.fz)/Math.hypot(dx,dz);
+    const actualCamera=camera.camera || r.pose.camera;
+    const [dx,dz]=[actualCamera.x-r.head.x,actualCamera.z-r.head.z];
+    const front=Math.max(-1,Math.min(1,(dx*r.head.fx+dz*r.head.fz)/Math.hypot(dx,dz)/Math.hypot(r.head.fx,r.head.fz)));
     const judgedReady=meshVisible && front>.90;
-    const frame={id:shot.id,...r,camera,front,judgedReady};
-    await page.screenshot({path:join(out,shot.id+'.png'), timeout:35000});
+    const frame={id:shot.id,...r,camera,actualCamera,front,judgedReady};
+    const photo=await page.evaluate(()=>window.__TGG_WORLD__.session.capturePhoto());
+    assert.ok(photo?.width>300 && photo.height>220,'real canvas capture required');
+    await writeFile(join(out,shot.id+'.png'),Buffer.from(photo.dataUrl.split(',')[1],'base64'));
     frames.push(frame);
-    console.log('Q048 FRAME '+JSON.stringify({id:shot.id,scene:r.pose.scene,camera:camera.camera,light:r.light,hour:r.hour,body:r.body,front}));
+    console.log('Q048 FRAME '+JSON.stringify({id:shot.id,scene:r.pose.scene,camera:actualCamera,light:r.light,hour:r.hour,body:r.body,front}));
   }
   assert.deepEqual(frames[2].camera,frames[3].camera,'exterior day/night must have identical lens pose');
   assert.equal(frames[2].light,'day'); assert.equal(frames[3].light,'night');
   assert.deepEqual(errors,[]);
-  await writeFile(join(out,'q048-evidence.json'),JSON.stringify({disposable:true,staged:true,physicalDevice:false,
+  await writeFile(join(out,'q048-evidence.json'),JSON.stringify({disposable:true,staged:true,hudFreeActualCanvas:true,physicalDevice:false,
     source:process.env.TGG_CAPTURE_SHA || null,browser:browser.version(),frames},null,2)+'\n');
   assert.ok(frames.slice(0,2).some(x=>x.judgedReady) && frames.slice(2).every(x=>x.judgedReady), 'insufficient eligible front-facing genuine geometry; frames retained for inspection');
 } finally { await browser.close(); }
