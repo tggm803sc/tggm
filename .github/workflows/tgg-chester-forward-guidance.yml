@@ -1,0 +1,44 @@
+name: TGG Chester early ramp guidance and yielding playtest
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-chester-forward-guidance.yml','world/src/world/geo/guidance.js','world/scripts/check-chester-southbound-split.mjs','world/test/chester-forward-guidance.test.js']
+permissions:
+  contents: read
+jobs:
+  chester:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q011-chester-forward-ramp-guidance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Test the published route and existing missed-exit contract
+        run: node --test test/corridor.test.js test/chester-forward-guidance.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Pin real phone route, yield to traffic, and drive the Chester connector
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-chester-forward"
+          git rev-parse HEAD > "$RUNNER_TEMP/tgg-chester-forward/checkout.txt"
+          python3 -m http.server 41933 --bind 127.0.0.1 --directory dist >/tmp/tgg-chester-forward-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41933/world.html >/dev/null
+          node scripts/check-chester-southbound-split.mjs http://127.0.0.1:41933/world.html "$RUNNER_TEMP/tgg-chester-forward" | tee "$RUNNER_TEMP/tgg-chester-forward/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q011-chester-forward-guidance-evidence
+          path: ${{ runner.temp }}/tgg-chester-forward
+          retention-days: 7
+          if-no-files-found: warn
