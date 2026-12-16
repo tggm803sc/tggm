@@ -33,3 +33,41 @@ jobs:
           node --check tgg-review/cli.mjs
           node --check tgg-review/guide.mjs
           node --test tgg-review/engine.test.mjs
+
+  review-guide-cli-smoke:
+    name: Review Guide CLI smoke
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TGG_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      TGG_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run Review Guide CLI on exact PR base and head
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/tgg-review-cli-smoke"
+          mkdir -p "$OUT"
+          node tgg-review/cli.mjs --base "$TGG_BASE_SHA" --head "$TGG_HEAD_SHA" --out "$OUT"
+          test -s "$OUT/review.json"
+          test -s "$OUT/review-guide.json"
+          test -s "$OUT/review-guide.md"
+          REVIEW_JSON="$OUT/review.json" GUIDE_JSON="$OUT/review-guide.json" \
+          TGG_BASE_SHA="$TGG_BASE_SHA" TGG_HEAD_SHA="$TGG_HEAD_SHA" \
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const review=JSON.parse(fs.readFileSync(process.env.REVIEW_JSON,'utf8'));
+          const guide=JSON.parse(fs.readFileSync(process.env.GUIDE_JSON,'utf8'));
+          if(review.schema!=='tgg.review.v1'||review.change?.base!==process.env.TGG_BASE_SHA||review.change?.head!==process.env.TGG_HEAD_SHA)
+            throw Error('review_schema_or_heads_mismatch');
+          if(guide.schema!=='tgg.review-guide.v1'||guide.base!==process.env.TGG_BASE_SHA||guide.head!==process.env.TGG_HEAD_SHA||!Array.isArray(guide.chapters))
+            throw Error('guide_schema_or_heads_mismatch');
+          console.log(JSON.stringify({base:guide.base,head:guide.head,chapters:guide.chapters.length,findings:review.findings?.length||0}));
+          NODE
