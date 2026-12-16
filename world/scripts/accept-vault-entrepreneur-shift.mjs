@@ -56,7 +56,7 @@ try {
   assert.deepEqual(await snapshot(), before, 'closed venue cannot pay');
 
   await stageVault(21);
-  await prompt.filter({ hasText: /close the room deal · Pay \$320 · No shift fee · Hustler/i }).waitFor();
+  await prompt.filter({ hasText: /close the room deal · Earn \$320 · No shift fee · Hustler/i }).waitFor();
   assert.deepEqual(await snapshot(), before, 'reading the disclosed fee is free');
   console.log('Q076 before', JSON.stringify({ cash: before.cash, prompt: await prompt.textContent() }));
   await interact();
