@@ -1132,8 +1132,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
-    mesh.position.set(data.position.x, 0, data.position.z);
-    mesh.rotation.y = data.heading || 0;
+    // Derive the initial pose from the current city clock, not the last time
+    // this scene was mounted. The actor's save-backed identity stays the same.
+    const initial = data.routine?.(cityHour) || { ...data.position, heading: data.heading || 0 };
+    mesh.position.set(initial.x, 0, initial.z);
+    mesh.rotation.y = initial.heading;
     engine.scene.add(mesh);
     return { data, mesh, character, baseY: 0, visual };
   }
@@ -7881,9 +7884,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
     npcs.forEach((npc, index) => {
+      const routine = npc.data.routine?.(cityHour);
+      if (routine) {
+        npc.mesh.position.x = routine.x;
+        npc.mesh.position.z = routine.z;
+      }
       const near = distance(player, npc.mesh.position);
-      if (near < 7) {
-        const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
+      if (routine?.speed > 0) {
+        npc.mesh.rotation.y = routine.heading;
+      } else if (near < 7 || routine) {
+        const yaw = near < 7
+          ? Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z)
+          : routine.heading;
         const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
       }
@@ -7891,7 +7903,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
       if (!npc.visual?.update(delta, talking)) {
         const figure = npc.visual?.fallback || npc.mesh;
-        animateAvatar(figure, { speed: 0, time, talking });
+        animateAvatar(figure, { speed: routine?.speed || 0, time, talking });
         updateStudioFace(figure, { time, talking });
       }
     });

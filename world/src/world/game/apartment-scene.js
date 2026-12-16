@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { box, material, signTexture } from './meshes.js';
 import { roofVolume } from './weather-exclusion.js';
 import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apartments.js';
+import { tashaCourtyardRoutine } from './apartment-neighbor-routine.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
@@ -848,7 +849,7 @@ export function buildApartments({ settings = {} } = {}) {
   const placements = {
     'darius-cole': { x: 19.4, z: 2.2, heading: -1.4 },
     'marcus-vance': { x: 3.2, z: 10.6, heading: 0.2 },
-    'tasha-monroe': { x: -10.5, z: 9.5, heading: 1.1 },
+    'tasha-monroe': tashaCourtyardRoutine(0),
     'nia-brooks': { x: 7.2, z: -5.2, heading: 2.4 },
     'mr-henderson': { x: -14.5, z: -6.4, heading: 0.8 },
   };
@@ -861,6 +862,7 @@ export function buildApartments({ settings = {} } = {}) {
       heading: at.heading,
       label: person.name,
       name: person.name,
+      ...(person.id === 'tasha-monroe' && { routine: tashaCourtyardRoutine }),
       role: `${person.role} · ${person.unit}`,
       lines: { idle: person.lines.idle, near: person.lines.studio },
     };
