@@ -27,6 +27,12 @@ try {
     await page.locator('.w-touch-btn.interact').tap();
     await page.waitForFunction(() => !window.__TGG_WORLD__.session.debugBody()?.openingBed);
   }
+  const cinematic = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
+  async function finishOpeningCut() {
+    if (await cinematic.isVisible()) await cinematic.tap();
+    await page.waitForFunction(() => !window.__TGG_WORLD__.session.cinematicActive);
+  }
+  await finishOpeningCut();
   // Stage only the seated starting position in the disposable career.
   await page.evaluate(() => window.__TGG_WORLD__.session.debugEnterVehicle());
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
@@ -67,14 +73,28 @@ try {
   await events('touchEnd');
   await start('.w-touch-btn.gas');
   assert.ok((await state()).y < 0, 'fresh gas works after cancellation');
-  await page.getByRole('button', { name: 'Pause', exact: true }).evaluate(button => button.click());
+  const pause = await page.getByRole('button', { name: 'Pause', exact: true }).boundingBox();
+  assert.ok(pause, 'Pause control not on screen');
+  await page.mouse.click(pause.x + pause.width / 2, pause.y + pause.height / 2);
   await page.waitForFunction(() => window.__TGG_WORLD__.hud.paused);
   assert.deepEqual(await state(), neutral, 'pause neutralizes an already held gas control');
   await events('touchEnd');
   await blur();
   assert.equal(await page.evaluate(() => window.__TGG_WORLD__.hud.paused), true, 'focus loss must not resume a paused game');
   console.log('Q085: held gas, brake and reverse cleared; Pause held through focus loss');
-  await page.keyboard.press('Escape');
+  const beforeResume = await page.evaluate(() => {
+    const world = window.__TGG_WORLD__;
+    const overlay = document.querySelector('.w-pause');
+    const button = overlay?.querySelector('.tgg-pause-item.is-primary');
+    return { cinematic: world.session.cinematicActive, phone: world.hud.phoneOpen,
+      dialogue: world.hud.dialogueOpen, hidden: overlay?.hidden, rootAttached: overlay?.isConnected,
+      button: button?.textContent, display: button && getComputedStyle(button).display,
+      visibility: button && getComputedStyle(button).visibility,
+      focus: document.activeElement?.tagName };
+  });
+  console.log('Q085 resume preflight', JSON.stringify(beforeResume));
+  await finishOpeningCut();
+  await page.locator('.w-pause:not([hidden]) .tgg-pause-item.is-primary').tap({ timeout: 15000 });
   await page.waitForFunction(() => !window.__TGG_WORLD__.hud.paused);
   assert.deepEqual(await state(), neutral, 'resume does not replay gas');
   await start('.w-touch-btn.gas');
