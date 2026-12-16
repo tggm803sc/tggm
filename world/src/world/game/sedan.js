@@ -22,6 +22,7 @@ import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-f
 import { updateVehicleMotion } from './vehicle-motion.js';
 import { buildHorizonRear } from './horizon-rear.js';
 import { buildHorizonFront } from './horizon-front.js';
+import { createMovingDayBoot } from './moving-day-boot.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -75,7 +76,7 @@ function batchFixedSiblings(parent, materials, keep = null) {
   }
 }
 
-export function makeSedan(variant = config, { batchHorizon = true, legacyHorizonFront = false } = {}) {
+export function makeSedan(variant = config, { batchHorizon = true, legacyHorizonFront = false, movingDayCargo = false } = {}) {
   const horizon = variant.id === VEHICLE_TYPES.FAMILY_SEDAN;
   const batch = horizon && batchHorizon;
   const group = new THREE.Group();
@@ -112,14 +113,19 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   const rearHeight = BELT_Y - 0.28;
   const rearLength = Math.abs(BOOT_BACK_Z - BOOT_FRONT_Z) + 0.06;
   const rearPosition = [0, 0.28 + rearHeight / 2, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2];
+  const rear = horizon
+    ? new THREE.Mesh(new RoundedBoxGeometry(1.86, rearHeight, rearLength, 2, 0.085), paint)
+    : box(1.86, rearHeight, rearLength, paint, rearPosition);
   if (horizon) {
-    const quarter = new THREE.Mesh(new RoundedBoxGeometry(1.86, rearHeight, rearLength, 2, 0.085), paint);
-    quarter.name = 'horizon-rear-quarter';
-    quarter.position.set(...rearPosition);
-    group.add(quarter);
-  } else {
-    group.add(box(1.86, rearHeight, rearLength, paint, rearPosition));
+    rear.name = 'horizon-rear-quarter';
+    rear.position.set(...rearPosition);
   }
+  if (movingDayCargo) {
+    // Keep the switchable closed shell out of the fixed-sibling material batch.
+    const switchableRear = new THREE.Group();
+    switchableRear.add(rear);
+    group.add(switchableRear);
+  } else group.add(rear);
   [-0.86, 0.86].forEach((x) => {
     group.add(box(0.16, 0.5, 2.12, paint, [x, 0.55, 0.34]));
   });
@@ -314,7 +320,13 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   bootLid.name = 'sedan-boot-lid';
   bootLid.position.set(0, DECK_Y, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2);
   bootLid.rotation.x = 0.014;
-  group.add(bootLid);
+  const cargoBoot = movingDayCargo ? createMovingDayBoot({
+    rear, lid: bootLid, paint, frontZ: BOOT_FRONT_Z, backZ: BOOT_BACK_Z, deckY: DECK_Y, beltY: BELT_Y,
+  }) : null;
+  if (cargoBoot) {
+    group.add(cargoBoot.pivot, cargoBoot.bay);
+    group.userData.movingDayBoot = cargoBoot;
+  } else group.add(bootLid);
   // Shut line down both flanks of the lid and the chrome strip across the deck
   // edge, so the panel is a lid with a gap, not a paint seam.
   [-0.906, 0.906].forEach((x) => {
@@ -324,7 +336,10 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   if (!horizon) {
     const spoiler = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.025, 0.12, 2, 0.01), roofPaint);
     spoiler.position.set(0, DECK_Y + 0.045, BOOT_BACK_Z + 0.06);
-    group.add(spoiler);
+    if (cargoBoot) {
+      spoiler.position.sub(cargoBoot.pivot.position);
+      cargoBoot.pivot.add(spoiler);
+    } else group.add(spoiler);
   }
 
   const headlight = new THREE.SpotLight('#eaf4ff', 0, 62, Math.PI / 5.2, 0.5, 1.7);

@@ -142,6 +142,9 @@ import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
 import { updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
+import { showMovingDayCargo } from './moving-day-boot.js';
+import { showMovingDayVanCargo } from './moving-day-van-bay.js';
+import { parkedCargoFitsGarage } from './moving-day-cargo-clearance.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
@@ -2013,7 +2016,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function spawnVan(position, typeId = activeVehicleType) {
     activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.FAMILY_SEDAN;
-    vanMesh = buildVehicle(activeVehicleType);
+    vanMesh = buildVehicle(activeVehicleType, {
+      movingDayCargo: currentSceneId === 'scene-family-home' && awaitingStarterGarageDeparture(save),
+    });
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;
     vanMesh.traverse((node) => {
@@ -7960,6 +7965,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
+    const boot = vanMesh?.userData?.movingDayBoot;
+    const cargoBay = vanMesh?.userData?.movingDayVanBay;
+    if (boot || cargoBay) {
+      const garage = currentSceneId === 'scene-family-home' && homeRoomAt(player.x, player.z);
+      const state = {
+        vehicleId: activeVehicleType, activeVehicleId: save?.world?.garage?.activeVehicleId,
+        pending: awaitingStarterGarageDeparture(save),
+        done: save?.world?.entry?.movingDay?.done,
+        inGarage: parkedCargoFitsGarage(vanState, currentVehicleConfig().dimensions, garage),
+        onFoot: mode === 'foot' && !seatEntry && !seatExit,
+        reachable: canReachHomeVehicle(),
+        stopped: Math.abs(vanState.speed) < 0.1,
+      };
+      boot?.setOpen(showMovingDayCargo(state));
+      cargoBay?.setOpen(showMovingDayVanCargo(state));
+    }
     updateTransportRide(delta);
     updateTransportPassenger(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
@@ -8804,6 +8825,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Select a garage vehicle in the live world, not only in the save. */
     setActiveVehicle(id) {
       return switchVehicleType(id);
+    },
+
+    debugMovingDayCargo() {
+      const preview = vanMesh?.userData?.movingDayBoot || vanMesh?.userData?.movingDayVanBay;
+      return preview ? { open: preview.open, cargoVisible: preview.bay.visible, vehicleId: activeVehicleType } : null;
     },
 
     debugSetVan(x, z, heading = vanState?.heading || 0) {
