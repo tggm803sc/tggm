@@ -58,7 +58,10 @@ const probe=`
           const center=facePosition(face);
           const normal=new THREE.Vector3(0,0,-1).transformDirection(face.matrixWorld);
           const ray=center.clone().sub(saved.position).normalize().reflect(normal);
-          const panelCenter=center.clone().addScaledVector(ray,4.2);
+          const localCenter=vanMesh.worldToLocal(center.clone());
+          const localStep=vanMesh.worldToLocal(center.clone().add(ray)).sub(localCenter);
+          if(!(localStep.z<0))throw Error('mirror witness ray must point to the rear');
+          const panelCenter=center.clone().addScaledVector(ray,(-3.20-localCenter.z)/localStep.z);
           board.position.copy(panelCenter);
           board.lookAt(center);
           board.updateMatrixWorld(true);
@@ -83,6 +86,25 @@ const probe=`
               captures.push({color,png:capture(),draws:draws-count,pose:pose()});
             }
           } finally { face.onBeforeRender=before; }
+          // A one-frame QA face identifier distinguishes a rendered-but-occluded
+          // draw submission from actual pixels. Restore original material before
+          // every normal capture and never include the identifier in the result image.
+          const visibleId = () => {
+            const prior=face.material;
+            const marker=new THREE.MeshBasicMaterial({color:0xff00a0,toneMapped:false});
+            face.material=marker;
+            try{return capture();}finally{face.material=prior;marker.dispose();}
+          };
+          const interiorVisibility=visibleId();
+          let exterior=null;
+          if(face!==rear) {
+            cam.position.copy(center).addScaledVector(normal,1.85);
+            // Stay outside the side window rather than looking through the body.
+            cam.position.x+=(name==='driver-wing'?-1:1)*0.65;
+            cam.lookAt(lensPoint);
+            cam.updateMatrixWorld(true);
+            exterior={frame:capture(),id:visibleId()};
+          }
           // A direct exterior witness sees the same probe panels, one color at
           // a time. This image is evidence for the change behind the car, not
           // a mirror or a substitute for the driver's view.
@@ -93,7 +115,7 @@ const probe=`
             board.material.color.setHex(color);
             witnessFrames.push({color,png:capture()});
           }
-          model.frames.push({name,aim,lensUV,rearLocal,captures,witnessFrames});
+          model.frames.push({name,aim,lensUV,rearLocal,captures,witnessFrames,interiorVisibility,exterior});
         }
         return model;
       } finally {
@@ -144,6 +166,13 @@ try {
       const primary=c[0].filter((_,i)=>i%4!==3);
       const alternate=c[1].filter((_,i)=>i%4!==3);
       row.centerRgb=primary.slice((5*21+10)*3,(5*21+11)*3);
+      const countId=rgba=>{
+        let hits=0;
+        for(let i=0;i<rgba.length;i+=4)if(rgba[i]>245 && rgba[i+1]<12 && rgba[i+2]>145 && rgba[i+2]<175)hits++;
+        return hits;
+      };
+      row.visibleInsidePixels=countId(await pixels(row.interiorVisibility,u,v,24,12));
+      row.visibleOutsidePixels=row.exterior?countId(await pixels(row.exterior.id,.5,.5,24,12)):null;
       row.mirrorMaxDelta=primary.reduce((n,x,i)=>Math.max(n,Math.abs(x-alternate[i])),0);
       row.witnessRGB=[];
       for(const x of row.witnessFrames)row.witnessRGB.push((await pixels(x.png,.5,.5,0,0)).slice(0,3));
@@ -153,7 +182,8 @@ try {
   const {overview,frames,...meta}=result;
   await writeFile(join(out,'00-default-cockpit.png'),pngBytes(overview));
   const rows=[];
-  for(const {captures,witnessFrames,...row} of frames){
+  for(const {captures,witnessFrames,interiorVisibility,exterior,...row} of frames){
+    if(exterior)await writeFile(join(out,`${row.name}-exterior.png`),pngBytes(exterior.frame));
     for(const [i,cap] of captures.entries())await writeFile(join(out,`${row.name}-mirror-${i}.png`),pngBytes(cap.png));
     for(const [i,cap] of witnessFrames.entries())await writeFile(join(out,`${row.name}-direct-witness-${i}.png`),pngBytes(cap.png));
     rows.push({...row,draws:captures.map(x=>x.draws),poses:captures.map(x=>x.pose)});
@@ -170,7 +200,9 @@ try {
     assert.deepEqual(x.poses[0].eye,meta.defaultPose.eye,'each inspection stays at the live driver eye');
     assert.ok(x.draws.every(n=>n>0),'each mirror face submitted actual geometry to the renderer');
     assert.ok(x.witnessRGB[0][0]>150 && x.witnessRGB[1][0]<100,'direct witness must see both distinctly different panel colors');
-    assert.ok(x.mirrorMaxDelta<=1,'authored mirror face does not show the changed behind-car panel');
+    assert.ok(x.mirrorMaxDelta<=1,'unchanged center crop at the matched driver-eye pose');
+    if(x.name==='rearview') assert.ok(x.visibleInsidePixels>20,'actual rearview pixels visible from aimed cockpit');
+    else assert.ok(x.visibleOutsidePixels>20,'modeled wing mirror visible from exterior witness view');
   }
   console.log('PASS_Q046_AUTHORED_MIRRORS_PRESENT_LIVE_REFLECTION_OPEN');
 } finally { await browser.close(); }
