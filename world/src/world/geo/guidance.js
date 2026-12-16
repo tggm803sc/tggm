@@ -175,6 +175,36 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   let offRouteFrames = 0;
   let replanCount = 0;
   let missedHomeExit = false;
+  let plannedChesterExit = null;
+
+  /**
+   * Preview the authored return connector before a southbound driver has
+   * already found its left-hand bend. Keep this display plan independent of
+   * nearest-road projection, collision, gate latching and missed-exit logic.
+   */
+  function chesterConnectorPlan(x, z) {
+    const exit = sceneId === 'scene-corridor' && gate?.sense === 'lte' ? map?.homewardExit : null;
+    const ramp = exit?.ramps.find(road => road.from.z === exit.rampMouthZ);
+    if (!ramp || z > ramp.from.z + 120 || z < gate.at) return null;
+    const deck = map.roads.find(road => road.from.z <= gate.at && road.to.z >= ramp.to.z
+      && road.from.x === road.to.x && Math.abs(road.from.x - ramp.to.x) <= road.width / 2);
+    if (!deck) return null;
+    const goal = { x:deck.from.x, z:gate.at };
+    if (z >= ramp.from.z) {
+      if (x < exit.south.minX - .5 || x > exit.south.maxX + .5) return null;
+      const approach = z > ramp.from.z + .05 ? [{ x:ramp.from.x, z }] : [];
+      return { label:exit.label, toTurn:z-ramp.from.z, line:[...approach,ramp.from,ramp.to,goal] };
+    }
+    if (z > ramp.to.z) {
+      const hit = projectOnPolyline([ramp.from,ramp.to],x,z);
+      // A player on the parallel through road must not see a shortcut
+      // across the verge. The missed-exit state will handle that case.
+      if (!hit || hit.lateral > ramp.width / 2 + .75) return null;
+      return { label:exit.label, toTurn:null, line:[{x:hit.x,z:hit.z},ramp.to,goal] };
+    }
+    if (Math.abs(x - deck.from.x) > deck.width / 2) return null;
+    return { label:exit.label, toTurn:null, line:[{x:deck.from.x,z},goal] };
+  }
 
   function passedChesterRamp(x, z) {
     const exit = sceneId === 'scene-corridor' && gate?.sense === 'lte' ? map?.homewardExit : null;
@@ -268,6 +298,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     }
     let replanned = false;
     const exit = passedChesterRamp(x, z);
+    plannedChesterExit = exit ? null : chesterConnectorPlan(x, z);
     if (exit) {
       // The longitudinal gate distance is not a safe route on this side of
       // the divider. Do not draw a straight shortcut across it or the verge.
@@ -400,6 +431,10 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     const offRoute = hit.lateral > 45;
     if (arrived) instruction = `Arrived · ${destination?.label || departureLabel(arrival)}`;
     else if (offRoute) instruction = `Off route · ${rejoinSide(hit, x, z, heading)} ${formatDistance(hit.lateral)}`;
+    else if (plannedChesterExit?.toTurn != null) {
+      const turn = plannedChesterExit.toTurn;
+      instruction = `${plannedChesterExit.label} · ramp bends left${turn > 2 ? ' in ' + formatDistance(turn) : ' here'}`;
+    }
     else if (next) instruction = `${next.label} in ${formatDistance(next.distance)}`;
     else if (gate && gateAhead) instruction = `${gate.label} in ${formatDistance(gateRemaining)}`;
     else if (gate) instruction = `Turn back · ${gate.label} in ${formatDistance(gateRemaining)}`;
@@ -444,6 +479,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   /** Route points for the minimap, optionally clipped to the current view. */
   function routePoints() {
     if (!points || missedHomeExit) return [];
+    if (plannedChesterExit) return plannedChesterExit.line.map(p=>({ x:p.x, z:p.z }));
     const line = points.map((p) => ({ x: p.x, z: p.z }));
     // The minimap line has to reach the destination, not stop at the last node.
     if (arrival && Number.isFinite(arrival.x) && Number.isFinite(arrival.z)) line.push({ x: arrival.x, z: arrival.z });
