@@ -7,10 +7,12 @@ Use a dedicated loopback server with a trusted, disposable World build. Serve `w
 ```text
 node scripts/local-qa-auto-next.mjs --url http://127.0.0.1:41918/world.html --expect-sha <full-40-char-commit> --dry-run
 node scripts/local-qa-auto-next.mjs --url http://127.0.0.1:41918/world.html --expect-sha <full-40-char-commit>
+node scripts/local-qa-auto-next.mjs --url http://127.0.0.1:41918/world.html --expect-sha <full-40-char-commit> --show
 node --test scripts/local-qa-auto-next.test.mjs
 ```
 
 - Fixed order: Richburg north, Richburg south, Chester Market checkout and Continue, using keyboard. The checks stage isolated test cases and do not reflect real-device coverage. Each child owns its own fresh Chromium profile and writes within an independent temporary evidence directory.
+- Default: no browser window. Add `--show` on the machine where you run the command, in a desktop session, to watch the disposable Chromium windows. Each step opens a fresh window and closes it before the next one. Press Control+C in the launching terminal to stop. This isn't screen-sharing and does not attach to an existing Chrome window. A dry run opens no window even with `--show`.
 - A normal test failure stays red in the receipt but does not stall the other checks. Control+C, a server/pin failure, a twelve-minute step ceiling, or an unexpected child exit stops the batch. The manifest commit and entry HTML hash are checked before each test, periodically during it, and afterward. This detects observed differences; it is not cryptographic verification of every game asset.
 - During the batch, external requests, redirects, writes to game HTTP services, service workers, and WebSockets are blocked. Individual acceptance scripts keep their existing behavior when not invoked by the batch.
 - One local JSON receipt records the pinned build and each attempt. Existing checks still produce their own local evidence. No evidence is uploaded. Exit codes: 0 pass/dry-run, 1 one or more normal failures, 2 stopped or invalid setup.

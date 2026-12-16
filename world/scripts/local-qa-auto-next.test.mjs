@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { parseArgs, runBatch, TASKS, verifyBuild } from './local-qa-auto-next.mjs';
+import { batchBrowserEnvironment, parseArgs, runBatch, TASKS, verifyBuild } from './local-qa-auto-next.mjs';
+
+import { localQaLaunchMode } from './local-qa-browser-guard.mjs';
 
 const sha = 'a'.repeat(40);
 const options = { sha, url: 'http://127.0.0.1:41918/world.html' };
@@ -23,10 +25,25 @@ test('CLI rejects arbitrary target, shell inputs, credentials, and short SHAs', 
   assert.throws(() => parseArgs(['--url', options.url, '--expect-sha', sha, '--dry-run', '--dry-run']), /repeated/);
 });
 
+test('headed preview is explicit; both children get the same fixed launch mode', async () => {
+  const flags = ['--url', options.url, '--expect-sha', sha];
+  assert.equal(parseArgs(flags).show, undefined);
+  assert.equal(parseArgs([...flags, '--show']).show, true);
+  assert.throws(() => parseArgs([...flags, '--show', '--show']), /repeated/);
+  assert.deepEqual(localQaLaunchMode(batchBrowserEnvironment(false)), { headless: true });
+  assert.deepEqual(localQaLaunchMode(batchBrowserEnvironment(true)), { headless: false });
+  assert.deepEqual(localQaLaunchMode({ TGG_QA_SHOW: '1' }), {});
+  assert.deepEqual(localQaLaunchMode({ ...batchBrowserEnvironment(false), TGG_SHOW: '1' }), { headless: true });
+  const dry = await runBatch(parseArgs([...flags, '--dry-run', '--show']));
+  assert.equal(dry.browserMode, 'headed');
+  assert.equal(dry.outcome, 'dry-run');
+});
+
 test('dry-run does not probe, execute, or claim a pass', async () => {
   const unexpected = () => { assert.fail('dry-run must not touch tools'); };
   const receipt = await runBatch({ ...options, dryRun: true }, { verify: unexpected, execute: unexpected, output: unexpected });
   assert.equal(receipt.outcome, 'dry-run');
+  assert.equal(receipt.browserMode, 'headless');
   assert.equal(receipt.entrySha256, null);
   assert.deepEqual(states(receipt), ['planned', 'planned', 'planned']);
 });

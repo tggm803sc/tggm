@@ -25,9 +25,9 @@ const checkedOptions = options => {
 export function parseArgs(argv) {
   const options = {};
   for (let i = 0; i < argv.length; i++) {
-    const key = ({ '--url': 'url', '--expect-sha': 'sha', '--dry-run': 'dryRun' })[argv[i]];
+    const key = ({ '--url': 'url', '--expect-sha': 'sha', '--dry-run': 'dryRun', '--show': 'show' })[argv[i]];
     if (!key || Object.hasOwn(options, key)) throw new Error('Unknown or repeated flag.');
-    options[key] = key === 'dryRun' ? true : argv[++i];
+    options[key] = ['dryRun', 'show'].includes(key) ? true : argv[++i];
   }
   return checkedOptions(options);
 }
@@ -62,7 +62,7 @@ export async function runBatch(options, {
 } = {}) {
   options = checkedOptions(options);
   const receipt = { schema: 'tgg-world-local-qa/v1', buildId: options.sha,
-    input: 'isolated-desktop-chromium-keyboard', outcome: options.dryRun ? 'dry-run' : 'pass',
+    input: 'isolated-desktop-chromium-keyboard', browserMode: options.show ? 'headed' : 'headless', outcome: options.dryRun ? 'dry-run' : 'pass',
     entrySha256: null, reason: null,
     tasks: TASKS.map(({ id }) => ({ id, outcome: options.dryRun ? 'planned' : 'not-run' })) };
   if (options.dryRun) return receipt;
@@ -123,13 +123,17 @@ export async function runBatch(options, {
   return receipt;
 }
 
+export function batchBrowserEnvironment(show) {
+  return { TGG_QA_LOCAL_BATCH: '1', ...(show === true ? { TGG_QA_SHOW: '1' } : {}) };
+}
+
 async function launchTask(task, options, signal) {
   const directory = join(options.evidence, task.id);
   await mkdir(directory);
   signal.throwIfAborted();
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
     /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|DISPLAY|XAUTHORITY|XDG_CACHE_HOME|XDG_RUNTIME_DIR|PLAYWRIGHT_BROWSERS_PATH|LANG)$/i.test(name)));
-  Object.assign(env, { TGG_EVIDENCE_DIR: directory, TGG_QA_LOCAL_BATCH: '1', [task.option]: task.value });
+  Object.assign(env, { TGG_EVIDENCE_DIR: directory, ...batchBrowserEnvironment(options.show), [task.option]: task.value });
   return await new Promise((resolve, reject) => {
     const child = fork(fileURLToPath(new URL(task.script, import.meta.url)), [options.url], {
       execArgv: [], env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true,

@@ -1,4 +1,4 @@
-import { protectLocalQaPage, stopLocalQaBrowser } from './local-qa-browser-guard.mjs';
+import { localQaLaunchMode, protectLocalQaPage, stopLocalQaBrowser } from './local-qa-browser-guard.mjs';
 /** Richburg parking/rejoin acceptance. One staged corridor approach, then real keyboard inputs only. */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
@@ -14,6 +14,7 @@ const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || 'artifacts/rich
 const browser = await chromium.launch({
   ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
   ...(process.env.TGG_SHOW === '1' ? {headless: false} : {}),
+  ...localQaLaunchMode(),
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 stopLocalQaBrowser(browser);

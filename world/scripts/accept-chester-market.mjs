@@ -1,4 +1,4 @@
-import { protectLocalQaPage, stopLocalQaBrowser } from './local-qa-browser-guard.mjs';
+import { localQaLaunchMode, protectLocalQaPage, stopLocalQaBrowser } from './local-qa-browser-guard.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const base = process.argv[2] || 'http://127.0.0.1:4195/world.html';
 const evidence = process.env.TGG_EVIDENCE_DIR || 'artifacts/chester-market-review';
 await mkdir(evidence, {recursive:true});
-const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+const browser=await chromium.launch({...localQaLaunchMode(),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
 stopLocalQaBrowser(browser);
 const touch = process.env.TGG_CHECKOUT_INPUT !== 'keyboard';
 const viewport = touch ? {width:390,height:844} : {width:1280,height:720};
