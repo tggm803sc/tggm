@@ -1,0 +1,46 @@
+name: TGG Apartment 2B life action
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-apartment-snack.yml'
+      - 'world/src/world/life/apartment-snack.js'
+permissions:
+  contents: read
+jobs:
+  snack:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-2b-fridge-life-action'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/furniture-advertisements.test.js test/world-apartment-snack.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Play, furnish, eat and Continue in an isolated career
+        run: |
+          set -euo pipefail
+          export TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-2b-life-action"
+          export TGG_TEST_APARTMENT_SNACK=1
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          git rev-parse HEAD > "$TGG_EVIDENCE_DIR/build-commit.txt"
+          python3 -m http.server 4196 --bind 127.0.0.1 --directory dist > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4196/world.html >/dev/null
+          node scripts/accept-first-furnishing.mjs http://127.0.0.1:4196/world.html | tee "$TGG_EVIDENCE_DIR/route.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-2b-life-action
+          path: ${{ runner.temp }}/tgg-2b-life-action
+          if-no-files-found: warn
+          retention-days: 7

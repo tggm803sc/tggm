@@ -7,15 +7,15 @@ const room={items:[
   {id:'fridge',catalogId:'tgg-compact-fridge',x:13.25,z:6.25,rotation:0},
   {id:'chair',catalogId:'lounge-chair',x:12.25,z:7,rotation:180},
 ]};
-test('low hunger previews a reachable fridge while Live suggestions retain existing seat actions',()=>{
+test('low hunger previews a reachable fridge and recognizes the live snack action',()=>{
   const before=JSON.stringify(room);
   const options=furnitureAdvertisements(room);
   assert.equal(options.filter(o=>o.clear).length,2);
   const needs={...DEFAULT_NEEDS,hunger:12};
-  assert.equal(suggestFurnitureAction(needs,options),null);
+  assert.equal(suggestFurnitureAction(needs,options).option.action,'snack');
   const suggestion=suggestFurnitureAction(needs,options,{planned:true});
   assert.equal(suggestion.option.action,'snack');
-  assert.equal(suggestion.option.availableInLive,false);
+  assert.equal(suggestion.option.availableInLive,true);
   assert.equal(suggestion.need,'hunger');
   assert.equal(JSON.stringify(room),before);
   assert.equal(needs.hunger,12);

@@ -26,7 +26,7 @@ export function furnitureAdvertisements(room,{colliders=[]}={}){
     const slot={id:'bought:'+i.id+':snack',kind:'stand',x,y:0,z,heading:(heading+Math.PI)%(2*Math.PI),
       approachX:x,approachZ:z,colliderTag:'bought:'+i.id};
     return {id:slot.id,action:'snack',label:model.label,slot,effects:{hunger:HUNGER_GAIN},
-      clear:clearFloor(slot,obstacles),availableInLive:false};
+      clear:clearFloor(slot,obstacles),availableInLive:true};
   });
   return [...seats,...appliances];
 }
