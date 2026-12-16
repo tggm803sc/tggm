@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { doorLeafFootprint, doorPanels, normaliseDoorOpen } from './door-collision.js';
-import { buildDoor, setDoorOpen, validateDoors, snapHeading } from './placement-utils.js';
+import { buildDoor, buildHandle, setDoorOpen, validateDoors, snapHeading } from './placement-utils.js';
 
 /** Normalise a door argument to { group, id }. Accepts { group, id } or a bare group. */
 function normaliseDoor(door) {
@@ -87,7 +87,7 @@ export function animateDoor(door, delta, open = true, speed = 1.0) {
 /** A passage leaf whose hinge, closed heading and sweep are shared by rendering and physics. */
 export function buildPassageDoor({
   id, x, z, heading = 0, width, height = 2.1, thickness = 0.08,
-  open = 1, hingeSide = 1, color = '#6b4a30',
+  open = 1, hingeSide = 1, color = '#6b4a30', interiorHandle = false,
 }) {
   const group = new THREE.Group();
   group.name = `door-${id}`;
@@ -102,6 +102,29 @@ export function buildPassageDoor({
   leaf.castShadow = true;
   leaf.receiveShadow = true;
   group.add(leaf);
+  if (interiorHandle) {
+    // Passage leaves extend along local X. Mount the shared hardware on the
+    // latch edge of the moving leaf, not the frame or an interaction radius.
+    const { rosette, lever } = buildHandle({});
+    const latchX = width / 2 - 0.11;
+    const latchY = 1.02 - height / 2;
+    const face = thickness / 2;
+    rosette.name = `door-handle-rosette-${id}`;
+    rosette.position.set(latchX, latchY, face + 0.01);
+    const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.045, 8), lever.material);
+    spindle.name = `door-handle-spindle-${id}`;
+    spindle.rotation.x = Math.PI / 2;
+    spindle.position.set(latchX, latchY, face + 0.04);
+    lever.name = `door-handle-lever-${id}`;
+    lever.rotation.z = Math.PI / 2;
+    lever.position.set(latchX - 0.06, latchY, face + 0.06);
+    const contact = new THREE.Object3D();
+    contact.name = `door-handle-contact-${id}`;
+    contact.userData.tggContactRole = 'door';
+    contact.position.y = 0.035; // Inside the grip, not at the rosette or hinge.
+    lever.add(contact);
+    leaf.add(rosette, spindle, lever);
+  }
   const swing = Math.PI * 0.55;
   const setOpen = (amount) => {
     group.rotation.y = -(heading + amount * swing * hingeSide);
