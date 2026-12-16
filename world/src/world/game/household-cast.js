@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAuthoredCharacter } from './characters.js';
+import { buildStudioCharacter } from './character-2026.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
 import { createNiaCoiledHair, householdSmoothGeometry } from './household-visual-finish.js';
 
@@ -8,12 +9,24 @@ import { createNiaCoiledHair, householdSmoothGeometry } from './household-visual
 // household member without recoloring any cached district assets.
 export const HOUSEHOLD_CAST = Object.freeze({
   'denise-stackhouse': Object.freeze({ outfit: 'female-suit', scale: 0.96,
+    fallback: Object.freeze({ bodyType: 'curvy', skin: 'umber', hair: 'bob', outfit: 'suit', accent: '#545363' }),
     colors: Object.freeze({ Skin: '#925e46', Hair_Brown: '#38241c', Hair_Blond: '#38241c', Black: '#545363', White: '#d6bf9e' }) }),
   'ray-stackhouse': Object.freeze({ outfit: 'male-hoodie', scale: 1.02,
+    fallback: Object.freeze({ bodyType: 'broad', heightScale: 0.98, skin: 'umber', hair: 'crop', outfit: 'workwear', accent: '#526a57' }),
     colors: Object.freeze({ Skin: '#80513e', Hair: '#332b23', Eyebrows: '#332b23', Purple: '#526a57', LightBlue: '#3c5069' }) }),
   'nia-stackhouse': Object.freeze({ outfit: 'female-punk', scale: 0.95,
+    fallback: Object.freeze({ bodyType: 'compact', heightScale: 1.03, skin: 'tan', hair: 'bun', outfit: 'stage', accent: '#367977' }),
     colors: Object.freeze({ Skin: '#a87151', Hair_Brown: '#2c1b17', Pink: '#367977', Grey: '#525572' }) }),
 });
+
+/** Keep each household member recognisable during asset load or offline. */
+export function createHouseholdFallback(id, { detail = 'hero' } = {}) {
+  const spec = HOUSEHOLD_CAST[id];
+  if (!spec) return null;
+  return buildStudioCharacter({
+    ...spec.fallback, castOutfit: spec.outfit, hairColor: 'dark-brown', name: id,
+  }, { scale: spec.scale, detail });
+}
 
 /** A persistent floor transform with a synchronous fallback during lazy load. */
 export function createHouseholdVisual(id, {
