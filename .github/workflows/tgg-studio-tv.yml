@@ -4,6 +4,7 @@ on:
     paths:
       - 'world/game-studio/**'
       - 'world/scripts/accept-studio-tv.mjs'
+      - 'world/scripts/accept-team-viewer.mjs'
       - '.github/workflows/tgg-studio-tv.yml'
 permissions:
   contents: read
@@ -29,3 +30,4 @@ jobs:
             sleep 1
           done
           node scripts/accept-studio-tv.mjs
+          node scripts/accept-team-viewer.mjs http://127.0.0.1:4173/game-studio/
