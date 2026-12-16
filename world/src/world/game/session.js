@@ -327,7 +327,7 @@ function speakerName(id) {
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
-export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
+export function createSession({ container, hud, audio, save, displayProfile = 'auto', tyreAudioPreview = false, callbacks = {}, engine: providedEngine = null }) {
   const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
   // The browser always builds the real renderer. A headless test may inject an
   // engine so the mission-start path runs without a WebGL context.
@@ -339,6 +339,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     timeOfDay: save?.settings?.timeOfDay || 'night',
     onFrame: (frame) => tick(frame),
   });
+  let tyreAudioFocused=tyreAudioPreview&&typeof document!=='undefined'&&document.hasFocus?.()===true;
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
   /**
    * Boot milestones. The overlay is painted by `world.html` before this module
@@ -634,6 +635,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    if(tyreAudioPreview)audio.stopRollingTyre?.();
     clearFurnitureGhost();
     furnitureBuild?.close();
     furnitureBuild = null;
@@ -5483,7 +5485,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   listen(window, 'keydown', (event) => key(event, true));
   listen(window, 'keyup', (event) => key(event, false));
+  if(tyreAudioPreview){
+    listen(window,'focus',()=>{tyreAudioFocused=true;});
+    listen(document,'visibilitychange',()=>{
+      tyreAudioFocused=!document.hidden&&document.hasFocus?.()===true;
+      if(!tyreAudioFocused)audio.stopRollingTyre?.();
+    });
+  }
   listen(window, 'blur', () => {
+    if(tyreAudioPreview){
+      tyreAudioFocused=false;
+      audio.stopRollingTyre?.();
+    }
     keys.clear();
     keyInteractHeld = false;
     interactHeld = false;
@@ -5794,10 +5807,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function airportTyreContactSurface(car,position,sampler) {
+    const wheels=car.userData?.motionRig?.wheels;
+    if(wheels?.length!==4||typeof sampler!=='function')return null;
+    const sin=Math.sin(position.heading),cos=Math.cos(position.heading);
+    for(const wheel of wheels){
+      const p=(wheel.mount||wheel.steer||wheel.spin)?.position;
+      if(!p)return null;
+      const x=p.x*car.scale.x,z=p.z*car.scale.z;
+      if(sampler(position.x+x*cos+z*sin,position.z-x*sin+z*cos)!=='asphalt')return null;
+    }
+    return 'asphalt';
+  }
+
   function updateVehicle(delta) {
     // Vehicle mode without its mesh (an entry that raced a scene load) must
     // never dereference null every frame: recover to foot mode instead.
     if (!vanMesh) {
+      if(tyreAudioPreview)audio.stopRollingTyre?.();
       mode = 'foot';
       standPlayer();
       return;
@@ -5993,6 +6020,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       detail: engine.settings.detail,
     });
     audio.engineSpeed(vanState.speed, true);
+    if(tyreAudioPreview){
+      const surface=canDrive&&tyreAudioFocused&&engine.profile==='pc-high'&&!engine.settings.mobile&&
+        currentSceneId==='scene-airport'&&activeVehicleType===VEHICLE_TYPES.COMPACT_SEDAN&&Math.abs(vanState.speed)>=1.5
+        ?airportTyreContactSurface(vanMesh,vanState,sceneInfo?.tyreSurfaceAt):null;
+      if(surface)audio.updateRollingTyre?.({speed:vanState.speed,surface});
+      else audio.stopRollingTyre?.();
+    }
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
       const meters = vanDistance;
@@ -7195,6 +7229,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function exitVehicle() {
     if (mode !== 'vehicle' || seatExit || seatEntry) return false;
+    if(tyreAudioPreview)audio.stopRollingTyre?.();
     // Step out on the kerb side, then resolve against the nearest wall. The
     // local offset is vehicle configuration, so a wider vehicle exits wider.
     const config = currentVehicleConfig();
@@ -7877,6 +7912,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     breathing = engineElapsed;
     const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    if(tyreAudioPreview&&(blocked||cinematicPlayer?.active||photoMode||mode!=='vehicle'))audio.stopRollingTyre?.();
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;

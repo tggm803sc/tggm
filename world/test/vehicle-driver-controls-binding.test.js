@@ -47,7 +47,8 @@ function fakeContext() {
     },
     close() {},
     createGain() {
-      const node = { gain: parameter(1), connect(target) { return target; } };
+      const node = { gain: parameter(1), connect(target) { return target; },
+        disconnect() { this.disconnected = true; } };
       nodes.push(node);
       return node;
     },
@@ -56,6 +57,7 @@ function fakeContext() {
         type: 'sine',
         frequency: parameter(440),
         connect(target) { return target; },
+        disconnect() { this.disconnected = true; },
         start() { this.started = true; },
         stop() { this.stopped = true; },
       };
@@ -68,6 +70,7 @@ function fakeContext() {
         frequency: parameter(350),
         Q: parameter(1),
         connect(target) { return target; },
+        disconnect() { this.disconnected = true; },
       };
       nodes.push(node);
       return node;
@@ -81,6 +84,7 @@ function fakeContext() {
         buffer: null,
         loop: false,
         connect(target) { return target; },
+        disconnect() { this.disconnected = true; },
         start() { this.started = true; },
         stop() { this.stopped = true; },
       };
@@ -197,4 +201,39 @@ test('without an audio context the descriptors are still produced and finite', (
   }
   assert.equal(audio.vehicleAudioState().context, 'none', 'a muted runtime reports no context');
   assert.equal(audio.vehicleAudioState().engine, null);
+});
+
+test('preview rolling stem stays quiet without supported asphalt, never retunes the engine, and releases on mute', () => {
+  const context=fakeContext(), audio=createAudio({createContext:()=>context});
+  assert.equal(audio.updateRollingTyre({speed:9,surface:'asphalt'}),false,'cannot create the graph before engine/gesture');
+  assert.equal(context.nodes.length,0);
+  audio.startEngine();
+  audio.engineSpeed(9);
+  const legacy=audio.vehicleAudioState().engine;
+  for(const surface of [undefined,null,'concrete','gravel','wet','unknown']){
+    assert.equal(audio.updateRollingTyre({speed:9,surface}),false);
+    assert.equal(audio.vehicleAudioState().rollingTyre,null);
+  }
+  assert.equal(audio.updateRollingTyre({speed:1.49,surface:'asphalt'}),false);
+  assert.equal(audio.updateRollingTyre({speed:9,surface:'asphalt'}),true);
+  const state=audio.vehicleAudioState();
+  assert.deepEqual(state.engine,legacy);
+  assert.equal(state.brake,null);
+  assert.equal(state.tyre,null);
+  assert.equal(state.rollingTyre.surface,'asphalt');
+  assert.equal(state.rollingTyre.cutoff,1000);
+  assert.ok(state.rollingTyre.target>0 && state.rollingTyre.target<=.024);
+  const count=context.nodes.length;
+  audio.updateRollingTyre({speed:20,surface:'asphalt'});
+  assert.equal(context.nodes.length,count,'one looping source, one filter and one gain are reused');
+  audio.setMuted(true);
+  assert.equal(audio.vehicleAudioState().rollingTyre,null);
+  assert.ok(context.nodes.some(n=>n.loop&&n.stopped&&n.disconnected));
+  assert.equal(audio.updateRollingTyre({speed:20,surface:'asphalt'}),false);
+  audio.setMuted(false);
+  audio.updateRollingTyre({speed:3,surface:'asphalt'});
+  assert.ok(audio.vehicleAudioState().rollingTyre);
+  audio.stopRollingTyre();
+  assert.equal(audio.vehicleAudioState().rollingTyre,null);
+  audio.dispose();
 });
