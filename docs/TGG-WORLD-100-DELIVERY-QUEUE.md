@@ -20,7 +20,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 ## 2. Roads and travel
 | ID | Deliverable |
 |---|---|
-| 011 | Align lanes, signs, traffic and GPS at the Chester I-77 split. **Baseline:** the #010 normal-control run verified moving transfer to the I-77 corridor, from eastbound Chester into the lane at x=2.6, then automatic arrival at 721 East. Sign/GPS alignment and traffic at the split still need separate checks. |
+| 011 | Align lanes, signs, traffic and GPS at the Chester I-77 split. **Outbound Windows Chrome localhost pass (`c32305a`):** the matching driver frame shows SC-9 East / I‑77 North and Charlotte straight ahead; GPS counted 24 m down to the gate and carried the car into the northbound lane at x=2.6. The three observed street traffic vehicles moved, and the staged approach crossed with no collision. The continuous #010 run independently reached 721 East. This does not verify every lane or the southbound approach. |
 | 012 | Finish remaining Richburg southbound ramp markings and compare matched driver views. |
 | 013 | Check Exit 78 sign readability in daylight, rain and headlights. |
 | 014 | Fix shoulder and guardrail transitions without narrowing real lanes. |
