@@ -1,0 +1,7 @@
+# TGG Game Controller over stdio (offline draft)
+
+This module implements the baseline [MCP stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio) and 2025-11-25 initialization for one trusted, disposable host. It is not a standalone Codex plugin or installed Studio integration. There is no listener, URL, config update, token-file access, publication, Windows input, or real game attachment.
+
+An eventual trusted entrypoint would call `serveGameController({input, output, host, disposable:true})` with the verified disposable host from `game-only-host.js`. The host, not the stdio caller, must establish the named receiver's identity, verify game acknowledgement and heartbeat, obtain owner approval, and perform Take Back. The only tools are `tgg_room_status` (no IDs or secrets) and `tgg_game_action` with exactly `{"action":"forward"}`. Action success means queued, not proof of motion. No tool can approve, grant, revoke, send Windows keys, drive, run a shell or access files. EOF and oversize frames close the disposable host. Output only contains protocol JSON lines.
+
+Regression: from world, run `node --test test/game-controller-stdio.test.js`. This spawns the actual adapter over stdin/stdout with no inherited environment. The fake game and simulated out-of-band owner signal exist only in the test fixture. Real Codex registration, OS auth, and a rendered Studio movement receipt are not verified.
