@@ -8,6 +8,8 @@ on:
       - 'docs/consolidation-20261216/first-playable-lock.json'
       - 'docs/consolidation-20261216/chester-road-smoke.mjs'
       - 'docs/consolidation-20261216/verify-west-end-northbound.mjs'
+      - 'docs/consolidation-20261216/verify-472-pedal-pixels.mjs'
+      - 'docs/consolidation-20261216/verify-687-licensed-outfits.cjs'
       - '.github/workflows/pr-867-preview-gate.yml'
 permissions:
   contents: read
@@ -17,7 +19,7 @@ concurrency:
 jobs:
   first-playable:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       EXPECTED_REPO: tggm803sc/tggm
       EXPECTED_REF: refs/heads/codex/full-repo-consolidation-20261216
@@ -31,6 +33,8 @@ jobs:
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
       CHESTER_FILE: docs/consolidation-20261216/chester-road-smoke.mjs
       WEST_FILE: docs/consolidation-20261216/verify-west-end-northbound.mjs
+      PEDAL_FILE: docs/consolidation-20261216/verify-472-pedal-pixels.mjs
+      OUTFIT_FILE: docs/consolidation-20261216/verify-687-licensed-outfits.cjs
       GATE_FILE: .github/workflows/pr-867-preview-gate.yml
       NODE_PIN: '22.22.0'
       TGG_COOP: '0'
@@ -79,7 +83,7 @@ jobs:
           git diff --no-renames --name-only -z "$before" "$GITHUB_SHA" > "$gate/carrier-push-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$GATE_FILE"|\
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$GATE_FILE"|\
               docs/consolidation-20261216/TGG-400-PR-SWEEP-CHECKPOINT.md|\
               docs/consolidation-20261216/disposition-manifest.csv) ;;
               *) printf 'Unexpected cumulative carrier path: %q\n' "$path" >&2; exit 1 ;;
@@ -87,11 +91,11 @@ jobs:
           done < "$gate/carrier-all-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$GATE_FILE") ;;
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$GATE_FILE") ;;
               *) printf 'Unexpected path in triggering push: %q\n' "$path" >&2; exit 1 ;;
             esac
           done < "$gate/carrier-push-paths"
-          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$GATE_FILE"; do
+          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$PEDAL_FILE" "$GATE_FILE"; do
             mode="$(git ls-tree "$GITHUB_SHA" -- "$path" | cut -d ' ' -f 1)"
             [[ "$mode" == 100644 ]]
           done
@@ -99,6 +103,8 @@ jobs:
           git show "$GITHUB_SHA:$SMOKE_FILE" > "$gate/first-playable-smoke.mjs"
           git show "$GITHUB_SHA:$LOCK_FILE" > "$gate/lock.json"
           git show "$GITHUB_SHA:$CHESTER_FILE" > "$gate/chester-road-smoke.mjs"
+          git show "$GITHUB_SHA:$PEDAL_FILE" > "$gate/verify-472-pedal-pixels.mjs"
+          git show "$GITHUB_SHA:$OUTFIT_FILE" > "$gate/verify-687-licensed-outfits.cjs"
           git show "$GITHUB_SHA:$WEST_FILE" > "$gate/verify-west-end-northbound.mjs"
       - name: Seal reviewed patch; apply only to a disposable detached checkout
         id: apply-lock
@@ -210,6 +216,8 @@ jobs:
           done < "$TGG_GATE_DIR/allowed-playable-paths"
           node --check "$TGG_GATE_DIR/first-playable-smoke.mjs"
           node --check "$TGG_GATE_DIR/chester-road-smoke.mjs"
+          node --check "$TGG_GATE_DIR/verify-472-pedal-pixels.mjs"
+          node --check "$TGG_GATE_DIR/verify-687-licensed-outfits.cjs"
           node --check "$TGG_GATE_DIR/verify-west-end-northbound.mjs"
       - name: Install only the pinned World lockfile dependencies
         id: install
@@ -346,8 +354,40 @@ jobs:
           [[ "$ready" == 1 ]]
           "$1" "$2" http://127.0.0.1:4177/world.html "$3" "$4"
           ROAD
+      - name: Render both intact footwells using the real factory model
+        id: pedals
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin "$3" "$4" "$5" "$6" "$7"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/verify-472-pedal-pixels.mjs" \
+             "$PWD" "$TGG_GATE_DIR/pedal-472-evidence" "${installed[0]}"
+      - name: Render the licensed rig and continue each outfit
+        id: outfits
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
+               "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/verify-687-licensed-outfits.cjs" \
+              "$PWD/dist" "$GITHUB_SHA" "$EXPECTED_PATCHED_TREE" "$TGG_GATE_DIR/outfit-687-evidence" "${installed[@]}"
       - name: Recheck carrier, main, base and exact staged tree
         id: recheck
+        if: ${{ !cancelled() && steps.apply-lock.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -377,6 +417,8 @@ jobs:
           S_BROWSER: ${{ steps.browser.outcome }}
           S_WEST: ${{ steps.west.outcome }}
           S_CHESTER: ${{ steps.chester.outcome }}
+          S_PEDALS: ${{ steps.pedals.outcome }}
+          S_OUTFITS: ${{ steps.outfits.outcome }}
           S_RECHECK: ${{ steps.recheck.outcome }}
         run: |
           set -euo pipefail
@@ -391,14 +433,14 @@ jobs:
             --arg event "$S_EVENT" --arg scope "$S_CARRIER" --arg apply "$S_APPLY" --arg syntax "$S_SYNTAX" \
             --arg review_bridge "$S_REVIEW_BRIDGE" --arg install "$S_INSTALL" --arg unit "$S_UNIT" --arg build "$S_BUILD" --arg runner_browser "$S_RUNNER_BROWSER" \
             --arg executable "$RUNNER_BROWSER_PATH" --arg product "$RUNNER_BROWSER_PRODUCT" --arg version "$RUNNER_BROWSER_VERSION" \
-            --arg browser "$S_BROWSER" --arg chester "$S_CHESTER" --arg west "$S_WEST" --arg recheck "$S_RECHECK" \
+            --arg browser "$S_BROWSER" --arg chester "$S_CHESTER" --arg west "$S_WEST" --arg pedals "$S_PEDALS" --arg outfits "$S_OUTFITS" --arg recheck "$S_RECHECK" \
             '{repository:$repo,ref:$ref,carrier_sha:$carrier,base_ref:$base_ref,base_sha:$base,pinned_main:$main,
               expected_patch_sha256:$patch,expected_tree:$tree,applied_tree:($applied|select(length>0)//null),
               verified_patch_sha256:($patch_observed|select(length>0)//null),run_id:$run,run_attempt:$attempt,
               runner:{label:"ubuntu-latest",image_os:$image_os,image_version:$image_version,node_pin:$node},
               browser_executable:{path:$executable,product:$product,version:$version},
               checks:{event:$event,carrier:$scope,checked_apply:$apply,syntax:$syntax,npm_ci:$install,world_test:$unit,
-                world_build:$build,review_bridge_tests:$review_bridge,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,chester_road:$chester,west_end_northbound:$west,refs_after:$recheck}}' > "$receipt"
+                world_build:$build,review_bridge_tests:$review_bridge,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,chester_road:$chester,west_end_northbound:$west,pedal_diagnostic_pixels:$pedals,outfit_live_rig_pixels:$outfits,refs_after:$recheck}}' > "$receipt"
           if [[ "$S_BROWSER" == success && -n "${TGG_GATE_DIR:-}" && -s "$TGG_GATE_DIR/browser.json" ]]; then
             jq --slurpfile browser "$TGG_GATE_DIR/browser.json" '. + {browser:$browser[0]}' "$receipt" > "$receipt.final"
             mv "$receipt.final" "$receipt"
