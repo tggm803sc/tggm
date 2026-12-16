@@ -52,3 +52,34 @@ test('the playable document is local, responsive and does not contain audio',asy
   assert.match(html,/role="status"/);
   assert.doesNotMatch(html,/<(?:audio|video|iframe)\b|(?:src|href)="https?:/i);
 });
+
+const goal=(choice)=>[['open-goals'],['goals-choice',choice]].reduce((s,[type,value])=>transition(s,type,value),play());
+test('Goals is gated behind the Digital Mindset receipt and ignores unknown plans',()=>{
+  const empty=newMission();
+  assert.equal(transition(empty,'open-goals'),empty);
+  const goals=transition(play(),'open-goals');
+  assert.equal(transition(goals,'goals-confirm'),goals);
+  assert.equal(transition(goals,'goals-choice','__proto__'),goals);
+});
+test('Goals preview changes no balance and each confirmed plan has a distinct one-time outcome',()=>{
+  const listen=goal('listen');
+  assert.equal(listen.goalsReceipt,undefined);
+  const invest=transition(listen,'goals-choice','invest');
+  for(const [s,balance,feedback,time] of [[listen,120,2,0],[invest,40,0,1]]){
+    const done=transition(s,'goals-confirm');
+    assert.deepEqual([done.goalsReceipt.credits,done.goalsReceipt.feedback,done.goalsReceipt.studioTime],[balance,feedback,time]);
+    assert.equal(transition(done,'goals-confirm'),done);
+    assert.equal(transition(done,'goals-choice','listen'),done);
+  }
+});
+test('Goals preview and confirmed choices restore without replacing the first receipt',()=>{
+  for(const choice of ['listen','invest']){
+    const s=store();const review=goal(choice), done=transition(review,'goals-confirm');
+    for(const value of [review,done]){
+      assert.ok(checkpoint(s,value));
+      assert.deepEqual(resume(s),value);
+      assert.equal(resume(s).receipt.title,'Jordan · Digital Mindset');
+    }
+    assert.equal(s.getItem('tgg-world:saves:v1'),'sentinel');
+  }
+});
