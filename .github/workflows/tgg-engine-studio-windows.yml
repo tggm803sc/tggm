@@ -87,6 +87,7 @@ jobs:
           Remove-Item -LiteralPath (Join-Path $root 'studio-updates') -Recurse -Force
           "SHA-256: $hash" | Out-File -FilePath (Join-Path (Resolve-Path out).Path 'TGG-Engine-Studio-Content.sha256')
       - uses: actions/upload-artifact@v4
+        if: ${{ github.head_ref != 'dot/studio-private-viewer-timeout-20261216' }}
         with:
           name: TGG-Engine-Studio-Content
           path: |
@@ -95,6 +96,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        if: ${{ github.head_ref != 'dot/studio-private-viewer-timeout-20261216' }}
         with:
           name: TGG-Engine-Studio-Windows-x64
           path: out/TGG-Engine-Studio
