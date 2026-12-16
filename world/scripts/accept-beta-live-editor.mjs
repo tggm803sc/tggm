@@ -112,7 +112,7 @@ try {
   assert.equal(await approval.isChecked(), false);
   await page.getByText(/^Your controls · scene-corridor/).waitFor();
   await approval.check();
-  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await page.getByText(/^Handoff active \(Studio controls only\) · scene-corridor/).waitFor();
   await stop.click();
   assert.equal(await approval.isChecked(), false);
   // A new heartbeat from the actual game must not silently re-arm after stop.
@@ -120,7 +120,7 @@ try {
   assert.equal(await stop.isDisabled(), true);
   assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
   await approval.check();
-  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await page.getByText(/^Handoff active \(Studio controls only\) · scene-corridor/).waitFor();
   const toggleSceneFeed = async blocked => {
     await page.evaluate(blocked => {
       const feed = window.__tggQASceneFeed;
@@ -149,7 +149,7 @@ try {
   await toggleSceneFeed(false);
   await noInput();
   await page.getByRole('button',{name:'Hand over game controls'}).click();
-  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await page.getByText(/^Handoff active \(Studio controls only\) · scene-corridor/).waitFor();
   assert.equal(await keyboard.isEnabled(),true);
   assert.equal(await mousePad.isEnabled(),true);
   const beforeAction=await page.evaluate(()=>window.__tggQASceneFeed.confirmedInputs.length);
@@ -181,7 +181,7 @@ try {
   console.log('PASS: allowed keyboard input moved the actual game character; after Take Back the grounded pose stayed stationary.');
 
   await page.getByRole('button',{name:'Hand over game controls'}).click();
-  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  await page.getByText(/^Handoff active \(Studio controls only\) · scene-corridor/).waitFor();
   await toggleSceneFeed(true);
   await page.getByText('Game feed paused · waiting to reconnect', {exact:true}).waitFor();
   await toggleSceneFeed(false);
