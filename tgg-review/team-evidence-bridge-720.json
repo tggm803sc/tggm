@@ -1,0 +1,126 @@
+{
+  "schema": "tgg.bridge.connector-observation.v1",
+  "repo": "tggm803sc/tggm",
+  "repoId": 1388398924,
+  "pr": 720,
+  "head": "2a4b0c7cfcb257f8a8695d99147adc6f859efea6",
+  "sources": {
+    "pull": "github_fetch_pr",
+    "main": "github_fetch_commit",
+    "workflows": "github_fetch_commit_workflow_runs",
+    "trial": "github_fetch_commit",
+    "job": "github_fetch_workflow_run_jobs",
+    "artifact": "github_fetch_workflow_run_artifacts",
+    "reviews": "github_list_pull_request_reviews"
+  },
+  "observedAt": "2026-12-16T14:35:04.909Z",
+  "pull": {
+    "head": "2a4b0c7cfcb257f8a8695d99147adc6f859efea6",
+    "base": "99f889ef8bc4efad054c135c2e055f2579e131e0",
+    "target": "main",
+    "trial": "894e5b5aa45edd7d2e23469915fc227bb06ac2bb",
+    "open": true,
+    "draft": false,
+    "merged": false,
+    "author": "tggm803sc"
+  },
+  "currentMain": "99f889ef8bc4efad054c135c2e055f2579e131e0",
+  "trial": {
+    "sha": "894e5b5aa45edd7d2e23469915fc227bb06ac2bb",
+    "parents": [
+      "99f889ef8bc4efad054c135c2e055f2579e131e0",
+      "2a4b0c7cfcb257f8a8695d99147adc6f859efea6"
+    ]
+  },
+  "workflows": [
+    {
+      "workflowId": 455061644,
+      "runId": 49607005452,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 436121102,
+      "runId": 49607005045,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 443377167,
+      "runId": 49607004990,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 443380123,
+      "runId": 49607005281,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 367521107,
+      "runId": 49607004951,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 421469931,
+      "runId": 49607005028,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 442191944,
+      "runId": 49607004959,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 455311288,
+      "runId": 49607005106,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 444931651,
+      "runId": 49607005107,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 445846045,
+      "runId": 49607005033,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "workflowId": 450799365,
+      "runId": 49607005047,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "job": {
+    "runId": 49607005106,
+    "jobId": 152765594749,
+    "status": "completed",
+    "conclusion": "success",
+    "playAndContinue": "success",
+    "upload": "success"
+  },
+  "artifact": {
+    "id": 16911284153,
+    "runId": 49607005106,
+    "head": "2a4b0c7cfcb257f8a8695d99147adc6f859efea6",
+    "repoId": 1388398924,
+    "headRepoId": 1388398924,
+    "digest": "sha256:85402dc4e90d9c45dd2768354435a71523b48e100a3abe885263934961ca1915",
+    "name": "tgg-sequence01-studio-808-894e5b5aa45edd7d2e23469915fc227bb06ac2bb",
+    "expired": false,
+    "expiresAt": "2026-12-29T17:54:59Z"
+  },
+  "reviews": {
+    "requested": 2,
+    "submitted": 0
+  }
+}
