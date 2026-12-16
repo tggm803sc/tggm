@@ -19,62 +19,130 @@ const checkedOptions = options => {
     throw new Error('Use http://127.0.0.1:<port>/world.html with a dedicated, disposable World server.');
   }
   if (!/^[a-f0-9]{40}$/.test(options.sha || '')) throw new Error('Supply the full lowercase preview commit using --expect-sha.');
+  if (options.startAt !== undefined &&
+      (!TASKS.slice(1).some(task => task.id === options.startAt) || !/^[a-f0-9]{64}$/.test(options.expectedEntryHash || ''))) {
+    throw new Error('Starting later requires the exact supported task ID and a trusted --expect-entry-sha256 for the same build.');
+  }
+  if (options.expectedEntryHash !== undefined && options.startAt === undefined) {
+    throw new Error('--expect-entry-sha256 is only for starting at an explicitly selected later task.');
+  }
   return { ...options, url: new URL(options.url).href };
 };
 
 export function parseArgs(argv) {
   const options = {};
   for (let i = 0; i < argv.length; i++) {
-    const key = ({ '--url': 'url', '--expect-sha': 'sha', '--dry-run': 'dryRun', '--show': 'show' })[argv[i]];
+    const key = ({ '--url': 'url', '--expect-sha': 'sha', '--dry-run': 'dryRun', '--show': 'show', '--start-at': 'startAt', '--expect-entry-sha256': 'expectedEntryHash' })[argv[i]];
     if (!key || Object.hasOwn(options, key)) throw new Error('Unknown or repeated flag.');
-    options[key] = ['dryRun', 'show'].includes(key) ? true : argv[++i];
+    if (['dryRun', 'show'].includes(key)) options[key] = true;
+    else {
+      if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) throw new Error('Missing flag value.');
+      options[key] = argv[++i];
+    }
   }
   return checkedOptions(options);
 }
 
-async function boundedGet(url, signal) {
-  const result = await fetch(url, {
-    redirect: 'error', cache: 'no-store',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(2400)]),
-  });
-  if (!result.ok || !result.body) throw new Error('Loopback preview unavailable.');
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of result.body) {
-    size += chunk.byteLength;
-    if (size > 256 * 1024) throw new Error('Loopback build evidence exceeds expected size.');
-    chunks.push(chunk);
+class QaStop extends Error {
+  constructor(code, message, options) {
+    super(message, options);
+    this.code = code;
   }
-  return Buffer.concat(chunks);
 }
 
-export async function verifyBuild({ url, sha }, signal) {
-  const manifest = JSON.parse((await boundedGet(new URL('/tgg-preview-build.json', url), signal)).toString());
-  if (manifest.commit !== sha) throw new Error('Manifest commit does not match the pinned revision.');
-  const entry = await boundedGet(url, signal);
-  if (!entry.length) throw new Error('Empty game entry.');
+export class BuildProbeTimeout extends QaStop {
+  constructor(endpoint, timeoutMs, cause) {
+    super('build-probe-timeout', 'Local build check timed out reading ' + endpoint + ' (' + timeoutMs + ' ms).', { cause });
+    this.endpoint = endpoint;
+  }
+}
+
+async function boundedGet(url, active, endpoint, timeoutMs) {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  try {
+    const result = await fetch(url, {
+      redirect: 'manual', cache: 'no-store', signal: AbortSignal.any([active, deadline]),
+    });
+    if (result.status >= 300 && result.status < 400) {
+      await result.body?.cancel();
+      throw new QaStop('build-probe-redirect', 'Local build check refused a redirect while reading ' + endpoint + '.');
+    }
+    if (!result.ok || !result.body) {
+      await result.body?.cancel();
+      throw new QaStop('build-probe-unavailable', 'Local build check could not read ' + endpoint + ' (HTTP ' + result.status + ').');
+    }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of result.body) {
+      size += chunk.byteLength;
+      if (size > 256 * 1024) throw new QaStop('build-probe-size', 'Loopback build evidence exceeds expected size.');
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  } catch (error) {
+    active.throwIfAborted();
+    if (deadline.aborted && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      throw new BuildProbeTimeout(endpoint, timeoutMs, error);
+    }
+    if (error instanceof QaStop) throw error;
+    throw new QaStop('build-probe-unavailable', 'Local build connection failed while reading ' + endpoint + '.', { cause: error });
+  }
+}
+
+export async function verifyBuild(options, signal, { timeoutMs = 2400 } = {}) {
+  const { url, sha } = checkedOptions(options);
+  const manifestBytes = await boundedGet(new URL('/tgg-preview-build.json', url), signal, 'manifest', timeoutMs);
+  let manifest;
+  try { manifest = JSON.parse(manifestBytes.toString()); }
+  catch (error) { throw new QaStop('build-manifest-invalid', 'Local build manifest is not valid JSON.', { cause: error }); }
+  if (manifest?.commit !== sha) throw new QaStop('build-id-mismatch', 'Manifest commit does not match the pinned revision.');
+  const entry = await boundedGet(url, signal, 'game entry', timeoutMs);
+  if (!entry.length) throw new QaStop('build-entry-empty', 'Empty game entry.');
   return createHash('sha256').update(entry).digest('hex');
 }
 
 export async function runBatch(options, {
   verify = verifyBuild, execute = launchTask, signal = new AbortController().signal,
-  output = () => {}, intervalMs = 2000, attemptMs = 12 * 60 * 1000,
+  output = () => {}, intervalMs = 2000, attemptMs = 12 * 60 * 1000, probeRetryDelayMs = 120,
 } = {}) {
   options = checkedOptions(options);
+  const first = options.startAt ? TASKS.findIndex(task => task.id === options.startAt) : 0;
   const receipt = { schema: 'tgg-world-local-qa/v1', buildId: options.sha,
-    input: 'isolated-desktop-chromium-keyboard', browserMode: options.show ? 'headed' : 'headless', outcome: options.dryRun ? 'dry-run' : 'pass',
-    entrySha256: null, reason: null,
-    tasks: TASKS.map(({ id }) => ({ id, outcome: options.dryRun ? 'planned' : 'not-run' })) };
+    input: 'isolated-desktop-chromium-keyboard', browserMode: options.show ? 'headed' : 'headless',
+    scope: first > 0 ? 'suffix' : 'full', startAt: TASKS[first].id,
+    outcome: options.dryRun ? 'dry-run' : first > 0 ? 'partial-pass' : 'pass',
+    expectedEntrySha256: options.expectedEntryHash ?? null, entrySha256: null,
+    reason: null, reasonCode: null, buildProbeRetries: 0,
+    tasks: TASKS.map(({ id }, index) => ({
+      id, outcome: index < first ? 'not-selected' : options.dryRun ? 'planned' : 'not-run'
+    })) };
   if (options.dryRun) return receipt;
   const verifyPinned = async activeSignal => {
     activeSignal.throwIfAborted();
-    const hash = await verify(options, activeSignal);
+    let hash;
+    try {
+      hash = await verify(options, activeSignal);
+    } catch (error) {
+      activeSignal.throwIfAborted();
+      // Only one transient request deadline in the entire batch can be recovered.
+      // Restart at the manifest; never trust a partial refresh or retry an identity discrepancy.
+      if (!(error instanceof BuildProbeTimeout) || receipt.buildProbeRetries !== 0) throw error;
+      receipt.buildProbeRetries++;
+      await delay(probeRetryDelayMs, null, { signal: activeSignal });
+      activeSignal.throwIfAborted();
+      hash = await verify(options, activeSignal);
+    }
     activeSignal.throwIfAborted();
-    if (receipt.entrySha256 && hash !== receipt.entrySha256) throw new Error('Game entry changed during the batch.');
+    if (options.expectedEntryHash && hash !== options.expectedEntryHash) {
+      throw new QaStop('build-entry-mismatch', 'Game entry does not match the separately pinned entry SHA-256.');
+    }
+    if (receipt.entrySha256 && hash !== receipt.entrySha256) {
+      throw new QaStop('build-entry-mismatch', 'Game entry changed during the batch.');
+    }
     receipt.entrySha256 = hash;
   };
 
-  for (let i = 0; i < TASKS.length; i++) {
+  for (let i = first; i < TASKS.length; i++) {
     const row = receipt.tasks[i];
     let why;
     const attempt = new AbortController();
@@ -86,7 +154,7 @@ export async function runBatch(options, {
       await verifyPinned(active);
       row.startedAt = new Date().toISOString();
       output(row.id);
-      deadline = setTimeout(() => attempt.abort(new Error('Isolated task exceeded its time limit.')), attemptMs);
+      deadline = setTimeout(() => attempt.abort(new QaStop('task-timeout', 'Isolated task exceeded its time limit.')), attemptMs);
       watcher = (async () => {
         const watching = AbortSignal.any([watch.signal, active]);
         try {
@@ -112,6 +180,7 @@ export async function runBatch(options, {
       if (row.startedAt) row.outcome = 'interrupted';
       receipt.outcome = 'stopped';
       receipt.reason = why;
+      receipt.reasonCode = signal.aborted ? 'user-cancelled' : err.code || 'qa-error';
     } finally {
       clearTimeout(deadline);
       watch.abort();
@@ -175,7 +244,7 @@ async function main() {
       console.log('Local receipt:', filename);
     }
     console.log(json);
-    process.exitCode = ['pass', 'dry-run'].includes(receipt.outcome) ? 0 : receipt.outcome === 'stopped' ? 2 : 1;
+    process.exitCode = ['pass', 'partial-pass', 'dry-run'].includes(receipt.outcome) ? 0 : receipt.outcome === 'stopped' ? 2 : 1;
   } finally {
     process.removeListener('SIGINT', cancel);
     process.removeListener('SIGTERM', cancel);

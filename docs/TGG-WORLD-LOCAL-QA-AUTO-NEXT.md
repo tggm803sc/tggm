@@ -16,3 +16,11 @@ node --test scripts/local-qa-auto-next.test.mjs
 - A normal test failure stays red in the receipt but does not stall the other checks. Control+C, a server/pin failure, a twelve-minute step ceiling, or an unexpected child exit stops the batch. The manifest commit and entry HTML hash are checked before each test, periodically during it, and afterward. This detects observed differences; it is not cryptographic verification of every game asset.
 - During the batch, external requests, redirects, writes to game HTTP services, service workers, and WebSockets are blocked. Individual acceptance scripts keep their existing behavior when not invoked by the batch.
 - One local JSON receipt records the pinned build and each attempt. Existing checks still produce their own local evidence. No evidence is uploaded. Exit codes: 0 pass/dry-run, 1 one or more normal failures, 2 stopped or invalid setup.
+
+A build probe checks the commit manifest and reads the game entry again. One request deadline can trigger one retry in the whole batch, always restarting at the manifest. HTTP errors, wrong revisions, changing entry bytes and a second timeout stop immediately. The local receipt names the stage (`reasonCode`) and whether that one retry was used; a task's own time limit is distinct from a server request timeout.
+
+To start at Richburg south without repeating north, explicitly choose that fixed task and separately pin the previously verified entry SHA-256 **and** the same full build commit from the trusted disposable package, not from an edited receipt. The runner does not load or credit a prior receipt. The remaining tasks run once in order, and a successful suffix is recorded as `partial-pass`; skipped earlier tasks are `not-selected`, never counted as passes. Do not reuse an open game, port with unidentified content, or a release target. This optional CLI mode is not wired to the desktop toolbar.
+
+```text
+node scripts/local-qa-auto-next.mjs --url http://127.0.0.1:41918/world.html --expect-sha <full-40-char-commit> --expect-entry-sha256 <trusted-64-char-entry-sha256> --start-at 018-richburg-south --show
+```
