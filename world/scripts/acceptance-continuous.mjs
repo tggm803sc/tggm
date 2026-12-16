@@ -1219,6 +1219,19 @@ async function enterFamilyHouseFromMainStreet() {
   if (parked.x < -.5 || parked.x > 8 || Math.abs(parked.z - 12) > 1.65) {
     throw new Error('The car did not stop in the family frontage lane: ' + JSON.stringify(parked));
   }
+  // Look both ways before stepping out. A car alongside the door can trap
+  // the pedestrian between the parked sedan and the active eastbound lane.
+  const gap = await page.waitForFunction(x => {
+    const vehicles = window.__TGG_WORLD__.session.debugState.vehicles;
+    const estate = vehicles?.find(row => row.id === 'chester-eastbound-estate');
+    // Only take a gap after the car has cleared the crossing, or with enough
+    // distance on approach for a walking-speed crossing. Keep traffic live.
+    return estate && (estate.x > x + 6 || estate.x < x - 38)
+      ? { x: estate.x, z: estate.z, speed: estate.speed }
+      : false;
+  }, parked.x, { timeout: 60000 });
+  record('chester:crossing-gap', await gap.jsonValue());
+  await gap.dispose();
   await interact(/e to get out/i, 'step out at family frontage');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
   const leavingCar = (await pose()).player;
