@@ -64,7 +64,7 @@ async function branch({choice,dir,cue,name}){
    await page.getByText('Maya · Studio 808',{exact:true}).waitFor();
    await tap('Accept studio invite');
    await tap('Close');
-   const invite=await keep('maYa-invite-via-ui');
+   const invite=await keep('maya-invite-via-ui');
    assert.equal(invite.mission.step,'drive');
    assert.equal(invite.maya.filter(t=>t.includes('Studio 808')).length,1);
    // Stage only the curb outside; do not call enterVenue or skip the door.
@@ -118,7 +118,7 @@ async function branch({choice,dir,cue,name}){
    assert.equal(saved.maya.filter(t=>t.includes('I saved your number')).length,1);
    assert.ok(saved.liveUnchanged);
    await page.reload({waitUntil:'domcontentloaded'});
-   await tap(/^continue(?: career)?$/i);
+   await tap(/^continue\b/i);
    await wait(()=>Boolean(window.__TGG_WORLD__?.session));
    await tap('Digital Mindset · saved');
    await page.getByText(name+' · Digital Mindset',{exact:true}).waitFor();
