@@ -44,6 +44,7 @@ const probe=`
       const uv=(point)=>{const p=point.clone().project(cam);return [p.x/2+.5,.5-p.y/2,p.z];};
       const capture=()=>engine.captureFrame();
       const model={scene:currentSceneId,vehicle:vanMesh.userData.vehicleId,camera:vehicleCamera,
+        doors:vehicleDoorState(vanMesh),
         material:{type:rear.material.type,textureType:rear.material.envMap?.constructor.name,
          staticFaces:rear.material.envMap?.image?.length||0,isTarget:!!rear.material.envMap?.isRenderTargetTexture},
         defaultPose:pose(),defaultFrustum:faces.map(f=>({name:nameFor(f),uv:uv(facePosition(f))})),frames:[]};
@@ -149,7 +150,11 @@ try {
     s.debugDrive({x:7,z:1,heading:0});
     s.debugSetVehicleCamera('cockpit');
   });
-  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugDriveState().canDrive);
+  await page.waitForFunction(()=>{
+    const s=window.__TGG_WORLD__?.session;
+    const doors=s&&Object.values(s.debugDoors());
+    return s?.debugDriveState().canDrive && doors?.length>=2 && doors.every(d=>d.open===0 && d.target===0);
+  });
   const result=await page.evaluate(async()=>{
     const s=window.__TGG_WORLD__.session;
     const data=s.debugQ046Mirrors();
