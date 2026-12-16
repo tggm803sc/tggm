@@ -433,18 +433,18 @@ async function movingDay() {
     const world = window.__TGG_WORLD__;
     const { stage, movingDay } = world.save.world.entry;
     return { stage, done: [...movingDay.done].sort(), cash: world.save.profile.cash,
-      boxDetails: world.session.debugState.bedroomBoxes?.packedDetailsVisible };
+      boxDetails: world.session.debugScene().bedroomBoxes?.packedDetailsVisible };
   });
   const beforePack = packedBoxesOnly ? await packState() : null;
   if (packedBoxesOnly) {
     if (beforePack.boxDetails !== false || beforePack.done.includes('pack')) {
-      throw new Error('A fresh career showed packed bedroom boxes before packing');
+      throw new Error('Unexpected unopened carton state: ' + JSON.stringify(beforePack));
     }
     await captureCheckpoint('chester-boxes-before');
   }
   await interact(/pack the boxes/i, 'pack');
   if (packedBoxesOnly) {
-    await page.waitForFunction(() => window.__TGG_WORLD__.session.debugState.bedroomBoxes?.packedDetailsVisible === true);
+    await page.waitForFunction(() => window.__TGG_WORLD__.session.debugScene().bedroomBoxes?.packedDetailsVisible === true);
     const packed = await packState();
     const expectedDone = [...beforePack.done, 'pack'].sort();
     if (packed.stage !== beforePack.stage || packed.cash !== beforePack.cash
@@ -455,7 +455,7 @@ async function movingDay() {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await chapterButton(page.getByRole('button', { name: /^Continue(?:\s|$)/i }).first());
     await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene === 'scene-family-home'
-      && window.__TGG_WORLD__.session.debugState.bedroomBoxes?.packedDetailsVisible === true);
+      && window.__TGG_WORLD__.session.debugScene().bedroomBoxes?.packedDetailsVisible === true);
     const resumed = await packState();
     if (JSON.stringify(resumed) !== JSON.stringify(packed)) {
       throw new Error('Continue did not preserve the packed look and exact objective state');
