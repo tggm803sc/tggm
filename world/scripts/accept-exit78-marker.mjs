@@ -31,13 +31,17 @@ try {
   const skip = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
   if (await skip.isVisible()) await skip.click();
   await page.evaluate(() => {
-    const { session } = window.__TGG_WORLD__;
+    const { save, session } = window.__TGG_WORLD__;
+    delete save.world.entry.starterGaragePending;
+    session.syncSave(save);
     session.applyProfile('pc');
     session.setJourney('chester');
     session.enterScene('scene-corridor');
     session.debugEnterVehicle('driver');
+    // Stage in the same frame as scene entry; the default approach is next to the auto-handoff gate.
+    session.debugDrive({ x:29.4, z:174, speed:0, heading:Math.PI });
   });
-  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState()?.canDrive);
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState()?.canDrive && window.__TGG_WORLD__.session.debugState.sceneId === 'scene-corridor');
   const weather = await page.evaluate(() => {
     const { session } = window.__TGG_WORLD__;
     const clear = [], storms = [];
