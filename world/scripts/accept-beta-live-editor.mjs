@@ -15,9 +15,10 @@ await page.addInitScript(() => {
   // Register before the room listener so the test can interrupt scene heartbeats.
   window.addEventListener('message', event => {
     const frame = document.querySelector('iframe[title="TGG World beta gameplay"]');
-    if(!frame || event.source!==frame.contentWindow || event.origin!==location.origin ||
+    const src=frame?.getAttribute('src');
+    if(!src || event.source!==frame.contentWindow || event.origin!==location.origin ||
         event.data?.scope!=='tgg-beta-room-v1' ||
-        event.data.token!==new URL(frame.src).searchParams.get('beta-room'))return;
+        event.data.token!==new URL(src,location.href).searchParams.get('beta-room'))return;
     if(event.data.kind==='input'&&event.data.armed===true)feed.confirmedInputs.push(event.data.key);
     if(event.data.kind!=='scene')return;
     if(!feed.blocked){feed.seen++;return;}
