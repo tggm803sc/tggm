@@ -10,7 +10,7 @@ page.setDefaultTimeout(45000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const getVideo = () => document.querySelector('[data-team-viewer-picture]').shadowRoot
-  .querySelector('iframe').contentDocument.querySelector('video');
+  .querySelector('iframe')?.contentDocument?.querySelector('video') ?? null;
 try {
   await page.goto(address, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'team-viewer-must-not-touch'));
@@ -30,7 +30,8 @@ try {
   await game.locator('.w-menu-entry:not(.is-disabled)').first().evaluate(x => x.click());
   const start = page.getByRole('button', { name: 'Start Live Share' });
   const stop = page.getByRole('button', { name: 'Stop Live Share' });
-  assert.equal(await page.evaluate(`(${getVideo.toString()})().srcObject`), null);
+  assert.equal(await page.evaluate(`(${getVideo.toString()})()`), null);
+  assert.equal(await page.locator('iframe').count(), 1, 'ordinary test room has only its game frame');
   await start.click();
   await page.locator('[data-team-viewer-status]').filter({ hasText: 'Live · game view only' }).waitFor();
   const snap = () => page.evaluate(`(async () => {
@@ -62,12 +63,13 @@ try {
   assert.match(await page.locator('[data-beta-status]').textContent(), /Your controls/);
   await page.evaluate(`window.oldTrack = (${getVideo.toString()})().srcObject.getVideoTracks()[0]`);
   await stop.click();
-  assert.equal(await page.evaluate(`(${getVideo.toString()})().srcObject`), null);
+  assert.equal(await page.evaluate(`(${getVideo.toString()})()`), null);
   assert.equal(await page.evaluate(() => window.oldTrack.readyState), 'ended');
+  assert.equal(await page.locator('iframe').count(), 1, 'Stop removes the separate viewing frame');
   await start.click();
   await page.locator('[data-team-viewer-status]').filter({ hasText: 'Live · game view only' }).waitFor();
   await page.getByRole('button', { name: 'End test session' }).click();
-  assert.equal(await page.evaluate(`(${getVideo.toString()})().srcObject`), null);
+  assert.equal(await page.evaluate(`(${getVideo.toString()})()`), null);
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'team-viewer-must-not-touch');
   assert.deepEqual(errors, []);
   console.log('PASS: real TGG World live frames changed in a separate view-only frame; no audio; Stop and End cut video; regular save untouched.');

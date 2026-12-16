@@ -19,8 +19,9 @@ window.disableFeed = () => clearInterval(timer);
   await page.getByRole('button',{name:'Open disposable game'}).click();
   const start=page.getByRole('button',{name:'Start Live Share'});
   const stop=page.getByRole('button',{name:'Stop Live Share'});
-  const target = () => document.querySelector('[data-team-viewer-picture]').shadowRoot.querySelector('iframe').contentDocument.querySelector('video');
-  assert.equal(await page.evaluate(`(${target})().srcObject === null`), true);
+  const target = () => document.querySelector('[data-team-viewer-picture]').shadowRoot.querySelector('iframe')?.contentDocument?.querySelector('video') ?? null;
+  assert.equal(await page.evaluate(`(${target})() === null`), true);
+  assert.equal(await page.locator('iframe').count(),1);
   await start.click();
   await page.locator('[data-team-viewer-status]').filter({hasText:'Live · game view only'}).waitFor();
   const changes=await page.evaluate(`(async () => {
@@ -32,11 +33,11 @@ window.disableFeed = () => clearInterval(timer);
   })()`);
   assert.ok(changes.colors >= 2); assert.equal(changes.audio,0);
   await stop.click();
-  assert.equal(await page.evaluate(`(${target})().srcObject === null && window.oldTrack.readyState === 'ended'`),true);
+  assert.equal(await page.evaluate(`(${target})() === null && window.oldTrack.readyState === 'ended'`),true);
   await start.click();
   await page.locator('[data-team-viewer-status]').filter({hasText:'Live · game view only'}).waitFor();
   await page.frameLocator('iframe[title="TGG World beta gameplay"]').locator('body').evaluate(() => window.disableFeed());
-  await page.waitForFunction(`(${target})().srcObject === null`);
+  await page.waitForFunction(`(${target})() === null`);
   assert.equal(await start.isDisabled(),true);
   console.log('PASS: actual Studio UI forwards changing fixture frames; silent; Stop releases track and stale source revokes without restart.');
 } finally { await browser.close(); }
