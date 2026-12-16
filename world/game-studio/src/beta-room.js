@@ -22,6 +22,9 @@ export function mountBetaRoom() {
       <button type="button" class="button secondary" data-beta-tv-controls aria-expanded="false" hidden>Show game controls</button>
       <button type="button" class="button primary" data-beta-tv-stop hidden>Take back controls</button>
       <span data-beta-tv-message role="status"></span>
+      <div role="status" aria-live="polite" data-qa-session-status></div>
+      <span data-qa-package-build></span>
+      <span data-qa-last-result></span>
     </div>
     <div class="beta-controls">
       <p role="status" data-beta-status>Waiting for the game…</p>
@@ -118,6 +121,22 @@ export function mountBetaRoom() {
   autoGrant.checked = false;
   const status = host.querySelector('[data-beta-status]');
   const live = host.querySelector('[data-live-vehicle]');
+  const sessionStatus = host.querySelector('[data-qa-session-status]');
+  const packageBuild = host.querySelector('[data-qa-package-build]');
+  const lastResult = host.querySelector('[data-qa-last-result]');
+  let feedLost = false, lastOutcome = 'No handoff result yet';
+  const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+  const loadPackageBuild = async session => {
+    let label = 'Studio package build unavailable';
+    try {
+      const url = new URL('../tgg-preview-build.json', location.href);
+      const response = await fetch(url, { cache:'no-store', credentials:'omit', redirect:'error' });
+      const metadata = response.ok ? await response.json() : null;
+      if (typeof metadata?.commit === 'string' && /^[a-f0-9]{40}$/i.test(metadata.commit))
+        label = 'Studio package build: ' + metadata.commit;
+    } catch { /* missing metadata cannot prove a build */ }
+    if (token === session) setText(packageBuild, label);
+  };
   const GAME_FEED_TIMEOUT_MS = 3500;
   let sceneExpiry;
   const guides = host.querySelector('[data-exit-guides]');
@@ -138,7 +157,12 @@ export function mountBetaRoom() {
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
   const canDrive = () => armed && feedFresh();
   const update = () => {
-    grant.disabled = !ready || requested;
+    const connected = feedFresh();
+    setText(sessionStatus, room.hidden ? 'No QA session' : feedLost ? 'Connection lost · Remote game controls off' :
+      !connected ? 'QA session · Waiting for game feed' : armed ? 'Game control active · Disposable QA' :
+      requested ? 'QA session · Waiting for game confirmation' : 'Studio game reachable · View only');
+    setText(lastResult, 'Last handoff result: ' + lastOutcome);
+    grant.disabled = !connected || requested;
     autoGrant.disabled = !ready;
     stop.disabled = tvStop.disabled = !armed && !requested && !autoGrant.checked;
     if (!armed && !requested && ready) status.textContent = 'Your controls';
@@ -164,8 +188,9 @@ export function mountBetaRoom() {
   };
   const loseFeed = () => {
     clearTimeout(sceneExpiry);
+    feedLost = true; lastOutcome = 'Game feed lost; handoff revoked';
     lastSceneAt = null; parkedSince = null; ready = false;
-    disarm();
+    disarm(true);
     if (!room.hidden) status.textContent = 'Game feed paused · waiting to reconnect';
   };
   open.onclick = () => {
@@ -173,6 +198,9 @@ export function mountBetaRoom() {
     lastSceneAt = null; parkedSince = null;
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
     ready = false; armed = false; requested = false; vehicle = false; autoGrant.checked = false;
+    feedLost = false; lastOutcome = 'No handoff result yet';
+    setText(packageBuild, 'Checking Studio package build…');
+    void loadPackageBuild(token);
     const url = new URL('../world.html', location.href);
     url.searchParams.set('mission-preview', 'digital-mindset');
     url.searchParams.set('beta-room', token);
@@ -193,7 +221,7 @@ export function mountBetaRoom() {
     if (autoGrant.checked) arm();
     else disarm(true);
   };
-  stop.onclick = () => disarm(true);
+  stop.onclick = () => { lastOutcome = 'You took back game control'; disarm(true); };
   host.querySelector('[data-beta-close]').onclick = () => {
     if (presenting()) void document.exitFullscreen().catch(() => {});
     clearTimeout(sceneExpiry);
@@ -211,10 +239,13 @@ export function mountBetaRoom() {
       const fresh = lastSceneAt != null && now - lastSceneAt < GAME_FEED_TIMEOUT_MS;
       parkedSince = m.updateParked === true && !requested && !m.armed ? (fresh && parkedSince != null ? parkedSince : now) : null;
       lastSceneAt = now;
+      feedLost = false;
       ready = true;
       sceneExpiry = setTimeout(loseFeed, GAME_FEED_TIMEOUT_MS);
     }
+    const previouslyArmed = armed;
     armed = requested && feedFresh() && m.armed === true;
+    if (armed && !previouslyArmed) lastOutcome = 'Game confirmed the handoff';
     if (m.kind === 'update-checkpoint') { updateAck(m); return; }
     if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }
     if (m.kind === 'corridor-look' || m.kind === 'exit-guide-contrast') unsaved = true;
