@@ -28,3 +28,5 @@ test('one eligible approval does not erase another eligible change request',()=>
   assert.deepEqual(reasons({policy:{...sample.policy,eligibleHumans:['reviewer','second']},
     reviews:[review,{...review,login:'second',state:'CHANGES_REQUESTED'}]}),['independent_changes_requested']);
 });
+
+import './draft-evidence-filter-review-bridge.test.mjs';
