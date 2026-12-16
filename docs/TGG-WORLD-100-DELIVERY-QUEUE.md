@@ -77,7 +77,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | ID | Deliverable |
 |---|---|
 | 051 | Fix or verify bed-exit camera/body clipping with a normal Wake action. **Visible localhost baseline (`c32305a`):** the owner saw the separate Chrome test window. Normal E triggered Wake, then keyboard input walked Jordan 3.6 m. Body/camera clipping across individual frames was not measured. The follow-up showed the actual avatar already stands beside the bed at the get-out-of-bed prompt. This reproduces the missing lying start on `c32305a`; it does not prove the animation is fixed. Existing #519/#608 wake work is being checked against current main. |
-| 052 | Verify foot contact in turns, stops, stairs and door approaches. |
+| 052 | Verify foot contact in turns, stops, stairs and door approaches. **Visible Windows Chrome localhost physics pass (`c32305a`):** normal emulated touch ascended the 721 East stairs, stopped on treads at heights 0.69, 2.07 and 2.99 m, turned, descended and returned through the hallway opening to floor height. All six checkpoints were grounded. This checks the walking capsule, not individually animated feet. |
 | 053 | Align hands to one door handle and one packed box at gameplay distance. |
 | 054 | Verify NPC look-at during dialogue and return to their prior activity. |
 | 055 | Verify departure cinematics support Skip, reduced motion and normal steering afterward. |
@@ -85,13 +85,13 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 057 | Verify engine, tires and door audio match speed, surface and interaction. |
 | 058 | Check subtitle readability in bright, dark and narrow views. |
 | 059 | Give essential actions equivalent keyboard, touch and supported TV focus labels. |
-| 060 | Check approved menu music controls and gameplay stop behavior separately from silent missions. |
+| 060 | Check approved menu music controls and gameplay stop behavior separately from silent missions. **Exact [#704 playlist draft](https://github.com/tggm803sc/tggm/pull/704) passed all nine hosted workflows.** Browser checks used two synthetic local tracks (not a user recording), checked separate 23% volume, switching, and audio stopped on starting gameplay. Separate from the silent mission. Not live. |
 
 ## 7. Campaign and music story
 | ID | Deliverable |
 |---|---|
-| 061 | Reconcile the separate New Life and bus/Tariq entry lanes before changing either. |
-| 062 | Polish the approved bus arrival and first player-controlled movement. |
+| 061 | Reconcile the separate New Life and bus/Tariq entry lanes before changing either. **Production separation already documented:** current [Story Bible §11](https://github.com/tggm803sc/tggm/blob/99f889ef8bc4efad054c135c2e055f2579e131e0/docs/TGG-WORLD-STORY-BIBLE.md#opening-reconciliation-for-production) keeps shipped New Life/Moving Day distinct from canonical bus/Local/Tariq. [#562](https://github.com/tggm803sc/tggm/pull/562) maps the scene beats and requires cargo delivery and van return before Maya. No chronology invented or existing save converted. |
+| 062 | Polish the approved bus arrival and first player-controlled movement. **Existing story specification, not playable proof:** Story Bible canonical bus curb arrival precedes Local/Tariq. Shipped New Life starts in Chester’s family home, and the working legacy airport scene does not substitute for the approved bus beat. Reuse authored work only; no change to the New Life entry. |
 | 063 | Stage the changed street and returning familiar face without inventing identities or dialogue. |
 | 064 | Verify Tariq’s Gate 9 offer occurs only after all intended opening beats. |
 | 065 | Verify assigned van pickup and normal-control travel to the airport. |
