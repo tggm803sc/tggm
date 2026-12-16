@@ -14,8 +14,15 @@ try {
         mode:'foot', scene:'scene-family-home', armed}, location.origin);
       addEventListener('message', ({data}) => {
         if (data.token !== token) return;
-        if (data.kind === 'grant' || data.kind === 'revoke') {
-          armed = data.kind === 'grant'; scene();
+        if (data.kind === 'grant' && /^[a-f0-9]{32}$/.test(data.grantId)) {
+          armed = true;
+          parent.postMessage({scope:'tgg-beta-room-v1', token, kind:'state', armed, grantId:data.grantId}, location.origin);
+          scene();
+        }
+        if (data.kind === 'revoke') {
+          armed = false;
+          parent.postMessage({scope:'tgg-beta-room-v1', token, kind:'state', armed}, location.origin);
+          scene();
         }
         if (data.kind === 'pulse') window.pulse = data.key;
       });
