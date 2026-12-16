@@ -36,8 +36,9 @@ try {
     return s.debugObserve(pose);
   }, pose);
   const wait = (mode, loaded = null) => page.waitForFunction(({mode, loaded}) => {
-    const f = window.__TGG_WORLD__.session.debugNeonForecourt();
-    return f?.mode === mode && (loaded == null || f.delivery?.loaded === loaded);
+    const session = window.__TGG_WORLD__.session;
+    const f = session.debugNeonForecourt();
+    return session.debugState.perf?.drawCalls > 20 && f?.mode === mode && (loaded == null || f.delivery?.loaded === loaded);
   }, { mode, loaded }, { timeout: 150000 });
   const read = () => page.evaluate(() => {
     const w = window.__TGG_WORLD__;
