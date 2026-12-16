@@ -87,7 +87,7 @@ try {
   const wait=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:85000});
   const snap=name=>page.evaluate(()=>{
     const s=window.__TGG_WORLD__.session;
-    return {drive:s.debugDriveState(),doors:s.debugDoors(),scene:s.debugState.sceneId,
+    return {drive:s.debugDriveState(),player:s.debugPose().player,doors:s.debugDoors(),scene:s.debugState.sceneId,
       type:s.debugVehicle().id,prompt:document.querySelector('.w-prompt-label')?.textContent,pcm:window.__TGG_Q057_PCM__()};
   }).then(async state=>{
     samples[name]=state;
@@ -98,12 +98,18 @@ try {
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/^continue\b/i}).first().click();
   await wait(()=>window.__TGG_WORLD__?.session?.debugState.sceneId==='scene-airport');
-  await page.evaluate(()=>window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low',{silent:true}));
+  await page.evaluate(()=>{
+    const s=window.__TGG_WORLD__.session;
+    s.applyDisplayProfile('mobile-low',{silent:true});
+    s.debugTeleport(5.15,1.6,0);
+  });
   await wait(()=>window.__TGG_Q057_PCM__?.().audio.context==='running');
   await snap('before');
-  await page.keyboard.press('e');
-  await wait(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive &&
-    window.__TGG_Q057_PCM__().branches['door-0']?.max>.002 &&
+  await wait(()=>/get in/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  await page.keyboard.press('e',{delay:150});
+  await wait(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive);
+  await snap('entered');
+  await wait(()=>window.__TGG_Q057_PCM__().branches['door-0']?.max>.002 &&
     window.__TGG_Q057_PCM__().branches.engine?.total>20);
   const idle=await snap('idle');
   await page.keyboard.down('w');
@@ -117,7 +123,8 @@ try {
   try {await wait(()=>Math.abs(window.__TGG_WORLD__.session.debugDriveState().speed)<.04);}
   finally {await page.keyboard.up('Space');}
   await snap('stopped');
-  await page.keyboard.press('e');
+  await wait(()=>/get out/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  await page.keyboard.press('e',{delay:150});
   await wait(()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot' &&
     window.__TGG_Q057_PCM__().branches['door-1']?.max>.002);
   const exited=await snap('exited');
