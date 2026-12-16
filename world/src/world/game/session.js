@@ -17,7 +17,7 @@ import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
-import { buildFamilyHome, homeRoomAt } from './family-home.js';
+import { buildFamilyHome, familyGarageAudibleAt, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
@@ -543,6 +543,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let payDialogueShown = false;
   let traffic = null;
   let currentSceneId = null;
+  let familyGarageAmbience = null;
   let outside = null;
   let navTarget = null;
   let pendingWorldMission = null;
@@ -1320,6 +1321,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (restored.mode === 'vehicle') enterVehicle(restored.seatId, { continuing:true });
     }
     spawnNpcs();
+    syncPlaceAmbience(true);
     // A Day 4 mission starts inside its venue; the street is where stepping
     // out returns you, and the run survives because swapScene keeps it.
     if (isDay4Mission(missionId) && sceneInfo.venue) {
@@ -1866,6 +1868,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
+  // Use the avatar or occupied vehicle, never the following camera. Only a
+  // genuine zone transition asks the existing crossfader for a new bed.
+  function syncPlaceAmbience(sceneChanged = false) {
+    const inFamily = currentSceneId === 'scene-family-home';
+    if (!inFamily && !sceneChanged) return;
+    const listener = mode === 'vehicle' ? vanState : player;
+    const familyGarage = inFamily && familyGarageAudibleAt(
+      listener.x, listener.z, sceneChanged ? null : familyGarageAmbience,
+    );
+    if (!sceneChanged && familyGarage === familyGarageAmbience) return;
+    familyGarageAmbience = inFamily ? familyGarage : null;
+    audio.startAmbience?.({
+      sceneId: currentSceneId,
+      venueId: sceneInfo.venue?.id || null,
+      familyGarage,
+      weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
+    });
+  }
+
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
     if (coopPeers.length) { coopPeers = []; guests.clear(); }
@@ -1959,11 +1980,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.scene.fog.far = engine.settings.drawDistance;
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
-    audio.startAmbience?.({
-      sceneId,
-      venueId: sceneInfo.venue?.id || null,
-      weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
-    });
     if (sceneInfo.traffic) {
       traffic = createTraffic({
         scene: engine.scene,
@@ -2172,6 +2188,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
     mode = next.mode || 'foot';
+    syncPlaceAmbience(true);
     holdProgress = 0;
     orbitYaw = next.orbitYaw ?? 0;
     cameraDistance = defaultFraming(sceneId).distance;
@@ -7957,6 +7974,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else updateVehicle(delta);
     const drivewayHop = preDrive && mode === 'vehicle' && crossFamilyDriveway(currentSceneId, preDrive, vanState);
     if (drivewayHop) { crossGarageMouth(drivewayHop); return; }
+    syncPlaceAmbience();
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);

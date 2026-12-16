@@ -56,14 +56,23 @@ try {
   await page.locator('.w-menu-entry:not(.is-disabled)').first().tap();
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 90000 });
 
-  for (const [index, [scene, expected]] of [
+  for (const [index, [scene, expected, position]] of [
     ['scene-family-home', 'stackhouse-interior'],
     ['scene-neighborhood', 'chester-main-street'],
     ['scene-corridor', 'i77-open-road'],
     ['scene-apartments', '721-east-residential'],
     ['scene-family-home', 'stackhouse-interior'],
+    // Stage samples in the same loaded house; a scene restart would hide a
+    // broken room-to-room crossfade. Near-boundary poses must hold the bed.
+    ['scene-family-home', 'stackhouse-interior', [9.1, 3.25]],
+    ['scene-family-home', 'stackhouse-garage', [10.1, 3.25]],
+    ['scene-family-home', 'stackhouse-garage', [9.1, 3.25]],
+    ['scene-family-home', 'stackhouse-interior', [8.6, 3.25]],
   ].entries()) {
-    if (index) {
+    if (position) {
+      const staged = await page.evaluate(([x, z]) => window.__TGG_WORLD__.session.debugTeleport(x, z), position);
+      assert.ok(staged, `stage listener at ${position}`);
+    } else if (index) {
       const staged = await page.evaluate(id => window.__TGG_WORLD__.session.enterScene(id), scene);
       assert.equal(staged.ok, true, `stage ${scene}`);
     }
@@ -99,14 +108,14 @@ try {
     assert.ok(sample.elapsedAudioSeconds > 0.4 && sample.peakRms > 0.00001 && sample.peakRms < 0.5 && sample.maxAbsoluteSample < 1,
       `no non-clipping output on running game mix: ${JSON.stringify(sample)}`);
     console.log('AUDIO', JSON.stringify(sample));
-    results.push({ staged: index !== 0, ...sample });
+    results.push({ staged: index !== 0, position: position || null, ...sample });
     await page.screenshot({ path: join(output, `${index}-${expected}.png`) });
   }
   assert.deepEqual(pageErrors, []);
 } finally {
   await writeFile(join(output, 'opening-audio.json'), JSON.stringify({
     entry: base, renderer: 'Chromium SwiftShader emulated touch', initialCareerViaUI: true,
-    laterScenesStaged: true, signal: 'gameplay master analyser, title context excluded; combined game mix, not an isolated listening assessment',
+    laterScenesStaged: true, garagePositionsStaged: true, signal: 'gameplay master analyser, title context excluded; combined game mix, not an isolated listening assessment',
     physicalDevice: false, results, pageErrors,
   }, null, 2) + '\n');
   await browser.close();

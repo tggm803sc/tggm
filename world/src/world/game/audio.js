@@ -315,14 +315,14 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   }
 
   /**
-   * Scene loads already pass their real scene ID. Keep the score and vehicle
+   * The home can refine its scene's bed by room. Keep the score and vehicle
    * mix untouched and crossfade only the place bed at the handoff.
    */
   function startAmbience(request = {}) {
-    const { city = true, sceneId = null, venueId = null, weather = null } = request;
+    const { city = true, sceneId = null, venueId = null, weather = null, familyGarage = false } = request;
     ambienceRequest = { ...request };
     const resolvedScene = sceneId || (city ? 'scene-district' : 'scene-studio');
-    const profile = ambienceFor({ venueId, sceneId: resolvedScene });
+    const profile = ambienceFor({ venueId, sceneId: resolvedScene, familyGarage });
     if (weather) latestWeather = weather;
     if (ambience && ambienceKey === profile.key) {
       setWeather(latestWeather);
