@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// Geometry-only fixture, shared by both builds. Actual pixels are checked
+// in the isolated browser. Existing signs and paper textures use this canvas.
+globalThis.document = { createElement() {
+  const canvas={width:1,height:1,style:{}};
+  const gradient={addColorStop(){}};
+  const ctx=new Proxy({}, {get(target,key) {
+    if(key==='canvas')return canvas;
+    if(key==='createRadialGradient'||key==='createLinearGradient')return ()=>gradient;
+    if(key==='measureText')return ()=>({width:12});
+    if(key==='getImageData')return ()=>({data:new Uint8ClampedArray(4),width:1,height:1});
+    return key in target ? target[key] : ()=>{};
+  }});
+  canvas.getContext=()=>ctx;
+  return canvas;
+}};
 async function load(dir, profile) {
   const base = pathToFileURL(resolve(dir)+'/');
   const [{buildInterior},{venueById}] = await Promise.all([
