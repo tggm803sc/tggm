@@ -1,3 +1,4 @@
+import { gotTimeState, TIME_PLANS, TIME_MIXES } from '../got-the-time.js';
 import { INVITE, FOLLOW_UP, ARTIST_CREDIT, TRACK_HASHES, missionState } from '../digital-mindset.js';
 import './digital-mindset.css';
 
@@ -172,6 +173,23 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         make('p', 'Cue ' + run.mix.cue + 's · Low EQ ' + run.mix.lowDb + ' dB · High EQ ' + run.mix.highDb + ' dB');
       }
       make('p', 'Original track: ' + ARTIST_CREDIT + ' · Production and engineering credits retained with the original recording.');
+      const next = gotTimeState(getSave());
+      make('h3', 'Chapter 02 · Got the Time');
+      if (next.step === 'complete') {
+        make('p', 'Session note saved: ' + (TIME_MIXES[next.mix] ?? 'Mix decision recorded') + '.');
+      } else if (!here.atDesk) {
+        make('p', 'Return to Maya’s desk to pick up the next session.');
+        button('Pin Studio 808', () => { panel.close(); route(); });
+      } else if (next.step === 'offer') {
+        make('p', 'Maya has one studio hour left. Someone is waiting for a call back. What will you do?');
+        for (const [choice, option] of Object.entries(TIME_PLANS))
+          button(option.label, () => act('time-plan', { choice }));
+      } else if (next.step === 'mix') {
+        make('p', TIME_PLANS[next.plan]?.response ?? 'Maya: Pick one direction to write down.');
+        for (const [choice, label] of Object.entries(TIME_MIXES))
+          button(label, () => act('time-finish', { choice }));
+      }
+
     }
     button('Close', () => panel.close());
   }
