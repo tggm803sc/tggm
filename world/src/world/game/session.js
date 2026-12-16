@@ -19,7 +19,7 @@ import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
-import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
+import { canReachFamilyTv, canSayMovingDayFarewell, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
@@ -3489,7 +3489,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : 'WASD to walk · E to interact · P for the phone');
       return;
     }
-    setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
+    const farewell = currentSceneId === 'scene-family-home' && near.id === 'family' && canSayMovingDayFarewell(save);
+    setPrompt(`Press E to ${near.prompt.toLowerCase()}${farewell ? ' · Say goodbye' : ''}`);
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);

@@ -38,6 +38,7 @@ const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const garageSave = process.env.TGG_GARAGE_SAVE;
 const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
+const familyFarewellOnly = process.env.TGG_FAMILY_FAREWELL_ONLY === '1';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
@@ -1140,8 +1141,47 @@ async function apartmentAndStudio() {
   record('screenshot', { path: shot });
 }
 
+async function familyFarewellProof() {
+  // One scoped disposable start: prerequisites and known safe Mom approach.
+  // Normal E/ACT and real keyboard/joystick movement are used thereafter.
+  await page.evaluate(() => {
+    const w = window.__TGG_WORLD__;
+    w.save.world.entry.movingDay.done = Array.from(new Set([...w.save.world.entry.movingDay.done, 'pack', 'gear']));
+    w.session.syncSave(w.save);
+    w.session.debugTeleport(5.2, 3.4, -Math.PI / 2);
+  });
+  const before = await pose();
+  const cash = await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash);
+  const prior = await moving();
+  if (before.scene !== 'scene-family-home' || prior.includes('family')) throw new Error('Invalid farewell start');
+  await interact(/talk to your mother.*say goodbye/i, 'family');
+  const subtitle = page.locator('.w-subtitles:not(.hidden)');
+  await subtitle.locator('.w-sub-speaker').filter({hasText:/^Mom$/}).waitFor();
+  const line = await subtitle.locator('.w-sub-line').textContent();
+  if (!/music gear packed.*call me when you get to charlotte/i.test(line || '')) throw new Error('Missing actual Mom farewell');
+  const checkFree = () => page.evaluate(() => {
+    const {session,hud} = window.__TGG_WORLD__;
+    return !session.cinematicActive && !hud.dialogueOpen && !hud.paused;
+  });
+  if (!await checkFree()) throw new Error('Farewell opened a blocking cutscene or dialogue');
+  await walkTo(4.15, 3.4, { tolerance:.25, timeout:40000, label:'leave Mom after farewell' });
+  const after = await pose();
+  const distance = Math.hypot(after.player.x-before.player.x,after.player.z-before.player.z);
+  const actual = await moving();
+  const afterCash = await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash);
+  if (distance < .75 || after.scene !== before.scene || afterCash !== cash || !await checkFree() ||
+      JSON.stringify([...actual].sort()) !== JSON.stringify([...prior,'family'].sort())) {
+    throw new Error('Farewell did not return normal movement or changed unrelated progress');
+  }
+  record('family:farewell', { speaker:'Mom', line, distance, cashUnchanged:true,
+     normalControlsAfterStage:true, stagedOnce:true, cutscene:false });
+}
+
 try {
-  if (garageSave) {
+  if (familyFarewellOnly) {
+    await createLife();
+    await familyFarewellProof();
+  } else if (garageSave) {
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await resumeGarage();
     await garageDeparture();
@@ -1149,8 +1189,8 @@ try {
     await createLife();
     await movingDay();
   }
-  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly) {
+  if (!familyFarewellOnly && (failures.length || (await scene()) !== 'scene-neighborhood')) throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if (!familyFarewellOnly && !garageStartOnly) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1174,14 +1214,14 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: familyFarewellOnly ? 'family-farewell-side-beat' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
-    normalControlsOnly: true,
+    normalControlsOnly: !familyFarewellOnly,
     input: touch ? 'touch' : 'keyboard',
     rendererMode: 'Chromium SwiftShader software rendering',
-    debugTeleportUsed: false,
+    debugTeleportUsed: familyFarewellOnly,
     failures,
     steps,
     persisted,

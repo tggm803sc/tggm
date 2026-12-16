@@ -6,6 +6,7 @@ const FAMILY = Object.freeze({
   [FAMILY_MOTHER]: {
     name: 'Mom',
     opening: 'Charlotte is two hours. Call when you get there.',
+    farewell: 'Boxes packed, music gear packed. Take your time on the highway. Call me when you get to Charlotte.',
     morning: 'I put some breakfast out. Sit down before it gets cold.',
     day: 'I just put the laundry on. Tell me how the apartment is coming along.',
     evening: 'There is a plate for you in the kitchen, same as always.',
@@ -53,6 +54,14 @@ export function readFamilyVisits(save) {
   return { conversations, mealDay, tvDay, checkIn };
 }
 
+/** Text only: this departure beat does not add a checklist item or save flag. */
+export function canSayMovingDayFarewell(save) {
+  const entry = save?.world?.entry;
+  const done = entry?.movingDay?.done;
+  return entry?.mode === 'new-life' && entry.stage === 'family-home' &&
+    Array.isArray(done) && done.includes('pack') && done.includes('gear') && !done.includes('leave');
+}
+
 const hasMoved = save => Boolean(save?.world?.entry?.stage && save.world.entry.stage !== 'family-home');
 
 function settleVisit(save, family, day, at, action, effects, allowVisit, result) {
@@ -87,7 +96,8 @@ export function talkToFamily(save, id, { day, hour, opening = false, at = Date.n
   const part = dayPart(hour);
   const returned = hasMoved(save) && !opening;
   const hasKeys = Boolean(readLife(save).apartment?.keys);
-  const line = already ? person.repeat : opening ? person.opening
+  const farewell = opening && id === FAMILY_MOTHER && canSayMovingDayFarewell(save);
+  const line = farewell ? person.farewell : already ? person.repeat : opening ? person.opening
     : returned && hasKeys && part === 'day' ? person.keys : person[part];
   if (already) return { save, speaker: person.name, line, already, visitCompleted: false };
   return settleVisit(save, {
