@@ -1,0 +1,49 @@
+name: TGG Q035 Richburg paired arrival signage
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-richburg-arrival-signs.yml','world/scripts/check-richburg-arrival-signs.mjs']
+permissions:
+  contents: read
+jobs:
+  richburg-signs:
+    strategy:
+      fail-fast: false
+      matrix:
+        direction: [north, south]
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q035-richburg-arrival-sign-visual'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Capture real moving driver approach and facility entrance
+        env:
+          TGG_REST_DIRECTION: ${{ matrix.direction }}
+          TGG_QA_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-richburg-signs"
+          git rev-parse HEAD > "$RUNNER_TEMP/tgg-richburg-signs/checkout.txt"
+          python3 -m http.server 41931 --bind 127.0.0.1 --directory dist >/tmp/tgg-richburg-signs-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41931/world.html >/dev/null
+          TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-richburg-signs" node scripts/check-richburg-arrival-signs.mjs http://127.0.0.1:41931/world.html | tee "$RUNNER_TEMP/tgg-richburg-signs/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q035-richburg-${{ matrix.direction }}-sign-evidence
+          path: ${{ runner.temp }}/tgg-richburg-signs
+          retention-days: 7
+          if-no-files-found: warn
