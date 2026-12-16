@@ -23,6 +23,7 @@ async function branch({choice,dir,cue,name}){
      cash:slot?.profile.cash,booking:slot?.world.venues?.['studio-808']?.booking??null,
      tracks:slot?.world.music?.tracks??[],ledger:slot?.world.music?.ledger??[],
      maya:slot?.world.phone?.threads.find(t=>t.contactId==='maya-osei')?.messages.map(m=>m.text),
+     takeHeading:document.querySelector('.w-take-heading')?.textContent??null,
      liveUnchanged:liveSlot==='isolated-live-slot-sentinel'};
  },{qa,live});
  const keep=async label=>{
@@ -205,7 +206,7 @@ async function branch({choice,dir,cue,name}){
        await page.getByText('12 / 12',{exact:true}).waitFor();
        await page.evaluate(t=>{window.__Q685_LANE_CLOCK=t;},lane.start+lane.step*12+2000);
        const mix=page.getByRole('button',{name:/^Print the mix/});
-       await mix.waitFor();await mix.focus();await page.keyboard.press('Space');
+       await mix.tap();
        await page.getByRole('heading',{name:'Review the take',exact:true}).waitFor();
        await page.locator('.w-take-grade.grade-S').waitFor();
        const beforeDecision=await keep(decision==='discard'?'review-before-discard':'review-before-keep');
@@ -214,12 +215,13 @@ async function branch({choice,dir,cue,name}){
        assert.equal(beforeDecision.tracks.length,booked.tracks.length);
        assert.deepEqual(beforeDecision.mission,saved.mission);
        const action=page.getByRole('button',{name:decision==='discard'?'Discard this take':'Keep this take',exact:true});
-       await action.focus();await page.keyboard.press('Space');
+       await action.tap();
        await page.getByRole('heading',{name:'Review the take',exact:true}).waitFor({state:'hidden'});
      }finally{
        await page.evaluate(()=>{delete performance.now;delete window.__Q685_LANE_CLOCK;});
      }
    };
+   await keep('paid-entry-and-console-ready');
    await perform('discard');
    const discarded=await keep('discarded-booking-still-open');
    assert.equal(discarded.booking.status,'booked');
