@@ -1,16 +1,16 @@
 # TGG World: 100 delivery tasks
 This is the execution queue for the existing game, alongside the [Reality 150 tracker](./TGG-WORLD-REALITY-150-TRACKER.md) and [story bible](./TGG-WORLD-STORY-BIBLE.md). A checked task needs an exact build plus evidence. Keep browser, physical-device and live results separate. If blocked by a dependency, mark what is missing and move to independent work. No live-save edits, private-file uploads, paid jobs, forced merges, or skipped independent review.
 
-**Starting point:** On the local Windows Chrome build `c32305a`, the opening through 2B, the console self-test, The Vault drive, Rome's one-time $380 payout, and the payout after Continue passed. The Jobs badge passed in a separate focused fixture. #001 has a route pass and an unresolved save check. #002 reproduced the direct West End collision on the local build. #460's detour and direct West End blockage remain distinct. Nothing in this queue declares a release.
+**Starting point:** On the local Windows Chrome build `c32305a`, the opening through 2B, the console self-test, The Vault drive, Rome's one-time $380 payout, and the payout after Continue passed. The Jobs badge passed in a separate focused fixture. #001 passed the focused Windows Chrome return test and Continue. #002 reproduced the direct West End collision on the local build. #460's detour and direct West End blockage remain distinct. Nothing in this queue declares a release.
 
 ## 1. Opening and return
 | ID | Deliverable |
 |---|---|
-| 001 | Drive The Vault → 721 East → Richburg → Chester garage; reload and verify the same car, 2B lease/keys, wallet and Rome receipt. **Partial:** garage and kitchen reached after the real payout; the combined wallet/receipt comparison changed before reload, so persistence is not passed. |
+| 001 | Drive The Vault → 721 East → Richburg → Chester garage; reload and verify the same car, 2B lease/keys, wallet and Rome receipt. **Focused Windows Chrome pass:** the staged starting approach earned the actual payout, then drove the full return on normal controls. Two $50 traffic fines explain the wallet delta. Continue restored the post-drive balance, original car, lease/keys and payout receipt. |
 | 002 | Check the direct West End frontage separately and record the exact blockage or pass. **Verified blocked:** three northbound approaches stopped at z = -59.16 on local build `c32305a`. |
 | 003 | Verify every starter vehicle fits the garage gate without changing vehicle dimensions. **Centered approach passed:** all three choices available in a fresh Music Producer career crossed the fence and overhead door and parked on `c32305a`. Other backgrounds and angled approaches were not tested. |
 | 004 | Check that the garage door’s collision matches its visible open and closed position. **Windows Chrome verified:** solid at idle, clear through the centered approach, held above a stopped vehicle, and closed only when the sill cleared. |
-| 005 | Show loaded boxes and gear in the trunk, including after Continue. |
+| 005 | Show loaded boxes and gear in the trunk, including after Continue. **Next:** loading and saved progress already exist; the visible cargo still needs a testable presentation. |
 | 006 | Verify garage props leave the walk aisle, trunk and doors usable. |
 | 007 | Verify the driveway pull-out works behind moving street traffic without a reset. |
 | 008 | Save and Continue before load, after load and after departure with one starter car. |
