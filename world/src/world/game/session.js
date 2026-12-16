@@ -361,6 +361,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerMesh = null;
   let playerFigure = null;
   let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
+  let porchCameraBlend = 0;
   let playerFootStride = INITIAL_FOOT_STRIDE;
   let playerFigureToken = 0;
   let playerSeated = false;
@@ -680,6 +681,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // so settle the lens here instead of reaching for a variable that only
     // exists inside the frame loop.
     if (!keepWalker) {
+      porchCameraBlend = 0;
       easeCameraFov(1, true);
       applyCameraNear();
     }
@@ -5537,6 +5539,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? { x:vanState.x, z:vanState.z, heading:vanState.heading } : null;
     if (leaving) callbacks.onHomeAction?.('leave', { save, sceneId:currentSceneId });
     loadScene(destination, null, { freeRoam:true, intro:false, keepWalker:true, vehicleSpawn:parked });
+    // A scene swap can change the collision tier while the walker is on the
+    // same pavement. Carry the rendered lens into a short, bounded handoff.
+    porchCameraBlend = 0.45;
     hud.showTutorial(leaving ? (awaitingStarterGarageDeparture(save)
       ? 'Main Street · your car is in the family garage'
       : 'Main Street · your car is in the driveway · drive toward Charlotte')
@@ -6717,11 +6722,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // all, rise over the obstruction and look down rather than clip through.
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
+    const cameraSolids = [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
     const solvedRig = resolveFootCamera({
       target: targetPoint,
       desired,
       heading,
-      colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
+      colliders: cameraSolids,
       shoulder: footShoulder,
       side: footCameraSide,
     });
@@ -6743,13 +6749,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    const snap = immediate || sideJump;
-    const smooth = snap ? 1 : Math.min(1, delta * 7);
-    cameraPosition.lerp(solved, smooth);
-    cameraTarget.lerp(aim, Math.min(1, delta * 9));
-    if (snap) {
-      cameraPosition.copy(solved);
-      cameraTarget.copy(aim);
+    const overPorchSeam = porchCameraBlend > 0 && !immediate;
+    const snap = immediate || (sideJump && !overPorchSeam);
+    if (overPorchSeam) {
+      // At low frame rates a legal solver target can be a full camera tier
+      // away. Limit both eye and aim travel while their rigs blend. Check the
+      // blended lens against the destination geometry before rendering it;
+      // clearance wins if continuing the old eye would cut into a solid.
+      const mix = (from, to, speed) => Math.min(1, Math.min(delta, 0.1) * speed / Math.max(0.001, from.distanceTo(to)));
+      cameraPosition.lerp(solved, mix(cameraPosition, solved, 7));
+      cameraTarget.lerp(aim, mix(cameraTarget, aim, 6));
+      const safe = resolveCameraCollision(targetPoint, cameraPosition, cameraSolids);
+      if (safe.collided) cameraPosition.set(safe.x, safe.y, safe.z);
+      porchCameraBlend = Math.max(0, porchCameraBlend - delta);
+    } else {
+      const smooth = snap ? 1 : Math.min(1, delta * 7);
+      cameraPosition.lerp(solved, smooth);
+      cameraTarget.lerp(aim, Math.min(1, delta * 9));
+      if (snap) {
+        porchCameraBlend = 0;
+        cameraPosition.copy(solved);
+        cameraTarget.copy(aim);
+      }
     }
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking
