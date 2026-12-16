@@ -7,6 +7,7 @@ const SCOPE = { host: 'team-view:host', watch: 'team-view:watch' };
 const CODE_MS = 60_000;
 const SESSION_MS = 600_000;
 const FRAME_MS = 2000;
+const WATCH_IDLE_MS = 8000;
 const FRAME_LIMIT = 64 * 1024;
 const MAX_ROOMS = 8;
 const hex = (s, length) => typeof s === 'string' && s.length === length && /^[a-f0-9]+$/.test(s);
@@ -107,7 +108,7 @@ export function createPrivateTeamViewer({ appOrigin, authenticate, now = Date.no
     const time = now();
     if (actor.expiresAt <= time) return deny(401, 'viewer_identity_required');
     for (const [id, room] of rooms) {
-      if ((room.viewer ? room.endAt : room.claimAt) <= time) rooms.delete(id);
+      if ((room.viewer ? Math.min(room.endAt, room.watchUntil) : room.claimAt) <= time) rooms.delete(id);
       else if (room.frame && room.frame.at + FRAME_MS <= time) room.frame = null;
     }
 
@@ -128,6 +129,7 @@ export function createPrivateTeamViewer({ appOrigin, authenticate, now = Date.no
       room.claim = null; room.viewer = actor.sessionId;
       room.endAt = Math.min(room.expiresAt, actor.expiresAt, time + SESSION_MS);
       room.sequence = 0;
+      room.watchUntil = time + WATCH_IDLE_MS;
       return send(200, { ok: true, id, expiresAt: room.endAt });
     }
     if (!hex(body?.id, 32)) return deny(400, 'viewer_invalid_body');
@@ -146,6 +148,7 @@ export function createPrivateTeamViewer({ appOrigin, authenticate, now = Date.no
       if (!exact(body, ['id'])) return deny(400, 'viewer_invalid_body');
       if (time - (room.lastView ?? -Infinity) < 200) return deny(429, 'viewer_rate');
       room.lastView = time;
+      room.watchUntil = time + WATCH_IDLE_MS;
       return room.frame ? send(200, room.frame.bytes) : send(204);
     }
     if (!room.viewer || !exact(body, ['id', 'sequence', 'jpeg']) || !Number.isSafeInteger(body.sequence)

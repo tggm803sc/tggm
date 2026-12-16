@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLocalPreview, isNewerPreview, maySwitchPreview, previewCandidate } from '../game-studio/src/beta-preview-update.js';
+import { isLocalPreview, isNewerPreview, maySwitchPreview, previewCandidate, verifiedPreviewCommit } from '../game-studio/src/beta-preview-update.js';
 
 test('preview updater only follows versioned localhost Builder paths', () => {
   const html = path => `<script>location.replace('${path}')</script>`;
@@ -21,4 +21,13 @@ test('automatic switching never downgrades the build or changes a moving or stal
   assert.ok(maySwitchPreview(safe));
   for (const override of [{parkedSince:null},{parkedSince:11000},{lastSceneAt:10000},{visible:false},{enabled:false},{armed:true},{unsaved:true}]) assert.equal(maySwitchPreview({...safe,...override}),false);
   assert.ok(maySwitchPreview({...safe,open:false,lastSceneAt:null,parkedSince:null}));
+});
+
+test('diagnostic build identity only uses a valid preview manifest, not URL fragments or candidates', () => {
+  const commit = 'b'.repeat(40);
+  assert.equal(verifiedPreviewCommit({commit, run:12, detail:'/private/path'}),commit);
+  for (const manifest of [undefined, {}, {commit:commit.slice(0,7),run:12},
+    {commit:[commit],run:12}, {commit,run:0}, {commit,run:'spoofed'}, {commit:'https://private',run:12}]) {
+    assert.equal(verifiedPreviewCommit(manifest),null);
+  }
 });
