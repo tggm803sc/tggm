@@ -54,8 +54,8 @@ try {
    }
    const camera=s.debugObserve({...eye,tx:x,ty:targetY,tz:z});
    await new Promise(resolve=>{let n=0;const step=()=>++n>=8?resolve():requestAnimationFrame(step);requestAnimationFrame(step);});
-   const head=s.debugHead(),body=s.debugBody(),pose=s.debugPose(),photo=s.capturePhoto();
-   if(!photo?.width||!head||!body?.bounds)throw Error('Missing actual camera image or character bounds');
+   const head=s.debugHead(),body=s.debugBody(),pose=s.debugPose(),fov=s.cameraPose().fov,photo=s.capturePhoto();
+   if(!photo?.width||!head||!body?.bounds||!Number.isFinite(fov)||fov<=0||fov>=180)throw Error('Missing actual camera image, field of view, or character bounds');
    const image=new Image();image.src=photo.dataUrl;await image.decode();
    const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
    const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
@@ -65,7 +65,7 @@ try {
    const cam=[camera.camera.x,camera.camera.y,camera.camera.z];
    const forward=norm(sub([x,targetY,z],cam)),right=norm(cross(forward,[0,1,0])),up=norm(cross(right,forward));
    const project=p=>{
-    const v=sub(p,cam),dep=dot(forward,v),scale=Math.tan(pose.camera.fov*Math.PI/360)*dep;
+    const v=sub(p,cam),dep=dot(forward,v),scale=Math.tan(fov*Math.PI/360)*dep;
     return {x:.5+dot(right,v)/(2*scale*(c.width/c.height)),y:.5-dot(up,v)/(2*scale)};
    };
    const footY=body.bounds.min[1]+.045;
@@ -73,6 +73,7 @@ try {
    const shoes=[-.075,.075].map(side=>project([x+right[0]*side,footY,z+right[2]*side]));
    const cropSpread=p=>{
     const radius=Math.max(3,Math.round(c.height*.026)),sx=Math.round(c.width*p.x),sy=Math.round(c.height*p.y);
+    if(!Number.isFinite(sx)||!Number.isFinite(sy)||sx-radius<0||sy-radius<0||sx+radius>c.width||sy+radius>c.height)throw Error('Projected Jordan crop falls outside the actual frame: '+JSON.stringify(p));
     const data=ctx.getImageData(sx-radius,sy-radius,2*radius,2*radius).data;const y=[];
     for(let i=0;i<data.length;i+=4)y.push(.213*data[i]+.715*data[i+1]+.072*data[i+2]);
     y.sort((a,b)=>a-b);
