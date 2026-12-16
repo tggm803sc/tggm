@@ -17,7 +17,7 @@ import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
-import { buildFamilyHome, homeRoomAt } from './family-home.js';
+import { buildFamilyHome, homeRoomAt, refreshBedroomPacking } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
@@ -1876,6 +1876,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
+      refreshBedroomPacking(sceneInfo, save);
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
     } else if (sceneId === 'scene-corridor') {
@@ -8791,6 +8792,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncSave(next) {
       if (!next) return save;
       save = next;
+      if (currentSceneId === 'scene-family-home') refreshBedroomPacking(sceneInfo, save);
       if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
       hud.setSave?.(save);
       return save;
@@ -9349,6 +9351,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       root?.traverse?.((node) => { if (node.isMesh) meshes += 1; });
       return {
         sceneId: currentSceneId,
+        bedroomBoxes: sceneInfo?.bedroomPackDetails
+          ? { packedDetailsVisible: sceneInfo.bedroomPackDetails.visible } : null,
         venue: sceneInfo?.venue?.id || null,
         signature: signature?.group?.name || null,
         props: signature?.group?.children?.length || 0,
