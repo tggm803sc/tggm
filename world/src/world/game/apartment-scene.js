@@ -24,6 +24,8 @@ import { buildApartmentFloors } from './apartment-floors.js';
 import { buildApartmentUnits } from './apartment-units.js';
 
 const CEILING = 2.7;
+// A room-side portrait mount avoids framing the sofa through the bedroom wall.
+const SOFA_CAMERA = Object.freeze({ x: 10.45, y: 2.12, z: 3.05, targetY: 1.18 });
 const DECK = 3.37;
 // 16 rises of 0.23 m land exactly on the 3.68 m roof deck.
 const STEP_RISE = 0.23;
@@ -927,13 +929,14 @@ export function buildApartments({ settings = {} } = {}) {
     weatherExclusions,
     bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 30 },
     homeAnchors: anchors,
-    // Facing toward the coffee table; approach from the open east side.
+    // Cushions use separate side aisles so the coffee table stays solid.
     furnitureSeats: [
       { id: 'lobby-bench-west', label: 'lobby bench', kind: 'sit', x: -16.31, z: -5.85, y: 0.48, heading: Math.PI, approachX: -16.31, approachZ: -6.9, colliderTag: 'lobby-bench' },
       { id: 'lobby-bench-east', label: 'lobby bench', kind: 'sit', x: -15.19, z: -5.85, y: 0.48, heading: Math.PI, approachX: -15.19, approachZ: -6.9, colliderTag: 'lobby-bench' },
       { id: 'laundry-bench-near', label: 'laundry bench', kind: 'sit', x: 8.82, z: 12.43, y: 0.50, heading: -Math.PI / 2, approachX: 7.68, approachZ: 12.43, colliderTag: 'laundry-bench' },
       { id: 'laundry-bench-far', label: 'laundry bench', kind: 'sit', x: 8.82, z: 13.36, y: 0.50, heading: -Math.PI / 2, approachX: 7.68, approachZ: 13.36, colliderTag: 'laundry-bench' },
-      { id: '2b-sofa-right', label: 'sofa', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa' },
+      { id: '2b-sofa-left', label: 'left sofa cushion', kind: 'sit', x: 8.02, z: 4.9, y: 0.72, heading: Math.PI, approachX: 7.23, approachZ: 3.95, colliderTag: 'sofa', camera: SOFA_CAMERA },
+      { id: '2b-sofa-right', label: 'right sofa cushion', kind: 'sit', x: 9.18, z: 4.9, y: 0.72, heading: Math.PI, approachX: 9.9, approachZ: 3.95, colliderTag: 'sofa', camera: SOFA_CAMERA },
       { id: '2b-studio-chair', label: 'studio chair', kind: 'sit', x: 13.45, z: -0.05, y: 0.47, heading: Math.PI, approachX: 14.3, approachZ: 0.1, colliderTag: 'studio-chair' },
     ],
     grounds: [...grounds, ...apartmentFloors.grounds],

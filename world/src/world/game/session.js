@@ -6685,12 +6685,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyCameraNear();
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
-    const targetPoint = new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
+    // Seat animation leaves the movement capsule in its standing aisle. The
+    // living-room mount follows the seated mesh instead of framing that capsule
+    // with the walking orbit pointed through the wall. Other seats keep their rig.
+    const furnitureCamera = playerMesh && furnitureSeat?.seat.camera;
+    const targetPoint = furnitureCamera
+      ? new THREE.Vector3(playerMesh.position.x, (player.y || 0) + furnitureCamera.targetY, playerMesh.position.z)
+      : new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
     // Dragging down raises the camera and, past the default framing, lifts the
     // look target too. On foot that is how the player reads the upper facades
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
-    targetPoint.y += lookLift;
+    if (!furnitureCamera) targetPoint.y += lookLift;
     const localCameraRoom = sceneInfo?.cameraRooms?.find(room =>
       player.x >= room.minX && player.x <= room.maxX &&
       player.z >= room.minZ && player.z <= room.maxZ &&
@@ -6700,7 +6706,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (localCameraRoom) targetPoint.y = Math.min(targetPoint.y, localCameraRoom.ceiling - 0.7);
     const distance = localCameraRoom ? Math.min(2.7, cameraDistance) : cameraDistance;
     const height = 2.1 + orbitPitch * 4.4;
-    const desired = new THREE.Vector3(
+    const desired = furnitureCamera ? new THREE.Vector3(furnitureCamera.x, furnitureCamera.y, furnitureCamera.z) : new THREE.Vector3(
       targetPoint.x - Math.sin(heading) * distance,
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
