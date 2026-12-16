@@ -1,6 +1,10 @@
 import { mountMindset } from './game/digital-mindset-panel.js';
-import { advanceMindset } from './digital-mindset.js';
-const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
+import { advanceMindset, missionState } from './digital-mindset.js';
+import { mountBooth } from './game/trippin-booth-panel.js';
+import { advanceBooth, boothPreviewEnabled, musicCampaignEnabled } from './trippin-booth.js';
+const musicCampaign = musicCampaignEnabled();
+const boothPreview = boothPreviewEnabled();
+const mindsetPreview = musicCampaign || (!boothPreview && new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset');
 import './game/coop-panel.css';
 import { mountCoopPanel } from './game/coop-session.js';
 import { awaitingStarterGarageDeparture, recordStarterGarageDeparture } from './entry.js';
@@ -256,7 +260,7 @@ function persistSave({ force = false } = {}) {
   }
   if (!force && RUNTIME.session) {
     const position = RUNTIME.session.worldPosition?.();
-    if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
+    if (position !== undefined && !(position === null && (mindsetPreview || boothPreview) && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
   const result = writeSave(RUNTIME.save, undefined, { force });
   if (result.ok) {
@@ -295,7 +299,10 @@ function clearRoot() {
 
 let disposeCoopPanel;
 let disposeMindset;
+let disposeBooth;
 function teardownGame() {
+  disposeBooth?.();
+  disposeBooth = null;
   disposeMindset?.();
   disposeMindset = null;
   disposeCoopPanel?.();
@@ -2445,6 +2452,7 @@ function startGame(missionId, options = {}) {
   else session.start(missionId, options);
   if (mindsetPreview) {
     disposeMindset = mountMindset({
+      storyOnly: musicCampaign,
       root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
       route: () => session.navigateTo('venue:studio-808'),
       transition: (action) => {
@@ -2461,6 +2469,29 @@ function startGame(missionId, options = {}) {
     });
   }
 
+
+  if (boothPreview || musicCampaign) {
+    const unlocked = () => !musicCampaign || missionState(RUNTIME.save).step === 'complete';
+    const place = () => ({...session.digitalMindsetContext(), campaignFollowOn: musicCampaign && unlocked()});
+    disposeBooth = mountBooth({
+      root, getSave: () => RUNTIME.save, place, enabled: unlocked,
+      route: () => session.navigateTo(place().inDistrict ? 'venue:studio-808' : 'journey:meridian'),
+      transition: (action) => {
+        if (!unlocked()) return { ok: false, reason: 'Finish Digital Mindset first.' };
+        const previous = RUNTIME.save;
+        const result = advanceBooth(previous, action, place());
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        if (!persistSave()?.ok) {
+          RUNTIME.save = previous;
+          return { ok: false, reason: 'Could not save. Your previous run sheet is intact.' };
+        }
+        session.syncSave(result.save);
+        hud.setSave(result.save);
+        return { ok: true };
+      },
+    });
+  }
 
   // An authored timeline plays through the session's own player.
   const previewTimelineInWorld = (timeline, options = {}) => session.previewTimeline(timeline, options);

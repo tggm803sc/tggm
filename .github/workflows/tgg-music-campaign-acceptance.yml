@@ -1,0 +1,60 @@
+name: TGG combined music campaign acceptance
+on:
+  pull_request:
+    branches: ['dot/music-game-digital-mindset-opening']
+    paths:
+      - 'world/src/world/**'
+      - 'world/scripts/acceptance-continuous.mjs'
+      - 'world/test/trippin-booth.test.js'
+      - '.github/workflows/tgg-music-campaign-acceptance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: music-campaign-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  isolated-two-chapters:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - name: Verify isolated scopes and build the combined World
+        run: |
+          node --test test/music-bedroom-props.test.js test/world-family-home-garage.test.js test/digital-mindset.test.js test/trippin-booth.test.js
+          npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Start in Chester, drive by GPS, play both missions, and Continue once
+        env:
+          TGG_SEQUENCE_01_STUDIO_808: '1'
+          TGG_SEQUENCE_01_GPS: '1'
+          TGG_SEQUENCE_01_MINDSET: '1'
+          TGG_COMBINED_MUSIC: '1'
+          TGG_INPUT: touch
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-music-campaign
+        run: |
+          set -euo pipefail
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" "$(git rev-parse HEAD)" > "$TGG_EVIDENCE_DIR/revision.txt"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 41972 --strictPort > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:41972/world.html -o /dev/null
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:41972/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-music-campaign-evidence
+          path: ${{ runner.temp }}/tgg-music-campaign/
+          retention-days: 7
+          if-no-files-found: warn
