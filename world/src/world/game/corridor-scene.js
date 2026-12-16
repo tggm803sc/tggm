@@ -1,4 +1,4 @@
-import { corridorTrafficClearance, corridorTrafficYield } from './corridor-traffic-clearance.js';
+import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
 /**
  * I-77 North, Chester → Charlotte: a manually drivable corridor.
  *
@@ -26,6 +26,7 @@ import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corrid
 import { clipCorridorPaintOutsideX, planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
 
 const LENGTH = 900;
+const CHESTER_TRAFFIC_ENTRY_Z = 40;
 
 // Population extracts draw scenery, not extra drivable lanes. Keep each
 // extract's buildings and streets near its own leg of the compressed highway.
@@ -957,11 +958,19 @@ export function buildCorridor({ settings = {} } = {}) {
         car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
         const intended = car.speed * delta;
         const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
-        car.z += travel * car.direction;
+        const nextZ = car.z + travel * car.direction;
         if (travel < intended && delta > 0) car.speed = travel / delta;
-        if (car.direction > 0 && car.z > LENGTH + 20) {
-          car.z = 40;
-          car.speed = car.baseSpeed;
+        if (car.direction > 0 && nextZ > LENGTH + 20) {
+          // Still at the far end: a continuous-travel clearance check here
+          // cannot protect the Chester landing after this discontinuous move.
+          if (corridorTrafficWrapOccupied(car, playerVehicle, CHESTER_TRAFFIC_ENTRY_Z)) {
+            car.speed = 0;
+          } else {
+            car.z = CHESTER_TRAFFIC_ENTRY_Z;
+            car.speed = car.baseSpeed;
+          }
+        } else {
+          car.z = nextZ;
         }
         if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
         car.mesh.position.set(car.x, 0.04, car.z);
