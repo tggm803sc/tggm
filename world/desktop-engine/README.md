@@ -10,3 +10,11 @@ Use the portable **TGG Engine Studio Windows x64** ZIP from a verified build. Ex
 - The desktop shell intentionally does not activate TGG Remote, provide arbitrary Windows control, publish the game, or access a normal career.
 
 The initial Windows check is **packaging and entrypoint validation**, not physical Windows UI or performance proof. Next: edit one scene prop, export a revision, play the same scene, and verify persistence on The Studio. Focus the next shared-life slice on the existing apartment grid, smart refrigerator action, needs update, and save/resume. The desktop and browser use the same engine code; fixes should not fork.
+
+### Run Next Test (isolated QA draft)
+
+**Run Next Test** runs the three supported checks in sequence once for the loaded build: Richburg north, Richburg south, and Chester Market. It is not the full 100-task backlog. **Watch QA** opens a separately launched Chromium window for each check; it is off by default. **Stop Test** stops the queue and closes its browser. **QA Receipt** displays the build ID and results from local temporary storage. A second run of the same build in the same Studio session asks before replaying checks.
+
+The button requires a trusted, version-matched QA sidecar in a disposable development copy of Studio. Its fixed paths are `qa/node.exe`, `qa/local-qa-engine-studio.mjs`, `qa/local-qa-auto-next.mjs`, `qa/local-qa-browser-guard.mjs`, the two existing QA scripts, and the known Playwright dependency and browser under `qa/node_modules` and `qa/browsers`. No arbitrary executable, URL, or filesystem path is selectable. If the QA sidecar is missing, Studio explains that nothing started. This draft's normal portable ZIP does not include it. The Windows packaging check provisions a temporary copy of the helper for native dry-run verification and removes it before artifact creation; it does not install or launch a browser.
+
+The test serves only game assets from the pinned local package on a random loopback port, uses new browser profiles, and stores no evidence on a network service. Leave your installed Studio, existing browser windows and normal game saves alone while validating this feature in a separate copy.
