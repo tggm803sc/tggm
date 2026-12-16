@@ -23,6 +23,7 @@ import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-vi
 import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
+import { mailbox2BStatus } from '../life/apartments.js';
 import { createApartmentFurnitureGhost, refreshApartmentFurniture } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
@@ -3434,6 +3435,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let priority = -Infinity;
     for (const anchor of anchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
+      if (anchor.maxY != null && (player.y || 0) > anchor.maxY) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
@@ -3502,6 +3504,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
+    if (near.id === 'mailbox-2b') {
+      // This only displays current state; do not invoke life actions or write a save.
+      hud.showToast(mailbox2BStatus(save), 4);
+      return;
+    }
     if (near.id === 'door') {
       callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
       leaveHome();

@@ -679,6 +679,7 @@ export function buildApartments({ settings = {} } = {}) {
     fixture('mailbox-slot', 0.24, 0.029, 0.026, publicIron, x - 0.08, y + 0.085, -13.44);
     fixture('mailbox-key', 0.051, 0.041, 0.026, publicBrass, x + 0.16, y - 0.083, -13.44);
   }
+  publicSign('apartment-public-mailbox-2b-label', '2B', 'MAILBOX', -12.02, 1.52, -13.74, 0.78, 0.32);
   // These low protrusions have colliders; their seats resolve on open floor.
   fixture('lobby-bench-base', 2.42, 0.35, 0.67, publicOak, -15.75, 0.175, -5.8);
   fixture('lobby-bench-back', 2.51, 0.64, 0.14, publicOak, -15.75, 0.68, -5.46);
@@ -867,6 +868,7 @@ export function buildApartments({ settings = {} } = {}) {
   });
 
   const anchors = [
+    { id: 'mailbox-2b', label: 'Mailbox 2B', prompt: 'Check mailbox 2B', x: -12.15, z: -12.12, radius: 1.25, maxY: 0.5 },
     { id: 'office', label: 'Leasing office', prompt: 'Speak to the leasing office', x: 5.2, z: -9.9, radius: 2.0 },
     { id: 'unit', label: 'Unit 2B', prompt: 'Open the door to 2B', x: 15.4, z: -6.8, radius: 1.8 },
     { id: 'boxes', label: 'Your boxes', prompt: 'Open the boxes', x: 8.8, z: -2.4, radius: 1.6 },
