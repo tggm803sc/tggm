@@ -18,6 +18,7 @@ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
+import { BEDROOM_NOTEBOOK } from './music-bedroom-props.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
@@ -3496,6 +3497,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
         ? 'Your car is in the garage · take the side door from the kitchen'
         : 'WASD to walk · E to interact · P for the phone');
+      return;
+    }
+    // Packing keeps the first desk action. Once packed, make the notebook
+    // legible using the same keyboard/touch interaction without touching saves.
+    if (currentSceneId === 'scene-family-home' && near.id === 'gear' &&
+        save?.world?.entry?.movingDay?.done?.includes('gear')) {
+      setPrompt('Press E to read Jordan’s notebook');
+      if (interactPressed) {
+        interactPressed = false;
+        hud.showToast(`${BEDROOM_NOTEBOOK.title} · ${BEDROOM_NOTEBOOK.cue}`, 7);
+      }
       return;
     }
     setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
