@@ -169,3 +169,17 @@ test('no tier ever puts the lens behind the wall it resolved against', () => {
     );
   }
 });
+
+test('the opt-in Stackhouse porch slab lets the camera look below it while clipping a rising boom', () => {
+  const slab = { minX:-9.6,maxX:9.6,minZ:8,maxZ:10.4,minY:2.32,maxY:2.48,top:2.48,cameraSlab:true };
+  const target = { x:0,y:1.25,z:10.56 };
+  const priorEye = { x:2.05,y:1.77,z:10.84 };
+  const under = resolveCameraCollision(target, priorEye, [slab]);
+  assert.equal(under.collided, false);
+  assert.equal(under.x, priorEye.x);
+  assert.equal(under.y, priorEye.y);
+  const up = resolveCameraCollision(target, {x:0,y:3.87,z:8.06}, [slab]);
+  assert.equal(up.collided, true);
+  assert.ok(up.y < slab.minY && up.fraction > 0.20);
+  assert.equal(resolveCameraCollision(target, priorEye, [{...slab,cameraSlab:false}]).fraction, 0, 'unmarked colliders retain the stock calculation');
+});
