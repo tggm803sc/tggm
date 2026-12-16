@@ -1,0 +1,275 @@
+diff --git a/world/src/world/digital-mindset.js b/world/src/world/digital-mindset.js
+index 5fe70391c49069a0fc3ab6b83a7e955b555fa5ba..78abcb21dd963666a22f9356402f6da205b52c59 100644
+--- a/world/src/world/digital-mindset.js
++++ b/world/src/world/digital-mindset.js
+@@ -1,3 +1,4 @@
++import { advanceGotTime } from './got-the-time.js';
+ import { receiveMessage, threadFor, readPhone } from './phone.js';
+ 
+ export const MISSION = 'digital-mindset';
+@@ -26,6 +27,7 @@ export function studioInviteDoorActive(save, { venueId, onFoot, inMission } = {}
+ }
+ 
+ export function advanceMindset(save, { action, choice, mix, heard = false } = {}, place = {}, at = Date.now()) {
++  if (action === 'time-plan' || action === 'time-finish') return advanceGotTime(save, { action, choice }, place);
+   const state = missionState(save);
+   if (!save?.profile?.id || place.inMission) return null;
+   let next = null, note = null;
+diff --git a/world/src/world/game/digital-mindset-panel.js b/world/src/world/game/digital-mindset-panel.js
+index ebc94b31aaa8c4727dcd630e4c51ad540b8fd3cd..6cc05c1e9d95ca7564e28294fa4283d8ca1bb4be 100644
+--- a/world/src/world/game/digital-mindset-panel.js
++++ b/world/src/world/game/digital-mindset-panel.js
+@@ -1,3 +1,4 @@
++import { gotTimeState, TIME_PLANS, TIME_MIXES } from '../got-the-time.js';
+ import { INVITE, FOLLOW_UP, ARTIST_CREDIT, TRACK_HASHES, missionState } from '../digital-mindset.js';
+ import './digital-mindset.css';
+ 
+@@ -172,6 +173,23 @@ export function mountMindset({ root, getSave, place, transition, route }) {
+         make('p', 'Cue ' + run.mix.cue + 's · Low EQ ' + run.mix.lowDb + ' dB · High EQ ' + run.mix.highDb + ' dB');
+       }
+       make('p', 'Original track: ' + ARTIST_CREDIT + ' · Production and engineering credits retained with the original recording.');
++      const next = gotTimeState(getSave());
++      make('h3', 'Chapter 02 · Got the Time');
++      if (next.step === 'complete') {
++        make('p', 'Session note saved: ' + (TIME_MIXES[next.mix] ?? 'Mix decision recorded') + '.');
++      } else if (!here.atDesk) {
++        make('p', 'Return to Maya’s desk to pick up the next session.');
++        button('Pin Studio 808', () => { panel.close(); route(); });
++      } else if (next.step === 'offer') {
++        make('p', 'Maya has one studio hour left. Someone is waiting for a call back. What will you do?');
++        for (const [choice, option] of Object.entries(TIME_PLANS))
++          button(option.label, () => act('time-plan', { choice }));
++      } else if (next.step === 'mix') {
++        make('p', TIME_PLANS[next.plan]?.response ?? 'Maya: Pick one direction to write down.');
++        for (const [choice, label] of Object.entries(TIME_MIXES))
++          button(label, () => act('time-finish', { choice }));
++      }
++
+     }
+     button('Close', () => panel.close());
+   }
+diff --git a/world/src/world/game/family-home.js b/world/src/world/game/family-home.js
+index 50a2e72f1f4e9cc7368231592802c001b51434f3..b20dee98d911ad8f82b36c350a76d813cfca16d5 100644
+--- a/world/src/world/game/family-home.js
++++ b/world/src/world/game/family-home.js
+@@ -13,6 +13,7 @@ import * as THREE from 'three';
+ import { roofVolume } from './weather-exclusion.js';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+ import { box, material } from './meshes.js';
++import { buildMusicBedroomProps } from './music-bedroom-props.js';
+ import { defineDoorExit } from './door-exits.js';
+ import { buildPassageDoor } from './door-system.js';
+ import { buildOverheadPanels, GARAGE_OVERHEAD } from './garage-overhead.mjs';
+@@ -297,8 +298,10 @@ function bedroom(root, colliders, withLight) {
+     root.add(box(0.5, 0.32, 0.16, material('#15171c', { roughness: 0.5 }), [x, 1.02, -6.05]));
+     root.add(dressResidentialMesh(root, box(0.42, 0.24, 0.01, null, [x, 1.02, -5.96]), 'display', i === 0 ? 'arrangement' : 'mix'));
+   });
+-  root.add(box(0.72, 0.035, 0.24, material('#20242c'), [-4.06, 0.8275, -5.7]));
+-  root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.56, 0.835, -5.7]));
++  // Leave the left front desktop open for both music props in the player-side view.
++  root.add(box(0.54, 0.035, 0.24, material('#20242c'), [-3.66, 0.8275, -5.7]));
++  root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.29, 0.835, -5.7]));
++  root.add(buildMusicBedroomProps());
+   // The boxes to pack. They used to stand in the doorway's capsule clearance:
+   // the opening was wide but the boxes' radius band reached into it, so walking
+   // east from the bed wedged the player at x = -5. They now sit against the west
+diff --git a/world/src/world/game/music-bedroom-props.js b/world/src/world/game/music-bedroom-props.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..682e48e3e55d51e535b812679baab80e99bff908
+--- /dev/null
++++ b/world/src/world/game/music-bedroom-props.js
+@@ -0,0 +1,74 @@
++import * as THREE from 'three';
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { material } from './meshes.js';
++
++const y = 0.81;
++const paperX = -4.55, paperZ = -5.78;
++const noteWidth = 0.425, noteHeight = 0.43, noteTilt = -0.60, noteYaw = -0.30;
++const noteCenterY = y + noteHeight * Math.cos(noteTilt) / 2 + 0.009;
++const noteRotation = new THREE.Euler(0, noteYaw, 0, 'YXZ');
++noteRotation.x = noteTilt;
++
++function notebookMap() {
++  const canvas = globalThis.document?.createElement('canvas');
++  if (!canvas) return null;
++  canvas.width = 256; canvas.height = 256;
++  const c = canvas.getContext('2d');
++  if (!c) return null;
++  c.fillStyle = '#f4e6c7'; c.fillRect(0, 0, 256, 256);
++  c.fillStyle = '#3d544d'; c.font = 'bold 17px sans-serif'; c.fillText('CROSS-STEP SKETCHES', 15, 24);
++  c.strokeStyle = '#8b5141'; c.lineWidth = 2;
++  for (const row of [44, 60, 76]) {
++    c.fillStyle = '#a2927e'; c.fillRect(19, row, 110, 2);
++    c.beginPath(); c.moveTo(15, row + 5); c.lineTo(134, row - 4); c.stroke();
++  }
++  c.fillStyle = '#2c251f'; c.font = 'bold 27px sans-serif'; c.fillText('Digital Mindset', 15, 113, 226);
++  // A big handwritten-note cue on the rendered page, rather than a HUD copy.
++  c.font = 'bold 56px sans-serif';
++  c.fillText('Try this', 15, 176, 226);
++  c.fillText('at 808', 15, 234, 226);
++  const map = new THREE.CanvasTexture(canvas);
++  map.colorSpace = THREE.SRGBColorSpace;
++  return map;
++}
++
++/** Original desktop props; no lights, collider, audio, or mission progress side effects. */
++export function buildMusicBedroomProps() {
++  const root = new THREE.Group();
++  root.name = 'digital-mindset-bedroom-desk-props';
++  const x = -4.13, z = -5.72;
++  const makeBox = (w, h, d, xx, yy, zz) =>
++    new THREE.BoxGeometry(w, h, d).translate(xx, yy, zz);
++  const chassis = makeBox(0.30, 0.044, 0.20, x, y + 0.022, z);
++  const amberParts = [];
++  for (const dx of [-0.065, 0.065]) for (const dz of [-0.045, 0.045]) {
++    amberParts.push(makeBox(0.09, 0.014, 0.055, x + dx, y + 0.051, z + dz));
++  }
++  const amberGeometry = mergeGeometries(amberParts);
++  const cover = new THREE.BoxGeometry(noteWidth, noteHeight, 0.014)
++    .rotateX(noteTilt).rotateY(noteYaw).translate(paperX, noteCenterY, paperZ);
++  // Preserve the three finishes, but draw the four pads together and count the
++  // whole desk prop cluster as one mesh. The notebook page keeps its own map.
++  const geometry = mergeGeometries([chassis, amberGeometry, cover], true);
++  for (const part of [chassis, ...amberParts, amberGeometry, cover]) part.dispose();
++  const hardware = new THREE.Mesh(geometry, [
++    material('#19191f', { metalness: 0.26 }),
++    material('#ad5c20', { emissive: '#ff9e39', emissiveIntensity: 0.36, metalness: 0 }),
++    material('#7d573d'),
++  ]);
++  hardware.name = 'bedroom-beat-pad-and-notebook';
++  const map = notebookMap();
++  const page = new THREE.Mesh(new THREE.PlaneGeometry(noteWidth - 0.012, noteHeight - 0.012),
++    new THREE.MeshStandardMaterial({
++      color: map ? '#ffffff' : '#eee1c1', map, roughness: 0.92,
++      // The paper stays matte; a small map contribution preserves ink contrast on Mobile Low.
++      emissive: map ? '#ffffff' : '#000000', emissiveMap: map, emissiveIntensity: 0.14,
++    }));
++  // The front face looks toward the standing player while the cover stays on the desk.
++  const lift = new THREE.Vector3(0, 0, 0.008).applyEuler(noteRotation);
++  page.position.set(paperX, noteCenterY, paperZ).add(lift);
++  page.rotation.copy(noteRotation);
++  page.name = 'bedroom-digital-mindset-notebook-page';
++  root.add(hardware, page);
++  return root;
++}
+diff --git a/world/src/world/got-the-time.js b/world/src/world/got-the-time.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..dd1b3ed2c3d2fda08e8c09b76ffac9b81654e72d
+--- /dev/null
++++ b/world/src/world/got-the-time.js
+@@ -0,0 +1,23 @@
++/** Original playable concept inspired by the track title, not a lyric adaptation. */
++export const GOT_THE_TIME = 'got-the-time';
++export const TIME_PLANS = Object.freeze({
++  studio: Object.freeze({ label: 'Save the studio hour', response: 'Maya: You kept the hour for the mix. Let’s use it well.' }),
++  callback: Object.freeze({ label: 'Schedule a callback after the session', response: 'Maya: Good. They know when you’ll call, and we still have the room.' }),
++});
++export const TIME_MIXES = Object.freeze({ raw: 'Keep the rough take', clean: 'Clean up the vocal' });
++
++export const gotTimeState = save => save?.world?.musicMissions?.[GOT_THE_TIME] ?? { step: 'offer' };
++
++export function advanceGotTime(save, { action, choice } = {}, place = {}) {
++  if (!save?.profile?.id || save.world?.musicMissions?.['digital-mindset']?.step !== 'complete' ||
++      place.inMission || place.onFoot !== true || place.atDesk !== true) return null;
++  const state = gotTimeState(save);
++  let next;
++  if (action === 'time-plan' && state.step === 'offer' && Object.hasOwn(TIME_PLANS, choice)) {
++    next = { step: 'mix', plan: choice };
++  } else if (action === 'time-finish' && state.step === 'mix' &&
++      Object.hasOwn(TIME_PLANS, state.plan) && Object.hasOwn(TIME_MIXES, choice)) {
++    next = { step: 'complete', plan: state.plan, mix: choice };
++  } else return null;
++  return { ...save, world: { ...save.world, musicMissions: { ...save.world.musicMissions, [GOT_THE_TIME]: next } } };
++}
+diff --git a/world/test/got-the-time.test.js b/world/test/got-the-time.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b011b5ccfdfafa377a5560a67d68a9a95f8b7099
+--- /dev/null
++++ b/world/test/got-the-time.test.js
+@@ -0,0 +1,43 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { advanceMindset, missionState } from '../src/world/digital-mindset.js';
++import { gotTimeState } from '../src/world/got-the-time.js';
++import { createCareerSave, writeSave, readSaveSlots } from '../src/world/save.js';
++
++const newSave = () => createCareerSave({ profile: { id: 'chapter-2-test', name: 'Jordan', careerId: 'producer' } }).save;
++const desk = { onFoot: true, atDesk: true };
++const plan = { action: 'time-plan', choice: 'callback' };
++const finish = { action: 'time-finish', choice: 'clean' };
++function completedOpening() {
++  let save = advanceMindset(newSave(), { action: 'accept' }, { inChester: true, onFoot: true });
++  save = advanceMindset(save, { action: 'arrive' }, desk);
++  save = advanceMindset(save, { action: 'story-answer', choice: 'tell' }, desk);
++  return advanceMindset(save, { action: 'save-session', mix: { cue: 36, direction: 'raw' } }, desk);
++}
++function roundTrip(save) {
++  const rows = new Map(), storage = { getItem: k => rows.get(k) ?? null, setItem: (k, v) => rows.set(k, v) };
++  assert.equal(writeSave(save, storage).ok, true);
++  return readSaveSlots(storage).saves[0];
++}
++test('chapter 02 cannot start early, off site, while driving, or inside another mission', () => {
++  assert.equal(advanceMindset(newSave(), plan, desk), null);
++  const before = completedOpening();
++  for (const place of [{...desk, atDesk:false}, {...desk, onFoot:false}, {...desk, inMission:true}])
++    assert.equal(advanceMindset(before, plan, place), null);
++  assert.equal(advanceMindset(before, finish, desk), null);
++  assert.equal(advanceMindset(before, {...plan, choice:'__proto__'}, desk), null);
++});
++test('both paths survive the career serializer without changing the first mission, wallet or payouts', () => {
++  const before = completedOpening();
++  for (const [choice, mix] of [['studio','raw'],['callback','clean']]) {
++    const underway = roundTrip(advanceMindset(before, { ...plan, choice }, desk));
++    assert.deepEqual(gotTimeState(underway), { step:'mix', plan:choice });
++    assert.equal(advanceMindset(underway, { ...finish, choice:'wrong' }, desk), null);
++    const done = roundTrip(advanceMindset(underway, { ...finish, choice:mix }, desk));
++    assert.deepEqual(gotTimeState(done), { step:'complete', plan:choice, mix });
++    assert.deepEqual(missionState(done), missionState(before));
++    assert.equal(done.profile.cash, before.profile.cash);
++    assert.equal(advanceMindset(done, finish, desk), null);
++    assert.equal(advanceMindset(done, plan, desk), null);
++  }
++});
+diff --git a/world/test/music-bedroom-props.test.js b/world/test/music-bedroom-props.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9bb76dc06d1c79ebf18d10ab8c5045ab5154ddff
+--- /dev/null
++++ b/world/test/music-bedroom-props.test.js
+@@ -0,0 +1,36 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { Box3, Vector3 } from 'three';
++import { buildMusicBedroomProps } from '../src/world/game/music-bedroom-props.js';
++
++test('the four amber pads and notebook stay on the existing desk without lights or shadows', () => {
++  const props = buildMusicBedroomProps();
++  assert.equal(props.children.length, 2);
++  const hardware = props.getObjectByName('bedroom-beat-pad-and-notebook');
++  const amberGroup = hardware.geometry.groups.find(group => group.materialIndex === 1);
++  assert.equal(amberGroup.count, 4 * 36, 'all four box faces remain in the amber draw');
++  assert.ok(hardware.material[1].emissiveIntensity > 0);
++  const page = props.getObjectByName('bedroom-digital-mindset-notebook-page');
++  assert.ok(page);
++  assert.ok(page.geometry.parameters.width > 0.32);
++  const normal = new Vector3(0, 0, 1).applyQuaternion(page.quaternion);
++  assert.ok(normal.z > 0.75 && normal.y > 0.45 && normal.x < -0.2,
++    'the physical page faces the standing-player side of the desk');
++  const pageBounds = new Box3().setFromObject(page);
++  const points = hardware.geometry.getAttribute('position');
++  const index = hardware.geometry.getIndex();
++  const amberBounds = new Box3();
++  for (let i = amberGroup.start; i < amberGroup.start + amberGroup.count; ++i) {
++    amberBounds.expandByPoint(new Vector3().fromBufferAttribute(points,index.getX(i)));
++  }
++  assert.ok(pageBounds.max.x < amberBounds.min.x, 'page does not overlap the amber pad bank');
++  assert.ok(amberBounds.max.x < -3.95 && amberBounds.min.z > -5.82,
++    'the pad bank stays on the player-side front desktop');
++  assert.ok(pageBounds.min.z > -5.97, 'the page does not run into either display');
++  assert.ok(pageBounds.max.y - pageBounds.min.y > 0.33, 'cue has a tall physical reading surface');
++  assert.ok(props.children.every(mesh => mesh.isMesh && !mesh.castShadow && !mesh.isLight));
++  const bounds = new Box3().setFromObject(props);
++  assert.ok(bounds.min.x >= -4.8 && bounds.max.x <= -3);
++  assert.ok(bounds.min.z >= -6.25 && bounds.max.z <= -5.55);
++  assert.ok(bounds.min.y >= 0.8099 && bounds.max.y <= 1.2);
++});
