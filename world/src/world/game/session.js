@@ -3400,6 +3400,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    const benchLight = currentSceneId === 'scene-family-home' ? sceneInfo?.garageTaskLight : null;
+    if (benchLight && footState.grounded && Math.hypot(player.x - benchLight.x, player.z - benchLight.z) < benchLight.radius) {
+      setPrompt(benchLight.on ? 'Press E to switch off the workbench light' : 'Press E to switch on the workbench light');
+      if (interactPressed) {
+        interactPressed = false;
+        benchLight.toggle();
+      }
+      return;
+    }
     if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
       const screen = sceneInfo.root.getObjectByName('family-television-screen');
       if (screen?.material?.color) {
