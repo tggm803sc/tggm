@@ -84,7 +84,32 @@ async function liveScene(name) {
   check(await page.locator('.w-cinema:not([hidden])').count() === 0, name + ' has no visible movie');
   return state;
 }
+// The authored fresh-career bed pose is ordinary gameplay, not a forced
+// film. Use the normal E action before checking that the walker accepts W.
+await liveScene('family-home');
+await page.waitForFunction(() => {
+  const w = window.__TGG_WORLD__;
+  const body = w?.session?.debugBody();
+  return body?.visible && body.openingBed === 'lying' && body.rx < -1.5 &&
+    /get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || '');
+});
+const beforeWake = await page.evaluate(() => {
+  const w = window.__TGG_WORLD__;
+  return { position: w.session.debugPosition, wake: w.save.world.entry.movingDay.done.filter(id => id === 'wake').length };
+});
+check(beforeWake.wake === 0, 'fresh New Life is still lying down before the player wakes');
+await page.keyboard.down('e');
+try {
+  await page.waitForFunction(() => {
+    const w = window.__TGG_WORLD__;
+    const body = w?.session?.debugBody();
+    return body?.visible && !body.openingBed && Math.abs(body.rx) < 0.01 &&
+      w.save.world.entry.movingDay.done.filter(id => id === 'wake').length === 1;
+  });
+} finally { await page.keyboard.up('e'); }
 const initial = await liveScene('family-home');
+check(Math.hypot(initial.position.x-beforeWake.position.x,initial.position.z-beforeWake.position.z)<0.01,
+  'Wake retains the legal walking position');
 await page.keyboard.down('w');
 // Poll for the displacement instead of assuming a wall-clock window: on a
 // software renderer only a frame or two may run inside 1.2s, which says
@@ -103,7 +128,7 @@ try {
   moved = await page.evaluate(() => window.__TGG_WORLD__.session.debugPosition);
 } catch { /* fall through: the check below reports the unmoved position */ }
 await page.keyboard.up('w');
-check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement immediately');
+check(Math.hypot(moved.x-initial.position.x,moved.z-initial.position.z)>0.1, 'new life accepts normal movement after the player wakes');
 await shot('01-live-opening');
 
 // Explicit Studio previews still play, and skip returns control.
