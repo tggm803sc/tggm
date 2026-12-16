@@ -73,12 +73,30 @@ try {
     assert.deepEqual(proof.camera,{x:camera.x,y:camera.y,z:camera.z});
     const label=version+'-'+profile;
     await page.screenshot({path:join(out,label+'-in-game.png'),timeout:35000});
-    const photo=await page.evaluate(()=>window.__TGG_WORLD__.session.capturePhoto());
-    assert.ok(photo?.width>240 && photo.height>220,'actual scene canvas required');
-    await writeFile(join(out,label+'.png'),Buffer.from(photo.dataUrl.split(',')[1],'base64'));
+    const fixed=await page.evaluate(({profile,camera,hours})=>{
+      const s=window.__TGG_WORLD__.session;
+      // Reapply the exact tier (including shadow eligibility and post) and
+      // sample a synchronous real render. The prior rolling window can differ
+      // by a whole shadow pass or an adaptive downshift unrelated to this art.
+      s.applyDisplayProfile(profile,{silent:true});
+      s.debugSetHour(hours);
+      s.debugObserve(camera);
+      const pre=s.graphics();
+      const photo=s.captureFrame();
+      const post=s.graphics();
+      return {photo,flags:{profile:pre.profile,shadows:pre.shadows,post:pre.post,
+          qualityStep:pre.qualityStep,pixelRatio:pre.pixelRatio},
+        render:{calls:post.render.calls-pre.render.calls,triangles:post.render.triangles-pre.render.triangles,textures:post.memory.textures}};
+    },{profile,camera,hours});
+    assert.ok(fixed.photo?.startsWith('data:image/png;base64,'),'actual post pipeline frame required');
+    assert.ok(fixed.render.calls>10 && fixed.render.triangles>100);
+    assert.equal(fixed.flags.profile,profile);
+    assert.equal(fixed.flags.qualityStep,0);
+    await writeFile(join(out,label+'.png'),Buffer.from(fixed.photo.split(',')[1],'base64'));
+    delete fixed.photo;
     assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),sentinel);
     assert.deepEqual(errors,[]);
-    evidence.push({version,profile,emulatedMobile:mobile,exactLens:stage.camera,proof,filename:label+'.png'});
+    evidence.push({version,profile,emulatedMobile:mobile,exactLens:stage.camera,proof,fixed,filename:label+'.png'});
     console.log('S808 FRAME '+JSON.stringify(evidence.at(-1)));
    } finally {await ctx.close();}
   }
@@ -91,7 +109,9 @@ try {
    assert.equal(a.proof.colliders,b.proof.colliders);
    assert.equal(a.proof.light,b.proof.light);
    assert.equal(a.proof.weather,b.proof.weather);
-   const cost={profile,draws:[a.proof.render.calls,b.proof.render.calls],triangles:[a.proof.render.triangles,b.proof.render.triangles],textures:[a.proof.textures,b.proof.textures]};
+   assert.deepEqual(a.fixed.flags,b.fixed.flags);
+   const cost={profile,flags:a.fixed.flags,draws:[a.fixed.render.calls,b.fixed.render.calls],
+     triangles:[a.fixed.render.triangles,b.fixed.render.triangles],textures:[a.fixed.render.textures,b.fixed.render.textures]};
    budgets.push(cost);
  }
  await writeFile(join(out,'studio808-receipt.json'),JSON.stringify({baseline:process.env.S808_BASE,candidate:process.env.S808_HEAD,
