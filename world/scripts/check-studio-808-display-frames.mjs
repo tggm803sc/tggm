@@ -1,0 +1,104 @@
+/** Matched in-game Studio 808 photos. Disposable browser contexts only. */
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+
+const [before, after, out] = process.argv.slice(2);
+for(const endpoint of [before,after]) assert.match(endpoint || '', /^http:\/\/127\.0\.0\.1:\d+\/world\.html$/);
+assert.ok(out);
+await mkdir(out,{recursive:true});
+const camera={x:1.25,y:2.4,z:-1.75,tx:0,ty:1.85,tz:-6.75};
+const hours=20;
+const sentinel='studio-808-matched-visual-test-regular-save-untouched';
+const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const evidence=[];
+try {
+ for(const profile of ['pc-high','mobile-low']) {
+  for(const [version,entry] of [['baseline',before],['candidate',after]]) {
+   const mobile=profile==='mobile-low', url=new URL(entry);
+   const ctx=await browser.newContext({viewport:{width:1080,height:750},hasTouch:true,
+     isMobile:mobile,deviceScaleFactor:1,serviceWorkers:'block'});
+   const page=await ctx.newPage();
+   page.setDefaultTimeout(85000);
+   const errors=[];
+   page.on('pageerror',error=>errors.push(error.message));
+   try {
+    await page.route('**/*',route=>new URL(route.request().url()).origin===url.origin ? route.continue() : route.abort());
+    url.searchParams.set('mission-preview','digital-mindset');
+    await page.goto(url.href,{waitUntil:'domcontentloaded'});
+    await page.evaluate(v=>localStorage.setItem('tgg-world:saves:v1',v),sentinel);
+    await page.getByRole('button',{name:/^start a new life/i}).first().click();
+    await page.getByLabel('Character name').first().fill('Studio 808 QA');
+    const next=()=>page.getByRole('button',{name:/^continue$/i}).first().click();
+    await next(); await page.locator('.w-card-choice').first().click();
+    await next(); await next();
+    await page.locator('.w-card-choice').filter({hasText:'Music Producer'}).click();
+    await next(); await page.getByRole('button',{name:/^start career$/i}).first().click();
+    await page.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
+    await page.locator('.w-menu-entry:not(.is-disabled)').first().click({noWaitAfter:true});
+    await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose()?.scene==='scene-family-home');
+    const skip=page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
+    if(await skip.isVisible()) await skip.tap();
+    await page.locator('.w-prompt-label').filter({hasText:/get out of bed/i}).waitFor();
+    await page.locator('.w-touch-btn.interact').tap();
+    await page.waitForFunction(()=>{
+      const w=window.__TGG_WORLD__;
+      return w?.save?.world?.entry?.movingDay?.done?.includes('wake') && !w.session.debugBody()?.cinematic;
+    });
+    const stage=await page.evaluate(({profile,camera,hours})=>{
+      const w=window.__TGG_WORLD__,s=w.session;
+      const selected=s.applyDisplayProfile(profile,{silent:true});
+      s.debugSetDay(1); s.debugSetHour(hours);
+      s.enterScene('scene-venue-studio-808',{spawn:{x:-1.8,z:3.2,heading:Math.PI}});
+      return {selected,camera:s.debugObserve(camera)};
+    },{profile,camera,hours});
+    assert.equal(stage.selected,profile);
+    await page.evaluate(()=>new Promise(resolve=>{
+      let n=0;const tick=()=>++n>=8?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);
+    }));
+    const proof=await page.evaluate(()=>{
+      const w=window.__TGG_WORLD__,s=w.session, g=s.graphics();
+      const scene=s.debugScene();
+      return {scene:s.debugPose().scene,venue:s.debugState.venue,camera:s.debugPose().camera,
+        hour:s.debugState.hour,light:s.debugState.timeOfDay,weather:s.debugState.weather.label,
+        profile:g.profile,render:g.render,sceneMeshes:scene.meshes,colliders:scene.colliders,
+        clocks:{drawCalls:g.stats.drawCalls,triangles:g.stats.triangles},textures:g.memory.textures};
+    });
+    assert.equal(proof.scene,'scene-venue-studio-808');
+    assert.equal(proof.venue,'studio-808');
+    assert.equal(proof.profile,profile);
+    assert.ok(Math.abs(proof.hour-hours)<.25);
+    assert.ok(proof.render.calls>10 && proof.render.triangles>100);
+    assert.deepEqual(proof.camera,{x:camera.x,y:camera.y,z:camera.z});
+    const label=version+'-'+profile;
+    await page.screenshot({path:join(out,label+'-in-game.png'),timeout:35000});
+    const photo=await page.evaluate(()=>window.__TGG_WORLD__.session.capturePhoto());
+    assert.ok(photo?.width>240 && photo.height>220,'actual scene canvas required');
+    await writeFile(join(out,label+'.png'),Buffer.from(photo.dataUrl.split(',')[1],'base64'));
+    assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),sentinel);
+    assert.deepEqual(errors,[]);
+    evidence.push({version,profile,emulatedMobile:mobile,exactLens:stage.camera,proof,filename:label+'.png'});
+    console.log('S808 FRAME '+JSON.stringify(evidence.at(-1)));
+   } finally {await ctx.close();}
+  }
+ }
+ const budgets=[];
+ for(const profile of ['pc-high','mobile-low']){
+   const a=evidence.find(x=>x.profile===profile&&x.version==='baseline');
+   const b=evidence.find(x=>x.profile===profile&&x.version==='candidate');
+   assert.deepEqual(a.exactLens,b.exactLens);
+   assert.equal(a.proof.colliders,b.proof.colliders);
+   assert.equal(a.proof.light,b.proof.light);
+   assert.equal(a.proof.weather,b.proof.weather);
+   const cost={profile,draws:[a.proof.render.calls,b.proof.render.calls],triangles:[a.proof.render.triangles,b.proof.render.triangles],textures:[a.proof.textures,b.proof.textures]};
+   budgets.push(cost);
+ }
+ await writeFile(join(out,'studio808-receipt.json'),JSON.stringify({baseline:process.env.S808_BASE,candidate:process.env.S808_HEAD,
+   browser:browser.version(),staged:true,notPhysical:true,staticArtOnly:true,budgets,evidence},null,2)+'\n');
+ for(const b of budgets){
+   assert.ok(b.draws[1]<=b.draws[0],JSON.stringify(b));
+   assert.ok(b.triangles[1]<=b.triangles[0],JSON.stringify(b));
+   assert.ok(b.textures[1]<=b.textures[0]+1,JSON.stringify(b));
+ }
+} finally {await browser.close();}

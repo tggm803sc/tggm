@@ -1,0 +1,63 @@
+name: Studio 808 console matched visual evidence
+on:
+  pull_request:
+    branches: [main]
+    paths: ['world/src/world/game/studio-808-displays.js', 'world/src/world/game/interiors.js', 'world/scripts/check-studio-808-display-*.mjs', '.github/workflows/tgg-studio808-console-visual.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/studio-808-console-display-polish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      S808_BASE: ${{ github.event.pull_request.base.sha }}
+      S808_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare structural and gameplay invariants on exact revisions
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/s808-baseline" "$S808_BASE"
+          test "$(git rev-parse HEAD)" = "$S808_HEAD"
+          cmp world/package-lock.json "$RUNNER_TEMP/s808-baseline/world/package-lock.json"
+          (cd world && npm ci)
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/s808-baseline/world/node_modules"
+          node world/scripts/check-studio-808-display-structure.mjs "$RUNNER_TEMP/s808-baseline/world" "$PWD/world"
+          (cd world && node --test test/geo-interiors.test.js test/world-studio-console.test.js test/world-studio-recording.test.js test/world-studio-booking.test.js test/interior-dressing.test.js)
+      - name: Build isolated baseline and candidate
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/s808-baseline/world" && npm run build) &
+          build_a=$!
+          (cd world && npm run build) &
+          build_b=$!
+          wait "$build_a"
+          wait "$build_b"
+          (cd world && npx playwright install --with-deps chromium)
+      - name: Capture paired PC High and Mobile Low views at 20:00
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/s808-evidence"
+          python3 -m http.server 43980 --bind 127.0.0.1 --directory "$RUNNER_TEMP/s808-baseline/world/dist" > "$RUNNER_TEMP/s808-evidence/base-server.log" 2>&1 &
+          base=$!
+          python3 -m http.server 43981 --bind 127.0.0.1 --directory world/dist > "$RUNNER_TEMP/s808-evidence/head-server.log" 2>&1 &
+          head=$!
+          trap 'kill "$base" "$head" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:43980/world.html -o /dev/null
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:43981/world.html -o /dev/null
+          node world/scripts/check-studio-808-display-frames.mjs http://127.0.0.1:43980/world.html http://127.0.0.1:43981/world.html "$RUNNER_TEMP/s808-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio808-console-matched-visual
+          path: ${{ runner.temp }}/s808-evidence
+          if-no-files-found: warn
+          retention-days: 14
