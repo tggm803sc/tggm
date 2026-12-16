@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { material } from './meshes.js';
 
 const y = 0.81;
-const paperX = -4.57, paperZ = -5.73;
+const paperX = -4.62, paperZ = -5.79;
+const noteWidth = 0.34, noteHeight = 0.24, noteTilt = -0.60;
+const noteCenterY = y + noteHeight * Math.cos(noteTilt) / 2 + 0.009;
 
 function notebookMap() {
   const canvas = globalThis.document?.createElement('canvas');
@@ -19,7 +21,7 @@ function notebookMap() {
     c.beginPath(); c.moveTo(16, row + 6); c.lineTo(128, row - 4); c.stroke();
   }
   c.fillStyle = '#282820'; c.font = 'bold 25px sans-serif'; c.fillText('Digital Mindset', 16, 133);
-  c.fillStyle = '#6e4234'; c.font = 'italic 19px sans-serif'; c.fillText('Try this at 808', 26, 166);
+  c.fillStyle = '#502f24'; c.font = 'bold 30px sans-serif'; c.fillText('Try this at 808', 16, 171, 224);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   return map;
@@ -38,7 +40,8 @@ export function buildMusicBedroomProps() {
     amberParts.push(makeBox(0.09, 0.014, 0.055, x + dx, y + 0.051, z + dz));
   }
   const amberGeometry = mergeGeometries(amberParts);
-  const cover = makeBox(0.24, 0.017, 0.17, paperX, y + 0.0085, paperZ);
+  const cover = new THREE.BoxGeometry(noteWidth, noteHeight, 0.014)
+    .rotateX(noteTilt).translate(paperX, noteCenterY, paperZ);
   // Preserve the three finishes, but draw the four pads together and count the
   // whole desk prop cluster as one mesh. The notebook page keeps its own map.
   const geometry = mergeGeometries([chassis, amberGeometry, cover], true);
@@ -50,10 +53,12 @@ export function buildMusicBedroomProps() {
   ]);
   hardware.name = 'bedroom-beat-pad-and-notebook';
   const map = notebookMap();
-  const page = new THREE.Mesh(new THREE.PlaneGeometry(0.226, 0.155),
+  const page = new THREE.Mesh(new THREE.PlaneGeometry(noteWidth - 0.012, noteHeight - 0.012),
     new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : '#eee1c1', map, roughness: 0.92 }));
-  page.position.set(paperX, y + 0.0175, paperZ);
-  page.rotation.x = -Math.PI / 2;
+  // The front face looks toward the standing player while the cover stays on the desk.
+  const lift = 0.008;
+  page.position.set(paperX, noteCenterY - Math.sin(noteTilt) * lift, paperZ + Math.cos(noteTilt) * lift);
+  page.rotation.x = noteTilt;
   page.name = 'bedroom-digital-mindset-notebook-page';
   root.add(hardware, page);
   return root;
