@@ -514,6 +514,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function setPaused(value) {
     if (state.dialogueOpen || state.completeOpen) return;
     paused = !!value;
+    if (paused) resetHeldTouch();
     state.pauseOpen = paused;
     pauseOverlay.hidden = !paused;
     hud.classList.toggle('paused', paused);
@@ -1263,6 +1264,27 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   brakeBtn.addEventListener('pointerup', releaseBrake);
   brakeBtn.addEventListener('pointercancel', releaseBrake);
 
+  // A backgrounded tab or a pause can interrupt a touch without a pointerup.
+  // Drop both held axes and the one-shot ACT latch; a late move must not steer.
+  function resetHeldTouch() {
+    const pointer = stickPointer;
+    stickPointer = null;
+    stickThrottle = 0;
+    gasHeld = false;
+    touchActionPending = false;
+    Object.assign(state.touch, { x: 0, y: 0, interact: false, brake: false, active: false });
+    stick.classList.remove('engaged');
+    stickKnob.style.transform = 'translate(0px, 0px)';
+    for (const button of [gasBtn, brakeBtn, interactBtn]) button.classList.remove('active');
+    if (pointer != null && stick.hasPointerCapture(pointer)) stick.releasePointerCapture(pointer);
+  }
+  const onTouchVisibility = () => {
+    if (document.visibilityState === 'hidden') resetHeldTouch();
+  };
+  window.addEventListener('blur', resetHeldTouch);
+  window.addEventListener('pagehide', resetHeldTouch);
+  document.addEventListener('visibilitychange', onTouchVisibility);
+
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
     if (!state.dialogueOpen) return;
@@ -1382,6 +1404,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
       root.classList.remove('w-driving-view');
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', resetHeldTouch);
+      window.removeEventListener('pagehide', resetHeldTouch);
+      document.removeEventListener('visibilitychange', onTouchVisibility);
       hud.remove();
       overlayHost.remove();
     },
