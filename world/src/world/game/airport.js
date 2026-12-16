@@ -430,6 +430,28 @@ function studioExterior({ withPracticals = true } = {}) {
   return group;
 }
 
+// The generator and the preview sampler use the exact same opaque layers.
+const APRON_PLANES = Object.freeze([
+  {width:420,depth:420,x:0,z:20,color:'#7f868e',surface:'concrete'},
+  {width:16,depth:150,x:0,z:45,color:'#98a0a8',surface:'asphalt'},
+  {width:100,depth:18,x:-40,z:48,color:'#98a0a8',surface:'asphalt'},
+  {width:180,depth:18,x:75,z:80,color:'#98a0a8',surface:'asphalt'},
+  {width:200,depth:30,x:0,z:-104,color:'#7d848c',surface:'asphalt'},
+  {width:30,depth:26,x:-55,z:48,color:'#8a929a',surface:'concrete'},
+].map(Object.freeze));
+
+/** Highest authored airport plane at a point, matching render order.
+ * Not a physics or road-height API; hold unknown and mixed contact patches.
+ */
+export function airportTyreSurfaceAt(x,z) {
+  if(!Number.isFinite(x)||!Number.isFinite(z))return null;
+  for(let i=APRON_PLANES.length-1;i>=0;i--){
+    const p=APRON_PLANES[i];
+    if(Math.abs(x-p.x)<p.width/2 && Math.abs(z-p.z)<p.depth/2)return p.surface;
+  }
+  return null;
+}
+
 export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-airport';
@@ -437,12 +459,7 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
   const density = settings.propDensity ?? 1;
 
   // Ground and roads. The apron is concrete, the service roads are asphalt.
-  root.add(asphalt(420, 420, 0, 20, '#7f868e', 'concrete'));
-  root.add(asphalt(16, 150, 0, 45, '#98a0a8'));
-  root.add(asphalt(100, 18, -40, 48, '#98a0a8'));
-  root.add(asphalt(180, 18, 75, 80, '#98a0a8'));
-  root.add(asphalt(200, 30, 0, -104, '#7d848c'));
-  root.add(asphalt(30, 26, -55, 48, '#8a929a', 'concrete'));
+  APRON_PLANES.forEach(p=>root.add(asphalt(p.width,p.depth,p.x,p.z,p.color,p.surface)));
 
   // Road markings.
   for (let z = -26; z < 118; z += 12) root.add(roadMarking(0.32, 5, [0, 0, z]));
@@ -627,6 +644,7 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
     // The apron, kerb and approach roads are all at grade. Without this the
     // foot solver had no surface anywhere in the airport.
     grounds: [{ minX: -150, maxX: 165, minZ: -130, maxZ: 130, top: 0, y: 0, tag: 'airport-apron' }],
+    tyreSurfaceAt: airportTyreSurfaceAt,
     // Match the authored roof footprints; the apron and access road stay wet.
     // These are still building shells, not newly walkable indoor rooms.
     weatherExclusions: [

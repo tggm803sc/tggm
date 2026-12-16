@@ -1,6 +1,7 @@
 import { mountMindset } from './game/digital-mindset-panel.js';
 import { advanceMindset } from './digital-mindset.js';
 const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
+const tyreAudioPreview = new URLSearchParams(location.search).get('tyre-audio-preview') === '1';
 import './game/coop-panel.css';
 import { mountCoopPanel } from './game/coop-session.js';
 import { awaitingStarterGarageDeparture, recordStarterGarageDeparture } from './entry.js';
@@ -1369,6 +1370,7 @@ function startGame(missionId, options = {}) {
     audio,
     save: RUNTIME.save,
     displayProfile: display,
+    tyreAudioPreview,
     callbacks: {
       onMissionComplete: ({ missionId: completedId, rewards }) => {
         const mission = missionById(completedId);

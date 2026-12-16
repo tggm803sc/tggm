@@ -7,7 +7,7 @@
  */
 
 import { ambienceFor, ambienceRain } from '../ambience.js';
-import { vehicleAudioState as describeVehicleAudio } from './vehicle-audio.js';
+import { vehicleAudioState as describeVehicleAudio, tyreAudio } from './vehicle-audio.js';
 
 const AMBIENCE_BLEND_SECONDS = 0.42;
 
@@ -28,6 +28,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   // descriptors; the engine nodes are created by startEngine.
   let vehicle = null;
   let latestVehicleAudio = null;
+  let rollingTyre = null;
+  let rollingBuffer = null;
   let ambience = null;
   let ambienceKey = null;
   let retiringAmbience = null;
@@ -153,6 +155,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   }
 
   function stopEngine() {
+    stopRollingTyre();
     stopVehicleAudio();
     if (!engine) return;
     const context = ensure();
@@ -247,6 +250,49 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     }, 300);
   }
 
+  /** Dedicated preview stem: no engine retune, brake oscillator, or new mix. */
+  function updateRollingTyre({speed=0,surface=null}={}) {
+    if(muted || !engine || !ctx || ctx.state!=='running' ||
+       surface!=='asphalt' || !Number.isFinite(speed) || Math.abs(speed)<1.5) {
+      stopRollingTyre();
+      return false;
+    }
+    const description=tyreAudio({speed,surface});
+    if(!rollingTyre){
+      if(!rollingBuffer)rollingBuffer=noiseBuffer(ctx,{brown:false,seconds:2});
+      const source=ctx.createBufferSource();
+      source.buffer=rollingBuffer;
+      source.loop=true;
+      const filter=ctx.createBiquadFilter();
+      filter.type='bandpass';
+      filter.frequency.value=description.cutoffHz;
+      filter.Q.value=0.8;
+      const gain=ctx.createGain();
+      gain.gain.value=0;
+      source.connect(filter).connect(gain).connect(master);
+      rollingTyre={source,filter,gain,surface,target:0};
+      source.start();
+    }
+    const target=Math.min(.024,description.gain*.65);
+    if(target!==rollingTyre.target){
+      rollingTyre.target=target;
+      rollingTyre.gain.gain.setTargetAtTime(target,ctx.currentTime,.085);
+    }
+    return true;
+  }
+
+  function stopRollingTyre() {
+    if(!rollingTyre)return false;
+    const {source,filter,gain}=rollingTyre;
+    rollingTyre=null;
+    // Disconnect immediately: pause, mute and tab blur must not leak a loop.
+    gain.disconnect();
+    filter.disconnect();
+    source.stop();
+    source.disconnect();
+    return true;
+  }
+
   /** What the driver loop is actually driving, for the QA hook and tests. */
   function vehicleAudioSnapshot() {
     return {
@@ -266,6 +312,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
         ? { gain: vehicle.brakeGain.gain.value, frequency: vehicle.brakeOsc.frequency.value }
         : null,
       descriptors: latestVehicleAudio,
+      rollingTyre: rollingTyre ? {surface:rollingTyre.surface,target:rollingTyre.target,
+        gain:rollingTyre.gain.gain.value,cutoff:rollingTyre.filter.frequency.value} : null,
     };
   }
 
@@ -741,6 +789,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     stopEngine,
     vehicleAudio,
     stopVehicleAudio,
+    updateRollingTyre,
+    stopRollingTyre,
     vehicleAudioState: vehicleAudioSnapshot,
     startAmbience,
     stopAmbience,
@@ -759,6 +809,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     },
     setMuted(value) {
       muted = !!value;
+      if(muted)stopRollingTyre();
       if (master) master.gain.value = muted ? 0 : 0.5;
       // Audio created while muted never built its nodes. Restore the room bed
       // on unmute instead of waiting for the next door transition.
@@ -778,6 +829,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
         // ignore
       }
       ambienceBuffers = null;
+      rollingBuffer = null;
       ctx = null;
     },
   };
