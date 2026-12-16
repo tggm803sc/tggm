@@ -154,6 +154,30 @@ if (root) {
       button.disabled = false;
     }
   };
+  const openDesk=document.createElement('button');
+  openDesk.type='button';openDesk.className='b-btn';openDesk.textContent='Open Jordan bedroom Mobile Low test';
+  const deskRoom=document.createElement('section');
+  deskRoom.hidden=true;deskRoom.setAttribute('aria-label','Disposable Jordan bedroom Mobile Low test');
+  deskRoom.innerHTML=`
+    <h3>Jordan’s bedroom · Mobile Low</h3>
+    <p>Test one original compact desk in the actual Chester scene. This is an isolated room, not a career save or an Android certification.</p>
+    <div data-desk-viewport style="position:relative;height:clamp(17rem,36vw,25rem);overflow:hidden;border-radius:10px"></div>
+    <p data-desk-status role="status">Opening the original Chester bedroom…</p>
+    <button type="button" class="b-btn" data-desk-toggle disabled>Place test desk</button>
+    <button type="button" class="b-btn" data-desk-profile disabled>Measure before and after</button>
+    <textarea data-desk-receipt aria-label="Mobile Low matched frame receipt" readonly hidden rows="12" style="width:100%"></textarea>`;
+  models.append(openDesk,deskRoom);
+  openDesk.onclick=async()=>{
+    openDesk.disabled=true;deskRoom.hidden=false;
+    try{
+      const {mountChesterDeskLab}=await import('./generated-desk-chester-view.js');
+      mountChesterDeskLab(deskRoom);
+      openDesk.hidden=true;
+    }catch{
+      openDesk.disabled=false;
+      deskRoom.querySelector('[data-desk-status]').textContent='Could not start the disposable room. No career or existing furniture was changed.';
+    }
+  };
   choices();
   generate();
 }
