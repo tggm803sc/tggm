@@ -37,6 +37,7 @@ const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 // TGG_GARAGE_SAVE points to a private copy of tgg-world:saves:v1 at the load prompt.
 const garageSave = process.env.TGG_GARAGE_SAVE;
 const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
+const packedBoxesOnly = process.env.TGG_PACKED_BOXES_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
@@ -428,7 +429,40 @@ async function movingDay() {
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');
   await walkTo(-6.0, -0.9, { tolerance: 0.9, label: 'boxes' });
+  const packState = () => page.evaluate(() => {
+    const world = window.__TGG_WORLD__;
+    const { stage, movingDay } = world.save.world.entry;
+    return { stage, done: [...movingDay.done].sort(), cash: world.save.profile.cash,
+      boxDetails: world.session.debugScene().bedroomBoxes?.packedDetailsVisible };
+  });
+  const beforePack = packedBoxesOnly ? await packState() : null;
+  if (packedBoxesOnly) {
+    if (beforePack.boxDetails !== false || beforePack.done.includes('pack')) {
+      throw new Error('Unexpected unopened carton state: ' + JSON.stringify(beforePack));
+    }
+    await captureCheckpoint('chester-boxes-before');
+  }
   await interact(/pack the boxes/i, 'pack');
+  if (packedBoxesOnly) {
+    await page.waitForFunction(() => window.__TGG_WORLD__.session.debugScene().bedroomBoxes?.packedDetailsVisible === true);
+    const packed = await packState();
+    const expectedDone = [...beforePack.done, 'pack'].sort();
+    if (packed.stage !== beforePack.stage || packed.cash !== beforePack.cash
+          || JSON.stringify(packed.done) !== JSON.stringify(expectedDone)) {
+      throw new Error('Packing changed cash, the entry stage, or an unrelated objective: ' + JSON.stringify({ beforePack, packed }));
+    }
+    await captureCheckpoint('chester-boxes-packed');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await chapterButton(page.getByRole('button', { name: /^Continue(?:\s|$)/i }).first());
+    await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene === 'scene-family-home'
+      && window.__TGG_WORLD__.session.debugScene().bedroomBoxes?.packedDetailsVisible === true);
+    const resumed = await packState();
+    if (JSON.stringify(resumed) !== JSON.stringify(packed)) {
+      throw new Error('Continue did not preserve the packed look and exact objective state');
+    }
+    record('chester-boxes:packed-and-restored', { beforePack, packed, resumed });
+    return;
+  }
   await walkTo(-4.2, -4.4, { tolerance: 0.9, label: 'gear' });
   await interact(/pack the studio gear/i, 'gear');
 
@@ -1149,8 +1183,8 @@ try {
     await createLife();
     await movingDay();
   }
-  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly) {
+  if (!packedBoxesOnly && (failures.length || (await scene()) !== 'scene-neighborhood')) throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if (!garageStartOnly && !packedBoxesOnly) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1174,7 +1208,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: packedBoxesOnly ? 'chester-packed-bedroom-boxes' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,

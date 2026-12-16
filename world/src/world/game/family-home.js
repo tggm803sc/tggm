@@ -229,6 +229,37 @@ function windowPane(root, x, y, z, rotationY = 0, width = 1.6, height = 1.2) {
   return group;
 }
 
+// Share carton dimensions with the presentation-only tape so both always
+// align with the original room furniture and its unchanged colliders.
+const BEDROOM_MOVING_BOXES = [
+  { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#a8834f', tag: 'box' },
+  { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 },
+  { x: -7.0, z: -0.9, w: 0.7, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' },
+];
+
+function bedroomPackingDetails() {
+  const details = new THREE.Group();
+  details.name = 'chester-bedroom-packed-box-details';
+  details.visible = false;
+  const tape = material('#dec59c', { roughness: 0.92 });
+  const label = material('#eaf0d2', { roughness: 0.94 });
+  for (const { x, z, w, d, h, y = 0 } of BEDROOM_MOVING_BOXES) {
+    // The east faces are visible from the walking lane; a top seal is
+    // deliberately absent on the bottom carton underneath the next one.
+    details.add(box(0.008, h * 0.34, 0.086, tape, [x + w/2 + .005, y + h * .82, z]));
+    details.add(box(0.008, 0.095, 0.15, label, [x + w/2 + .005, y + h * .43, z + d * .23]));
+    if (y > 0 || z > -1.0) details.add(box(w, 0.009, 0.086, tape, [x, y + h + .006, z]));
+  }
+  return details;
+}
+
+export function refreshBedroomPacking(scene, save) {
+  const details = scene?.bedroomPackDetails;
+  if (!details) return;
+  const done = save?.world?.entry?.movingDay?.done;
+  details.visible = Array.isArray(done) && done.includes('pack') && !done.includes('load');
+}
+
 function bedroom(root, colliders, withLight) {
   // Keep the established collision envelope, but replace solid prototype
   // boxes with a raised platform, upholstered headboard and rounded soft goods.
@@ -303,9 +334,7 @@ function bedroom(root, colliders, withLight) {
   // the opening was wide but the boxes' radius band reached into it, so walking
   // east from the bed wedged the player at x = -5. They now sit against the west
   // wall at the foot of the bed, clear of the door lane (z -3.9..-2.1).
-  solid(root, colliders, { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#a8834f', tag: 'box' });
-  solid(root, colliders, { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 });
-  solid(root, colliders, { x: -7.0, z: -0.9, w: 0.7, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
+  for (const carton of BEDROOM_MOVING_BOXES) solid(root, colliders, carton);
   // Rug and a poster.
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
   // The previous picture was mounted inside the bedroom doorway. Move it onto solid wall.
@@ -1116,9 +1145,13 @@ export function buildFamilyHome({ settings = {} } = {}) {
   // into the authored room batches or into the parked-car/furniture owners.
   const streetView = buildChesterThresholdView({ settings });
   root.add(streetView.root);
+  const bedroomPackDetails = bedroomPackingDetails();
+  // This group responds to the save and must stay out of the static batch.
+  root.add(bedroomPackDetails);
 
   return {
     root,
+    bedroomPackDetails,
     roads: streetView.roads,
     colliders,
     batching,
