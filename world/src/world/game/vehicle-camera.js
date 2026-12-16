@@ -282,7 +282,7 @@ export function vehicleCameraPose({
 }
 
 /** Segment/AABB intersection t in [0,1], or null. Expanded by `pad`. */
-function segmentBoxT(ax, az, bx, bz, box, pad = 0.22) {
+function segmentBoxT(ax, az, bx, bz, box, pad = 0.22, vertical = null) {
   const minX = Number(box.minX) - pad;
   const maxX = Number(box.maxX) + pad;
   const minZ = Number(box.minZ) - pad;
@@ -295,6 +295,7 @@ function segmentBoxT(ax, az, bx, bz, box, pad = 0.22) {
     [ax, dx, minX, maxX],
     [az, dz, minZ, maxZ],
   ];
+  if (vertical) slabs.push(vertical);
   for (const [start, delta, min, max] of slabs) {
     if (Math.abs(delta) < 1e-6) {
       if (start < min || start > max) return null;
@@ -326,8 +327,13 @@ export function resolveCameraCollision(target, desired, colliders = []) {
   let best = 1;
   for (const box of colliders || []) {
     if (!box || !Number.isFinite(box.minX) || !Number.isFinite(box.minZ)) continue;
-    const hit = segmentBoxT(tx, tz, tx + dx, tz + dz, box);
+    // Opt-in overhead slabs are not floor-to-ceiling obstacles. X/Z overlap
+    // below a roof is harmless until the same ray also reaches its underside.
+    const slab = box.cameraSlab === true && Number.isFinite(box.minY) && Number.isFinite(box.maxY)
+      && box.maxY > box.minY ? [ty, dy, box.minY - 0.08, box.maxY + 0.08] : null;
+    const hit = segmentBoxT(tx, tz, tx + dx, tz + dz, box, 0.22, slab);
     if (hit == null || hit >= best) continue;
+    if (slab) { best = hit; continue; }
     // A box that publishes a height only blocks the boom while the boom is
     // below it. Colliders without one still mean "solid all the way up", so a
     // building behaves exactly as before, while a parked car, a bench or a
