@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { material } from './meshes.js';
 
 const y = 0.81;
 const paperX = -4.57, paperZ = -5.73;
@@ -24,28 +25,44 @@ function notebookMap() {
   return map;
 }
 
-/** Original desktop props; no lights, collider, audio, or mission progress side effects. */
+function assembledMesh(name, anchor, groups) {
+  // Keep the two original materials, but let each complete decoration own a
+  // single mesh. The geometry groups are actual draws, not surrogate counters.
+  const parts = groups.map(({ geometry }) => geometry);
+  const geometry = mergeGeometries(parts, true);
+  parts.forEach(part => part.dispose());
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geometry, groups.map(({ surface }) => surface));
+  mesh.position.set(...anchor);
+  mesh.name = name;
+  return mesh;
+}
+
+/** Original desktop props; no lights, colliders, audio, or mission side effects. */
 export function buildMusicBedroomProps() {
   const root = new THREE.Group();
   root.name = 'digital-mindset-bedroom-desk-props';
   const x = -3.30, z = -5.97;
-  const pad = box(0.30, 0.044, 0.20, material('#19191f', { metalness: 0.26 }), [x, y + 0.022, z]);
-  pad.name = 'bedroom-beat-pad-body';
-  root.add(pad);
+  const yCase = y + 0.022;
   const amber = material('#ad5c20', { emissive: '#ff9e39', emissiveIntensity: 0.36, metalness: 0 });
+  const keys = [];
   for (const dx of [-0.065, 0.065]) for (const dz of [-0.045, 0.045]) {
-    const key = box(0.09, 0.014, 0.055, amber, [x + dx, y + 0.051, z + dz]);
-    key.name = 'bedroom-beat-pad-amber';
-    root.add(key);
+    keys.push(new THREE.BoxGeometry(0.09, 0.014, 0.055).translate(dx, y + 0.051 - yCase, dz));
   }
-  const book = box(0.24, 0.017, 0.17, material('#7d573d'), [paperX, y + 0.0085, paperZ]);
-  book.name = 'bedroom-track-notebook';
+  const fourPadGeometry = mergeGeometries(keys, false);
+  keys.forEach(key => key.dispose());
+  root.add(assembledMesh('bedroom-beat-pad-body', [x, yCase, z], [
+    { geometry: new THREE.BoxGeometry(0.30, 0.044, 0.20), surface: material('#19191f', { metalness: 0.26 }) },
+    { geometry: fourPadGeometry, surface: amber },
+  ]));
+
+  const yBook = y + 0.0085;
   const map = notebookMap();
-  const page = new THREE.Mesh(new THREE.PlaneGeometry(0.226, 0.155),
-    new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : '#eee1c1', map, roughness: 0.92 }));
-  page.position.set(paperX, y + 0.0175, paperZ);
-  page.rotation.x = -Math.PI / 2;
-  page.name = 'bedroom-digital-mindset-notebook-page';
-  root.add(book, page);
+  root.add(assembledMesh('bedroom-track-notebook', [paperX, yBook, paperZ], [
+    { geometry: new THREE.BoxGeometry(0.24, 0.017, 0.17), surface: material('#7d573d') },
+    { geometry: new THREE.PlaneGeometry(0.226, 0.155).rotateX(-Math.PI / 2).translate(0, y + 0.0175 - yBook, 0),
+      surface: new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : '#eee1c1', map, roughness: 0.92 }) },
+  ]));
   return root;
 }

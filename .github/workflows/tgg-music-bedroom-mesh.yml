@@ -1,0 +1,64 @@
+name: Music bedroom strict mesh budget and matched frames
+on:
+  pull_request:
+    branches: ['dot/music-game-digital-mindset-opening']
+    paths: ['world/src/world/game/music-bedroom-props.js', 'world/test/music-bedroom-props.test.js', 'world/scripts/check-bedroom-mesh-*.mjs', '.github/workflows/tgg-music-bedroom-mesh.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/music-bedroom-mobile-mesh-budget'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      BEDROOM_BASE: ${{ github.event.pull_request.base.sha }}
+      BEDROOM_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove strict mesh ceiling and identical props, doors and pack anchors
+        run: |
+          set -euo pipefail
+          test "$BEDROOM_BASE" = 'fdcb26302967e8f8f3151acfa92617e732b187a5'
+          git worktree add --detach "$RUNNER_TEMP/bedroom-baseline" "$BEDROOM_BASE"
+          test "$(git rev-parse HEAD)" = "$BEDROOM_HEAD"
+          cmp world/package-lock.json "$RUNNER_TEMP/bedroom-baseline/world/package-lock.json"
+          (cd world && npm ci)
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/bedroom-baseline/world/node_modules"
+          node world/scripts/check-bedroom-mesh-parity.mjs "$RUNNER_TEMP/bedroom-baseline/world" "$PWD/world"
+          (cd world && node --test test/music-bedroom-props.test.js test/world-family-frontage.test.js test/world-family-room-passages.test.js test/world-home-grounds.test.js test/world-family-home-finish.test.js test/world-family-home-dressing-clearance.test.js test/digital-mindset.test.js)
+      - name: Build isolated original and optimized bedroom
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/bedroom-baseline/world" && npm run build) &
+          build_a=$!
+          (cd world && npm run build) &
+          build_b=$!
+          wait "$build_a"
+          wait "$build_b"
+          (cd world && npx playwright install --with-deps chromium)
+      - name: Compare real matched PC High and Mobile Low frames and pack gear
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bedroom-evidence"
+          python3 -m http.server 43982 --bind 127.0.0.1 --directory "$RUNNER_TEMP/bedroom-baseline/world/dist" > "$RUNNER_TEMP/bedroom-evidence/base-server.log" 2>&1 &
+          base=$!
+          python3 -m http.server 43983 --bind 127.0.0.1 --directory world/dist > "$RUNNER_TEMP/bedroom-evidence/head-server.log" 2>&1 &
+          head=$!
+          trap 'kill "$base" "$head" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:43982/world.html -o /dev/null
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:43983/world.html -o /dev/null
+          node world/scripts/check-bedroom-mesh-captures.mjs http://127.0.0.1:43982/world.html http://127.0.0.1:43983/world.html "$RUNNER_TEMP/bedroom-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bedroom-mesh-matched-visual
+          path: ${{ runner.temp }}/bedroom-evidence
+          if-no-files-found: warn
+          retention-days: 14
