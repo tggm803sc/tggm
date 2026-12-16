@@ -144,6 +144,11 @@ try {
   studio.setDefaultTimeout(90_000);
   const noOptin=await open(null,'/game-studio/');
   assert.equal(await noOptin.locator('[data-private-view-host]').isVisible(),false,'normal Studio keeps private share disabled');
+  await noOptin.getByText('Local viewer: this device only. Open the disposable game to use Live Share.',{exact:true}).waitFor();
+  await noOptin.getByText(/Private watch: not configured on this connection/).waitFor();
+  assert.equal(await noOptin.locator('[data-qa-preview-build]').textContent(),'Not reported');
+  assert.equal(await noOptin.getByRole('button',{name:'Start Private Share'}).count(),0);
+  await studio.getByText('Private watch: enabled on this approved connection. Sign-in is checked when you start.',{exact:true}).waitFor();
   await studio.evaluate(()=>localStorage.setItem('tgg-world:saves:v1','private-picture-sentinel'));
   await studio.getByRole('button',{name:'Open disposable game'}).click();
   const game=studio.frameLocator('iframe[title="TGG World beta gameplay"]');
@@ -156,10 +161,12 @@ try {
   await click(/^continue$/i);await click(/^start career$/i);
   await game.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
   await game.locator('.w-menu-entry:not(.is-disabled)').first().evaluate(x=>x.click());
+  assert.equal(await studio.locator('[data-private-view-invite-label]').isVisible(),false,'no watch link prompt until the owner starts');
   const offerLink=async()=>{
     await studio.getByRole('button',{name:'Start Private Share'}).click();
     const invite=studio.getByLabel('One-use private watch link');
     await invite.waitFor();
+    assert.equal(await studio.locator('[data-private-view-invite-label]').isVisible(),true);
     return invite.inputValue();
   };
   await studio.route('**/__tgg/team-view/offer',route=>route.abort('timedout'));
@@ -189,6 +196,7 @@ try {
   const newViewer=await open('viewer',new URL(invite).pathname+new URL(invite).hash);
   await newViewer.getByText('Viewing · game picture only.',{exact:true}).waitFor();
   assert.equal(new URL(newViewer.url()).hash,'','invite is no longer in the address bar');
+  assert.equal(await studio.locator('[data-private-view-invite-label]').isVisible(),false,'claimed link prompt is removed');
   assert.equal(await newViewer.locator('[data-beta-room] canvas,[data-beta-room] iframe,[data-beta-room] audio,[data-beta-room] video, [data-beta-room] [data-beta-grant]').count(),0,'viewer never mounts the game, audio, or inputs');
   const decoded=await newViewer.getByRole('img',{name:'Shared disposable game picture'}).evaluate(async img=>{
     await img.decode();const canvas=document.createElement('canvas');canvas.width=64;canvas.height=36;

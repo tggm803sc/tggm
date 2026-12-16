@@ -1,4 +1,4 @@
-import { mountPrivateTeamViewerHost, mountPrivateTeamViewerWatch } from './private-team-viewer.js';
+import { isPrivateViewerConnection, mountPrivateTeamViewerHost, mountPrivateTeamViewerWatch } from './private-team-viewer.js';
 import { mountTeamViewer } from './team-viewer.js';
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
@@ -8,11 +8,17 @@ export function mountBetaRoom() {
   const host = document.querySelector('[data-beta-room]');
   if (!host) return;
   // Only a separately approved private ingress may opt this view in. No URL switch.
-  const privateViewerEnabled = host.getAttribute('data-private-team-viewer') === 'enabled';
+  const privateViewerEnabled = isPrivateViewerConnection(window.location, host.getAttribute('data-private-team-viewer'));
   if (mountPrivateTeamViewerWatch(host, privateViewerEnabled)) return;
   host.innerHTML = `
   <div class="section-head"><div><p class="eyebrow">TGG GAME STUDIO / PRIVATE BETA</p><h2>Shared Test Room</h2>
   <p>Play or watch the same Digital Mindset game here. This room cannot control your desktop, publish, or read your regular career.</p></div></div>
+  <section aria-label="Viewing and build status" class="note">
+    <p data-qa-local-view>Local viewer: this device only. Open the disposable game to use Live Share.</p>
+    <p data-qa-private-view>${privateViewerEnabled ? 'Private watch: enabled on this approved connection. Sign-in is checked when you start.'
+      : 'Private watch: not configured on this connection. Use Live Share here, or open Studio on an approved private connection.'}</p>
+    <p>Preview build: <code data-qa-preview-build>Not reported</code></p>
+  </section>
   <div data-preview-updater hidden>
     <label><input type="checkbox" data-preview-auto> Update automatically when parked</label>
     <p role="status" data-update-message></p>
@@ -44,7 +50,7 @@ export function mountBetaRoom() {
           <p class="note">Private Link shares only this disposable game’s picture with one separate authenticated session.</p>
           <button type="button" class="button secondary" data-private-view-start disabled>Start Private Share</button>
           <button type="button" class="button secondary" data-private-view-stop disabled>Stop Private Share</button>
-          <label for="private-view-invite">One-use private watch link</label>
+          <label data-private-view-invite-label for="private-view-invite" hidden>One-use private watch link</label>
           <input id="private-view-invite" data-private-view-invite readonly hidden>
           <p role="status" data-private-view-status>Not sharing privately.</p>
         </div>
@@ -139,8 +145,10 @@ export function mountBetaRoom() {
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
   let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
   let autoResume = new URLSearchParams(location.search).get('resume-test') === '1';
+  const build = host.querySelector('[data-qa-preview-build]');
   const updateAck = installPreviewUpdater({
     read: () => ({ open:!room.hidden, armed, unsaved, parkedSince, lastSceneAt }),
+    onCurrentBuild: commit => { build.textContent = commit; },
     post, status:host.querySelector('[data-preview-updater]'), toggle:host.querySelector('[data-preview-auto]'),
   });
   const feedFresh = () => lastSceneAt != null &&

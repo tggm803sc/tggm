@@ -17,13 +17,17 @@ export function maySwitchPreview({ visible, enabled, open, armed, unsaved, parke
     && lastSceneAt != null && now - lastSceneAt <= 2500);
 }
 
-export function isNewerPreview(current, next) {
-  const valid = value => value && /^[a-f0-9]{40}$/.test(value.commit) &&
-    /^\d{1,15}$/.test(String(value.run)) && Number(value.run) > 0;
-  return !!(valid(current) && valid(next) && current.commit !== next.commit && Number(next.run) > Number(current.run));
+export function verifiedPreviewCommit(manifest) {
+  return typeof manifest?.commit === 'string' && /^[a-f0-9]{40}$/.test(manifest.commit) &&
+    /^\d{1,15}$/.test(String(manifest.run)) && Number(manifest.run) > 0 ? manifest.commit : null;
 }
 
-export function installPreviewUpdater({ read, post, status, toggle }) {
+export function isNewerPreview(current, next) {
+  return !!(verifiedPreviewCommit(current) && verifiedPreviewCommit(next) &&
+    current.commit !== next.commit && Number(next.run) > Number(current.run));
+}
+
+export function installPreviewUpdater({ read, post, status, toggle, onCurrentBuild = () => {} }) {
   if (!isLocalPreview(location.hostname) || !SAFE_PATH.test(location.pathname) || location.pathname === ENTRY) return () => {};
   status.hidden = false;
   let checking = false, target = null, pending = null;
@@ -56,7 +60,10 @@ export function installPreviewUpdater({ read, post, status, toggle }) {
         fetch(prefix + 'tgg-preview-build.json', options),
         fetch(location.pathname.replace(/game-studio\/index\.html$/, 'tgg-preview-build.json'), options),
       ]);
-      if (!built.ok || !running.ok || !isNewerPreview(await running.json(), await built.json())) return;
+      const current = running.ok ? await running.json() : null;
+      const currentCommit = verifiedPreviewCommit(current);
+      if (currentCommit) onCurrentBuild(currentCommit);
+      if (!built.ok || !currentCommit || !isNewerPreview(current, await built.json())) return;
       const candidate = await fetch(next, { ...options, method: 'HEAD' });
       const game = await fetch(prefix+'world.html', { ...options, method: 'HEAD' });
       if (!candidate.ok || !game.ok) return;

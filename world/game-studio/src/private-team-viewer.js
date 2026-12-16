@@ -12,6 +12,7 @@ function failure(response,fallback){
 }
 const validOrigin=loc=>(loc.protocol==='http:'&&loc.hostname==='127.0.0.1')||
   (loc.protocol==='https:'&&loc.hostname.endsWith('.ts.net'));
+export const isPrivateViewerConnection=(loc, optIn)=>optIn==='enabled'&&validOrigin(loc);
 function rpc(op,body,{keepalive=false,signal}={}){
   const deadline=AbortSignal.timeout(CONNECT_MS);
   return fetch(API+op,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
@@ -33,6 +34,8 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
   if(!win||!validOrigin(win.location))return noop;
   const start=panel.querySelector('[data-private-view-start]'),end=panel.querySelector('[data-private-view-stop]');
   const invite=panel.querySelector('[data-private-view-invite]'),status=panel.querySelector('[data-private-view-status]');
+  const label=panel.querySelector('[data-private-view-invite-label]');
+  function showInvite(value=''){invite.value=value;invite.hidden=!value;if(label)label.hidden=invite.hidden;}
   if(!start||!end||!invite||!status)return noop;
   panel.hidden=false;
   let ready=false,active=null;
@@ -40,7 +43,7 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
   function stop(reason='Private share stopped.'){
     const old=active;active=null;
     if(old){clearTimeout(old.timer);old.cancel.abort();for(const track of old.stream?.getTracks()??[])track.stop();if(old.video){old.video.pause();old.video.srcObject=null;}if(old.id)void rpc('revoke',{id:old.id},{keepalive:true}).catch(()=>{});}
-    invite.value='';invite.hidden=true;status.textContent=reason;render();
+    showInvite();status.textContent=reason;render();
   }
   async function tick(s){
     if(active!==s)return;
@@ -55,7 +58,7 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
         if(Date.now()>=s.expiresAt)return stop('The invite expired. Start again to share.');
         if(info?.ok!==true||typeof info.paired!=='boolean')throw Error();
         s.paired=info.paired;
-        if(s.paired){invite.value='';invite.hidden=true;status.textContent='Live privately · game picture only.';}
+        if(s.paired){showInvite();status.textContent='Live privately · game picture only.';}
       }
       if(s.paired){
         const source=getCanvas();if(!source||doc.hidden)return stop('Private share ended with the game feed.');
@@ -98,7 +101,7 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
       if(active!==s){void rpc('revoke',{id:s.id},{keepalive:true}).catch(()=>{});return;}
       if(Date.now()>=s.expiresAt)return stop('The invite expired. Start again to share.');
       const url=new URL(win.location.href);url.search='';url.hash='team-watch='+data.code;
-      invite.value=url.href;invite.hidden=false;
+      showInvite(url.href);
       status.textContent='Waiting for pairing (up to one minute). Open the one-use link in a separate approved session on the same account. No video has been sent.';
       s.timer=setTimeout(()=>void tick(s),0);
     }catch(error){if(active===s)stop(['TimeoutError','TypeError'].includes(error?.name)?UNREACHABLE:'Private viewer access is not available. Nothing was shared.');}

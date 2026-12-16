@@ -28,6 +28,8 @@ try {
     return route.fulfill({response:await route.fetch({url:url.href})});
   });
   await page.goto(address, { waitUntil: 'domcontentloaded' });
+  const build = page.locator('[data-qa-preview-build]');
+  assert.equal(await build.textContent(),'Not reported','does not guess a commit from the versioned path');
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'beta-room-must-not-touch'));
   await page.getByRole('button', { name: 'Open disposable game' }).click();
   const game = page.frameLocator('iframe[title="TGG World beta gameplay"]');
@@ -60,6 +62,7 @@ try {
   released = true;
   await page.getByText(/Update ready. Waiting for the truck/).waitFor();
   assert.equal(new URL(page.url()).pathname,beforePath);
+  assert.equal(await build.textContent(),'a'.repeat(40),'shows the verified current manifest, not the waiting replacement');
   await page.getByRole('button',{name:'Take back controls'}).click();
   await page.waitForURL(url => url.pathname === afterPath);
   const resumedHandle = await page.locator('iframe').elementHandle();
