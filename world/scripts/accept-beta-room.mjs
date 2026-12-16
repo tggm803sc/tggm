@@ -9,6 +9,8 @@ page.setDefaultTimeout(45000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 try {
+  const packageCommit = 'a'.repeat(40);
+  await page.route('**/tgg-preview-build.json', route => route.fulfill({ json:{ commit:packageCommit } }));
   await page.goto(address, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'beta-room-must-not-touch'));
   await page.getByRole('button', { name: 'Open disposable game' }).click();
@@ -37,10 +39,15 @@ try {
   const grant = page.getByRole('button', { name: 'Hand over game controls' });
   const stop = page.getByRole('button', { name: 'Take back controls' });
   await page.waitForFunction(() => !document.querySelector('[data-beta-grant]').disabled);
+  const qaStatus = page.locator('[data-qa-session-status]');
+  assert.match(await qaStatus.textContent(), /View only/);
+  await page.getByText('Studio package build: ' + packageCommit, { exact:true }).waitFor();
   await grant.click();
   await page.getByRole('status').filter({ hasText: 'Handoff active' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), true);
+  assert.match(await qaStatus.textContent(), /Game control active/);
   await stop.click();
+  await page.getByText('Last handoff result: You took back game control', { exact:true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), false);
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1')), null);
@@ -49,6 +56,15 @@ try {
   assert.equal(await android.getAttribute('aria-pressed'), 'false');
   assert.equal(await iframe.getAttribute('src'), originalSrc, 'leaving preview must not navigate');
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');
+  const autoGrant = page.getByLabel('Auto-approve game control for this room');
+  await autoGrant.check();
+  await page.getByText('Game control active · Disposable QA', { exact:true }).waitFor();
+  // Remove only the disposable game document to simulate an interrupted feed.
+  await iframe.evaluate(el => { el.contentWindow.location.replace('about:blank'); });
+  await page.getByText('Connection lost · Remote game controls off', { exact:true }).waitFor();
+  assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isEnabled(), false);
+  assert.equal(await autoGrant.isChecked(), false, 'a fresh handoff must be approved after disconnect');
+  await page.getByText('Last handoff result: Game feed lost; handoff revoked', { exact:true }).waitFor();
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await page.getByRole('button', { name: 'End test session' }).click();
   assert.equal(await page.locator('.beta-game').isVisible(), false);
