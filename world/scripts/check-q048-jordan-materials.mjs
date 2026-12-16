@@ -1,0 +1,84 @@
+/** Disposable QA of Jordan's authored 3D model in the production entry point. */
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+
+const [target, out] = process.argv.slice(2);
+assert.match(target || '', /^http:\/\/127\.0\.0\.1:\d+\/world\.html$/);
+assert.ok(out, 'evidence directory required');
+const world = new URL(target);
+await mkdir(out, {recursive:true});
+const browser = await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try {
+  const page = await browser.newPage({viewport:{width:1120,height:740},hasTouch:true,serviceWorkers:'block'});
+  page.setDefaultTimeout(65000);
+  const errors=[];
+  page.on('pageerror', error=>errors.push(error.message));
+  await page.route('**/*',route=>new URL(route.request().url()).origin===world.origin ? route.continue() : route.abort());
+  await page.goto(world.href,{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:/^start a new life/i}).first().click();
+  await page.getByLabel('Character name').first().fill('Jordan');
+  const next=()=>page.getByRole('button',{name:/^continue$/i}).first().click();
+  await next();
+  await page.locator('.w-card-choice').first().click();
+  await next(); await next();
+  await page.locator('.w-card-choice').filter({hasText:'Music Producer'}).click();
+  await next();
+  await page.getByRole('button',{name:/^start career$/i}).first().click();
+  await page.locator('.w-menu-entry:not(.is-disabled)').first().click({noWaitAfter:true});
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugState?.sceneId==='scene-family-home',null,{timeout:90000});
+
+  const waitWake=()=>page.waitForFunction(()=>/get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || '') || Boolean(document.querySelector('.w-cinema:not([hidden]) .w-cinema-skip')),null,{timeout:90000});
+  await waitWake();
+  const skip=page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
+  if(await skip.isVisible()) await skip.tap();
+  await page.waitForFunction(()=>/get out of bed/i.test(document.querySelector('.w-prompt-label')?.textContent || ''),null,{timeout:45000});
+  await page.locator('.w-touch-btn.interact').tap();
+  await page.waitForFunction(()=>{
+    const w=window.__TGG_WORLD__, s=w.session;
+    return w.save.world.entry.movingDay.done.includes('wake') && !s.debugBody()?.cinematic &&
+      s.playerIdentity?.status==='licensed' && s.debugState.bodyVisible;
+  }, null,{timeout:60000});
+
+  const shots=[
+    {id:'indoor-living',scene:'scene-family-home',hour:11,x:-3.55,z:6.35,cx:-5.25,cz:4.15},
+    {id:'indoor-alt',scene:'scene-family-home',hour:11,x:-4.05,z:3.45,cx:-5.25,cz:6.0},
+    {id:'outdoor-day',scene:'scene-corridor',hour:14,x:33.6,z:164.3,cx:33.15,cz:161.5},
+    {id:'outdoor-night',scene:'scene-corridor',hour:1,x:33.6,z:164.3,cx:33.15,cz:161.5},
+  ];
+  const frames=[];
+  for(const shot of shots) {
+    const camera=await page.evaluate(({scene,hour,x,z,cx,cz})=>{
+      const s=window.__TGG_WORLD__.session;
+      if(s.debugState.sceneId!==scene) s.enterScene(scene);
+      s.debugSetDay(1);
+      s.debugSetHour(hour);
+      s.debugTeleport(x,z,Math.atan2(cx-x,cz-z));
+      return s.debugObserve({x:cx,y:1.3,z:cz,tx:x,ty:.88,tz:z});
+    },shot);
+    await page.evaluate(()=>new Promise(resolve=>{
+      let n=0; const step=()=>++n>=8?resolve():requestAnimationFrame(step); requestAnimationFrame(step);
+    }));
+    const r=await page.evaluate(()=>{
+      const w=window.__TGG_WORLD__, s=w.session;
+      return {pose:s.debugPose(),body:s.debugBody(),head:s.debugHead(),identity:s.playerIdentity,light:s.debugState.timeOfDay,
+        hour:s.debugState.hour,weather:s.debugState.weather.label,graphics:w.graphics().profile};
+    });
+    assert.equal(r.pose.scene,shot.scene);
+    assert.equal(r.identity.asset,'casual-man-cc0');
+    assert.ok(r.body.visible && r.body.visibleSkinnedMeshes>0 && r.body.visibleTriangles>=1000,'expected actual visible authored 3D geometry');
+    const [dx,dz]=[camera.camera.x-r.head.x,camera.camera.z-r.head.z];
+    const front=(dx*r.head.fx+dz*r.head.fz)/Math.hypot(dx,dz);
+    assert.ok(front>.90, 'avatar must face the observed camera, got cosine '+front);
+    const frame={id:shot.id,...r,camera,front};
+    await page.screenshot({path:join(out,shot.id+'.png'), timeout:35000});
+    frames.push(frame);
+    console.log('Q048 FRAME '+JSON.stringify({id:shot.id,scene:r.pose.scene,camera:camera.camera,light:r.light,hour:r.hour,body:r.body,front}));
+  }
+  assert.deepEqual(frames[2].camera,frames[3].camera,'exterior day/night must have identical lens pose');
+  assert.equal(frames[2].light,'day'); assert.equal(frames[3].light,'night');
+  assert.deepEqual(errors,[]);
+  await writeFile(join(out,'q048-evidence.json'),JSON.stringify({disposable:true,staged:true,physicalDevice:false,
+    source:process.env.TGG_CAPTURE_SHA || null,browser:browser.version(),frames},null,2)+'\n');
+} finally { await browser.close(); }
