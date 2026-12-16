@@ -1152,6 +1152,85 @@ index ddb017c774bb066b5b16e2562c754342a63b40a6..e9641334a9fb631e52b27b92be635e96
    const contactBrake = new THREE.Object3D();
    contactBrake.name = `${spec.id}-toe-contact-brake`;
    contactBrake.position.set(0, 0.012, -0.024);
+diff --git a/world/src/world/game/corridor-scene.js b/world/src/world/game/corridor-scene.js
+index 06142632345d095e2ed25f312c24e2accf2eac4a..5165fb2812c7bb2b9c76e7bf135fd9c190b02a3f 100644
+--- a/world/src/world/game/corridor-scene.js
++++ b/world/src/world/game/corridor-scene.js
+@@ -1,4 +1,4 @@
+-import { corridorTrafficClearance, corridorTrafficYield } from './corridor-traffic-clearance.js';
++import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
+ /**
+  * I-77 North, Chester → Charlotte: a manually drivable corridor.
+  *
+@@ -26,6 +26,10 @@ import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corrid
+ import { clipCorridorPaintOutsideX, planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
+ 
+ const LENGTH = 900;
++const CHESTER_TRAFFIC_ENTRY_Z = 40;
++// A northbound wrap in the outside lane must land on the mainline, not
++// emerge behind the southbound Exit 78 crossing from an unpaved position.
++const CHESTER_OUTER_TRAFFIC_ENTRY_Z = 112;
+ 
+ // Population extracts draw scenery, not extra drivable lanes. Keep each
+ // extract's buildings and streets near its own leg of the compressed highway.
+@@ -957,11 +961,25 @@ export function buildCorridor({ settings = {} } = {}) {
+         car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
+         const intended = car.speed * delta;
+         const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
+-        car.z += travel * car.direction;
++        const nextZ = car.z + travel * car.direction;
+         if (travel < intended && delta > 0) car.speed = travel / delta;
+-        if (car.direction > 0 && car.z > LENGTH + 20) {
+-          car.z = 40;
+-          car.speed = car.baseSpeed;
++        if (car.direction > 0 && nextZ > LENGTH + 20) {
++          // Still at the far end: a continuous-travel clearance check here
++          // cannot protect the Chester landing after this discontinuous move.
++          const landing = car.x > (LANES_N[1] + LANES_N[2]) / 2
++            ? CHESTER_OUTER_TRAFFIC_ENTRY_Z
++            : CHESTER_TRAFFIC_ENTRY_Z;
++          const occupied = corridorTrafficWrapOccupied(car, playerVehicle, landing) ||
++            (landing === CHESTER_OUTER_TRAFFIC_ENTRY_Z && traffic.some(other =>
++              other !== car && corridorTrafficWrapOccupied(car, other, landing)));
++          if (occupied) {
++            car.speed = 0;
++          } else {
++            car.z = landing;
++            car.speed = car.baseSpeed;
++          }
++        } else {
++          car.z = nextZ;
+         }
+         if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
+         car.mesh.position.set(car.x, 0.04, car.z);
+@@ -971,6 +989,13 @@ export function buildCorridor({ settings = {} } = {}) {
+       }
+     },
+     map: {
++      // The paved departure mouths, not the earlier sign, define a missed exit.
++      homewardExit: {
++        label: CORRIDOR_LANDMARKS.exit84.label,
++        south: { ...SOUTH },
++        rampMouthZ: RETURN_ROAD.from.z,
++        ramps: [{ from: OFF_RAMP.diverge, to: OFF_RAMP.join, width: OFF_RAMP.width }, RETURN_ROAD],
++      },
+       roads: [
+         { from: { x: 0, z: 0 }, to: { x: 0, z: 86 }, width: 10 },
+         { from: { x: 7, z: 86 }, to: { x: 7, z: LENGTH }, width: 13 },
+diff --git a/world/src/world/game/corridor-traffic-clearance.js b/world/src/world/game/corridor-traffic-clearance.js
+index 9dccc4f75408db97eb4ff521723854fd37814fe4..b1b5dc8b908f951f3b1ac5d66c58c65ede7f63a0 100644
+--- a/world/src/world/game/corridor-traffic-clearance.js
++++ b/world/src/world/game/corridor-traffic-clearance.js
+@@ -39,3 +39,9 @@ export function corridorTrafficYield(car, vehicle, lanes, traffic) {
+   }
+   return { speed, lane };
+ }
++
++/** Test the arrival footprint rather than the car's current far-end pose. */
++export function corridorTrafficWrapOccupied(car, vehicle, entryZ) {
++  return Boolean(vehicle && overlapsLane(car, vehicle) &&
++    Math.abs(vehicle.z - entryZ) < car.halfLength + (vehicle.halfLength ?? PLAYER_HALF_LENGTH) + BUMPER_SPACE);
++}
 diff --git a/world/src/world/game/digital-mindset-panel.js b/world/src/world/game/digital-mindset-panel.js
 index ebc94b31aaa8c4727dcd630e4c51ad540b8fd3cd..6cc05c1e9d95ca7564e28294fa4283d8ca1bb4be 100644
 --- a/world/src/world/game/digital-mindset-panel.js
@@ -1291,7 +1370,7 @@ index 0000000000000000000000000000000000000000..682e48e3e55d51e535b812679baab80e
 +  return root;
 +}
 diff --git a/world/src/world/game/session.js b/world/src/world/game/session.js
-index 9af3513d091462d6f28b989ddc11f5441665d990..7708a1231e44d054465ec7f76d10fb53b77c553e 100644
+index 9af3513d091462d6f28b989ddc11f5441665d990..cc061da4c40cbba82fca2f582bbbdccb39edcc4d 100644
 --- a/world/src/world/game/session.js
 +++ b/world/src/world/game/session.js
 @@ -12,6 +12,7 @@ import { createHouseholdVisual } from './household-cast.js';
@@ -1365,6 +1444,15 @@ index 9af3513d091462d6f28b989ddc11f5441665d990..7708a1231e44d054465ec7f76d10fb53
    }
  
    /**
+@@ -3539,7 +3555,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+     // milestone ahead and the distance left to the destination anchor.
+     const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
+     const gps = readout?.ok
+-      ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
++      ? `${readout.instruction}${readout.remaining == null ? '' : ` · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`}`
+       : journey?.destination?.id === 'chester' ? 'I-77 South · follow signs for Chester' : 'I-77 North · follow signs for Charlotte';
+     setPrompt(stopped ? `${gps} · E to get out` : gps);
+     if (stopped && interactPressed) {
 diff --git a/world/src/world/game/street-2026.js b/world/src/world/game/street-2026.js
 index 0ddda9029c2dbcf4b1fa499569e4b09d1db83d4d..58bb42fbe57525b7613239a6ea60b3a764c12706 100644
 --- a/world/src/world/game/street-2026.js
@@ -1528,6 +1616,111 @@ index 0ddda9029c2dbcf4b1fa499569e4b09d1db83d4d..58bb42fbe57525b7613239a6ea60b3a7
    ];
  
    return {
+diff --git a/world/src/world/geo/guidance.js b/world/src/world/geo/guidance.js
+index 1a2d682170c4b62bfbe0e104adf16c1379d04f24..a5c6e9675431a9d0b30edf4304a41f6be277b9e5 100644
+--- a/world/src/world/geo/guidance.js
++++ b/world/src/world/geo/guidance.js
+@@ -174,6 +174,47 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
+     .filter((line) => line.length >= 20);
+   let offRouteFrames = 0;
+   let replanCount = 0;
++  let missedHomeExit = false;
++  let plannedChesterExit = null;
++
++  /**
++   * Preview the authored return connector before a southbound driver has
++   * already found its left-hand bend. Keep this display plan independent of
++   * nearest-road projection, collision, gate latching and missed-exit logic.
++   */
++  function chesterConnectorPlan(x, z) {
++    const exit = sceneId === 'scene-corridor' && gate?.sense === 'lte' ? map?.homewardExit : null;
++    const ramp = exit?.ramps.find(road => road.from.z === exit.rampMouthZ);
++    if (!ramp || z > ramp.from.z + 120 || z < gate.at) return null;
++    const deck = map.roads.find(road => road.from.z <= gate.at && road.to.z >= ramp.to.z
++      && road.from.x === road.to.x && Math.abs(road.from.x - ramp.to.x) <= road.width / 2);
++    if (!deck) return null;
++    const goal = { x:deck.from.x, z:gate.at };
++    if (z >= ramp.from.z) {
++      if (x < exit.south.minX - .5 || x > exit.south.maxX + .5) return null;
++      const approach = z > ramp.from.z + .05 ? [{ x:ramp.from.x, z }] : [];
++      return { label:exit.label, toTurn:z-ramp.from.z, line:[...approach,ramp.from,ramp.to,goal] };
++    }
++    if (z > ramp.to.z) {
++      const hit = projectOnPolyline([ramp.from,ramp.to],x,z);
++      // A player on the parallel through road must not see a shortcut
++      // across the verge. The missed-exit state will handle that case.
++      if (!hit || hit.lateral > ramp.width / 2 + .75) return null;
++      return { label:exit.label, toTurn:null, line:[{x:hit.x,z:hit.z},ramp.to,goal] };
++    }
++    if (Math.abs(x - deck.from.x) > deck.width / 2) return null;
++    return { label:exit.label, toTurn:null, line:[{x:deck.from.x,z},goal] };
++  }
++
++  function passedChesterRamp(x, z) {
++    const exit = sceneId === 'scene-corridor' && gate?.sense === 'lte' ? map?.homewardExit : null;
++    if (!exit || z >= exit.rampMouthZ - 2 || x < exit.south.minX || x > exit.south.maxX + 0.75) return null;
++    const onRamp = exit.ramps.some(road => {
++      const projection = projectOnPolyline([road.from, road.to], x, z);
++      return projection && projection.lateral <= road.width / 2 + 0.75;
++    });
++    return onRamp ? null : exit;
++  }
+ 
+   function nearestRoad(pool, x, z, skip = null) {
+     let best = null;
+@@ -256,6 +297,22 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
+       }
+     }
+     let replanned = false;
++    const exit = passedChesterRamp(x, z);
++    plannedChesterExit = exit ? null : chesterConnectorPlan(x, z);
++    if (exit) {
++      // The longitudinal gate distance is not a safe route on this side of
++      // the divider. Do not draw a straight shortcut across it or the verge.
++      replanned = !missedHomeExit;
++      if (replanned) replanCount += 1;
++      missedHomeExit = true;
++      offRouteFrames = 0;
++      const back = exit.rampMouthZ - z;
++      return { ok:true, remaining:null, remainingLabel:'—',
++        instruction:'Missed Exit 78 · return to the ramp when clear',
++        next:{ label:exit.label, distance:back }, lateral:hit.lateral,
++        offRoute:true, replanned, arrived:false, progress:0 };
++    }
++    missedHomeExit = false;
+     if (hit.lateral > 45) {
+       offRouteFrames += 1;
+       const rejoin = offRouteFrames >= REJOIN_FRAMES ? nearestRoad(allRoads, x, z, active) : null;
+@@ -374,6 +431,10 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
+     const offRoute = hit.lateral > 45;
+     if (arrived) instruction = `Arrived · ${destination?.label || departureLabel(arrival)}`;
+     else if (offRoute) instruction = `Off route · ${rejoinSide(hit, x, z, heading)} ${formatDistance(hit.lateral)}`;
++    else if (plannedChesterExit?.toTurn != null) {
++      const turn = plannedChesterExit.toTurn;
++      instruction = `${plannedChesterExit.label} · ramp bends left${turn > 2 ? ' in ' + formatDistance(turn) : ' here'}`;
++    }
+     else if (next) instruction = `${next.label} in ${formatDistance(next.distance)}`;
+     else if (gate && gateAhead) instruction = `${gate.label} in ${formatDistance(gateRemaining)}`;
+     else if (gate) instruction = `Turn back · ${gate.label} in ${formatDistance(gateRemaining)}`;
+@@ -400,7 +461,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
+   /** Gate crossing with hysteresis: the car has to be moving through it. */
+   let gateLatched = false;
+   function crossedGate(x, z) {
+-    if (!gate) return null;
++    if (!gate || passedChesterRamp(x, z)) return null;
+     const value = gate.axis === 'x' ? x : z;
+     if (!Number.isFinite(value)) return null;
+     // The side of the threshold is declared on the gate, never guessed from the
+@@ -417,7 +478,8 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
+ 
+   /** Route points for the minimap, optionally clipped to the current view. */
+   function routePoints() {
+-    if (!points) return [];
++    if (!points || missedHomeExit) return [];
++    if (plannedChesterExit) return plannedChesterExit.line.map(p=>({ x:p.x, z:p.z }));
+     const line = points.map((p) => ({ x: p.x, z: p.z }));
+     // The minimap line has to reach the destination, not stop at the last node.
+     if (arrival && Number.isFinite(arrival.x) && Number.isFinite(arrival.z)) line.push({ x: arrival.x, z: arrival.z });
 diff --git a/world/src/world/got-the-time.js b/world/src/world/got-the-time.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..dd1b3ed2c3d2fda08e8c09b76ffac9b81654e72d
@@ -1793,6 +1986,52 @@ index 0000000000000000000000000000000000000000..dff3017fb6d5e975dbf0ec775f3e802e
 +  }
 +  assert.equal(readEntry({}).movingDay.firstNightClosed, undefined);
 +});
+diff --git a/world/test/chester-forward-guidance.test.js b/world/test/chester-forward-guidance.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ea614e4710946bdbe729cacff9b251d4b903e74
+--- /dev/null
++++ b/world/test/chester-forward-guidance.test.js
+@@ -0,0 +1,40 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { buildCorridor } from '../src/world/game/corridor-scene.js';
++import { createGuidance, DESTINATIONS, gateForScene, milestonesForScene } from '../src/world/geo/guidance.js';
++
++const scene=buildCorridor({settings:{detail:'low'}});
++const guideFor=destination=>createGuidance({sceneId:'scene-corridor',map:scene.map,destination:DESTINATIONS[destination],
++  gate:gateForScene('scene-corridor',{destination}),milestones:milestonesForScene('scene-corridor',scene)});
++const home=guideFor('chester');
++const inbound=gateForScene('scene-corridor',{destination:'chester'});
++const mouth=scene.map.homewardExit.ramps.find(r=>r.from.z===scene.map.homewardExit.rampMouthZ);
++test('marks the real leftward Exit 78 connector before the player steers, including beyond the physical sign',()=>{
++  for(const z of [248,171,138,130]){
++    const r=home.updateAt(25.4,z,Math.PI);
++    assert.match(r.instruction,/Exit 78.*ramp bends left/);
++    assert.ok(r.ok&&!r.offRoute&&!r.arrived);
++    assert.equal(r.remaining,z-inbound.at);
++    const line=home.routePoints();
++    assert.ok(line.some(p=>p.x===mouth.from.x&&p.z===mouth.from.z));
++    assert.ok(line.some(p=>p.x===mouth.to.x&&p.z===mouth.to.z));
++    assert.deepEqual(line.at(-1),{x:0,z:12});
++  }
++});
++test('keeps the left branch on actual pavement and the separate miss/recovery guard',()=>{
++  const r=home.updateAt(19,111,3.45);
++  assert.doesNotMatch(r.instruction,/Missed|Off route/);
++  assert.deepEqual(home.routePoints().at(-1),{x:0,z:12});
++  assert.match(home.updateAt(29.4,117,Math.PI).instruction,/Missed Exit 78/);
++  assert.deepEqual(home.routePoints(),[]);
++  assert.equal(home.crossedGate(29.4,11.9),null);
++  assert.match(home.updateAt(25.4,138,Math.PI).instruction,/ramp bends left/);
++  assert.deepEqual(home.crossedGate(0,11.9),{scene:'scene-neighborhood',label:'Chester'});
++});
++test('does not replace northbound or unrelated distant guidance',()=>{
++  const out=guideFor('charlotte');const n=out.updateAt(6.6,170,0);
++  assert.doesNotMatch(n.instruction,/ramp bends left/);
++  assert.ok(out.routePoints().every(p=>p.x===7||p.x===6.6));
++  assert.doesNotMatch(guideFor('chester').updateAt(25,400,Math.PI).instruction,/ramp bends left/);
++});
++test.after(()=>scene.geoPlaces.forEach(g=>g.dispose()));
 diff --git a/world/test/class-cabin.test.js b/world/test/class-cabin.test.js
 index d187b8d851273a7c4fd5e32bf246c8ffd8e3a4bf..926c8f87a44829e6e512960a387ac9d887778b1b 100644
 --- a/world/test/class-cabin.test.js
@@ -1821,6 +2060,49 @@ index d187b8d851273a7c4fd5e32bf246c8ffd8e3a4bf..926c8f87a44829e6e512960a387ac9d8
 +        body + ' ' + name + ': whole pedal within cabin flank');
 +    }
 +  }
++});
+diff --git a/world/test/corridor.test.js b/world/test/corridor.test.js
+index 649de78e30f5a4563e49a1bca196e0f3bb81bb74..9ff30cb196ff648db843f872501d7bbdabb3fe5f 100644
+--- a/world/test/corridor.test.js
++++ b/world/test/corridor.test.js
+@@ -258,3 +258,38 @@ test('the drive home stays on route all the way down the Exit 78 ramp', () => {
+   assert.match(home.instruction, /Chester in \d+ m/);
+   assert.doesNotMatch(home.instruction, /Exit 82|Rock Hill|Fort Mill|state line/);
+ });
++
++test('missed Chester Exit 78 does not present the remaining gate distance as a drivable route', () => {
++  const settings = {
++    sceneId:'scene-corridor', map:corridor.map,
++    milestones:milestonesForScene('scene-corridor',corridor),
++    arrival:corridor.arrival, gate:SCENE_GATES['scene-corridor'].inbound,
++    destination:{label:'Chester',finalScene:'scene-neighborhood'},
++  };
++  const guide=createGuidance(settings);
++  assert.match(guide.updateAt(29.4,165,Math.PI).instruction,/Exit 78/);
++  for (const z of [117,95,75,50,26]) {
++    const step=guide.updateAt(29.4,z,Math.PI);
++    assert.match(step.instruction,/^Missed Exit 78/);
++    assert.equal(step.replanned,z===117);
++    assert.equal(step.remaining,null);
++    assert.equal(step.arrived,false);
++    assert.deepEqual(guide.routePoints(),[],'no blue shortcut across the divider');
++  }
++  assert.equal(guide.replans,1);
++  assert.equal(guide.crossedGate(29.4,11),null,'wrong side does not trigger a scene teleport');
++  assert.deepEqual(guide.crossedGate(0,11),{scene:'scene-neighborhood',label:'Chester'});
++  assert.equal(guide.updateAt(29.4,132,0).offRoute,false,'returning to the mouth clears the warning');
++  const a=corridor.map.homewardExit.ramps[1];
++  for(let i=0;i<=20;i++){
++    const f=i/20, x=a.from.x+(a.to.x-a.from.x)*f, z=a.from.z+(a.to.z-a.from.z)*f;
++    const state=guide.updateAt(x,z,Math.PI);
++    assert.equal(state.offRoute,false,'normal exit pavement stays on route');
++    assert.notEqual(state.remaining,null);
++    assert.equal(resolveVehicleFootprint({x,z,heading:Math.PI,speed:5},corridor.colliders,
++      {radius:1.15,halfLength:1.3}).impact,0);
++  }
++  assert.ok(guide.routePoints().length>=2);
++  const outbound=createGuidance({...settings,gate:SCENE_GATES['scene-corridor'].outbound});
++  assert.doesNotMatch(outbound.updateAt(29.4,117,0).instruction,/Missed Exit 78/);
 +});
 diff --git a/world/test/got-the-time.test.js b/world/test/got-the-time.test.js
 new file mode 100644
@@ -1870,6 +2152,100 @@ index 0000000000000000000000000000000000000000..b011b5ccfdfafa377a5560a67d68a9a9
 +    assert.equal(advanceMindset(done, finish, desk), null);
 +    assert.equal(advanceMindset(done, plan, desk), null);
 +  }
++});
+diff --git a/world/test/i77-traffic-clearance.test.js b/world/test/i77-traffic-clearance.test.js
+index 9c2ea6cdd8e50cfe724ed91e31fc0cc7f6013c78..7da5005497ecf44048e7502ef8d67c688c5b8896 100644
+--- a/world/test/i77-traffic-clearance.test.js
++++ b/world/test/i77-traffic-clearance.test.js
+@@ -1,6 +1,7 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+ import { buildCorridor } from '../src/world/game/corridor-scene.js';
++import { resolveVehicleFootprint } from '../src/world/driving.js';
+ import { corridorTrafficYield } from '../src/world/game/corridor-traffic-clearance.js';
+ 
+ const settings={mobile:true,detail:'low',dynamicLights:0};
+@@ -31,3 +32,81 @@ test('a fast southbound driver stops rather than borrowing a blocked passing lan
+   assert.deepEqual(corridorTrafficYield(car,player,lanes,[car,west,east]),{speed:0,lane:null});
+   assert.deepEqual(corridorTrafficYield(car,player,lanes,[car,east]),{speed:0,lane:21.4});
+ });
++
++function stagedWrap(direction, z) {
++  const corridor = buildCorridor({settings});
++  const actor = corridor.traffic.find(row => row.direction === direction);
++  actor.z = z;
++  actor.mesh.position.z = z;
++  actor.collider.minZ = z - actor.halfLength;
++  actor.collider.maxZ = z + actor.halfLength;
++  return { corridor, actor };
++}
++
++test('Chester northbound wrap waits while the Exit 78 return car occupies the landing, then resumes', () => {
++  // #833 artifact 16996888984, actor 0 and Jordan at the reported return seam.
++  const observed = { x:0.97, z:39.601327672729504, heading:3.16, speed:3.81 };
++  const shape = { radius:0.921, halfLength:1.52 };
++  const farZ = 918.5734000000059;
++  const { corridor, actor } = stagedWrap(1, farZ);
++  assert.equal(actor.x, 2.6);
++  corridor.update(0.08, { vehicle: observed });
++  assert.equal(actor.z, farZ, 'do not move its collision/mesh into the player');
++  assert.equal(actor.speed, 0);
++  for (let i=0; i<12; ++i) corridor.update(0.12, { vehicle: observed });
++  assert.ok(actor.z >= farZ && actor.z <= 920, 'actor stays at the far end while occupied');
++  assert.equal(actor.mesh.position.z, actor.z);
++  assert.equal(actor.collider.minZ, actor.z - actor.halfLength);
++  const clearance = resolveVehicleFootprint(observed, [actor.collider], shape);
++  assert.deepEqual(clearance, { ...observed, impact:0 });
++  const clear = { ...observed, z:32 };
++  for (let i=0; i<12 && actor.z>900; ++i) corridor.update(0.08, { vehicle: clear });
++  assert.equal(actor.z, 40, 'same actor returns on the original lane once the landing clears');
++  assert.equal(actor.x, 2.6);
++  assert.equal(actor.speed, actor.baseSpeed);
++  assert.equal(actor.mesh.position.z, 40);
++  assert.equal(actor.collider.minZ, 40 - actor.halfLength);
++});
++
++test('a free Chester landing wraps at its original speed without waiting, including a car in another lane', () => {
++  for (const vehicle of [null, {x:6.6,z:40}, {x:2.6,z:33}]) {
++    const {corridor, actor} = stagedWrap(1, 919.5);
++    corridor.update(0.08,{vehicle});
++    assert.equal(actor.z,40);
++    assert.equal(actor.speed,actor.baseSpeed);
++  }
++});
++
++test('southbound traffic still uses its original Charlotte wrap', () => {
++  const {corridor, actor} = stagedWrap(-1, 30.5);
++  corridor.update(0.08,{vehicle:{x:actor.x,z:910}});
++  assert.equal(actor.z,910);
++  assert.equal(actor.mesh.position.z,910);
++  assert.equal(actor.collider.maxZ,910+actor.halfLength);
++});
++
++test('northbound outer lane recirculates onto I-77 beyond the Chester shared split', () => {
++  const corridor = buildCorridor({settings});
++  const actor = corridor.traffic.find(row => row.direction === 1 && row.x === 10.6);
++  const returnCar = {x:8.52,z:78.84,heading:3.47,speed:0};
++  actor.z = 919.5;
++  corridor.update(0.08, {vehicle:returnCar});
++  assert.equal(actor.z, 112);
++  assert.equal(actor.x, 10.6);
++  assert.equal(actor.speed, actor.baseSpeed);
++  assert.equal(actor.mesh.position.z, actor.z);
++  assert.equal(actor.collider.minZ, actor.z - actor.halfLength);
++  for (let i=0; i<40; i++) corridor.update(0.08, {vehicle:returnCar});
++  assert.ok(actor.z > 112, 'same actor continues north, without entering the split');
++});
++
++test('new outer-lane landing waits for an actual blocker and leaves inner-lane behavior unchanged', () => {
++  const corridor = buildCorridor({settings});
++  const actor = corridor.traffic.find(row => row.direction === 1 && row.x === 10.6);
++  actor.z = 919.5;
++  corridor.update(0.08, {vehicle:{x:10.6,z:112}});
++  assert.equal(actor.z, 919.5);
++  assert.equal(actor.speed, 0);
++  for (let i=0; i<15 && actor.z>900; i++) corridor.update(0.08, {vehicle:{x:8.52,z:78.84}});
++  assert.equal(actor.z, 112);
 +});
 diff --git a/world/test/music-bedroom-props.test.js b/world/test/music-bedroom-props.test.js
 new file mode 100644
