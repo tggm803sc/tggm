@@ -57,3 +57,30 @@ test('Moving Day still serves breakfast and dialogue but does not count as a ret
  assert.equal(readNeeds(slot).hunger,64);
  assert.equal(readNeeds(slot).social,40);
 });
+
+
+test('the optional farewell reacts to both packed steps without advancing the move', () => {
+  for (const done of [[], ['pack'], ['gear'], ['pack', 'gear', 'leave']]) {
+    const before = save('family-home');
+    before.world.entry.movingDay.done = done;
+    assert.match(talk(before, FAMILY_MOTHER, { opening: true }).line, /^Charlotte is two hours/);
+  }
+  const before = save('family-home');
+  before.world.entry.movingDay.done = ['pack', 'gear'];
+  const dad = talk(before, 'ray-stackhouse', { opening: true });
+  assert.match(dad.line, /back with gas/);
+  assert.match(talk(before, 'nia-stackhouse', { opening: true }).line, /first track/);
+  assert.deepEqual(dad.save.world.entry, before.world.entry);
+  assert.deepEqual(dad.save.profile, before.profile);
+  assert.equal(readNeeds(dad.save).social, 40);
+  assert.doesNotMatch(talk(save(), FAMILY_MOTHER).line, /Boxes and music gear/);
+
+  const prior = save('family-home');
+  prior.world.entry.movingDay.done = [];
+  const afterTalk = talk(prior, FAMILY_MOTHER, { opening: true }).save;
+  const restored = JSON.parse(JSON.stringify(afterTalk));
+  restored.world.entry.movingDay.done = ['pack', 'gear'];
+  const goodbye = talk(restored, FAMILY_MOTHER, { opening: true });
+  assert.match(goodbye.line, /Boxes and music gear/);
+  assert.equal(goodbye.save, restored);
+});
