@@ -1,3 +1,4 @@
+import { protectLocalQaPage, stopLocalQaBrowser } from './local-qa-browser-guard.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -7,10 +8,12 @@ const base = process.argv[2] || 'http://127.0.0.1:4195/world.html';
 const evidence = process.env.TGG_EVIDENCE_DIR || 'artifacts/chester-market-review';
 await mkdir(evidence, {recursive:true});
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+stopLocalQaBrowser(browser);
 const touch = process.env.TGG_CHECKOUT_INPUT !== 'keyboard';
 const viewport = touch ? {width:390,height:844} : {width:1280,height:720};
-const page=await browser.newPage({viewport,hasTouch:touch,isMobile:touch});
+const page=await browser.newPage({viewport,hasTouch:touch,isMobile:touch,...(process.env.TGG_QA_LOCAL_BATCH === '1' ? {serviceWorkers:'block'} : {})});
 try {
+  await protectLocalQaPage(page, base);
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/^start a new life/i}).first().click();
   await page.getByLabel('Character name').first().fill('Market QA');

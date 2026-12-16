@@ -1,3 +1,4 @@
+import { protectLocalQaPage, stopLocalQaBrowser } from './local-qa-browser-guard.mjs';
 /** Richburg parking/rejoin acceptance. One staged corridor approach, then real keyboard inputs only. */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
@@ -15,6 +16,7 @@ const browser = await chromium.launch({
   ...(process.env.TGG_SHOW === '1' ? {headless: false} : {}),
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
+stopLocalQaBrowser(browser);
 const page = await browser.newPage({ viewport: { width: 640, height: 400 }, serviceWorkers: 'block' });
 const controls = page.keyboard;
 page.setDefaultTimeout(45000);
@@ -196,6 +198,7 @@ const route=isSouth ? {
   rejoin:[[-36,333],[-34,355],[-27,377],[-11,407],[2.6,440],[2.6,456]],bounds:[-40,-32,319,332],
 };
 try {
+  await protectLocalQaPage(page, base);
   await createLife();
   await page.evaluate(({x,z,heading,isSouth})=>{
     const world=window.__TGG_WORLD__, s=world.session;

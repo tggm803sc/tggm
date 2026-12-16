@@ -1,0 +1,16 @@
+# TGG World Local QA Auto Next
+
+A manually launched, three-check pilot for the 100-task delivery queue (#754), layered on the isolated Richburg fixture in #761. It does not execute the whole backlog, edit the checklist, fix game source, open a publicly shared link, or approve a release. It uses no TGG Connect or Autopilot service.
+
+Use a dedicated loopback server with a trusted, disposable World build. Serve `world.html` and `tgg-preview-build.json` at its root; the manifest's `commit` must record the exact commit used to build the preview. Do not point at an open game tab or public site. From `world/`, with the existing Playwright dependency and browser present:
+
+```text
+node scripts/local-qa-auto-next.mjs --url http://127.0.0.1:41918/world.html --expect-sha <full-40-char-commit> --dry-run
+node scripts/local-qa-auto-next.mjs --url http://127.0.0.1:41918/world.html --expect-sha <full-40-char-commit>
+node --test scripts/local-qa-auto-next.test.mjs
+```
+
+- Fixed order: Richburg north, Richburg south, Chester Market checkout and Continue, using keyboard. The checks stage isolated test cases and do not reflect real-device coverage. Each child owns its own fresh Chromium profile and writes within an independent temporary evidence directory.
+- A normal test failure stays red in the receipt but does not stall the other checks. Control+C, a server/pin failure, a five-minute step ceiling, or an unexpected child exit stops the batch. The manifest commit and entry HTML hash are checked before each test, periodically during it, and afterward. This detects observed differences; it is not cryptographic verification of every game asset.
+- During the batch, external requests, redirects, writes to game HTTP services, service workers, and WebSockets are blocked. Individual acceptance scripts keep their existing behavior when not invoked by the batch.
+- One local JSON receipt records the pinned build and each attempt. Existing checks still produce their own local evidence. No evidence is uploaded. Exit codes: 0 pass/dry-run, 1 one or more normal failures, 2 stopped or invalid setup.
