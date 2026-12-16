@@ -13,6 +13,7 @@ import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
 import { defineDoorExit } from './door-exits.js';
+import { studio808DisplayMaterial, setStudio808DisplayCell } from './studio-808-displays.js';
 
 const WIDTH = 26;
 const DEPTH = 18;
@@ -350,9 +351,11 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     // Control room: console, live-room glass, meters and the empty frame.
     solid(root, colliders, 9, 1.1, 2.2, prop('#1b1d21'), [0, 0.55, -6.1], 'console');
     panel(root, 8.6, 0.1, 2.1, prop('#343a40', { metalness: 0.35 }), [0, 1.13, -6.1]);
-    [-2.6, 0, 2.6].forEach((x) => {
+    const displayMat = venue.id === 'studio-808' ? studio808DisplayMaterial() : null;
+    [-2.6, 0, 2.6].forEach((x, i) => {
       panel(root, 1.9, 1.15, 0.12, material('#0e1418'), [x, 2.5, -HALF_D + 0.72]);
-      panel(root, 1.5, 0.9, 0.02, emissive(palette.trim, 0.35), [x, 2.5, -HALF_D + 0.79]);
+      const glass = panel(root, 1.5, 0.9, 0.02, displayMat || emissive(palette.trim, 0.35), [x, 2.5, -HALF_D + 0.79]);
+      if (displayMat) setStudio808DisplayCell(glass.geometry, i);
     });
     panel(root, 9, 3.4, 0.14, material('#9fc8e8', { transparent: true, opacity: 0.14, roughness: 0.08 }), [0, 2.2, -HALF_D + 1.05]);
     const frame = box(1.9, 1.9, 0.12, prop('#3a3026'), [11.2, 2.6, 0.4]);
