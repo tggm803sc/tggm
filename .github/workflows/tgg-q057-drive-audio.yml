@@ -1,0 +1,49 @@
+name: TGG Q057 drive audio browser proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/accept-q057-drive-audio.mjs'
+      - '.github/workflows/tgg-q057-drive-audio.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Related vehicle audio source guards
+        working-directory: world
+        run: node --test test/vehicle-mechanics-phase4.test.js test/world-vehicle-interior.test.js test/vehicle-reality.test.js test/world-opening-audio.test.js
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Sample real game Web Audio during disposable airport drive
+        working-directory: world
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/q057"
+          printf 'base=%s\nhead=%s\ncomparison=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/q057/revision.txt"
+          npx vite --host 127.0.0.1 --port 4172 --strictPort > "$RUNNER_TEMP/q057/vite.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
+          node scripts/accept-q057-drive-audio.mjs http://127.0.0.1:4172/world.html "$RUNNER_TEMP/q057"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-q057-browser-proof
+          path: ${{ runner.temp }}/q057/
+          if-no-files-found: warn
+          retention-days: 7
