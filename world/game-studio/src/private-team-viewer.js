@@ -1,12 +1,22 @@
 const API='/__tgg/team-view/';
 const ID=/^[a-f0-9]{32}$/;
 const INTERVAL=300;
+const CONNECT_MS=1200;
+const PICTURE_WAIT_MS=8000;
+const FRESH_PICTURE_MS=2000;
+const UNREACHABLE='Cannot reach the private Studio viewer. Check your approved private connection.';
+function failure(response,fallback){
+  if([404,502,503,504].includes(response.status))return UNREACHABLE;
+  if(response.status===401||response.status===403)return 'Private Studio access is required. Sign in on the approved connection.';
+  return fallback;
+}
 const validOrigin=loc=>(loc.protocol==='http:'&&loc.hostname==='127.0.0.1')||
   (loc.protocol==='https:'&&loc.hostname.endsWith('.ts.net'));
-function rpc(op,body,{keepalive=false}={}){
+function rpc(op,body,{keepalive=false,signal}={}){
+  const deadline=AbortSignal.timeout(CONNECT_MS);
   return fetch(API+op,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
     headers:{'content-type':'application/json'},body:JSON.stringify(body),keepalive,
-    signal:AbortSignal.timeout(1200)});
+    signal:signal?AbortSignal.any([signal,deadline]):deadline});
 }
 function validReply(reply,id='id'){return reply?.ok===true&&typeof reply[id]==='string'&&ID.test(reply[id]);}
 function jpeg(doc,source){
@@ -29,7 +39,7 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
   function render(){start.disabled=!ready||!!active;end.disabled=!active;}
   function stop(reason='Private share stopped.'){
     const old=active;active=null;
-    if(old){clearTimeout(old.timer);for(const track of old.stream?.getTracks()??[])track.stop();if(old.video){old.video.pause();old.video.srcObject=null;}if(old.id)void rpc('revoke',{id:old.id},{keepalive:true}).catch(()=>{});}
+    if(old){clearTimeout(old.timer);old.cancel.abort();for(const track of old.stream?.getTracks()??[])track.stop();if(old.video){old.video.pause();old.video.srcObject=null;}if(old.id)void rpc('revoke',{id:old.id},{keepalive:true}).catch(()=>{});}
     invite.value='';invite.hidden=true;status.textContent=reason;render();
   }
   async function tick(s){
@@ -38,10 +48,11 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
     try{
       if(!s.paired){
         if(Date.now()>=s.expiresAt)return stop('The invite expired. Start again to share.');
-        const response=await rpc('status',{id:s.id});
+        const response=await rpc('status',{id:s.id},{signal:s.cancel.signal});
         if(active!==s)return;
-        if(!response.ok)throw Error();
+        if(!response.ok)return stop(failure(response,'The invitation ended. Use Start Private Share to create a fresh link.'));
         const info=await response.json();if(active!==s)return;
+        if(Date.now()>=s.expiresAt)return stop('The invite expired. Start again to share.');
         if(info?.ok!==true||typeof info.paired!=='boolean')throw Error();
         s.paired=info.paired;
         if(s.paired){invite.value='';invite.hidden=true;status.textContent='Live privately · game picture only.';}
@@ -66,26 +77,31 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
           if(Date.now()>=s.startupDeadline)throw Error();
           s.timer=setTimeout(()=>void tick(s),INTERVAL);return;
         }
-        const reply=await rpc('frame',{id:s.id,sequence:++s.sequence,jpeg:image});
+        const reply=await rpc('frame',{id:s.id,sequence:++s.sequence,jpeg:image},{signal:s.cancel.signal});
         if(active!==s)return;
-        if(!reply.ok&&reply.status!==429)throw Error();
+        if(!reply.ok&&reply.status!==429)return stop(failure(reply,'The private viewing session ended. Use Start Private Share to create a fresh link.'));
       }
       s.timer=setTimeout(()=>void tick(s),INTERVAL);
-    }catch{if(active===s)stop('Private share unavailable or ended. Start again to retry.');}
+    }catch(error){if(active===s)stop(['TimeoutError','TypeError'].includes(error?.name)?UNREACHABLE:'Private game picture unavailable. Start again to retry.');}
   }
   start.addEventListener('click',async()=>{
     if(!ready||active||doc.hidden||!getCanvas())return;
-    const s={sequence:0,id:null,paired:false};active=s;status.textContent='Preparing one-use invitation…';render();
+    const s={sequence:0,id:null,paired:false,cancel:new AbortController()};active=s;status.textContent='Preparing one-use invitation…';render();
     try{
-      const r=await rpc('offer',{}),data=r.ok&&await r.json();
+      // Do not cancel an already-issued offer on Stop: if its bounded reply arrives,
+      // the old offer is explicitly revoked below, without surfacing a link.
+      const r=await rpc('offer',{});
+      if(!r.ok){if(active===s)stop(failure(r,'Private viewer access is not available. Nothing was shared.'));return;}
+      const data=await r.json();
       if(!validReply(data)||!validReply(data,'code')||!Number.isSafeInteger(data.expiresAt))throw Error();
       s.id=data.id;s.expiresAt=data.expiresAt;
       if(active!==s){void rpc('revoke',{id:s.id},{keepalive:true}).catch(()=>{});return;}
+      if(Date.now()>=s.expiresAt)return stop('The invite expired. Start again to share.');
       const url=new URL(win.location.href);url.search='';url.hash='team-watch='+data.code;
       invite.value=url.href;invite.hidden=false;
-      status.textContent='Waiting for the same account in a separate approved session. No video has been sent.';
+      status.textContent='Waiting for pairing (up to one minute). Open the one-use link in a separate approved session on the same account. No video has been sent.';
       s.timer=setTimeout(()=>void tick(s),0);
-    }catch{if(active===s)stop('Private viewer access is not available. Nothing was shared.');}
+    }catch(error){if(active===s)stop(['TimeoutError','TypeError'].includes(error?.name)?UNREACHABLE:'Private viewer access is not available. Nothing was shared.');}
   });
   end.addEventListener('click',()=>stop());
   win.addEventListener('pagehide',()=>stop());
@@ -101,37 +117,65 @@ export function mountPrivateTeamViewerWatch(host,enabled){
   host.innerHTML='<h2>Private Game Viewer</h2><p role="status"></p><img hidden alt="Shared disposable game picture" style="max-width:100%"><button type="button" class="button secondary">Stop Watching</button>';
   const code=fragment.slice('#team-watch='.length),status=host.querySelector('[role=status]'),
     picture=host.querySelector('img'),end=host.querySelector('button');
-  let alive=false,timer,deadline,objectUrl;
-  function clear(){clearTimeout(deadline);if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;picture.hidden=true;picture.removeAttribute('src');}
-  function stop(message='Private viewing stopped.'){alive=false;clearTimeout(timer);clear();end.disabled=true;status.textContent=message;}
+  let alive=false,timer,freshTimer,waitTimer,waitUntil,objectUrl,candidateUrl;
+  const cancel=new AbortController();
+  function clear(){
+    clearTimeout(freshTimer);
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+    objectUrl=null;picture.hidden=true;picture.removeAttribute('src');
+  }
+  function stop(message='Private viewing stopped.'){
+    alive=false;cancel.abort();clearTimeout(timer);clearTimeout(waitTimer);clear();
+    if(candidateUrl)URL.revokeObjectURL(candidateUrl);
+    candidateUrl=null;end.disabled=true;status.textContent=message;
+  }
+  const noPicture='Paired, but no fresh game picture arrived. Ask the owner to use Start Private Share for a new link.';
+  function waitForPicture(){
+    if(waitUntil!==undefined)return;
+    waitUntil=performance.now()+PICTURE_WAIT_MS;
+    status.textContent='Paired · waiting for a fresh game picture…';
+    waitTimer=setTimeout(()=>stop(noPicture),PICTURE_WAIT_MS);
+  }
+  function overdue(){
+    if(waitUntil!==undefined&&performance.now()>=waitUntil){stop(noPicture);return true;}
+    return false;
+  }
   end.addEventListener('click',()=>stop());
   win.addEventListener('pagehide',()=>stop());
   doc.addEventListener('visibilitychange',()=>{if(doc.hidden)stop();});
   if(!enabled||!validOrigin(win.location)||!ID.test(code)||doc.hidden){stop('Private viewer is not enabled on this connection.');return true;}
   alive=true;
   async function poll(id){
-    if(!alive)return;
+    if(!alive||overdue())return;
     try{
-      const r=await rpc('watch',{id});
-      if(!alive)return;
-      if(r.status===204){clear();status.textContent='Waiting for fresh game picture…';}
+      const r=await rpc('watch',{id},{signal:cancel.signal});
+      if(!alive||overdue())return;
+      if(r.status===204){clear();waitForPicture();}
       else if(r.status===200&&r.headers.get('content-type')==='image/jpeg'){
-        const blob=await r.blob();if(!alive)return;
+        const blob=await r.blob();if(!alive||overdue())return;
         if(!blob.size||blob.size>65536)throw Error();
-        clear();objectUrl=URL.createObjectURL(blob);picture.src=objectUrl;picture.hidden=false;status.textContent='Viewing · game picture only.';
-        deadline=setTimeout(()=>{clear();if(alive)status.textContent='Waiting for fresh game picture…';},2000);
-      }else if(r.status!==429)throw Error();
+        candidateUrl=URL.createObjectURL(blob);
+        const probe=doc.createElement('img');probe.src=candidateUrl;
+        await probe.decode();if(!alive||overdue())return;
+        clear();objectUrl=candidateUrl;candidateUrl=null;picture.src=objectUrl;picture.hidden=false;
+        clearTimeout(waitTimer);waitUntil=undefined;
+        status.textContent='Viewing · game picture only.';
+        freshTimer=setTimeout(()=>{clear();if(alive)waitForPicture();},FRESH_PICTURE_MS);
+      }else if(r.status!==429)return stop(failure(r,'Private share ended or is unavailable.'));
       timer=setTimeout(()=>void poll(id),INTERVAL);
-    }catch{if(alive)stop('Private share ended or is unavailable.');}
+    }catch(error){if(alive)stop(['TimeoutError','TypeError'].includes(error?.name)?UNREACHABLE:'Private share ended or is unavailable.');}
   }
-  status.textContent='Checking the single-use invitation…';
+  status.textContent='Connecting to the private Studio viewer…';
   void (async()=>{
     try{
-      const r=await rpc('claim',{code}),data=r.ok&&await r.json();
+      const r=await rpc('claim',{code},{signal:cancel.signal});
+      if(!alive)return;
+      if(!r.ok)return stop(failure(r,'Invitation unavailable. Request a new link and use a different approved session on the same account.'));
+      const data=await r.json();
       if(!alive)return;
       if(!validReply(data))throw Error();
-      status.textContent='Waiting for fresh game picture…';void poll(data.id);
-    }catch{if(alive)stop('Invitation unavailable. Sign in to the same account from a different approved session.');}
+      waitForPicture();void poll(data.id);
+    }catch(error){if(alive)stop(['TimeoutError','TypeError'].includes(error?.name)?UNREACHABLE:'Invitation unavailable. Request a new link.');}
   })();
   return true;
 }
