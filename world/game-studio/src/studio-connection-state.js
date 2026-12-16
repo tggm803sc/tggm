@@ -14,3 +14,28 @@ export function connectionState({ open, fresh, lost, requested, confirmed, viewi
   if (requested) return { id: 'request', label: 'Handoff requested · waiting for confirmation' };
   return { id: 'ready', label: 'Studio reachable · your controls' };
 }
+
+export const FEED_TIMEOUT_MS = 3500;
+export const CURRENT_INPUT_MS = 500;
+export const isStudioId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+
+export function freshStudioTimestamp(value, now, maxAge = FEED_TIMEOUT_MS) {
+  return Number.isSafeInteger(value) && Number.isSafeInteger(now) && value <= now + 250 && now - value < maxAge;
+}
+
+// WindowProxy is stable when an iframe navigates. Only the document's own
+// marker can establish an instance; feed loss itself never resets ordering.
+export function acceptStudioMessage(message, { expectedInstance, lastSequence, now }) {
+  return isStudioId(expectedInstance) && message?.instance === expectedInstance &&
+    Number.isSafeInteger(message.sequence) && message.sequence > lastSequence &&
+    freshStudioTimestamp(message.sentAt, now);
+}
+
+export function canUseStudioInput({ currentGrant, message, now }) {
+  return isStudioId(currentGrant) && message.grantId === currentGrant &&
+    freshStudioTimestamp(message.sentAt, now, CURRENT_INPUT_MS);
+}
+
+export function currentStudioDeadline({ expectedRoom, expectedEpoch, room, epoch }) {
+  return Boolean(expectedRoom) && expectedRoom === room && expectedEpoch === epoch;
+}

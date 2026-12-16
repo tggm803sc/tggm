@@ -1,13 +1,17 @@
 import { mountTeamViewer } from './team-viewer.js';
-import { confirmsGameControl, connectionState } from './studio-connection-state.js';
+import { acceptStudioMessage, confirmsGameControl, connectionState, currentStudioDeadline, FEED_TIMEOUT_MS, isStudioId } from './studio-connection-state.js';
 import './studio-connection.css';
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
 
+const mountedRooms = new WeakMap();
 export function mountBetaRoom() {
   const host = document.querySelector('[data-beta-room]');
   if (!host) return;
+  mountedRooms.get(host)?.();
+  const lifecycle = new AbortController();
+  const listeners = { signal: lifecycle.signal };
   host.innerHTML = `
   <div class="section-head"><div><p class="eyebrow">TGG GAME STUDIO / PRIVATE BETA</p><h2>Shared Test Room</h2>
   <p>Play or watch the same Digital Mindset game here. This room cannot control your desktop, publish, or read your regular career.</p></div></div>
@@ -100,7 +104,7 @@ export function mountBetaRoom() {
     tvControls.textContent = 'Show game controls';
     if (!active) tvMessage.textContent = '';
   }
-  document.addEventListener('fullscreenchange', resetPresentation);
+  document.addEventListener('fullscreenchange', resetPresentation, listeners);
   tv.onclick = async () => {
     if (room.hidden) return;
     try {
@@ -123,32 +127,36 @@ export function mountBetaRoom() {
   const connectionLabel = host.querySelector('[data-studio-connection]');
   const disconnect = host.querySelector('[data-studio-disconnect]');
   const live = host.querySelector('[data-live-vehicle]');
-  const GAME_FEED_TIMEOUT_MS = 3500;
-  let sceneExpiry;
+  let sceneExpiry, grantExpiry, sceneEpoch=0;
+  let feedDocument=null, feedInstance='', lastSequence=0;
   const guides = host.querySelector('[data-exit-guides]');
   const guideResult = host.querySelector('[data-guide-result]');
   const buttons = [...host.querySelectorAll('[data-key]')];
   const vehiclePad = host.querySelector('[aria-label="Vehicle controls"]');
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
   let token = '', grantId = '', feedLost = false, armed = false, requested = false, ready = false, vehicle = false, rpt;
-  const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key, ...(kind === 'grant' ? { grantId } : {}) }, location.origin);
+  const post = (kind, key) => {
+    if(!token) return;
+    const control = ['grant','pulse','drive'].includes(kind);
+    frame.contentWindow?.postMessage({ scope:SCOPE, token, kind, key, ...(control ? {grantId,sentAt:Date.now()} : {}) }, location.origin);
+  };
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
   let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
   let autoResume = new URLSearchParams(location.search).get('resume-test') === '1';
   const updateAck = installPreviewUpdater({
-    read: () => ({ open:!room.hidden, armed, unsaved, parkedSince, lastSceneAt }),
+    read: () => ({ open:!room.hidden, armed:armed||requested, unsaved, parkedSince, lastSceneAt }),
     post, status:host.querySelector('[data-preview-updater]'), toggle:host.querySelector('[data-preview-auto]'),
   });
   const feedFresh = () => lastSceneAt != null &&
-    Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
+    Date.now() - lastSceneAt < FEED_TIMEOUT_MS && !document.hidden && !room.hidden && frame.contentDocument===feedDocument;
   const teamViewer = mountTeamViewer(host.querySelector('[data-team-viewer]'), () => {
     if (!feedFresh() || presenting()) return null;
     return frame.contentDocument?.querySelector('.w-canvas-host canvas');
   }, renderConnection);
   frame.addEventListener('load', () => {
-    if (lastSceneAt != null) loseFeed();
-    else teamViewer.setReady(false);
-  });
+    if (!room.hidden && token && feedDocument && frame.contentDocument!==feedDocument) loseFeed();
+    if (!feedFresh()) teamViewer.setReady(false);
+  },listeners);
   function renderConnection() {
     const next = connectionState({ open: !room.hidden, fresh: feedFresh(), lost: feedLost,
       requested, confirmed: armed, viewing: teamViewer.isViewing() });
@@ -158,12 +166,12 @@ export function mountBetaRoom() {
     }
     disconnect.disabled = room.hidden;
   }
-  document.addEventListener('fullscreenchange', () => teamViewer.setReady(feedFresh() && !presenting()));
+  document.addEventListener('fullscreenchange', () => teamViewer.setReady(feedFresh() && !presenting()),listeners);
   const canDrive = () => armed && feedFresh();
   const update = () => {
     teamViewer.setReady(feedFresh() && !presenting());
     grant.disabled = !ready || !feedFresh() || requested;
-    autoGrant.disabled = !ready;
+    autoGrant.disabled = !ready || !feedFresh();
     stop.disabled = tvStop.disabled = !armed && !requested && !autoGrant.checked;
     if (!armed && !requested && ready) status.textContent = 'Your controls';
     for (const b of buttons) b.disabled = !canDrive();
@@ -180,23 +188,33 @@ export function mountBetaRoom() {
     requested = true;
     grantId = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
     post('grant');
+    const expectedRoom=token, expectedGrant=grantId;
+    clearTimeout(grantExpiry);
+    grantExpiry=setTimeout(()=>{
+      if(token!==expectedRoom||grantId!==expectedGrant||armed||!requested)return;
+      disarm(true);
+      if(!room.hidden&&feedFresh())status.textContent='Handoff not confirmed · your controls';
+    },FEED_TIMEOUT_MS);
     update();
   };
   const disarm = (clearApproval = false) => {
     if (clearApproval) autoGrant.checked = false;
+    clearTimeout(grantExpiry);grantExpiry=undefined;
+    const hadGrant = requested || armed;
     requested = false; armed = false; grantId = '';
-    if (token) post('revoke');
+    if (token&&hadGrant) post('revoke');
     update();
   };
   const loseFeed = () => {
-    clearTimeout(sceneExpiry);
+    clearTimeout(sceneExpiry);sceneExpiry=undefined;sceneEpoch++;
     if (lastSceneAt != null || ready) feedLost = true;
     lastSceneAt = null; parkedSince = null; ready = false;
-    disarm(true);
+    layout.resetRoom();updateAck.reset?.();disarm(true);
     if (!room.hidden) status.textContent = 'Game feed paused · waiting to reconnect';
   };
   open.onclick = () => {
-    clearTimeout(sceneExpiry);
+    if(!room.hidden||token||lifecycle.signal.aborted)return;
+    clearTimeout(sceneExpiry);sceneEpoch++;feedDocument=null;feedInstance='';lastSequence=0;
     lastSceneAt = null; parkedSince = null;
     token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
     ready = false; armed = false; requested = false; grantId = ''; feedLost = false; vehicle = false; autoGrant.checked = false;
@@ -222,10 +240,13 @@ export function mountBetaRoom() {
   };
   stop.onclick = () => disarm(true);
   const closeRoom = () => {
-    if (presenting()) void document.exitFullscreen().catch(() => {});
-    clearTimeout(sceneExpiry);
-    disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
-    room.hidden = true; feedLost = false; open.disabled = false; update();
+    if(room.hidden&&!token)return;
+    const wasFullscreen=presenting();
+    room.hidden=true;clearTimeout(sceneExpiry);sceneExpiry=undefined;sceneEpoch++;
+    disarm(true);teamViewer.stop();ready=false;token='';currentScene='';parkedSince=null;lastSceneAt=null;unsaved=false;
+    feedDocument=null;feedInstance='';lastSequence=0;layout.resetRoom();updateAck.reset?.();frame.removeAttribute('src');
+    feedLost=false;open.disabled=false;update();
+    if(wasFullscreen)void document.exitFullscreen().catch(()=>{});
   };
   host.querySelector('[data-beta-close]').onclick = disconnect.onclick = closeRoom;
   window.addEventListener('message', e => {
@@ -233,19 +254,34 @@ export function mountBetaRoom() {
     if (!token || e.origin !== location.origin || e.source !== frame.contentWindow ||
       m?.scope !== SCOPE || m.token !== token) return;
     if (document.hidden || room.hidden) return;
+    const doc=frame.contentDocument,instance=doc?.documentElement?.dataset.tggBetaRoomInstance,now=Date.now();
+    if(!doc||!isStudioId(instance))return;
+    const nextDocument=doc!==feedDocument||instance!==feedInstance;
+    if(nextDocument&&m.kind!=='scene')return;
+    if(!acceptStudioMessage(m,{expectedInstance:instance,lastSequence:nextDocument?0:lastSequence,now}))return;
+    if(nextDocument){
+      if(feedDocument)loseFeed();
+      feedDocument=doc;feedInstance=instance;
+    }
+    lastSequence=m.sequence;
+    // A delayed sequence-valid acknowledgement cannot use a feed whose
+    // deadline already passed, even before the timeout callback runs.
+    if(lastSceneAt!=null&&!feedFresh())loseFeed();
     if (m.kind === 'scene') {
       clearTimeout(sceneExpiry);
-      const now = Date.now();
-      const fresh = lastSceneAt != null && now - lastSceneAt < GAME_FEED_TIMEOUT_MS;
-      if (!fresh && lastSceneAt != null) loseFeed();
-      feedLost = false;
-      parkedSince = m.updateParked === true && !requested && !m.armed ? (fresh && parkedSince != null ? parkedSince : now) : null;
-      lastSceneAt = now;
-      ready = true;
-      sceneExpiry = setTimeout(loseFeed, GAME_FEED_TIMEOUT_MS);
+      const fresh=feedFresh();
+      feedLost=false;
+      parkedSince=m.updateParked===true&&!requested&&!m.armed?(fresh&&parkedSince!=null?parkedSince:now):null;
+      lastSceneAt=now;ready=true;
+      const expectedRoom=token,expectedEpoch=++sceneEpoch;
+      sceneExpiry=setTimeout(()=>{
+        if(currentStudioDeadline({expectedRoom,expectedEpoch,room:token,epoch:sceneEpoch}))loseFeed();
+      },FEED_TIMEOUT_MS);
     }
     if (armed && (m.kind === 'state' || m.kind === 'scene') && m.armed === false) disarm(true);
-    if (requested && feedFresh() && confirmsGameControl(m, grantId)) armed = true;
+    if (requested && feedFresh() && confirmsGameControl(m, grantId)) {
+      clearTimeout(grantExpiry);grantExpiry=undefined;armed=true;
+    }
     if (m.kind === 'update-checkpoint') { updateAck(m); return; }
     if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }
     if (m.kind === 'corridor-look' || m.kind === 'exit-guide-contrast') unsaved = true;
@@ -274,25 +310,34 @@ export function mountBetaRoom() {
       }
       status.textContent = `${armed ? 'Handoff active' : 'Your controls'} · ${m.scene} · ${m.mode}`;
     }
-  });
+  },listeners);
   for (const button of buttons) {
     function stopRepeat() { clearInterval(rpt); rpt = null; }
     button.addEventListener('pointerdown', e => {
-      if (!canDrive() || button.dataset.key === 'e') return;
+      if (!e.isPrimary||e.button!==0||!canDrive()||button.dataset.key==='e')return;
       button.setPointerCapture(e.pointerId);
-      stopRepeat(); const send = () => { if (canDrive()) post('pulse', button.dataset.key); };
-      send(); rpt = setInterval(send, 125);
-    });
-    for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event, stopRepeat);
+      stopRepeat(); const expectedRoom=token,expectedGrant=grantId;
+      const send = () => {
+        if(token!==expectedRoom||grantId!==expectedGrant||!canDrive()){stopRepeat();return;}
+        post('pulse',button.dataset.key);
+      };
+      send();rpt=setInterval(send,125);
+    },listeners);
+    for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event, stopRepeat, listeners);
     button.addEventListener('click', e => {
       if (canDrive() && (e.detail === 0 || button.dataset.key === 'e')) post('pulse', button.dataset.key);
-    });
+    },listeners);
   }
   for (const button of driveButtons) button.onclick = () => {
     if (canDrive() && vehicle) post('drive', button.dataset.drive);
   };
-  window.addEventListener('pagehide', loseFeed);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) loseFeed(); });
+  const dispose = () => {
+    if(lifecycle.signal.aborted)return;
+    closeRoom();teamViewer.dispose?.();updateAck.dispose?.();lifecycle.abort();mountedRooms.delete(host);
+  };
+  mountedRooms.set(host,dispose);
+  window.addEventListener('pagehide',event=>{ if(event.persisted)loseFeed();else dispose(); },listeners);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) loseFeed(); },listeners);
   update();
   if (autoResume) {
     const cleaned = new URL(location.href);
@@ -300,4 +345,5 @@ export function mountBetaRoom() {
     history.replaceState(history.state, '', cleaned);
     open.click();
   }
+  return dispose;
 }

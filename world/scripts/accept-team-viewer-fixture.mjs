@@ -7,9 +7,11 @@ try {
 const token = new URL(location.href).searchParams.get('beta-room');
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
-let tick = 0, armed = false, pending = null, timer;
+const instance='1'.repeat(32);document.documentElement.dataset.tggBetaRoomInstance=instance;
+let tick=0,armed=false,pending=null,timer,sequence=0,prior=null;
+window.grants=0;window.revocations=0;
 window.acceptedInputs = 0;
-const emit = data => parent.postMessage({ scope:'tgg-beta-room-v1', token, ...data }, location.origin);
+const emit=(data,overrides={})=>parent.postMessage({scope:'tgg-beta-room-v1',token,instance,sequence:++sequence,sentAt:Date.now(),...data,...overrides},location.origin);
 const paint = () => {
   ctx.fillStyle = tick++ % 2 ? '#f1312a' : '#123eff';
   ctx.fillRect(0,0,96,54);
@@ -17,13 +19,17 @@ const paint = () => {
 };
 window.resumeFeed = () => { clearInterval(timer); timer = setInterval(paint, 125); };
 window.disableFeed = () => clearInterval(timer);
-window.confirmGrant = () => { armed = true; emit({kind:'state', armed:true, grantId:pending}); };
+window.confirmGrant=()=>{armed=true;emit({kind:'state',armed:true,grantId:pending});};
+window.delayedGrant=()=>emit({kind:'state',armed:true,grantId:prior});
+window.replayScene=()=>emit({kind:'scene',mode:'foot',scene:'scene-family-home',armed:true},{sequence:1});
+window.expiredScene=()=>emit({kind:'scene',mode:'foot',scene:'scene-family-home',armed:true},{sentAt:Date.now()-10000});
+window.wrongDocument=()=>emit({kind:'scene',mode:'vehicle',scene:'wrong-doc',armed:true},{instance:'f'.repeat(32)});
 window.addEventListener('message', event => {
   const m = event.data;
   if (event.origin !== location.origin || event.source !== parent || m?.scope !== 'tgg-beta-room-v1' || m.token !== token) return;
-  if (m.kind === 'grant') { pending = m.grantId; emit({kind:'state', armed:true, grantId:'0'.repeat(32)}); }
-  if (m.kind === 'revoke') { armed = false; pending = null; }
-  if (m.kind === 'pulse' && armed) window.acceptedInputs++;
+  if (m.kind === 'grant') { window.grants++;pending = m.grantId; emit({kind:'state', armed:true, grantId:'0'.repeat(32)}); }
+  if(m.kind==='revoke'){window.revocations++;armed=false;if(pending)prior=pending;pending=null;}
+  if(m.kind==='pulse'&&armed&&pending===m.grantId)window.acceptedInputs++;
 });
 window.resumeFeed();
 </script>`}));
@@ -57,7 +63,8 @@ window.resumeFeed();
   const game = page.frameLocator('iframe[title="TGG World beta gameplay"]').locator('body');
   const interact = page.getByRole('button',{name:'Interact', exact:true});
   assert.equal(await interact.isDisabled(), true);
-  await page.getByRole('button',{name:'Hand over game controls'}).click();
+  const grant=page.getByRole('button',{name:'Hand over game controls'});
+  await grant.evaluate(btn=>{btn.click();btn.click();});
   // While viewing, a request and a wrong acknowledgement do not grant input.
   await expectState('view');
   assert.equal(await interact.isDisabled(), true);
@@ -66,7 +73,8 @@ window.resumeFeed();
     const wait=()=>pending?resolve():performance.now()>until?reject(Error('Missing grant')):setTimeout(wait,30);
     wait();
   }));
-  assert.equal(await interact.isDisabled(), true);
+  assert.equal(await interact.isDisabled(),true);
+  assert.equal(await game.evaluate(()=>window.grants),1,'rapid clicks create one pending grant');
   await game.evaluate(() => window.confirmGrant());
   await expectState('control');
   await interact.click();
@@ -80,13 +88,46 @@ window.resumeFeed();
   await page.waitForFunction(`(${target})() === null`);
   assert.equal(await start.isDisabled(),true);
   assert.equal(await interact.isDisabled(), true);
+  await game.evaluate(()=>{window.replayScene();window.expiredScene();window.wrongDocument();window.delayedGrant();});
+  await expectState('lost');
   await game.evaluate(() => window.resumeFeed());
   await expectState('ready');
   assert.equal(await interact.isDisabled(), true);
   assert.equal(await game.evaluate(() => window.acceptedInputs), 1);
-  await page.getByRole('button',{name:'Disconnect test room'}).click();
+  await start.click();
+  await expectState('view');
+  await grant.click();
+  await game.evaluate(()=>window.delayedGrant());
+  await expectState('view');
+  assert.equal(await interact.isDisabled(),true,'old grant does not control reconnected game');
+  await game.evaluate(()=>window.confirmGrant());
+  await expectState('control');
+  await interact.click();
+  await game.evaluate(()=>new Promise((resolve,reject)=>{
+    const until=performance.now()+1000;
+    const wait=()=>window.acceptedInputs===2?resolve():performance.now()>until?reject(Error('Missing renewed input')):setTimeout(wait,25);wait();
+  }));
+  // A healthy, acknowledged grant has no fixed 3.5s lifetime. It keeps working as new scene packets arrive.
+  await page.waitForTimeout(3800);
+  await expectState('control');
+  await interact.click();
+  await game.evaluate(()=>new Promise((resolve,reject)=>{
+    const until=performance.now()+1000;
+    const wait=()=>window.acceptedInputs===3?resolve():performance.now()>until?reject(Error('Healthy grant expired')):setTimeout(wait,25);wait();
+  }));
+  const frame=page.locator('iframe[title="TGG World beta gameplay"]');
+  const src=await frame.getAttribute('src');
+  await page.locator('[data-beta-stop]').evaluate(btn=>{btn.click();btn.click();});
+  await expectState('view');
+  assert.equal(await frame.getAttribute('src'),src,'Take Back does not close or navigate the game');
+  assert.equal(await interact.isDisabled(),true);
+  assert.equal(await page.evaluate(`(${target})() !== null`),true,'Take Back leaves view-only picture running');
+  await game.evaluate(()=>window.delayedGrant());
+  await expectState('view');
+  await page.getByRole('button',{name:'Disconnect test room'}).evaluate(btn=>{btn.click();btn.click();});
   await expectState('idle');
   assert.equal(await page.locator('iframe[title="TGG World beta gameplay"]').getAttribute('src'), null);
   assert.ok(await connection.textContent());
-  console.log('PASS: actual Studio UI verifies live view, matching game acknowledgement, one input, connection loss, safe reconnect and disconnect.');
+  assert.equal(await page.evaluate(`(${target})() === null`),true,'Disconnect ends picture, not only authority');
+  console.log('PASS: actual Studio UI verifies live view, matching game acknowledgement, repeated input under a healthy grant and two separate confirmations, replay/stale denial, safe reconnect, Take Back leaves the view, and disconnect.');
 } finally { await browser.close(); }

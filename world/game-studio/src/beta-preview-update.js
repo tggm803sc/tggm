@@ -26,10 +26,10 @@ export function isNewerPreview(current, next) {
 export function installPreviewUpdater({ read, post, status, toggle }) {
   if (!isLocalPreview(location.hostname) || !SAFE_PATH.test(location.pathname) || location.pathname === ENTRY) return () => {};
   status.hidden = false;
-  let checking = false, target = null, pending = null;
+  let checking=false,target=null,pending=null,closed=false,current=null;
   const savePreference = () => {
     try { sessionStorage.setItem('tgg-beta-auto-update', toggle.checked ? 'yes' : 'no'); } catch { /* optional */ }
-    if (!toggle.checked) pending = null;
+    if (!toggle.checked) reset();
   };
   try { toggle.checked = sessionStorage.getItem('tgg-beta-auto-update') !== 'no'; } catch { /* default on */ }
   toggle.addEventListener('change', savePreference);
@@ -37,16 +37,19 @@ export function installPreviewUpdater({ read, post, status, toggle }) {
     ...read(), visible: !document.hidden, enabled: toggle.checked, now: Date.now(),
   });
   const go = (path, resume = false) => {
+    if(closed)return;
     const url = new URL(path, location.origin);
     if (resume) url.searchParams.set('resume-test', '1');
     location.replace(url.href);
   };
   async function check() {
-    if (checking || document.hidden || !toggle.checked) return;
+    if(closed||checking||document.hidden||!toggle.checked)return;
     if (pending && Date.now() - pending.at < 4000) return;
     pending = null;
-    checking = true;
-    const options = { cache:'no-store', credentials:'same-origin', redirect:'error', signal:AbortSignal.timeout(3000) };
+    checking=true;
+    const controller=current=new AbortController();
+    const deadline=setTimeout(()=>controller.abort(),3000);
+    const options={cache:'no-store',credentials:'same-origin',redirect:'error',signal:controller.signal};
     try {
       const entry = await fetch(ENTRY, options);
       const next = entry.ok ? previewCandidate(await entry.text(), location.pathname) : null;
@@ -59,7 +62,7 @@ export function installPreviewUpdater({ read, post, status, toggle }) {
       if (!built.ok || !running.ok || !isNewerPreview(await running.json(), await built.json())) return;
       const candidate = await fetch(next, { ...options, method: 'HEAD' });
       const game = await fetch(prefix+'world.html', { ...options, method: 'HEAD' });
-      if (!candidate.ok || !game.ok) return;
+      if(closed||controller.signal.aborted||!candidate.ok||!game.ok)return;
       target = next;
       if (!ready()) {
         status.querySelector('[data-update-message]').textContent = read().unsaved
@@ -71,14 +74,18 @@ export function installPreviewUpdater({ read, post, status, toggle }) {
       pending = { nonce: crypto.randomUUID().replaceAll('-',''), at: Date.now(), path: next };
       post('update-checkpoint', pending.nonce);
     } catch { /* Leave the current game running when the preview server is unavailable. */ }
-    finally { checking = false; }
+    finally {clearTimeout(deadline);if(current===controller){current=null;checking=false;} }
   }
   const ticker = setInterval(check, POLL);
   check();
-  return message => {
-    if (!pending || message.nonce !== pending.nonce) return;
+  function reset(){pending=null;target=null;current?.abort();}
+  const ack=message=>{
+    if(closed||!pending||message.nonce!==pending.nonce)return;
     const next = pending.path;
     pending = null;
     if (message.saved === true && next === target && ready()) go(next, true);
   };
+  ack.reset=reset;
+  ack.dispose=()=>{if(closed)return;closed=true;clearInterval(ticker);toggle.removeEventListener('change',savePreference);reset();};
+  return ack;
 }

@@ -1,3 +1,4 @@
+import { canUseStudioInput, freshStudioTimestamp } from '../../../game-studio/src/studio-connection-state.js';
 import { normalizeLayoutState } from '../../../game-studio/src/beta-layout-versions.js';
 
 export const SCOPE = 'tgg-beta-room-v1';
@@ -19,7 +20,7 @@ export function betaCommand(event, { parent, origin, token }) {
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (p.kind === 'grant') {
     if (p.grantId === undefined) return { kind: 'grant' }; // Existing same-origin test clients.
-    return validBetaId(p.grantId) ? { kind: 'grant', grantId: p.grantId } : null;
+    return validBetaId(p.grantId) ? { kind: 'grant', grantId: p.grantId, sentAt: p.sentAt } : null;
   }
   if (p.kind === 'revoke') return { kind: 'revoke' };
   if (p.kind === 'update-checkpoint' && validBetaId(p.key)) return { kind: p.kind, nonce: p.key };
@@ -29,8 +30,8 @@ export function betaCommand(event, { parent, origin, token }) {
   }
   if (p.kind === 'corridor-look' && lookChoices.get(p.key?.target)?.includes(p.key?.variant)) return { kind: p.kind, target: p.key.target, variant: p.key.variant };
   if (p.kind === 'exit-guide-contrast' && typeof p.key === 'boolean') return { kind: p.kind, key: p.key };
-  if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key };
-  if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key };
+  if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key, ...(p.grantId === undefined ? {} : { grantId: p.grantId, sentAt: p.sentAt }) };
+  if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key, ...(p.grantId === undefined ? {} : { grantId: p.grantId, sentAt: p.sentAt }) };
   return null;
 }
 
@@ -47,20 +48,23 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   const token = new URLSearchParams(location.search).get('beta-room');
   if (window.parent === window || !validBetaId(token)) return () => {};
   const context = { parent: window.parent, origin: location.origin, token };
-  let armed = false, sequence = 0;
+  const instance=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+  document.documentElement.dataset.tggBetaRoomInstance = instance;
+  let armed = false, sequence = 0, activeGrant = null, disposing = false;
   let stopActions = () => {};
-  const emit = data => context.parent.postMessage({ ...data, scope: SCOPE, token, sequence: ++sequence }, context.origin);
+  const emit = data => context.parent.postMessage({ ...data, scope: SCOPE, token, instance, sentAt: Date.now(), sequence: ++sequence }, context.origin);
   function revoke() {
-    armed = false;
+    armed = false; activeGrant = null;
     stopActions(); stopActions = () => {};
     emit({ kind: 'state', armed: false });
   }
   function listen(event) {
     const cmd = betaCommand(event, context);
-    if (!cmd) return;
+    if (!cmd || disposing) return;
     if (cmd.kind === 'revoke') { revoke(); return; }
     if (cmd.kind === 'grant') {
-      revoke(); armed = true;
+      if (document.hidden || (cmd.grantId && !freshStudioTimestamp(cmd.sentAt, Date.now()))) return;
+      revoke(); armed = true; activeGrant = cmd.grantId ?? null;
       emit({ kind: 'state', armed: true, ...(cmd.grantId ? { grantId: cmd.grantId } : {}) });
       return;
     }
@@ -91,6 +95,7 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
       return;
     }
     if (!armed || document.hidden || document.querySelector('dialog[open]')) return;
+    if ((activeGrant || cmd.grantId !== undefined) && !canUseStudioInput({currentGrant:activeGrant,message:cmd,now:Date.now()})) return;
     stopActions(); stopActions = () => {};
     if (cmd.kind === 'drive') {
       if (session.betaReadout().mode !== 'vehicle') return;
@@ -112,5 +117,10 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   document.addEventListener('visibilitychange', onVisibility);
   const ticks = setInterval(heartbeat, 1000);
   heartbeat();
-  return () => { window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); };
+  return () => {
+    if(disposing)return;disposing=true;
+    window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke);
+    document.removeEventListener('visibilitychange', onVisibility);clearInterval(ticks);revoke();
+    if(document.documentElement.dataset.tggBetaRoomInstance===instance)delete document.documentElement.dataset.tggBetaRoomInstance;
+  };
 }
