@@ -1,5 +1,6 @@
 // Pure evidence filter. Inputs must come from the trusted GitHub read adapter
 // and owner-supplied policy, not from PR text or worker receipts.
+import {validateAdvisoriesForHead} from './draft-tool-advisories.mjs';
 const sha=value=>typeof value==='string'&&/^[a-f0-9]{40}$/.test(value);
 const actor=value=>typeof value==='string'?value.toLowerCase():'';
 const time=value=>typeof value==='string'?Date.parse(value):NaN;
@@ -13,9 +14,13 @@ const causes=new Map([
   ['runner_setup','setup_failed'],['artifact_storage_quota','artifact_quota'],
   ['test_failure','test_failed'],
 ]);
-export function filterDraftEvidence({expectedHead,pr,policy={},checks=[],artifacts=[],reviews=[]}={}){
+export function filterDraftEvidence({expectedHead,pr,policy={},checks=[],artifacts=[],reviews=[],advisories=null}={}){
   const blockers=[];
-  const finish=()=>({status:blockers.length?'held':'evidence_complete',head:sha(expectedHead)?expectedHead:null,blockers,readOnly:true});
+  const finish=()=>{
+    const result={status:blockers.length?'held':'evidence_complete',head:sha(expectedHead)?expectedHead:null,blockers,readOnly:true};
+    if(advisories!==null)result.advisories=validateAdvisoriesForHead(advisories,expectedHead);
+    return result;
+  };
   if(!sha(expectedHead)||pr?.head!==expectedHead){blockers.push(issues('head_unverified','identity'));return finish();}
   if(!actor(pr.author)||!Array.isArray(pr.contributors)||!Array.isArray(policy.checks)||!policy.checks.length||
     !Array.isArray(policy.artifacts)||!policy.artifacts.length||!Array.isArray(policy.eligibleHumans)||

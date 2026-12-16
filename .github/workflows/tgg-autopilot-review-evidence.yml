@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'tgg-autopilot/v1/draft-evidence-filter*.mjs'
+      - 'tgg-autopilot/v1/draft-tool-advisories*.mjs'
       - '.github/workflows/tgg-autopilot-review-evidence.yml'
 permissions:
   contents: read
@@ -13,4 +14,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: node --test tgg-autopilot/v1/draft-evidence-filter.test.mjs
+      - run: |
+          node --check tgg-autopilot/v1/draft-evidence-filter.mjs
+          node --check tgg-autopilot/v1/draft-tool-advisories.mjs
+          node --test tgg-autopilot/v1/draft-evidence-filter.test.mjs tgg-autopilot/v1/draft-tool-advisories.test.mjs
