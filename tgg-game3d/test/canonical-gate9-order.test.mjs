@@ -55,6 +55,9 @@ test('a complete legacy journal without the derived marker preserves The Room an
   assert.deepEqual(roundTrip.progress.journal.completed, [unrelated, ...validChain, MAYA_STORY_UNLOCK_ID]);
   const storage = storeWith(roundTrip.progress);
   assert.equal(saveMayaStoryEvent(storage, 'maya-met').status, 'saved');
+
+  const stale = parseCargoMissionProgress(serializeProgress(progressWith(validChain.slice(0, -1))));
+  assert.throws(() => serializeCargoMissionProgress(roundTrip.progress, stale.state), /early Maya unlock marker/);
 });
 
 test('drop-off without the return never opens The Room, with or without a forged marker', () => {
