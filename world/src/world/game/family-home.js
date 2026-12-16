@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, material } from './meshes.js';
+import { buildMusicBedroomProps } from './music-bedroom-props.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { buildOverheadPanels, GARAGE_OVERHEAD } from './garage-overhead.mjs';
@@ -299,6 +300,7 @@ function bedroom(root, colliders, withLight) {
   });
   root.add(box(0.72, 0.035, 0.24, material('#20242c'), [-4.06, 0.8275, -5.7]));
   root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.56, 0.835, -5.7]));
+  root.add(buildMusicBedroomProps());
   // The boxes to pack. They used to stand in the doorway's capsule clearance:
   // the opening was wide but the boxes' radius band reached into it, so walking
   // east from the bed wedged the player at x = -5. They now sit against the west
