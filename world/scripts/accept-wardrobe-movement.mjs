@@ -86,8 +86,14 @@ try {
       await prompt.filter({hasText:/get in your car/i}).waitFor();
       await page.keyboard.press('e');
       await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive);
-      // Observation-only driver-side camera; seating and movement use real keyboard input.
-      await page.evaluate(()=>window.__TGG_WORLD__.session.debugSetVehicleCamera('driver'));
+      // The garage forces a hood view, which hides the driver. Observe from inside
+      // the side aisle without moving the car/player or changing game camera code.
+      await page.evaluate(()=>{
+        const session=window.__TGG_WORLD__.session;
+        const car=session.debugDriveState();
+        session.debugObserve({x:car.x-1.85,y:1.38,z:car.z+0.78,
+          tx:car.x-0.34,ty:0.98,tz:car.z+0.18});
+      });
       await arm('seated');
       await observe('seated');
       await arm('driving');
@@ -101,6 +107,7 @@ try {
       finally { await page.keyboard.up('Space'); }
       await page.keyboard.press('e');
       await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot');
+      await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());
       const before = await pose();
       assert.equal((await state()).mode,'foot');
       await arm('walking');
