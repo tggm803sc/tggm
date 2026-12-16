@@ -148,12 +148,13 @@ async function branch({choice,dir,cue,name}){
    const enterWithoutSideJob=async()=>{
      await menuPrompt(/Press E to (?:enter Studio 808|take the .*Studio 808)/);
      if(await page.locator('.w-prompt-label').filter({hasText:/take the/i}).count()){
-       await tap('Phone');
+       await page.locator('button[title="Phone (P)"]').tap();
        const app=page.locator('button.w-home-app[data-app="jobs"]:visible').first();
        if(!(await app.isVisible()))await tap('Phone home');
        await app.tap();
        const pass=page.locator('.w-job-row.stacked').filter({hasText:/Studio 808/i}).getByRole('button',{name:'Pass',exact:true}).first();
-       while(await pass.isVisible())await pass.tap();
+       for(let n=0;n<6 && await pass.isVisible();n++)await pass.tap();
+       await keep('optional-job-passed-by-phone');
        await tap('Close phone');
        await menuPrompt(/Press E to enter Studio 808/);
      }
