@@ -946,7 +946,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!approvedOnly) addFaceFill(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.y = player.heading;
-    if (mode === 'vehicle') seatPlayerInVan();
+    if (mode === 'vehicle') seatPlayerInVan(playerSeatId);
 
     if (playerIdentity.kind === 'procedural') {
       loadingScreen.stage('player');
@@ -972,6 +972,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const staged = cinematicRestore && cinematicPlayer?.active ? {
           position: playerMesh.position.clone(), quaternion: playerMesh.quaternion.clone(), visible: playerMesh.visible,
         } : null;
+        const vehicleTransferPose = mode === 'vehicle' && (seatEntry || seatExit) ? {
+          position: playerMesh.position.clone(), quaternion: playerMesh.quaternion.clone(),
+        } : null;
         clearFurnitureSeat();
         releaseSleepingRig();
         playerMesh.parent?.remove(playerMesh);
@@ -996,7 +999,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         // nothing downstream can describe it as production art.
         playerCharacter = registerAuthoredPlayer(playerMesh, figure);
         loadingScreen.stage('player');
-        if (mode === 'vehicle') seatPlayerInVan();
+        if (mode === 'vehicle') {
+          // The rig can arrive after Continue or a newer seat interaction.
+          // Bind to the current seat, not the default driver or a stale capture.
+          seatPlayerInVan(playerSeatId);
+          if (vehicleTransferPose) {
+            playerMesh.position.copy(vehicleTransferPose.position);
+            playerMesh.quaternion.copy(vehicleTransferPose.quaternion);
+          }
+        }
       })
       .catch((error) => {
         if (destroyed || token !== playerFigureToken) return;
