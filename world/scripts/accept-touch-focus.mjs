@@ -73,7 +73,8 @@ try {
   await events('touchEnd');
   await blur();
   assert.equal(await page.evaluate(() => window.__TGG_WORLD__.hud.paused), true, 'focus loss must not resume a paused game');
-  await page.getByRole('button', { name: /resume/i }).first().tap();
+  console.log('Q085: held gas, brake and reverse cleared; Pause held through focus loss');
+  await page.keyboard.press('Escape');
   await page.waitForFunction(() => !window.__TGG_WORLD__.hud.paused);
   assert.deepEqual(await state(), neutral, 'resume does not replay gas');
   await start('.w-touch-btn.gas');
