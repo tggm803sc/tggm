@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { createPrivateTeamViewer } from '../server/lib/private-team-viewer.mjs';
@@ -39,26 +41,41 @@ window.poll = async () => {
   ({id}=await r.json());status.textContent='Paired';
 })();
 </script>`;
-let now=1_000_000;
+const dist=resolve('dist');
+const contentTypes={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml'};
+let now=1_000_000, studioFixture=false, frameRequests=0;
 let handler;
 const http = createServer(async (req,res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
+  if(path==='/__tgg/team-view/frame')frameRequests++;
   if (await handler(req,res,path)) return;
+  if (studioFixture && path!=='/owner' && path!=='/watch') {
+    const entry=path==='/game-studio/'||path==='/game-studio/index.html';
+    const file=resolve(dist,'.'+(entry?'/game-studio/index.html':path));
+    if (!file.startsWith(dist+sep)) return void res.writeHead(404).end();
+    try {
+      let data=await readFile(file);
+      if(entry&&req.headers.cookie)
+        data=data.toString().replace('data-beta-room','data-beta-room data-private-team-viewer="enabled"');
+      res.writeHead(200,{'content-type':contentTypes[extname(file)]||'application/octet-stream','cache-control':'no-store'}).end(data);
+    } catch {res.writeHead(404).end();}
+    return;
+  }
   if (path !== '/owner' && path !== '/watch') {res.writeHead(404).end();return;}
   res.writeHead(200,{'content-type':'text/html; charset=utf-8','referrer-policy':'no-referrer','cache-control':'no-store'})
     .end(path==='/owner'?ownerPage:watchPage);
 });
 await new Promise((resolve,reject)=>{http.once('error',reject);http.listen(0,'127.0.0.1',resolve);});
 const origin='http://127.0.0.1:'+http.address().port;
-handler=createPrivateTeamViewer({ appOrigin:origin, now:()=>now, authenticate(req) {
+handler=createPrivateTeamViewer({ appOrigin:origin, now:()=>studioFixture?Date.now():now, authenticate(req) {
   const id = /^fixture=(host|viewer|stranger)$/.exec(req.headers.cookie ?? '')?.[1];
   if (!id) return null;
   return {
     subject:id==='stranger'?'different-account':'fixture-owner', sessionId:id, privateIngress:true, active:true, revoked:false,
-    expiresAt:1_100_000, scopes:[id==='host'?'team-view:host':'team-view:watch'],
+    expiresAt:studioFixture?Date.now()+120_000:1_100_000, scopes:[id==='host'?'team-view:host':'team-view:watch'],
   };
 }});
-const browser=await chromium.launch({args:['--no-sandbox']});
+const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   async function open(role, path) {
     const context=await browser.newContext();
@@ -110,4 +127,57 @@ try {
   assert.equal(await send(4,'#000000'),409);
   assert.equal((await call(viewer,'input',{id,direction:'north'})).status,404);
   console.log('PASS: private loopback view URL sent changing canvas images between separate Chromium profiles; different account, old invite, expired frame, control and post-revoke access denied.');
+
+  studioFixture=true;
+  const baselineRequests=frameRequests;
+  const studio=await open('host','/game-studio/');
+  studio.setDefaultTimeout(90_000);
+  const noOptin=await open(null,'/game-studio/');
+  assert.equal(await noOptin.locator('[data-private-view-host]').isVisible(),false,'normal Studio keeps private share disabled');
+  await studio.evaluate(()=>localStorage.setItem('tgg-world:saves:v1','private-picture-sentinel'));
+  await studio.getByRole('button',{name:'Open disposable game'}).click();
+  const game=studio.frameLocator('iframe[title="TGG World beta gameplay"]');
+  const click=name=>game.getByRole('button',{name}).first().evaluate(x=>x.click());
+  await click(/^start a new life/i);
+  await game.getByLabel('Character name').fill('Private Viewer QA');
+  await click(/^continue$/i);await game.locator('.w-card-choice').first().evaluate(x=>x.click());
+  await click(/^continue$/i);await click(/^continue$/i);
+  await game.locator('.w-card-choice').filter({hasText:'Music Producer'}).evaluate(x=>x.click());
+  await click(/^continue$/i);await click(/^start career$/i);
+  await game.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
+  await game.locator('.w-menu-entry:not(.is-disabled)').first().evaluate(x=>x.click());
+  const offerLink=async()=>{
+    await studio.getByRole('button',{name:'Start Private Share'}).click();
+    const invite=studio.getByLabel('One-use private watch link');
+    await invite.waitFor();
+    return invite.inputValue();
+  };
+  const invite=await offerLink();
+  assert.equal(frameRequests,baselineRequests,'no game frames before a successful viewer claim');
+  const same=await open('host',new URL(invite).pathname+new URL(invite).hash);
+  await same.getByText(/Invitation unavailable/).waitFor();
+  assert.equal(frameRequests,baselineRequests,'same owner session does not unlock frames');
+  const newViewer=await open('viewer',new URL(invite).pathname+new URL(invite).hash);
+  await newViewer.getByText('Viewing · game picture only.',{exact:true}).waitFor();
+  assert.equal(new URL(newViewer.url()).hash,'','invite is no longer in the address bar');
+  assert.equal(await newViewer.locator('[data-beta-room] canvas,[data-beta-room] iframe,[data-beta-room] audio,[data-beta-room] video, [data-beta-room] [data-beta-grant]').count(),0,'viewer never mounts the game, audio, or inputs');
+  const decoded=await newViewer.getByRole('img',{name:'Shared disposable game picture'}).evaluate(async img=>{
+    await img.decode();const canvas=document.createElement('canvas');canvas.width=64;canvas.height=36;
+    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,64,36);
+    return {width:img.naturalWidth,variation:new Set(ctx.getImageData(0,0,64,36).data).size};
+  });
+  assert.equal(decoded.width,320);assert.ok(decoded.variation>8,'decoded frame contains actual scene pixels');
+  const duplicate=await open('viewer',new URL(invite).pathname+new URL(invite).hash);
+  await duplicate.getByText(/Invitation unavailable/).waitFor();
+  await studio.getByRole('button',{name:'Stop Private Share'}).click();
+  await newViewer.getByText('Private share ended or is unavailable.',{exact:true}).waitFor();
+  assert.equal(await newViewer.getByRole('img',{name:'Shared disposable game picture'}).isVisible(),false);
+  const secondInvite=await offerLink();
+  const secondViewer=await open('viewer',new URL(secondInvite).pathname+new URL(secondInvite).hash);
+  await secondViewer.getByText('Viewing · game picture only.',{exact:true}).waitFor();
+  await studio.getByRole('button',{name:'End test session'}).click();
+  await secondViewer.getByText('Private share ended or is unavailable.',{exact:true}).waitFor();
+  assert.equal(await secondViewer.getByRole('img',{name:'Shared disposable game picture'}).isVisible(),false);
+  assert.equal(await studio.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),'private-picture-sentinel');
+  console.log('PASS: real disposable Shared Test Room sent private game picture to a separate loopback browser account session; opt-in/default, same-session denial, one-use, Stop, room End, nonblank image and regular-save isolation verified.');
 } finally { await browser.close(); await new Promise(resolve=>http.close(resolve)); }
