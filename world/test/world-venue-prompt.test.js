@@ -134,7 +134,7 @@ test('the Vault entrepreneur shift discloses pay and no fee before settling only
   const work = careerWork(save, { day, hour });
   const offer = ringPrompt({ ring: 'shift', venue: VAULT, open: true, career: work, hoursLabel: HOURS });
   assert.equal(offer.action, 'career');
-  assert.equal(offer.label, 'Press E to close the room deal · Pay $320 · No shift fee · Hustler');
+  assert.equal(offer.label, 'Press E to close the room deal · Earn $320 · No shift fee · Hustler');
   assert.equal(offer.career.pay, 320);
 
   const closed = ringPrompt({ ring: 'shift', venue: VAULT, open: false, career: careerWork(save, { day, hour: 12 }), hoursLabel: HOURS });

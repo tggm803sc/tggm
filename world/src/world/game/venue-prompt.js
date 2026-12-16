@@ -37,7 +37,7 @@ export function ringPrompt({
   if (!open) return closed;
   if (career?.available && career.venue?.id === venue.id) {
     const pay = career.track.id === 'entrepreneur' && venue.id === 'the-vault'
-      ? `Pay $${career.pay} · No shift fee`
+      ? `Earn $${career.pay} · No shift fee`
       : `$${career.pay}`;
     return {
       action: 'career',
