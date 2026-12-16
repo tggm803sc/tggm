@@ -25,8 +25,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const silentStory = process.env.TGG_SEQUENCE_01_MINDSET === '1';
+const combinedMusic = process.env.TGG_COMBINED_MUSIC === '1';
+if (combinedMusic && !silentStory) throw Error('Combined Music needs the silent opening flow.');
+const mindsetSlot = 'tgg-world:qa:digital-mindset:saves:v1';
+const boothSlot = 'tgg-world:qa:trippin-booth-check:saves:v1';
+const musicSlot = combinedMusic ? 'tgg-world:qa:music-campaign:saves:v1' : mindsetSlot;
 const baseUrl = new URL(process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html');
-if (silentStory) baseUrl.searchParams.set('mission-preview', 'digital-mindset');
+if (combinedMusic) baseUrl.searchParams.set('music-prototype', 'studio-808-story');
+else if (silentStory) baseUrl.searchParams.set('mission-preview', 'digital-mindset');
 const base = baseUrl.href;
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
@@ -60,12 +66,23 @@ const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 
 const untouchedRegular = 'untouched-regular-save-sentinel';
 const storageState = silentStory ? { cookies: [], origins: [{
   origin: new URL(base).origin,
-  localStorage: [{ name:'tgg-world:saves:v1', value:untouchedRegular }],
+  localStorage: [{ name:'tgg-world:saves:v1', value:untouchedRegular }, ...(combinedMusic ? [
+    {name:mindsetSlot,value:untouchedRegular},{name:boothSlot,value:untouchedRegular}
+  ] : [])],
 }] } : garageSave ? { cookies: [], origins: [{
   origin: new URL(base).origin,
   localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
 }] } : undefined;
 const page = await browser.newPage({ storageState, viewport: { width, height }, hasTouch: touch, isMobile: touch });
+const campaignAudioRequests = [];
+if (combinedMusic) await page.route('**/*', route => {
+  const url = new URL(route.request().url());
+  if (/\.(?:mp3|wav|ogg|m4a)$/i.test(url.pathname) || route.request().resourceType() === 'media') {
+    campaignAudioRequests.push(url.pathname);
+    return route.abort();
+  }
+  return url.origin === baseUrl.origin ? route.continue() : route.abort();
+});
 if (streetRevealCheck === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
 const cdp = await page.context().newCDPSession(page);
 const held = new Set();
@@ -776,11 +793,11 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, precise = false } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
-  const deadline = Date.now() + 210000;
+  const deadline = Date.now() + (precise ? 330000 : 210000);
   let nextLog = Date.now() + 15000;
   try {
     while (Date.now() < deadline) {
@@ -808,7 +825,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         segment += 1;
         continue;
       }
-      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const lookAhead = precise ? Math.max(3.1, Math.min(5.0, Math.abs(state.speed) * 0.65))
+        : Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
       const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
       let targetX = x0 + dx * t;
       let targetZ = z0 + dz * t;
@@ -826,13 +844,16 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
       const keys = new Set();
       if (Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
-      const turnSpeed = Math.abs(error) > 0.22 ? 5.5 : cruise;
-      const nearPoint = remaining <= 9 && !expectedHandoff;
-      const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
+      const turnSpeed = Math.abs(error) > 0.22 ? (precise ? 2.75 : 5.5) : cruise;
+      const nearPoint = remaining <= (precise ? 11 : 9) && !expectedHandoff;
+      const speedCap = Math.min(turnSpeed, nearPoint ? (precise ? 2.9 : segment === points.length - 2 ? 3.2 : 6.5) : cruise);
       if (state.speed < speedCap - 0.65) keys.add('w');
-      if (state.speed > speedCap + 1.7) keys.add('Space');
+      if (state.speed > speedCap + (precise ? 0.45 : 1.7)) keys.add('Space');
       await applyRoadKeys(keys);
-      await nextPaint();
+      // Observe real render ticks without scripting frames/poses. Software
+      // Chromium can otherwise hold the last turn across two slow paints.
+      if (precise) await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      else await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
         nextLog = Date.now() + 15000;
@@ -874,7 +895,8 @@ async function driveAndWalkIntoStudio808() {
     }
     record('sequence01:gps-local-studio-808',nav);
   }
-  await followRoad('sequence01:studio-row-drive',[[arrival.x,arrival.z],[0,-108],[-6,-96],[-95,-96],[-118,-101],[-124,-101]],{cruise:7,tolerance:3});
+  await followRoad('sequence01:studio-row-drive',[[arrival.x,arrival.z],[0,-108],[-6,-96],[-95,-96],[-118,-101],[-124,-101]],
+    {cruise:combinedMusic ? 5.1 : 7,tolerance:3,precise:combinedMusic});
   await driveUntil('Space',(_, state)=>Math.abs(state.speed)<=.5,'sequence01:studio-row-stopped');
   const stop=await drive();
   if(stop.x < -131 || stop.x > -119 || stop.z < -105 || stop.z > -97) throw Error('Not parked by the 808 forecourt: '+JSON.stringify(stop));
@@ -901,8 +923,15 @@ async function finishSilentStudioMission() {
   await walkTo(0,-4.55,{tolerance:.42,label:'Maya desk'});
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.digitalMindsetContext().atDesk);
   const button=(name)=>page.getByRole('button',{name,exact:true}).first();
+  if (combinedMusic) {
+    if (await page.locator('.tgg-booth-opener').isVisible()) throw Error('The second job opened before Digital Mindset finished.');
+    record('music:trippin-locked-before-opening-cleared');
+  }
   await button('Digital Mindset · open desk').click();
   await button('Sit at the desk').click();
+  if (combinedMusic && await page.locator('.mindset-panel input[type=file]').count()) {
+    throw Error('Combined preview must not offer any private media selection.');
+  }
   await button('Tell her: I know what happens when I go back').click();
   await page.getByLabel('Session cue in seconds').fill('36');
   await page.getByLabel('Session direction').selectOption('raw');
@@ -910,10 +939,10 @@ async function finishSilentStudioMission() {
   const title='Jordan · Digital Mindset';
   await page.getByText(title,{exact:true}).first().waitFor();
   const checkReceipt=async()=>{
-    const captured=await page.evaluate(()=>({
+    const captured=await page.evaluate(slot=>({
       regular:localStorage.getItem('tgg-world:saves:v1'),
-      qa:JSON.parse(localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1'))?.slots?.[0]?.world?.musicMissions?.['digital-mindset'],
-    }));
+      qa:JSON.parse(localStorage.getItem(slot))?.slots?.[0]?.world?.musicMissions?.['digital-mindset'],
+    }),musicSlot);
     const q=captured.qa;
     if(captured.regular!==untouchedRegular||q?.step!=='complete'||q.session?.title!==title||
        q.session?.artist!=='Yung Superstar'||q.session?.cue!==36||q.session?.direction!=='raw') {
@@ -923,12 +952,65 @@ async function finishSilentStudioMission() {
   };
   record('sequence01:silent-session-saved',await checkReceipt());
   await captureCheckpoint('digital-mindset-saved');
+  let campaignBefore;
+  if (combinedMusic) {
+    await page.locator('.mindset-panel').getByRole('button',{name:'Close',exact:true}).click();
+    const checkpoint=()=>page.evaluate(({musicSlot,mindsetSlot,boothSlot})=>{
+      const slot=JSON.parse(localStorage.getItem(musicSlot))?.slots?.[0];
+      return {id:slot?.profile?.id,cash:slot?.profile?.cash,studio:slot?.world?.musicMissions?.['digital-mindset'],
+        booth:slot?.world?.musicMissions?.['trippin-booth-check'],tracks:slot?.world?.music?.tracks?.length??0,
+        isolated:[localStorage.getItem('tgg-world:saves:v1'),localStorage.getItem(mindsetSlot),localStorage.getItem(boothSlot)]};
+    },{musicSlot,mindsetSlot,boothSlot});
+    const initial = await checkpoint();
+    const actor = page.locator('.tgg-booth-opener');
+    await actor.waitFor({state:'visible'});
+    await actor.click();
+    await button('Accept booth call').click();
+    await button('Start booth check').click();
+    await button('Call the booth ready').click();
+    await page.locator('.tgg-booth-card [role=status]').filter({hasText:/Next cue: Check the input/i}).waitFor();
+    await button('Open room speakers').click();
+    await page.locator('.tgg-booth-card [role=status]').filter({hasText:/Keep the room speakers off/i}).waitFor();
+    const rejected=await checkpoint();
+    if(rejected.booth?.step!=='check'||rejected.booth?.cues?.length!==0) throw Error('A rejected cue changed the same-slot sheet.');
+    record('music:rejected-out-of-order-and-speaker-cues',{booth:rejected.booth});
+    await button('Check the input').click();
+    await button('Send to headphones').click();
+    await button('Call the booth ready').click();
+    await page.getByText(/Review: three checks clear/i).waitFor();
+    await captureCheckpoint('combined-booth-review');
+    await button('File run sheet').click();
+    await page.getByText('Run sheet filed',{exact:true}).waitFor();
+    if(await button('File run sheet').count()) throw Error('A completed sheet could be filed twice.');
+    campaignBefore=await checkpoint();
+    if(campaignBefore.id!==initial.id||campaignBefore.cash!==initial.cash||campaignBefore.tracks!==initial.tracks||
+       JSON.stringify(campaignBefore.studio)!==JSON.stringify(initial.studio)||
+       campaignBefore.booth?.step!=='complete'||campaignBefore.booth?.cues?.join(',')!=='input,headphones,ready'||
+       campaignBefore.isolated.some(value=>value!==untouchedRegular)) throw Error('Combined run wrote outside its chapter slot or applied a payout: '+JSON.stringify(campaignBefore));
+    record('music:trippin-filed-same-career',campaignBefore);
+  }
   await page.reload({waitUntil:'domcontentloaded'});
   await page.getByRole('navigation',{name:'Main menu'}).getByRole('button',{name:/^Continue\b/i}).click();
   await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session),null,{timeout:90000});
   await button('Digital Mindset · saved').click();
   await page.getByText(title,{exact:true}).first().waitFor();
   record('sequence01:silent-session-restored',await checkReceipt());
+  if (combinedMusic) {
+    await page.locator('.mindset-panel').getByRole('button',{name:'Close',exact:true}).click();
+    await button('Trippin’ · Run sheet filed').click();
+    await page.getByText('Run sheet filed',{exact:true}).waitFor();
+    const restored=await page.evaluate(({musicSlot,mindsetSlot,boothSlot})=>{
+      const slot=JSON.parse(localStorage.getItem(musicSlot))?.slots?.[0];
+      return {id:slot?.profile?.id,cash:slot?.profile?.cash,studio:slot?.world?.musicMissions?.['digital-mindset'],
+        booth:slot?.world?.musicMissions?.['trippin-booth-check'],tracks:slot?.world?.music?.tracks?.length??0,
+        isolated:[localStorage.getItem('tgg-world:saves:v1'),localStorage.getItem(mindsetSlot),localStorage.getItem(boothSlot)]};
+    },{musicSlot,mindsetSlot,boothSlot});
+    if(JSON.stringify(restored)!==JSON.stringify(campaignBefore)||campaignAudioRequests.length) {
+      throw Error('Continue changed campaign receipts, namespaces, or requested media.');
+    }
+    record('music:both-chapters-restored-in-one-slot',restored);
+    await captureCheckpoint('combined-campaign-continue');
+  }
 }
 
 async function richburgAndChesterReturn() {
@@ -1282,7 +1364,8 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: silentStory ? 'sequence-01-chester-to-silent-mission-and-continue' : studio808Drive ? 'sequence-01-chester-to-studio-808' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: combinedMusic ? 'chester-opening-gps-digital-mindset-trippin-and-continue'
+      : silentStory ? 'sequence-01-chester-to-silent-mission-and-continue' : studio808Drive ? 'sequence-01-chester-to-studio-808' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,

@@ -41,7 +41,8 @@ import { createRegionalPreloader } from '../geo/regional-preload.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
-import { studioInviteDoorActive } from '../digital-mindset.js';
+import { missionState, studioInviteDoorActive } from '../digital-mindset.js';
+import { boothPreviewEnabled, hasBoothAppointment, musicCampaignEnabled } from '../trippin-booth.js';
 import {
   VENUES,
   applyVenueShift,
@@ -7327,6 +7328,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && !nearestNpc(3.4)) {
       const venue = nearestVenueDoor();
       if (venue) {
+        const boothAppointment = venue.id === 'studio-808' && hasBoothAppointment(save)
+          && ((boothPreviewEnabled() && isVenueOpen(venue, cityHour))
+            || (musicCampaignEnabled() && missionState(save).step === 'complete'));
+        if (boothAppointment) {
+          setPrompt('Press E to enter Studio 808 · Trippin’ booth check');
+          if (interactPressed) enterVenue(venue.id);
+          return;
+        }
         // An accepted support bill is tonight's show: the door says whose it is.
         const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
         if (bill?.support) {
