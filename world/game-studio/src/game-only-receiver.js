@@ -1,0 +1,106 @@
+/**
+ * In-process proof of a named, game-only QA receiver. No endpoint or native
+ * host is registered by this module. The isolated host supplies the port and
+ * the game callbacks, and must clear the grant on room/transport teardown.
+ */
+const TICKET_MS = 5000;
+const FEED_MS = 1800;
+const NAME = /^[A-Za-z0-9_-]{1,48}$/;
+const SCOPE = 'tgg-disposable-game-control-v1';
+
+export function createGameReceiver({ disposable = false, clientId, port, game,
+  now = () => performance.now(), random = () => crypto.randomUUID() } = {}) {
+  if (disposable !== true || !NAME.test(clientId ?? '') ||
+      !port || !['postMessage','addEventListener','removeEventListener','start'].every(k => typeof port[k] === 'function') ||
+      !game || !['offer','stepForward','revoke'].every(k => typeof game[k] === 'function')) {
+    throw new TypeError('A named receiver and a disposable game are required.');
+  }
+
+  let room = null, beat = -Infinity, grant = null, closed = false;
+  const send = (kind, details = {}) => {
+    try { port.postMessage({ scope:SCOPE, kind, clientId, ...details }); }
+    catch { takeBack('receiver-unavailable'); }
+  };
+  const live = () => room !== null && now() - beat < FEED_MS;
+  function takeBack(reason = 'take-back') {
+    const old = grant;
+    grant = null;
+    if (!old) return false;
+    try { game.revoke(old.id); }
+    finally {
+      try { port.postMessage({ scope:SCOPE, kind:'revoked', clientId, reason }); }
+      catch { /* Revocation is local and must not depend on delivery. */ }
+    }
+    return true;
+  }
+  function check() {
+    if (grant && (!live() || now() >= grant.expires || grant.room !== room)) {
+      takeBack('expired-or-feed-lost');
+    }
+    return !closed && grant !== null;
+  }
+  function connected() { return check() && grant.receiver && grant.game; }
+  function roomFeed(roomId) {
+    if (closed || !NAME.test(roomId ?? '')) return false;
+    if (room !== roomId || !live()) takeBack('fresh-room-required');
+    room = roomId;
+    beat = now();
+    return true;
+  }
+  function offer() {
+    if (closed || !live()) return false;
+    takeBack('replaced');
+    grant = { id:random(), room, expires:now() + TICKET_MS,
+      receiver:false, game:false, stepped:false };
+    const current = grant;
+    send('offered', { grantId:current.id, roomId:current.room });
+    if (grant !== current) return false;
+    try { game.offer(current.id, current.room); }
+    catch { takeBack('game-unavailable'); return false; }
+    return true;
+  }
+  function maybeReady() {
+    if (connected()) send('ready', { grantId:grant.id, roomId:grant.room });
+  }
+  // Called only by the host's verified game-to-Studio acknowledgement handler.
+  function confirmGame(grantId, roomId) {
+    if (!check() || grant.id !== grantId || grant.room !== roomId || grant.game) return false;
+    grant.game = true;
+    maybeReady();
+    return true;
+  }
+  function receive(event) {
+    const data = event.data;
+    if (!check() || !data || data.scope !== SCOPE || data.clientId !== clientId ||
+        data.grantId !== grant.id || data.roomId !== grant.room) return;
+    if (data.kind === 'accept' && !grant.receiver) {
+      grant.receiver = true;
+      maybeReady();
+    } else if (data.kind === 'step-forward' && data.sequence === 1 && connected() && !grant.stepped) {
+      grant.stepped = true; // Consume before crossing the game boundary.
+      const id = grant.id;
+      try { game.stepForward(id); }
+      catch { takeBack('step-not-confirmed'); return; }
+      send('step-forwarded', { grantId:id, sequence:1 });
+    }
+  }
+  const portClosed = () => close();
+  function close() {
+    if (closed) return;
+    closed = true;
+    try { takeBack('receiver-closed'); }
+    finally {
+      port.removeEventListener('message', receive);
+      port.removeEventListener('messageerror', portClosed);
+      port.removeEventListener('close', portClosed);
+      port.close?.();
+    }
+  }
+  port.addEventListener('message', receive);
+  port.addEventListener('messageerror', portClosed);
+  port.addEventListener('close', portClosed);
+  port.start();
+  return Object.freeze({ roomFeed, offer, confirmGame, takeBack, close,
+    status: () => ({ connected: Boolean(connected()), awaitingAcknowledgement: grant !== null && !connected() }) });
+}
+
