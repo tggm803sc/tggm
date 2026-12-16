@@ -39,3 +39,9 @@ export function corridorTrafficYield(car, vehicle, lanes, traffic) {
   }
   return { speed, lane };
 }
+
+/** Test the arrival footprint rather than the car's current far-end pose. */
+export function corridorTrafficWrapOccupied(car, vehicle, entryZ) {
+  return Boolean(vehicle && overlapsLane(car, vehicle) &&
+    Math.abs(vehicle.z - entryZ) < car.halfLength + (vehicle.halfLength ?? PLAYER_HALF_LENGTH) + BUMPER_SPACE);
+}
