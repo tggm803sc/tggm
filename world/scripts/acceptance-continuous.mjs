@@ -793,11 +793,11 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5, precise = false } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
-  const deadline = Date.now() + 210000;
+  const deadline = Date.now() + (precise ? 330000 : 210000);
   let nextLog = Date.now() + 15000;
   try {
     while (Date.now() < deadline) {
@@ -825,7 +825,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         segment += 1;
         continue;
       }
-      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const lookAhead = precise ? Math.max(3.1, Math.min(5.0, Math.abs(state.speed) * 0.65))
+        : Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
       const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
       let targetX = x0 + dx * t;
       let targetZ = z0 + dz * t;
@@ -843,13 +844,16 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
       const keys = new Set();
       if (Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
-      const turnSpeed = Math.abs(error) > 0.22 ? 5.5 : cruise;
-      const nearPoint = remaining <= 9 && !expectedHandoff;
-      const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
+      const turnSpeed = Math.abs(error) > 0.22 ? (precise ? 2.75 : 5.5) : cruise;
+      const nearPoint = remaining <= (precise ? 11 : 9) && !expectedHandoff;
+      const speedCap = Math.min(turnSpeed, nearPoint ? (precise ? 2.9 : segment === points.length - 2 ? 3.2 : 6.5) : cruise);
       if (state.speed < speedCap - 0.65) keys.add('w');
-      if (state.speed > speedCap + 1.7) keys.add('Space');
+      if (state.speed > speedCap + (precise ? 0.45 : 1.7)) keys.add('Space');
       await applyRoadKeys(keys);
-      await nextPaint();
+      // Observe real render ticks without scripting frames/poses. Software
+      // Chromium can otherwise hold the last turn across two slow paints.
+      if (precise) await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      else await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
         nextLog = Date.now() + 15000;
@@ -891,7 +895,8 @@ async function driveAndWalkIntoStudio808() {
     }
     record('sequence01:gps-local-studio-808',nav);
   }
-  await followRoad('sequence01:studio-row-drive',[[arrival.x,arrival.z],[0,-108],[-6,-96],[-95,-96],[-118,-101],[-124,-101]],{cruise:7,tolerance:3});
+  await followRoad('sequence01:studio-row-drive',[[arrival.x,arrival.z],[0,-108],[-6,-96],[-95,-96],[-118,-101],[-124,-101]],
+    {cruise:combinedMusic ? 5.1 : 7,tolerance:3,precise:combinedMusic});
   await driveUntil('Space',(_, state)=>Math.abs(state.speed)<=.5,'sequence01:studio-row-stopped');
   const stop=await drive();
   if(stop.x < -131 || stop.x > -119 || stop.z < -105 || stop.z > -97) throw Error('Not parked by the 808 forecourt: '+JSON.stringify(stop));
