@@ -1,10 +1,9 @@
 /**
  * Studio 808 — the take lane.
  *
- * Three stages, one overlay, no new persistence: choose the beat, hold the
- * twelve-marker pass with Space or the tap button, then decide how the record
- * should sound. The overlay resolves with the scored take; the session settles
- * it through the booked-rate path that already exists.
+ * One overlay, no new persistence: choose the beat, hold the twelve-marker
+ * pass with Space or the tap button, pick the mix, and review the result.
+ * Only keeping the take sends a score to the existing booked-rate settlement.
  *
  * The lane judges on timestamps, not frames, so a slow device or a throttled
  * tab costs the player the picture, never the hit.
@@ -48,6 +47,12 @@ export function mountStudioTake({ root, audio = null } = {}) {
     function setStage(node) {
       clearStage();
       stageHost.appendChild(node);
+    }
+
+    function releaseLaneInput() {
+      if (!state.keyHandler) return;
+      window.removeEventListener('keydown', state.keyHandler, true);
+      state.keyHandler = null;
     }
 
     // ------------------------------------------------------------- stage 1 --
@@ -201,7 +206,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
       );
 
       function finishPass() {
-        clearStage();
+        releaseLaneInput();
         mixStage();
       }
 
@@ -250,7 +255,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
         h(
           'div',
           { class: 'w-take-step' },
-          h('p', { class: 'w-take-hint', text: 'The mix moves weight against consistency. One decision, no undo.' }),
+          h('p', { class: 'w-take-hint', text: 'The mix moves weight against consistency. You can review the score before keeping the take.' }),
           cards,
           h('div', { class: 'w-take-actions' }, finishBtn),
         ),
@@ -259,7 +264,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
 
     // ------------------------------------------------------------- result ---
     function resultStage() {
-      heading.textContent = 'The take';
+      heading.textContent = 'Review the take';
       const score = scoreTake({ beatId: state.beat.id, mixId: state.mixId, hits: state.hits });
       const stats = h(
         'div',
@@ -273,8 +278,14 @@ export function mountStudioTake({ root, audio = null } = {}) {
       const finishBtn = h('button', {
         type: 'button',
         class: 'w-btn primary',
-        text: 'Cut it and step out',
+        text: 'Keep this take',
         onclick: () => finish(score),
+      });
+      const discardBtn = h('button', {
+        type: 'button',
+        class: 'w-btn ghost',
+        text: 'Discard this take',
+        onclick: () => finish(null),
       });
       setStage(
         h(
@@ -283,7 +294,8 @@ export function mountStudioTake({ root, audio = null } = {}) {
           h('div', { class: `w-take-grade grade-${score.grade}` }, h('strong', { text: score.grade }), h('span', { text: score.gradeLabel })),
           stats,
           notes,
-          h('div', { class: 'w-take-actions' }, finishBtn),
+          h('p', { class: 'w-take-hint', text: 'Keep this score as an in-game take, or discard it and keep your booking. Nothing is uploaded or released here.' }),
+          h('div', { class: 'w-take-actions' }, finishBtn, discardBtn),
         ),
       );
       if (audio) (score.grade === 'S' || score.grade === 'A' ? audio.success : audio.fail)?.();
@@ -293,7 +305,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
       if (state.done) return;
       state.done = true;
       clearStage();
-      if (state.keyHandler) window.removeEventListener('keydown', state.keyHandler, true);
+      releaseLaneInput();
       overlay.remove();
       resolve(score);
     }
