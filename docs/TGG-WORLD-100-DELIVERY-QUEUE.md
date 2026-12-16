@@ -21,7 +21,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | ID | Deliverable |
 |---|---|
 | 011 | Align lanes, signs, traffic and GPS at the Chester I-77 split. **Outbound Windows Chrome localhost pass (`c32305a`):** the matching driver frame shows SC-9 East / I‑77 North and Charlotte straight ahead; GPS counted 24 m down to the gate and carried the car into the northbound lane at x=2.6. The three observed street traffic vehicles moved, and the staged approach crossed with no collision. The continuous #010 run independently reached 721 East. This does not verify every lane or the southbound approach. |
-| 012 | Finish remaining Richburg southbound ramp markings and compare matched driver views. |
+| 012 | Finish remaining Richburg southbound ramp markings and compare matched driver views. **Localhost visual check started (`c32305a`):** both staged southbound mouths rendered and Chester GPS identified Exit 78; the entry frame shows the service stripe tracking the road edge. The rejoin camera did not give a matched view of the paint seam, so current two-mouth visual proof is not complete. The [older #532 candidate](https://github.com/tggm803sc/tggm/pull/532) has passing matched stills on its separate build. |
 | 013 | Check Exit 78 sign readability in daylight, rain and headlights. |
 | 014 | Fix shoulder and guardrail transitions without narrowing real lanes. |
 | 015 | Test bridge approaches for wheel jolts, clipped views and invisible collisions. |
@@ -76,7 +76,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 ## 6. Animation, sound and accessibility
 | ID | Deliverable |
 |---|---|
-| 051 | Fix or verify bed-exit camera/body clipping with a normal Wake action. |
+| 051 | Fix or verify bed-exit camera/body clipping with a normal Wake action. **Visible localhost baseline (`c32305a`):** the owner saw the separate Chrome test window. Normal E triggered Wake, then keyboard input walked Jordan 3.6 m. Body/camera clipping across individual frames was not measured. |
 | 052 | Verify foot contact in turns, stops, stairs and door approaches. |
 | 053 | Align hands to one door handle and one packed box at gameplay distance. |
 | 054 | Verify NPC look-at during dialogue and return to their prior activity. |
