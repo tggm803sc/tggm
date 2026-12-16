@@ -10,13 +10,17 @@ const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 await page.addInitScript(() => {
   if (window !== window.top) return;
-  const feed = window.__tggQASceneFeed = { blocked: false, dropped: 0 };
-  // Register before the room's listener. Interrupt only the real game heartbeat.
+  const feed = window.__tggQASceneFeed = { blocked: false, dropped: 0, seen: 0, confirmedInputs: [] };
+  // Observe only authoritative game replies from the actual disposable iframe.
+  // Register before the room listener so the test can interrupt scene heartbeats.
   window.addEventListener('message', event => {
     const frame = document.querySelector('iframe[title="TGG World beta gameplay"]');
-    if (!feed.blocked || !frame || event.source !== frame.contentWindow ||
-        event.origin !== location.origin || event.data?.scope !== 'tgg-beta-room-v1' ||
-        event.data.kind !== 'scene') return;
+    if(!frame || event.source!==frame.contentWindow || event.origin!==location.origin ||
+        event.data?.scope!=='tgg-beta-room-v1' ||
+        event.data.token!==new URL(frame.src).searchParams.get('beta-room'))return;
+    if(event.data.kind==='input'&&event.data.armed===true)feed.confirmedInputs.push(event.data.key);
+    if(event.data.kind!=='scene')return;
+    if(!feed.blocked){feed.seen++;return;}
     feed.dropped++;
     event.stopImmediatePropagation();
   }, true);
@@ -126,20 +130,64 @@ try {
       await page.waitForFunction(() => window.__tggQASceneFeed.dropped > 0, null, {timeout:10000});
     }
   };
+  const forward=page.getByRole('button',{name:'Forward',exact:true});
+  const keyboard=page.getByRole('button',{name:'Focus TGG Keyboard'});
+  const mousePad=page.getByRole('button',{name:'TGG Mouse drag pad'});
+  const noInput=async()=>{
+    await page.getByText(/^Your controls · scene-corridor/).waitFor();
+    assert.equal(await approval.isChecked(),false,'feed loss clears auto-approval');
+    for(const control of [forward,keyboard,mousePad])assert.equal(await control.isDisabled(),true);
+    const state=await page.evaluate(()=>({seen:window.__tggQASceneFeed.seen,inputs:window.__tggQASceneFeed.confirmedInputs.length}));
+    await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(prior=>window.__tggQASceneFeed.seen>prior,state.seen);
+    assert.equal(await page.evaluate(()=>window.__tggQASceneFeed.confirmedInputs.length),state.inputs,'view-only sends no action accepted by the game');
+  };
   await toggleSceneFeed(true);
   await page.getByText('Game feed paused · waiting to reconnect', {exact:true}).waitFor();
-  assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
+  for(const control of [forward,keyboard,mousePad])assert.equal(await control.isDisabled(),true);
   await toggleSceneFeed(false);
+  await noInput();
+  await page.getByRole('button',{name:'Hand over game controls'}).click();
+  await page.getByText(/^Handoff active · scene-corridor/).waitFor();
+  assert.equal(await keyboard.isEnabled(),true);
+  assert.equal(await mousePad.isEnabled(),true);
+  const beforeAction=await page.evaluate(()=>window.__tggQASceneFeed.confirmedInputs.length);
+  const getFoot=()=>game.locator('body').evaluate(()=>window.__TGG_WORLD__.session.debugFoot());
+  await page.waitForFunction(()=>document.querySelector('iframe[title="TGG World beta gameplay"]')
+    .contentWindow.__TGG_WORLD__.session.debugFoot().grounded);
+  const start=await getFoot();
+  await keyboard.focus();
+  await page.keyboard.down('ArrowUp');
+  try {
+    await page.waitForFunction(prior=>window.__tggQASceneFeed.confirmedInputs.slice(prior).includes('w'),beforeAction);
+    await page.waitForFunction(prior=>{
+      const foot=document.querySelector('iframe[title="TGG World beta gameplay"]').contentWindow.__TGG_WORLD__.session.debugFoot();
+      return foot.grounded&&Math.hypot(foot.x-prior.x,foot.z-prior.z)>.12;
+    },start,{timeout:7_000});
+    await stop.click();
+  }finally{await page.keyboard.up('ArrowUp');}
+
+  const heartbeat=async()=>{
+    const previous=await page.evaluate(()=>window.__tggQASceneFeed.seen);
+    await page.waitForFunction(prior=>window.__tggQASceneFeed.seen>prior,previous);
+  };
+  await noInput();
+  const settled=await getFoot();
+  await heartbeat();
+  const afterTakeBack=await getFoot();
+  assert.ok(settled.grounded&&afterTakeBack.grounded);
+  assert.ok(Math.hypot(afterTakeBack.x-settled.x,afterTakeBack.z-settled.z)<=.02,'grounded character stays stopped after Take Back');
+  console.log('PASS: allowed keyboard input moved the actual game character; after Take Back the grounded pose stayed stationary.');
+
+  await page.getByRole('button',{name:'Hand over game controls'}).click();
   await page.getByText(/^Handoff active · scene-corridor/).waitFor();
   await toggleSceneFeed(true);
   await page.getByText('Game feed paused · waiting to reconnect', {exact:true}).waitFor();
-  await stop.click();
   await toggleSceneFeed(false);
-  await page.getByText(/^Your controls · scene-corridor/).waitFor();
-  assert.equal(await approval.isChecked(), false);
-  assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
+  await noInput();
   assert.equal(await game.locator('body').evaluate(() => location.href),before.url);
-  console.log('PASS: missed game updates revoke driving; auto-approval reconnects without reload, but Take Back stays in effect.');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),before.save);
+  console.log('PASS: both real scene reconnects remained view-only; only a fresh game-confirmed handoff allowed the game to acknowledge an allowlisted keyboard action.');
   await page.getByRole('button', { name:'End test session' }).click();
   assert.equal(await page.locator('[data-beta-auto-grant]').evaluate(x => x.checked), false);
   assert.equal(await page.getByRole('button', { name:'Open disposable game' }).isEnabled(), true);
