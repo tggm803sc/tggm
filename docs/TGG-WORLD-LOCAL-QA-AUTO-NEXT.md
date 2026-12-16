@@ -24,3 +24,14 @@ To start at Richburg south without repeating north, explicitly choose that fixed
 ```text
 node scripts/local-qa-auto-next.mjs --url http://127.0.0.1:41918/world.html --expect-sha <full-40-char-commit> --expect-entry-sha256 <trusted-64-char-entry-sha256> --start-at 018-richburg-south --show
 ```
+
+
+## Local checkpoint pilot (owner-started, source only)
+
+This is a separate, inert layer over the existing **fixed** runner. It does not start with Windows, run while the computer sleeps, install a service, accept outside jobs, or give ChatGPT access to the computer. It is not wired into the Studio toolbar in this draft. A future trusted local launcher may explicitly prepare an owner-approved request, call the runner, and pass a Stop signal. No recipe, command line, executable, credentials, or endpoint can be added through the request.
+
+- The request is bound to its unique local ID, literal loopback URL, full selected build commit, exact game-entry SHA-256 and recipe hash. The recipe hash includes the existing runner, browser guard, fixed task registry and fixed task source files.
+- A dedicated owner-controlled directory stores a structured checkpoint with one row for each existing allowed task. A same-directory atomic replacement and file/directory flush preserve the last confirmed receipt on the tested local filesystem. If the filesystem cannot perform the required flushes, this pilot fails closed.
+- The local runner repeats only **pending** jobs. Confirmed PASS and FAIL attempts are terminal and never rerun just because a process reopened. A stale build, recipe, wrong entry, malformed checkpoint or occupied lease starts nothing.
+- Stop signals cancel unfinished work and record an incomplete attempt. If a process dies after marking a job started, its lease stays and the uncertain operation cannot auto-replay. This draft deliberately does not reset an old lease or guess that a job never ran. Recovery requires owner adjudication outside this pilot.
+- Disposable Node tests use fixed synthetic process hooks; they do not replay Richburg North, Richburg South, or Chester Market. Tests cover clean process restart, terminal receipt, stale identities, Stop and crash. No physical Windows app, startup, user saves, remote control, self-modifying jobs, or unattended service has been installed or verified.
