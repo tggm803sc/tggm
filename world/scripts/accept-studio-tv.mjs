@@ -18,7 +18,7 @@ try {
         if (data.token !== token) return;
         if (data.kind === 'grant' || data.kind === 'revoke') {
           armed = data.kind === 'grant';
-          emit({kind:'state', armed}); scene();
+          emit({kind:'state', armed, grantId:data.key}); scene();
         }
         if (data.kind === 'pulse') window.pulse = data.key;
       });

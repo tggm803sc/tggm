@@ -60,8 +60,9 @@ export function createGameReceiver({ disposable = false, clientId, port, game,
     const current = grant;
     send('offered', { grantId:current.id, roomId:current.room });
     if (grant !== current) return false;
-    try { game.offer(current.id, current.room); }
-    catch { takeBack('game-unavailable'); return false; }
+    try {
+      if (game.offer(current.id, current.room) === false) throw new Error('Offer not confirmed.');
+    } catch { takeBack('game-unavailable'); return false; }
     return true;
   }
   function maybeReady() {
@@ -84,8 +85,9 @@ export function createGameReceiver({ disposable = false, clientId, port, game,
     } else if (data.kind === 'step-forward' && data.sequence === 1 && connected() && !grant.stepped) {
       grant.stepped = true; // Consume before crossing the game boundary.
       const id = grant.id;
-      try { game.stepForward(id); }
-      catch { takeBack('step-not-confirmed'); return; }
+      try {
+        if (game.stepForward(id) === false) throw new Error('Step not confirmed.');
+      } catch { takeBack('step-not-confirmed'); return; }
       send('step-forwarded', { grantId:id, sequence:1 });
     } else if (data.kind === 'command' && connected()) {
       if (!Number.isSafeInteger(data.sequence) || data.sequence !== grant.commandSequence + 1) return;

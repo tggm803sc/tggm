@@ -35,11 +35,11 @@ function fixture(t) {
       sent.push(key === undefined ? { kind } : { kind, key });
       if (kind === 'grant') {
         queueMicrotask(() => handoff.receiveGameMessage(
-          gameMessage('state', { armed: true, sequence: ++sequence })));
+          gameMessage('state', { armed: true, grantId: key, sequence: ++sequence })));
       }
       if (kind === 'revoke') {
         queueMicrotask(() => handoff.receiveGameMessage(
-          gameMessage('state', { armed: false, sequence: ++sequence })));
+          gameMessage('state', { armed: false, grantId: key, sequence: ++sequence })));
       }
       return true;
     },
@@ -76,10 +76,10 @@ test('Shared Test Room handoff uses the #821 wiring and stays active while fed',
   assert.equal(JSON.stringify(status).includes(TOKEN), false);
   assert.equal(JSON.stringify(status).includes(PROOF), false);
 
-  assert.equal(f.handoff.stepForward(), true);
+  assert.equal(f.handoff.command('pulse', 'w'), true);
   await until(() => f.sent.some(command => command.kind === 'pulse' && command.key === 'w'),
-    'The forward step did not reach the game.');
-  assert.equal(f.handoff.stepForward(), false);
+    'The forward command did not reach the game.');
+  assert.equal(f.handoff.stepForward, undefined, 'the room uses only the command path');
 
   for (let second = 0; second < 8; second++) {
     f.tick(1000);
@@ -100,9 +100,9 @@ test('Shared Test Room handoff uses the #821 wiring and stays active while fed',
   assert.equal(f.handoff.approve(), true);
   await until(() => f.handoff.status().connected, 'The second handoff did not connect.');
   assert.equal(f.sent.filter(command => command.kind === 'grant').length, 2);
-  assert.equal(f.handoff.stepForward(), true);
+  assert.equal(f.handoff.command('pulse', 'w'), true);
   await until(() => f.sent.filter(command => command.kind === 'pulse' && command.key === 'w').length === 2,
-    'The second forward step did not reach the game.');
+    'The second forward command did not reach the game.');
 });
 
 test('Shared Test Room sends pad, drive and live-editor commands through the #821 layers', async t => {
@@ -137,11 +137,14 @@ test('Shared Test Room sends pad, drive and live-editor commands through the #82
 test('game disarm closes the Shared Test Room handoff through #821 disconnect handling', async t => {
   const f = fixture(t);
   await connect(f.handoff, f.feed);
+  const grantId = f.handoff.status().offer.grantId;
 
-  f.handoff.receiveGameMessage(f.gameMessage('state', { armed: false, sequence: f.nextSequence() }));
+  f.handoff.receiveGameMessage(f.gameMessage('state', {
+    armed: false, grantId, sequence: f.nextSequence(),
+  }));
   await until(() => f.handoff.status().closed, 'The handoff did not close after game disarm.');
   assert.equal(f.handoff.status().connected, false);
   assert.equal(f.handoff.offerGrant(), false);
-  assert.equal(f.handoff.stepForward(), false);
+  assert.equal(f.handoff.command('pulse', 'w'), false);
   f.handoff.close();
 });

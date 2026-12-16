@@ -21,7 +21,6 @@ export function createBetaRoomHandoff({
   onOffer,
   onReady,
   onRevoked,
-  onStepForwarded,
 } = {}) {
   const transport = createGameOnlyRoomTransport({ roomId, token, sendToGame });
   const room = createDisposableRoomAdapter({
@@ -41,7 +40,6 @@ export function createBetaRoomHandoff({
     onOffer,
     onReady,
     onRevoked,
-    onStepForwarded,
   });
 
   return Object.freeze({
@@ -49,7 +47,6 @@ export function createBetaRoomHandoff({
     roomFeed: () => wiring.roomFeed(),
     offerGrant: () => wiring.offerGrant(),
     approve: () => wiring.approve(),
-    stepForward: () => wiring.stepForward(),
     command: (kind, key) => wiring.command({ kind, key }),
     takeBack: reason => wiring.takeBack(reason),
     close: () => wiring.close(),

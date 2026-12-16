@@ -4,9 +4,9 @@
  */
 import { normalizeLayoutState } from './beta-layout-versions.js';
 
-const PULSE_KEYS = new Set(['w', 'a', 's', 'd', ' ', 'e']);
-const DRIVE_KEYS = new Set(['w', 'wa', 'wd', 's']);
-const LOOKS = new Map([
+export const PULSE_KEYS = new Set(['w', 'a', 's', 'd', ' ', 'e']);
+export const DRIVE_KEYS = new Set(['w', 'wa', 'wd', 's']);
+export const LOOKS = new Map([
   ['signs', ['clear', 'haze']],
   ['trees', ['default', 'tall']],
   ['lamps', ['default', 'white']],

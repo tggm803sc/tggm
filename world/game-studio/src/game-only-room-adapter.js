@@ -72,8 +72,9 @@ export function createDisposableRoomAdapter({
 
   function stepForward(grantId) {
     if (closed || !offeredGrant || grantId !== offeredGrant || stepped) return false;
+    if (!send('step-forward', { grantId, sequence: 1 })) return false;
     stepped = true;
-    return send('step-forward', { grantId, sequence: 1 });
+    return true;
   }
 
   function command(grantId, value) {

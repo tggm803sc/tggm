@@ -58,9 +58,9 @@ export function createGameOnlyRoomTransport({ roomId, token, sendToGame } = {}) 
 
     if (message.kind === 'offer') {
       if (offeredGrant && offeredGrant !== grantId) {
-        try { forward('revoke'); } finally { clearGrant(); }
+        try { forward('revoke', offeredGrant); } finally { clearGrant(); }
       }
-      forward('grant');
+      forward('grant', grantId);
       offeredGrant = grantId;
       ackedGrant = null;
       ackProof = null;
@@ -90,7 +90,7 @@ export function createGameOnlyRoomTransport({ roomId, token, sendToGame } = {}) 
     }
     if (message.kind === 'revoke') {
       if (offeredGrant !== grantId) fail('The grant is no longer current.');
-      try { forward('revoke'); } finally { clearGrant(); }
+      try { forward('revoke', grantId); } finally { clearGrant(); }
       return true;
     }
     fail('Unsupported room message.');
@@ -108,13 +108,14 @@ export function createGameOnlyRoomTransport({ roomId, token, sendToGame } = {}) 
     if (message.kind !== 'state' || typeof message.armed !== 'boolean') return false;
 
     if (!message.armed) {
-      const hadAckedGrant = ackedGrant != null;
+      if (!message.grantId || message.grantId !== ackedGrant) return true;
       ackedGrant = null;
       ackProof = null;
-      if (hadAckedGrant) disconnect();
+      disconnect();
       return true;
     }
     if (!offeredGrant || ackedGrant === offeredGrant) return true;
+    if (message.grantId !== offeredGrant) return true;
     if (!Number.isInteger(message.sequence) || message.sequence < 1) return false;
     ackedGrant = offeredGrant;
     ackProof = proofFor(offeredGrant, message.sequence);

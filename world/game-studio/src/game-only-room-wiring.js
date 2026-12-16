@@ -71,12 +71,12 @@ export function createGameOnlyRoomWiring({
     onStepForwarded,
     game: {
       offer: (grantId, roomId) => {
-        if (closed || closing) return;
-        room.offer({ grantId, roomId });
+        if (closed || closing) return false;
+        return room.offer({ grantId, roomId });
       },
       stepForward: grantId => {
-        if (closed || closing) return;
-        room.stepForward(grantId);
+        if (closed || closing) return false;
+        return room.stepForward(grantId);
       },
       command: (grantId, command) => {
         if (closed || closing) return false;

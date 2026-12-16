@@ -14,7 +14,8 @@ const until = async (check, message) => {
   }
 };
 
-function fakeRoom({ roomId = 'qa-room', proofFor = id => 'room-ack-' + id, autoAck = true } = {}) {
+function fakeRoom({ roomId = 'qa-room', proofFor = id => 'room-ack-' + id, autoAck = true,
+  failOffer = false, failCommand = false } = {}) {
   const sent = [];
   const listeners = new Set();
   let closed = false;
@@ -22,6 +23,9 @@ function fakeRoom({ roomId = 'qa-room', proofFor = id => 'room-ack-' + id, autoA
   const transport = {
     send(message) {
       if (closed) throw new Error('closed');
+      if ((failOffer && message.kind === 'offer') || (failCommand && message.kind === 'command')) {
+        throw new Error('send failed');
+      }
       sent.push(message);
       if (autoAck && message.kind === 'offer') {
         queueMicrotask(() => {
@@ -278,6 +282,26 @@ test('close is idempotent and blocks further room calls', async t => {
   assert.equal(f.wiring.stepForward(), false);
   assert.equal(f.wiring.command({ kind: 'pulse', key: 'w' }), false);
   assert.equal(f.wiring.takeBack(), false);
+});
+
+test('a failed room command revokes the grant and blocks further commands', async t => {
+  const f = await connected(t, { roomOptions: { failCommand: true } });
+  const grantId = f.wiring.status().offer.grantId;
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 'w' }), true);
+  await until(() => f.room.revokes().length === 1, 'The failed command did not revoke the grant.');
+  assert.equal(f.room.revokes()[0].grantId, grantId);
+  await until(() => f.wiring.status().connected === false,
+    'The wiring stayed connected after a failed command.');
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 's' }), false);
+});
+
+test('a failed room offer does not leave the host waiting for acknowledgement', async t => {
+  const f = fixture(t, { roomOptions: { failOffer: true } });
+  f.room.feed();
+  assert.equal(f.wiring.offerGrant(), false);
+  await until(() => f.wiring.status().offer === null && !f.wiring.status().awaitingAcknowledgement,
+    'The failed offer stayed pending.');
+  assert.equal(f.wiring.approve(), false);
 });
 
 test('a stale revoke does not clear a newer offer', async t => {

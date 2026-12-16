@@ -1,32 +1,28 @@
 import { normalizeLayoutState } from '../../../game-studio/src/beta-layout-versions.js';
+import { DRIVE_KEYS, LOOKS, PULSE_KEYS } from '../../../game-studio/src/game-only-commands.js';
 
 export const SCOPE = 'tgg-beta-room-v1';
 export const PULSE_MS = 220;
 export const DRIVE_PULSE_MS = 900;
-const driveKeys = new Map([
-  ['w', ['w']], ['wa', ['w', 'a']], ['wd', ['w', 'd']], ['s', ['s']],
-]);
-const lookChoices = new Map([
-  ['signs', ['clear', 'haze']], ['trees', ['default', 'tall']],
-  ['lamps', ['default', 'white']], ['traffic', ['original', 'free-flow', 'busy']], ['store', ['default', 'brick']], ['reset', ['default']],
-]);
-const actions = new Set(['w', 'a', 's', 'd', ' ', 'e']);
+const GRANT_ID = /^[A-Za-z0-9_-]{1,48}$/;
 export const validBetaId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
 export function betaCommand(event, { parent, origin, token }) {
   if (!validBetaId(token) || event.origin !== origin || event.source !== parent) return null;
   const p = event.data;
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
-  if (['grant', 'revoke'].includes(p.kind)) return { kind: p.kind };
+  if ((p.kind === 'grant' || p.kind === 'revoke') && GRANT_ID.test(p.key ?? '')) {
+    return { kind: p.kind, grantId: p.key };
+  }
   if (p.kind === 'update-checkpoint' && validBetaId(p.key)) return { kind: p.kind, nonce: p.key };
   if (p.kind === 'corridor-layout') {
     const layout = normalizeLayoutState(p.key);
     return layout && { kind: p.kind, layout };
   }
-  if (p.kind === 'corridor-look' && lookChoices.get(p.key?.target)?.includes(p.key?.variant)) return { kind: p.kind, target: p.key.target, variant: p.key.variant };
+  if (p.kind === 'corridor-look' && LOOKS.get(p.key?.target)?.includes(p.key?.variant)) return { kind: p.kind, target: p.key.target, variant: p.key.variant };
   if (p.kind === 'exit-guide-contrast' && typeof p.key === 'boolean') return { kind: p.kind, key: p.key };
-  if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key };
-  if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key };
+  if (p.kind === 'drive' && DRIVE_KEYS.has(p.key)) return { kind: 'drive', key: p.key };
+  if (p.kind === 'pulse' && PULSE_KEYS.has(p.key)) return { kind: 'pulse', key: p.key };
   return null;
 }
 
@@ -43,21 +39,23 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   const token = new URLSearchParams(location.search).get('beta-room');
   if (window.parent === window || !validBetaId(token)) return () => {};
   const context = { parent: window.parent, origin: location.origin, token };
-  let armed = false, sequence = 0;
+  let armed = false, armedGrantId = null, sequence = 0;
   let stopActions = () => {};
   const emit = data => context.parent.postMessage({ ...data, scope: SCOPE, token, sequence: ++sequence }, context.origin);
-  function revoke() {
-    armed = false;
+  function revoke(grantId) {
+    if (grantId !== undefined && grantId !== armedGrantId) return;
+    const previous = armedGrantId;
+    armed = false; armedGrantId = null;
     stopActions(); stopActions = () => {};
-    emit({ kind: 'state', armed: false });
+    emit({ kind: 'state', armed: false, grantId: previous ?? grantId ?? null });
   }
   function listen(event) {
     const cmd = betaCommand(event, context);
     if (!cmd) return;
-    if (cmd.kind === 'revoke') { revoke(); return; }
+    if (cmd.kind === 'revoke') { revoke(cmd.grantId); return; }
     if (cmd.kind === 'grant') {
-      revoke(); armed = true;
-      emit({ kind: 'state', armed: true });
+      revoke(); armed = true; armedGrantId = cmd.grantId;
+      emit({ kind: 'state', armed: true, grantId: cmd.grantId });
       return;
     }
     if (cmd.kind === 'update-checkpoint') {
@@ -68,20 +66,20 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
       return;
     }
     if (cmd.kind === 'corridor-layout') {
-      if (!document.hidden) {
+      if (armed && !document.hidden) {
         const layout = session.betaApplyCorridorLayout?.(cmd.layout);
         if (layout) emit({ kind: 'corridor-layout', layout, armed });
       }
       return;
     }
     if (cmd.kind === 'corridor-look') {
-      if (!document.hidden && session.betaSetCorridorLook?.(cmd.target, cmd.variant)) {
+      if (armed && !document.hidden && session.betaSetCorridorLook?.(cmd.target, cmd.variant)) {
         emit({ kind: 'corridor-look', target: cmd.target, variant: cmd.variant, armed });
       }
       return;
     }
     if (cmd.kind === 'exit-guide-contrast') {
-      if (!document.hidden && session.betaSetExitGuideContrast?.(cmd.key)) {
+      if (armed && !document.hidden && session.betaSetExitGuideContrast?.(cmd.key)) {
         emit({ kind: 'exit-guide-contrast', enabled: cmd.key, armed });
       }
       return;
@@ -90,7 +88,7 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
     stopActions(); stopActions = () => {};
     if (cmd.kind === 'drive') {
       if (session.betaReadout().mode !== 'vehicle') return;
-      const releases = driveKeys.get(cmd.key).map(key => session.betaMove(key, DRIVE_PULSE_MS));
+      const releases = [...cmd.key].map(key => session.betaMove(key, DRIVE_PULSE_MS));
       stopActions = () => { for (const release of releases) release(); };
     } else if (cmd.key === 'e') session.tapInteract();
     else stopActions = session.betaMove(cmd.key, PULSE_MS);
@@ -103,10 +101,11 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
       vehicle: armed && mode === 'vehicle' ? liveVehicleReadout(vehicle) : null });
   }
   const onVisibility = () => { if (document.hidden) revoke(); };
+  const onPageHide = () => revoke();
   window.addEventListener('message', listen);
-  window.addEventListener('pagehide', revoke);
+  window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisibility);
   const ticks = setInterval(heartbeat, 1000);
   heartbeat();
-  return () => { window.removeEventListener('message', listen); window.removeEventListener('pagehide', revoke); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); };
+  return () => { window.removeEventListener('message', listen); window.removeEventListener('pagehide', onPageHide); document.removeEventListener('visibilitychange', onVisibility); clearInterval(ticks); revoke(); };
 }
