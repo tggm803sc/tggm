@@ -7,6 +7,7 @@ on:
       - 'docs/consolidation-20261216/first-playable-smoke.mjs'
       - 'docs/consolidation-20261216/first-playable-lock.json'
       - 'docs/consolidation-20261216/chester-road-smoke.mjs'
+      - 'docs/consolidation-20261216/verify-west-end-northbound.mjs'
       - '.github/workflows/pr-867-preview-gate.yml'
 permissions:
   contents: read
@@ -23,12 +24,13 @@ jobs:
       AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
       AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
       MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
-      EXPECTED_PATCH_SHA256: 5f85ae6a8047e58febf052f20a504e371b7619dbcd4ca743fc3d83f6ec2dcb91
-      EXPECTED_PATCHED_TREE: 58459c06058446b12a2bf48e0266a7226f3405f0
+      EXPECTED_PATCH_SHA256: 191a33afd5836cc57d703e593f6be6ac6bb3e00001f37da0d040060d79740313
+      EXPECTED_PATCHED_TREE: 4df3e811667637d0b42f63514c053ce6ef6a9176
       PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
       SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
       CHESTER_FILE: docs/consolidation-20261216/chester-road-smoke.mjs
+      WEST_FILE: docs/consolidation-20261216/verify-west-end-northbound.mjs
       GATE_FILE: .github/workflows/pr-867-preview-gate.yml
       NODE_PIN: '22.22.0'
       TGG_COOP: '0'
@@ -77,7 +79,7 @@ jobs:
           git diff --no-renames --name-only -z "$before" "$GITHUB_SHA" > "$gate/carrier-push-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$GATE_FILE"|\
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$GATE_FILE"|\
               docs/consolidation-20261216/TGG-400-PR-SWEEP-CHECKPOINT.md|\
               docs/consolidation-20261216/disposition-manifest.csv) ;;
               *) printf 'Unexpected cumulative carrier path: %q\n' "$path" >&2; exit 1 ;;
@@ -85,11 +87,11 @@ jobs:
           done < "$gate/carrier-all-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$GATE_FILE") ;;
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$GATE_FILE") ;;
               *) printf 'Unexpected path in triggering push: %q\n' "$path" >&2; exit 1 ;;
             esac
           done < "$gate/carrier-push-paths"
-          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$GATE_FILE"; do
+          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$GATE_FILE"; do
             mode="$(git ls-tree "$GITHUB_SHA" -- "$path" | cut -d ' ' -f 1)"
             [[ "$mode" == 100644 ]]
           done
@@ -97,6 +99,7 @@ jobs:
           git show "$GITHUB_SHA:$SMOKE_FILE" > "$gate/first-playable-smoke.mjs"
           git show "$GITHUB_SHA:$LOCK_FILE" > "$gate/lock.json"
           git show "$GITHUB_SHA:$CHESTER_FILE" > "$gate/chester-road-smoke.mjs"
+          git show "$GITHUB_SHA:$WEST_FILE" > "$gate/verify-west-end-northbound.mjs"
       - name: Seal reviewed patch; apply only to a disposable detached checkout
         id: apply-lock
         shell: bash
@@ -160,6 +163,7 @@ jobs:
           world/test/chester-forward-guidance.test.js
           world/test/corridor.test.js
           world/test/i77-traffic-clearance.test.js
+          world/test/world-journey-phone.test.js
           PATHS
           git worktree add --detach "$work" "$AUDITED_BASE_SHA"
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
@@ -177,7 +181,7 @@ jobs:
                   raise SystemExit('patch includes binary, rename, or unexpected record')
               got.append(fields[2])
           if records[-1] or sorted(got) != expected:
-              raise SystemExit('patch does not target exactly the thirty-five approved source/test paths')
+              raise SystemExit('patch does not target exactly the thirty-six approved source/test paths')
           PY
           git -C "$work" apply --check --index "$patch"
           git -C "$work" apply --index "$patch"
@@ -195,7 +199,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_PIN }}
-      - name: Syntax-check the thirty-five patched modules and carrier smoke
+      - name: Syntax-check the thirty-six patched modules and carrier smoke
         id: syntax
         shell: bash
         run: |
@@ -206,6 +210,7 @@ jobs:
           done < "$TGG_GATE_DIR/allowed-playable-paths"
           node --check "$TGG_GATE_DIR/first-playable-smoke.mjs"
           node --check "$TGG_GATE_DIR/chester-road-smoke.mjs"
+          node --check "$TGG_GATE_DIR/verify-west-end-northbound.mjs"
       - name: Install only the pinned World lockfile dependencies
         id: install
         shell: bash
@@ -314,6 +319,33 @@ jobs:
           [[ "$ready" == 1 ]]
           "$1" "$2" http://127.0.0.1:4177/world.html "$3" "$4"
           ROAD
+      - name: Drive West End northbound through an observed green light
+        id: west
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin bash -seu -- "$3" "$4" "$5" "$6"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/verify-west-end-northbound.mjs" \
+             "$TGG_GATE_DIR/west-end.json" "${installed[0]}" <<'ROAD'
+          set -o pipefail
+          python3 -m http.server 4177 --bind 127.0.0.1 --directory dist > /dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4177/world.html > /dev/null 2>&1; then ready=1; break; fi
+            sleep 0.2
+          done
+          [[ "$ready" == 1 ]]
+          "$1" "$2" http://127.0.0.1:4177/world.html "$3" "$4"
+          ROAD
       - name: Recheck carrier, main, base and exact staged tree
         id: recheck
         shell: bash
@@ -343,6 +375,7 @@ jobs:
           RUNNER_BROWSER_PRODUCT: ${{ steps.runner-browser.outputs.product }}
           RUNNER_BROWSER_VERSION: ${{ steps.runner-browser.outputs.version }}
           S_BROWSER: ${{ steps.browser.outcome }}
+          S_WEST: ${{ steps.west.outcome }}
           S_CHESTER: ${{ steps.chester.outcome }}
           S_RECHECK: ${{ steps.recheck.outcome }}
         run: |
@@ -358,14 +391,14 @@ jobs:
             --arg event "$S_EVENT" --arg scope "$S_CARRIER" --arg apply "$S_APPLY" --arg syntax "$S_SYNTAX" \
             --arg review_bridge "$S_REVIEW_BRIDGE" --arg install "$S_INSTALL" --arg unit "$S_UNIT" --arg build "$S_BUILD" --arg runner_browser "$S_RUNNER_BROWSER" \
             --arg executable "$RUNNER_BROWSER_PATH" --arg product "$RUNNER_BROWSER_PRODUCT" --arg version "$RUNNER_BROWSER_VERSION" \
-            --arg browser "$S_BROWSER" --arg chester "$S_CHESTER" --arg recheck "$S_RECHECK" \
+            --arg browser "$S_BROWSER" --arg chester "$S_CHESTER" --arg west "$S_WEST" --arg recheck "$S_RECHECK" \
             '{repository:$repo,ref:$ref,carrier_sha:$carrier,base_ref:$base_ref,base_sha:$base,pinned_main:$main,
               expected_patch_sha256:$patch,expected_tree:$tree,applied_tree:($applied|select(length>0)//null),
               verified_patch_sha256:($patch_observed|select(length>0)//null),run_id:$run,run_attempt:$attempt,
               runner:{label:"ubuntu-latest",image_os:$image_os,image_version:$image_version,node_pin:$node},
               browser_executable:{path:$executable,product:$product,version:$version},
               checks:{event:$event,carrier:$scope,checked_apply:$apply,syntax:$syntax,npm_ci:$install,world_test:$unit,
-                world_build:$build,review_bridge_tests:$review_bridge,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,chester_road:$chester,refs_after:$recheck}}' > "$receipt"
+                world_build:$build,review_bridge_tests:$review_bridge,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,chester_road:$chester,west_end_northbound:$west,refs_after:$recheck}}' > "$receipt"
           if [[ "$S_BROWSER" == success && -n "${TGG_GATE_DIR:-}" && -s "$TGG_GATE_DIR/browser.json" ]]; then
             jq --slurpfile browser "$TGG_GATE_DIR/browser.json" '. + {browser:$browser[0]}' "$receipt" > "$receipt.final"
             mv "$receipt.final" "$receipt"

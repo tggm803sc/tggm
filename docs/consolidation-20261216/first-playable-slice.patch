@@ -2318,3 +2318,19 @@ index f593f04ea303132c84152ff877adc534468b5581..512018d0dee2e77839fe53ccb53ab5e7
 +  assert.ok(geometry.min.x > -84 && geometry.max.x > block.minX, 'visible building and props no longer span the road');
 +  assert.equal(street.group.children.filter(a => a.name.startsWith('studio-row-2026-car')).length, 3);
 +});
+diff --git a/world/test/world-journey-phone.test.js b/world/test/world-journey-phone.test.js
+index f70470537b929e81f708754594fd8a3b43d6e67a..48e2d9889b9a11cb51be78e597482b1fbd33c4f0 100644
+--- a/world/test/world-journey-phone.test.js
++++ b/world/test/world-journey-phone.test.js
+@@ -150,6 +150,11 @@ test('the Chester gate starts the local drive home at the Chester end', () => {
+   assert.equal(session.guidance().remaining, 288, 'the trip home is the gate, not the next sign');
+ 
+   place(session, 25, 10, Math.PI);
++  assert.equal(session.guidance().scene, 'scene-corridor', 'an off-road same-latitude position is not an entrance');
++
++  place(session, 0, 13, Math.PI);
++  assert.equal(session.guidance().scene, 'scene-corridor', 'stay in the corridor before crossing the paved gate');
++  place(session, 0, 10, Math.PI);
+   const arrived = session.guidance();
+   assert.equal(arrived.scene, 'scene-neighborhood', 'the return gate loads Main Street');
+   assert.match(arrived.destination, /Chester/);
