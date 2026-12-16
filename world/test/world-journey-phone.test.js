@@ -13,6 +13,8 @@ import assert from 'node:assert/strict';
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
 import { FAMILY_RETURN_POINTS, familyGarageFootRoute } from '../src/world/game/family-driveway-link.js';
+import { SC9_DECK } from '../src/world/game/corridor-markings.js';
+import { SCENE_GATES } from '../src/world/geo/guidance.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 
@@ -142,14 +144,33 @@ test('the Charlotte gate hands off once, at the gate', () => {
 });
 
 test('the Chester gate starts the local drive home at the Chester end', () => {
-  const { session } = corridorSession();
+  const { session, hud } = corridorSession();
   session.navigateTo('journey:chester');
   place(session, 25, 300, Math.PI);
   assert.equal(session.guidance().scene, 'scene-corridor', 'southbound mid-corridor is not through the gate');
   assert.match(session.guidance().instruction, /Exit 78 · Chester · SC-9 in \d+ m/);
   assert.equal(session.guidance().remaining, 288, 'the trip home is the gate, not the next sign');
 
-  place(session, 25, 10, Math.PI);
+  const gateZ = SCENE_GATES['scene-corridor'].inbound.at;
+  // Keeping the old southbound-lane x beyond the exit puts the van on the
+  // wrong side of the divided road. This pose must NOT trigger the town gate.
+  place(session, 25, gateZ - 2, Math.PI);
+  const missed = session.guidance();
+  assert.equal(missed.scene, 'scene-corridor', 'passing the gate on the wrong carriageway does not transfer');
+  assert.match(missed.instruction, /^Missed Exit 78/);
+  assert.equal(missed.remaining, null);
+  assert.deepEqual(missed.route, [], 'a missed exit cannot draw a shortcut');
+
+  // Stage before the physical gate on the actual SC-9 deck, then drive over
+  // the seam on the same held steering/brake-free input the player uses.
+  const deckCenterX = (SC9_DECK.minX + SC9_DECK.maxX) / 2;
+  place(session, deckCenterX, gateZ + 3, Math.PI);
+  assert.equal(session.guidance().scene, 'scene-corridor', 'valid approach has not crossed the gate yet');
+  hud.touchState.y = -1;
+  for (let frame = 0; frame < 120 && session.sceneName === 'corridor'; frame += 1) {
+    session.debugTick(1 / 60);
+  }
+  hud.touchState.y = 0;
   const arrived = session.guidance();
   assert.equal(arrived.scene, 'scene-neighborhood', 'the return gate loads Main Street');
   assert.match(arrived.destination, /Chester/);
