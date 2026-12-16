@@ -6,6 +6,7 @@ const FAMILY = Object.freeze({
   [FAMILY_MOTHER]: {
     name: 'Mom',
     opening: 'Charlotte is two hours. Call when you get there.',
+    packed: 'Boxes and music gear are ready? Okay. Call me when you get to Charlotte.',
     morning: 'I put some breakfast out. Sit down before it gets cold.',
     day: 'I just put the laundry on. Tell me how the apartment is coming along.',
     evening: 'There is a plate for you in the kitchen, same as always.',
@@ -15,6 +16,7 @@ const FAMILY = Object.freeze({
   'ray-stackhouse': {
     name: 'Dad',
     opening: 'Check your mirrors and take your time getting onto the highway.',
+    packed: 'Bring the car back with gas in it. And take your time getting onto the highway.',
     morning: 'I will check the oil after coffee. How is your car running?',
     day: 'I have been meaning to fix that shelf. Tell me what you are building.',
     evening: 'The game is on if you want to stay for a while.',
@@ -24,6 +26,7 @@ const FAMILY = Object.freeze({
   'nia-stackhouse': {
     name: 'Nia',
     opening: 'Send the first track to me before anyone else hears it.',
+    packed: 'You packed the whole studio. Send me the first track you make up there.',
     morning: 'I am about to get ready. Did you bring any new music?',
     day: 'I am making a playlist. The next slot is yours if it is good.',
     evening: 'I am keeping my headphones on until your new track is done.',
@@ -87,7 +90,10 @@ export function talkToFamily(save, id, { day, hour, opening = false, at = Date.n
   const part = dayPart(hour);
   const returned = hasMoved(save) && !opening;
   const hasKeys = Boolean(readLife(save).apartment?.keys);
-  const line = already ? person.repeat : opening ? person.opening
+  const done = save.world?.entry?.movingDay?.done;
+  const packed = opening && save.world?.entry?.stage === 'family-home' && Array.isArray(done) &&
+    done.includes('pack') && done.includes('gear') && !done.includes('leave');
+  const line = packed ? person.packed : already ? person.repeat : opening ? person.opening
     : returned && hasKeys && part === 'day' ? person.keys : person[part];
   if (already) return { save, speaker: person.name, line, already, visitCompleted: false };
   return settleVisit(save, {
