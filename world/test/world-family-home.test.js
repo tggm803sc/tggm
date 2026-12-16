@@ -33,33 +33,53 @@ test('a new life starts inside the family home and can walk it', () => {
   for (let i = 0; i < 5; i += 1) session.debugTick(1 / 60);
 });
 
-test('walking straight out of the front door lands in the Chester block', () => {
+test('walking across the porch reaches Chester and reverses into the living room without ACT', () => {
   const actions = [];
+  const listeners = new Map();
+  const add = dom.window.addEventListener;
+  const remove = dom.window.removeEventListener;
+  dom.window.addEventListener = (event, fn) => listeners.set(event, fn);
+  dom.window.removeEventListener = (event, fn) => {
+    if (listeners.get(event) === fn) listeners.delete(event);
+  };
   const { session, tutorials } = createHeadlessSession({
     dom,
     save: save(),
     callbacks: { onHomeAction: (action) => actions.push(action) },
   });
-  session.start('family-home');
-  assert.equal(session.debugScene().sceneId, 'scene-family-home');
+  try {
+    session.start('family-home');
+    // Stage once in the hall. After that, every crossing is driven by normal
+    // keyboard input through the live simulation, never another teleport.
+    session.debugTeleport(0, 6.1, 0);
+    const tickUntil = predicate => {
+      for (let i = 0; i < 260 && !predicate(); i += 1) session.debugTick(1 / 60);
+      assert.ok(predicate(), 'held input did not reach the checkpoint');
+    };
+    listeners.get('keydown')({ key: 'w' });
+    tickUntil(() => session.debugFoot().z >= 8.3);
+    assert.equal(session.debugScene().sceneId, 'scene-family-home', 'porch stays attached to the house');
+    assert.deepEqual(actions, []);
+    tickUntil(() => session.debugFoot().z >= 11.3);
+    listeners.get('keyup')({ key: 'w' });
+    assert.equal(session.debugScene().sceneId, 'scene-neighborhood');
+    assert.ok(tutorials.some(line => /car is in the family garage/i.test(line)), 'street guidance identifies the starter car');
+    assert.equal(session.debugVehicle().inScene,false,'walking outside never duplicates the starter at the curb');
+    assert.deepEqual(actions, ['leave'], 'walking out raises exactly one Moving Day leave event');
 
-  // The doorway itself is still the house: the E prompt there has to keep
-  // working, and the continuous acceptance run acts from z = 6.4.
-  session.debugTeleport(0, 6.6, 0);
-  session.debugTick(1 / 60);
-  assert.equal(session.debugScene().sceneId, 'scene-family-home', 'standing in the doorway is not the exit');
-
-  // One step past the door line and the house hands over to the street, with
-  // the player on the porch facing Main Street.
-  session.debugTeleport(0, 7.4, 0);
-  session.debugTick(1 / 60);
-  assert.equal(session.debugScene().sceneId, 'scene-neighborhood', 'the front door opens into the city');
-  const foot = session.debugFoot();
-  assert.ok(foot.z > 8 && foot.z < 11, `spawned on the porch outside the house (${foot.z})`);
-  assert.ok(Math.abs(foot.x) < 1.5, 'in front of the door, not across the block');
-  assert.ok(tutorials.some((line) => /still in the family garage/i.test(line)), 'the street says where the car really is');
-  assert.equal(session.debugVehicle().inScene,false,'a walk outside never duplicates the starter at the curb');
-  assert.deepEqual(actions, ['leave'], 'walking out is the same event as pressing E at the door');
+    listeners.get('keydown')({ key: 's' });
+    tickUntil(() => session.debugFoot().z <= 8.3);
+    assert.equal(session.debugScene().sceneId, 'scene-family-home', 'the return crosses to the house before the door');
+    tickUntil(() => session.debugFoot().z <= 6.3);
+    listeners.get('keyup')({ key: 's' });
+    assert.equal(session.debugScene().sceneId, 'scene-family-home');
+    assert.ok(Math.abs(session.debugFoot().x) < 0.15, 'the player stayed on the center route');
+    assert.deepEqual(actions, ['leave'], 'returning did not repeat the leave event');
+  } finally {
+    session.destroy();
+    dom.window.addEventListener = add;
+    dom.window.removeEventListener = remove;
+  }
 });
 
 test('coming back in through the front door stands in the living room', () => {
