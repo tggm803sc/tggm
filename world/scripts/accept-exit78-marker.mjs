@@ -44,7 +44,7 @@ try {
     // Same clock and night light for both A/B states; sample deterministic fixture days.
     for (let day = 1; day <= 28 && (!clear.length || !storms.length); day++) {
       session.debugSetDay(day);
-      session.debugSetHour(23);
+      session.debugSetHour(21);
       const w = session.debugState.weather;
       if (w.rain === 0 && w.wetness < 0.16) clear.push(day);
       if (w.rain >= 0.8) storms.push(day);
@@ -62,7 +62,7 @@ try {
       active.fuel = fuel; // Fixture-only way to stop/start the installed SpotLight; no replacement light.
       session.syncSave(save);
       session.debugSetDay(day);
-      session.debugSetHour(23);
+      session.debugSetHour(21);
       session.setWeatherFx(fx);
       session.debugDrive({ x:29.4, z:174, speed:0, heading:Math.PI });
       session.debugSetVehicleCamera('hood');
