@@ -26,6 +26,7 @@ import { buildApartments } from './apartment-scene.js';
 import { createApartmentFurnitureGhost, refreshApartmentFurniture } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
+import { openStarterBuild, showStarterShelf, starterShelf } from './starter-bedroom-build.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
@@ -369,6 +370,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let furnitureBuild = null;
+  let starterBuildView = null;
   let furnitureGhost = null;
   function clearFurnitureGhost(){
     if(!furnitureGhost)return;
@@ -632,6 +634,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    starterBuildView=null;
     clearFurnitureGhost();
     furnitureBuild?.close();
     furnitureBuild = null;
@@ -1876,6 +1879,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
+      showStarterShelf(sceneInfo,starterShelf(save),group=>engine.disposeScene(group));
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
     } else if (sceneId === 'scene-corridor') {
@@ -3341,6 +3345,35 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const sleeping = furnitureSeat.seat.kind === 'sleep';
       setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…'
         : sleeping ? 'Press E to get out of bed · move to get up' : 'Press E to stand up · move to stand');
+      return;
+    }
+    // Free, reversible first build, available before leaving the family house.
+    if (currentSceneId==='scene-family-home' && !currentMissionId && !furnitureBuild &&
+        footState.grounded && Math.hypot(player.x+5.25,player.z+2.0)<0.68) {
+      setPrompt('Press E for Build Mode · place a bedroom shelf');
+      if (interactPressed) {
+        interactPressed=false; keys.clear();
+        const scene=sceneInfo;
+        const display=slot=>{if(sceneInfo===scene)showStarterShelf(scene,slot,group=>engine.disposeScene(group));};
+        starterBuildView=scene;
+        const editor=openStarterBuild({
+          initial:starterShelf(save),
+          onPreview:display,
+          onApply:slot=>{
+            if(sceneInfo!==scene || mode!=='foot')return false;
+            const next=callbacks.onStarterShelf?.(slot);
+            if(!next)return false;
+            save=next; display(starterShelf(save)); return true;
+          },
+          onClose:()=>{
+            if (furnitureBuild !== editor) return;
+            furnitureBuild=null;starterBuildView=null;
+            display(starterShelf(save));keys.clear();interactPressed=false;
+            engine.renderer.domElement.focus?.();updateCamera(1 / 60, true);
+          },
+        });
+        furnitureBuild=editor;
+      }
       return;
     }
     // Build/Buy is local to the tenant's reserved furnishing area. The
@@ -6561,6 +6594,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (starterBuildView && starterBuildView===sceneInfo && currentSceneId==='scene-family-home') {
+      hud.setPortraitHorizon?.(null);
+      engine.camera.position.set(-6.0,2.25,-2.85);
+      // Keep the wall-mounted shelf above the bottom-docked touch controls.
+      engine.camera.lookAt(-6.0,.22,-6.76);
+      return;
+    }
     if (mode !== 'vehicle' || photoMode || cinematicFrame || observePose) hud.setPortraitHorizon?.(null);
     if (photoMode) {
       applyPhotoCamera(delta);
@@ -9351,6 +9391,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         sceneId: currentSceneId,
         venue: sceneInfo?.venue?.id || null,
         signature: signature?.group?.name || null,
+        starterShelf: sceneInfo?.starterShelf?.object ? { slot: sceneInfo.starterShelf.slot, x: sceneInfo.starterShelf.object.position.x } : null,
         props: signature?.group?.children?.length || 0,
         meshes,
         colliders: sceneInfo?.colliders?.length ?? 0,
