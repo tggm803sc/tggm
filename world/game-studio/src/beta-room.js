@@ -28,6 +28,7 @@ export function mountBetaRoom() {
     </div>
     <div class="beta-controls">
       <p role="status" data-beta-status>Waiting for the game…</p>
+      <p class="note" data-beta-codex-scope>Codex game-only link: not connected. This handoff enables only the TGG controls in this room.</p>
       <p data-live-vehicle aria-label="Live vehicle readout" hidden></p>
       <button type="button" class="button primary" data-beta-grant>Hand over game controls</button>
       <label><input type="checkbox" data-beta-auto-grant> Auto-approve game control for this room</label>
@@ -335,7 +336,7 @@ export function mountBetaRoom() {
         live.hidden = true;
         live.textContent = '';
       }
-      status.textContent = `${armed ? 'Handoff active' : 'Your controls'} · ${m.scene} · ${m.mode}`;
+      status.textContent = `${armed ? 'Handoff active (Studio controls only)' : 'Your controls'} · ${m.scene} · ${m.mode}`;
     }
   });
   for (const button of buttons) {
