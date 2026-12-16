@@ -1,0 +1,55 @@
+{
+  "schema": "tgg.merger.pins.v1",
+  "repository": "tggm803sc/tggm",
+  "pins": {
+    "trunk": {
+      "branch": "main",
+      "sha": "99f889ef8bc4efad054c135c2e055f2579e131e0"
+    },
+    "stack": {
+      "branch": "dot/tgg-forge-pr-stack",
+      "sha": "be490c1a996bcaa72f3c1f36c4d92bf6a188106f",
+      "number": 753,
+      "check": {
+        "name": "TGG FORGE CI",
+        "run": 49664993979
+      }
+    },
+    "seat": {
+      "branch": "dot/q006-preserve-continued-seat-through-avatar",
+      "sha": "1928ee9ca00f8c8d6c3a49f904a077b5d4383972",
+      "number": 817,
+      "check": {
+        "name": "TGG Q006 Continue passenger seat regression",
+        "run": 49780939235
+      }
+    },
+    "sign": {
+      "branch": "dot/world-q035-richburg-arrival-sign-visual",
+      "sha": "e9a4c88f7ebd789aa42e32d4aebb1b55ed537bc2",
+      "number": 837,
+      "check": {
+        "name": "TGG Q035 Richburg paired arrival signage",
+        "run": 49800030731
+      }
+    }
+  },
+  "importedBlobs": {
+    "tgg-forge/packages/merge-intelligence/package.json": "503687237efad160e0bdae3c08510bcd402c52d8",
+    "tgg-forge/packages/merge-intelligence/stack/README.md": "6bae4a5f50dd9189a6a296d979b0d4d42431c937",
+    "tgg-forge/packages/merge-intelligence/stack/report.mjs": "56114d047de586c9f5080715afd97f65e85cb0e8",
+    "tgg-forge/packages/merge-intelligence/stack/report.test.mjs": "853d06a079800e4b888956f04f2b400e16bf79d5",
+    "tgg-forge/packages/merge-intelligence/stack/cli.mjs": "20ec0305b2a264667adfbeffb3944f63dd1268ac",
+    "world/scripts/accept-q006-seat-continue.mjs": "382892c32b98218438292ca2a10ee075e8ee831f",
+    "world/src/world/game/session.js": "4a50af92eb960f2417461c84c0108d3cdebc770e",
+    "world/scripts/check-richburg-arrival-signs.mjs": "eb5c03d3b1863ef0a2ef081015228bc7df0dfc9d",
+    "world/src/world/game/corridor-scene.js": "0d6b69ae7decc71d465654f4f06a814787672975"
+  },
+  "candidateBranch": "dot/forge-merger-exact-817-837",
+  "combinedChecks": [
+    "compiled-build-and-units",
+    "passenger-continue",
+    "north-approach",
+    "south-approach"
+  ]
+}
