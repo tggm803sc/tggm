@@ -1,3 +1,4 @@
+import { mountPrivateTeamViewerHost, mountPrivateTeamViewerWatch } from './private-team-viewer.js';
 import { mountTeamViewer } from './team-viewer.js';
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
@@ -6,6 +7,9 @@ import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
 export function mountBetaRoom() {
   const host = document.querySelector('[data-beta-room]');
   if (!host) return;
+  // Only a separately approved private ingress may opt this view in. No URL switch.
+  const privateViewerEnabled = host.getAttribute('data-private-team-viewer') === 'enabled';
+  if (mountPrivateTeamViewerWatch(host, privateViewerEnabled)) return;
   host.innerHTML = `
   <div class="section-head"><div><p class="eyebrow">TGG GAME STUDIO / PRIVATE BETA</p><h2>Shared Test Room</h2>
   <p>Play or watch the same Digital Mindset game here. This room cannot control your desktop, publish, or read your regular career.</p></div></div>
@@ -36,6 +40,14 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-team-viewer-stop disabled>Stop Live Share</button>
         <p role="status" data-team-viewer-status>Not sharing.</p>
         <div data-team-viewer-picture></div>
+        <div data-private-view-host hidden>
+          <p class="note">Private Link shares only this disposable game’s picture with one separate authenticated session.</p>
+          <button type="button" class="button secondary" data-private-view-start disabled>Start Private Share</button>
+          <button type="button" class="button secondary" data-private-view-stop disabled>Stop Private Share</button>
+          <label for="private-view-invite">One-use private watch link</label>
+          <input id="private-view-invite" data-private-view-invite readonly hidden>
+          <p role="status" data-private-view-status>Not sharing privately.</p>
+        </div>
       </section>
       <div class="beta-pad" aria-label="Game controls">
         <button type="button" class="button secondary" data-key="w">Forward</button>
@@ -133,10 +145,17 @@ export function mountBetaRoom() {
   });
   const feedFresh = () => lastSceneAt != null &&
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
-  const teamViewer = mountTeamViewer(host.querySelector('[data-team-viewer]'), () => {
+  const gameCanvas = () => {
     if (!feedFresh() || presenting()) return null;
     return frame.contentDocument?.querySelector('.w-canvas-host canvas');
-  });
+  };
+  const localViewer = mountTeamViewer(host.querySelector('[data-team-viewer]'), gameCanvas);
+  const privateViewer = privateViewerEnabled
+    ? mountPrivateTeamViewerHost(host.querySelector('[data-private-view-host]'), gameCanvas)
+    : null;
+  const teamViewer = {
+    setReady(value) { localViewer.setReady(value); privateViewer?.setReady(value); },
+  };
   frame.addEventListener('load', () => teamViewer.setReady(false));
   document.addEventListener('fullscreenchange', () => teamViewer.setReady(feedFresh() && !presenting()));
   const canDrive = () => armed && feedFresh();
