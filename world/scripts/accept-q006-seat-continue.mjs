@@ -131,7 +131,7 @@ async function check(seat,action){
     await page.screenshot({path:join(out,label+'-failed.png')}).catch(()=>{});
     throw e;
   }finally{
-    release();await page.close();
+    await release().catch(()=>{});await page.close();
   }
 }
 try{
