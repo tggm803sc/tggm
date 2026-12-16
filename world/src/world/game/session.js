@@ -1,7 +1,7 @@
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
-import { createHouseholdVisual } from './household-cast.js';
+import { createHouseholdFallback, createHouseholdVisual } from './household-cast.js';
 /**
  * TGG World playable session.
  *
@@ -1127,8 +1127,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
-    const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
-    const visual = currentSceneId === 'scene-family-home'
+    const detail = engine.settings.mobile ? 'mobile' : 'hero';
+    const household = currentSceneId === 'scene-family-home';
+    const fallback = (household && createHouseholdFallback(data.id, { detail }))
+      || buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail });
+    const visual = household
       ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
