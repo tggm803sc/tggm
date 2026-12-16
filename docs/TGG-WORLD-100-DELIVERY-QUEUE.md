@@ -81,7 +81,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 053 | Align hands to one door handle and one packed box at gameplay distance. |
 | 054 | Verify NPC look-at during dialogue and return to their prior activity. |
 | 055 | Verify departure cinematics support Skip, reduced motion and normal steering afterward. |
-| 056 | Blend bedroom, garage and street ambience across departure. |
+| 056 | Blend bedroom, garage and street ambience across departure. **Draft [#768](https://github.com/tggm803sc/tggm/pull/768):** existing scene audio crossfades, but bedroom and garage formerly shared a bed. Adds a distinct inside-garage tone with guarded boundary changes and no scene reload. Focused tests and build passed; live browser mix proof is separate. |
 | 057 | Verify engine, tires and door audio match speed, surface and interaction. **Source proof on `99f889e`:** 36 vehicle mechanics/controller/audio tests cover engine and tyre descriptors, Web Audio node bindings and sedan door entry/exit mechanics. This does not yet certify the audible mix through a normal street drive. |
 | 058 | Check subtitle readability in bright, dark and narrow views. **Disposable game HUD passed in cloud Chromium:** the same long QA caption wrapped at 390×844 and remained inside the viewport without overlapping its prompt in bright and dark desktop views and a narrow daylight view. 13 px text, dark translucent backplate. This is the actual HUD with a staged QA line, not dialogue/audio or physical-phone proof. |
 | 059 | Give essential actions equivalent keyboard, touch and supported TV focus labels. **Scoped existing draft evidence:** [#521](https://github.com/tggm803sc/tggm/actions/runs/49089382197/job/151002182033) verified keyboard/touch and emulated TV D-pad, OK/Back, one wake, menu/save and garage throttle on its exact draft. No physical Samsung pass or live claim. |
@@ -104,16 +104,16 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 ## 8. Careers and progression
 | ID | Deliverable |
 |---|---|
-| 071 | Artist: record, review and credit one approved test take exactly once. |
-| 072 | Producer: verify an approved arrangement and credit beyond Rome’s first payout. |
+| 071 | Artist: record, review and credit one approved test take exactly once. **Source/domain proof:** the current scored synthetic take, no-take/no-pay, single master release and subsequent royalties tests pass. An approved audible actor take and a real browser credit run are not implied. |
+| 072 | Producer: verify an approved arrangement and credit beyond Rome’s first payout. **Source/domain proof:** booking → cut → one scored settlement → label terms is tested on current studio code. Rome’s playable payout is separate. Arrangement approval and producer release credit still need their dedicated browser run. |
 | 073 | DJ: test a playable crowd-reactive set with a clear result and receipt. |
 | 074 | Actor/filmmaker: test audition through shot using existing production tools. |
 | 075 | Creator: complete one brief → edited story → scored result without external posting. |
 | 076 | Entrepreneur: verify one venue shift, visible costs and single settlement. |
-| 077 | Promoter: test one in-game event’s planning, booking, turnout and settlement. |
+| 077 | Promoter: test one in-game event’s planning, booking, turnout and settlement. **Source/domain proof:** the booking and Crown tests cover accepting a night, turnout, a performance rating, one completion through venue payout and saved receipts. A real Promoter-career browser route remains separate. |
 | 078 | Link two careers through one job without combining or duplicating their rewards. |
-| 079 | Verify local reputation changes the intended venue but not unrelated districts. |
-| 080 | Verify changing careers preserves earlier credits and save identity. |
+| 079 | Verify local reputation changes the intended venue but not unrelated districts. **Source/domain proof:** career loops record venue-specific attendance/reputation, eligibility and penalties; Crown audience/quality changes the rating. One same-build in-world cross-district isolation measurement still needed. |
+| 080 | Verify changing careers preserves earlier credits and save identity. **Source/domain proof:** switching banks the prior career, returning resumes its rank, two careers cannot pay for the same day, and both survive serialized save restore. No conversion of a regular career or physical browser proof. |
 
 ## 9. Android, TV and co-op
 | ID | Deliverable |
@@ -132,15 +132,15 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 ## 10. Build, evidence and release
 | ID | Deliverable |
 |---|---|
-| 091 | Map exact heads, owners and dependencies in Headquarters without duplicating projects. |
+| 091 | Map exact heads, owners and dependencies in Headquarters without duplicating projects. **Existing read-only [#753 PR Stack](https://github.com/tggm803sc/tggm/pull/753):** verified dependency/revision snapshot ranks #719 behind #717 and does not change branches, grant approval or merge. Branch-owner confirmation for unrelated TGG work remains independent. |
 | 092 | Give each active scene a production card with entrypoint, owner and acceptance checks. |
-| 093 | Save a disposable checkpoint and receipt only after major verified routes. |
+| 093 | Save a disposable checkpoint and receipt only after major verified routes. **Reusable isolated test runners:** [#761 Richburg](https://github.com/tggm803sc/tggm/pull/761) records both routes without touching canonical saves, [#766 Chester shift](https://github.com/tggm803sc/tggm/pull/766) records one payout across Continue. [#767](https://github.com/tggm803sc/tggm/pull/767) adds an opt-in fixed localhost queue and strict build ID/stop rules; no unattended The-Studio launch. |
 | 094 | Require the running app, test receipt and private shelf to agree on the exact build ID. |
-| 095 | Reject blank, HUD-only or mismatched-camera visual comparisons. |
+| 095 | Reject blank, HUD-only or mismatched-camera visual comparisons. **Existing gate:** [#723](https://github.com/tggm803sc/tggm/pull/723) rejects the known blank/HUD-only bedroom capture; guarded matching before/after frames for Chester, Meridian and Studio 808 passed. Production remains held for review. |
 | 096 | Distinguish setup outages, gameplay failures and artifact upload failures in Autopilot. |
 | 097 | Verify private installer bytes, checksum, revision, expiry and allowed recipient. |
-| 098 | Test a delta update and rollback in a disposable setup without changing ordinary saves. |
-| 099 | Attach exact-head evidence and keep genuinely independent approval mandatory. |
+| 098 | Test a delta update and rollback in a disposable setup without changing ordinary saves. **Windows QA candidate:** corrected [#756](https://github.com/tggm803sc/tggm/pull/756) exact `3d70e2c` passed Windows content-only staging/rollback and the checksum was verified independently. This is hosted package proof, not an update staged on The-Studio or a remote viewer link. |
+| 099 | Attach exact-head evidence and keep genuinely independent approval mandatory. **Gate unchanged:** queue release watchers still verify independent review and exact tests. As of the latest check #717/#720/#723 each had no submitted review. No bot approval, no merge, and no release are assumed. |
 | 100 | Verify public smoke and deployed build stamp before counting any milestone as live. |
 
 Existing lanes: [drive-home detour #460](https://github.com/tggm803sc/tggm/pull/460), [seated breakfast #719](https://github.com/tggm803sc/tggm/pull/719), [silent Studio 808 #720](https://github.com/tggm803sc/tggm/pull/720), [optional CGI #723](https://github.com/tggm803sc/tggm/pull/723), [PR Stack #753](https://github.com/tggm803sc/tggm/pull/753).
