@@ -112,11 +112,33 @@ export const CHROMATIC_ABERRATION_SHADER = {
   ].join('\n'),
 };
 
+// Film-inspired grade on the already tone-mapped output: warm practical lights,
+// cooler shadows, and a smooth shoulder. Preserve black, transparency and HUD.
+export const WARM_CGI_SHADER = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: COLOR_GRADING_SHADER.vertexShader,
+  fragmentShader: [
+    'uniform sampler2D tDiffuse;',
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vec4 tex = texture2D(tDiffuse, vUv);',
+    '  vec3 c = clamp(tex.rgb, 0.0, 1.0);',
+    '  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+    '  float warm = smoothstep(0.18, 0.82, y);',
+    '  float cool = (1.0 - warm) * smoothstep(0.015, 0.24, y);',
+    '  vec3 tint = warm * vec3(0.13, 0.025, -0.11) + cool * vec3(-0.09, 0.017, 0.14);',
+    '  c = clamp(c + tint * c * (1.0 - c), 0.0, 1.0);',
+    '  c = mix(c, c * (1.07 - 0.07 * c), 0.55);',
+    '  gl_FragColor = vec4(clamp(c, 0.0, 1.0), tex.a);',
+    '}',
+  ].join('\n'),
+};
+
 /** Add a cinematic pass chain to an existing EffectComposer. */
-export function addCinematicPasses(composer, { grading = true, grain = true, aberration = true } = {}) {
+export function addCinematicPasses(composer, { style = 'standard', grading = true, grain = true, aberration = true } = {}) {
   const passes = [];
   if (grading) {
-    const gradingPass = new ShaderPass(COLOR_GRADING_SHADER);
+    const gradingPass = new ShaderPass(style === 'warm-cgi' ? WARM_CGI_SHADER : COLOR_GRADING_SHADER);
     gradingPass.enabled = true;
     composer.addPass(gradingPass);
     passes.push(gradingPass);

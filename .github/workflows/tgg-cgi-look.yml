@@ -1,0 +1,42 @@
+name: TGG CGI look - matched real-game captures
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/cinematic-post.js'
+      - 'world/scripts/accept-tgg-cgi-look.mjs'
+      - '.github/workflows/tgg-cgi-look.yml'
+permissions:
+  contents: read
+jobs:
+  cgi-look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install chromium
+      - name: Capture matching scenes from standard and CGI looks
+        env:
+          TGG_CGI_EVIDENCE: ${{ runner.temp }}/tgg-cgi-look
+        run: |
+          mkdir -p "$TGG_CGI_EVIDENCE"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > "$TGG_CGI_EVIDENCE/preview.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          set -o pipefail
+          node scripts/accept-tgg-cgi-look.mjs 2>&1 | tee "$TGG_CGI_EVIDENCE/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-cgi-look-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-cgi-look/
+          if-no-files-found: warn
+          retention-days: 14
