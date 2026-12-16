@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { resolveVehicleFootprint } from '../src/world/driving.js';
+import { vehicleConfig } from '../src/world/game/vehicle-config.js';
 
 const [base,out]=process.argv.slice(2),u=new URL(base);
 assert.ok(out&&u.protocol==='http:'&&u.hostname==='127.0.0.1'&&u.pathname==='/world.html'&&!u.search&&!u.hash&&!u.username&&!u.password);
@@ -20,6 +22,19 @@ const set=async keys=>{
   for(const k of keys)if(!held.has(k)){await page.keyboard.down(k);held.add(k);}
 };
 const markers=[];
+const c=vehicleConfig('family-sedan').collision;
+const stock={radius:c.halfWidth??c.radius,halfLength:c.halfLength??1.3};
+function inspectTarget(d,b) {
+  const corrected=resolveVehicleFootprint(d,[b],stock);
+  const correction=Math.hypot(corrected.x-d.x,corrected.z-d.z);
+  const sin=Math.sin(d.heading),cos=Math.cos(d.heading);
+  const gap=Math.min(...[stock.halfLength,0,-stock.halfLength].map(offset=>{
+    const x=d.x+sin*offset,z=d.z+cos*offset;
+    const dx=Math.max(b.minX-x,0,x-b.maxX),dz=Math.max(b.minZ-z,0,z-b.maxZ);
+    return Math.hypot(dx,dz)-stock.radius;
+  }));
+  return {correction,gap,impact:corrected.impact};
+}
 try{
   await page.goto(u.href,{waitUntil:'domcontentloaded'});
   const click=name=>page.getByRole('button',{name}).first().click(), next=()=>click(/^continue$/i);
@@ -79,7 +94,8 @@ try{
         const dx=Math.max(0,b.minX-(d.x+rx),(d.x-rx)-b.maxX);
         const dz=Math.max(0,b.minZ-(d.z+rz),(d.z-rz)-b.maxZ);
         const overlap=(d.x+rx>b.minX&&d.x-rx<b.maxX&&d.z+rz>b.minZ&&d.z-rz<b.maxZ);
-        return {id:i,x:(b.minX+b.maxX)/2,z:(b.minZ+b.maxZ)/2,gap:Math.hypot(dx,dz),overlap};
+        return {id:i,x:(b.minX+b.maxX)/2,z:(b.minZ+b.maxZ)/2,gap:Math.hypot(dx,dz),overlap,
+          minX:b.minX,minZ:b.minZ,maxX:b.maxX,maxZ:b.maxZ};
       });
       return {ms:Math.round(ts),scene:s.sceneId,vehicle:s.vehicle,drive:d,camera:p,guide:g,
         hits:s.trafficHits,violations:s.violations,cash:save.profile.cash,
@@ -89,7 +105,7 @@ try{
     const step=ts=>{
       if(qa.finished)return;
       const r=qa.row(ts),last=qa.trace.at(-1);
-      if(!last||r.drive.z!==last.drive.z||r.drive.x!==last.drive.x||r.scene!==last.scene)qa.trace.push(r);
+      if(!last||r.drive.z!==last.drive.z||r.drive.x!==last.drive.x||r.scene!==last.scene||r.ms-last.ms>=180)qa.trace.push(r);
       if(points.length&&r.scene==='scene-corridor'&&r.drive.z<=points[0][0]){
         const [z,name]=points.shift();qa.frames.push({name,z,frame:r,png:window.__TGG_WORLD__.session.captureFrame()});
       }
@@ -139,9 +155,12 @@ try{
     const cap=shared?4.8:Math.abs(angle)>.25?5:segment===points.length-2?5.4:8.2;
     if(hazard){
       keys.clear();keys.add('Space');yieldObservations++;
-      if(!priorYield)yieldEvents.push({start:r.ms,actor:hazard.id,player:c,other:hazard});
+      if(!priorYield)yieldEvents.push({start:r.ms,actor:hazard.id,player:c,other:hazard,brakeFrames:0,minSpeed:Math.abs(c.speed)});
+      const event=yieldEvents.at(-1);
+      event.brakeFrames++;
+      event.minSpeed=Math.min(event.minSpeed,Math.abs(c.speed));
     }else{
-      if(priorYield)yieldEvents.at(-1).released={ms:r.ms,player:c};
+      if(priorYield){const event=yieldEvents.at(-1);event.released={ms:r.ms,player:c,other:r.targets.find(t=>t.id===event.actor)};}
       if(c.speed<cap-.7)keys.add('w');
       if(c.speed>cap+1.3)keys.add('Space');
     }
@@ -171,10 +190,16 @@ try{
   const maxSpeed=Math.max(...road.map(f=>f.drive.speed));
   const collisionOverlap=road.some(f=>f.targets.some(a=>a.overlap));
   const minGap=Math.min(...road.flatMap(f=>f.targets.map(a=>a.gap)));
+  const projected=road.flatMap(f=>f.targets.map(a=>({...inspectTarget(f.drive,a),at:f.ms,actor:a.id})));
+  const stockContacts=projected.filter(row=>row.correction>1e-6||row.gap< -1e-6||row.impact>1e-6);
+  const minimumStockGap=Math.min(...projected.map(row=>row.gap));
+  const passedYield=yieldEvents.filter(e=>e.brakeFrames>=2&&e.released?.other&&
+    e.released.other.z>e.released.player.z&&e.released.other.z>e.other.z&&
+    (e.minSpeed<1||e.minSpeed<Math.abs(e.player.speed)-0.4));
   const movers=start.targets.filter(a=>road.some(f=>f.targets.some(b=>b.id===a.id&&Math.abs(b.z-a.z)>=5))).length;
   const receipt={fixture:'New career, one stationary x25.4/z248 stage; actual phone Map Chester Drive button pins GPS; actual W/A/D/Space follow previously proven pavement waypoints; no waypoint installs or synthetic handoff',phoneRow,
     browser:browser.version(),start,roadEnd,crossing,last,maxSpeed,collisionOverlap,minGap,movers,markers,
-    samples:road.length,yieldObservations,yieldEvents,diag:errors};
+    samples:road.length,yieldObservations,yieldEvents,passedYield,stock,minimumStockGap,stockContactCount:stockContacts.length,stockContacts:stockContacts.slice(0,10),diag:errors};
   await writeFile(join(out,'receipt.json'),JSON.stringify(receipt,null,2));
   console.log('Q011 receipt',JSON.stringify({...receipt,markers:markers.map(f=>({name:f.name,z:f.frame.drive.z,x:f.frame.drive.x,guide:f.frame.guide}))}));
   assert.ok(crossing&&crossing.drive.canDrive,'Did not reach Chester seated.');
@@ -182,7 +207,10 @@ try{
   assert.ok(roadEnd.drive.z>11.8&&roadEnd.drive.z<15 && Math.abs(roadEnd.drive.x)<3.5,'Not the authored SC-9 deck handoff.');
   assert.ok(road.some(f=>f.drive.z<105&&f.drive.z>83&&f.drive.x<18&&f.drive.x>7),'Did not use the published diagonal connector.');
   assert.ok(road.every(f=>f.hits===start.hits&&f.violations===start.violations&&f.condition===start.condition&&f.cash===start.cash));
-  assert.ok(movers>=3&&minGap>0&&!collisionOverlap&&maxSpeed<16.7);
+  assert.ok(movers>=3&&maxSpeed<16.7,'Traffic or approach speed not verified.');
+  assert.equal(stockContacts.length,0,'Actual stock three-probe vehicle footprint overlapped traffic.');
+  assert.ok(minimumStockGap>0.02,'Stock clearance did not exceed the telemetry rounding envelope.');
+  assert.ok(passedYield.length>0,'No observed braking and passage by the same oncoming actor.');
   assert.ok(road.every(f=>/Chester/i.test(f.guide?.destination??'')&&!f.guide?.offRoute),'Pinned guidance dropped or called valid route off-road.');
   assert.ok(Math.abs(start.guide.remaining-(start.drive.z-12))<.2&&roadEnd.guide.remaining<3);
   assert.match(markers[1].frame.guide?.next?.label??'',/Exit 78/i);
