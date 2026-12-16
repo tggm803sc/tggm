@@ -1,0 +1,57 @@
+name: TGG Studio 808 combined same-save browser proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/accept-studio808-combined.mjs'
+      - '.github/workflows/tgg-studio808-combined.yml'
+permissions:
+  contents: read
+jobs:
+  story:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Exact story unit tests and production build
+        working-directory: world
+        run: |
+          node --test test/digital-mindset.test.js test/world-studio-take-review.test.js test/world-studio-booking.test.js test/world-studio-career-flow.test.js test/world-studio-recording.test.js test/world-studio-release.test.js
+          npm run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Verify silent story, then paid review/discard/keep and Continue in the same save
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        working-directory: world
+        run: |
+          set -euo pipefail
+          printf 'base=%s\nhead=%s\ncomparison=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > ../q685-revision.txt
+          sha256sum src/world/{digital-mindset.js,game/digital-mindset-panel.js,game/session.js} test/digital-mindset.test.js src/world/game/studio-take-ui.js test/world-studio-take-review.test.js >> ../q685-revision.txt
+          python3 -m http.server 41985 --bind 127.0.0.1 --directory dist > ../q685-loopback.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:41985/world.html >/dev/null
+          node scripts/accept-studio808-combined.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-studio808-combined
+          path: |
+            browser-receipt.json
+            q685-revision.txt
+            q685-loopback.log
+            *-continue.png
+            *-failed.png
+          if-no-files-found: warn
+          retention-days: 7

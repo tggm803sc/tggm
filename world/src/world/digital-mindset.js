@@ -1,6 +1,11 @@
 import { receiveMessage, threadFor, readPhone } from './phone.js';
 
 export const MISSION = 'digital-mindset';
+export const ARTIST_CREDIT = 'Yung Superstar';
+const STORY_FOLLOW_UP = {
+  tell: 'You chose where to go next. I saved your number for another session.',
+  keep: 'You showed me what you kept. I saved your number for another session.',
+};
 export const PRODUCER = 'maya-osei';
 export const TRACK_HASHES = new Set([
   '345ef7a6db326fab392e722aacb9731ca8e3c290ca62ade8ed0038e8b6f56c44',
@@ -14,6 +19,12 @@ export const FOLLOW_UP = {
 export function missionState(save) {
   return save?.world?.musicMissions?.[MISSION] || { step: 'invite' };
 }
+/** Maya's invite is a story appointment, not an after-hours public booking. */
+export function studioInviteDoorActive(save, { venueId, onFoot, inMission } = {}) {
+  return Boolean(save?.profile?.id && venueId === 'studio-808' && onFoot === true &&
+    inMission === false && missionState(save).step === 'drive');
+}
+
 export function advanceMindset(save, { action, choice, mix, heard = false } = {}, place = {}, at = Date.now()) {
   const state = missionState(save);
   if (!save?.profile?.id || place.inMission) return null;
@@ -23,6 +34,17 @@ export function advanceMindset(save, { action, choice, mix, heard = false } = {}
     note = INVITE;
   } else if (action === 'arrive' && state.step === 'drive' && place.atDesk) {
     next = { step: 'listen' };
+  } else if (action === 'story-answer' && state.step === 'listen' && place.onFoot && place.atDesk &&
+    Object.hasOwn(STORY_FOLLOW_UP, choice)) {
+    next = { step: 'arrange', choice };
+  } else if (action === 'save-session' && state.step === 'arrange' && place.onFoot && place.atDesk &&
+    Object.hasOwn(STORY_FOLLOW_UP, state.choice) && ['raw', 'clean'].includes(mix?.direction) &&
+    Number.isInteger(mix?.cue) && mix.cue >= 0 && mix.cue <= 197) {
+    const player = String(save.profile.name || '').trim().slice(0, 80) || 'Jordan';
+    next = { step: 'complete', choice: state.choice, session: {
+      title: player + ' · Digital Mindset', artist: ARTIST_CREDIT, cue: mix.cue, direction: mix.direction,
+    }, producer: PRODUCER };
+    note = STORY_FOLLOW_UP[state.choice];
   } else if (action === 'answer' && state.step === 'listen' && place.atDesk && heard && Object.hasOwn(FOLLOW_UP, choice)) {
     next = { step: 'mix', choice };
   } else if (action === 'save' && state.step === 'mix' && place.atDesk && heard &&

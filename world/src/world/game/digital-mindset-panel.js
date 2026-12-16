@@ -1,4 +1,4 @@
-import { INVITE, FOLLOW_UP, TRACK_HASHES, missionState } from '../digital-mindset.js';
+import { INVITE, FOLLOW_UP, ARTIST_CREDIT, TRACK_HASHES, missionState } from '../digital-mindset.js';
 import './digital-mindset.css';
 
 export function mountMindset({ root, getSave, place, transition, route }) {
@@ -48,6 +48,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     if (run.step === 'invite') {
       make('p', 'Maya · Studio 808');
       make('blockquote', INVITE);
+      make('p', 'Another message asks Jordan to pull up at the old spot. Going to the studio is his choice.');
       button('Accept studio invite', () => {
         if (transition({ action: 'accept' })) { route(); render(); }
         else status.textContent = 'Your previous progress is intact. Try again when standing in Chester.';
@@ -64,6 +65,14 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         button('Pin Studio 808', () => { panel.close(); route(); });
       } else {
         make('p', run.step === 'listen' ? 'Maya: What were you trying not to go back to?' : 'Set the cue and shape the playback EQ. Your recording stays unchanged.');
+        if (run.step === 'listen') {
+          make('p', 'Maya: You came all this way with one idea. What are you trying to leave behind?');
+          for (const [label, choice] of [['Tell her: I know what happens when I go back', 'tell'],
+            ['Keep it in the work: Let me show you what I kept', 'keep']]) {
+            button(label, () => { loop = false; audio.pause(); act('story-answer', { choice }); });
+          }
+          make('p', 'The story can be completed without playing the song.');
+        }
         const label = make('label', 'Select your Digital Mindset MP3 ');
         const file = make('input', null, label);
         file.type = 'file'; file.accept = '.mp3,audio/mpeg';
@@ -132,12 +141,37 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         }
       }
     }
+    if (run.step === 'arrange') {
+      if (!here.atDesk) {
+        make('p', 'Return to the Studio 808 desk to finish your session.');
+        button('Pin Studio 808', () => { panel.close(); route(); });
+      } else {
+        make('p', 'Maya: Pick the part worth keeping. Save that under your name.');
+        const markerLabel = make('label', 'Session cue in seconds ');
+        const marker = make('input', null, markerLabel);
+        marker.type = 'number'; marker.min = '0'; marker.max = '197'; marker.step = '1'; marker.value = '36';
+        const directionLabel = make('label', 'Session direction ');
+        const direction = make('select', null, directionLabel);
+        for (const [value, label] of [['raw', 'Keep it raw'], ['clean', 'Clean it up']]) {
+          make('option', label, direction).value = value;
+        }
+        button('Save Session', () => {
+          if (!marker.value || !marker.checkValidity()) { status.textContent = 'Choose a cue from 0 to 197 seconds.'; return; }
+          act('save-session', { mix: { cue: Number(marker.value), direction: direction.value } });
+        });
+      }
+    }
     if (run.step === 'complete') {
-      audio.pause();
+      loop = false; audio.pause();
       make('p', 'Mix saved · Maya Osei added to your phone');
-      make('blockquote', FOLLOW_UP[run.choice]);
-      make('p', 'Cue ' + run.mix.cue + 's · Low EQ ' + run.mix.lowDb + ' dB · High EQ ' + run.mix.highDb + ' dB');
-      make('p', 'Original track: Yung Superstar · Production and engineering credits retained with the original recording.');
+      if (run.session) {
+        make('p', run.session.title);
+        make('p', 'Cue ' + run.session.cue + 's · ' + (run.session.direction === 'raw' ? 'Keep it raw' : 'Clean it up'));
+      } else {
+        make('blockquote', FOLLOW_UP[run.choice]);
+        make('p', 'Cue ' + run.mix.cue + 's · Low EQ ' + run.mix.lowDb + ' dB · High EQ ' + run.mix.highDb + ' dB');
+      }
+      make('p', 'Original track: ' + ARTIST_CREDIT + ' · Production and engineering credits retained with the original recording.');
     }
     button('Close', () => panel.close());
   }
