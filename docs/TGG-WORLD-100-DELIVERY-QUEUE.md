@@ -26,16 +26,16 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 014 | Fix shoulder and guardrail transitions without narrowing real lanes. **Source proof:** [#759](https://github.com/tggm803sc/tggm/pull/759) passed 126 poses across six ramp mouths; checked paved shoulders and guardrail clearance without narrowing lanes. No defect in those samples; no runtime change or moving-camera claim. |
 | 015 | Test bridge approaches for wheel jolts, clipped views and invisible collisions. **Source proof:** [#759](https://github.com/tggm803sc/tggm/pull/759) passed four scenic deck seams and 444 poses across all six drivable lanes below two bridges. No source change; moving suspension/camera behavior still separate. |
 | 016 | Verify NPC merge gaps when the player stops, accelerates or changes lanes. **Visible Windows Chrome localhost proof (`c32305a`):** the eastbound estate stopped behind the player and kept at least 5.03 m center-to-center in 24 samples. It resumed after normal acceleration. In a second trial actual steering moved the player 3.38 m sideways, and the estate released its stop and passed in its own lane. Both had zero traffic hits or violations. This covers the staged Chester estate, not every traffic merge. |
-| 017 | Reduce distracting wet-road streaks while keeping reflective markings legible. |
+| 017 | Reduce distracting wet-road streaks while keeping reflective markings legible. **Cloud Chromium baseline on exact main `99f889e`:** lane stripes remained readable in matching hood frames, overcast 6% versus storm 75% wetness. No precipitation streaks rendered and the dark edge line was not conclusively isolated, so no shader or road change was made. |
 | 018 | Park and return to the proper carriageway at both Richburg stops. |
 | 019 | Prove two-way Rock Hill → Fort Mill → Charlotte travel through real road seams. |
-| 020 | Verify GPS recovers from a missed exit without routing through a wall or closed door. |
+| 020 | Verify GPS recovers from a missed exit without routing through a wall or closed door. **Visible localhost baseline (`c32305a`):** normal steering from a staged southbound Richburg parking detour got back onto the service lane with no traffic hit. Guide stayed on that road, lateral error fell from 22.6 m to 0.32 m, and Exit 78 remained the next turn. The actual missed-turn replan flag never fired; walls/closed doors still need a dedicated scenario. |
 
 ## 3. Family home and Apartment 2B
 | ID | Deliverable |
 |---|---|
-| 021 | On the seated-breakfast candidate, test Cancel, finish, one daily meal and Continue. |
-| 022 | Verify keyboard and touch can enter and leave the breakfast chair without snagging. |
+| 021 | On the seated-breakfast candidate, test Cancel, finish, one daily meal and Continue. **Hosted keyboard and emulated touch passed** on [seated breakfast #719](https://github.com/tggm803sc/tggm/actions/runs/49600509383), 29 steps each: early Cancel, one free meal, duplicate refusal, and Continue. #719 stays stacked on #717 and blocked for release pending independent approval. |
+| 022 | Verify keyboard and touch can enter and leave the breakfast chair without snagging. **Partial #719 proof:** normal keyboard/touch approach to the chair and automatic return to the same clear standing position passed. A separate normal walk away after the stand and physical phone testing were not exercised. |
 | 023 | Reflect packed belongings in the bedroom without advancing Moving Day early. |
 | 024 | Tie the farewell to normal gameplay and return control cleanly. |
 | 025 | Keep the 2B lease, door and mailbox consistent when keys are issued. |
