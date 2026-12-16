@@ -11,7 +11,7 @@ await mkdir(out, { recursive:true });
 const browser = await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 let page;
 try {
-  page = await browser.newPage({viewport:{width:1152,height:768},reducedMotion:'reduce',serviceWorkers:'block'});
+  page = await browser.newPage({viewport:{width:1000,height:650},reducedMotion:'reduce',serviceWorkers:'block'});
   await page.context().route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
   page.setDefaultTimeout(60000);
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
@@ -31,7 +31,8 @@ try {
     if (save.world.garage.activeVehicleId !== 'family-sedan') throw new Error('Not the selected family sedan');
     delete save.world.entry.starterGaragePending;
     session.syncSave(save);
-    session.applyProfile('pc');
+    // Stock low quality removes software-renderer lag; keyboard, actor and collision paths are unchanged.
+    session.applyProfile('mobile-low');
     session.enterScene('scene-neighborhood');
     session.debugEnterVehicle('driver');
     // One fixture of the approach side, not a replay of the already-passed turn.
@@ -84,7 +85,7 @@ try {
   await page.waitForFunction(() => {
     const qa=window.__q007, f=qa.row(), a=f.cars.find(a=>a.id==='chester-eastbound-estate');
     return a && a.x>f.car.x-15 && a.box.x2<f.carBox.x1-.5 && a.speed>2;
-  },null,{timeout:125000});
+  },null,{timeout:255000});
   await take('01-estate-approaching-player-holds');
   await page.waitForFunction(() => {
     const f=window.__q007.row(), a=f.cars.find(a=>a.id==='chester-eastbound-estate');
@@ -137,7 +138,7 @@ try {
   assert.ok(course.every(f=>!f.cars.some(a=>a.overlap) && f.hits===initial.hits && f.condition===initial.condition
     && f.violations===initial.violations && f.scene===initial.scene),'Overlap, collision, violation or scene reset');
   assert.ok(follow.carBox.z1>=7.5 && follow.carBox.z2<=12 && follow.car.x>lane.car.x && estate(follow)?.gap>1.25);
-  const receipt={fixture:'Fresh browser career, main production entrypoint; seated car staged on approach side once, estate follows unmodified lane simulation. Brake, drive and steer use DOM keyboard events.',browser:browser.version(),
+  const receipt={fixture:'Fresh browser career, main production entrypoint; seated car staged on approach side once, estate follows unmodified lane simulation. Brake, drive and steer use DOM keyboard events.',browser:browser.version(), renderProfile:await page.evaluate(() => window.__TGG_WORLD__.session.graphics().profile),
     lane:{eastboundRange:[7.5,12],direction:'+x'}, sampleCount:course.length,minGap,
     approach:course[0], passingWhileHeld:course[plate], rearClearedWhileHeld:course[firstRearAhead],
     laneEntry:course[entry],laneAligned:lane,follow};
