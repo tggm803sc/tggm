@@ -81,3 +81,14 @@ test('owner-readable status exports no paths, hashes, names or raw review detail
   assert.doesNotMatch(JSON.stringify(val.operatorSummary),/private-|private\.invalid|d{64}/);
   assert.equal(review({...good,head:'invalid'}).operatorSummary,null);
 });
+
+test('real GitHub check names with commas and parentheses are accepted',()=>{
+  const names=['Test, build and prove the bundle','Beta routes (keyboard)','Beta routes (touch)'];
+  const s={...good,requiredChecks:names,reviews:[approval],
+    checks:names.map(name=>({name,head:h,testedMerge:m,status:'completed',conclusion:'success'}))};
+  assert.deepEqual(labels(s),[]);
+  assert.deepEqual(labels({...s,checks:s.checks.slice(1)}),['check-missing-on-head:Test, build and prove the bundle']);
+  assert.deepEqual(labels({...s,checks:s.checks.map(x=>x.name==='Beta routes (keyboard)'?{...x,testedMerge:b}:x)}),['check-stale-integration:Beta routes (keyboard)']);
+  assert.deepEqual(labels({...s,checks:[...s.checks,s.checks[0]]}),['check-attempt-ambiguous:Test, build and prove the bundle']);
+  assert.deepEqual(labels({...good,requiredChecks:['Bad<check>']}),['snapshot-incomplete:']);
+});

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 const sha=/^[a-f0-9]{40}$/;
 const digest=/^[a-f0-9]{64}$/;
 const login=/^[a-z0-9-]{1,39}$/i;
-const slugs=/^[A-Za-z0-9 .:_/-]{1,100}$/;
+const checkName=/^[A-Za-z0-9 .,:_/()-]{1,100}$/;
 const profiles={
   'public-world':['integration'],
   'public-world-visual':['integration','nonblank-visuals'],
@@ -29,7 +29,7 @@ function rowProof(row,s) {
 export function reviewReleaseEvidence(s) {
   const identity=s&&sha.test(s.head??'')&&sha.test(s.base??'')&&login.test(s.prAuthor??'')&&
     Object.hasOwn(profiles,s.profile)&&Array.isArray(s.requiredChecks)&&s.requiredChecks.length>0&&
-    s.requiredChecks.length<=100&&s.requiredChecks.every(x=>typeof x==='string'&&slugs.test(x))&&
+    s.requiredChecks.length<=100&&s.requiredChecks.every(x=>typeof x==='string'&&checkName.test(x))&&
     new Set(s.requiredChecks).size===s.requiredChecks.length;
   const findings=[];
   let operatorSummary=null;
