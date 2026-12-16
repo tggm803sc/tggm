@@ -48,6 +48,8 @@ internal static class Program
                 {
                     ["--validate-package"] => 0,
                     ["--verify-bandwidth"] => VerifyBandwidth(),
+                    ["--verify-local-qa"] => StudioLocalQa.Run(bundle, false, true, null, default)
+                        .GetAwaiter().GetResult().Outcome == "dry-run" ? 0 : 2,
                     ["--stage-content-update", var zip, var sha] => StudioUpdates.Stage(zip, sha).Length == 40 ? 0 : 2,
                     ["--verify-selected-build", var commit] => StudioUpdates.Select(bundle).Commit == commit ? 0 : 2,
                     ["--use-bundled-build"] => RestoreBundled(),
@@ -81,6 +83,15 @@ internal sealed class EngineWindow : Form
     private bool deliveryBusy;
     private string? lastFailedReceipt;
     private int transientFailures;
+    private readonly ToolStripButton runLocalQa = new("Run Next Test");
+    private readonly ToolStripButton watchLocalQa = new("Watch QA") { CheckOnClick = true };
+    private readonly ToolStripButton stopLocalQa = new("Stop Test") { Enabled = false };
+    private readonly ToolStripButton showLocalQa = new("QA Receipt") { Enabled = false };
+    private readonly ToolStripLabel localQaStatus = new();
+    private CancellationTokenSource? localQaStop;
+    private StudioLocalQa.Result? lastLocalQa;
+    private bool localQaAttempted;
+    private bool closeAfterLocalQa;
     private readonly ToolStripLabel deliveryStatus = new();
     private (Rectangle Bounds, FormWindowState State, FormBorderStyle Border)? presentation;
 
@@ -138,8 +149,15 @@ internal sealed class EngineWindow : Form
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
+        runLocalQa.ToolTipText = "Run the three checks in the disposable queue once for this build.";
+        watchLocalQa.ToolTipText = "Open separate Chromium windows to watch. Off by default.";
+        runLocalQa.Click += async (_, _) => await StartLocalQa();
+        stopLocalQa.Click += (_, _) => { localQaStatus.Text = "Stopping QA…"; localQaStop?.Cancel(); };
+        showLocalQa.Click += (_, _) => OpenLocalQaReceipt();
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, reference, updates,
+            new ToolStripSeparator(), runLocalQa, watchLocalQa, stopLocalQa, showLocalQa, localQaStatus,
+            new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
         Controls.Add(tools);
@@ -152,7 +170,65 @@ internal sealed class EngineWindow : Form
             await CheckDelivery();
         };
         deliveryTimer.Tick += async (_, _) => await CheckDelivery();
+        FormClosing += (_, eventArgs) => {
+            if (localQaStop is null) return;
+            eventArgs.Cancel = true;
+            closeAfterLocalQa = true;
+            localQaStatus.Text = "Stopping QA before closing…";
+            localQaStop.Cancel();
+        };
         FormClosed += (_, _) => { deliveryStop.Cancel(); deliveryTimer.Dispose(); };
+    }
+
+    private async Task StartLocalQa()
+    {
+        if (localQaStop is not null) return;
+        if (localQaAttempted && MessageBox.Show(this,
+            "This build was already tested in this Studio session. Start the three disposable checks again?",
+            "Repeat local QA", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        using var stop = new CancellationTokenSource();
+        localQaStop = stop;
+        runLocalQa.Enabled = watchLocalQa.Enabled = false;
+        stopLocalQa.Enabled = true;
+        localQaStatus.Text = "Starting disposable QA…";
+        try
+        {
+            var progress = new Progress<string>(value => {
+                if (!IsDisposed && !stop.IsCancellationRequested) localQaStatus.Text = value;
+            });
+            lastLocalQa = await StudioLocalQa.Run(bundle, watchLocalQa.Checked, false, progress, stop.Token);
+            localQaAttempted = true;
+            showLocalQa.Enabled = true;
+            localQaStatus.Text = lastLocalQa.Outcome switch {
+                "pass" => "Local QA: 3 checks passed",
+                "fail" => "Local QA: see failed check",
+                _ => "Local QA stopped"
+            };
+        }
+        catch (OperationCanceledException) { localQaStatus.Text = "Local QA stopped"; }
+        catch (InvalidOperationException error) { localQaStatus.Text = error.Message; }
+        catch (Exception) { localQaStatus.Text = "Local QA blocked; no verified result"; }
+        finally
+        {
+            localQaStop = null;
+            runLocalQa.Enabled = watchLocalQa.Enabled = true;
+            runLocalQa.Text = localQaAttempted ? "Run QA Again…" : "Run Next Test";
+            stopLocalQa.Enabled = false;
+            if (closeAfterLocalQa && IsHandleCreated && !IsDisposed) BeginInvoke(new Action(Close));
+        }
+    }
+
+    private void OpenLocalQaReceipt()
+    {
+        if (lastLocalQa is null) return;
+        using var dialog = new Form { Text = "Local QA receipt", Width = 760, Height = 520,
+            StartPosition = FormStartPosition.CenterParent };
+        var location = new TextBox { Text = lastLocalQa.Directory, ReadOnly = true, Dock = DockStyle.Top };
+        var contents = new TextBox { Text = lastLocalQa.ReceiptText, ReadOnly = true,
+            Multiline = true, WordWrap = false, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both };
+        dialog.Controls.Add(contents);
+        dialog.Controls.Add(location);
+        dialog.ShowDialog(this);
     }
 
     private async Task CheckDelivery()
