@@ -35,7 +35,10 @@ try {
   await page.locator('[data-team-viewer-status]').filter({ hasText: 'Live · game view only' }).waitFor();
   const snap = () => page.evaluate(`(async () => {
     const v = (${getVideo.toString()})();
-    await new Promise(resolve => v.requestVideoFrameCallback(resolve));
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('No fresh frame from the game canvas')), 12000);
+      v.requestVideoFrameCallback(() => { clearTimeout(timer); resolve(); });
+    });
     const c = document.createElement('canvas'); c.width = 64; c.height = 36;
     const ctx = c.getContext('2d'); ctx.drawImage(v, 0, 0, c.width, c.height);
     const data = ctx.getImageData(0, 0, c.width, c.height).data;

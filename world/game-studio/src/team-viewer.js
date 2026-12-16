@@ -37,6 +37,8 @@ export function mountTeamViewer(panel, getCanvas) {
   start.addEventListener('click', async () => {
     if (!ready || stream) return;
     let startedStream;
+    let startupTimer;
+    status.textContent = 'Waiting for the first game frame…';
     try {
       const canvas = getCanvas();
       const target = destination.contentDocument?.querySelector('video');
@@ -51,12 +53,19 @@ export function mountTeamViewer(panel, getCanvas) {
       }, { once: true });
       video.srcObject = stream;
       render();
-      await video.play();
+      await Promise.race([
+        video.play(),
+        new Promise((_, reject) => {
+          startupTimer = setTimeout(() => reject(new Error('Viewer start timed out')), 10000);
+        }),
+      ]);
       if (stream === startedStream) status.textContent = 'Live · game view only · this computer';
     } catch {
       if (startedStream && stream !== startedStream) return;
       stop();
-      status.textContent = 'Could not open the game-only viewer. Try again while the test game is running.';
+      status.textContent = 'No game picture reached the viewer. Start Live Share again while the test game is running.';
+    } finally {
+      clearTimeout(startupTimer);
     }
   });
   end.addEventListener('click', () => stop());
