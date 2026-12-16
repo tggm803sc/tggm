@@ -1,0 +1,44 @@
+name: TGG World local reputation isolation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/accept-local-reputation.mjs'
+      - '.github/workflows/tgg-world-local-reputation.yml'
+permissions:
+  contents: read
+jobs:
+  local-reputation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Record settled local standing in the rendered game
+        run: |
+          mkdir -p "$RUNNER_TEMP/local-reputation"
+          git rev-parse HEAD > "$RUNNER_TEMP/local-reputation/revision.txt"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/accept-local-reputation.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/local-reputation"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-local-reputation-isolation
+          path: ${{ runner.temp }}/local-reputation/
+          if-no-files-found: warn
+          retention-days: 7
