@@ -11,8 +11,9 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 let page,context;
 const errors=[];
+const throttle=0.28;
 try {
-  context=await browser.newContext({viewport:{width:1000,height:650},reducedMotion:'reduce',serviceWorkers:'block',
+  context=await browser.newContext({viewport:{width:1000,height:650},hasTouch:true,isMobile:true,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',
     recordVideo:{dir:out,size:{width:900,height:584}}});
   await context.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
   page=await context.newPage();
@@ -33,7 +34,7 @@ try {
   await page.evaluate(()=>{
     const {save,session}=window.__TGG_WORLD__;
     if(save.world.garage.activeVehicleId!=='family-sedan')throw new Error('Expected family Horizon');
-    // One fixture of starting position. All later movement is stock KeyW.
+    // One fixture of starting position. All later movement is stock analog touch.
     // z=640 deck is north of Richburg, before the z=700 state-line board.
     delete save.world.entry.starterGaragePending;
     session.syncSave(save);
@@ -55,7 +56,7 @@ try {
       const d=session.debugDriveState(), p=session.debugVehicleCameraFrame();
       return {ms:Math.round(ts),scene:s.sceneId,vehicle:s.vehicle,drive:d,camera:p,
         motion:session.vehicleMotion(),profile:session.graphics().profile,hits:s.trafficHits,
-        violations:s.violations,condition:save.world.garage.vehicles.find(v=>v.id==='family-sedan').condition};
+        violations:s.violations,cash:save.profile.cash,condition:save.world.garage.vehicles.find(v=>v.id==='family-sedan').condition};
     };
     qa.row=row;
     const gates=[['01-approach',618],['02-bridge-mouth',633],['03-under-deck',640],['04-body-out-camera-under',648],['05-camera-clear',657]];
@@ -79,13 +80,22 @@ try {
   assert.equal(start.camera.mode,'chase');
   assert.ok(Math.abs(start.drive.z-606)<.12 && Math.abs(start.drive.speed)<.05,JSON.stringify(start));
   console.log('Q015 start',JSON.stringify(start));
+  // Hold constant analog forward input through the existing HUD. The stock
+  // deadzone is 0.18 and stick radius 0.38*width. Full W exceeded 16.7 m/s
+  // before the span in the earlier run; no driving laws are toggled here.
+  const stick=page.locator('.w-stick');
+  await stick.waitFor({state:'visible'});
+  const r=await stick.boundingBox();
+  assert.ok(r && r.width>40 && r.height>40,'No real touch stick is available');
+  const cdp=await context.newCDPSession(page);
   await page.evaluate(()=>{window.__q015.active=true;});
-  await page.keyboard.down('w');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{
+    id:1,x:r.x+r.width/2,y:r.y+r.height/2-r.width*0.38*(0.18+0.82*throttle)}]});
   try{
     await page.waitForFunction(()=>window.__q015.frames.at(-1)?.drive.z>=660,null,{timeout:145000});
   }finally{
     await page.evaluate(()=>{window.__q015.finished=true;});
-    await page.keyboard.up('w');
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   }
   const {frames,stills}=await page.evaluate(()=>window.__q015);
   const bridgeFrames=frames.filter(f=>f.drive.z>=634 && f.drive.z<=646);
@@ -111,9 +121,9 @@ try {
     await writeFile(join(out,name+'.png'),Buffer.from(png.split(',')[1],'base64'));
     cameraStillInfo.push({name,z,frame});
   }
-  const receipt={fixture:'Actual stock northbound through-lane x10.6 below the authored northern decorative overpass at z640. One stationary approach stage, then KeyW held throughout; no camera change, mock collision, terrain/suspension override or deck driving.',
+  const receipt={fixture:'Actual stock northbound through-lane x10.6 below the authored northern decorative overpass at z640. One stationary approach stage, then ordinary emulated touch HUD joystick held at ~28% forward throughout; no camera change, mock collision, terrain/suspension override or deck driving.',
     browser:browser.version(),graphics:start.profile, daylight:'noon fixture',start,after,nativeFrames:cameraStillInfo,count:frames.length,
-    underBodySamples:bridgeFrames.length,underLensSamples:underLens.length,
+    underBodySamples:bridgeFrames.length,underLensSamples:underLens.length,peakSpeed:Math.max(...frames.map(f=>f.drive.speed)),
     cameraMaxUnderDeckY:Math.max(...underLens.map(f=>f.camera.camera.y)),
     heavePeak:Math.max(...bridgeFrames.map(f=>Math.abs(f.motion.heave))),wheelChange,
     largestApproachSteps:Object.fromEntries(['dz','speedDrop','cameraOffset','aimOffset','fov','pitch','roll','heave'].map(k=>[k,max(k)])),
@@ -128,7 +138,7 @@ try {
   assert.ok(frames.every(f=>f.scene===start.scene && f.drive.canDrive && Math.abs(f.drive.x-10.6)<.25
     && Math.abs(f.drive.heading)<.04 && f.profile===start.profile),'Lane, scene, driver or profile drift.');
   assert.ok(frames.every(f=>f.motion.source==='active' && f.condition===start.condition && f.hits===start.hits
-    && f.violations===start.violations),'Collision, violation, vehicle damage or inactive stock rig.');
+    && f.violations===start.violations && f.cash===start.cash && f.drive.speed<16.7),'Collision, violation, vehicle damage or inactive stock rig.');
   assert.ok(frames.every(f=>f.camera.mode==='chase' && !f.camera.inside && !f.camera.info.collision?.collided && !f.camera.info.collision?.fallback),'Clipped or changed stock chase camera.');
   assert.ok(underLens.every(f=>f.camera.camera.y<5.6),'Chase lens intrudes into the authored overhead beams.');
   assert.ok(max('speedDrop',nearby)<.60 && max('cameraOffset',nearby)<.85 && max('aimOffset',nearby)<.85 && max('fov',nearby)<4,
