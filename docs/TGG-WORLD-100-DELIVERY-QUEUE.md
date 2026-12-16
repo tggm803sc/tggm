@@ -15,12 +15,12 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 007 | Verify the driveway pull-out works behind moving street traffic without a reset. **Partial focused Windows Chrome pass (`c32305a`):** from the marked bay, normal keyboard input crossed onto Chester Main Street and braked without a reset or traffic hit. The street simulation showed moving cars and the 77X bus. A lane merge directly behind those vehicles is not yet verified. |
 | 008 | Save and Continue before load, after load and after departure with one starter car. **Windows Chrome localhost pass (`c32305a`):** staging only the packed departure approach in a fresh career, normal Save/Continue passed before load, after pressing E to load, and after driving onto Chester Main Street. Each restore matched slot, plate, active ID, one owned car, scene, mode, and Moving Day steps. |
 | 009 | Verify porch visibility, collision and camera framing through the house/street seam in both directions. **Partial Windows Chrome localhost proof (`c32305a`):** from the front hall, emulated touch walked out through the porch to the street; the center-line return reached the porch coordinate but remained in the street scene. Bidirectional framing and collision are not verified on this build. Compare the existing [#619 bidirectional draft](https://github.com/tggm803sc/tggm/pull/619) separately. |
-| 010 | Generate one exact-build opening beta receipt with stage timings and a last-good checkpoint. |
+| 010 | Generate one exact-build opening beta receipt with stage timings and a last-good checkpoint. **Windows Chrome localhost receipt (`c32305a`):** 72 recorded events through normal New Life, all 10 Moving Day steps, I-77, the 2B lease, boxes and one $120 chair purchase. Last verified gameplay milestone: the purchase. The next walk timed out at `(12.4, 5.19)` before sitting; no blocked-physics flag was reported. Receipt is recorded, but this route is not a complete pass. |
 
 ## 2. Roads and travel
 | ID | Deliverable |
 |---|---|
-| 011 | Align lanes, signs, traffic and GPS at the Chester I-77 split. |
+| 011 | Align lanes, signs, traffic and GPS at the Chester I-77 split. **Baseline:** the #010 normal-control run verified moving transfer to the I-77 corridor, from eastbound Chester into the lane at x=2.6, then automatic arrival at 721 East. Sign/GPS alignment and traffic at the split still need separate checks. |
 | 012 | Finish remaining Richburg southbound ramp markings and compare matched driver views. |
 | 013 | Check Exit 78 sign readability in daylight, rain and headlights. |
 | 014 | Fix shoulder and guardrail transitions without narrowing real lanes. |
