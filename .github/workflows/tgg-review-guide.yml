@@ -1,0 +1,35 @@
+name: TGG Review Guide Checks
+
+on:
+  pull_request:
+    paths:
+      - 'tgg-review/**'
+      - '.github/workflows/tgg-review-guide.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-review-guide-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review-guide-tests:
+    name: Review Guide and Review Suite tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check and tests
+        run: |
+          set -euo pipefail
+          node --check tgg-review/engine.mjs
+          node --check tgg-review/cli.mjs
+          node --check tgg-review/guide.mjs
+          node --test tgg-review/engine.test.mjs
