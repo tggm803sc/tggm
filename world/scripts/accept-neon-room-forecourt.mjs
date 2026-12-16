@@ -25,8 +25,9 @@ try {
   await next();
   await page.getByRole('button', { name: /^start career$/i }).first().click();
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.locator('.w-menu-entry:not(.is-disabled)').filter({ hasText: 'Meridian Horizon' }).first().click();
+  await page.locator('.w-menu-entry:not(.is-disabled)').filter({ hasText: 'Meridian Horizon' }).first().click({ noWaitAfter: true });
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__?.session));
+  console.log('Disposable World session loaded');
   const pose = { x: 46.6, y: 4.1, z: -24, tx: 45.7, ty: 1.6, tz: -33.8 };
   const camera = await page.evaluate(pose => {
     const s = window.__TGG_WORLD__.session;
@@ -46,6 +47,7 @@ try {
       draws: s.debugState.perf?.drawCalls };
   });
   await wait('delivery', true);
+  console.log('Noon loaded trolley rendered');
   const day = await read();
   assert.equal(day.scene, 'district');
   assert.equal(day.queueCount, 0);
