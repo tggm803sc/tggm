@@ -7,7 +7,7 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "vitest run --exclude \"**/stack/**\" && node --test stack/report.test.mjs",
+    "test": "vitest run --exclude \"**/stack/**\" && node --test stack/report.test.mjs stack/rehearse.test.mjs",
     "clean": "rm -rf dist"
   }
 }
