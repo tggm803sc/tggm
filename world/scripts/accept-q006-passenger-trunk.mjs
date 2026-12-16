@@ -118,14 +118,28 @@ async function verify(spec){
     assert.equal(before.car.wheels.length,4);
     assert.ok(before.car.boot);
 
+    await page.waitForFunction(()=>/get out/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+    await page.evaluate(()=>{
+      window.__Q006_EXIT_READS__=[];
+      const sample=()=>{
+        const s=window.__TGG_WORLD__.session,d=s.debugDriveState();
+        if(d.exiting||d.mode==='foot')window.__Q006_EXIT_READS__.push({drive:d,doors:s.debugDoors()});
+        if(d.mode!=='foot'&&window.__Q006_EXIT_READS__.length<80)requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
     await page.locator('.w-touch-btn.interact').tap();
-    await page.waitForFunction(expected=>{
-      const s=window.__TGG_WORLD__.session,d=s.debugDriveState();
-      return d.exiting&&s.debugDoors()[expected]?.target===1;
-    },spec.door);
-    const swing=await keep('door-swing');
-    assert.ok(swing.car.doors[spec.door].target===1);
-    await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot');
+    try{
+      await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot',null,{timeout:22000});
+    }catch(e){await keep('exit-timeout');throw e;}
+    const reads=await page.evaluate(()=>window.__Q006_EXIT_READS__);
+    const swung=reads.filter(x=>x.drive.exiting);
+    result[spec.name].maxDoor=Object.fromEntries(Object.keys(before.car.doors).map(door=>[door,Math.max(0,...swung.map(x=>x.doors[door]?.open||0))]));
+    result[spec.name].exitTargets=[...new Set(swung.flatMap(x=>Object.keys(x.doors).filter(d=>x.doors[d].target===1)))];
+    await writeFile(join(out,'browser-receipt.json'),JSON.stringify(result,null,2));
+    console.log('Q006_TRANSIENT_DOOR',spec.name,JSON.stringify({max:result[spec.name].maxDoor,targets:result[spec.name].exitTargets}));
+    assert.deepEqual(result[spec.name].exitTargets,[spec.door]);
+    assert.ok(result[spec.name].maxDoor[spec.door]>.05,'real hinge moves transiently before closing');
     const exit=await keep('feet-in-aisle');
     const side=(exit.pose.player.x-spec.x)*Math.cos(spec.heading)-(exit.pose.player.z-spec.z)*Math.sin(spec.heading);
     assert.equal(Math.sign(side),spec.side);
