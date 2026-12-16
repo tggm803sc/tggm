@@ -57,7 +57,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 037 | Give one 721 East neighbor a routine that survives scene re-entry. **Draft [#771](https://github.com/tggm803sc/tggm/pull/771):** disposable Chromium verified Tasha at different courtyard stops on noon/evening re-entry, same identity and one saved greeting. Ten focused checks and build passed; no release. |
 | 038 | Verify a usable alternative route to leasing and 2B when the elevator is unavailable. |
 | 039 | Show one Meridian block changing from daytime deliveries to nighttime venue queues. |
-| 040 | Identify what draws or loads at the measured Chester doorway hitch and fix the confirmed cause. **Draft [#772](https://github.com/tggm803sc/tggm/pull/772):** matched doorway draws 291→272, identical triangles there; 20/20 disposable touch steps and nine focused tests passed. Close cockpit views can submit more triangles. No physical FPS claim. |
+| 040 | Identify what draws or loads at the measured Chester doorway hitch and fix the confirmed cause. **Draft [#772](https://github.com/tggm803sc/tggm/pull/772):** matched doorway draws 291→272, identical triangles there; 20/20 disposable touch steps and nine focused tests passed. Close cockpit views can submit more triangles. All ten hosted checks passed on `a444d2e`, including [cabin visual and driving proof](https://github.com/tggm803sc/tggm/actions/runs/49695549920). No physical FPS claim or release. |
 
 ## 5. CGI, characters and vehicles
 | ID | Deliverable |
