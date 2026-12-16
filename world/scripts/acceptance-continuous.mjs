@@ -964,6 +964,40 @@ async function chapterButton(locator) {
   else await locator.click();
 }
 
+
+async function useApartmentSofa() {
+  const wallet = () => page.evaluate(() => window.__TGG_WORLD__.save.profile.cash);
+  const before = await wallet();
+  // There is no straight line through the table. Approach each cushion along
+  // its side aisle from the same opening used after walking through the kitchen.
+  await walkTo(11.35,2.60,{tolerance:0.13,label:'living room sofa aisle'});
+  for (const [side,approachX,cushionX] of [['left',7.23,8.02],['right',9.9,9.18]]) {
+    await walkTo(approachX,2.60,{tolerance:0.13,label:side+' sofa front aisle'});
+    await walkTo(approachX,3.95,{tolerance:0.1,label:side+' sofa side approach'});
+    const {player:origin} = await pose();
+    await interact(new RegExp('sit on the '+side+' sofa cushion','i'),side+' sofa sit');
+    await page.waitForFunction(({x,z})=>{
+      const body=window.__TGG_WORLD__.session.debugBody();
+      const {camera,framing}=window.__TGG_WORLD__.session.debugPose();
+      return body?.visible && Math.hypot(body.x-x,body.z-z)<0.18 &&
+        Math.hypot(camera.x-10.45,camera.y-2.12,camera.z-3.05)<0.24 && !framing.collision?.collided &&
+        /stand up/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
+    },{x:cushionX,z:4.9},{timeout:15000});
+    record('chapter:sofa-'+side+'-camera',await pose());
+    await captureCheckpoint('chapter-2b-sofa-'+side);
+    await interact(/stand up/i,side+' sofa stand');
+    await page.waitForFunction(({x,z})=>{
+      const body=window.__TGG_WORLD__.session.debugBody();
+      return body?.visible && Math.hypot(body.x-x,body.z-z)<0.18 &&
+        !/stand(?:ing| up)/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
+    },origin,{timeout:15000});
+    await walkTo(approachX,2.60,{tolerance:0.13,label:side+' sofa exit'});
+    record('chapter:sofa-'+side+'-used',{origin,cushionX,noCharge:before===await wallet()});
+  }
+  if (before !== await wallet()) throw new Error('Using the built-in sofa must not debit the wallet.');
+  await walkTo(11.35,2.7,{tolerance:0.16,label:'return to furnishing route'});
+}
+
 async function furnishChapterApartment() {
   // Use the kitchen aisle, not a straight diagonal through the counter or bathroom.
   const opening = [
@@ -974,7 +1008,10 @@ async function furnishChapterApartment() {
     [11.35, 2.7, 'living-room opening', 0.18],
     [12.5, 5.2, 'Build / Buy', 0.26],
   ];
-  for (const [x,z,label,tolerance] of opening) await walkTo(x,z,{tolerance,label,timeout:45000});
+  for (const [x,z,label,tolerance] of opening.slice(0,-1)) await walkTo(x,z,{tolerance,label,timeout:45000});
+  await useApartmentSofa();
+  const [buildX,buildZ,buildLabel,buildTolerance] = opening.at(-1);
+  await walkTo(buildX,buildZ,{tolerance:buildTolerance,label:buildLabel,timeout:45000});
   const wallet = () => page.evaluate(() => window.__TGG_WORLD__.save.profile.cash);
   const before = await wallet();
   if ((await apartment())?.furnitureRoom?.items?.length) throw new Error('Expected an unfurnished fresh 2B.');

@@ -159,6 +159,7 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { createFurnitureFootPlant } from './furniture-foot-plant.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
@@ -5600,7 +5601,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Capture the arms too: the seated pose rests forearms on the thighs, and
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
-    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
+    // Compare the existing #427 plant on 2B's cushions only. Keep all other
+    // avatar, bed, chair, car and walking behavior on this draft's base.
+    const footPlant = playerFigure && seat.id.startsWith('2b-sofa-')
+      ? createFurnitureFootPlant({ root: playerMesh, model: playerFigure.model, seat, floorY: player.y || 0 })
+      : null;
+    furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY, footPlant,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
     if (seat.kind === 'sleep') {
@@ -5660,8 +5666,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
       playerFigure.mixer.update(delta);
+      furnitureRig.footPlant?.moveBody(playerMesh.position, pose.weight);
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+      furnitureRig.footPlant?.apply(pose.weight);
     } else {
       // One pose owns every joint: hips/knees fold to the seat and the arms
       // settle toward the thighs by the same weight, instead of bent legs
@@ -6685,12 +6693,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyCameraNear();
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
-    const targetPoint = new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
+    // Seat animation leaves the movement capsule in its standing aisle. The
+    // living-room mount follows the seated mesh instead of framing that capsule
+    // with the walking orbit pointed through the wall. Other seats keep their rig.
+    const furnitureCamera = playerMesh && furnitureSeat?.seat.camera;
+    const targetPoint = furnitureCamera
+      ? new THREE.Vector3(playerMesh.position.x, (player.y || 0) + furnitureCamera.targetY, playerMesh.position.z)
+      : new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
     // Dragging down raises the camera and, past the default framing, lifts the
     // look target too. On foot that is how the player reads the upper facades
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
-    targetPoint.y += lookLift;
+    if (!furnitureCamera) targetPoint.y += lookLift;
     const localCameraRoom = sceneInfo?.cameraRooms?.find(room =>
       player.x >= room.minX && player.x <= room.maxX &&
       player.z >= room.minZ && player.z <= room.maxZ &&
@@ -6700,7 +6714,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (localCameraRoom) targetPoint.y = Math.min(targetPoint.y, localCameraRoom.ceiling - 0.7);
     const distance = localCameraRoom ? Math.min(2.7, cameraDistance) : cameraDistance;
     const height = 2.1 + orbitPitch * 4.4;
-    const desired = new THREE.Vector3(
+    const desired = furnitureCamera ? new THREE.Vector3(furnitureCamera.x, furnitureCamera.y, furnitureCamera.z) : new THREE.Vector3(
       targetPoint.x - Math.sin(heading) * distance,
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
