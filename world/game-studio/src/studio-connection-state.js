@@ -39,3 +39,7 @@ export function canUseStudioInput({ currentGrant, message, now }) {
 export function currentStudioDeadline({ expectedRoom, expectedEpoch, room, epoch }) {
   return Boolean(expectedRoom) && expectedRoom === room && expectedEpoch === epoch;
 }
+
+export function confirmsPendingGrant(message, {grantId,expiresAt,now}) {
+  return Number.isSafeInteger(expiresAt) && Number.isSafeInteger(now) && now < expiresAt && confirmsGameControl(message,grantId);
+}

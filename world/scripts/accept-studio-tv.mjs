@@ -16,7 +16,7 @@ try {
       const scene=()=>emit({kind:'scene',mode:'foot',scene:'scene-family-home',armed});
       addEventListener('message', ({data}) => {
         if (data.token !== token) return;
-        if (data.kind === 'grant' && /^[a-f0-9]{32}$/.test(data.grantId)) {
+        if (data.kind === 'grant' && data.instance===instance && /^[a-f0-9]{32}$/.test(data.grantId)) {
           armed = true;
           emit({kind:'state',armed,grantId:data.grantId});
           scene();
@@ -26,7 +26,7 @@ try {
           emit({kind:'state',armed});
           scene();
         }
-        if (data.kind === 'pulse') window.pulse = data.key;
+        if(data.kind==='pulse'&&data.instance===instance)window.pulse=data.key;
       });
       scene(); setInterval(scene,125);
     </script>` });

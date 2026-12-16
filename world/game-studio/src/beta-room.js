@@ -1,5 +1,5 @@
 import { mountTeamViewer } from './team-viewer.js';
-import { acceptStudioMessage, confirmsGameControl, connectionState, currentStudioDeadline, FEED_TIMEOUT_MS, isStudioId } from './studio-connection-state.js';
+import { acceptStudioMessage, confirmsPendingGrant, connectionState, currentStudioDeadline, FEED_TIMEOUT_MS, isStudioId } from './studio-connection-state.js';
 import './studio-connection.css';
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
@@ -127,7 +127,7 @@ export function mountBetaRoom() {
   const connectionLabel = host.querySelector('[data-studio-connection]');
   const disconnect = host.querySelector('[data-studio-disconnect]');
   const live = host.querySelector('[data-live-vehicle]');
-  let sceneExpiry, grantExpiry, sceneEpoch=0;
+  let sceneExpiry, grantExpiry, grantExpiresAt=null, sceneEpoch=0;
   let feedDocument=null, feedInstance='', lastSequence=0;
   const guides = host.querySelector('[data-exit-guides]');
   const guideResult = host.querySelector('[data-guide-result]');
@@ -138,7 +138,7 @@ export function mountBetaRoom() {
   const post = (kind, key) => {
     if(!token) return;
     const control = ['grant','pulse','drive'].includes(kind);
-    frame.contentWindow?.postMessage({ scope:SCOPE, token, kind, key, ...(control ? {grantId,sentAt:Date.now()} : {}) }, location.origin);
+    frame.contentWindow?.postMessage({ scope:SCOPE, token, kind, key, ...(control ? {grantId,instance:feedInstance,sentAt:Date.now()} : kind==='revoke'&&feedInstance ? {instance:feedInstance} : {}) }, location.origin);
   };
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
   let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
@@ -187,6 +187,7 @@ export function mountBetaRoom() {
     if (!ready || !token || requested || !feedFresh()) return;
     requested = true;
     grantId = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
+    grantExpiresAt=Date.now()+FEED_TIMEOUT_MS;
     post('grant');
     const expectedRoom=token, expectedGrant=grantId;
     clearTimeout(grantExpiry);
@@ -199,7 +200,7 @@ export function mountBetaRoom() {
   };
   const disarm = (clearApproval = false) => {
     if (clearApproval) autoGrant.checked = false;
-    clearTimeout(grantExpiry);grantExpiry=undefined;
+    clearTimeout(grantExpiry);grantExpiry=undefined;grantExpiresAt=null;
     const hadGrant = requested || armed;
     requested = false; armed = false; grantId = '';
     if (token&&hadGrant) post('revoke');
@@ -279,8 +280,8 @@ export function mountBetaRoom() {
       },FEED_TIMEOUT_MS);
     }
     if (armed && (m.kind === 'state' || m.kind === 'scene') && m.armed === false) disarm(true);
-    if (requested && feedFresh() && confirmsGameControl(m, grantId)) {
-      clearTimeout(grantExpiry);grantExpiry=undefined;armed=true;
+    if(requested&&feedFresh()&&confirmsPendingGrant(m,{grantId,expiresAt:grantExpiresAt,now})){
+      clearTimeout(grantExpiry);grantExpiry=undefined;grantExpiresAt=null;armed=true;
     }
     if (m.kind === 'update-checkpoint') { updateAck(m); return; }
     if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }

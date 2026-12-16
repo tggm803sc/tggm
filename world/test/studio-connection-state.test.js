@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptStudioMessage, canUseStudioInput, connectionState, confirmsGameControl, currentStudioDeadline, freshStudioTimestamp } from '../game-studio/src/studio-connection-state.js';
+import { acceptStudioMessage, canUseStudioInput, connectionState, confirmsGameControl, confirmsPendingGrant, currentStudioDeadline, freshStudioTimestamp } from '../game-studio/src/studio-connection-state.js';
 const flags = { open: true, fresh: true, lost: false, requested: false, confirmed: false, viewing: false };
 const state = changes => connectionState({ ...flags, ...changes }).id;
 test('reachability, view-only and confirmed control are separate', () => {
@@ -69,4 +69,11 @@ test('new document only accepts its own instance even when a former sequence is 
   const expectedInstance='e'.repeat(32);
   assert.equal(acceptStudioMessage({...message,sequence:99},{...context,expectedInstance,lastSequence:0}),false);
   assert.equal(acceptStudioMessage({...message,sequence:1,instance:expectedInstance},{...context,expectedInstance,lastSequence:0}),true);
+});
+
+test('matching acknowledgement at or after the absolute deadline is never accepted',()=>{
+ const ack={kind:'state',armed:true,grantId:grant};
+ assert.equal(confirmsPendingGrant(ack,{grantId:grant,expiresAt:now,now}),false);
+ assert.equal(confirmsPendingGrant(ack,{grantId:grant,expiresAt:now-1,now}),false);
+ assert.equal(confirmsPendingGrant(ack,{grantId:grant,expiresAt:now+1,now}),true);
 });

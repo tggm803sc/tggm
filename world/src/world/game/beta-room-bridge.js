@@ -20,9 +20,9 @@ export function betaCommand(event, { parent, origin, token }) {
   if (!p || p.scope !== SCOPE || p.token !== token) return null;
   if (p.kind === 'grant') {
     if (p.grantId === undefined) return { kind: 'grant' }; // Existing same-origin test clients.
-    return validBetaId(p.grantId) ? { kind: 'grant', grantId: p.grantId, sentAt: p.sentAt } : null;
+    return validBetaId(p.grantId) ? { kind: 'grant', grantId: p.grantId, instance:p.instance, sentAt: p.sentAt } : null;
   }
-  if (p.kind === 'revoke') return { kind: 'revoke' };
+  if (p.kind === 'revoke') return {kind:'revoke',...(p.instance===undefined?{}:{instance:p.instance})};
   if (p.kind === 'update-checkpoint' && validBetaId(p.key)) return { kind: p.kind, nonce: p.key };
   if (p.kind === 'corridor-layout') {
     const layout = normalizeLayoutState(p.key);
@@ -30,8 +30,8 @@ export function betaCommand(event, { parent, origin, token }) {
   }
   if (p.kind === 'corridor-look' && lookChoices.get(p.key?.target)?.includes(p.key?.variant)) return { kind: p.kind, target: p.key.target, variant: p.key.variant };
   if (p.kind === 'exit-guide-contrast' && typeof p.key === 'boolean') return { kind: p.kind, key: p.key };
-  if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key, ...(p.grantId === undefined ? {} : { grantId: p.grantId, sentAt: p.sentAt }) };
-  if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key, ...(p.grantId === undefined ? {} : { grantId: p.grantId, sentAt: p.sentAt }) };
+  if (p.kind === 'drive' && driveKeys.has(p.key)) return { kind: 'drive', key: p.key, ...(p.grantId === undefined ? {} : { grantId: p.grantId, instance:p.instance, sentAt:p.sentAt }) };
+  if (p.kind === 'pulse' && actions.has(p.key)) return { kind: 'pulse', key: p.key, ...(p.grantId === undefined ? {} : { grantId: p.grantId, instance:p.instance, sentAt:p.sentAt }) };
   return null;
 }
 
@@ -61,9 +61,9 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
   function listen(event) {
     const cmd = betaCommand(event, context);
     if (!cmd || disposing) return;
-    if (cmd.kind === 'revoke') { revoke(); return; }
+    if (cmd.kind==='revoke'){if(cmd.instance===undefined||cmd.instance===instance)revoke();return;}
     if (cmd.kind === 'grant') {
-      if (document.hidden || (cmd.grantId && !freshStudioTimestamp(cmd.sentAt, Date.now()))) return;
+      if (document.hidden || (cmd.grantId && (cmd.instance!==instance||!freshStudioTimestamp(cmd.sentAt,Date.now())))) return;
       revoke(); armed = true; activeGrant = cmd.grantId ?? null;
       emit({ kind: 'state', armed: true, ...(cmd.grantId ? { grantId: cmd.grantId } : {}) });
       return;
@@ -95,7 +95,7 @@ export function installBetaRoom(session, saveCheckpoint = () => false) {
       return;
     }
     if (!armed || document.hidden || document.querySelector('dialog[open]')) return;
-    if ((activeGrant || cmd.grantId !== undefined) && !canUseStudioInput({currentGrant:activeGrant,message:cmd,now:Date.now()})) return;
+    if ((activeGrant || cmd.grantId !== undefined) && (cmd.instance!==instance||!canUseStudioInput({currentGrant:activeGrant,message:cmd,now:Date.now()}))) return;
     stopActions(); stopActions = () => {};
     if (cmd.kind === 'drive') {
       if (session.betaReadout().mode !== 'vehicle') return;

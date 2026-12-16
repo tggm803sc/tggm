@@ -27,9 +27,9 @@ window.wrongDocument=()=>emit({kind:'scene',mode:'vehicle',scene:'wrong-doc',arm
 window.addEventListener('message', event => {
   const m = event.data;
   if (event.origin !== location.origin || event.source !== parent || m?.scope !== 'tgg-beta-room-v1' || m.token !== token) return;
-  if (m.kind === 'grant') { window.grants++;pending = m.grantId; emit({kind:'state', armed:true, grantId:'0'.repeat(32)}); }
+  if(m.kind==='grant'&&m.instance===instance){window.grants++;pending = m.grantId; emit({kind:'state', armed:true, grantId:'0'.repeat(32)}); }
   if(m.kind==='revoke'){window.revocations++;armed=false;if(pending)prior=pending;pending=null;}
-  if(m.kind==='pulse'&&armed&&pending===m.grantId)window.acceptedInputs++;
+  if(m.kind==='pulse'&&armed&&pending===m.grantId&&m.instance===instance)window.acceptedInputs++;
 });
 window.resumeFeed();
 </script>`}));
