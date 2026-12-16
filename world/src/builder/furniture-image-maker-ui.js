@@ -90,17 +90,57 @@ if (root) {
     <button type="button" class="b-btn" data-model-export>Generate and download GLB</button>
     <output data-model-result aria-live="polite"></output>`;
   root.append(models);
+  const readModelRecipe=()=>({
+    kind:models.querySelector('[data-model-kind]').value,
+    finish:models.querySelector('[data-model-finish]').value,
+    compact:models.querySelector('[data-model-compact]').checked,
+  });
+  const open2B=document.createElement('button');
+  open2B.type='button';open2B.className='b-btn';open2B.textContent='Try generated bench in disposable 2B';
+  models.append(open2B);
+  const qa=document.createElement('section');
+  qa.hidden=true;qa.setAttribute('aria-label','Disposable 2B placement');
+  qa.innerHTML=`
+    <h3>Disposable Apartment 2B placement</h3>
+    <p>Uses the real apartment scene and seating check. Applying here does not change a career, furniture catalog, or price. Reloading discards the test.</p>
+    <div data-2b-viewport style="height:clamp(15rem,38vw,27rem);overflow:hidden;border-radius:10px"></div>
+    <p data-2b-status role="status"></p>
+    <output data-2b-proof></output>
+    <form data-2b-controls>
+      <label>2B east grid (m) <input name="x" type="number" step=".25" value="12.5" required></label>
+      <label>2B south grid (m) <input name="z" type="number" step=".25" value="6.75" required></label>
+      <label>2B rotation <select name="rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+      <button type="button" class="b-btn" data-2b-nook>Use the furnishing nook</button>
+      <button type="button" class="b-btn" data-2b-door>Test the actual doorway</button>
+      <button type="submit" class="b-btn" data-2b-apply>Apply in disposable 2B</button>
+      <button type="button" class="b-btn" data-2b-clear>Reset disposable placement</button>
+    </form>`;
+  models.append(qa);
+  let lab;
+  open2B.onclick=async()=>{
+    if(readModelRecipe().kind!=='bench'){
+      models.querySelector('[data-model-result]').textContent='Select the generated bench first. This disposable placement test supports the bench.';
+      return;
+    }
+    open2B.disabled=true;
+    try{
+      const {mount2BBenchLab}=await import('./generated-bench-2b-view.js');
+      lab=mount2BBenchLab(qa,readModelRecipe);
+      open2B.hidden=true;
+    }catch{
+      open2B.disabled=false;
+      models.querySelector('[data-model-result]').textContent='The disposable 3D scene could not start on this device. Nothing was applied.';
+    }
+  };
+  for(const selector of ['[data-model-kind]','[data-model-finish]','[data-model-compact]'])
+    models.querySelector(selector).addEventListener('change',()=>lab?.refresh());
   const button = models.querySelector('[data-model-export]');
   const result = models.querySelector('[data-model-result]');
   button.onclick = async () => {
     button.disabled = true;
     let node;
     try {
-      node = generateFurnitureModel({
-        kind:models.querySelector('[data-model-kind]').value,
-        finish:models.querySelector('[data-model-finish]').value,
-        compact:models.querySelector('[data-model-compact]').checked,
-      });
+      node = generateFurnitureModel(readModelRecipe());
       const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
       const bytes = await new GLTFExporter().parseAsync(node, { binary:true });
       if (!(bytes instanceof ArrayBuffer)) throw new Error('GLB export did not return a binary model.');
