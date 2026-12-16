@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, material } from './meshes.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { material } from './meshes.js';
 
 const y = 0.81;
 const paperX = -4.57, paperZ = -5.73;
@@ -29,23 +30,31 @@ export function buildMusicBedroomProps() {
   const root = new THREE.Group();
   root.name = 'digital-mindset-bedroom-desk-props';
   const x = -3.30, z = -5.97;
-  const pad = box(0.30, 0.044, 0.20, material('#19191f', { metalness: 0.26 }), [x, y + 0.022, z]);
-  pad.name = 'bedroom-beat-pad-body';
-  root.add(pad);
-  const amber = material('#ad5c20', { emissive: '#ff9e39', emissiveIntensity: 0.36, metalness: 0 });
+  const makeBox = (w, h, d, xx, yy, zz) =>
+    new THREE.BoxGeometry(w, h, d).translate(xx, yy, zz);
+  const chassis = makeBox(0.30, 0.044, 0.20, x, y + 0.022, z);
+  const amberParts = [];
   for (const dx of [-0.065, 0.065]) for (const dz of [-0.045, 0.045]) {
-    const key = box(0.09, 0.014, 0.055, amber, [x + dx, y + 0.051, z + dz]);
-    key.name = 'bedroom-beat-pad-amber';
-    root.add(key);
+    amberParts.push(makeBox(0.09, 0.014, 0.055, x + dx, y + 0.051, z + dz));
   }
-  const book = box(0.24, 0.017, 0.17, material('#7d573d'), [paperX, y + 0.0085, paperZ]);
-  book.name = 'bedroom-track-notebook';
+  const amberGeometry = mergeGeometries(amberParts);
+  const cover = makeBox(0.24, 0.017, 0.17, paperX, y + 0.0085, paperZ);
+  // Preserve the three finishes, but draw the four pads together and count the
+  // whole desk prop cluster as one mesh. The notebook page keeps its own map.
+  const geometry = mergeGeometries([chassis, amberGeometry, cover], true);
+  for (const part of [chassis, ...amberParts, amberGeometry, cover]) part.dispose();
+  const hardware = new THREE.Mesh(geometry, [
+    material('#19191f', { metalness: 0.26 }),
+    material('#ad5c20', { emissive: '#ff9e39', emissiveIntensity: 0.36, metalness: 0 }),
+    material('#7d573d'),
+  ]);
+  hardware.name = 'bedroom-beat-pad-and-notebook';
   const map = notebookMap();
   const page = new THREE.Mesh(new THREE.PlaneGeometry(0.226, 0.155),
     new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : '#eee1c1', map, roughness: 0.92 }));
   page.position.set(paperX, y + 0.0175, paperZ);
   page.rotation.x = -Math.PI / 2;
   page.name = 'bedroom-digital-mindset-notebook-page';
-  root.add(book, page);
+  root.add(hardware, page);
   return root;
 }
