@@ -41,6 +41,7 @@ import { createRegionalPreloader } from '../geo/regional-preload.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
 import { lawViolation } from '../traffic-ai.js';
+import { studioInviteDoorActive } from '../digital-mindset.js';
 import {
   VENUES,
   applyVenueShift,
@@ -412,7 +413,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
-  let pinnedOpeningVenue = null; // transient final marker beyond the Meridian road leg
+  let pinnedOpeningVenue = null; // transient first-gig marker beyond the Meridian road leg
+  let pinnedMapVenue = null; // explicit venue selected on the world map
   let familyWelcomeShown = false;
   let guidance = null;
   const regionalPreloader = createRegionalPreloader();
@@ -2207,13 +2209,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     navTarget = null;
     swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
     audio.door();
-    hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
+    const storyAppointment = studioInviteDoorActive(save, {
+      venueId: venue.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
+    });
+    hud.showTutorial(storyAppointment
+      ? 'Digital Mindset · Walk to the studio desk, then open the Digital Mindset panel.'
+      : `${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
     const host = roomHost(venue);
     const openNow = isVenueOpen(venue, cityHour);
     // The host remembers the last night you worked this room: a new name gets
     // the door list, a trusted one gets the room, a missed booking gets said.
     const greeting = openNow ? hostGreeting(save, { hostId: host?.id, venueId }) : null;
-    hud.showSubtitle(
+    if (storyAppointment) {
+      hud.showSubtitle('Studio 808', 'Maya’s invite is good. The desk is straight ahead.', 4.2);
+    } else hud.showSubtitle(
       openNow ? host.name : venue.name,
       openNow
         ? greeting?.line || host.barks?.[0] || venue.blurb
@@ -3714,7 +3723,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
-    if (link.to === 'scene-district' && pinnedOpeningVenue) {
+    if (link.to === 'scene-district' && pinnedMapVenue) {
+      const target = pinnedMapVenue;
+      navigateTo('venue:' + target);
+    } else if (link.to === 'scene-district' && pinnedOpeningVenue) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       const target = pinnedOpeningVenue;
       pinnedOpeningVenue = null;
@@ -4471,8 +4483,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (routed) pinnedOpeningVenue = gig.venueId;
       return routed;
     }
-    // A manual destination or clear action replaces the previous gig route.
+    if (typeof pointId === 'string' && pointId.startsWith('venue:') && currentSceneId !== 'scene-district') {
+      const venue = venueById(pointId.slice('venue:'.length));
+      const hasRoad = currentSceneId === 'scene-family-home' || regionalRoadRoute(currentSceneId, 'scene-district')?.length;
+      if (!venue || !hasRoad || currentMissionId || sceneInfo?.venue) {
+        hud.showToast('No road route to that venue from here.', 3);
+        return false;
+      }
+      if (!navigateTo('journey:meridian')) return false;
+      pinnedMapVenue = venue.id;
+      hud.showToast(`GPS set · ${venue.name} via Meridian`, 5);
+      return true;
+    }
+    // A new direct destination or clear action replaces the deferred venue.
     pinnedOpeningVenue = null;
+    pinnedMapVenue = null;
     // A destination is a journey, not a marker: it swaps which gates the drive
     // passes through and rebuilds the route for the whole chain of scenes.
     if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
@@ -7286,6 +7311,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
     }
+    // An accepted Digital Mindset invite takes the normal Studio 808 door,
+    // ahead of the optional public job prompt, without opening other venues.
+    const inviteDoor = currentSceneId === 'scene-district' && !currentMissionId ? nearestVenueDoor() : null;
+    if (inviteDoor && studioInviteDoorActive(save, {
+      venueId: inviteDoor.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
+    })) {
+      setPrompt('Press E to enter Studio 808 · Digital Mindset');
+      if (interactPressed) enterVenue(inviteDoor.id);
+      return;
+    }
     // A venue door is usable in free roam and between objectives, but never
     // overrides a character standing in front of the player: Zara holds the
     // Neon Room door during mission 3.
@@ -9154,6 +9189,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return {
         scene: currentSceneId,
         mode,
+        navigation: { journey: pinnedJourney, pendingVenue: pinnedMapVenue, target: navTarget?.id || null },
         player: {
           x: Number(player.x.toFixed(2)),
           y: Number((player.y || 0).toFixed(2)),
