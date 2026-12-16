@@ -740,7 +740,7 @@ function garage(root, colliders, withPracticals) {
   strip(2.5,11.9,2.711,3.62);
   strip(1.95,11.375,1.85,-2.27,true);
   if (withPracticals) {
-    const task = new THREE.PointLight('#ffe0b3',1.8,3.1,2);
+    const task = new THREE.PointLight('#ffd39c',3.8,3.1,2);
     task.name = 'garage-bench-task-light';
     task.position.set(11.375,1.77,-2.18);
     root.add(task);
