@@ -36,9 +36,12 @@ export function ringPrompt({
   if (ring !== 'shift') return { action: 'none', label: '' };
   if (!open) return closed;
   if (career?.available && career.venue?.id === venue.id) {
+    const pay = career.track.id === 'entrepreneur' && venue.id === 'the-vault'
+      ? `Pay $${career.pay} · No shift fee`
+      : `$${career.pay}`;
     return {
       action: 'career',
-      label: `Press E to ${career.track.verb} · $${career.pay} · ${career.rank?.name || ''}`,
+      label: `Press E to ${career.track.verb} · ${pay} · ${career.rank?.name || ''}`,
       career,
     };
   }
