@@ -56,7 +56,9 @@ jobs:
         run: node scripts/verify-pages-bundle.mjs
 
       - name: Install Chromium for production smoke tests
-        run: npx playwright install --with-deps chromium
+        run: |
+          node --test ../.github/scripts/ensure-playwright-chromium.test.mjs
+          node ../.github/scripts/ensure-playwright-chromium.mjs
 
       - name: Serve and smoke-test the production bundle
         env:
