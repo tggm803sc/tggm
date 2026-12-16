@@ -61,9 +61,11 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     session.debugTeleport(10.45,3.25,Math.PI/2);
     step();
     assert.match(prompts.at(-1), /load the boxes and music gear/);
+    assert.deepEqual(session.debugMovingDayCargo(), { open: false, cargoVisible: false, vehicleId: 'compact-sedan' });
     act();
     assert.deepEqual(actions,['load']);
     assert.ok(save.world.entry.movingDay.done.includes('load'));
+    assert.deepEqual(session.debugMovingDayCargo(), { open: true, cargoVisible: true, vehicleId: 'compact-sedan' });
     assert.equal(session.debugDriveState().mode,'foot');
     const checkpoint=session.worldPosition();
     assert.equal(checkpoint.vehicle.id,'compact-sedan');
@@ -71,9 +73,11 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     assert.equal(session.restoreWorldPosition(checkpoint).restored,true);
     step(5);
     assert.match(prompts.at(-1), /get in your car/);
+    assert.equal(session.debugMovingDayCargo()?.cargoVisible, true, 'the parked loaded checkpoint restores its visible cargo');
     act();
     step(95);
     assert.equal(session.debugDriveState().canDrive,true);
+    assert.equal(session.debugMovingDayCargo()?.cargoVisible, false, 'the boot closes before driving');
     for(let i=0;i<520 && session.sceneName==='family-home';i++){
       const p=session.debugDriveState();
       hud.touchState.y=p.speed<3?-1:0;
