@@ -123,6 +123,7 @@ import {
   updatePlacement,
 } from './asset-placement.js';
 import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } from './asset-staging.js';
+import { placeDeliveredPackage } from './delivered-placement.js';
 
 /** Serve tree for in-app deliveries: a URL prefix, not a real directory. */
 const DELIVERY_BASE = 'tgg-delivery';
@@ -142,6 +143,8 @@ import {
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
 import { updateVehicleLighting } from './vehicle-lighting.js';
+import { createSteeringSync, updateVehicleMotion } from './vehicle-motion.js';
+import { sampleWheelRoad } from './vehicle-road-profile.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
@@ -327,7 +330,19 @@ function speakerName(id) {
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
-export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
+export function createSession({
+  container,
+  hud,
+  audio,
+  save,
+  displayProfile = 'auto',
+  callbacks = {},
+  engine: providedEngine = null,
+  // A headless run has no IndexedDB, so it injects the store (a memory backend
+  // is the same code path with the bytes kept in the test). The browser never
+  // passes one: the store picks IndexedDB itself.
+  deliveryStore: providedDeliveryStore = null,
+}) {
   const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
   // The browser always builds the real renderer. A headless test may inject an
   // engine so the mission-start path runs without a WebGL context.
@@ -448,6 +463,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cameraPosition = new THREE.Vector3(0, 4, 8);
   let cameraTarget = new THREE.Vector3(0, 1.2, 0);
   let vehicleCamera = 'chase';
+  // The cockpit wheel turns at rack speed, not at steering-input speed, and the
+  // stalk latches until the turn ends (see vehicle-lighting's indicator channel).
+  const steeringSync = createSteeringSync();
+  let indicatorSignal = 0;
+  let indicatorHazard = false;
   let streetRevealStarted = null;
   let streetRevealWeight = 0;
   let drivingViewCameraRestore = null;
@@ -588,7 +608,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const assetHistory = createAssetHistory();
   /** Packages published from the Builder; served from memory, stored durably. */
   let worldDelivery = emptyDelivery();
-  const deliveryStore = createDeliveryStore();
+  const deliveryStore = providedDeliveryStore || createDeliveryStore();
   /** Placements are world/build state in their own key, never in a career save. */
   let placementState = readPlacementState(globalThis.localStorage?.getItem(PLACEMENT_KEY) ?? null).state;
   /** placement id → mounted staging handle */
@@ -1092,6 +1112,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       heave: n(read.heave),
       acceleration: n(read.acceleration ?? read.lastAccel),
       wheelRadius: n(vanMesh?.userData?.motionRig?.wheelRadius),
+      suspension: !!read.suspension,
+      wheels: Array.isArray(read.wheels) ? read.wheels.map((value) => Number(Number(value).toFixed(4))) : [],
+      indicator: vanMesh?.userData?.lighting?.indicatorState
+        ? {
+          side: Number(vanMesh.userData.lighting.indicatorState.side) || 0,
+          hazard: !!vanMesh.userData.lighting.indicatorState.hazard,
+          on: !!vanMesh.userData.lighting.indicatorState.on,
+        }
+        : null,
+      steeringWheel: Number(Number(vanMesh?.userData?.controls?.steeringWheel?.rotation?.z || 0).toFixed(3)),
+      // Pedal throw as the cockpit mesh holds it, and the toe contact z on the
+      // pad face, which is what the seated foot solves against.
+      pedals: {
+        accelerator: Number(Number(vanMesh?.userData?.controls?.accelerator?.rotation?.x || 0).toFixed(3)),
+        brake: Number(Number(vanMesh?.userData?.controls?.brakePedal?.rotation?.x || 0).toFixed(3)),
+        acceleratorContactZ: Number(Number(vanMesh?.userData?.pedalContacts?.accelerator?.position?.z || 0).toFixed(4)),
+        brakeContactZ: Number(Number(vanMesh?.userData?.pedalContacts?.brake?.position?.z || 0).toFixed(4)),
+      },
     };
   }
 
@@ -1400,6 +1438,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     base = null,
     ledgerUrl = null,
     fetchImpl = undefined,
+    // A delivery already knows where it wants the object (the drive gate pins a
+    // spot in the district instead of in front of the camera).
+    placement = null,
   } = {}) {
     stagingAssets.get(assetId)?.dispose?.();
     stagingAssets.delete(assetId);
@@ -1415,7 +1456,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       base: base ?? undefined,
       ledgerUrl: ledgerUrl ?? undefined,
       fetchImpl,
-      placement: placementFromPlayer(player, cameraHeading(), {
+      placement: placement || placementFromPlayer(player, cameraHeading(), {
         distance: isBlock ? 4.5 : 6,
         side: side ?? (isBlock ? 2.8 : 0),
         scale: isBlock ? 1.6 : 1,
@@ -1457,29 +1498,52 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * written to a save, a district asset or the career; the mount lives in the
    * staging map and is replaced or disposed like any other QA mount.
    */
-  async function stageDeliveredPackage(text) {
-    const delivered = await deliverPackage(text, { delivery: worldDelivery });
-    if (!delivered.ok) {
-      return { ok: false, delivered: false, state: delivered.state, errors: delivered.errors, license: delivered.license ?? null };
-    }
-    worldDelivery = delivered.delivery;
-    await persistDelivery();
-    const mounted = await stageAsset({
-      assetId: delivered.assetId,
-      version: delivered.version,
-      base: DELIVERY_BASE,
-      ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
-      fetchImpl: createDeliveryFetch(worldDelivery),
+  /**
+   * Publish a Builder package inside this session, mount it **and place it**.
+   *
+   * A mount in the staging map is only visible for the frame it was made in and
+   * is never saved, so a delivered object used to survive until the next scene
+   * or reload and then quietly disappear. The delivered object is now also a
+   * real placement: it lands where the player aimed (or where a gate pins it) and
+   * the distance stream mounts it like any other placed asset.
+   */
+  async function stageDeliveredPackage(text, placement = null) {
+    return placeDeliveredPackage(text, placement, {
+      deliver: async (input) => {
+        const delivered = await deliverPackage(input, { delivery: worldDelivery });
+        if (delivered.ok) worldDelivery = delivered.delivery;
+        return delivered;
+      },
+      persistDelivery,
+      aim: (distance) => placementFromPlayer(player, cameraHeading(), { distance }),
+      clearFloor: clearSpot,
+      bounds: placementBounds,
+      place: (state, draft) => addPlacement(state, draft, { bounds: placementBounds() }),
+      remove: (state, id) => removePlacement(state, id),
+      state: () => placementState,
+      set: (state) => {
+        placementState = state;
+      },
+      save: (state) => persistPlacementState(globalThis.localStorage, state),
+      mount: async (entry) => {
+        const mounted = await mountPlacement(entry, { silent: false });
+        // The placement read-back gains the renderer's own counters, so the
+        // measured mount can be compared with what the frame drew.
+        return mounted.record
+          ? { ...mounted, record: { ...mounted.record, renderer: engine.renderInfo } }
+          : mounted;
+      },
+      stage: (delivered) =>
+        stageAsset({
+          assetId: delivered.assetId,
+          version: delivered.version,
+          ledgerUrl: `${DELIVERY_BASE}/asset-ledger.json`,
+          fetchImpl: createDeliveryFetch(worldDelivery),
+          placement: placement
+            ? { scale: 1, heading: 0, ...placement }
+            : placementFromPlayer(player, cameraHeading(), { distance: 6 }),
+        }),
     });
-    return {
-      ok: mounted.mounted !== false,
-      delivered: true,
-      state: delivered.state,
-      assetId: delivered.assetId,
-      version: delivered.version,
-      license: delivered.license,
-      ...mounted,
-    };
   }
 
   /** Persist the delivery document; a quota failure is surfaced, not swallowed. */
@@ -2023,6 +2087,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     engine.scene.add(vanMesh);
     vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
+    steeringSync.reset();
+    indicatorSignal = 0;
+    indicatorHazard = false;
+    vanMesh.userData.motionState = null;
     applyVehiclePaint();
   }
 
@@ -3722,6 +3790,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
+    // main's camera pose and destination-aware arrival copy, with the vehicle
+    // branch's indicator and exit keys kept in the corridor line.
     updateCamera(1 / 60, true);
     if (link.to === 'scene-district' && pinnedMapVenue) {
       const target = pinnedMapVenue;
@@ -5453,6 +5523,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keyInteractHeld = down;
       return;
     }
+    // Indicator stalk: Z left, X right, H hazards. Handled before the key set so
+    // they latch on press instead of being polled as held.
+    if (down && mode === 'vehicle' && !hud.phoneOpen && !sequencerOpen) {
+      if (code === 'z' || code === 'Z') { indicatorSignal = indicatorSignal === -1 ? 0 : -1; return; }
+      if (code === 'x' || code === 'X') { indicatorSignal = indicatorSignal === 1 ? 0 : 1; return; }
+      if (code === 'h' || code === 'H') { indicatorHazard = !indicatorHazard; return; }
+    }
     if (down) keys.add(code.toLowerCase());
     else keys.delete(code.toLowerCase());
   }
@@ -5893,6 +5970,37 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vanState = bounded;
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
+    // The mechanical layer: four contact patches of road under the wheels, so
+    // each corner springs and damps on its own, and the body dives, rolls and
+    // settles from the same step. The road profile is deterministic, because the
+    // world has no terrain mesh to sample.
+    const wheelRoad = sampleWheelRoad(vanState, config);
+    updateVehicleMotion(vanMesh, delta, {
+      speed: vanState.speed,
+      steer: vanState.steer / 0.6,
+      throttle: canDrive ? Math.max(0, input.y) : 0,
+      brake: handbrake ? 1 : 0,
+      road: wheelRoad,
+      suspension: true,
+      grounded: true,
+    });
+    // The wheel the player sees is a rack, not the road wheel: 1.5 turns lock to
+    // lock reached at a finite rate, and self-centring when the stick is released.
+    const syncedSteer = steeringSync.update(delta, vanState.steer / 0.6);
+    // Physical controls are written before the grip and toe contacts are read,
+    // so this frame's hands solve against this frame's wheel and the feet follow
+    // the pedal throw. The motion step above already used the road profile, so
+    // the controls present the rig without stepping it a second time.
+    if (playerSeatId === 'driver') {
+      animateVanControls(vanMesh, {
+        steer: syncedSteer,
+        throttle: Math.max(0, input.y),
+        brake: handbrake ? 1 : 0,
+        speed: vanState.speed,
+        dt: delta,
+        motion: false,
+      });
+    }
     // The grip points are children of the steering wheel, so they follow the
     // van heading and the wheel's steering rotation. Resolve them after the van
     // transform is written, before the arms are solved against them.
@@ -5959,21 +6067,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       kneePole: playerSeatId === 'driver' ? seatKneePole() : null,
       grip: 1,
     });
-    if (playerSeatId === 'driver') {
-      animateVanControls(vanMesh, {
-        steer: vanState.steer / 0.6,
-        throttle: Math.max(0, input.y),
-        brake: brakeAmount,
-        speed: vanState.speed,
-        dt: delta,
-      });
-    }
     instrumentState.speed = vanState.speed;
     instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
     instrumentState.brake = brakeAmount;
     // Suspension and cornering need the same inputs the wheels get, otherwise
     // the sedan spins its wheels but never rolls into a turn.
-    instrumentState.steer = vanState.steer / 0.6;
+    instrumentState.steer = syncedSteer;
     instrumentState.throttle = Math.max(0, input.y);
     instrumentState.dt = delta;
     instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
@@ -5986,13 +6085,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateVehicleLighting(vanMesh, {
       dt: delta,
       brake: brakeAmount,
+      // The stalk latches; the channel clears itself once the turn is finished,
+      // and the session drops its own latch when the lamps have stopped.
+      signal: indicatorSignal,
+      hazard: indicatorHazard,
+      steer: syncedSteer,
       speed: vanState.speed,
       engineOn: !(dry || wrecked),
       shadows: engine.settings.shadows,
       dynamicLights: engine.settings.dynamicLights,
       detail: engine.settings.detail,
     });
-    audio.engineSpeed(vanState.speed, true);
+    // Engine note, tyre band and brake squeal come from the headless vehicle
+    // descriptors and are bound to the audio graph here. They follow the running
+    // engine rather than the seat, so the car still idles briefly after an exit.
+    const tyreSlip = handbrake && Math.abs(vanState.speed) > 1
+      ? 1
+      : Math.min(1, (Math.abs(vanState.steer) * Math.abs(vanState.speed)) / 12);
+    audio.vehicleAudio?.({
+      speed: vanState.speed,
+      throttle: canDrive ? Math.max(0, input.y) : 0,
+      brake: brakeAmount,
+      running: !(dry || wrecked),
+      slip: tyreSlip,
+      surface: 'asphalt',
+    });
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
       const meters = vanDistance;
@@ -6933,7 +7050,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         enterVehicle();
         cameraDistance = 5.8;
         dispatch({ type: 'enter-vehicle' });
-        hud.showTutorial('W/S or ↑/↓ accelerate and reverse · A/D steer · Space brake · E to get out', 7);
+        hud.showTutorial('W/S or ↑/↓ accelerate and reverse · A/D steer · Space brake · Z/X indicators · H hazards · E to get out', 7);
       }
       return;
     }
@@ -7379,7 +7496,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (step === 'get-in-van') {
       if (mode === 'vehicle') {
         dispatch({ type: 'enter-vehicle' });
-        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · C camera · E to get out', 7);
+        hud.showTutorial('W/S or ↑/↓ drive · A/D steer · Space brake · Z/X indicators · H hazards · C camera · E to get out', 7);
         return;
       }
       if (distance(player, vanState) <= 4.6) {
@@ -7869,6 +7986,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // the QA hooks are installed on the first frame that finds it.
     if (typeof window !== 'undefined' && window.__TGG_WORLD__ && !window.__TGG_WORLD__.vehicleMotion) {
       window.__TGG_WORLD__.vehicleMotion = vehicleMotionSnapshot;
+      // What the audio graph is actually doing: context state plus the engine,
+      // tyre and brake node values the driving loop is writing.
+      window.__TGG_WORLD__.vehicleAudio = () => audio.vehicleAudioState?.() ?? null;
       window.__TGG_WORLD__.character = characterSnapshot;
       window.__TGG_WORLD__.loading = () => loadingScreen.state;
     }
@@ -8379,6 +8499,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return start(missionId || 'free-roam');
   }
 
+  /**
+   * The saved layout, read back out of storage. QA only: it is the document a
+   * reload rebuilds from, so a test can assert on the durable record rather than
+   * on the object the delivery happened to return.
+   */
+  function savedPlacements() {
+    return readPlacementState(globalThis.localStorage?.getItem(PLACEMENT_KEY) ?? null);
+  }
+
   function destroy() {
     destroyed = true;
     guests.clear();
@@ -8429,6 +8558,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     guidance: guidanceReadout,
     applyWildState,
     destroy,
+    // QA: the layout hook a headless run restores from, and what is saved now.
+    restoreWorldLibrary,
+    debugSavedPlacements: savedPlacements,
     vehicleMotion: vehicleMotionSnapshot,
     characterPath: characterSnapshot,
     loading: () => loadingScreen.state,
@@ -8658,9 +8790,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /**
      * QA hook: publish a verified `.tggworld` package from the Builder and mount
      * it in the live scene. Reports the measured mount, not the intent.
+     *
+     * `placement` is optional and only for a gate: a mount beside the camera is
+     * the Studio's default, but a drive gate has to prove an object somewhere
+     * real in the district, so it may pin the pose it wants measured.
      */
-    async debugDeliverWorldPackage(text) {
-      return stageDeliveredPackage(text);
+    async debugDeliverWorldPackage(text, placement = null) {
+      return stageDeliveredPackage(text, placement);
     },
     /** QA hook: what this session has delivered, current version per asset. */
     debugDeliveredAssets() {
@@ -8670,6 +8806,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /* ------------------------------------------- world asset library --- */
 
     /** QA hook: is each placed asset actually resident in the render scene? */
+    debugPlacedAssetsSoon() {
+      return this.debugStreamPlacements();
+    },
     debugPlacedAssets() {
       return placementState.placements.map((placement) => {
         const handle = placedAssets.get(placement.id);
@@ -8710,6 +8849,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
 
     /** Everything the in-game asset library lists. Normal interface, not QA. */
+    /**
+     * QA hook: run the distance stream now instead of on its 0.35 s timer,
+     * so a gate sees whether a placed asset mounts rather than whether a
+     * streaming pass happened to run. Swallows no failure: it is the pass.
+     */
+    debugStreamNow() {
+      streamTimer = 0;
+      const plan = streamPlacements(0);
+      return { plan, pending: streaming.size, stream: this.debugStreamPlacements() };
+    },
+
     worldAssetLibrary() {
       return {
         assets: deliveryAssets(worldDelivery),
@@ -8839,6 +8989,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Select a garage vehicle in the live world, not only in the save. */
     setActiveVehicle(id) {
       return switchVehicleType(id);
+    },
+
+    /**
+     * The live class, read from the session rather than the save. A production
+     * build has no `#debug` surface, so a browser gate reads the running
+     * session through this and \`debugVehicleObject\` only.
+     */
+    get activeVehicleType() {
+      return activeVehicleType;
     },
 
     debugSetVan(x, z, heading = vanState?.heading || 0) {
@@ -8982,6 +9141,40 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         handGaps: occupantFit.last.handGaps.slice(),
         toes: occupantFit.bones.toe.map(point),
         knees: occupantFit.bones.lowerLeg.map(point),
+      };
+    },
+    /**
+     * QA hook: the vehicle object the renderer is drawing, for gates that have
+     * to measure the body itself rather than the numbers it was built from.
+     */
+    debugVehicleObject() {
+      if (!vanMesh) return null;
+      vanMesh.updateMatrixWorld(true);
+      return {
+        id: activeVehicleType,
+        name: vanMesh.name,
+        inScene: !!vanMesh.parent,
+        root: vanMesh,
+        // The vehicle group carries the class scale; the body group does not, so
+        // hull measurements start from the body's own frame.
+        hull: vanMesh.getObjectByName(`${activeVehicleType}-body`) || null,
+        wheelGrips: vanMesh.userData.wheelGrips || null,
+        pedalContacts: vanMesh.userData.pedalContacts || null,
+        controls: vanMesh.userData.controls || null,
+        doors: vanMesh.userData.doors || null,
+      };
+    },
+    /**
+     * QA hook: the seat solver's own foot and hand gaps, which is what proves
+     * the driver is riding the pedals rather than near them.
+     */
+    debugOccupantGaps() {
+      if (!occupantFit) return null;
+      return {
+        seat: playerSeatId,
+        footGaps: occupantFit.last.footGaps.slice(),
+        handGaps: occupantFit.last.handGaps.slice(),
+        pose: occupantFit.last.pose,
       };
     },
     /** QA hook: where the driver's hands actually are relative to the rim. */
@@ -10438,6 +10631,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     speedKmh() {
       return mode === 'vehicle' ? speedKmh(vanState) : 0;
+    },
+    /** QA hook: the cluster's own read-out, including the gear it shows. */
+    debugInstruments() {
+      const instruments = vanMesh?.userData?.instruments;
+      if (!instruments) return null;
+      return {
+        speedKmh: instruments.speedKmh,
+        fuel: instruments.fuel,
+        direction: instruments.direction,
+        engine: instruments.engine,
+        brake: instruments.brake,
+        reversing: !!instruments.reversing,
+      };
     },
   };
   return publicApi;

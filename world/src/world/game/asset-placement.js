@@ -46,10 +46,24 @@ export function clampToBounds(bounds, x, z) {
   };
 }
 
+/**
+ * The delivery a placement was made from, or null. A delivered asset keeps the
+ * package and manifest digests it was verified under, so a restored layout can
+ * say which bytes an object stands for; an object placed by hand has none.
+ */
+function normaliseProvenance(value) {
+  if (!value || typeof value !== 'object') return null;
+  const packageSha256 = typeof value.packageSha256 === 'string' ? value.packageSha256 : null;
+  const manifestSha256 = typeof value.manifestSha256 === 'string' ? value.manifestSha256 : null;
+  if (!packageSha256 && !manifestSha256) return null;
+  return { packageSha256, manifestSha256 };
+}
+
 function normalisePlacement(entry) {
   if (!entry || typeof entry.assetId !== 'string' || !entry.assetId.trim()) return null;
   const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : null;
   if (!id) return null;
+  const provenance = normaliseProvenance(entry.provenance);
   return {
     id,
     assetId: entry.assetId.trim(),
@@ -59,6 +73,8 @@ function normalisePlacement(entry) {
     heading: num(entry.heading, 0),
     scale: clampScale(entry.scale),
     placedAt: entry.placedAt ?? null,
+    // Omitted rather than written as null: an older reader keeps its own shape.
+    ...(provenance ? { provenance } : {}),
   };
 }
 
@@ -93,7 +109,9 @@ function withPlacements(state, placements, now) {
   return {
     format: PLACEMENT_FORMAT,
     updatedAt: now || new Date().toISOString(),
-    placements: placements.slice(0, MAX_PLACEMENTS),
+    // Re-normalised, not copied: every document this module produces has the
+    // same shape as one it reads back.
+    placements: placements.map(normalisePlacement).filter(Boolean).slice(0, MAX_PLACEMENTS),
   };
 }
 
@@ -181,7 +199,10 @@ export function replacePlacementAsset(state, id, { assetId, version = '' }, { no
 
 export function persistPlacementState(storage, state, { now = null } = {}) {
   if (!storage?.setItem) return { ok: false, error: 'unavailable', message: 'No storage is available for placements.' };
-  const document = normalisePlacementState(state);
+  // The same document `readPlacementState` rebuilds on the next boot, so what
+  // is saved and what is restored cannot drift (a field added to a placement
+  // but dropped here would survive in memory and vanish on reload).
+  const document = readPlacementState(JSON.stringify(normalisePlacementState(state))).state;
   const payload = JSON.stringify({ ...document, updatedAt: now || document.updatedAt || new Date().toISOString() });
   try {
     storage.setItem(PLACEMENT_KEY, payload);

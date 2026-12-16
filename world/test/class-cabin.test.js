@@ -22,7 +22,7 @@ import { buildVehicle } from '../src/world/game/vehicle-factory.js';
 import { VEHICLE_TYPES, vehicleConfig } from '../src/world/game/vehicle-config.js';
 import { cabinSpecFor } from '../src/world/game/class-cabin.js';
 import { CLASS_VOLUMES } from '../src/world/game/vehicle-bodies.js';
-import { makeCoupe, makeMuscle } from '../src/world/game/vehicle-bodies.js';
+import { makeCoupe, makeMuscle, makePickup, makeSuv } from '../src/world/game/vehicle-bodies.js';
 
 const dom = installDom();
 after(() => dom.restore());
@@ -30,14 +30,15 @@ after(() => dom.restore());
 const CABIN_BODIES = [
   { id: VEHICLE_TYPES.SPORTS_COUPE, body: 'coupe', make: makeCoupe, spec: CLASS_VOLUMES.coupe },
   { id: VEHICLE_TYPES.MUSCLE_CAR, body: 'muscle', make: makeMuscle, spec: CLASS_VOLUMES.muscle },
+  { id: VEHICLE_TYPES.SUV, body: 'suv', make: makeSuv, spec: CLASS_VOLUMES.suv },
+  { id: VEHICLE_TYPES.PICKUP, body: 'pickup', make: makePickup, spec: CLASS_VOLUMES.pickup },
 ];
 
 /**
  * Build one class shell directly at its class scale.
  *
- * The class bodies are not wired into the collection yet (their exterior
- * shells still need work), so the cabin is exercised through the builder and
- * the same `meshScale` the factory would apply.
+ * The cabin is exercised through the builder and the same `meshScale` the
+ * factory would apply, so the numbers are the ones on screen.
  */
 function buildShell(entry) {
   const config = vehicleConfig(entry.id);
@@ -183,5 +184,21 @@ test('the driver controls sit where a driver can reach them', () => {
     assert.ok(wheelPos.z < spec.screenZ, `${entry.body}: wheel behind the screen`);
     assert.ok(Math.abs(wheelPos.x - seat.x) < 0.05, `${entry.body}: wheel in front of the driver`);
     assert.ok(wheelPos.y > spec.floorY + 0.4, `${entry.body}: wheel above the floor`);
+    // The pedals sit in the footwell between the seat and the screen base: a
+    // pad placed at the screen base lands under the bonnet on the tall bodies
+    // and the driver's toe cannot reach it. The firewall is built from the
+    // dash, so the certificate is that the pads are behind the screen and in
+    // front of the seat.
+    const fireZ = spec.screenZ;
+    for (const [name, pad] of Object.entries(mesh.userData.controls)) {
+      if (!/Pedal|accelerator/.test(name)) continue;
+      const point = pad.getWorldPosition(new THREE.Vector3());
+      assert.ok(point.z > seat.z, `${entry.body}: ${name} is ahead of the seat`);
+      assert.ok(point.z <= spec.screenZ, `${entry.body}: ${name} is behind the screen`);
+      assert.ok(point.z < fireZ, `${entry.body}: ${name} is inside the footwell`);
+      // Driver side is the wheel's side of the tunnel: the pads stand outboard
+      // of a seat whose own x is the side (negative in the authored cabins).
+      assert.ok(Math.sign(point.x) === Math.sign(seat.x), `${entry.body}: ${name} is on the driver's side`);
+    }
   }
 });

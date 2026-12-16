@@ -18,9 +18,9 @@ export function installGateHooks(hooks) {
 }
 
 export const gate = {
-  /** Write a disposable career into this browser profile. */
-  seedCareer(profile = { id: 'phase6-gate', name: 'Phase 6 Gate', careerId: 'music', districtId: 'runway' }) {
-    const created = createCareerSave({ profile });
+  /** Write a disposable career into this browser profile, with one garage car. */
+  seedCareer(profile = { id: 'phase6-gate', name: 'Phase 6 Gate', careerId: 'music', districtId: 'runway', vehicleId: 'family-sedan' }) {
+    const created = createCareerSave({ profile, vehicleId: profile.vehicleId });
     if (!created.ok) return { ok: false, message: created.message };
     const written = writeSave(created.save, undefined, { force: true });
     return written.ok ? { ok: true, revision: written.save.revision, slot: written.save.slot } : written;
@@ -47,7 +47,23 @@ export const gate = {
     if (!main.openCollection) throw new Error('main.js has not installed its gate hooks');
     return main.openCollection(mode);
   },
+
+  /**
+   * Continue, exactly as the main menu's Continue button calls it. A production
+   * build has no `#debug` surface, so a gate that needs the live game (the drive
+   * gate) starts it the way a player does instead of relying on menu DOM.
+   */
+  continueLife() {
+    if (!main.continueLife) throw new Error('main.js has not installed its gate hooks');
+    return main.continueLife();
+  },
 };
 
 export default gate;
+/**
+ * The save module's own read and write, for a gate that has to seed a career
+ * with a specific car and then confirm what the game will load.
+ */
+gate.saves = { loadSave, writeSave, SAVE_KEY: 'tgg-world:saves:v1' };
+
 if (typeof window !== 'undefined') window.__TGG_GATE__ = gate;

@@ -315,7 +315,21 @@ test('switching while seated stands the body on the kerb and leaves one vehicle'
   session.destroy();
 });
 
-for (const id of ['suv', 'pickup']) {
+// Every class the collection offers, so the verified drive contract is the one
+// the player's own car runs. The motorcycle is not in this list: it has no
+// cockpit, no pedals and no reverse, and its own acceptance path covers it.
+const DRIVE_CONTRACT_CLASSES = [
+  VEHICLE_TYPES.COMPACT_SEDAN,
+  VEHICLE_TYPES.FAMILY_SEDAN,
+  VEHICLE_TYPES.SPORTS_COUPE,
+  VEHICLE_TYPES.MUSCLE_CAR,
+  VEHICLE_TYPES.LUXURY_SEDAN,
+  VEHICLE_TYPES.ELECTRIC_SEDAN,
+  VEHICLE_TYPES.SUV,
+  VEHICLE_TYPES.PICKUP,
+];
+
+for (const id of DRIVE_CONTRACT_CLASSES) {
   test(`${id}: independently selected vehicle drives, brakes and reverses`, () => {
     const { session, hud, live } = createHeadlessSession({ dom, save: careerSave() });
     try {

@@ -1,0 +1,1350 @@
+{
+  "class": "suv",
+  "name": "Crown Summit",
+  "body": {
+    "id": "suv",
+    "name": "Crown Summit",
+    "objectName": "suv",
+    "inScene": true,
+    "meshCount": 138,
+    "hullQuads": 212,
+    "hullStations": 25,
+    "hullExtent": {
+      "min": {
+        "x": -1.1200000047683716,
+        "y": 0.5,
+        "z": -2.450000047683716
+      },
+      "max": {
+        "x": 1.1200000047683716,
+        "y": 2.3064000606536865,
+        "z": 2.450000047683716
+      },
+      "length": 4.900000095367432,
+      "width": 2.240000009536743,
+      "height": 1.8064000606536865
+    },
+    "glassMeshes": [
+      {
+        "name": "suv-body:glass-0",
+        "count": 40,
+        "parent": "suv-body",
+        "type": "MeshPhysicalMaterial",
+        "transparent": true
+      }
+    ],
+    "railGlazed": 0,
+    "railPainted": 0,
+    "railSamples": [],
+    "railBand": {
+      "y": [
+        1.984,
+        2.3064
+      ],
+      "x": [
+        1.064672,
+        1.0976000000000001
+      ]
+    },
+    "pillars": [
+      {
+        "band": [
+          0.18,
+          0.02
+        ],
+        "room": 0.16,
+        "glassVertices": 0,
+        "worstDepth": 0
+      },
+      {
+        "band": [
+          -0.95,
+          -1.06
+        ],
+        "room": 0.11,
+        "glassVertices": 0,
+        "worstDepth": 0
+      }
+    ],
+    "doorGlass": [
+      {
+        "door": "front-left",
+        "range": [
+          0.0168,
+          1.008
+        ],
+        "glass": 3,
+        "vertices": 12,
+        "minZ": 0.18,
+        "maxZ": 0.18,
+        "overlap": 0
+      }
+    ],
+    "wheels": [
+      {
+        "label": "front-left",
+        "liveX": -0.946,
+        "centreX": -0.946,
+        "halfWidth": 1.11,
+        "tyreOuter": 0.946,
+        "tyreWidth": 0,
+        "radius": 0.44,
+        "archHalfWidth": 1.098,
+        "inside": true
+      },
+      {
+        "label": "front-right",
+        "liveX": 0.946,
+        "centreX": 0.946,
+        "halfWidth": 1.11,
+        "tyreOuter": 0.946,
+        "tyreWidth": 0,
+        "radius": 0.44,
+        "archHalfWidth": 1.098,
+        "inside": true
+      },
+      {
+        "label": "rear-left",
+        "liveX": -0.946,
+        "centreX": -0.946,
+        "halfWidth": 1.095,
+        "tyreOuter": 0.946,
+        "tyreWidth": 0,
+        "radius": 0.44,
+        "archHalfWidth": 1.098,
+        "inside": true
+      },
+      {
+        "label": "rear-right",
+        "liveX": 0.946,
+        "centreX": 0.946,
+        "halfWidth": 1.095,
+        "tyreOuter": 0.946,
+        "tyreWidth": 0,
+        "radius": 0.44,
+        "archHalfWidth": 1.098,
+        "inside": true
+      }
+    ],
+    "doorParts": [
+      {
+        "side": 1,
+        "angle": 0,
+        "children": 2
+      },
+      {
+        "side": -1,
+        "angle": 0,
+        "children": 2
+      },
+      {
+        "side": 1,
+        "angle": 0,
+        "children": 2
+      },
+      {
+        "side": -1,
+        "angle": 0,
+        "children": 2
+      }
+    ],
+    "doorState": {
+      "front-left": {
+        "open": 0,
+        "target": 0,
+        "angle": 0
+      },
+      "front-right": {
+        "open": 0,
+        "target": 0,
+        "angle": 0
+      },
+      "rear-left": {
+        "open": 0,
+        "target": 0,
+        "angle": 0
+      },
+      "rear-right": {
+        "open": 0,
+        "target": 0,
+        "angle": 0
+      }
+    }
+  },
+  "seated": {
+    "gaps": null,
+    "hands": [
+      {
+        "grip": {
+          "x": 5.79,
+          "y": 1.281,
+          "z": -112.946
+        },
+        "contact": {
+          "x": 5.834,
+          "y": 1.266,
+          "z": -112.964
+        },
+        "wrist": {
+          "x": 5.836,
+          "y": 1.274,
+          "z": -113.101
+        },
+        "gap": 0.05,
+        "wristGap": 0.162
+      },
+      {
+        "grip": {
+          "x": 5.79,
+          "y": 1.281,
+          "z": -113.189
+        },
+        "contact": {
+          "x": 5.784,
+          "y": 1.302,
+          "z": -113.148
+        },
+        "wrist": {
+          "x": 5.787,
+          "y": 1.301,
+          "z": -113.007
+        },
+        "gap": 0.046,
+        "wristGap": 0.183
+      }
+    ],
+    "feet": [
+      {
+        "side": "left",
+        "foot": {
+          "x": 5.717,
+          "y": 0.833,
+          "z": -113.081
+        },
+        "toe": {
+          "x": 5.797,
+          "y": 0.765,
+          "z": -112.997
+        },
+        "pedal": {
+          "x": 5.884,
+          "y": 0.721,
+          "z": -112.989
+        },
+        "contact": {
+          "x": 5.863,
+          "y": 0.729,
+          "z": -112.989
+        },
+        "gap": 0.221,
+        "toeGap": 0.075
+      },
+      {
+        "side": "right",
+        "foot": {
+          "x": 5.694,
+          "y": 0.686,
+          "z": -113.181
+        },
+        "toe": {
+          "x": 5.795,
+          "y": 0.738,
+          "z": -113.227
+        },
+        "pedal": {
+          "x": 5.884,
+          "y": 0.721,
+          "z": -113.224
+        },
+        "contact": {
+          "x": 5.859,
+          "y": 0.738,
+          "z": -113.224
+        },
+        "gap": 0.199,
+        "toeGap": 0.065
+      }
+    ],
+    "kind": "authored"
+  },
+  "drive": {
+    "start": {
+      "mode": "vehicle",
+      "seat": "driver",
+      "seated": true,
+      "entering": false,
+      "exiting": false,
+      "entryProgress": null,
+      "canDrive": true,
+      "speed": 0,
+      "x": 4.73,
+      "z": -113.6,
+      "heading": 1.57
+    },
+    "end": {
+      "mode": "vehicle",
+      "seat": "driver",
+      "seated": true,
+      "entering": false,
+      "exiting": false,
+      "entryProgress": null,
+      "canDrive": true,
+      "speed": 0,
+      "x": 13.47,
+      "z": -113.51,
+      "heading": 1.46
+    },
+    "topSpeed": 3.52,
+    "distance": 8.74,
+    "spin": 37.35074121878188,
+    "steer": 0.490047796569167,
+    "reverseSpeed": -0.83,
+    "cluster": {
+      "speedKmh": 3,
+      "fuel": 92,
+      "direction": "R",
+      "engine": "running",
+      "brake": false,
+      "reversing": true
+    }
+  },
+  "pedals": {
+    "accelerator": {
+      "held": -0.68,
+      "throw": 0.5,
+      "rest": 0,
+      "settled": -0.18
+    },
+    "brake": {
+      "held": -0.96,
+      "throw": 0.78,
+      "rest": 0,
+      "settled": -0.18
+    },
+    "toe": {
+      "accelerator": 0.058,
+      "brake": 0.077
+    },
+    "palms": [
+      0.061,
+      0.042
+    ],
+    "armFit": [
+      {
+        "side": "left",
+        "upperArm": 0.243,
+        "forearm": 0.225,
+        "elbowDegrees": 72.6
+      },
+      {
+        "side": "right",
+        "upperArm": 0.245,
+        "forearm": 0.251,
+        "elbowDegrees": 58.5
+      }
+    ]
+  },
+  "audio": {
+    "context": "running",
+    "engine": {
+      "frequency": 48.116397857666016,
+      "gain": 0.16452178359031677,
+      "cutoff": 831.0261840820312
+    },
+    "tyre": {
+      "gain": 0.00010112971358466893,
+      "cutoff": 1000
+    },
+    "brake": {
+      "gain": 0.00009999999747378752,
+      "frequency": 2400.1171875
+    },
+    "rpmIdle": 25.2052059173584,
+    "rpmPeak": 132.64854431152344,
+    "tyrePeak": 0.008434399031102657,
+    "notePeak": 148.37,
+    "descriptors": {
+      "engine": {
+        "running": true,
+        "rpm": 1600,
+        "frequency": 53.33,
+        "gain": 0.174,
+        "cutoffHz": 895,
+        "harmonic": 1
+      },
+      "tyre": {
+        "gain": 0,
+        "cutoffHz": 1000,
+        "scrub": 0,
+        "surface": "asphalt"
+      },
+      "brake": {
+        "gain": 0,
+        "squeal": 0,
+        "frequency": 2400
+      },
+      "environment": {
+        "windGain": 0.004,
+        "windCutoffHz": 530,
+        "surface": "asphalt"
+      }
+    }
+  },
+  "scene": {
+    "delivery": {
+      "ok": true,
+      "assetId": "tgg.qa.drive-probe",
+      "version": "1.0.0"
+    },
+    "placed": [
+      {
+        "id": "place-8z4iut11",
+        "inScene": true,
+        "visible": true,
+        "position": {
+          "x": 4.07,
+          "y": 0,
+          "z": -114.9
+        }
+      },
+      {
+        "id": "place-vp6gfsuj",
+        "inScene": true,
+        "visible": true,
+        "position": {
+          "x": 3.08,
+          "y": 0,
+          "z": -116.59
+        }
+      }
+    ],
+    "streamPass": {
+      "plan": {
+        "toMount": [],
+        "toUnmount": [],
+        "mounted": 2,
+        "pending": 0,
+        "failed": 0
+      },
+      "pending": 0,
+      "stream": [
+        {
+          "id": "place-8z4iut11",
+          "assetId": "tgg.qa.drive-probe",
+          "distance": 3,
+          "mounted": true,
+          "pending": false,
+          "error": null,
+          "failedAttempts": 0,
+          "retryIn": 0
+        },
+        {
+          "id": "place-vp6gfsuj",
+          "assetId": "tgg.qa.drive-probe",
+          "distance": 5,
+          "mounted": true,
+          "pending": false,
+          "error": null,
+          "failedAttempts": 0,
+          "retryIn": 0
+        }
+      ]
+    },
+    "streamed": [
+      {
+        "id": "place-8z4iut11",
+        "assetId": "tgg.qa.drive-probe",
+        "distance": 3,
+        "mounted": true,
+        "pending": false,
+        "error": null,
+        "failedAttempts": 0,
+        "retryIn": 0
+      },
+      {
+        "id": "place-vp6gfsuj",
+        "assetId": "tgg.qa.drive-probe",
+        "distance": 5,
+        "mounted": true,
+        "pending": false,
+        "error": null,
+        "failedAttempts": 0,
+        "retryIn": 0
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "isolated save: the store holds only this class career",
+      "pass": true,
+      "detail": {
+        "slots": 1,
+        "slotName": "phase6-drive-suv",
+        "slotRevision": 1,
+        "loadedVehicle": "suv",
+        "loadedProfile": "phase6-drive-suv",
+        "onScreen": {
+          "slot": "slot-1",
+          "name": "Phase 6 Drive suv",
+          "vehicle": "suv"
+        },
+        "continueText": "Phase 6 Drive suv · At home · Moving Day 0/10",
+        "want": "phase6-drive-suv"
+      }
+    },
+    {
+      "name": "the seeded career is the one on screen",
+      "pass": true,
+      "detail": {
+        "slots": 1,
+        "slotName": "phase6-drive-suv",
+        "slotRevision": 1,
+        "loadedVehicle": "suv",
+        "loadedProfile": "phase6-drive-suv",
+        "onScreen": {
+          "slot": "slot-1",
+          "name": "Phase 6 Drive suv",
+          "vehicle": "suv"
+        },
+        "continueText": "Phase 6 Drive suv · At home · Moving Day 0/10",
+        "want": "phase6-drive-suv"
+      }
+    },
+    {
+      "name": "the menu offers this class career, not an empty slot",
+      "pass": true,
+      "detail": {
+        "continueText": "Phase 6 Drive suv · At home · Moving Day 0/10"
+      }
+    },
+    {
+      "name": "menu Continue finds the saved career",
+      "pass": true,
+      "detail": {
+        "menu": "",
+        "continueText": "Phase 6 Drive suv · At home · Moving Day 0/10"
+      }
+    },
+    {
+      "name": "the saved life is running in gameplay",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "free roam opens on the street",
+      "pass": true,
+      "detail": {
+        "entered": {
+          "ok": true,
+          "scene": "scene-district"
+        }
+      }
+    },
+    {
+      "name": "the class is spawned in the street scene",
+      "pass": true,
+      "detail": {
+        "scene": "scene-district",
+        "vehicle": "suv"
+      }
+    },
+    {
+      "name": "kerb prompt offers the car",
+      "pass": true,
+      "detail": {
+        "prompt": "Press E to drive the crown summit"
+      }
+    },
+    {
+      "name": "the saved garage car is the one at the kerb",
+      "pass": true,
+      "detail": {
+        "id": "suv"
+      }
+    },
+    {
+      "name": "body: vehicle is the requested class",
+      "pass": true,
+      "detail": {
+        "id": "suv",
+        "expected": "suv"
+      }
+    },
+    {
+      "name": "body: class name on the mesh",
+      "pass": true,
+      "detail": {
+        "name": "Crown Summit",
+        "expected": "Crown Summit"
+      }
+    },
+    {
+      "name": "body: body is in the scene",
+      "pass": true,
+      "detail": {
+        "inScene": true
+      }
+    },
+    {
+      "name": "body: hull is a lofted shell",
+      "pass": true,
+      "detail": {
+        "quads": 212,
+        "stations": 25,
+        "extent": {
+          "min": {
+            "x": -1.1200000047683716,
+            "y": 0.5,
+            "z": -2.450000047683716
+          },
+          "max": {
+            "x": 1.1200000047683716,
+            "y": 2.3064000606536865,
+            "z": 2.450000047683716
+          },
+          "length": 4.900000095367432,
+          "width": 2.240000009536743,
+          "height": 1.8064000606536865
+        }
+      }
+    },
+    {
+      "name": "body: the glazing is the hull glass slot",
+      "pass": true,
+      "detail": [
+        {
+          "name": "suv-body:glass-0",
+          "count": 40,
+          "parent": "suv-body",
+          "type": "MeshPhysicalMaterial",
+          "transparent": true
+        }
+      ]
+    },
+    {
+      "name": "body: rails are painted, not glazed",
+      "pass": true,
+      "detail": {
+        "railGlazed": 0,
+        "samples": [],
+        "railBand": {
+          "y": [
+            1.984,
+            2.3064
+          ],
+          "x": [
+            1.064672,
+            1.0976000000000001
+          ]
+        }
+      }
+    },
+    {
+      "name": "body: door glass stops at its pillar",
+      "pass": true,
+      "detail": [
+        {
+          "door": "front-left",
+          "range": [
+            0.0168,
+            1.008
+          ],
+          "glass": 3,
+          "vertices": 12,
+          "minZ": 0.18,
+          "maxZ": 0.18,
+          "overlap": 0
+        }
+      ]
+    },
+    {
+      "name": "body: tyres sit inside the paint",
+      "pass": true,
+      "detail": [
+        {
+          "label": "front-left",
+          "liveX": -0.946,
+          "centreX": -0.946,
+          "halfWidth": 1.11,
+          "tyreOuter": 0.946,
+          "tyreWidth": 0,
+          "radius": 0.44,
+          "archHalfWidth": 1.098,
+          "inside": true
+        },
+        {
+          "label": "front-right",
+          "liveX": 0.946,
+          "centreX": 0.946,
+          "halfWidth": 1.11,
+          "tyreOuter": 0.946,
+          "tyreWidth": 0,
+          "radius": 0.44,
+          "archHalfWidth": 1.098,
+          "inside": true
+        },
+        {
+          "label": "rear-left",
+          "liveX": -0.946,
+          "centreX": -0.946,
+          "halfWidth": 1.095,
+          "tyreOuter": 0.946,
+          "tyreWidth": 0,
+          "radius": 0.44,
+          "archHalfWidth": 1.098,
+          "inside": true
+        },
+        {
+          "label": "rear-right",
+          "liveX": 0.946,
+          "centreX": 0.946,
+          "halfWidth": 1.095,
+          "tyreOuter": 0.946,
+          "tyreWidth": 0,
+          "radius": 0.44,
+          "archHalfWidth": 1.098,
+          "inside": true
+        }
+      ]
+    },
+    {
+      "name": "body: doors are built and closed",
+      "pass": true,
+      "detail": [
+        {
+          "side": 1,
+          "angle": 0,
+          "children": 2
+        },
+        {
+          "side": -1,
+          "angle": 0,
+          "children": 2
+        },
+        {
+          "side": 1,
+          "angle": 0,
+          "children": 2
+        },
+        {
+          "side": -1,
+          "angle": 0,
+          "children": 2
+        }
+      ]
+    },
+    {
+      "name": "delivered world object is mounted in the renderer",
+      "pass": true,
+      "detail": {
+        "delivery": true,
+        "error": null,
+        "placed": [
+          {
+            "id": "place-8z4iut11",
+            "inScene": true,
+            "visible": true,
+            "position": {
+              "x": 4.07,
+              "y": 0,
+              "z": -114.9
+            }
+          },
+          {
+            "id": "place-vp6gfsuj",
+            "inScene": true,
+            "visible": true,
+            "position": {
+              "x": 3.08,
+              "y": 0,
+              "z": -116.59
+            }
+          }
+        ],
+        "streamPass": {
+          "plan": {
+            "toMount": [],
+            "toUnmount": [],
+            "mounted": 2,
+            "pending": 0,
+            "failed": 0
+          },
+          "pending": 0,
+          "stream": [
+            {
+              "id": "place-8z4iut11",
+              "assetId": "tgg.qa.drive-probe",
+              "distance": 3,
+              "mounted": true,
+              "pending": false,
+              "error": null,
+              "failedAttempts": 0,
+              "retryIn": 0
+            },
+            {
+              "id": "place-vp6gfsuj",
+              "assetId": "tgg.qa.drive-probe",
+              "distance": 5,
+              "mounted": true,
+              "pending": false,
+              "error": null,
+              "failedAttempts": 0,
+              "retryIn": 0
+            }
+          ]
+        },
+        "streamed": [
+          {
+            "id": "place-8z4iut11",
+            "assetId": "tgg.qa.drive-probe",
+            "distance": 3,
+            "mounted": true,
+            "pending": false,
+            "error": null,
+            "failedAttempts": 0,
+            "retryIn": 0
+          },
+          {
+            "id": "place-vp6gfsuj",
+            "assetId": "tgg.qa.drive-probe",
+            "distance": 5,
+            "mounted": true,
+            "pending": false,
+            "error": null,
+            "failedAttempts": 0,
+            "retryIn": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "delivered asset is recorded",
+      "pass": true,
+      "detail": {
+        "assetId": "tgg.qa.drive-probe",
+        "version": "1.0.0",
+        "placed": [
+          {
+            "id": "place-8z4iut11",
+            "inScene": true,
+            "visible": true,
+            "position": {
+              "x": 4.07,
+              "y": 0,
+              "z": -114.9
+            }
+          },
+          {
+            "id": "place-vp6gfsuj",
+            "inScene": true,
+            "visible": true,
+            "position": {
+              "x": 3.08,
+              "y": 0,
+              "z": -116.59
+            }
+          }
+        ],
+        "placedBefore": 0,
+        "streamed": [
+          {
+            "id": "place-8z4iut11",
+            "assetId": "tgg.qa.drive-probe",
+            "distance": 3,
+            "mounted": true,
+            "pending": false,
+            "error": null,
+            "failedAttempts": 0,
+            "retryIn": 0
+          },
+          {
+            "id": "place-vp6gfsuj",
+            "assetId": "tgg.qa.drive-probe",
+            "distance": 5,
+            "mounted": true,
+            "pending": false,
+            "error": null,
+            "failedAttempts": 0,
+            "retryIn": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "E at the kerb gets the driver in",
+      "pass": true,
+      "detail": {
+        "state": {
+          "mode": "vehicle",
+          "seat": "driver",
+          "seated": true,
+          "entering": false,
+          "exiting": false,
+          "entryProgress": null,
+          "canDrive": true,
+          "speed": 0,
+          "x": 4.73,
+          "z": -113.6,
+          "heading": 1.57
+        }
+      }
+    },
+    {
+      "name": "drive: the seated car is this class",
+      "pass": true,
+      "detail": {
+        "id": "suv"
+      }
+    },
+    {
+      "name": "drive: W moves the Crown Summit",
+      "pass": true,
+      "detail": {
+        "speed": 3.52,
+        "ok": true
+      }
+    },
+    {
+      "name": "drive: W covers ground",
+      "pass": true,
+      "detail": {
+        "distance": 8.74,
+        "travelledDuringRoll": 0.861,
+        "from": {
+          "mode": "vehicle",
+          "seat": "driver",
+          "seated": true,
+          "entering": false,
+          "exiting": false,
+          "entryProgress": null,
+          "canDrive": true,
+          "speed": 0,
+          "x": 4.73,
+          "z": -113.6,
+          "heading": 1.57
+        },
+        "to": {
+          "mode": "vehicle",
+          "seat": "driver",
+          "seated": true,
+          "entering": false,
+          "exiting": false,
+          "entryProgress": null,
+          "canDrive": true,
+          "speed": 0,
+          "x": 13.47,
+          "z": -113.51,
+          "heading": 1.46
+        },
+        "roll": [
+          {
+            "ms": 14,
+            "speed": 0.03,
+            "d": 0
+          },
+          {
+            "ms": 151,
+            "speed": 0.09,
+            "d": 0.032
+          },
+          {
+            "ms": 294,
+            "speed": 0.07,
+            "d": 0.051
+          },
+          {
+            "ms": 432,
+            "speed": 0.05,
+            "d": 0.073
+          },
+          {
+            "ms": 569,
+            "speed": 0.08,
+            "d": 0.092
+          },
+          {
+            "ms": 699,
+            "speed": 0.07,
+            "d": 0.112
+          },
+          {
+            "ms": 842,
+            "speed": 0.08,
+            "d": 0.141
+          },
+          {
+            "ms": 978,
+            "speed": 0.08,
+            "d": 0.163
+          },
+          {
+            "ms": 1119,
+            "speed": 0.06,
+            "d": 0.182
+          },
+          {
+            "ms": 1256,
+            "speed": 0.08,
+            "d": 0.202
+          },
+          {
+            "ms": 1381,
+            "speed": 0.06,
+            "d": 0.222
+          },
+          {
+            "ms": 1508,
+            "speed": 0.63,
+            "d": 0.252
+          },
+          {
+            "ms": 1649,
+            "speed": 2.12,
+            "d": 0.461
+          },
+          {
+            "ms": 1790,
+            "speed": 3.52,
+            "d": 0.861
+          }
+        ]
+      }
+    },
+    {
+      "name": "drive: W alone moves the car",
+      "pass": true,
+      "detail": {
+        "travelled": 0.861,
+        "floor": 0.5,
+        "speedAtLastSample": 3.52
+      }
+    },
+    {
+      "name": "drive: wheels spin",
+      "pass": true,
+      "detail": {
+        "spin": 37.35074121878188
+      }
+    },
+    {
+      "name": "drive: D steers",
+      "pass": true,
+      "detail": {
+        "steer": 0.490047796569167
+      }
+    },
+    {
+      "name": "drive: Space stops the car",
+      "pass": true,
+      "detail": {
+        "speed": 0
+      }
+    },
+    {
+      "name": "reverse: brake is released before S",
+      "pass": true,
+      "detail": {
+        "brake": -0.18,
+        "rest": -0.18
+      }
+    },
+    {
+      "name": "reverse: S backs the car up",
+      "pass": true,
+      "detail": {
+        "speed": -0.83,
+        "last": -0.83
+      }
+    },
+    {
+      "name": "reverse: the cluster reads R",
+      "pass": true,
+      "detail": {
+        "cluster": {
+          "speedKmh": 3,
+          "fuel": 92,
+          "direction": "R",
+          "engine": "running",
+          "brake": false,
+          "reversing": true
+        }
+      }
+    },
+    {
+      "name": "pedals: accelerator throws with W",
+      "pass": true,
+      "detail": {
+        "held": -0.68,
+        "rest": -0.18,
+        "throw": 0.5
+      }
+    },
+    {
+      "name": "pedals: accelerator returns to rest",
+      "pass": true,
+      "detail": {
+        "held": 0,
+        "settled": -0.18
+      }
+    },
+    {
+      "name": "pedals: brake throws with Space",
+      "pass": true,
+      "detail": {
+        "held": -0.96,
+        "rest": -0.18,
+        "throw": 0.78
+      }
+    },
+    {
+      "name": "pedals: brake returns to rest",
+      "pass": true,
+      "detail": {
+        "held": 0,
+        "settled": -0.18
+      }
+    },
+    {
+      "name": "pedals: toe rides the accelerator",
+      "pass": true,
+      "detail": {
+        "toeGap": 0.058,
+        "feet": [
+          {
+            "side": "left",
+            "foot": {
+              "x": 9.783,
+              "y": 0.869,
+              "z": -113.068
+            },
+            "toe": {
+              "x": 9.857,
+              "y": 0.801,
+              "z": -112.975
+            },
+            "pedal": {
+              "x": 9.939,
+              "y": 0.759,
+              "z": -112.965
+            },
+            "contact": {
+              "x": 9.917,
+              "y": 0.766,
+              "z": -112.965
+            },
+            "gap": 0.217,
+            "toeGap": 0.071
+          },
+          {
+            "side": "right",
+            "foot": {
+              "x": 9.74,
+              "y": 0.722,
+              "z": -113.11
+            },
+            "toe": {
+              "x": 9.831,
+              "y": 0.742,
+              "z": -113.196
+            },
+            "pedal": {
+              "x": 9.939,
+              "y": 0.759,
+              "z": -113.2
+            },
+            "contact": {
+              "x": 9.888,
+              "y": 0.736,
+              "z": -113.2
+            },
+            "gap": 0.221,
+            "toeGap": 0.058
+          }
+        ]
+      }
+    },
+    {
+      "name": "pedals: toe rides the brake",
+      "pass": true,
+      "detail": {
+        "toeGap": 0.077,
+        "feet": [
+          {
+            "side": "left",
+            "foot": {
+              "x": 14.395,
+              "y": 0.803,
+              "z": -112.9
+            },
+            "toe": {
+              "x": 14.453,
+              "y": 0.74,
+              "z": -112.792
+            },
+            "pedal": {
+              "x": 14.544,
+              "y": 0.724,
+              "z": -112.781
+            },
+            "contact": {
+              "x": 14.515,
+              "y": 0.694,
+              "z": -112.784
+            },
+            "gap": 0.207,
+            "toeGap": 0.077
+          },
+          {
+            "side": "right",
+            "foot": {
+              "x": 14.378,
+              "y": 0.687,
+              "z": -112.994
+            },
+            "toe": {
+              "x": 14.485,
+              "y": 0.74,
+              "z": -113.029
+            },
+            "pedal": {
+              "x": 14.571,
+              "y": 0.724,
+              "z": -113.015
+            },
+            "contact": {
+              "x": 14.546,
+              "y": 0.741,
+              "z": -113.018
+            },
+            "gap": 0.198,
+            "toeGap": 0.063
+          }
+        ]
+      }
+    },
+    {
+      "name": "pedals: both feet reach their pedals",
+      "pass": true,
+      "detail": {
+        "brake": 0.077,
+        "accelerator": 0.058
+      }
+    },
+    {
+      "name": "pedals: a released pedal still carries the toe on its pad",
+      "pass": true,
+      "detail": {
+        "acceleratorAtRest": 0.067,
+        "brakeAtRest": 0.078
+      }
+    },
+    {
+      "name": "pedals: both hands hold the rim",
+      "pass": true,
+      "detail": {
+        "palms": [
+          0.061,
+          0.042
+        ]
+      }
+    },
+    {
+      "name": "pose: the rig is an authored skeleton, not stretched",
+      "pass": true,
+      "detail": {
+        "kind": "authored",
+        "armFit": [
+          {
+            "side": "left",
+            "upperArm": 0.243,
+            "forearm": 0.225,
+            "elbowDegrees": 72.6
+          },
+          {
+            "side": "right",
+            "upperArm": 0.245,
+            "forearm": 0.251,
+            "elbowDegrees": 58.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio: context is built",
+      "pass": true,
+      "detail": {
+        "context": "running"
+      }
+    },
+    {
+      "name": "audio: engine node is live",
+      "pass": true,
+      "detail": {
+        "frequency": 48.116397857666016,
+        "gain": 0.16452178359031677,
+        "cutoff": 831.0261840820312
+      }
+    },
+    {
+      "name": "audio: engine note rises with revs",
+      "pass": true,
+      "detail": {
+        "idle": 25.2052059173584,
+        "peak": 132.64854431152344
+      }
+    },
+    {
+      "name": "audio: descriptors follow the drive",
+      "pass": true,
+      "detail": {
+        "note": 148.37,
+        "descriptors": {
+          "running": true,
+          "rpm": 1600,
+          "frequency": 53.33,
+          "gain": 0.174,
+          "cutoffHz": 895,
+          "harmonic": 1
+        }
+      }
+    },
+    {
+      "name": "audio: tyre band bound to the road",
+      "pass": true,
+      "detail": {
+        "tyrePeak": 0.008434399031102657,
+        "tyre": {
+          "gain": 0.00010112971358466893,
+          "cutoff": 1000
+        }
+      }
+    },
+    {
+      "name": "audio: brake squeal answers Space",
+      "pass": true,
+      "detail": {
+        "brake": {
+          "gain": 0.00013689602201338857,
+          "frequency": 2402.93408203125
+        }
+      }
+    },
+    {
+      "name": "E gets the driver out on the kerb",
+      "pass": true,
+      "detail": {
+        "mode": "foot",
+        "seat": "driver",
+        "seated": false,
+        "entering": false,
+        "exiting": false,
+        "entryProgress": null,
+        "canDrive": false,
+        "speed": 0,
+        "x": 13.28,
+        "z": -113.53,
+        "heading": 1.46
+      }
+    }
+  ]
+}

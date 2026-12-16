@@ -502,6 +502,14 @@ export function openWorldBuilder({
         `Mounted in World: ${mounted.assetId}@${mounted.version} · ` +
         `${mounted.meshesDrawn ?? mounted.meshes ?? 0} meshes · ${mounted.triangles ?? 0} tris · ` +
         `LOD${mounted.lod?.active ?? 0} · license ${mounted.license?.status ?? 'unknown'}. No save was changed.`;
+      const where = mounted.placed
+        ? `Placed in World for good: ${mounted.assetId}@${mounted.version}`
+        : `Staged only (${mounted.placementError || 'no room'}): ${mounted.assetId}@${mounted.version}`;
+      status.textContent =
+        `${where} · ` +
+        `${mounted.meshesDrawn ?? mounted.meshes ?? 0} meshes · ${mounted.triangles ?? 0} tris · ` +
+        `LOD${mounted.lod?.active ?? 0} · license ${mounted.license?.status ?? 'unknown'}. ` +
+        (mounted.placed ? 'Close the Builder and it stays where you put it.' : 'It is only visible while this screen is open.');
     } catch (error) {
       status.textContent = `Delivery failed: ${error.message}`;
     }
