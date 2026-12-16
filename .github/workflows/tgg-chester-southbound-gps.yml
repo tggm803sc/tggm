@@ -1,0 +1,42 @@
+name: TGG Chester southbound split and real GPS
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-chester-southbound-gps.yml','world/scripts/check-chester-southbound-split.mjs']
+permissions:
+  contents: read
+jobs:
+  southbound:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q011-chester-southbound-split-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Drive the southbound split using the stock game and real phone route
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-chester-split"
+          git rev-parse HEAD > "$RUNNER_TEMP/tgg-chester-split/checkout.txt"
+          python3 -m http.server 41931 --bind 127.0.0.1 --directory dist >/tmp/tgg-chester-split-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41931/world.html >/dev/null
+          node scripts/check-chester-southbound-split.mjs http://127.0.0.1:41931/world.html "$RUNNER_TEMP/tgg-chester-split" | tee "$RUNNER_TEMP/tgg-chester-split/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q011-chester-southbound-split-evidence
+          path: ${{ runner.temp }}/tgg-chester-split
+          retention-days: 7
+          if-no-files-found: warn
