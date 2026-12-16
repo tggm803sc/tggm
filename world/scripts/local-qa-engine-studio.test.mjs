@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { once } from 'node:events';
@@ -10,7 +10,8 @@ import { selectPackage, startDisposableServer } from './local-qa-engine-studio.m
 const id = 'f'.repeat(40);
 const second = 'c'.repeat(40);
 async function fixture(t) {
-  const app = await mkdtemp(join(tmpdir(), 'tgg-qa-studio-test-'));
+  // Windows may advertise TEMP via an 8.3 alias; place the fixture under the canonical temp root.
+  const app = await mkdtemp(join(await realpath(tmpdir()), 'tgg-qa-studio-test-'));
   t.after(() => rm(app, {recursive:true,force:true}));
   const root = join(app, 'web');
   await mkdir(join(root, 'assets'), {recursive:true});
