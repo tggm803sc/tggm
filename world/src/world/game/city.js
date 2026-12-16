@@ -30,6 +30,7 @@ import { attachRealPlace } from '../geo/district.js';
 import { nightFactor } from '../lighting.js';
 import { skyPalette } from './sky-presentation.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
+import { buildNeonRoomForecourt, NEON_ROOM_ID } from './neon-room-forecourt.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
 import { applyReality, pbrMaterial } from '../reality/index.js';
@@ -2720,11 +2721,15 @@ export function buildDistrict({
   const crown = crownBuilding ? buildCrownExterior(crownBuilding, { withPracticals }) : null;
   if (crown) root.add(crown.group);
 
+  const forecourt = plan.id === 'midtown' && landmarks.some((landmark) => landmark.id === NEON_ROOM_ID)
+    ? buildNeonRoomForecourt(root, { mobile: (settings.detail === 'low' || quality === 'mobile') }) : null;
+  let neonBooked = false;
   const festoonBase = new THREE.Color('#ffd7a2');
   let litHour = null;
   let nightLevel = 1;
   function animate(time, { reducedMotion = false, hour = 22 } = {}) {
     if (crown) crown.animate(time, { reducedMotion });
+    forecourt?.update({ hour, time, reducedMotion, booked: neonBooked });
     // The clock drives the shop lights, window emissive and lamp pools. Two
     // decimal places is finer than the eye can follow and keeps this free.
     const hourKey = Math.round(hour * 100) / 100;
@@ -2789,6 +2794,7 @@ export function buildDistrict({
   function setEvents(nextEvents = []) {
     if (!plan.features.events) return;
     const eventPlan = planEventDressing(nextEvents);
+    neonBooked = eventPlan.some((entry) => entry.venueId === NEON_ROOM_ID);
     const key = eventPlan.map((entry) => `${entry.venueId}|${entry.label}`).join(';');
     if (key === eventKey) return;
     eventKey = key;
@@ -2827,6 +2833,7 @@ export function buildDistrict({
     });
   }
   setEvents(events);
+  forecourt?.update({ hour, booked: neonBooked });
 
   // Street life: who is on the pavement at this hour, in this weather, at this
   // profile's budget. Rebuilt only when the hour, weather or profile changes.
@@ -2973,6 +2980,7 @@ export function buildDistrict({
     setEvents,
     setStreetLife,
     streetLife,
+    forecourtSnapshot: forecourt?.snapshot,
     animate,
   };
 }

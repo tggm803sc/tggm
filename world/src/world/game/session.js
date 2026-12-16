@@ -9356,6 +9356,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         colliders: sceneInfo?.colliders?.length ?? 0,
       };
     },
+    debugNeonForecourt() {
+      return sceneInfo?.forecourtSnapshot?.() ?? null;
+    },
     /**
      * QA hook: the cast standing on this floor, with the pose a camera needs.
      * Position and facing come from the live meshes, so a closeup frames the
