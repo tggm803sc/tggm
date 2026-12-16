@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   chester:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q011-chester-forward-ramp-guidance'
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'dot/world-q011-chester-forward-ramp-guidance' || github.head_ref == 'dot/qa-chester-q011-wrap-combined-53b5d6f-bdeb389')
     runs-on: ubuntu-24.04
     timeout-minutes: 17
     defaults:
