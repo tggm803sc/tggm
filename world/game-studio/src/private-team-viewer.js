@@ -10,8 +10,8 @@ function rpc(op,body,{keepalive=false}={}){
 }
 function validReply(reply,id='id'){return reply?.ok===true&&typeof reply[id]==='string'&&ID.test(reply[id]);}
 function jpeg(doc,source){
-  if(!source?.width||!source?.height)return null;
-  const canvas=doc.createElement('canvas');canvas.width=320;canvas.height=Math.max(1,Math.min(320,Math.round(source.height/source.width*320)));
+  if(!source?.videoWidth||!source?.videoHeight||source.readyState<2)return null;
+  const canvas=doc.createElement('canvas');canvas.width=320;canvas.height=Math.max(1,Math.min(320,Math.round(source.videoHeight/source.videoWidth*320)));
   const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return null;
   ctx.drawImage(source,0,0,canvas.width,canvas.height);
   const image=canvas.toDataURL('image/jpeg',.55).split(',')[1];
@@ -29,7 +29,7 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
   function render(){start.disabled=!ready||!!active;end.disabled=!active;}
   function stop(reason='Private share stopped.'){
     const old=active;active=null;
-    if(old){clearTimeout(old.timer);if(old.id)void rpc('revoke',{id:old.id},{keepalive:true}).catch(()=>{});}
+    if(old){clearTimeout(old.timer);for(const track of old.stream?.getTracks()??[])track.stop();if(old.video){old.video.pause();old.video.srcObject=null;}if(old.id)void rpc('revoke',{id:old.id},{keepalive:true}).catch(()=>{});}
     invite.value='';invite.hidden=true;status.textContent=reason;render();
   }
   async function tick(s){
@@ -48,8 +48,24 @@ export function mountPrivateTeamViewerHost(panel,getCanvas){
       }
       if(s.paired){
         const source=getCanvas();if(!source||doc.hidden)return stop('Private share ended with the game feed.');
-        const image=jpeg(doc,source);
-        if(!image)throw Error();
+        if(!s.video){
+          // Match the proved local viewer path. A WebGL canvas without a
+          // preserved drawing buffer is not read directly between frames.
+          if(!source.captureStream)throw Error();
+          s.source=source;s.stream=source.captureStream(5);
+          const tracks=s.stream.getTracks();
+          if(tracks.length!==1||tracks[0].kind!=='video')throw Error();
+          tracks[0].addEventListener('ended',()=>{if(active===s)stop('Private share ended with the game feed.');},{once:true});
+          s.video=doc.createElement('video');s.video.muted=true;s.video.playsInline=true;s.video.srcObject=s.stream;
+          s.startupDeadline=Date.now()+5000;
+          void s.video.play().catch(()=>{if(active===s)stop('Private video feed unavailable.');});
+        }
+        if(source!==s.source)throw Error();
+        const image=jpeg(doc,s.video);
+        if(!image){
+          if(Date.now()>=s.startupDeadline)throw Error();
+          s.timer=setTimeout(()=>void tick(s),INTERVAL);return;
+        }
         const reply=await rpc('frame',{id:s.id,sequence:++s.sequence,jpeg:image});
         if(active!==s)return;
         if(!reply.ok&&reply.status!==429)throw Error();
