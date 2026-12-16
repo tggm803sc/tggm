@@ -156,7 +156,14 @@ async function snapshot(page,ctx,outfit,tag,view){
       const body=s.debugBody(),identity=s.playerIdentity,pose=s.debugPose(),save=game.save,camera=s.cameraPose(),graphics=s.graphics();
       if(identity.status!=='licensed'||identity.asset!==id||identity.variant!=='full'||!body?.visible||body.visibleSkinnedMeshes<1||body.visibleTriangles<1000)
         throw Error('Visible full licensed skinned rig not proven');
-      if(save.profile.avatar.outfit!==outfit||s.playerOutfit!==outfit)throw Error('Picker/save outfit does not match active player');
+      const avatar=save.profile.avatar;
+      if(avatar.outfit!==outfit)
+        throw Error('Saved palette mismatch: expected '+outfit+', observed '+String(avatar.outfit));
+      // playerOutfit is the legacy modular cast mesh id, not the licensed rig's
+      // jacket/denim colorway. Check it without conflating the two namespaces.
+      const castOutfit=s.playerOutfit;
+      if(typeof castOutfit!=='string'||avatar.castOutfit!==castOutfit)
+        throw Error('Saved modular cast outfit does not match the live cast getter');
       if(pose.scene!==f.scene||pose.mode!=='foot'||Math.hypot(pose.player.x-f.spawn.x,pose.player.z-f.spawn.z)>.15)
         throw Error('Not at the source-specified foot-mode pose');
       const spacing=Math.hypot(camera.pos[0]-camera.target[0],camera.pos[2]-camera.target[2]);
@@ -164,7 +171,7 @@ async function snapshot(page,ctx,outfit,tag,view){
       const image=s.capturePhoto({filter:'none'});
       if(!image?.dataUrl?.startsWith('data:image/png;base64,'))throw Error('No rendered game framebuffer PNG');
       return {identity,body,pose,camera,graphics:{profile:graphics.profile,pixelRatio:graphics.pixelRatio},
-        profile:{id:save.profile.id,name:save.profile.name,outfit},image};
+        profile:{id:save.profile.id,name:save.profile.name,outfit:avatar.outfit,castOutfit},image};
     }finally{s.endPhotoMode();}
   },{f:FRAME,view,outfit,id:ID});
   const png=Buffer.from(cap.image.dataUrl.split(',')[1],'base64');
@@ -207,6 +214,7 @@ function matchPose(a,b) {
     assert.ok(Math.abs(a.pose.player[key]-b.pose.player[key])<=0.025,'Actual player differs '+key);
   }
   assert.equal(a.identity.variant,b.identity.variant,'Asset variant changed');
+  assert.equal(a.profile.castOutfit,b.profile.castOutfit,'Modular mesh outfit changed between colorways');
   assert.deepEqual(a.graphics,b.graphics,'Graphics profile did not stay locked');
   assert.equal(a.image.width,b.image.width); assert.equal(a.image.height,b.image.height);
   assert.ok(Math.abs(a.pose.player.heading-b.pose.player.heading)<=0.02,'Player heading differs');
@@ -285,7 +293,7 @@ function matchPose(a,b) {
         assert.deepEqual(blocked,[],'Unexpected outbound requests were blocked');
         assert.deepEqual(errors,[],'Browser/asset/shader errors');
         assert.deepEqual(failed,[],'Failed core/GLB/image requests');
-        outcomes.push({outfit,identity:shots.front.identity,skinnedMeshes:shots.front.body.visibleSkinnedMeshes,glbs,frames,syntheticContinue:true});
+        outcomes.push({outfit,castOutfit:shots.front.profile.castOutfit,identity:shots.front.identity,skinnedMeshes:shots.front.body.visibleSkinnedMeshes,glbs,frames,syntheticContinue:true});
       }finally{await c.close();}
     }
     const report={scope:'Loopback fixed-camera visual QA; no Windows/device/public sign-off. Review framing and actual palette hues before final visual acceptance.',

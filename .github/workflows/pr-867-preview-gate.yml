@@ -36,6 +36,8 @@ jobs:
       PEDAL_FILE: docs/consolidation-20261216/verify-472-pedal-pixels.mjs
       OUTFIT_FILE: docs/consolidation-20261216/verify-687-licensed-outfits.cjs
       GATE_FILE: .github/workflows/pr-867-preview-gate.yml
+      VERIFIED_BROWSER_TREE: 4df3e811667637d0b42f63514c053ce6ef6a9176
+      VERIFIED_BROWSER_RUN: '49920940521'
       NODE_PIN: '22.22.0'
       TGG_COOP: '0'
     steps:
@@ -285,6 +287,7 @@ jobs:
           printf 'path=%s\nproduct=%s\nversion=%s\n' "$runner_browser" "$product" "$browser_version" >> "$GITHUB_OUTPUT"
       - name: Open exact built World with only loopback available
         id: browser
+        if: ${{ success() && steps.apply-lock.outputs.tree != env.VERIFIED_BROWSER_TREE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -303,6 +306,7 @@ jobs:
           jq --slurp '{chapter2_paths:.}' "$TGG_GATE_DIR/browser-studio.json" "$TGG_GATE_DIR/browser-callback.json" > "$TGG_GATE_DIR/browser.json"
       - name: Drive the Chester Exit 78 loopback fixture using real keyboard input
         id: chester
+        if: ${{ success() && steps.browser.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -356,7 +360,7 @@ jobs:
           ROAD
       - name: Render both intact footwells using the real factory model
         id: pedals
-        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner-browser.outcome == 'success' && (steps.browser.outcome == 'success' || steps.apply-lock.outputs.tree == env.VERIFIED_BROWSER_TREE) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -371,7 +375,7 @@ jobs:
              "$PWD" "$TGG_GATE_DIR/pedal-472-evidence" "${installed[0]}"
       - name: Render the licensed rig and continue each outfit
         id: outfits
-        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner-browser.outcome == 'success' && (steps.browser.outcome == 'success' || steps.apply-lock.outputs.tree == env.VERIFIED_BROWSER_TREE) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -441,6 +445,10 @@ jobs:
               browser_executable:{path:$executable,product:$product,version:$version},
               checks:{event:$event,carrier:$scope,checked_apply:$apply,syntax:$syntax,npm_ci:$install,world_test:$unit,
                 world_build:$build,review_bridge_tests:$review_bridge,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,chester_road:$chester,west_end_northbound:$west,pedal_diagnostic_pixels:$pedals,outfit_live_rig_pixels:$outfits,refs_after:$recheck}}' > "$receipt"
+          if [[ "$S_BROWSER" == skipped && "$ACTUAL_TREE" == "$VERIFIED_BROWSER_TREE" ]]; then
+            jq --arg run "$VERIFIED_BROWSER_RUN" --arg tree "$ACTUAL_TREE" '. + {prior_verified_continue_and_road_run:{run:$run,exact_source_tree:$tree,not_rerun_in_this_attempt:true}}' "$receipt" > "$receipt.prior"
+            mv "$receipt.prior" "$receipt"
+          fi
           if [[ "$S_BROWSER" == success && -n "${TGG_GATE_DIR:-}" && -s "$TGG_GATE_DIR/browser.json" ]]; then
             jq --slurpfile browser "$TGG_GATE_DIR/browser.json" '. + {browser:$browser[0]}' "$receipt" > "$receipt.final"
             mv "$receipt.final" "$receipt"

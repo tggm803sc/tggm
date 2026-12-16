@@ -82,7 +82,7 @@ try {
       const response=await page.goto(origin+'/body-preview.html?body='+body+'&view=inside',{waitUntil:'domcontentloaded'});
       assert.ok(response?.ok(),'body preview response failed');
       await page.waitForFunction(()=>Boolean(window.__BODY_PREVIEW__?.renderer?.domElement?.width));
-      const data=await page.evaluate(body=>{
+      const data=await page.evaluate(async body=>{
         const {camera,scene,vehicle,renderer}=window.__BODY_PREVIEW__;
         const gl=renderer.getContext(),cv=renderer.domElement,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
         if(gl.isContextLost()||!gl.getContextAttributes()?.preserveDrawingBuffer||w!==1000||h!==700)throw Error('Invalid WebGL canvas');
@@ -97,8 +97,51 @@ try {
         const centers=pads.map(p=>p.getWorldPosition(vec(0,0,0)));
         if(centers[0].distanceTo(centers[1])<.12)throw Error('Overlapping control centers');
         const mid=centers[0].clone().add(centers[1]).multiplyScalar(.5);
-        const views=[['low-center',0,.18,-.52],['mid-center',0,.32,-.74],['low-inboard',.17,.2,-.65],
-          ['low-outboard',-.15,.24,-.68],['higher-inboard',.16,.46,-.92]];
+        // Reuse the preview's already loaded Three module only for supplemental
+        // cast diagnostics. Its availability never changes the pixel verdict.
+        let ray=null;
+        try{
+          const threeURL=performance.getEntriesByType('resource').map(e=>e.name).find(name=>{
+            const u=new URL(name,location.href);
+            return u.origin===location.origin&&/\/(three(?:\.module)?)\.js$/u.test(u.pathname);
+          });
+          if(threeURL){const m=await import(threeURL);if(m.Raycaster)ray=new m.Raycaster();}
+        }catch{}
+        // Measured metres relative to the real pedal centers, all behind the
+        // pads and low in the cabin. Fixed views, never alter near plane or shell.
+        // Exact factory geometry calibration found the SUV seat first on
+        // the old views and the pedals first at footwell-low for both classes.
+        const views=[
+          ['footwell-low',0,.08,-.49],['footwell-low-inboard',.12,.12,-.54],
+          ['knees-mid',.02,.37,-.56],['knees-inboard',.10,.31,-.51],['knees-outboard',-.10,.30,-.54],
+          ['footwell-low-outboard',-.11,.13,-.55],
+          ['low-center',0,.18,-.52],['mid-center',0,.32,-.74],['low-inboard',.17,.20,-.65],
+          ['low-outboard',-.15,.24,-.68],['higher-inboard',.16,.46,-.92],
+          ['driver-side-back',-.10,.24,-.82],['center-back',.035,.18,-.80],
+        ];
+        const castPad=(pad,index)=>{
+          if(!ray)return null;
+          const b=pad.geometry.boundingBox;
+          const points=[[.5,.5],[.31,.37],[.69,.61]];
+          return points.map(([x,y])=>{
+            const local=vec(b.min.x+x*(b.max.x-b.min.x),b.min.y+y*(b.max.y-b.min.y),b.min.z);
+            const target=pad.localToWorld(local);
+            const distance=target.distanceTo(camera.position);
+            ray.set(camera.position,target.clone().sub(camera.position).normalize());
+            ray.near=camera.near;ray.far=distance+.04;
+            const hits=ray.intersectObject(vehicle,true).filter(hit=>{
+              for(let obj=hit.object;obj;obj=obj.parent)if(!obj.visible)return false;
+              // Paper-thin transparencies can intersect a ray without masking pixels.
+              const m=Array.isArray(hit.object.material)?hit.object.material[hit.face?.materialIndex??0]:hit.object.material;
+              return !m?.transparent||(m.opacity??1)>.80;
+            });
+            const h=hits[0];
+            let own=false;
+            for(let obj=h?.object;obj;obj=obj.parent)if(obj===pad){own=true;break;}
+            return h?{pad:names[index],own,nearest:h.object.name||h.object.type,
+              nearParent:h.object.parent?.name||null,distance:Number(h.distance.toFixed(3))}:null;
+          });
+        };
         const read=()=>{
           renderer.render(scene,camera);
           const a=new Uint8Array(w*h*4);
@@ -143,9 +186,9 @@ try {
           camera.position.copy(mid).add(vec(x,y,z));
           camera.lookAt(mid);
           camera.updateMatrixWorld(true);
-          const boxes=pads.map(bounds);
-          if(boxes.some(x=>!x)){attempts.push({view,failure:'full pad box not in frame'});continue;}
-          const full=read(),rawIntactPNG=cv.toDataURL('image/png');
+          const boxes=pads.map(bounds),rays=pads.map(castPad);
+          if(boxes.some(x=>!x)){attempts.push({view,failure:'full pad box not in frame',boxes,rays});continue;}
+          const full=read();
           const results=pads.map((pad,i)=>{
             let without;
             try{pad.visible=false;without=read();}finally{pad.visible=true;}
@@ -157,10 +200,10 @@ try {
           const shared=[...results[0].mask].filter(x=>results[1].mask.has(x)).length/Math.max(1,Math.min(results[0].pixels,results[1].pixels));
           const bothVisible=results.every(x=>x.visible)&&shared<.08&&restoredDifferences===0;
           const info={view,eye:camera.position.toArray(),aim:mid.toArray(),centers:centers.map(p=>p.toArray()),
-            near:camera.near,fov:camera.fov,restoredDifferences,shared,bothVisible,pads:results.map(({mask,...x})=>x)};
+            near:camera.near,fov:camera.fov,restoredDifferences,shared,bothVisible,rays,pads:results.map(({mask,...x})=>x)};
           attempts.push(info);
           const n=results.reduce((sum,x)=>sum+x.pixels,0);
-          if(n>score||bothVisible){score=n;best={info,rawIntactPNG};}
+          if(n>score||bothVisible){score=n;best={info,rawIntactPNG:cv.toDataURL('image/png')};}
           if(bothVisible)break;
         }
         if(pads.some(p=>!p.visible))throw Error('Unrestored diagnostic control');
@@ -179,6 +222,13 @@ try {
         model.png={name,sha256:sha(b),bytes:b.length};
       }
       result.models.push(model);
+      // Hosted logs retain per-view numbers even when artifact upload is unavailable.
+      for(const a of model.attempts) console.log('PEDAL_VIEW '+JSON.stringify({
+        class:body,view:a.view,failure:a.failure??null,pads:a.pads?.map(p=>({
+          name:p.name,pixels:p.pixels,coverage:Number(p.coverage.toFixed(4)),
+          contrast:Number(p.contrast.toFixed(2)),span:p.span,visible:p.visible,
+        }))??null,shared:a.shared??null,restored:a.restoredDifferences??null,rays:a.rays??null,
+      }));
     }finally{await ctx.close();}
   }
   result.pass=result.externalAttempts.length===0&&result.pageErrors.length===0&&result.models.length===2&&
