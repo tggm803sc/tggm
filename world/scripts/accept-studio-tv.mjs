@@ -25,10 +25,10 @@ try {
   await page.goto('http://127.0.0.1:4173/game-studio/');
   await page.getByRole('button', { name: 'Open disposable game' }).click();
   const status = page.locator('[data-beta-status]');
-  const game = page.frameLocator('.beta-game iframe');
+  const game = page.frameLocator('iframe[title="TGG World beta gameplay"]');
   await page.getByRole('button', { name: 'Hand over game controls' }).click();
   await page.waitForFunction(() => document.querySelector('[data-beta-status]').textContent.includes('Handoff active'));
-  const frame = await page.locator('.beta-game iframe').elementHandle();
+  const frame = await page.locator('iframe[title="TGG World beta gameplay"]').elementHandle();
   const source = await frame.getAttribute('src');
   await page.getByRole('button', { name: 'TV fullscreen', exact:true }).click();
   await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.beta-game'));

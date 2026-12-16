@@ -1,3 +1,4 @@
+import { mountTeamViewer } from './team-viewer.js';
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
@@ -28,6 +29,14 @@ export function mountBetaRoom() {
       <label><input type="checkbox" data-beta-auto-grant> Auto-approve game control for this room</label>
       <button type="button" class="button secondary" data-beta-stop>Take back controls</button>
       <button type="button" class="button secondary" data-beta-close>End test session</button>
+      <section data-team-viewer aria-labelledby="beta-team-viewer-title">
+        <h3 id="beta-team-viewer-title">TGG Team Viewer</h3>
+        <p class="note">Live Share shows only this disposable game’s picture on this computer. It does not share sound, your desktop, or controls.</p>
+        <button type="button" class="button secondary" data-team-viewer-start disabled>Start Live Share</button>
+        <button type="button" class="button secondary" data-team-viewer-stop disabled>Stop Live Share</button>
+        <p role="status" data-team-viewer-status>Not sharing.</p>
+        <div data-team-viewer-picture></div>
+      </section>
       <div class="beta-pad" aria-label="Game controls">
         <button type="button" class="button secondary" data-key="w">Forward</button>
         <button type="button" class="button secondary" data-key="a">Left</button>
@@ -124,8 +133,15 @@ export function mountBetaRoom() {
   });
   const feedFresh = () => lastSceneAt != null &&
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
+  const teamViewer = mountTeamViewer(host.querySelector('[data-team-viewer]'), () => {
+    if (!feedFresh() || presenting()) return null;
+    return frame.contentDocument?.querySelector('.w-canvas-host canvas');
+  });
+  frame.addEventListener('load', () => teamViewer.setReady(false));
+  document.addEventListener('fullscreenchange', () => teamViewer.setReady(feedFresh() && !presenting()));
   const canDrive = () => armed && feedFresh();
   const update = () => {
+    teamViewer.setReady(feedFresh() && !presenting());
     grant.disabled = !ready || requested;
     autoGrant.disabled = !ready;
     stop.disabled = tvStop.disabled = !armed && !requested && !autoGrant.checked;
@@ -248,7 +264,7 @@ export function mountBetaRoom() {
   for (const button of driveButtons) button.onclick = () => {
     if (canDrive() && vehicle) post('drive', button.dataset.drive);
   };
-  window.addEventListener('pagehide', () => { clearTimeout(sceneExpiry); disarm(true); });
+  window.addEventListener('pagehide', () => { clearTimeout(sceneExpiry); teamViewer.setReady(false); disarm(true); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) loseFeed(); });
   update();
   if (autoResume) {
