@@ -1,0 +1,34 @@
+name: TGG Vault entrepreneur shift browser QA
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-vault-entrepreneur-shift.yml', 'world/scripts/accept-vault-entrepreneur-shift.mjs']
+permissions:
+  contents: read
+jobs:
+  vault-browser:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q076-vault-browser-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/world-careers.test.js test/world-career-loops.test.js test/world-venue-prompt.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the displayed cost, one settlement and normal Continue
+        run: |
+          set -euo pipefail
+          python3 -m http.server 41976 --bind 127.0.0.1 --directory dist >/tmp/tgg-vault-qa.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:41976/world.html >/dev/null
+          git rev-parse HEAD
+          node scripts/accept-vault-entrepreneur-shift.mjs http://127.0.0.1:41976/world.html
