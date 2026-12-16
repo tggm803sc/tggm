@@ -958,6 +958,79 @@ index 0000000000000000000000000000000000000000..f2e9a775015f6c19fa01724ad72a60f9
 +});
 +
 +import './release-evidence-shipper.test.mjs';
+diff --git a/world/src/assets/validate.js b/world/src/assets/validate.js
+index 0102c283ac0ee73ce9a5829825675a87ff4b76c9..a7cad9d1ead8b5581a7897cb077cfa95a62a3800 100644
+--- a/world/src/assets/validate.js
++++ b/world/src/assets/validate.js
+@@ -10,6 +10,56 @@ import { inspectSkinWeights, validateRigDescriptor } from '../character/rig.js';
+ const GLB_MAGIC = 0x46546c67;
+ const GLB_JSON = 0x4e4f534a;
+ const GLB_BIN = 0x004e4942;
++const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
++const GLTF_OBJECT_LISTS = ['scenes', 'nodes', 'meshes', 'buffers', 'bufferViews', 'accessors',
++  'materials', 'textures', 'images', 'samplers', 'cameras', 'skins', 'animations'];
++
++function validateDocumentShape(doc) {
++  if (!isRecord(doc)) return ['The glTF JSON must be an object.'];
++  if (!isRecord(doc.asset)) return ['asset must be an object containing the glTF version.'];
++
++  function list(owner, key, prefix = '', objects = true) {
++    if (!Object.hasOwn(owner, key)) return null;
++    const path = prefix + key;
++    if (!Array.isArray(owner[key])) return `${path} must be an array.`;
++    if (objects) {
++      for (const [index, item] of owner[key].entries()) {
++        if (!isRecord(item)) return `${path}[${index}] must be an object.`;
++      }
++    }
++    return null;
++  }
++
++  for (const key of GLTF_OBJECT_LISTS) {
++    const error = list(doc, key);
++    if (error) return [error];
++  }
++  const nested = [
++    ['scenes', 'nodes', false], ['nodes', 'children', false], ['skins', 'joints', false],
++    ['meshes', 'primitives', true], ['animations', 'samplers', true], ['animations', 'channels', true],
++  ];
++  for (const [parent, key, objects] of nested) {
++    for (const [index, item] of (doc[parent] || []).entries()) {
++      const error = list(item, key, `${parent}[${index}].`, objects);
++      if (error) return [error];
++    }
++  }
++  for (const [i, mesh] of (doc.meshes || []).entries()) {
++    for (const [j, primitive] of (mesh.primitives || []).entries()) {
++      if (Object.hasOwn(primitive, 'attributes') && !isRecord(primitive.attributes)) {
++        return [`meshes[${i}].primitives[${j}].attributes must be an object.`];
++      }
++    }
++  }
++  for (const key of ['buffers', 'images']) {
++    for (const [index, resource] of (doc[key] || []).entries()) {
++      if (Object.hasOwn(resource, 'uri') && typeof resource.uri !== 'string') {
++        return [`${key}[${index}].uri must be a string.`];
++      }
++    }
++  }
++  return [];
++}
+ 
+ function toBytes(input) {
+   if (input instanceof ArrayBuffer) return new Uint8Array(input);
+@@ -75,8 +125,9 @@ function externalResources(doc) {
+ function validateDocument(doc, { container = 'gltf', binChunk = 0 } = {}) {
+   const errors = [];
+   const warnings = [];
+-  if (!doc || typeof doc !== 'object') {
+-    return { ok: false, container, errors: ['The glTF JSON payload is missing or malformed.'], warnings, stats: documentStats(null) };
++  const shapeErrors = validateDocumentShape(doc);
++  if (shapeErrors.length) {
++    return { ok: false, container, errors: shapeErrors, warnings, external: [], stats: documentStats(null) };
+   }
+   if (String(doc.asset?.version || '') !== '2.0') {
+     errors.push(`Unsupported glTF version "${doc.asset?.version || 'missing'}"; version 2.0 is required.`);
 diff --git a/world/src/world/ambience.js b/world/src/world/ambience.js
 index 16887dc2127fcbe25acf0492aa5926ba8d9c0b2d..e8c1cc0bd42e7113f2f69fa400957dd8b2814db6 100644
 --- a/world/src/world/ambience.js
@@ -990,6 +1063,88 @@ index 16887dc2127fcbe25acf0492aa5926ba8d9c0b2d..e8c1cc0bd42e7113f2f69fa400957dd8
      Object.hasOwn(SCENE_KEYS, sceneId) ? SCENE_KEYS[sceneId] : 'city';
    return { key, ...AMBIENCE_PROFILES[key] };
  }
+diff --git a/world/src/world/booking-compare.js b/world/src/world/booking-compare.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..a908c6a14292aa1cd28e5aee839dbac56bc5aef1
+--- /dev/null
++++ b/world/src/world/booking-compare.js
+@@ -0,0 +1,9 @@
++/** A straight line to a pin in the current map is not a route or ETA. */
++export function localBookingDistance(venueId,map){
++ const points=map?.points;
++ if(!Array.isArray(points))return null;
++ const player=points.find(p=>p?.id==='player'), venue=points.find(p=>p?.kind==='venue'&&p.id==='venue:'+venueId);
++ if(![player?.x,player?.z,venue?.x,venue?.z].every(Number.isFinite))return null;
++ const distance=Math.hypot(venue.x-player.x,venue.z-player.z);
++ return Number.isFinite(distance)?Math.round(distance):null;
++}
+diff --git a/world/src/world/bookings.js b/world/src/world/bookings.js
+index 886629a95aa3f2b7ea94366b4dd26d9c2c3f705b..1f16431498b84f0f6682a9d2b7a60d6c91c8f7f6 100644
+--- a/world/src/world/bookings.js
++++ b/world/src/world/bookings.js
+@@ -12,10 +12,11 @@
+  */
+ import { characterById } from './data/cast.js';
+ import { promoterTerms } from './promoters.js';
+-import { studioBookingCard } from './studio-booking.js';
++import { readStudioBooking, studioBookingCard, studioBookingOptions } from './studio-booking.js';
+ import { readCareer, rankFor, readFlags } from './careers.js';
+ import {
+   VENUES,
++  isVenueOpen,
+   readVenueState,
+   venueActivityOutcome,
+   venueById,
+@@ -896,6 +897,31 @@ function offerView(offer, activeId, playedToday) {
+   };
+ }
+ 
++/** Read-only comparison of the same offers and room sheet the game uses. */
++function compareTonight(save, groups, studio, day, hour) {
++  const rows=groups.flatMap(({offer,venueId,venueName})=>{
++    if(!offer||!['received','accepted'].includes(offer.status))return [];
++    const track=TRACKS[venueId], venue=venueById(venueId);
++    if(!track||!venue)return [];
++    const songs=offer.minSongs ? `${offer.minSongs}${offer.maxSongs&&offer.maxSongs!==offer.minSongs?'–'+offer.maxSongs:''} released songs` : null;
++    const score=offer.scoreToClear?`score ${offer.scoreToClear}+`:null;
++    return [{venueId,venueName,title:offer.title,
++      status:offer.status==='accepted'?'Booked':offer.canAccept?'Offer':'Cannot book another tonight',
++      open:isVenueOpen(venue,hour),hours:venueHoursLabel(venue),capacity:track.cap,audience:offer.audience??null,
++      setup:[songs,score].filter(Boolean).join(' · ')||venue.activity?.prompt||offer.requirement,
++      payout:offer.payoutLabel,guarantee:Number.isFinite(offer.guarantee)?offer.guarantee:null}];
++  });
++  const room=readStudioBooking(save,{day,hour});
++  if(!room.venue||!save?.profile)return rows;
++  const base={venueId:room.venue.id,venueName:room.venue.name,open:room.open,hours:room.hoursLabel};
++  rows.unshift(studio
++    ? {...base,title:studio.title,status:studio.statusLabel,setup:studio.detail,payout:room.played?studio.payoutLabel:'Booking bonus depends on the finished take.'}
++    : {...base,title:'Room One recording rates',status:room.open?'Check at the desk':'Desk closed',
++      setup:studioBookingOptions(save).map(o=>`${o.hours}h · ${o.cost===0?'covered':'$'+o.cost}`).join(' / '),
++      payout:'Room hire costs cash unless covered. The booking bonus varies by take.'});
++  return rows;
++}
++
+ /** View for the phone: one card per venue, with locked rooms explained. */
+ export function bookingBoard(save, { day, hour, night = null } = {}) {
+   // `night` is for callers that already resolved the board night (an internal
+@@ -931,13 +957,16 @@ export function bookingBoard(save, { day, hour, night = null } = {}) {
+       reason: lockedReason(track, ctx) || 'No offer today.',
+     };
+   });
++  const localHour=hour??save?.world?.hour;
++  const studio=studioBookingCard(save,{day:currentDay,hour:localHour});
+   return {
+     day: currentDay,
+     activeId: active?.id || null,
+     playedToday,
+     // The room the player bought at the Studio 808 desk, read from the venue
+     // record the desk wrote: one booking story, two surfaces.
+-    studio: studioBookingCard(save, { day: currentDay, hour }),
++    studio,
++    compare: compareTonight(save, groups, studio, currentDay, localHour),
+     groups,
+     summary: {
+       rank: ctx.rankName,
 diff --git a/world/src/world/data/bible.js b/world/src/world/data/bible.js
 index 8ffa274fd3131a1abae5359801aefb69f0cc733e..f3e24687a8d7198deb370d75087de097f603525f 100644
 --- a/world/src/world/data/bible.js
@@ -1289,6 +1444,96 @@ index 50a2e72f1f4e9cc7368231592802c001b51434f3..b20dee98d911ad8f82b36c350a76d813
    // The boxes to pack. They used to stand in the doorway's capsule clearance:
    // the opening was wide but the boxes' radius band reached into it, so walking
    // east from the bed wedged the player at x = -5. They now sit against the west
+diff --git a/world/src/world/game/home-living-finish.js b/world/src/world/game/home-living-finish.js
+index 4a92172fbe3ed15ef6a1ffce3e0373e1834b25b9..7978e0a488939259778d53f5334bc45fa6e957b8 100644
+--- a/world/src/world/game/home-living-finish.js
++++ b/world/src/world/game/home-living-finish.js
+@@ -8,15 +8,20 @@ export const SOUTH_FAMILY_FRAME = Object.freeze({ x: 2.21, y: 1.80, z: 6.976, wi
+ export const LIVING_PLANT = Object.freeze({ x:1.7, z:6.58, potRadius:0.23, potHeight:0.37 });
+ 
+ /** A curved leaf with a real central fold and a taper to the tip. */
+-function leaf(length, width, bend) {
++function leaf(length, width, bend, lean) {
+   const pos=[], color=[], index=[];
+   for(let row=0;row<=6;row++){
+     const t=row/6;
+-    const halfWidth = Math.sin(Math.PI*t)*width/2;
++    const envelope=Math.sin(Math.PI*t);
++    const halfWidth=Math.pow(envelope,0.85)*(1.12-0.36*t)*width/2;
++    const midrib=lean*envelope;
+     for(const side of [-1,0,1]){
+-      pos.push(side*halfWidth, Math.sin(Math.PI*t*0.89)*bend + (side===0 ? 0 : -0.021*Math.sin(Math.PI*t)), length*t);
+-      const tint=side===0?1.08:side<0?0.84:0.96;
+-      color.push(tint,tint,tint);
++      // Bow at the shoulder, taper and droop naturally toward the tip. The
++      // off-centre rib and unequal shoulders avoid a stack of identical fins.
++      pos.push(midrib+side*halfWidth*(side<0?0.88:1.07),
++        Math.sin(Math.PI*t*0.9)*bend-0.058*t*t*t-(side===0?0:0.027*envelope),length*t);
++      const tint=(side===0?1.19:side<0?0.72:0.91)*(0.83+0.19*t);
++      color.push(tint*(0.94+0.08*t),tint,tint*(0.97-0.11*t));
+     }
+     if(row>0) for(let column=0;column<2;column++){
+       const a=(row-1)*3+column,b=a+3;
+@@ -34,24 +39,29 @@ function leaf(length, width, bend) {
+ export function buildLivingPlant() {
+   const {x,z,potHeight,potRadius}=LIVING_PLANT;
+   const parts=[];
+-  function add(geometry, css) {
++  function add(geometry, css, shade = null) {
+     const g=geometry.index ? geometry.toNonIndexed() : geometry;
+     if(g!==geometry) geometry.dispose();
+     const paint=new THREE.Color(css);
+     const tones=g.getAttribute('color');
+-    const n=g.getAttribute('position').count;
++    const vertices=g.getAttribute('position');
++    const n=vertices.count;
+     const colors=new Float32Array(n*3);
+     for(let i=0;i<n;i++){
+-      colors[3*i]=paint.r*(tones?.getX(i)??1);
+-      colors[3*i+1]=paint.g*(tones?.getY(i)??1);
+-      colors[3*i+2]=paint.b*(tones?.getZ(i)??1);
++      const value=shade?.(vertices.getX(i),vertices.getY(i),vertices.getZ(i))??1;
++      colors[3*i]=paint.r*(tones?.getX(i)??1)*value;
++      colors[3*i+1]=paint.g*(tones?.getY(i)??1)*value;
++      colors[3*i+2]=paint.b*(tones?.getZ(i)??1)*value;
+     }
+     g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+     g.deleteAttribute('uv');
+     parts.push(g);
+   }
+-  add(new THREE.CylinderGeometry(potRadius,0.16,potHeight,18,1,true).translate(0,potHeight/2,0),'#945d44');
+-  add(new THREE.TorusGeometry(potRadius-0.006,0.014,5,18).rotateX(Math.PI/2).translate(0,potHeight-0.015,0),'#a66a4e');
++  // Warm glazed stoneware: bake tonal variation into the existing vertices
++  // rather than add a texture, another draw, or a light to the living room.
++  add(new THREE.CylinderGeometry(potRadius,0.16,potHeight,18,1,true).translate(0,potHeight/2,0),'#b58259',
++    (px,y,pz)=>0.69+0.26*y/potHeight+0.085*Math.cos(6*Math.atan2(pz,px)));
++  add(new THREE.TorusGeometry(potRadius-0.006,0.014,5,18).rotateX(Math.PI/2).translate(0,potHeight-0.015,0),'#c7a574');
+   add(new THREE.CylinderGeometry(0.212,0.212,0.02,18).translate(0,potHeight-0.030,0),'#433024');
+   const up=new THREE.Vector3(0,1,0);
+   for(let stem=0;stem<5;stem++){
+@@ -65,16 +75,17 @@ export function buildLivingPlant() {
+     for(let tier=0;tier<4;tier++){
+       const p=base.clone().lerp(tip,0.43+tier*0.17);
+       const heading=azimuth+tier*2.03;
+-      const span=0.32-tier*0.052;
+-      add(leaf(span,0.115-tier*0.013,0.17-tier*0.019)
+-        .rotateX(-0.13+tier*0.04).rotateY(heading).translate(...p.toArray()),
+-      ['#4c6d41','#607e44','#385a3a','#63854b'][(stem+tier)%4]);
++      const span=0.34-tier*0.048+(stem%3)*0.012;
++      const lean=((stem+tier)%2===0?1:-1)*(0.018+tier*0.004);
++      add(leaf(span,0.135-tier*0.014,0.145-tier*0.018,lean)
++        .rotateX(-0.12+tier*0.05).rotateY(heading).translate(...p.toArray()),
++      ['#416a38','#739747','#315739','#7b9952'][(stem+tier)%4]);
+     }
+   }
+   const geometry=mergeGeometries(parts);
+   for(const part of parts) part.dispose();
+   const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({
+-    vertexColors:true,side:THREE.DoubleSide,roughness:0.91,
++    vertexColors:true,side:THREE.DoubleSide,roughness:0.76,
+   }));
+   mesh.name='family-living-plant';
+   mesh.position.set(x,0,z);
 diff --git a/world/src/world/game/music-bedroom-props.js b/world/src/world/game/music-bedroom-props.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..682e48e3e55d51e535b812679baab80e99bff908
@@ -1369,6 +1614,56 @@ index 0000000000000000000000000000000000000000..682e48e3e55d51e535b812679baab80e
 +  root.add(hardware, page);
 +  return root;
 +}
+diff --git a/world/src/world/game/phone-ui.js b/world/src/world/game/phone-ui.js
+index 60015a4f9a920cb24685dfe9810886b70a24a37e..5ef31ca96debaf795109273c418fd1bd2e67d941 100644
+--- a/world/src/world/game/phone-ui.js
++++ b/world/src/world/game/phone-ui.js
+@@ -10,6 +10,7 @@
+ import { PAINTS } from '../garage.js';
+ import { GARAGE_CAP } from '../dealership.js';
+ import { DISPLAY_PROFILES } from '../display.js';
++import { localBookingDistance } from '../booking-compare.js';
+ import '../ui/phone-2027.css';
+ import crownArt from '../assets/bookings/the-crown.jpg';
+ import neonArt from '../assets/bookings/neon-room.jpg';
+@@ -1347,6 +1348,28 @@ function bookingReportCard(report) {
+   );
+ }
+ 
++function bookingCompare(rows,map) {
++  if(!rows?.length)return null;
++  const section=h('details',{class:'w-booking-card','aria-label':'Compare tonight',open:true},
++    h('summary',{class:'w-booking-section',text:'Compare tonight'}),
++    h('p',{class:'w-phone-sub',text:'Read only. Use the booking cards below or Studio 808 desk to commit.'}));
++  for(const row of rows){
++    const distance=localBookingDistance(row.venueId,map);
++    section.appendChild(h('article',{class:'w-booking-body','aria-label':row.venueName+' comparison'},
++      h('strong',{text:row.venueName+' · '+row.title}),
++      h('span',{class:'w-phone-sub',text:row.status+' · '+(row.open?'Open now':'Closed now')}),
++      h('div',{class:'w-contract'},
++        contractRow('Hours',row.hours),
++        row.capacity==null?null:contractRow('Room cap',row.capacity.toLocaleString('en-US')),
++        row.audience==null?null:contractRow('Expected crowd',row.audience.toLocaleString('en-US')),
++        contractRow('Travel',distance==null?'Distance unavailable on this map':distance.toLocaleString('en-US')+' m straight line'),
++        row.setup?contractRow('Setup',row.setup):null,
++        row.payout?contractRow('Payout terms',row.payout):null,
++        row.guarantee==null?null:contractRow('Listed guarantee',money(row.guarantee)))));
++  }
++  return section;
++}
++
+ function renderBookings({ data, act, nav }) {
+   // `data.liveCircuit` is the promoter standing attached by the session.
+   const board = data.bookings;
+@@ -1375,6 +1398,8 @@ function renderBookings({ data, act, nav }) {
+   if (board.reliability) {
+     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
+   }
++  const compare=bookingCompare(board.compare,data.map);
++  if(compare)wrap.appendChild(compare);
+   const circuit = data.liveCircuit;
+   if (circuit?.venues?.length) {
+     wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Live circuit' }));
 diff --git a/world/src/world/game/session.js b/world/src/world/game/session.js
 index 9af3513d091462d6f28b989ddc11f5441665d990..cc061da4c40cbba82fca2f582bbbdccb39edcc4d 100644
 --- a/world/src/world/game/session.js
@@ -1894,6 +2189,50 @@ index a816d507d28db296485099e44ab3e137a1a1c3fa..7b8079ad21a8d8ade1360906e6b63aa1
        return;
      }
      if (action === 'laundry') {
+diff --git a/world/src/world/ui/life-hub.js b/world/src/world/ui/life-hub.js
+index fc7aab42e334b87a6831488b2b9f00f7109bb617..3f439a6901d9fafc95a5fbf83e4693b0cebd7f5e 100644
+--- a/world/src/world/ui/life-hub.js
++++ b/world/src/world/ui/life-hub.js
+@@ -15,7 +15,6 @@ import {
+   NEIGHBORS,
+   MOVE_IN,
+   apartmentSummary,
+-  collectKeys,
+   leaseQuote,
+   listUnits,
+   meetNeighbor,
+@@ -334,17 +333,20 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas,
+               { class: `w-life-check ${row.done ? 'done' : ''}` },
+               h('span', { text: row.done ? '✓' : '○' }),
+               h('b', { text: row.label }),
+-              h('span', { style: { marginLeft: 'auto', color: '#7f8c7e' }, text: row.hint }),
+-              !row.done && row.id === 'keys'
+-                ? h('button', { class: 'w-life-btn ghost', type: 'button', text: 'Collect', onclick: () => apply(collectKeys(state)) })
+-                : !row.done && row.id !== 'lease'
+-                  ? h('button', {
+-                      class: 'w-life-btn ghost',
+-                      type: 'button',
+-                      text: 'Do it',
+-                      onclick: () => apply(moveInStep(state, row.id)),
+-                    })
+-                  : null,
++              h('span', {
++                style: { marginLeft: 'auto', color: '#7f8c7e' },
++                text: !row.done && row.id === 'keys'
++                  ? 'Pick up your keys at the leasing office. No need to sign again or pay.'
++                  : row.hint,
++              }),
++              !row.done && row.id !== 'lease' && row.id !== 'keys'
++                ? h('button', {
++                    class: 'w-life-btn ghost',
++                    type: 'button',
++                    text: 'Do it',
++                    onclick: () => apply(moveInStep(state, row.id)),
++                  })
++                : null,
+             ),
+           ),
+           h(
 diff --git a/world/test/apartment-first-night.test.js b/world/test/apartment-first-night.test.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..dff3017fb6d5e975dbf0ec775f3e802e98ea361e
@@ -2103,6 +2442,68 @@ index 649de78e30f5a4563e49a1bca196e0f3bb81bb74..9ff30cb196ff648db843f872501d7bbd
 +  assert.ok(guide.routePoints().length>=2);
 +  const outbound=createGuidance({...settings,gate:SCENE_GATES['scene-corridor'].outbound});
 +  assert.doesNotMatch(outbound.updateAt(29.4,117,0).instruction,/Missed Exit 78/);
++});
+diff --git a/world/test/gltf-document-shape.test.js b/world/test/gltf-document-shape.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef10ac21f81b66fc5b608fda52e5c42d35089f18
+--- /dev/null
++++ b/world/test/gltf-document-shape.test.js
+@@ -0,0 +1,56 @@
++import assert from 'node:assert/strict';
++import { readFile } from 'node:fs/promises';
++import { test } from 'node:test';
++import { setupStudio } from '../test-support/studio-harness.js';
++import { parseGLTFAsset } from '../src/assets/io.js';
++import { view } from '../src/core/scene.js';
++
++function binaryContainer(doc) {
++  const json = Buffer.from(JSON.stringify(doc));
++  const size = Math.ceil(json.length / 4) * 4;
++  const glb = Buffer.alloc(20 + size, 0x20);
++  glb.writeUInt32LE(0x46546c67, 0);
++  glb.writeUInt32LE(2, 4);
++  glb.writeUInt32LE(glb.length, 8);
++  glb.writeUInt32LE(size, 12);
++  glb.writeUInt32LE(0x4e4f534a, 16);
++  json.copy(glb, 20);
++  return glb;
++}
++
++const malformed = [
++  [[], 'The glTF JSON must be an object.'],
++  [{ asset: null }, 'asset must be an object'],
++  [{ nodes: {} }, 'nodes must be an array.'],
++  [{ nodes: [null] }, 'nodes[0] must be an object.'],
++  [{ scenes: [{ nodes: {} }] }, 'scenes[0].nodes must be an array.'],
++  [{ meshes: [{ primitives: [null] }] }, 'meshes[0].primitives[0] must be an object.'],
++  [{ meshes: [{ primitives: [{ attributes: [] }] }] }, 'meshes[0].primitives[0].attributes must be an object.'],
++  [{ skins: [{ joints: false }] }, 'skins[0].joints must be an array.'],
++  [{ animations: [{ samplers: [null] }] }, 'animations[0].samplers[0] must be an object.'],
++  [{ animations: [{ channels: {} }] }, 'animations[0].channels must be an array.'],
++  [{ buffers: [{ uri: {} }] }, 'buffers[0].uri must be a string.'],
++];
++for (const [body, expected] of malformed) {
++  test(`editor rejects malformed JSON and GLB: ${expected}`, async () => {
++    const { char } = setupStudio();
++    const doc = Array.isArray(body) ? body : { asset: { version: '2.0' }, ...body };
++    for (const [container, input] of [['gltf', JSON.stringify(doc)], ['glb', binaryContainer(doc)]]) {
++      const result = await parseGLTFAsset(input);
++      assert.equal(result.ok, false);
++      assert.equal(result.validation.ok, false);
++      assert.equal(result.validation.container, container);
++      assert(result.message.startsWith(expected), result.message);
++      assert.deepEqual(view.world.children, [char.group]);
++    }
++  });
++}
++
++test('the editor still imports an existing GLB with its animation', async () => {
++  setupStudio();
++  const glb = await readFile(new URL('../test-support/assets/BoxAnimated.glb', import.meta.url));
++  const result = await parseGLTFAsset(glb, { attach: false });
++  assert.equal(result.ok, true, result.message);
++  assert.equal(result.validation.stats.version, '2.0');
++  assert.equal(result.validation.stats.animations, 1);
 +});
 diff --git a/world/test/got-the-time.test.js b/world/test/got-the-time.test.js
 new file mode 100644
@@ -2318,6 +2719,80 @@ index f593f04ea303132c84152ff877adc534468b5581..512018d0dee2e77839fe53ccb53ab5e7
 +  assert.ok(geometry.min.x > -84 && geometry.max.x > block.minX, 'visible building and props no longer span the road');
 +  assert.equal(street.group.children.filter(a => a.name.startsWith('studio-row-2026-car')).length, 3);
 +});
+diff --git a/world/test/world-bookings.test.js b/world/test/world-bookings.test.js
+index 593c2dbb66e9d5736ddd6cdd1717933d6a2489d8..9dea917f3cd7a3f91520ddf66ee8f65a16db398e 100644
+--- a/world/test/world-bookings.test.js
++++ b/world/test/world-bookings.test.js
+@@ -14,6 +14,8 @@ import {
+   readBookings,
+ } from '../src/world/bookings.js';
+ import { createCareerSave } from '../src/world/save.js';
++import { bookStudioRoom } from '../src/world/studio-booking.js';
++import { localBookingDistance } from '../src/world/booking-compare.js';
+ import { readPhone } from '../src/world/phone.js';
+ import { readVenueState } from '../src/world/venues.js';
+ 
+@@ -356,3 +358,36 @@ test('followers raise the room a venue can offer', () => {
+   assert.ok(loudNeon.audience > quietNeon.audience);
+   assert.ok(loudNeon.following > quietNeon.following);
+ });
++
++test('read-only comparison shows real room caps, terms, schedules and studio rates',()=>{
++ const save=ensureBookings(baseSave(),{day:1,hour:23}).save;
++ const initial=JSON.stringify(save);
++ const board=bookingBoard(save,{day:1,hour:23});
++ const neon=board.compare.find(row=>row.venueId==='neon-room');
++ const offer=groupFor(board,'neon-room').offer;
++ assert.equal(neon.capacity,400);
++ assert.equal(neon.audience,offer.audience);
++ assert.equal(neon.payout,offer.payoutLabel);
++ assert.equal(neon.guarantee,offer.guarantee);
++ assert.equal(neon.open,true);
++ assert.equal(bookingBoard(save,{day:1,hour:20}).compare.find(row=>row.venueId==='neon-room').open,false);
++ assert.ok(!board.compare.some(row=>row.venueId==='the-crown'));
++ assert.match(board.compare.find(row=>row.venueId==='studio-808').setup,/2h · \$180.*6h · \$420/);
++ assert.equal(JSON.stringify(save),initial);
++ const booked=bookStudioRoom(save,{optionId:'studio-two-hours',day:1,hour:23});
++ assert.ok(booked.ok,booked.reason);
++ const studio=bookingBoard(booked.save,{day:1,hour:23}).compare.find(row=>row.venueId==='studio-808');
++ assert.equal(studio.status,'Room held');
++ assert.match(studio.setup,/2 hours · \$180 paid/);
++ assert.match(studio.payout,/depends on the finished take/);
++});
++
++test('booking distance uses only venue and player pins on the current game map',()=>{
++ const me={id:'player',x:13,z:8}, venue={id:'venue:neon-room',kind:'venue',x:16,z:12};
++ assert.equal(localBookingDistance('neon-room',{points:[me,venue]}),5);
++ assert.equal(localBookingDistance('neon-room',{points:[me,{...venue,x:13,z:8}]}),0);
++ assert.equal(localBookingDistance('neon-room',{points:[me,{...venue,kind:'road-link'}]}),null);
++ assert.equal(localBookingDistance('neon-room',{points:[me,{...venue,x:NaN}]}),null);
++ assert.equal(localBookingDistance('neon-room',{points:[me]}),null);
++ assert.equal(localBookingDistance('neon-room',null),null);
++});
+diff --git a/world/test/world-family-living-plant-finish.test.js b/world/test/world-family-living-plant-finish.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..11b1f5025e7774e817576fc1dab8341a3af9b621
+--- /dev/null
++++ b/world/test/world-family-living-plant-finish.test.js
+@@ -0,0 +1,18 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {buildLivingPlant,LIVING_PLANT} from '../src/world/game/home-living-finish.js';
++
++test('the authored living plant stays one texture-free PBR mesh with the same mobile geometry budget', () => {
++  const plant=buildLivingPlant();
++  assert.equal(plant.name,'family-living-plant');
++  assert.ok(plant.isMesh && plant.material.isMeshStandardMaterial && !Array.isArray(plant.material));
++  assert.equal(plant.children.length,0);
++  assert.equal(plant.material.map,null);
++  assert.equal(plant.position.x,LIVING_PLANT.x);
++  assert.equal(plant.position.z,LIVING_PLANT.z);
++  assert.equal(plant.geometry.attributes.position.count,2664);
++  assert.equal(plant.geometry.attributes.color.count,plant.geometry.attributes.position.count);
++  assert.equal(plant.geometry.attributes.normal.count,plant.geometry.attributes.position.count);
++  plant.geometry.computeBoundingBox();
++  assert.ok(plant.geometry.boundingBox.max.y<1.4 && plant.geometry.boundingBox.min.y> -1e-5);
++});
 diff --git a/world/test/world-journey-phone.test.js b/world/test/world-journey-phone.test.js
 index f70470537b929e81f708754594fd8a3b43d6e67a..48e2d9889b9a11cb51be78e597482b1fbd33c4f0 100644
 --- a/world/test/world-journey-phone.test.js
@@ -2334,3 +2809,72 @@ index f70470537b929e81f708754594fd8a3b43d6e67a..48e2d9889b9a11cb51be78e597482b1f
    const arrived = session.guidance();
    assert.equal(arrived.scene, 'scene-neighborhood', 'the return gate loads Main Street');
    assert.match(arrived.destination, /Chester/);
+diff --git a/world/test/world-rent-office.test.js b/world/test/world-rent-office.test.js
+index 800ae11dbedb50d75ec10849e9114b6fbde88cf5..a6fbb955f0cd1896e3df0bb75c82f82235b8ffaf 100644
+--- a/world/test/world-rent-office.test.js
++++ b/world/test/world-rent-office.test.js
+@@ -1,6 +1,6 @@
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
+-import { collectKeys, payRent, rentStatus, signLease } from '../src/world/life/apartments.js';
++import { collectKeys, payRent, readApartment, rentStatus, signLease } from '../src/world/life/apartments.js';
+ import { openLifeHub } from '../src/world/ui/life-hub.js';
+ 
+ function tenant(cash = 5000, signingDay = 1) {
+@@ -49,7 +49,7 @@ test('funds are checked against the selected amount with no partial debits', ()
+   assert.equal(rentStatus(first.save, { day: 94 }).balanceDue, 1720);
+ });
+ 
+-test('the tenant panel requires confirmation and then shows the persisted receipt', (t) => {
++function installDocument(t) {
+   class Element {
+     nodeType = 1;
+     children = [];
+@@ -80,13 +80,44 @@ test('the tenant panel requires confirmation and then shows the persisted receip
+   const original = globalThis.document;
+   globalThis.document = doc;
+   t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
++}
++
++function find(universe, pattern) {
++  return (pattern.test(universe.textContent) ? universe : undefined)
++    || (universe.children || []).map(node => find(node, pattern)).find(Boolean);
++}
++
++test('a leased save without keys is sent to the office, where recovery preserves its lease and money', (t) => {
++  installDocument(t);
++  const save = tenant(2200);
++  save.world.life.apartment.keys = false;
++  const legacy = JSON.parse(JSON.stringify(save));
++  const prior = readApartment(legacy);
++  let writes = 0;
++  const hub = openLifeHub({ save: legacy, onSave() { writes++; } });
++  assert.ok(find(hub.root, /Pick up your keys at the leasing office/));
++  assert.equal(find(hub.root, /^Collect$/), undefined);
++  assert.equal(writes, 0);
++
++  // The existing physical office uses collectKeys directly for a signed tenant.
++  const recovered = collectKeys(legacy, 123);
++  assert.equal(recovered.ok, true);
++  assert.equal(recovered.save.profile.cash, legacy.profile.cash);
++  const continued = JSON.parse(JSON.stringify(recovered.save));
++  const apartment = readApartment(continued);
++  assert.equal(apartment.keys, true);
++  assert.deepEqual(apartment.lease, prior.lease);
++  assert.deepEqual(apartment.rentPaid, prior.rentPaid);
++  assert.deepEqual(apartment.movedIn, prior.movedIn);
++  assert.equal(collectKeys(continued, 321).save, continued);
++});
++
++test('the tenant panel requires confirmation and then shows the persisted receipt', (t) => {
++  installDocument(t);
+   let save = tenant(2200);
+   save.world.day = 94;
+   let writes = 0;
+   const hub = openLifeHub({ save, onSave(next) { save = next; writes++; } });
+-  const find = (universe, pattern) =>
+-    (pattern.test(universe.textContent) ? universe : undefined)
+-    || (universe.children || []).map(node => find(node, pattern)).find(Boolean);
+   assert.equal(find(hub.root, /Review full balance/).disabled, true);
+   find(hub.root, /Review \$860 payment/).events.click();
+   assert.equal(writes, 0);

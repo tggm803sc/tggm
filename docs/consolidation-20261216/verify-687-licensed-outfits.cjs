@@ -9,7 +9,7 @@ const { createRequire } = require('node:module');
 const { networkInterfaces } = require('node:os');
 const { createServer } = require('node:http');
 const { createReadStream } = require('node:fs');
-const SOURCE_TREE='4df3e811667637d0b42f63514c053ce6ef6a9176';
+const SOURCE_TREE='17a98b6d4cb41bdc413a8b5384c78b7d23b1dd2f';
 // Center both Photo Mode lenses on unobstructed Studio floor: the z+ lens
 // stops before the console at z=3.2; the z- lens stays inside north wall z=-6.5.
 const FRAME={scene:'scene-studio',spawn:{x:0,z:-1.4,heading:0},hour:12,
