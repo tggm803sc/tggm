@@ -1,3 +1,35 @@
+diff --git a/world/src/world/ambience.js b/world/src/world/ambience.js
+index 16887dc2127fcbe25acf0492aa5926ba8d9c0b2d..e8c1cc0bd42e7113f2f69fa400957dd8b2814db6 100644
+--- a/world/src/world/ambience.js
++++ b/world/src/world/ambience.js
+@@ -53,6 +53,15 @@ export const AMBIENCE_PROFILES = {
+     rainScale: 0.42,
+     rainFilter: 940,
+   },
++  '721-east-unit-2b': {
++    label: '2B · quiet room behind the window',
++    filter: 230,
++    gain: 0.052,
++    hum: 60,
++    humGain: 0.004,
++    rainScale: 0.30,
++    rainFilter: 720,
++  },
+   airport: {
+     label: 'Meridian International',
+     filter: 300,
+@@ -146,8 +155,9 @@ const SCENE_KEYS = {
+ };
+ 
+ /** Resolve a scene/venue pair to one profile, with the street as the fallback. */
+-export function ambienceFor({ venueId = null, sceneId = null } = {}) {
+-  const key = Object.hasOwn(AMBIENCE_PROFILES, venueId) ? venueId :
++export function ambienceFor({ venueId = null, sceneId = null, roomId = null } = {}) {
++  const key = sceneId === 'scene-apartments' && roomId === 'unit-2b' ? '721-east-unit-2b' :
++    Object.hasOwn(AMBIENCE_PROFILES, venueId) ? venueId :
+     Object.hasOwn(SCENE_KEYS, sceneId) ? SCENE_KEYS[sceneId] : 'city';
+   return { key, ...AMBIENCE_PROFILES[key] };
+ }
 diff --git a/world/src/world/digital-mindset.js b/world/src/world/digital-mindset.js
 index 5fe70391c49069a0fc3ab6b83a7e955b555fa5ba..78abcb21dd963666a22f9356402f6da205b52c59 100644
 --- a/world/src/world/digital-mindset.js
@@ -15,6 +47,102 @@ index 5fe70391c49069a0fc3ab6b83a7e955b555fa5ba..78abcb21dd963666a22f9356402f6da2
    const state = missionState(save);
    if (!save?.profile?.id || place.inMission) return null;
    let next = null, note = null;
+diff --git a/world/src/world/entry.js b/world/src/world/entry.js
+index 9fbc88b668d181b638c00a85c4824d0d2e147991..5cafb6e52d96d8b7e8dcf8e7f0ac63f7dd3631ee 100644
+--- a/world/src/world/entry.js
++++ b/world/src/world/entry.js
+@@ -174,6 +174,7 @@ export function readEntry(save) {
+       movingDay: {
+         done: Array.isArray(raw.movingDay?.done) ? raw.movingDay.done : [],
+         startedAt: Number(raw.movingDay?.startedAt) || 0,
++        ...(raw.movingDay?.firstNightClosed === true ? { firstNightClosed: true } : {}),
+       },
+       startedAt: Number(raw.startedAt) || 0,
+       legacy: false,
+@@ -368,7 +369,7 @@ export function continueDecision(save, { nextMissionId = null } = {}) {
+     return { kind: 'free-roam', target: 'scene-corridor', label: 'Continue Your Story', detail: 'On I-77 · resume the drive toward Charlotte' };
+   }
+   if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'first-apartment') {
+-    return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: 'At 721 East · continue your Charlotte life' };
++    return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: moving.chapterClosed ? 'At 721 East · Moving Day complete · continue your Charlotte life' : 'At 721 East · continue your Charlotte life' };
+   }
+   if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'chester') {
+     return { kind: 'free-roam', target: 'scene-neighborhood', label: 'Continue Your Story', detail: 'In Chester · continue Moving Day' };
+@@ -440,7 +441,10 @@ export function movingDayState(save) {
+     origin: entry.origin,
+     done: [...done],
+     total: MOVING_DAY.length,
++    // The existing departure checklist still drives the same story gates.
++    // Finishing the first night is a separate, explicit closing action.
+     complete: done.size >= MOVING_DAY.length,
++    chapterClosed: entry.movingDay.firstNightClosed === true,
+     rows: MOVING_DAY.map((row) => ({
+       ...row, done: done.has(row.id),
+       ...(awaitingStarterGarageDeparture(save) && row.id === 'load'
+@@ -478,7 +482,7 @@ export function completeMovingDay(save, id, at = Date.now()) {
+     already: false,
+     state,
+     line: state.complete
+-      ? `Moving Day complete · ${row.label} · ${state.total}/${state.total}`
++      ? `Moving Day · home checklist complete · finish your first night at 721 East`
+       : `Moving Day · ${row.label} · ${done.size}/${state.total}`,
+   };
+ }
+diff --git a/world/src/world/game/apartment-scene.js b/world/src/world/game/apartment-scene.js
+index d5c80fd457bb2cc98b623340ffe52cf69d10b74c..5d9f15781c5f6494282ab8ba4a085a61c0c1283d 100644
+--- a/world/src/world/game/apartment-scene.js
++++ b/world/src/world/game/apartment-scene.js
+@@ -14,6 +14,7 @@ import * as THREE from 'three';
+ import { box, material, signTexture } from './meshes.js';
+ import { roofVolume } from './weather-exclusion.js';
+ import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apartments.js';
++import { FIRST_NIGHT_CLOSE_ANCHOR } from '../life/apartment-first-night.js';
+ import { attachRealPlace } from '../geo/district.js';
+ import { buildPassageDoor } from './door-system.js';
+ import { pbrMaterial } from '../reality/pbr-materials.js';
+@@ -526,9 +527,14 @@ function unitInterior(root, colliders) {
+   // The boxes to unpack sit against the kitchen's west wall, not in the 1.2 m
+   // unit doorway. The old x=6.4 / z=-1.2 stack narrowed that opening to 0.89 m
+   // once the capsule radius was counted.
+-  solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'boxes' });
+-  solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#9a7748', y: 0.5, tag: 'boxes' });
+-  detail('apartment-box-tape', 0.1, 0.02, 0.62, material('#d6c39a'), 8.8, 1.02, -2.4);
++  // Matte kraft cartons, separate sizes and recessed tape, using the same
++  // two box meshes plus tape and the original conservative collision footprint.
++  detail('apartment-box-kraft-bottom', 0.8, 0.5, 0.6, material('#ab8960', { roughness: 0.99 }), 8.8, 0.25, -2.4);
++  detail('apartment-box-kraft-top', 0.73, 0.5, 0.55, material('#b9976d', { roughness: 0.97 }), 8.82, 0.75, -2.41);
++  detail('apartment-box-tape', 0.065, 0.006, 0.547, material('#ded1a8', { roughness: 0.7 }), 8.7, 1.004, -2.41);
++  for (const y of [0, 0.5]) {
++    colliders.push({ minX: 8.8 - 0.4, maxX: 8.8 + 0.4, minZ: -2.4 - 0.3, maxZ: -2.4 + 0.3, y, top: y + 0.5, tag: 'boxes', maxY: y + 0.5 });
++  }
+ }
+ 
+ export function buildApartments({ settings = {} } = {}) {
+@@ -879,6 +885,7 @@ export function buildApartments({ settings = {} } = {}) {
+     // standable point. The prompt stands in the clear aisle in front of the chair.
+     { id: 'studio', label: 'Recording corner', prompt: 'Set up the recording corner', x: 14.8, z: -0.4, radius: 1.8 },
+     ...UNIT_2B_DETAIL_ANCHORS,
++    FIRST_NIGHT_CLOSE_ANCHOR,
+     { id: 'laundry', label: 'Laundry room', prompt: 'Use the laundry room', x: 4, z: 10.6, radius: 2.0 },
+     { id: 'courtyard', label: 'Courtyard', prompt: 'Sit in the courtyard', x: -7, z: 10, radius: 2.2 },
+     { id: 'roof', label: 'Rooftop', prompt: 'Look out over Charlotte', x: 2, z: -10, radius: 2.4 },
+diff --git a/world/src/world/game/audio.js b/world/src/world/game/audio.js
+index 34d12f574ab87098e183376eeedf5d9c347cbe05..8e484a15d3691dda36820022007416e5a8883991 100644
+--- a/world/src/world/game/audio.js
++++ b/world/src/world/game/audio.js
+@@ -319,10 +319,10 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
+    * mix untouched and crossfade only the place bed at the handoff.
+    */
+   function startAmbience(request = {}) {
+-    const { city = true, sceneId = null, venueId = null, weather = null } = request;
++    const { city = true, sceneId = null, venueId = null, roomId = null, weather = null } = request;
+     ambienceRequest = { ...request };
+     const resolvedScene = sceneId || (city ? 'scene-district' : 'scene-studio');
+-    const profile = ambienceFor({ venueId, sceneId: resolvedScene });
++    const profile = ambienceFor({ venueId, sceneId: resolvedScene, roomId });
+     if (weather) latestWeather = weather;
+     if (ambience && ambienceKey === profile.key) {
+       setWeather(latestWeather);
 diff --git a/world/src/world/game/digital-mindset-panel.js b/world/src/world/game/digital-mindset-panel.js
 index ebc94b31aaa8c4727dcd630e4c51ad540b8fd3cd..6cc05c1e9d95ca7564e28294fa4283d8ca1bb4be 100644
 --- a/world/src/world/game/digital-mindset-panel.js
@@ -153,6 +281,81 @@ index 0000000000000000000000000000000000000000..682e48e3e55d51e535b812679baab80e
 +  root.add(hardware, page);
 +  return root;
 +}
+diff --git a/world/src/world/game/session.js b/world/src/world/game/session.js
+index 9af3513d091462d6f28b989ddc11f5441665d990..7708a1231e44d054465ec7f76d10fb53b77c553e 100644
+--- a/world/src/world/game/session.js
++++ b/world/src/world/game/session.js
+@@ -12,6 +12,7 @@ import { createHouseholdVisual } from './household-cast.js';
+ import * as THREE from 'three';
+ import { createEngine, QUALITY_PROFILES } from './engine.js';
+ import { createWeatherFx } from './weather-fx.js';
++import { apartmentListeningRoom, apartmentStudioPrompt, firstNightClosureStatus } from '../life/apartment-first-night.js';
+ import { sceneRainAmount } from './weather-exclusion.js';
+ import { weatherOverlayPolicy } from './android-performance.js';
+ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
+@@ -603,6 +604,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+   }, 0);
+   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
+   let weatherFxEnabled = save?.settings?.weatherFx !== false;
++  let listeningRoom = null;
+   // Hysteresis state for the rain overlay: it goes off above one frame time
+   // and only comes back well below it, so a phone near the line does not
+   // flicker the whole screen pass on and off.
+@@ -1240,7 +1242,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+     weather = next;
+     engine.applyWeather?.(next);
+     applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
+-    audio.setWeather?.(weatherFxEnabled ? next : { ...next, rain: 0 });
++    const audioWeather = weatherFxEnabled ? next : { ...next, rain: 0 };
++    const room = apartmentListeningRoom({
++      save, sceneId: currentSceneId, mode, position: player, rooms: sceneInfo?.apartmentRooms, previous: listeningRoom,
++    });
++    if (room !== listeningRoom) {
++      listeningRoom = room;
++      audio.startAmbience?.({ sceneId: currentSceneId, roomId: room, venueId: sceneInfo?.venue?.id || null, weather: audioWeather });
++    } else audio.setWeather?.(audioWeather);
+     if (announce && previous?.id !== next.id) {
+       hud.showToast(weatherNotice(next), 3.2);
+     }
+@@ -1961,6 +1970,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+     engine.scene.fog.far = engine.settings.drawDistance;
+     roadMaterials = sceneInfo.roads || [];
+     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
++    listeningRoom = null;
+     audio.startAmbience?.({
+       sceneId,
+       venueId: sceneInfo.venue?.id || null,
+@@ -3435,6 +3445,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+     for (const anchor of anchors) {
+       if (anchor.id === 'drive' && !vanMesh) continue;
+       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
++      if (anchor.id === 'first-night-close' &&
++          (gap > anchor.radius || currentMissionId || Math.abs(player.y || 0) >= 0.55 || firstNightClosureStatus(save) !== 'ready')) continue;
+       const rank = anchor.priority ?? 1;
+       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
+         best = gap;
+@@ -3498,7 +3510,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+         : 'WASD to walk · E to interact · P for the phone');
+       return;
+     }
+-    setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
++    const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
++    setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
+     if (!interactPressed) return;
+     interactPressed = false;
+     audio.blip(520, 0.08, 'triangle', 0.1);
+@@ -3507,7 +3520,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
+       leaveHome();
+       return;
+     }
+-    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
++    callbacks.onHomeAction?.(near.id, {
++      save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
++      ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
++    });
+   }
+ 
+   /**
 diff --git a/world/src/world/game/street-2026.js b/world/src/world/game/street-2026.js
 index 0ddda9029c2dbcf4b1fa499569e4b09d1db83d4d..58bb42fbe57525b7613239a6ea60b3a764c12706 100644
 --- a/world/src/world/game/street-2026.js
@@ -345,6 +548,242 @@ index 0000000000000000000000000000000000000000..dd1b3ed2c3d2fda08e8c09b76ffac9b8
 +  } else return null;
 +  return { ...save, world: { ...save.world, musicMissions: { ...save.world.musicMissions, [GOT_THE_TIME]: next } } };
 +}
+diff --git a/world/src/world/life/apartment-first-night.js b/world/src/world/life/apartment-first-night.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..94bbd80b314173710f99bead7985175fd0885c56
+--- /dev/null
++++ b/world/src/world/life/apartment-first-night.js
+@@ -0,0 +1,76 @@
++import { readApartment } from './apartments.js';
++import { readEntry } from '../entry.js';
++import { readNeeds } from './needs.js';
++
++// A presentation beat, not a second chapter system. The existing boxes,
++// lease, bed and studio are the only persistence; no new completion bit.
++export function firstNightArrival(before, result, { hour, rain = 0 } = {}) {
++  if (!result?.ok || result.already || !result.save) return null;
++  const prior = readApartment(before);
++  const next = readApartment(result.save);
++  if (prior.lease?.unitId !== '2b' || !prior.keys || prior.movedIn.includes('boxes')
++      || next.lease?.unitId !== '2b' || !next.keys || !next.movedIn.includes('boxes')) return null;
++  const { energy, stress } = readNeeds(result.save);
++  const night = Number.isFinite(hour) && (hour >= 20 || hour < 5);
++  const restFirst = night || energy <= 35 || stress >= 65;
++  const bed = next.movedIn.includes('bed') ? 'Rest in the bedroom' : 'Set up the bed to rest';
++  const studio = next.studio ? 'open the recording corner' : 'set up the recording corner';
++  const options = restFirst ? bed + ' or ' + studio : studio[0].toUpperCase() + studio.slice(1) + ' or ' + bed.toLowerCase();
++  const opener = Number.isFinite(rain) && rain >= 0.2
++    ? 'First night in 2B. The boxes are down. Rain taps the window.'
++    : 'First night in 2B. The boxes are down. The room settles.';
++  return opener + ' ' + options + '. No rush.';
++}
++
++export function apartmentStudioPrompt(save) {
++  const apartment = readApartment(save);
++  return apartment.lease?.unitId === '2b' && apartment.keys && apartment.studio
++    ? 'open your recording corner' : null;
++}
++
++// Use the authored floor rectangle, never distance from the lease or a new
++// sound emitter. A small hysteresis band keeps the doorway from chattering.
++export function apartmentListeningRoom({ save, sceneId, mode, position, rooms, previous } = {}) {
++  if (sceneId !== 'scene-apartments' || mode !== 'foot') return null;
++  const room = rooms?.find(entry => entry.id === 'unit-2b');
++  const { x, y, z } = position || {};
++  if (!room || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || Math.abs(y) >= 0.55) return null;
++  const pad = previous === room.id ? -0.12 : 0.12;
++  if (x < room.minX + pad || x > room.maxX - pad || z < room.minZ + pad || z > room.maxZ - pad) return null;
++  const apartment = readApartment(save);
++  return apartment.lease?.unitId === '2b' && apartment.keys ? room.id : null;
++}
++
++// An explicit in-world closing beat on the clear 2B entry aisle. No leases,
++// boxes, studio releases, timers or mission prerequisites are changed here.
++export const FIRST_NIGHT_CLOSE_ANCHOR = Object.freeze({
++  id: 'first-night-close', label: 'First night in 2B', prompt: 'Finish Moving Day for tonight',
++  x: 16.62, z: -2.5, radius: 0.67, priority: 2,
++});
++
++export function firstNightClosureStatus(save) {
++  const entry = readEntry(save);
++  if (entry.movingDay.firstNightClosed === true) return 'closed';
++  if (!['new-life', 'free-roam'].includes(entry.mode) || entry.stage !== 'first-apartment') return 'unavailable';
++  const a = readApartment(save);
++  if (a.lease?.unitId !== '2b' || !a.keys || !a.movedIn.includes('boxes')) return 'unavailable';
++  return a.movedIn.includes('bed') || a.studio ? 'ready' : 'needs-task';
++}
++
++export function finishFirstNight(save, { position, at = Date.now() } = {}) {
++  const state = firstNightClosureStatus(save);
++  if (state === 'closed') return { ok:true, already:true, save };
++  const { x, y, z } = position || {};
++  if (state !== 'ready' || ![x,y,z].every(Number.isFinite) || Math.abs(y) >= 0.55 ||
++      Math.hypot(x - FIRST_NIGHT_CLOSE_ANCHOR.x, z - FIRST_NIGHT_CLOSE_ANCHOR.z) > FIRST_NIGHT_CLOSE_ANCHOR.radius) {
++    return { ok:false, save };
++  }
++  const entry = readEntry(save);
++  return {
++    ok:true,
++    save:{ ...save, modified:at, world:{ ...save.world, entry:{
++      ...entry, movingDay:{ ...entry.movingDay, firstNightClosed:true },
++    } } },
++    line:'Moving Day complete. 2B is yours. Stay in or head back out.',
++  };
++}
+diff --git a/world/src/world/main.js b/world/src/world/main.js
+index a816d507d28db296485099e44ab3e137a1a1c3fa..7b8079ad21a8d8ade1360906e6b63aa19ef6c8c5 100644
+--- a/world/src/world/main.js
++++ b/world/src/world/main.js
+@@ -122,6 +122,7 @@ import {
+   signLease as apartmentSignLease,
+ } from './life/apartments.js';
+ import { playApartmentSound } from './life/apartment-sound.js';
++import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
+ import { changeRoom } from './life/furniture-room.js';
+ import { completeTrip, createTrip, runTrip } from './life/travel.js';
+ import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
+@@ -553,14 +554,34 @@ function handleHomeAction(action, context = {}) {
+       }
+       // Opening 2B is also carrying the two boxes in; the move-in checklist then
+       // has what it needs for the recording corner without a separate fetch trip.
+-      if (!apartment.movedIn.includes('boxes')) {
+-        applyApartmentMove('boxes');
++      if (apartment.movedIn.includes('boxes')) return;
++      const before = RUNTIME.save;
++      const result = applyApartmentMove('boxes');
++      const arrival = firstNightArrival(before, result, context);
++      if (arrival) RUNTIME.hud?.showToast?.(arrival, 6.5);
++      return;
++    }
++    if (action === 'first-night-close') {
++      if (RUNTIME.session?.sceneName !== 'apartments') return;
++      const previous = RUNTIME.save;
++      const result = finishFirstNight(previous, { position: context.position });
++      if (!result.ok || result.already) return;
++      RUNTIME.save = result.save;
++      if (!persistSave()?.ok) {
++        RUNTIME.save = previous;
++        RUNTIME.hud?.showToast?.('Moving Day has not closed. The game could not save your choice.', 5);
++        return;
+       }
+-      RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. You put the boxes by the kitchen wall.', 4);
++      RUNTIME.hud?.setSave?.(RUNTIME.save);
++      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
++      RUNTIME.hud?.showToast?.(result.line, 6);
+       return;
+     }
+     if (['boxes', 'bed', 'kitchen'].includes(action)) {
+-      applyApartmentMove(action);
++      const result = applyApartmentMove(action);
++      if (action === 'bed' && result.ok && !result.already && firstNightClosureStatus(RUNTIME.save) === 'ready') {
++        RUNTIME.hud?.showToast?.('The bed is ready. Rest here, or finish Moving Day by the 2B entry when you choose.', 5);
++      }
+       return;
+     }
+     if (action === 'studio') {
+@@ -574,7 +595,9 @@ function handleHomeAction(action, context = {}) {
+       if (setup.ok && storyOffer(RUNTIME.save)) {
+         RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
+       }
+-      if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
++      if (setup.ok) RUNTIME.hud?.showToast?.(firstNightClosureStatus(RUNTIME.save) === 'ready'
++        ? 'Open your studio for a take, or finish Moving Day by the 2B entry when you choose.'
++        : 'Interact with the recording corner again to open your studio.', 5);
+       return;
+     }
+     if (action === 'laundry') {
+diff --git a/world/test/apartment-first-night.test.js b/world/test/apartment-first-night.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..dff3017fb6d5e975dbf0ec775f3e802e98ea361e
+--- /dev/null
++++ b/world/test/apartment-first-night.test.js
+@@ -0,0 +1,86 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { FIRST_NIGHT_CLOSE_ANCHOR, apartmentListeningRoom, apartmentStudioPrompt, finishFirstNight, firstNightArrival, firstNightClosureStatus } from '../src/world/life/apartment-first-night.js';
++import { continueDecision, movingDayState, readEntry } from '../src/world/entry.js';
++import { moveInStep, setupStudio } from '../src/world/life/apartments.js';
++import { ambienceFor, ambienceRain } from '../src/world/ambience.js';
++import { buildApartments } from '../src/world/game/apartment-scene.js';
++
++const makeSave = ({stats = {energy:70, stress:14}, unitId='2b', keys=true} = {}) => ({
++  profile: { cash: 0 },
++  world: { life: { apartment: { lease: { unitId, number: '2B' }, keys, movedIn: [], studio:false },
++    activities: { stats } } },
++});
++
++test('first door beat follows a real box action, can offer either choice, and adds no data', () => {
++  const prior = makeSave();
++  const result = moveInStep(prior, 'boxes');
++  const original = JSON.stringify(result.save);
++  assert.match(firstNightArrival(prior, result, {hour:17}), /room settles[.] Set up the recording corner or set up the bed to rest/);
++  assert.match(firstNightArrival(prior, result, {hour:22, rain:.4}), /Rain taps the window[.] Set up the bed to rest or set up the recording corner/);
++  const tired = makeSave({stats:{energy:22,stress:10}});
++  assert.match(firstNightArrival(tired, moveInStep(tired,'boxes'), {hour:15}), /Set up the bed to rest or set up the recording corner/);
++  assert.equal(JSON.stringify(result.save), original);
++  assert.equal(result.save.profile.cash,0);
++  assert.equal(firstNightArrival(result.save, moveInStep(result.save,'boxes'), {hour:23}), null);
++  const locked = makeSave({keys:false});
++  assert.equal(firstNightArrival(locked, moveInStep(locked,'boxes')), null);
++  const other = makeSave({unitId:'2a'});
++  assert.equal(firstNightArrival(other, moveInStep(other,'boxes')), null);
++  assert.equal(apartmentStudioPrompt(result.save), null);
++  assert.equal(apartmentStudioPrompt(setupStudio(result.save).save), 'open your recording corner');
++});
++
++test('window acoustics are scoped to the leased physical room and rain already in the forecast', () => {
++  const { apartmentRooms:rooms } = buildApartments({settings:{mobile:true,dynamicLights:0}});
++  const input = { save:makeSave(), sceneId:'scene-apartments', mode:'foot', position:{x:15,y:0,z:1}, rooms };
++  assert.equal(apartmentListeningRoom(input),'unit-2b');
++  for (const position of [{x:15,y:0,z:-6},{x:15,y:3,z:1},{x:-8,y:0,z:11}]) {
++    assert.equal(apartmentListeningRoom({...input,position}),null);
++  }
++  assert.equal(apartmentListeningRoom({...input,save:makeSave({keys:false})}),null);
++  const sceneId = 'scene-apartments';
++  const room = ambienceFor({sceneId,roomId:'unit-2b'});
++  const hall = ambienceFor({sceneId});
++  assert.equal(room.key,'721-east-unit-2b');
++  assert.ok(room.filter<hall.filter && room.rainFilter<hall.rainFilter);
++  assert.ok(ambienceRain(room,{rain:.7})>0 && ambienceRain(room,{rain:.7})<ambienceRain(hall,{rain:.7}));
++  assert.equal(ambienceRain(room,{rain:0}),0);
++  assert.equal(ambienceRain(room,{rain:.7},{enabled:false}),0);
++  assert.equal(ambienceFor({sceneId:'scene-corridor',roomId:'unit-2b'}).key,'i77-open-road');
++  const f = buildApartments({settings:{mobile:true,dynamicLights:0}});
++  assert.ok(f.root.getObjectByName('apartment-box-kraft-top'));
++  assert.equal(f.colliders.filter(x=>x.tag==='boxes').length,2);
++  for (const box of f.colliders.filter(x=>x.tag==='boxes')) {
++    assert.ok(Math.abs(box.maxX-box.minX-.8)<1e-7 && Math.abs(box.maxZ-box.minZ-.6)<1e-7);
++  }
++});
++
++test('physical first-night close is explicit, optional, idempotent and old-career safe', () => {
++  const dest = { x:FIRST_NIGHT_CLOSE_ANCHOR.x, y:0, z:FIRST_NIGHT_CLOSE_ANCHOR.z };
++  const save = makeSave();
++  save.world.entry = { mode:'new-life', stage:'first-apartment', movingDay:{ done:['leave'], startedAt:10 } };
++  assert.equal(firstNightClosureStatus(save), 'unavailable');
++  const moved = moveInStep(save, 'boxes', 11).save;
++  assert.equal(firstNightClosureStatus(moved), 'needs-task');
++  assert.equal(finishFirstNight(moved, {position:dest}).save, moved);
++  for (const ready of [moveInStep(moved,'bed',12).save, setupStudio(moved,12).save]) {
++    assert.equal(firstNightClosureStatus(ready), 'ready');
++    assert.equal(finishFirstNight(ready).ok, false);
++    assert.equal(finishFirstNight(ready, {position:{...dest,y:3}}).ok, false);
++    assert.equal(finishFirstNight(ready, {position:{...dest,x:5}}).ok, false);
++    const finished = finishFirstNight(ready, {position:dest,at:13});
++    assert.equal(finished.ok, true);
++    assert.deepEqual(finished.save.world.life, ready.world.life);
++    assert.deepEqual(finished.save.profile, ready.profile);
++    assert.equal(movingDayState(finished.save).complete, movingDayState(ready).complete);
++    const restored = JSON.parse(JSON.stringify(finished.save));
++    assert.equal(readEntry(restored).movingDay.firstNightClosed, true);
++    assert.equal(movingDayState(restored).chapterClosed, true);
++    assert.match(continueDecision(restored).detail, /Moving Day complete/);
++    assert.equal(finishFirstNight(restored,{position:dest}).save, restored);
++    const campaign = {...ready, world:{...ready.world,entry:{...ready.world.entry,mode:'campaign'}}};
++    assert.equal(finishFirstNight(campaign, {position:dest}).save, campaign);
++  }
++  assert.equal(readEntry({}).movingDay.firstNightClosed, undefined);
++});
 diff --git a/world/test/got-the-time.test.js b/world/test/got-the-time.test.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..b011b5ccfdfafa377a5560a67d68a9a95f8b7099

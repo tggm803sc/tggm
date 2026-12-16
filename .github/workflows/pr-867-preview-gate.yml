@@ -22,8 +22,8 @@ jobs:
       AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
       AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
       MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
-      EXPECTED_PATCH_SHA256: 83a5bcec5028f423edd205c22b8dde64c1dcfba51c6b93226c0939e8f2a39f45
-      EXPECTED_PATCHED_TREE: 6fcf1b35b0aa4fedc9997b189d4ea2904912057e
+      EXPECTED_PATCH_SHA256: e7d2558594160b1138f94c601fa436bc0e154f54033e3f24f9b0160ba898be79
+      EXPECTED_PATCHED_TREE: c2df110c1bc2f6f27c8ec12cd73828863582c628
       PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
       SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
@@ -131,6 +131,14 @@ jobs:
           world/test/music-bedroom-props.test.js
           world/src/world/game/street-2026.js
           world/test/world-2026.test.js
+          world/src/world/ambience.js
+          world/src/world/entry.js
+          world/src/world/game/apartment-scene.js
+          world/src/world/game/audio.js
+          world/src/world/game/session.js
+          world/src/world/life/apartment-first-night.js
+          world/src/world/main.js
+          world/test/apartment-first-night.test.js
           PATHS
           git worktree add --detach "$work" "$AUDITED_BASE_SHA"
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
@@ -148,7 +156,7 @@ jobs:
                   raise SystemExit('patch includes binary, rename, or unexpected record')
               got.append(fields[2])
           if records[-1] or sorted(got) != expected:
-              raise SystemExit('patch does not target exactly the nine approved source/test paths')
+              raise SystemExit('patch does not target exactly the seventeen approved source/test paths')
           PY
           git -C "$work" apply --check --index "$patch"
           git -C "$work" apply --index "$patch"
@@ -166,7 +174,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_PIN }}
-      - name: Syntax-check the nine patched modules and carrier smoke
+      - name: Syntax-check the seventeen patched modules and carrier smoke
         id: syntax
         shell: bash
         run: |
