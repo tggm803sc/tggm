@@ -64,6 +64,7 @@ try {
   await page.waitForFunction(() => document.querySelector('iframe[title="TGG World beta gameplay"]').contentWindow.tggQaInputKeys.includes('w'));
   await page.keyboard.press('Escape');
   assert.equal(await keyboard.evaluate(el=>el===document.activeElement),false);
+  await mousePad.scrollIntoViewIfNeeded();
   const bounds = await mousePad.boundingBox();
   assert.ok(bounds);
   await page.mouse.move(bounds.x + bounds.width/2, bounds.y + bounds.height/2);
