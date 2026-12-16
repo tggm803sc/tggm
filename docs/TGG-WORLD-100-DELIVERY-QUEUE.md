@@ -82,9 +82,9 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 054 | Verify NPC look-at during dialogue and return to their prior activity. |
 | 055 | Verify departure cinematics support Skip, reduced motion and normal steering afterward. |
 | 056 | Blend bedroom, garage and street ambience across departure. |
-| 057 | Verify engine, tires and door audio match speed, surface and interaction. |
-| 058 | Check subtitle readability in bright, dark and narrow views. |
-| 059 | Give essential actions equivalent keyboard, touch and supported TV focus labels. |
+| 057 | Verify engine, tires and door audio match speed, surface and interaction. **Source proof on `99f889e`:** 36 vehicle mechanics/controller/audio tests cover engine and tyre descriptors, Web Audio node bindings and sedan door entry/exit mechanics. This does not yet certify the audible mix through a normal street drive. |
+| 058 | Check subtitle readability in bright, dark and narrow views. **Disposable game HUD passed in cloud Chromium:** the same long QA caption wrapped at 390×844 and remained inside the viewport without overlapping its prompt in bright and dark desktop views and a narrow daylight view. 13 px text, dark translucent backplate. This is the actual HUD with a staged QA line, not dialogue/audio or physical-phone proof. |
+| 059 | Give essential actions equivalent keyboard, touch and supported TV focus labels. **Scoped existing draft evidence:** [#521](https://github.com/tggm803sc/tggm/actions/runs/49089382197/job/151002182033) verified keyboard/touch and emulated TV D-pad, OK/Back, one wake, menu/save and garage throttle on its exact draft. No physical Samsung pass or live claim. |
 | 060 | Check approved menu music controls and gameplay stop behavior separately from silent missions. **Exact [#704 playlist draft](https://github.com/tggm803sc/tggm/pull/704) passed all nine hosted workflows.** Browser checks used two synthetic local tracks (not a user recording), checked separate 23% volume, switching, and audio stopped on starting gameplay. Separate from the silent mission. Not live. |
 
 ## 7. Campaign and music story
@@ -98,8 +98,8 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | 066 | Verify loading, correct cargo handoff and required van return before Maya unlocks. |
 | 067 | Test alternate doors, navigation and Continue cannot bypass Maya’s prerequisites. |
 | 068 | Implement only approved beats of The Room; keep unapproved scripts out of releases. |
-| 069 | Verify the exact silent Digital Mindset mission and Continue; track physical proof separately. |
-| 070 | Separate Studio 808 recording, review and approval without uploading private audio. |
+| 069 | Verify the exact silent Digital Mindset mission and Continue; track physical proof separately. **Exact [#720 silent Studio 808 draft](https://github.com/tggm803sc/tggm/pull/720):** hosted simulated touch passed 66 steps through Maya and saving Jordan’s Digital Mindset session without playing the song. Also separate from #704 menu audio. Still requires independent review; no physical-device/live claim. |
+| 070 | Separate Studio 808 recording, review and approval without uploading private audio. **Source/domain proof:** combined studio booking, recording, career settlement and release tests passed: a scored take settles once, no-take pays nothing, and release itself does not charge or duplicate a master. Existing browser console self-test is synthetic. Full authored review/approval/export with a real take is not implied. |
 
 ## 8. Careers and progression
 | ID | Deliverable |
