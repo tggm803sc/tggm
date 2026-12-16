@@ -52,12 +52,9 @@ try{
   await page.keyboard.press('p');
   const phone=page.getByRole('dialog',{name:'Phone',exact:true});
   await phone.waitFor({state:'visible'});
-  await phone.getByRole('tab',{name:'Map',exact:true}).click();
+  await phone.getByRole('button',{name:'Map',exact:true}).click();
   const dest=phone.locator('.w-destination-row').filter({hasText:/Chester · family home/i});
   await dest.getByRole('button',{name:'Drive',exact:true}).click();
-  if (await phone.isVisible()) {
-    await phone.getByRole('button',{name:'Close phone',exact:true}).click();
-  }
   await phone.waitFor({state:'hidden'});
   // Open the phone after choosing the destination to record real, pinned UI
   // instead of emulating the map command in the QA fixture.
