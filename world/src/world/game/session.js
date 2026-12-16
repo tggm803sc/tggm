@@ -536,6 +536,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
   let hudAccumulator = 0;
   let breathing = 0;
+  let familyReply = null;
   let lastPrompt = '';
   let introShown = false;
   let beatDialogueShown = new Set();
@@ -634,6 +635,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene() {
+    familyReply = null;
     clearFurnitureGhost();
     furnitureBuild?.close();
     furnitureBuild = null;
@@ -7880,15 +7882,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
+    const familyFreeRoam = currentSceneId === 'scene-family-home' && !cinematicPlayer?.active;
+    if (familyReply && performance.now() >= familyReply.until) familyReply = null;
+    const familyTurn = familyFreeRoam ? 1 - Math.exp(-5 * (frameMs > 0 ? frameMs / 1000 : delta)) : 0;
     npcs.forEach((npc, index) => {
       const near = distance(player, npc.mesh.position);
-      if (near < 7) {
-        const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
+      const replying = familyFreeRoam && familyReply?.id === npc.data.id && near < 4;
+      let yaw = null;
+      if (familyFreeRoam) {
+        // The speaking family member faces Jordan. Everyone else keeps their
+        // authored idle orientation, including the speaker once the line ends.
+        yaw = replying ? Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z) : (npc.data.heading || 0);
+      } else if (near < 7) {
+        yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
+      }
+      if (yaw !== null) {
         const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-        npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
+        npc.mesh.rotation.y += diff * (familyFreeRoam ? familyTurn : Math.min(1, delta * 5));
       }
       const time = engineElapsed + index * 1.7;
-      const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
+      const talking = familyFreeRoam ? replying : (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
+      npc.talking = talking;
       if (!npc.visual?.update(delta, talking)) {
         const figure = npc.visual?.fallback || npc.mesh;
         animateAvatar(figure, { speed: 0, time, talking });
@@ -8553,8 +8567,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugDispatch(type, payload = {}) {
       return dispatch({ type, ...payload });
     },
-    /** QA hook: place the player for a framed acceptance run. */
-    /** QA hook: put the driven car at a pose so a gate can be exercised. */
+    /** Present a household reply without relying on on-screen subtitles. */
+    cueFamilyReply(id, duration) {
+      if (currentSceneId !== 'scene-family-home' || !npcs.some((npc) => npc.data.id === id)) return;
+      familyReply = { id, until: performance.now() + duration * 1000 };
+    },
     coopPose,
     debugCoopGuests: () => guests.snapshot(),
     coopGuests(peers) {
@@ -9398,8 +9415,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * person the game actually put in the room.
      */
     debugNpcs() {
-      return (npcs || []).map(({ data, mesh, visual }) => ({
+      return (npcs || []).map(({ data, mesh, visual, talking }) => ({
         id: data.id,
+        talking: Boolean(talking),
         name: data.name,
         x: Number(mesh.position.x.toFixed(2)),
         z: Number(mesh.position.z.toFixed(2)),
