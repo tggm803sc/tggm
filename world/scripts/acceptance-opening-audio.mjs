@@ -63,10 +63,8 @@ try {
     ['scene-apartments', '721-east-residential'],
     ['scene-family-home', 'stackhouse-interior'],
     // Stage samples in the same loaded house; a scene restart would hide a
-    // broken room-to-room crossfade. Near-boundary poses must hold the bed.
-    ['scene-family-home', 'stackhouse-interior', [9.1, 3.25]],
+    // broken room-to-room crossfade. Stay clear of the closed door collider.
     ['scene-family-home', 'stackhouse-garage', [10.1, 3.25]],
-    ['scene-family-home', 'stackhouse-garage', [9.1, 3.25]],
     ['scene-family-home', 'stackhouse-interior', [8.6, 3.25]],
   ].entries()) {
     if (position) {
