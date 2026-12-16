@@ -1075,6 +1075,7 @@ async function apartmentAndStudio() {
     await walkTo(x, z, { tolerance: 0.65, timeout: 40000, label });
   }
   await interact(/leasing office/i, 'lease');
+  await chapterButton(page.getByRole('button', { name: /^sign 2b lease/i }));
   const leased = await apartment();
   record('apartment:lease', { lease: leased?.lease?.number || null, keys: leased?.keys || false, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
   if (leased?.lease?.number !== '2B') fail('apartment:lease', '2B lease was not signed');

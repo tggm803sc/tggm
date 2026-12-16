@@ -104,6 +104,7 @@ import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
+import { utilityStatus } from './life/apartment-utilities.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
@@ -116,6 +117,7 @@ import {
 import { markDiscovered as markMysticDiscovered, recordClear as recordMysticClear } from './mystic/save.js';
 import {
   collectKeys as apartmentCollectKeys,
+  leaseQuote as apartmentLeaseQuote,
   moveInStep as apartmentMoveInStep,
   readApartment,
   setupStudio as apartmentSetupStudio,
@@ -524,18 +526,11 @@ function handleHomeAction(action, context = {}) {
       return;
     }
     if (action === 'office') {
-      // The leasing office is where the story's 2B becomes real. A new life with
-      // no lease signs under the first-key programme and collects the keys here;
-      // an existing tenant gets the full home hub instead.
+      // First Key is a quote, not an automatic commitment. Keep key recovery
+      // and the tenant hub accessible as before when a lease already exists.
       const apartment = readApartment(RUNTIME.save);
       if (!apartment.lease) {
-        const signed = apartmentSignLease(RUNTIME.save, { unitId: '2b', firstKey: true });
-        if (!signed.ok) {
-          applyLifeAction(signed);
-          return;
-        }
-        applyLifeAction(signed);
-        applyLifeAction(apartmentCollectKeys(RUNTIME.save));
+        void offerFirstApartmentLease();
         return;
       }
       if (!apartment.keys) {
@@ -778,6 +773,41 @@ async function openChesterMarket({ hour } = {}) {
     hud.showToast?.(result.line, 4);
   } finally {
     marketCheckouts.delete(session);
+  }
+}
+
+const openLeaseQuotes = new WeakSet();
+
+async function offerFirstApartmentLease() {
+  const { session, hud } = RUNTIME;
+  if (!session || !hud?.choose || openLeaseQuotes.has(session)) return;
+  const unitId = '2b';
+  const termMonths = 12;
+  const firstKey = true;
+  const quote = apartmentLeaseQuote(unitId, termMonths, { firstKey });
+  if (!quote.ok) { applyLifeAction(quote); return; }
+  const money = value => `$${value.toLocaleString('en-US')}`;
+  const utilities = utilityStatus(RUNTIME.save);
+  openLeaseQuotes.add(session);
+  try {
+    const choice = await hud.choose({
+      speaker: '721 East leasing office · First Key quote',
+      line: `Unit ${quote.unit.number} · ${quote.term.label} · Rent ${money(quote.monthly)} per month · Deposit ${money(quote.deposit)} · ${money(quote.dueAtSigning)} due at signing.`,
+      detail: `First month waived. First rent is due 30 game days after signing. Utilities are separate: ${money(utilities.monthly)} per month if you set them up.`,
+      checkout: { cash: RUNTIME.save.profile.cash },
+      options: [
+        { id: 'decline', label: 'Decline lease', kind: 'close' },
+        { id: 'sign', label: 'Sign 2B lease', amount: `${money(quote.dueAtSigning)} today` },
+      ],
+    });
+    if (choice !== 'sign' || RUNTIME.session !== session || session.sceneName !== 'apartments' ||
+        !RUNTIME.save || readApartment(RUNTIME.save).lease) return;
+    const signed = apartmentSignLease(RUNTIME.save, { unitId, termMonths, firstKey });
+    if (!signed.ok) { applyLifeAction(signed); return; }
+    // Both existing transitions compose before applying one saved transaction.
+    applyLifeAction(apartmentCollectKeys(signed.save));
+  } finally {
+    openLeaseQuotes.delete(session);
   }
 }
 
