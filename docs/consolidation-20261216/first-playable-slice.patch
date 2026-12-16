@@ -1,3 +1,963 @@
+diff --git a/tgg-autopilot/v1/draft-evidence-filter-review-bridge.mjs b/tgg-autopilot/v1/draft-evidence-filter-review-bridge.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0c0cc06c1c19acbb545415380ba7c0a5d9f21de
+--- /dev/null
++++ b/tgg-autopilot/v1/draft-evidence-filter-review-bridge.mjs
+@@ -0,0 +1,119 @@
++/** Compose existing read-only Auto Next and Shipper results. No new reviewer or queue. */
++import {resolve} from 'node:path';
++import {fileURLToPath} from 'node:url';
++
++const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
++const repo='tggm803sc/tggm', pilot=720, target='main';
++const id=x=>Number.isSafeInteger(x)&&x>0;
++function exact(x, p, number){
++  return x?.repository===repo&&x?.number===number&&x?.target===target&&
++    x?.head===p.head&&x?.base===p.base&&x?.testedMerge===p.testedMerge;
++}
++// Policy IDs are pinned outside the packet. The caller must authenticate REST
++// data and separately bind its review context to the tested integration.
++function checkAi(packet,pins,number){
++  const policy=pins.ai;
++  if(!id(policy?.appId)||!id(policy?.actorId)||!['formal-review','required-check'].includes(policy.mode)||
++     (policy.mode==='required-check'&&(typeof policy.name!=='string'||!policy.name.trim()||policy.name.length>150)))
++    return 'trusted-ai-policy-missing';
++  const candidate=packet?.candidate, evidence=packet?.aiEvidence;
++  if(!id(candidate?.authorId)||!Array.isArray(candidate.contributorIds)||!candidate.contributorIds.every(id)||
++     !Array.isArray(candidate.authoringAppIds)||!candidate.authoringAppIds.every(id))
++    return 'ai-independence-unverified';
++  if([candidate.authorId,...candidate.contributorIds].includes(policy.actorId)||
++     candidate.authoringAppIds.includes(policy.appId))return 'ai-reviewer-was-author';
++  if(!exact(evidence,pins,number)||evidence?.appId!==policy.appId||
++     evidence.actorId!==policy.actorId||evidence.mode!==policy.mode)
++    return 'ai-receipt-missing-or-stale';
++  if(policy.mode==='formal-review'){
++    if(evidence.source!=='github-pull-request-reviews'||!Array.isArray(evidence.events)||
++       evidence.events.length>200||!evidence.events.length)return 'formal-ai-review-missing';
++    const ids=new Set(), timestamps=new Set(), decisions=[];
++    for(const row of evidence.events){
++      if(row?.user?.id!==policy.actorId||row.user.type!=='Bot')continue;
++      if(!['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(row.state))continue;
++      const time=typeof row.submitted_at==='string'?Date.parse(row.submitted_at):NaN;
++      if(!id(row.id)||!Number.isFinite(time)||!sha(row.commit_id)||ids.has(row.id)||timestamps.has(time))
++        return 'formal-ai-review-invalid-or-ambiguous';
++      ids.add(row.id);timestamps.add(time);decisions.push({row,time});
++    }
++    const latest=decisions.sort((a,b)=>b.time-a.time)[0]?.row;
++    return latest?.state==='APPROVED'&&latest.commit_id===pins.head?null:'formal-exact-ai-approval-missing';
++  }
++  const check=evidence.check;
++  if(evidence.source!=='github-required-check-run'||!id(check?.id)||check.app?.id!==policy.appId||
++     check.name!==policy.name||check.head_sha!==pins.head||check.status!=='completed'||check.conclusion!=='success')
++    return 'required-exact-ai-check-missing-or-failed';
++  return null;
++}
++function onlyMissingHuman(report,allowed){
++  return Array.isArray(report?.blockers)&&report.blockers.length===1&&allowed(report.blockers[0]);
++}
++export function reviewHandoff(packet, pins={}){
++  const number=pins.number===undefined?pilot:pins.number;
++  const aiLane=pins.ai!==undefined;
++  const aiBlocker=aiLane?checkAi(packet,pins,number):null;
++  const a=packet?.autoNext,s=packet?.shipper;
++  const checks=[];
++  if(!id(number)||![pins.head,pins.base,pins.testedMerge].every(sha)||!exact(packet?.candidate,pins,number)||
++     packet.candidate.currentMain!==pins.base||packet.candidate.open!==true||packet.candidate.merged!==false)
++    checks.push('candidate-pins-unverified');
++  if(!exact(a,pins,number)||a?.report?.readOnly!==true||a.report.head!==pins.head)
++    checks.push('auto-next-receipt-missing-or-stale');
++  else if(a.report.status!=='evidence_complete'||!Array.isArray(a.report.blockers)||a.report.blockers.length){
++    if(!aiLane||aiBlocker||a.report.status!=='held'||!onlyMissingHuman(a.report,b=>
++      b?.reason==='independent_exact_head_review_missing'&&b.gate==='human_review'))checks.push('existing-auto-next-hold');
++  }
++  if(!exact(s,pins,number)||s?.report?.schema!=='tgg.shipper.v1'||
++     s.report.number!==number||s.report.head!==pins.head||
++     !['createsApproval','authorizesRelease','merged','deployed','mutated'].every(k=>s.report.did?.[k]===false))
++    checks.push('shipper-receipt-missing-or-stale');
++  else if(s.report.state!=='ready-for-protected-review'||!Array.isArray(s.report.blockers)||s.report.blockers.length||
++    s.report.evidence?.tested!==true||s.report.evidence?.independentApproval!==true||
++    s.report.evidence?.ownerShipInstruction!==true||s.report.evidence?.merged!==false||
++    s.report.evidence?.liveVerified!==false)
++    {
++      if(!aiLane||aiBlocker||s.report.state!=='tested-on-hold'||!onlyMissingHuman(s.report,b=>b==='independent-approval-missing')||
++        s.report.evidence?.tested!==true||s.report.evidence?.ownerShipInstruction!==true||
++        s.report.evidence?.merged!==false||s.report.evidence?.liveVerified!==false)checks.push('existing-shipper-hold');
++    }
++  if(aiBlocker)checks.push(aiBlocker);
++  return {schema:'tgg.review-bridge.v1',repository:repo,number:id(number)?number:null,
++    reviewEvidence:aiLane?(aiBlocker?'ai-held':pins.ai.mode):'existing-review',state:checks.length?'hold':'handoff-only',
++    blockers:checks,next:{role:'bonnie',destination:'existing-auto-next',
++      action:checks.length?'record-existing-holds':'point-to-existing-protected-review'},
++    approved:false,queued:false,merged:false,published:false,
++    note:'Supplied receipts only. Does not collect, authenticate or recalculate either review, or change release state.'};
++}
++
++if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
++  try{
++    const args=process.argv.slice(2), [head,base,testedMerge]=args.splice(0,3);
++    const opts={};
++    while(args.length){
++      const flag=args.shift();
++      if(!['--pr','--ai-app','--ai-actor','--ai-review','--ai-check'].includes(flag)||Object.hasOwn(opts,flag))
++        throw Error('invalid option');
++      if(flag==='--ai-review')opts[flag]=true;
++      else if(!args.length||args[0].startsWith('--'))throw Error('missing option value');
++      else opts[flag]=args.shift();
++    }
++    for(const k of ['--pr','--ai-app','--ai-actor'])
++      if(Object.hasOwn(opts,k)&&!(/^[1-9][0-9]*$/).test(opts[k]))throw Error('bad identifier');
++    const aiLane=Object.keys(opts).some(k=>k.startsWith('--ai-'));
++    if(aiLane&&(Boolean(opts['--ai-review'])===Boolean(opts['--ai-check'])))throw Error('one AI receipt mode required');
++    const number=opts['--pr']?Number(opts['--pr']):undefined;
++    const ai=aiLane?{appId:Number(opts['--ai-app']),actorId:Number(opts['--ai-actor']),
++      mode:opts['--ai-review']?'formal-review':'required-check',name:opts['--ai-check']}:undefined;
++    const chunks=[];let length=0;
++    for await(const item of process.stdin){
++      const piece=Buffer.isBuffer(item)?item:Buffer.from(item);
++      if((length+=piece.length)>128*1024)throw Error('input too large');
++      chunks.push(piece);
++    }
++    const r=reviewHandoff(JSON.parse(Buffer.concat(chunks).toString('utf8')),{head,base,testedMerge,number,ai});
++    process.stdout.write(JSON.stringify(r,null,2)+'\n');process.exitCode=r.state==='hold'?1:0;
++  }catch{
++    process.stderr.write('TGG Review Bridge blocked: malformed snapshot or arguments.\n');process.exitCode=2;
++  }
++}
+diff --git a/tgg-autopilot/v1/draft-evidence-filter-review-bridge.test.mjs b/tgg-autopilot/v1/draft-evidence-filter-review-bridge.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bbf9f5b7e535938a3371e53fda605067f6bd891
+--- /dev/null
++++ b/tgg-autopilot/v1/draft-evidence-filter-review-bridge.test.mjs
+@@ -0,0 +1,107 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {reviewHandoff} from './draft-evidence-filter-review-bridge.mjs';
++
++const head='2a4b0c7cfcb257f8a8695d99147adc6f859efea6',base='99f889ef8bc4efad054c135c2e055f2579e131e0';
++const testedMerge='a'.repeat(40),pins={head,base,testedMerge};
++const id={repository:'tggm803sc/tggm',number:720,target:'main',...pins};
++function fixture(){
++  return {candidate:{...id,currentMain:base,open:true,merged:false},
++    autoNext:{...id,report:{head,status:'evidence_complete',blockers:[],readOnly:true}},
++    shipper:{...id,report:{schema:'tgg.shipper.v1',number:720,head,state:'ready-for-protected-review',
++      blockers:[],evidence:{tested:true,independentApproval:true,ownerShipInstruction:true,merged:false,liveVerified:false},
++      did:{createsApproval:false,authorizesRelease:false,merged:false,deployed:false,mutated:false}}}};
++}
++test('Q720 synthetic holds propagate without pretending approvals or communications',()=>{
++  const p=fixture();p.autoNext.report.status='held';
++  p.shipper.report.state='tested-on-hold';p.shipper.report.blockers=['independent-approval-missing'];
++  const r=reviewHandoff(p,pins);
++  assert.equal(r.state,'hold');
++  assert.deepEqual(r.blockers,['existing-auto-next-hold','existing-shipper-hold']);
++  assert.deepEqual(r.next,{role:'bonnie',destination:'existing-auto-next',action:'record-existing-holds'});
++  for(const k of ['approved','queued','merged','published'])assert.equal(r[k],false);
++});
++test('complete existing receipts yield an advisory handoff only',()=>{
++  const r=reviewHandoff(fixture(),pins);
++  assert.equal(r.state,'handoff-only');
++  assert.equal(r.next.action,'point-to-existing-protected-review');
++  assert.equal(r.approved,false);
++});
++test('exact contextual pins are required for candidate and both existing receipts',()=>{
++  const p=fixture();p.autoNext.base='b'.repeat(40);
++  p.shipper.testedMerge='c'.repeat(40);p.candidate.currentMain='d'.repeat(40);
++  assert.deepEqual(reviewHandoff(p,pins).blockers,[
++    'candidate-pins-unverified','auto-next-receipt-missing-or-stale','shipper-receipt-missing-or-stale']);
++  const q=fixture();delete q.autoNext;
++  assert.equal(reviewHandoff(q,pins).state,'hold');
++});
++test('head-only, live or mutated report cannot be treated as a pending handoff',()=>{
++  const p=fixture();delete p.autoNext.testedMerge;p.shipper.report.state='live-verified';
++  assert.deepEqual(reviewHandoff(p,pins).blockers,['auto-next-receipt-missing-or-stale','existing-shipper-hold']);
++  const q=fixture();q.shipper.report.did.merged=true;
++  assert.equal(reviewHandoff(q,pins).state,'hold');
++});
++
++const ai={appId:402,actorId:502,mode:'formal-review'};
++const configured={...pins,ai};
++const decision={id:99,commit_id:head,submitted_at:'2026-12-16T06:00:00Z',
++  user:{id:502,type:'Bot'},state:'APPROVED'};
++function aiFixture(){
++  const p=fixture();
++  p.candidate={...p.candidate,authorId:601,contributorIds:[602],authoringAppIds:[403]};
++  p.autoNext.report.status='held';
++  p.autoNext.report.blockers=[{reason:'independent_exact_head_review_missing',gate:'human_review'}];
++  p.shipper.report.state='tested-on-hold';p.shipper.report.evidence.independentApproval=false;
++  p.shipper.report.blockers=['independent-approval-missing'];
++  p.aiEvidence={...id,source:'github-pull-request-reviews',mode:'formal-review',appId:402,actorId:502,
++    events:[{...decision}]};
++  return p;
++}
++test('opt-in exact formal bot review creates no human approval and only advisory handoff',()=>{
++  const p=aiFixture();const r=reviewHandoff(p,configured);
++  assert.equal(r.state,'handoff-only');assert.equal(r.reviewEvidence,'formal-review');
++  assert.equal(r.approved,false);assert.equal(r.merged,false);
++  assert.equal(reviewHandoff(p,pins).state,'hold');
++});
++test('comments, stale head/base/merge, wrong provider, author and dismissals hold',()=>{
++  const cases=[
++    p=>p.aiEvidence.events[0].state='COMMENTED',
++    p=>p.aiEvidence.events[0].commit_id='b'.repeat(40),
++    p=>p.aiEvidence.base='c'.repeat(40),
++    p=>p.aiEvidence.testedMerge='d'.repeat(40),
++    p=>p.aiEvidence.appId=404,
++    p=>p.candidate.authorId=502,
++    p=>p.candidate.authoringAppIds=[402],
++    p=>p.aiEvidence.events.push({...decision,id:100,state:'DISMISSED',submitted_at:'2026-12-16T06:10:00Z'}),
++  ];
++  for(const apply of cases){const p=aiFixture();apply(p);assert.equal(reviewHandoff(p,configured).state,'hold');}
++});
++test('a pinned current required check is separate from a formal approving review',()=>{
++  const p=aiFixture(),policy={...ai,mode:'required-check',name:'AI Review Required'};
++  p.aiEvidence={...id,source:'github-required-check-run',mode:'required-check',appId:402,actorId:502,
++    check:{id:111,head_sha:head,app:{id:402},name:policy.name,status:'completed',conclusion:'success'}};
++  const r=reviewHandoff(p,{...pins,ai:policy});assert.equal(r.state,'handoff-only');
++  assert.equal(r.reviewEvidence,'required-check');
++  p.aiEvidence.check.app.id=403;
++  assert.equal(reviewHandoff(p,{...pins,ai:policy}).state,'hold');
++});
++test('an AI receipt never clears product failures, unresolved changes or owner release hold',()=>{
++  for(const other of ['test_failed','artifact_unverified','independent_changes_requested']){
++    const p=aiFixture();p.autoNext.report.blockers.push({reason:other});
++    assert.equal(reviewHandoff(p,configured).state,'hold');
++  }
++  const p=aiFixture();p.shipper.report.evidence.ownerShipInstruction=false;
++  assert.equal(reviewHandoff(p,configured).state,'hold');
++  const q=aiFixture();q.shipper.report.blockers.push('release-hold-active-or-unknown');
++  assert.equal(reviewHandoff(q,configured).state,'hold');
++});
++test('future PR requires explicit same-repo main pin and #720 historical merge stays ineligible',()=>{
++  const p=aiFixture();for(const row of Object.values(p))row.number=846;
++  p.shipper.report.number=846;
++  assert.equal(reviewHandoff(p,configured).state,'hold');
++  assert.equal(reviewHandoff(p,{...configured,number:846}).state,'handoff-only');
++  p.candidate.target='draft-base';
++  assert.equal(reviewHandoff(p,{...configured,number:846}).state,'hold');
++  const q=aiFixture();q.candidate.merged=true;
++  assert.equal(reviewHandoff(q,configured).state,'hold');
++});
+diff --git a/tgg-autopilot/v1/draft-evidence-filter.mjs b/tgg-autopilot/v1/draft-evidence-filter.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8282a28f8a8d4043899dbfe3dd5189fb2f47f55a
+--- /dev/null
++++ b/tgg-autopilot/v1/draft-evidence-filter.mjs
+@@ -0,0 +1,55 @@
++// Pure evidence filter. Inputs must come from the trusted GitHub read adapter
++// and owner-supplied policy, not from PR text or worker receipts.
++import {validateAdvisoriesForHead} from './draft-tool-advisories.mjs';
++const sha=value=>typeof value==='string'&&/^[a-f0-9]{40}$/.test(value);
++const actor=value=>typeof value==='string'?value.toLowerCase():'';
++const time=value=>typeof value==='string'?Date.parse(value):NaN;
++const issues=(reason,gate)=>({reason,gate});
++function latest(rows){
++  if(!rows.length||rows.some(row=>!Number.isFinite(time(row.updatedAt))))return null;
++  const sorted=[...rows].sort((a,b)=>time(b.updatedAt)-time(a.updatedAt));
++  return sorted.length>1&&time(sorted[0].updatedAt)===time(sorted[1].updatedAt)?null:sorted[0];
++}
++const causes=new Map([
++  ['runner_setup','setup_failed'],['artifact_storage_quota','artifact_quota'],
++  ['test_failure','test_failed'],
++]);
++export function filterDraftEvidence({expectedHead,pr,policy={},checks=[],artifacts=[],reviews=[],advisories=null}={}){
++  const blockers=[];
++  const finish=()=>{
++    const result={status:blockers.length?'held':'evidence_complete',head:sha(expectedHead)?expectedHead:null,blockers,readOnly:true};
++    if(advisories!==null)result.advisories=validateAdvisoriesForHead(advisories,expectedHead);
++    return result;
++  };
++  if(!sha(expectedHead)||pr?.head!==expectedHead){blockers.push(issues('head_unverified','identity'));return finish();}
++  if(!actor(pr.author)||!Array.isArray(pr.contributors)||!Array.isArray(policy.checks)||!policy.checks.length||
++    !Array.isArray(policy.artifacts)||!policy.artifacts.length||!Array.isArray(policy.eligibleHumans)||
++    !Array.isArray(checks)||!Array.isArray(artifacts)||!Array.isArray(reviews)){
++    blockers.push(issues('trusted_policy_missing','policy'));return finish();
++  }
++  for(const required of policy.checks){
++    if(!required?.name||!required.appId){blockers.push(issues('trusted_policy_missing','check'));continue;}
++    const candidates=checks.filter(x=>x?.head===expectedHead&&x.name===required.name&&x.appId===required.appId);
++    const evidence=latest(candidates);
++    if(!evidence){blockers.push(issues(candidates.length?'ambiguous_run':'missing_run',required.name));continue;}
++    if(evidence.status!=='completed'){blockers.push(issues('run_pending',required.name));continue;}
++    if(evidence.conclusion!=='success')blockers.push(issues(causes.get(evidence.verifiedFailureKind)||'check_not_successful',required.name));
++  }
++  for(const name of policy.artifacts){
++    const matches=artifacts.filter(x=>x?.head===expectedHead&&x.name===name&&x.verified===true&&x.expired===false);
++    if(typeof name!=='string'||!name||matches.length!==1)blockers.push(issues('artifact_unverified',typeof name==='string'?name:'artifact'));
++  }
++  const excluded=new Set([actor(pr.author),...(Array.isArray(pr.contributors)?pr.contributors.map(actor):[])]);
++  const allowed=new Set(policy.eligibleHumans.map(actor).filter(Boolean));
++  const decisionStates=new Set(['APPROVED','CHANGES_REQUESTED','DISMISSED']);
++  let changesRequested=false;
++  const decisions=[...allowed].map(name=>{
++    if(!name||excluded.has(name))return false;
++    const decision=latest(reviews.filter(x=>x?.type==='User'&&actor(x.login)===name&&decisionStates.has(x.state)));
++    if(decision?.head===expectedHead&&decision.state==='CHANGES_REQUESTED')changesRequested=true;
++    return decision?.head===expectedHead&&decision.state==='APPROVED';
++  });
++  if(changesRequested)blockers.push(issues('independent_changes_requested','human_review'));
++  if(!decisions.includes(true))blockers.push(issues('independent_exact_head_review_missing','human_review'));
++  return finish();
++}
+diff --git a/tgg-autopilot/v1/draft-evidence-filter.test.mjs b/tgg-autopilot/v1/draft-evidence-filter.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..954264f1843e486f0a14cc75844a5112bc16b0ac
+--- /dev/null
++++ b/tgg-autopilot/v1/draft-evidence-filter.test.mjs
+@@ -0,0 +1,32 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {filterDraftEvidence as run} from './draft-evidence-filter.mjs';
++const head='a'.repeat(40), older='b'.repeat(40), updatedAt='2026-01-01T00:00:00Z';
++const check={head,updatedAt,name:'CI',appId:123,status:'completed',conclusion:'success'};
++const review={head,updatedAt,login:'Reviewer',type:'User',state:'APPROVED'};
++const sample={expectedHead:head,pr:{head,author:'writer',contributors:['contributor']},policy:{checks:[{name:'CI',appId:123}],artifacts:['receipt'],eligibleHumans:['reviewer','writer','contributor']},checks:[check],artifacts:[{head,name:'receipt',verified:true,expired:false}],reviews:[review]};
++const reasons=extra=>run({...sample,...extra}).blockers.map(x=>x.reason);
++test('current complete evidence remains read-only and is not an approval',()=>assert.deepEqual(run(sample),{status:'evidence_complete',head,blockers:[],readOnly:true}));
++test('reports missing runs, setup, quota, test failures separately',()=>{
++  assert.deepEqual(reasons({checks:[{...check,head:older}]}),['missing_run']);
++  for(const [kind,reason] of [['runner_setup','setup_failed'],['artifact_storage_quota','artifact_quota'],['test_failure','test_failed']]){
++    assert.deepEqual(reasons({checks:[{...check,conclusion:'failure',verifiedFailureKind:kind}]}),[reason]);
++  }
++});
++test('rejects wrong head/provider; newer failures override green',()=>{
++  assert.deepEqual(reasons({expectedHead:older}),['head_unverified']);
++  assert.deepEqual(reasons({checks:[{...check,appId:999}]}),['missing_run']);
++  assert.deepEqual(reasons({checks:[check,{...check,conclusion:'failure',updatedAt:'2026-01-02T00:00:00Z'}]}),['check_not_successful']);
++});
++test('rejects stale, bot, contributor, and withdrawn human decisions; requires artifacts',()=>{
++  for(const bad of [{...review,head:older},{...review,type:'Bot'},{...review,login:'contributor'}]){
++    assert.deepEqual(reasons({reviews:[bad]}),['independent_exact_head_review_missing']);
++  }
++  assert.deepEqual(reasons({reviews:[review,{...review,state:'DISMISSED',updatedAt:'2026-01-02T00:00:00Z'}],artifacts:[]}),['artifact_unverified','independent_exact_head_review_missing']);
++});
++test('one eligible approval does not erase another eligible change request',()=>{
++  assert.deepEqual(reasons({policy:{...sample.policy,eligibleHumans:['reviewer','second']},
++    reviews:[review,{...review,login:'second',state:'CHANGES_REQUESTED'}]}),['independent_changes_requested']);
++});
++
++import './draft-evidence-filter-review-bridge.test.mjs';
+diff --git a/tgg-autopilot/v1/draft-tool-advisories.mjs b/tgg-autopilot/v1/draft-tool-advisories.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ab5126f50b97d476740f08c3f4c5655a2213121
+--- /dev/null
++++ b/tgg-autopilot/v1/draft-tool-advisories.mjs
+@@ -0,0 +1,239 @@
++/**
++ * Local advisory adapter for the draft-only evidence flow.
++ * Runs Review Guide #824/#831, Spec Check #831 and Deploy Blueprints #832 by
++ * explicit local script paths. Never merges, approves, comments, serves,
++ * applies a plan, promotes a release, or deploys. Tool paths are passed by a
++ * local caller and never come from PR text.
++ */
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import {execFileSync} from 'node:child_process';
++import {pathToFileURL} from 'node:url';
++
++const SHA=/^[a-f0-9]{40}$/;
++const HASH=/^[a-f0-9]{64}$/;
++const isObject=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
++const isSha=value=>typeof value==='string'&&SHA.test(value);
++const isHash=value=>typeof value==='string'&&HASH.test(value);
++const limitText=value=>String(value||'').replace(/[^a-zA-Z0-9_. -]/g,'_').slice(0,120);
++
++function unavailable(tool,reason){
++  return {tool,status:'unavailable',reason};
++}
++function invalid(tool,reason,detail){
++  return {tool,status:'invalid',reason,...(detail?{detail:limitText(detail)}:{})};
++}
++
++function normalizeReviewGuide(raw,expectedHead){
++  if(raw===undefined||raw===null)return unavailable('review-guide','missing_review_guide');
++  if(isObject(raw)&&raw.unavailable===true)return unavailable('review-guide',raw.reason||'tool_unavailable');
++  if(isObject(raw)&&raw.invalid===true)return invalid('review-guide',raw.reason||'review_guide_invalid',raw.detail);
++  if(!isObject(raw)||raw.schema!=='tgg.review-guide.v1'||!isSha(raw.base)||!isSha(raw.head)||
++     !Array.isArray(raw.chapters)||raw.chapters.length>100||!Array.isArray(raw.findings??[])||
++     typeof raw.limitations!=='string'){
++    return invalid('review-guide','invalid_review_guide_receipt');
++  }
++  if(raw.head!==expectedHead)return {tool:'review-guide',status:'stale',reason:'review_guide_head_mismatch',
++    base:raw.base,head:raw.head,advisoryOnly:true,approved:false};
++  let findings=0,critical=0,high=0,partialFiles=0;
++  for(const chapter of raw.chapters){
++    if(!isObject(chapter)||typeof chapter.name!=='string'||!Array.isArray(chapter.files)||!Array.isArray(chapter.findings)){
++      return invalid('review-guide','invalid_review_guide_chapter');
++    }
++    partialFiles+=Number(chapter.partialFiles)||0;
++    for(const item of chapter.findings){
++      if(!isObject(item)||typeof item.severity!=='string'||typeof item.rule!=='string')return invalid('review-guide','invalid_review_guide_finding');
++      findings++;
++      if(item.severity==='critical')critical++;
++      if(item.severity==='high')high++;
++    }
++  }
++  return {tool:'review-guide',status:'reported',base:raw.base,head:raw.head,chapters:raw.chapters.length,
++    findings,critical,high,partialFiles,limitations:raw.limitations,advisoryOnly:true,approved:false};
++}
++
++function normalizeSpecCheck(raw,expectedHead){
++  if(raw===undefined||raw===null)return unavailable('spec-check','missing_spec_check');
++  if(isObject(raw)&&raw.unavailable===true)return unavailable('spec-check',raw.reason||'tool_unavailable');
++  if(isObject(raw)&&raw.invalid===true)return invalid('spec-check',raw.reason||'spec_check_invalid',raw.detail);
++  if(!isObject(raw)||raw.schema!=='tgg.spec-check.v1'||typeof raw.specId!=='string'||
++     !isSha(raw.revision)||!isHash(raw.specSha256)||!['pass','hold'].includes(raw.status)||
++     !Array.isArray(raw.requirements)||!Array.isArray(raw.reasons)||
++     typeof raw.scope!=='string'||raw.approved!==false){
++    return invalid('spec-check',raw?.approved===true?'spec_check_must_not_approve':'invalid_spec_check_receipt');
++  }
++  if(raw.revision!==expectedHead)return {tool:'spec-check',status:'stale',reason:'spec_check_revision_mismatch',
++    revision:raw.revision,specId:raw.specId,advisoryOnly:true,approved:false};
++  return {tool:'spec-check',status:raw.status,specId:raw.specId,revision:raw.revision,
++    specSha256:raw.specSha256,requirements:raw.requirements.length,
++    reportedFailures:raw.requirements.filter(item=>item?.result!=='matched').length,
++    reasons:raw.reasons.map(limitText),scope:raw.scope,advisoryOnly:true,approved:false};
++}
++
++function normalizeDeployBlueprint(raw,expectedHead){
++  if(raw===undefined||raw===null)return unavailable('deploy-blueprint','missing_deploy_blueprint');
++  if(isObject(raw)&&raw.unavailable===true)return unavailable('deploy-blueprint',raw.reason||'tool_unavailable');
++  if(isObject(raw)&&raw.invalid===true)return invalid('deploy-blueprint',raw.reason||'blueprint_invalid',raw.detail);
++  if(!isObject(raw)||raw.schema!=='tgg.deploy.plan.v1'||!['PLAN_ONLY','HELD'].includes(raw.status)||
++     !Array.isArray(raw.services)||!raw.services.length||raw.services.length>32||
++     typeof raw.receiptTrust!=='string'){
++    return invalid('deploy-blueprint','invalid_blueprint_receipt');
++  }
++  const deploySafe=raw.effect==='none'&&raw.applyExecuted===false&&raw.productionPromoted===false;
++  if(!deploySafe)return {tool:'deploy-blueprint',status:'invalid',reason:'blueprint_not_deploy_free',
++    deploySafe:false,advisoryOnly:true,approved:false,applyExecuted:raw.applyExecuted,productionPromoted:raw.productionPromoted};
++  const revisions=[...new Set(raw.services.map(service=>service?.revision))];
++  if(revisions.length!==1||revisions[0]!==expectedHead){
++    return {tool:'deploy-blueprint',status:'stale',reason:'blueprint_revision_mismatch',
++      revisions:revisions.map(value=>isSha(value)?value:'invalid'),effect:'none',
++      applyExecuted:false,productionPromoted:false,advisoryOnly:true,approved:false};
++  }
++  const held=raw.services.filter(service=>service?.state==='HELD').length;
++  const blockers=raw.services.flatMap(service=>Array.isArray(service?.blockers)?service.blockers.map(item=>item?.code).filter(Boolean):[]);
++  return {tool:'deploy-blueprint',status:raw.status==='HELD'?'held':'plan_only',
++    services:raw.services.length,held,blockerCodes:[...new Set(blockers)].map(limitText).slice(0,20),
++    receiptTrust:raw.receiptTrust,effect:'none',applyExecuted:false,productionPromoted:false,
++    deployFree:true,advisoryOnly:true,approved:false};
++}
++
++export function normalizeAdvisories({expectedHead,reviewGuide,specCheck,deployBlueprint}={}){
++  if(!isSha(expectedHead))throw Error('invalid_expected_head');
++  const inputs=[
++    normalizeReviewGuide(reviewGuide,expectedHead),
++    normalizeSpecCheck(specCheck,expectedHead),
++    normalizeDeployBlueprint(deployBlueprint,expectedHead),
++  ];
++  const advisoryBlockers=[];
++  const holds=[];
++  const warnings=[];
++  for(const input of inputs){
++    if(input.status==='invalid')advisoryBlockers.push(input.reason);
++    else if(input.status==='stale')advisoryBlockers.push(input.reason);
++    else if(input.status==='hold'||input.status==='held'){
++      const detail=input.reasons?.length?input.reasons:input.blockerCodes?.length?input.blockerCodes:[input.reason||`${input.tool}_${input.status}`];
++      holds.push(...detail);
++    }
++    else if(input.status==='unavailable')warnings.push(input.reason);
++  }
++  const deployViolation=inputs.some(input=>input.tool==='deploy-blueprint'&&input.reason==='blueprint_not_deploy_free');
++  const deployFree=!deployViolation;
++  const attention=advisoryBlockers.length||holds.length||warnings.length;
++  return {
++    schema:'tgg.autopilot.draft-advisories.v1',head:expectedHead,readOnly:true,
++    advisoryOnly:true,deployFree,approved:false,autoMerge:false,
++    status:attention?'advisory_attention':'advisory_clear',
++    advisoryBlockers:[...new Set(advisoryBlockers)],holds,warnings:[...new Set(warnings)],inputs,
++  };
++}
++
++function runFixedScript(scriptPath,args,{input,cwd,timeout=30000}={}){
++  if(typeof scriptPath!=='string'||!path.isAbsolute(scriptPath))return {unavailable:true,reason:'tool_unavailable'};
++  const allowed=path.basename(scriptPath);
++  if(!['cli.mjs','spec-check.mjs','blueprint-plan.mjs'].includes(allowed))return {invalid:true,reason:'tool_path_not_allowed'};
++  if(!fs.existsSync(scriptPath))return {unavailable:true,reason:'tool_unavailable'};
++  try{
++    const stdout=execFileSync(process.execPath,[scriptPath,...args],{
++      cwd:cwd||process.cwd(),input:input===undefined?undefined:JSON.stringify(input),
++      encoding:'utf8',timeout,maxBuffer:5*1024*1024,shell:false,
++      env:{...process.env,GIT_NO_REPLACE_OBJECTS:'1',GIT_NO_LAZY_FETCH:'1'},
++      stdio:['pipe','pipe','pipe'],
++    });
++    return {exitCode:0,stdout};
++  }catch(error){
++    if(error?.code==='ENOENT')return {unavailable:true,reason:'tool_unavailable'};
++    if(typeof error?.stdout==='string'&&error.stdout.trim())return {exitCode:Number(error.status)||1,stdout:error.stdout};
++    return {invalid:true,reason:'tool_execution_failed',detail:limitText(error?.message)};
++  }
++}
++
++/**
++ * Local-only runner. The caller supplies reviewed inputs and local tool paths.
++ * No tool is fetched from GitHub here; #824/#831 remain local and unmerged.
++ */
++export function runAdvisoryTools(config={}){
++  if(!isObject(config)||!isSha(config.expectedHead)||!isSha(config.baseHead))throw Error('invalid_advisory_config');
++  const {expectedHead,baseHead}=config;
++  let reviewGuide, specCheck, deployBlueprint;
++
++  if(config.reviewGuide?.cliPath){
++    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tgg-advisory-review-'));
++    try{
++      const result=runFixedScript(config.reviewGuide.cliPath,['--base',baseHead,'--head',expectedHead,'--out',dir],{cwd:config.cwd||process.cwd()});
++      if(result.unavailable||result.invalid)reviewGuide=result;
++      else{
++        try{reviewGuide=JSON.parse(fs.readFileSync(path.join(dir,'review-guide.json'),'utf8'));}
++        catch{reviewGuide={invalid:true,reason:'review_guide_output_missing'};}
++      }
++    }finally{fs.rmSync(dir,{recursive:true,force:true});}
++  } else reviewGuide={unavailable:true,reason:'review_guide_tool_not_configured'};
++
++  if(config.specCheck?.scriptPath){
++    const {scriptPath,specSha256,artifactSha256,packet}=config.specCheck;
++    if(!isHash(specSha256)||!isObject(packet))specCheck={invalid:true,reason:'invalid_spec_check_config'};
++    else{
++      const args=['check',expectedHead,specSha256,...(artifactSha256!==undefined?[artifactSha256]:[])];
++      const result=runFixedScript(scriptPath,args,{input:packet});
++      if(result.unavailable||result.invalid)specCheck=result;
++      else if(result.exitCode===0||result.exitCode===1){
++        try{specCheck=JSON.parse(result.stdout);}catch{specCheck={invalid:true,reason:'spec_check_output_invalid'};}
++      } else specCheck={invalid:true,reason:'spec_check_tool_failed',detail:`exit_${result.exitCode}`};
++    }
++  } else specCheck={unavailable:true,reason:'spec_check_tool_not_configured'};
++
++  if(config.deployBlueprint?.scriptPath){
++    const {scriptPath,blueprint}=config.deployBlueprint;
++    if(!isObject(blueprint))deployBlueprint={invalid:true,reason:'invalid_blueprint_config'};
++    else{
++      const result=runFixedScript(scriptPath,[],{input:blueprint});
++      if(result.unavailable||result.invalid)deployBlueprint=result;
++      else if(result.exitCode===0||result.exitCode===2){
++        try{deployBlueprint=JSON.parse(result.stdout);}catch{deployBlueprint={invalid:true,reason:'blueprint_output_invalid'};}
++      } else deployBlueprint={invalid:true,reason:'blueprint_tool_failed',detail:`exit_${result.exitCode}`};
++    }
++  } else deployBlueprint={unavailable:true,reason:'deploy_blueprint_tool_not_configured'};
++
++  return normalizeAdvisories({expectedHead,reviewGuide,specCheck,deployBlueprint});
++}
++
++export function validateAdvisoriesForHead(advisories,expectedHead){
++  if(!isObject(advisories)||!isSha(expectedHead)){
++    return {schema:'tgg.autopilot.draft-advisories.v1',head:null,readOnly:true,advisoryOnly:true,
++      deployFree:false,approved:false,autoMerge:false,status:'advisory_attention',
++      advisoryBlockers:['advisory_input_invalid'],holds:[],warnings:[],inputs:[]};
++  }
++  const blockers=[];
++  if(advisories.schema!=='tgg.autopilot.draft-advisories.v1')blockers.push('advisory_schema_invalid');
++  if(advisories.advisoryOnly!==true)blockers.push('advisory_only_flag_missing');
++  if(advisories.deployFree!==true)blockers.push('advisory_not_deploy_free');
++  if(advisories.approved!==false)blockers.push('advisory_must_not_approve');
++  if(advisories.head!==expectedHead)blockers.push('advisory_head_mismatch');
++  if(!Array.isArray(advisories.inputs))blockers.push('advisory_inputs_missing');
++  return {
++    schema:'tgg.autopilot.draft-advisories.v1',head:expectedHead,readOnly:true,
++    advisoryOnly:true,deployFree:blockers.length===0,approved:false,autoMerge:false,
++    status:blockers.length||advisories.status!=='advisory_clear'?'advisory_attention':'advisory_clear',
++    advisoryBlockers:[...new Set([...(Array.isArray(advisories.advisoryBlockers)?advisories.advisoryBlockers:[]),...blockers])],
++    holds:Array.isArray(advisories.holds)?advisories.holds.slice(0,30):[],
++    warnings:Array.isArray(advisories.warnings)?advisories.warnings.slice(0,30):[],
++    inputs:Array.isArray(advisories.inputs)?advisories.inputs:[],
++  };
++}
++
++function main(){
++  const [configPath,outPath]=process.argv.slice(2);
++  if(!configPath||!outPath){process.stderr.write('Usage: node draft-tool-advisories.mjs <config.json> <output.json>\n');process.exitCode=2;return;}
++  try{
++    const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
++    const result=runAdvisoryTools(config);
++    fs.mkdirSync(path.dirname(path.resolve(outPath)),{recursive:true});
++    fs.writeFileSync(outPath,JSON.stringify(result,null,2)+'\n');
++    process.stdout.write(JSON.stringify({schema:result.schema,status:result.status,advisoryOnly:result.advisoryOnly,
++      deployFree:result.deployFree,approved:result.approved,advisoryBlockers:result.advisoryBlockers,holds:result.holds})+'\n');
++    if(!result.deployFree)process.exitCode=1;
++  }catch(error){
++    process.stderr.write('TGG advisory input blocked: '+limitText(error?.message||'invalid_input')+'\n');
++    process.exitCode=2;
++  }
++}
++if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url)main();
+diff --git a/tgg-review/release-evidence-shipper.mjs b/tgg-review/release-evidence-shipper.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a50f6e6290439c5d3f7d18df889cafe69849197c
+--- /dev/null
++++ b/tgg-review/release-evidence-shipper.mjs
+@@ -0,0 +1,79 @@
++/** Read-only status guide for TGG's existing public World release queue. */
++import { reviewReleaseEvidence } from './release-evidence.mjs';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const SHA=/^[a-f0-9]{40}$/;
++const PUBLIC_PROFILES=new Set(['public-world','public-world-visual']);
++const authorCheckCodes=new Set(['independent-approval-missing','changes-requested']);
++const isSha=x=>typeof x==='string'&&SHA.test(x);
++const noAction=Object.freeze({createsApproval:false,authorizesRelease:false,merged:false,deployed:false,mutated:false});
++
++function receiptMatches(x,s){
++  return x?.repository===s.repository && x?.number===s.number && x?.target===s.evidence.target &&
++    x?.head===s.evidence.head && x?.base===s.evidence.base;
++}
++
++export function shipperStatus(s){
++  const invalid={schema:'tgg.shipper.v1',state:'hold',blockers:['snapshot-incomplete'],did:noAction};
++  if(s?.repository!=='tggm803sc/tggm'||!Number.isSafeInteger(s.number)||s.number<1||
++    !PUBLIC_PROFILES.has(s.evidence?.profile)||s.evidence.target!=='main')return invalid;
++  const checked=reviewReleaseEvidence(s.evidence);
++  if(checked.head===null)return invalid;
++  const rawCodes=checked.findings.map(x=>x.code);
++  const blockers=new Set(rawCodes);
++  const seen=new Set();
++  let ambiguous=false;
++  for(const x of Array.isArray(s.evidence.reviews)?s.evidence.reviews:[]){
++    if(x?.source!=='github'||typeof x.reviewer!=='string'||!Number.isSafeInteger(x.eventOrder)||
++      !['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(x.state))continue;
++    const key=x.reviewer.toLowerCase()+':'+x.eventOrder;
++    if(seen.has(key))ambiguous=true;
++    seen.add(key);
++  }
++  if(ambiguous)blockers.add('review-order-ambiguous');
++
++  const merge=s.merge;
++  const isMerged=receiptMatches(merge,s)&&merge.verified===true&&isSha(merge.commit);
++  const mergeIsBound=isMerged&&merge.testedMerge===s.evidence.integration;
++  const baseCurrent=isSha(s.currentMain)&&s.currentMain===s.evidence.base;
++  if(!isMerged&&!baseCurrent)blockers.add('main-base-changed-or-unknown');
++  const tested=rawCodes.every(c=>authorCheckCodes.has(c))&&(isMerged?mergeIsBound:baseCurrent);
++  if(isMerged&&!mergeIsBound)blockers.add('merge-not-bound-to-tested-integration');
++  if(s.merge!==undefined&&!isMerged)blockers.add('merge-receipt-unverified');
++  const independent=!ambiguous&&checked.operatorSummary?.publicReview.independent==='verified-on-exact-revision';
++  const ownerShip=receiptMatches(s.ship,s)&&s.ship.explicit===true&&s.ship.current===true&&s.ship.ownerVerified===true;
++  if(!ownerShip)blockers.add('exact-owner-ship-instruction-missing');
++  if(s.releaseHold!==false)blockers.add('release-hold-active-or-unknown');
++
++  // Deployment is an observation, not an instruction, and refers to the actual merge SHA
++  // (which may differ from the tested integration SHA for an ordinary squash merge).
++  const d=s.deployment;
++  const live=isMerged&&receiptMatches(d,s)&&d.commit===merge.commit&&d.channel==='github-pages'&&
++    d.verified===true&&d.publicSmokePassed===true;
++  if(isMerged&&!live)blockers.add('live-exact-commit-smoke-not-verified');
++  if(!isMerged&&d!==undefined)blockers.add('deployment-without-verified-merge');
++  const state=live?'live-verified':isMerged?'merged-not-live':blockers.size===0?'ready-for-protected-review':tested?'tested-on-hold':'hold';
++  return {schema:'tgg.shipper.v1',number:s.number,head:s.evidence.head,state,
++    evidence:{tested,independentApproval:independent,ownerShipInstruction:ownerShip,
++      merged:isMerged,liveVerified:live},
++    blockers:[...blockers],did:noAction,
++    note:'Advisory receipt matching only. Receipts must be collected independently. This tool never approves, merges, or deploys.'};
++}
++
++if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
++  try {
++    if(process.argv.length!==2)throw Error('use stdin');
++    const chunks=[];let length=0;
++    for await(const piece of process.stdin){
++      if((length+=piece.length)>128*1024)throw Error('input-limit');
++      chunks.push(piece);
++    }
++    const output=shipperStatus(JSON.parse(Buffer.concat(chunks).toString('utf8')));
++    process.stdout.write(JSON.stringify(output,null,2)+'\n');
++    process.exitCode=output.state==='hold'||output.state==='tested-on-hold'||output.state==='merged-not-live'?1:0;
++  }catch{
++    process.stderr.write('TGG Shipper blocked: malformed or oversized release snapshot.\n');
++    process.exitCode=2;
++  }
++}
+diff --git a/tgg-review/release-evidence-shipper.test.mjs b/tgg-review/release-evidence-shipper.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b96bbbc6a5306adcb4ca45adda14240334c2264
+--- /dev/null
++++ b/tgg-review/release-evidence-shipper.test.mjs
+@@ -0,0 +1,76 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {shipperStatus} from './release-evidence-shipper.mjs';
++
++const head='2a4b0c7cfcb257f8a8695d99147adc6f859efea6',base='99f889ef8bc4efad054c135c2e055f2579e131e0';
++const integration='1'.repeat(40),mergeCommit='2'.repeat(40);
++const repository='tggm803sc/tggm',number=720,target='main';
++const key={repository,number,target,head,base};
++const approved=()=>({reviewer:'independent-maintainer',source:'github',eventOrder:2,
++  state:'APPROVED',commit:head,human:true,authorityVerified:true});
++function snapshot(){
++  return {repository,number,currentMain:base,releaseHold:false,
++    ship:{...key,explicit:true,current:true,ownerVerified:true},
++    evidence:{profile:'public-world',head,base,integration,target,
++      readyForReview:true,intendedPublic:true,publicScopeVerified:true,prAuthor:'owner',
++      requiredChecks:['World App Check'],
++      checks:[{name:'World App Check',head,status:'completed',conclusion:'success',testedMerge:integration}],
++      proof:[{kind:'integration',commit:head,base,testedMerge:integration,confirmed:true}],
++      reviews:[]}};
++}
++test('Studio 808 synthetic fixture is tested but holds without independent approval',()=>{
++  const r=shipperStatus(snapshot());
++  assert.equal(r.state,'tested-on-hold');
++  assert.equal(r.evidence.tested,true);assert.equal(r.evidence.ownerShipInstruction,true);
++  assert.equal(r.evidence.independentApproval,false);
++  assert.ok(r.blockers.includes('independent-approval-missing'));
++  assert.ok(Object.values(r.did).every(x=>x===false));
++});
++test('approval is separate from owner instruction and release hold',()=>{
++  const p=snapshot();p.evidence.reviews.push(approved());
++  assert.equal(shipperStatus(p).state,'ready-for-protected-review');
++  p.ship.head='a'.repeat(40);
++  assert.equal(shipperStatus(p).state,'tested-on-hold');
++  p.ship.head=head;p.releaseHold=true;
++  assert.ok(shipperStatus(p).blockers.includes('release-hold-active-or-unknown'));
++});
++test('stale revision, stale base and stale tested integration hold',()=>{
++  const p=snapshot();p.evidence.reviews.push({...approved(),commit:'a'.repeat(40)});
++  p.evidence.checks[0].testedMerge='3'.repeat(40); p.currentMain='4'.repeat(40);
++  const r=shipperStatus(p);
++  assert.equal(r.evidence.tested,false);
++  for(const b of ['check-stale-integration','independent-approval-missing','main-base-changed-or-unknown'])
++    assert.ok(r.blockers.includes(b));
++});
++test('approved and merged is not live until smoke matches actual deployed merge SHA',()=>{
++  const p=snapshot();p.evidence.reviews.push(approved());
++  p.merge={...key,commit:mergeCommit,testedMerge:integration,verified:true};
++  p.currentMain=mergeCommit;
++  assert.equal(shipperStatus(p).state,'merged-not-live');
++  p.deployment={...key,commit:integration,channel:'github-pages',verified:true,publicSmokePassed:true};
++  assert.equal(shipperStatus(p).state,'merged-not-live');
++  p.deployment.commit=mergeCommit;
++  const r=shipperStatus(p);
++  assert.equal(r.state,'live-verified');assert.equal(r.evidence.liveVerified,true);
++  assert.equal(r.did.deployed,false);
++});
++test('live badge requires verified merge subject, channel and public smoke',()=>{
++  const p=snapshot();p.merge={...key,commit:mergeCommit,testedMerge:integration,verified:true};
++  p.deployment={...key,commit:mergeCommit,channel:'private-preview',verified:true,publicSmokePassed:true};
++  assert.equal(shipperStatus(p).state,'merged-not-live');
++  p.deployment.channel='github-pages'; p.deployment.publicSmokePassed=false;
++  assert.equal(shipperStatus(p).state,'merged-not-live');
++  p.deployment.publicSmokePassed=true;p.merge.number=721;
++  const r=shipperStatus(p);assert.equal(r.evidence.liveVerified,false);
++  assert.ok(r.blockers.includes('deployment-without-verified-merge'));
++});
++test('same GitHub review sequence cannot decide an ambiguous approval',()=>{
++  const p=snapshot();p.evidence.reviews=[approved(),{...approved(),state:'DISMISSED'}];
++  const r=shipperStatus(p);
++  assert.equal(r.evidence.independentApproval,false);
++  assert.ok(r.blockers.includes('review-order-ambiguous'));
++});
++test('limits first pilot to public World, does not special-case private build',()=>{
++  const p=snapshot();p.evidence.profile='android-preview';
++  assert.equal(shipperStatus(p).state,'hold');
++});
+diff --git a/tgg-review/release-evidence.mjs b/tgg-review/release-evidence.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d85a34479b1d8b874775cc1a91b697e8cc76bf2
+--- /dev/null
++++ b/tgg-review/release-evidence.mjs
+@@ -0,0 +1,114 @@
++import { readFile } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const sha=/^[a-f0-9]{40}$/;
++const digest=/^[a-f0-9]{64}$/;
++const login=/^[a-z0-9-]{1,39}$/i;
++const slugs=/^[A-Za-z0-9 .:_/-]{1,100}$/;
++const profiles={
++  'public-world':['integration'],
++  'public-world-visual':['integration','nonblank-visuals'],
++  'android-preview':['signed-apk','permissions-audit','verified-download'],
++  'android-public':['integration','signed-apk','permissions-audit','verified-download','physical-android'],
++};
++const artifactTests=new Set(['verified-download','signed-apk']);
++function rowProof(row,s) {
++  if(row.commit!==s.head||row.confirmed!==true)return false;
++  switch(row.kind){
++    case 'integration': return row.base===s.base&&row.testedMerge===s.integration;
++    case 'nonblank-visuals': return row.testedMerge===s.integration&&row.inspected===true&&
++      ['bedroom','street','studio'].every(scene=>row.scenes?.includes(scene))&&row.mobileFallback===true;
++    case 'signed-apk':return row.signatureVerified===true&&digest.test(row.sha256??'');
++    case 'verified-download':return row.bytesVerified===true&&digest.test(row.sha256??'')&&row.actualSha256===row.sha256;
++    case 'permissions-audit':return row.noUnexpectedPermissions===true;
++    case 'emulator-offline-launch':return row.emulatorVerified===true&&row.offline===true&&row.menuPassed===true;
++    case 'physical-android':return row.physicalDeviceVerified===true&&row.gameplayPassed===true;
++    default:return false;
++  }
++}
++export function reviewReleaseEvidence(s) {
++  const identity=s&&sha.test(s.head??'')&&sha.test(s.base??'')&&login.test(s.prAuthor??'')&&
++    Object.hasOwn(profiles,s.profile)&&Array.isArray(s.requiredChecks)&&s.requiredChecks.length>0&&
++    s.requiredChecks.length<=100&&s.requiredChecks.every(x=>typeof x==='string'&&slugs.test(x))&&
++    new Set(s.requiredChecks).size===s.requiredChecks.length;
++  const findings=[];
++  let operatorSummary=null;
++  const add=(code,subject)=>findings.push(subject?{code,subject}:{code});
++  const out=()=>({ schema:'tgg-release-evidence-review-v1',head:identity?s.head:null,
++    state:findings.length?'hold':'complete-for-independent-gate',findings,operatorSummary,
++    createsApproval:false,authorizesRelease:false,changesRepository:false });
++  if(!identity){add('snapshot-incomplete');return out();}
++  const publicTarget=s.profile!=='android-preview';
++  if(publicTarget&&s.intendedPublic!==true)add('public-intent-missing');
++  if(publicTarget&&(!sha.test(s.integration??'')||s.target!=='main'||s.readyForReview!==true))add('release-target-not-ready');
++  if(s.includesPrivate===true||s.publicScopeVerified!==true&&publicTarget)add('scope-unverified-or-private');
++  const all=Array.isArray(s.checks)?s.checks:[];
++  for(const name of s.requiredChecks){
++    const current=all.filter(x=>x?.name===name&&x?.head===s.head);
++    if(!current.length){add('check-missing-on-head',name);continue;}
++    // A snapshot must resolve latest attempts before presenting one result.
++    if(current.length!==1){add('check-attempt-ambiguous',name);continue;}
++    if(current[0].status!=='completed')add('check-pending',name);
++    else if(current[0].conclusion!=='success')add('check-not-passed',name);
++    else if(publicTarget&&current[0].testedMerge!==s.integration)add('check-stale-integration',name);
++  }
++  const proof=Array.isArray(s.proof)?s.proof:[];
++  const recognized=new Map();
++  for(const kind of profiles[s.profile]){
++    const m=proof.filter(x=>x?.kind===kind&&rowProof(x,s));
++    if(m.length!==1)add(m.length?'evidence-ambiguous':'evidence-missing',kind);
++    else recognized.set(kind,m[0]);
++  }
++  if([...artifactTests].every(k=>recognized.has(k))&&
++      recognized.get('signed-apk').sha256!==recognized.get('verified-download').sha256){
++    add('download-differs-from-signed-apk');
++  }
++  const publicReview={independent:'not-required-for-this-private-preview'};
++  operatorSummary={publicReview,android:null};
++  if(s.profile.startsWith('android-')){
++    const signed=recognized.get('signed-apk');
++    const signedStatus=signed?'verified':proof.filter(x=>x?.kind==='signed-apk'&&rowProof(x,s)).length>1?'ambiguous':'missing';
++    function packageStatus(kind){
++      const matches=proof.filter(x=>x?.kind===kind&&rowProof(x,s));
++      if(matches.length!==1)return matches.length?'ambiguous':'missing';
++      if(!signed||!digest.test(matches[0].sha256??''))return 'unbound-to-signed-apk';
++      return matches[0].sha256===signed.sha256?'verified-on-signed-apk':'different-apk';
++    }
++    operatorSummary.android={
++      signedApk:signedStatus,
++      checksumVerifiedDownload:packageStatus('verified-download'),
++      offlineEmulatorMenu:packageStatus('emulator-offline-launch'),
++      physicalGameplay:packageStatus('physical-android'),
++    };
++    if(s.profile==='android-public'&&recognized.has('physical-android')&&
++        operatorSummary.android.physicalGameplay!=='verified-on-signed-apk'){
++      add('physical-proof-not-bound-to-signed-apk');
++    }
++  }
++  if(publicTarget){
++    const rows=Array.isArray(s.reviews)?s.reviews:[];
++    const latest=new Map();
++    for(const row of rows){
++      if(!login.test(row?.reviewer??'')||row?.source!=='github'||!Number.isSafeInteger(row.eventOrder))continue;
++      if(!['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(row.state))continue;
++      const k=row.reviewer.toLowerCase();
++      const old=latest.get(k);
++      if(!old||old.eventOrder<row.eventOrder)latest.set(k,row);
++    }
++    const v=[...latest.values()];
++    const blocked=v.some(x=>x.state==='CHANGES_REQUESTED');
++    const approved=v.some(x=>x.state==='APPROVED'&&x.commit===s.head&&x.human===true&&x.authorityVerified===true&&x.reviewer.toLowerCase()!==s.prAuthor.toLowerCase());
++    publicReview.independent=blocked?'changes-requested':approved?'verified-on-exact-revision':'missing-on-exact-revision';
++    if(blocked)add('changes-requested');
++    if(!approved)add('independent-approval-missing');
++  }
++  return out();
++}
++if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
++  try {
++    if(process.argv.length!==3)throw Error('one_snapshot_path_required');
++    const bytes=await readFile(process.argv[2]);
++    if(bytes.length>65536)throw Error('snapshot_too_large');
++    console.log(JSON.stringify(reviewReleaseEvidence(JSON.parse(bytes)),null,2));
++  } catch { console.error('TGG reviewer: missing, oversized, or malformed evidence snapshot.');process.exitCode=2; }
++}
+diff --git a/tgg-review/release-evidence.test.mjs b/tgg-review/release-evidence.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2e9a775015f6c19fa01724ad72a60f988ae6c9b
+--- /dev/null
++++ b/tgg-review/release-evidence.test.mjs
+@@ -0,0 +1,85 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { reviewReleaseEvidence as review } from './release-evidence.mjs';
++const h='a'.repeat(40),b='b'.repeat(40),m='c'.repeat(40),hash='d'.repeat(64);
++const good={ profile:'public-world',head:h,base:b,integration:m,target:'main',prAuthor:'author',
++  requiredChecks:['App Check'],readyForReview:true,intendedPublic:true,publicScopeVerified:true,
++  checks:[{name:'App Check',head:h,testedMerge:m,status:'completed',conclusion:'success'}],
++  proof:[{kind:'integration',commit:h,base:b,testedMerge:m,confirmed:true}], reviews:[] };
++const approval={source:'github',reviewer:'independent',state:'APPROVED',commit:h,human:true,authorityVerified:true,eventOrder:1};
++const labels=x=>review(x).findings.map(y=>y.code+':'+(y.subject??''));
++test('green code still needs a verified independent review',()=>{
++  assert.deepEqual(labels(good),['independent-approval-missing:']);
++  assert.equal(review({...good,reviews:[approval]}).state,'complete-for-independent-gate');
++  assert.equal(review({...good,reviews:[approval]}).createsApproval,false);
++  assert.equal(review({...good,reviews:[approval]}).authorizesRelease,false);
++  assert.deepEqual(labels({...good,reviews:[{...approval,reviewer:'AUTHOR'}]}),['independent-approval-missing:']);
++});
++test('old source, old integration and ambiguous attempts do not pass',()=>{
++  assert(labels({...good,checks:[{...good.checks[0],head:b}]}).includes('check-missing-on-head:App Check'));
++  assert(labels({...good,checks:[{...good.checks[0],testedMerge:b}]}).includes('check-stale-integration:App Check'));
++  assert(labels({...good,checks:[...good.checks,...good.checks]}).includes('check-attempt-ambiguous:App Check'));
++});
++test('a nonblank image receipt is separate from a successful playtest',()=>{
++  const s={...good,profile:'public-world-visual',reviews:[approval]};
++  assert.deepEqual(labels(s),['evidence-missing:nonblank-visuals']);
++  assert.deepEqual(labels({...s,proof:[...s.proof,{kind:'nonblank-visuals',commit:h,testedMerge:m,confirmed:true,
++    inspected:true,scenes:['bedroom','street','studio'],mobileFallback:true}]}),[]);
++});
++test('a signed build and clean permissions do not prove a downloadable APK',()=>{
++  const s={...good,profile:'android-preview',checks:[{...good.checks[0]}],proof:[
++    {kind:'signed-apk',commit:h,confirmed:true,signatureVerified:true,sha256:hash},
++    {kind:'permissions-audit',commit:h,confirmed:true,noUnexpectedPermissions:true}]};
++  assert.deepEqual(labels(s),['evidence-missing:verified-download']);
++  const dl={kind:'verified-download',commit:h,confirmed:true,bytesVerified:true,sha256:hash,actualSha256:hash};
++  assert.deepEqual(labels({...s,proof:[...s.proof,dl]}),[]);
++  assert.deepEqual(labels({...s,proof:[...s.proof,{...dl,sha256:'e'.repeat(64),actualSha256:'e'.repeat(64)}]}),['download-differs-from-signed-apk:']);
++});
++test('dismissal, changes requested, private scope and physical-device gaps are hard holds',()=>{
++  assert(labels({...good,reviews:[approval,{...approval,state:'DISMISSED',eventOrder:2}]}).includes('independent-approval-missing:'));
++  assert(labels({...good,reviews:[approval,{...approval,reviewer:'other',state:'CHANGES_REQUESTED'}]}).includes('changes-requested:'));
++  assert(labels({...good,includesPrivate:true}).includes('scope-unverified-or-private:'));
++  assert(labels({...good,profile:'android-public'}).includes('evidence-missing:physical-android'));
++});
++
++const signed={kind:'signed-apk',commit:h,confirmed:true,signatureVerified:true,sha256:hash};
++const downloaded={kind:'verified-download',commit:h,confirmed:true,bytesVerified:true,sha256:hash,actualSha256:hash};
++const emulated={kind:'emulator-offline-launch',commit:h,confirmed:true,emulatorVerified:true,offline:true,menuPassed:true,sha256:hash};
++const phone={kind:'physical-android',commit:h,confirmed:true,physicalDeviceVerified:true,gameplayPassed:true,sha256:hash};
++const apk={...good,profile:'android-public',proof:[...good.proof,signed,downloaded,
++  {kind:'permissions-audit',commit:h,confirmed:true,noUnexpectedPermissions:true}],reviews:[approval]};
++
++test('operator summary keeps signed, downloadable, emulator menu and physical gameplay separate',()=>{
++  const s={...apk,proof:[...apk.proof,emulated]};
++  const a=review(s);
++  assert.deepEqual(a.operatorSummary.android,{signedApk:'verified',checksumVerifiedDownload:'verified-on-signed-apk',
++    offlineEmulatorMenu:'verified-on-signed-apk',physicalGameplay:'missing'});
++  assert(a.findings.some(x=>x.code==='evidence-missing'&&x.subject==='physical-android'));
++  assert.equal(a.operatorSummary.publicReview.independent,'verified-on-exact-revision');
++  const b=review({...s,proof:[...s.proof,phone]});
++  assert.equal(b.operatorSummary.android.physicalGameplay,'verified-on-signed-apk');
++  assert.equal(b.authorizesRelease,false);
++});
++test('old, mismatched, incomplete and ambiguous Android proofs cannot clear the summary',()=>{
++  const other='e'.repeat(64);
++  for(const [proof,state] of [
++    [[{...phone,sha256:other}],'different-apk'],[[{...phone,sha256:undefined}],'unbound-to-signed-apk'],
++    [[{...phone,commit:b}],'missing'],[[phone,phone],'ambiguous'],
++  ]){
++    const v=review({...apk,proof:[...apk.proof,...proof]});
++    assert.equal(v.operatorSummary.android.physicalGameplay,state);
++    assert.equal(v.state,'hold');
++  }
++  const v=review({...apk,proof:[...apk.proof,{...emulated,offline:false},phone]});
++  assert.equal(v.operatorSummary.android.offlineEmulatorMenu,'missing');
++  assert.equal(v.operatorSummary.android.physicalGameplay,'verified-on-signed-apk');
++});
++test('owner-readable status exports no paths, hashes, names or raw review details',()=>{
++  const val=review({...apk,proof:[...apk.proof,{...emulated,deviceName:'private-handset',url:'https://private.invalid'}],
++    reviews:[{...approval,commit:b,reviewer:'private-reviewer'}]});
++  assert.equal(val.operatorSummary.publicReview.independent,'missing-on-exact-revision');
++  assert.doesNotMatch(JSON.stringify(val.operatorSummary),/private-|private\.invalid|d{64}/);
++  assert.equal(review({...good,head:'invalid'}).operatorSummary,null);
++});
++
++import './release-evidence-shipper.test.mjs';
 diff --git a/world/src/world/ambience.js b/world/src/world/ambience.js
 index 16887dc2127fcbe25acf0492aa5926ba8d9c0b2d..e8c1cc0bd42e7113f2f69fa400957dd8b2814db6 100644
 --- a/world/src/world/ambience.js

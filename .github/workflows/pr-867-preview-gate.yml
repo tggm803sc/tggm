@@ -22,8 +22,8 @@ jobs:
       AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
       AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
       MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
-      EXPECTED_PATCH_SHA256: e7d2558594160b1138f94c601fa436bc0e154f54033e3f24f9b0160ba898be79
-      EXPECTED_PATCHED_TREE: c2df110c1bc2f6f27c8ec12cd73828863582c628
+      EXPECTED_PATCH_SHA256: e747937286419bcb71c5c0e6ee41d8f7bdc50b3332bba16c9d131d26ef900286
+      EXPECTED_PATCHED_TREE: acc106fa7decc96de137463d87f9bccc029ee724
       PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
       SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
@@ -139,6 +139,15 @@ jobs:
           world/src/world/life/apartment-first-night.js
           world/src/world/main.js
           world/test/apartment-first-night.test.js
+          tgg-autopilot/v1/draft-evidence-filter-review-bridge.mjs
+          tgg-autopilot/v1/draft-evidence-filter-review-bridge.test.mjs
+          tgg-autopilot/v1/draft-evidence-filter.mjs
+          tgg-autopilot/v1/draft-evidence-filter.test.mjs
+          tgg-autopilot/v1/draft-tool-advisories.mjs
+          tgg-review/release-evidence-shipper.mjs
+          tgg-review/release-evidence-shipper.test.mjs
+          tgg-review/release-evidence.mjs
+          tgg-review/release-evidence.test.mjs
           PATHS
           git worktree add --detach "$work" "$AUDITED_BASE_SHA"
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
@@ -156,7 +165,7 @@ jobs:
                   raise SystemExit('patch includes binary, rename, or unexpected record')
               got.append(fields[2])
           if records[-1] or sorted(got) != expected:
-              raise SystemExit('patch does not target exactly the seventeen approved source/test paths')
+              raise SystemExit('patch does not target exactly the twenty-six approved source/test paths')
           PY
           git -C "$work" apply --check --index "$patch"
           git -C "$work" apply --index "$patch"
@@ -174,7 +183,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_PIN }}
-      - name: Syntax-check the seventeen patched modules and carrier smoke
+      - name: Syntax-check the twenty-six patched modules and carrier smoke
         id: syntax
         shell: bash
         run: |
@@ -200,6 +209,14 @@ jobs:
           set -euo pipefail
           cd "$TGG_GATE_DIR/source/world"
           npm test
+      - name: Test offline Review Bridge and human release hold
+        id: review-bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source"
+          sudo unshare --net -- runuser -u "$(id -un)" -- "$(command -v node)" --test \
+            tgg-autopilot/v1/draft-evidence-filter.test.mjs tgg-review/release-evidence.test.mjs
       - name: Build World in disposable source
         id: build
         shell: bash
@@ -277,6 +294,7 @@ jobs:
           S_SYNTAX: ${{ steps.syntax.outcome }}
           S_INSTALL: ${{ steps.install.outcome }}
           S_UNIT: ${{ steps.unit.outcome }}
+          S_REVIEW_BRIDGE: ${{ steps.review-bridge.outcome }}
           S_BUILD: ${{ steps.build.outcome }}
           S_RUNNER_BROWSER: ${{ steps.runner-browser.outcome }}
           RUNNER_BROWSER_PATH: ${{ steps.runner-browser.outputs.path }}
@@ -295,7 +313,7 @@ jobs:
             --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg node "$NODE_PIN" \
             --arg image_os "${ImageOS:-unknown}" --arg image_version "${ImageVersion:-unknown}" \
             --arg event "$S_EVENT" --arg scope "$S_CARRIER" --arg apply "$S_APPLY" --arg syntax "$S_SYNTAX" \
-            --arg install "$S_INSTALL" --arg unit "$S_UNIT" --arg build "$S_BUILD" --arg runner_browser "$S_RUNNER_BROWSER" \
+            --arg review_bridge "$S_REVIEW_BRIDGE" --arg install "$S_INSTALL" --arg unit "$S_UNIT" --arg build "$S_BUILD" --arg runner_browser "$S_RUNNER_BROWSER" \
             --arg executable "$RUNNER_BROWSER_PATH" --arg product "$RUNNER_BROWSER_PRODUCT" --arg version "$RUNNER_BROWSER_VERSION" \
             --arg browser "$S_BROWSER" --arg recheck "$S_RECHECK" \
             '{repository:$repo,ref:$ref,carrier_sha:$carrier,base_ref:$base_ref,base_sha:$base,pinned_main:$main,
@@ -304,7 +322,7 @@ jobs:
               runner:{label:"ubuntu-latest",image_os:$image_os,image_version:$image_version,node_pin:$node},
               browser_executable:{path:$executable,product:$product,version:$version},
               checks:{event:$event,carrier:$scope,checked_apply:$apply,syntax:$syntax,npm_ci:$install,world_test:$unit,
-                world_build:$build,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,refs_after:$recheck}}' > "$receipt"
+                world_build:$build,review_bridge_tests:$review_bridge,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,refs_after:$recheck}}' > "$receipt"
           if [[ "$S_BROWSER" == success && -n "${TGG_GATE_DIR:-}" && -s "$TGG_GATE_DIR/browser.json" ]]; then
             jq --slurpfile browser "$TGG_GATE_DIR/browser.json" '. + {browser:$browser[0]}' "$receipt" > "$receipt.final"
             mv "$receipt.final" "$receipt"
