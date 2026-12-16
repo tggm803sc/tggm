@@ -6,10 +6,12 @@
  */
 import { levelForXp } from './avatar-config.js';
 import { ORIGIN_DEFAULT, newLifeState } from './entry.js';
+import { BOOTH_SAVE_KEY, boothPreviewEnabled } from './trippin-booth.js';
 
 export const SAVE_FORMAT = 'tgg-world-save';
 export const SAVE_VERSION = 1;
-export const SAVE_KEY = typeof location !== 'undefined' &&
+export const SAVE_KEY = boothPreviewEnabled() ? BOOTH_SAVE_KEY
+  : typeof location !== 'undefined' &&
   new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset'
   ? 'tgg-world:qa:digital-mindset:saves:v1'
   : 'tgg-world:saves:v1';

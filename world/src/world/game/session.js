@@ -1,3 +1,4 @@
+import { boothPreviewEnabled, hasBoothAppointment } from '../trippin-booth.js';
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
@@ -7292,6 +7293,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && !nearestNpc(3.4)) {
       const venue = nearestVenueDoor();
       if (venue) {
+        if (venue.id === 'studio-808' && boothPreviewEnabled() && hasBoothAppointment(save)
+            && isVenueOpen(venue, cityHour)) {
+          setPrompt('Press E to enter Studio 808 · Trippin’ booth check');
+          if (interactPressed) enterVenue(venue.id);
+          return;
+        }
         // An accepted support bill is tonight's show: the door says whose it is.
         const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
         if (bill?.support) {
