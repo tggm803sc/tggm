@@ -68,14 +68,20 @@ try{
       await page.evaluate(()=>new Promise(resolve=>{
         let frames=0;const next=()=>++frames===5?resolve():requestAnimationFrame(next);requestAnimationFrame(next);
       }));
-      const f=await page.evaluate(({hour,pose})=>{
+      // Re-check the settled weather state after the render frames. Do not
+      // advance the hour during capture: doing so can record a transient clear
+      // frame before the stock rain particles become visible.
+      await page.waitForFunction(on=>{
+        const w=window.__TGG_WORLD__.session.debugState.weather;
+        return on?w.visible&&w.drops>0:!w.visible&&w.drops===0;
+      },stockRain,{timeout:18000});
+      const f=await page.evaluate(({pose})=>{
         const s=window.__TGG_WORLD__.session;
-        s.debugSetHour(hour);
         const observed=s.debugObserve(pose);
         const t=s.debugState,d=s.debugVehicleCameraFrame();
         return {png:s.captureFrame(),scene:t.sceneId,driver:s.debugDriveState(),camera:d,day:t.day,hour:t.hour,
           weather:t.weather,lighting:t.timeOfDay,headlight:t.van.headlight,observed,profile:s.graphics().profile,ms:Math.round(performance.now())};
-      },{hour:fixture.hour,pose:hood});
+      },{pose:hood});
       const {png,...record}=f;
       assert.match(png??'',/^data:image\/png;base64,/u);
       const bytes=Buffer.from(png.split(',')[1],'base64');
