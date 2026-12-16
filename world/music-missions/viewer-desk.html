@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TGG Studio Play Desk</title>
+<style>
+:root{color-scheme:dark;font:17px system-ui;background:#141822;color:#f3f0e6}main{max-width:48rem;margin:8vh auto;padding:1.2rem}section{background:#202833;border:1px solid #455369;border-radius:1rem;padding:1.35rem;margin:1rem 0}label{display:block}input,a,button{font:inherit;padding:.65rem .8rem;border-radius:.45rem}input{box-sizing:border-box;background:#10141c;color:#fff;border:1px solid #8f9cab;width:100%;margin:.4rem 0}button,a.action{display:inline-block;background:#ffc171;color:#241a11;border:0;font-weight:700;text-decoration:none;cursor:pointer;margin:.3rem 0}a.secondary{color:#c2dcf4}p{line-height:1.4}a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #a7daff;outline-offset:3px}
+</style>
+<main>
+  <h1>TGG Studio Play Desk</h1>
+  <p>On The-Studio, open the desktop mirror and the disposable music demo in separate tabs.</p>
+  <section aria-labelledby="viewer-title">
+    <h2 id="viewer-title">Studio desktop mirror · view only</h2>
+    <label for="viewer-url">Existing localhost viewer link</label>
+    <input type="url" id="viewer-url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:PORT/">
+    <button type="button" id="check-viewer">Check link</button>
+    <a id="open-viewer" class="secondary" target="_blank" rel="noopener noreferrer" hidden>Open view-only mirror</a>
+    <p id="viewer-status" role="status">The mirror cannot send mouse or keyboard input.</p>
+  </section>
+  <section aria-labelledby="demo-title">
+    <h2 id="demo-title">Digital Mindset + Goals · playable</h2>
+    <p>Open the bundled demo and use its own buttons or keyboard focus to play. Close its tab to stop. The desktop mirror and your open game stay alone.</p>
+    <a class="action" href="index.html" target="_blank" rel="noopener noreferrer">Open disposable music demo</a>
+  </section>
+</main>
+<script type="module" src="viewer-desk.mjs"></script>
+</html>
