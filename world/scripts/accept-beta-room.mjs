@@ -42,7 +42,12 @@ try {
   const qaStatus = page.locator('[data-qa-session-status]');
   assert.match(await qaStatus.textContent(), /View only/);
   await page.getByText('Studio package build: ' + packageCommit, { exact:true }).waitFor();
+  const codexScope = page.locator('[data-beta-codex-scope]');
+  const notConnected = 'Codex game-only link: not connected. This handoff enables only the TGG controls in this room.';
+  assert.equal(await codexScope.textContent(), notConnected);
   await grant.click();
+  await page.getByText(/Handoff active \(Studio controls only\)/).waitFor();
+  assert.equal(await codexScope.textContent(), notConnected);
   await page.getByRole('status').filter({ hasText: 'Handoff active' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), true);
   assert.match(await qaStatus.textContent(), /Game control active/);
@@ -76,6 +81,7 @@ try {
   assert.equal(await keyboard.isDisabled(),true);
   assert.equal(await mousePad.isDisabled(),true);
   await page.getByText('Last handoff result: You took back game control', { exact:true }).waitFor();
+  assert.equal(await codexScope.textContent(), notConnected);
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), false);
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1')), null);
