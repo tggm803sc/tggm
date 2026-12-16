@@ -96,9 +96,9 @@ try {
     instrumented+=1;
     return route.fulfill({response:original,body:source.replace(mark,probe+mark)});
   });
-  page.on('pageerror',e=>errors.push(e.message));
+  page.on('pageerror',e=>{errors.push(e.message);console.log('Q047_PAGE_ERROR',e.message);});
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await page.getByRole('button',{name:/^continue\\b/i}).first().click();
+  await page.getByRole('button',{name:/^continue\b/i}).first().click();
   await wait(()=>window.__TGG_WORLD__?.session?.debugState.sceneId==='scene-family-home');
   await page.evaluate(()=>{
     const s=window.__TGG_WORLD__.session;
