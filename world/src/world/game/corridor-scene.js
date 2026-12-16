@@ -971,6 +971,13 @@ export function buildCorridor({ settings = {} } = {}) {
       }
     },
     map: {
+      // The paved departure mouths, not the earlier sign, define a missed exit.
+      homewardExit: {
+        label: CORRIDOR_LANDMARKS.exit84.label,
+        south: { ...SOUTH },
+        rampMouthZ: RETURN_ROAD.from.z,
+        ramps: [{ from: OFF_RAMP.diverge, to: OFF_RAMP.join, width: OFF_RAMP.width }, RETURN_ROAD],
+      },
       roads: [
         { from: { x: 0, z: 0 }, to: { x: 0, z: 86 }, width: 10 },
         { from: { x: 7, z: 86 }, to: { x: 7, z: LENGTH }, width: 13 },
