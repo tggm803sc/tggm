@@ -153,6 +153,169 @@ index 0000000000000000000000000000000000000000..682e48e3e55d51e535b812679baab80e
 +  root.add(hardware, page);
 +  return root;
 +}
+diff --git a/world/src/world/game/street-2026.js b/world/src/world/game/street-2026.js
+index 0ddda9029c2dbcf4b1fa499569e4b09d1db83d4d..58bb42fbe57525b7613239a6ea60b3a764c12706 100644
+--- a/world/src/world/game/street-2026.js
++++ b/world/src/world/game/street-2026.js
+@@ -19,6 +19,7 @@
+ import * as THREE from 'three';
+ import { STREET_TEXTURES, bench, board, box, cylinder, glass, glow, groundPool, pbr, parkedCar, plane, streetTree } from './street-kit.js';
+ import { nightFactor } from '../lighting.js';
++import { DISTRICT_ROADS } from '../data/district.js';
+ 
+ export const STUDIO_ROW_2026 = {
+   id: 'studio-row-2026',
+@@ -38,13 +39,28 @@ export const STUDIO_ROW_2026 = {
+   ],
+   // Curbside bays, so the parked cars sit where the paint says they should.
+   parking: [
+-    { x: -103, z: -102.2, heading: Math.PI / 2, color: '#2f4a5a' },
++    { x: -108, z: -102.2, heading: Math.PI / 2, color: '#2f4a5a' },
+     { x: -70, z: -102.2, heading: -Math.PI / 2, color: '#4a3038' },
+     // North kerb bay, in view from the baseline camera.
+-    { x: -92.5, z: -90.9, heading: -Math.PI / 2, color: '#2c3442' },
++    { x: -63, z: -90.9, heading: -Math.PI / 2, color: '#2c3442' },
+   ],
+ };
+ 
++// Re-site the original five-bay block along the east side of West End.
++// The same transform places every facade, pavement prop and solid AABB.
++const WEST_END = DISTRICT_ROADS.find(({ id }) => id === 'west-end');
++const JUNCTION = { minX: WEST_END.x - WEST_END.w / 2 - 0.5,
++  maxX: WEST_END.x + WEST_END.w / 2 + 0.5 };
++const FRONTAGE = { x: -78, z: -57, fromX: -82.5, fromZ: -84, lengthScale: 0.88, depthScale: 0.89 };
++const placeFrontage = (x, z) => ({
++  x: FRONTAGE.x + (z - FRONTAGE.fromZ) * FRONTAGE.depthScale,
++  z: FRONTAGE.z - (x - FRONTAGE.fromX) * FRONTAGE.lengthScale,
++});
++function frontageCollider(entry) {
++  const a = placeFrontage(entry.minX, entry.minZ), b = placeFrontage(entry.maxX, entry.maxZ);
++  return { ...entry, minX: a.x, maxX: b.x, minZ: b.z, maxZ: a.z };
++}
++
+ const ASSET_LICENSES = [
+   { id: 'asphalt_02', kind: 'texture', license: 'CC0-1.0', credit: 'Poly Haven — asphalt_02', source: 'https://polyhaven.com/a/asphalt_02' },
+   { id: 'concrete_floor_02', kind: 'texture', license: 'CC0-1.0', credit: 'Poly Haven — concrete_floor_02', source: 'https://polyhaven.com/a/concrete_floor_02' },
+@@ -135,7 +151,9 @@ function buildRoad(root, settings) {
+   const KERB_Z = -88.13;
+   const KERB_D = 0.34;
+   const dropKerb = { from: -59.4, to: -53.4 };
+-  [[road.minX, dropKerb.from], [dropKerb.to, road.maxX]].forEach(([from, to]) => {
++  // Do not lay a raised curb across the perpendicular carriageway.
++  const curbParts = [[road.minX, JUNCTION.minX], [JUNCTION.maxX, dropKerb.from], [dropKerb.to, road.maxX]];
++  curbParts.forEach(([from, to]) => {
+     if (to - from <= 0.05) return;
+     const mid = (from + to) / 2;
+     root.add(box(to - from, KERB_TOP, KERB_D, granite, mid, KERB_TOP / 2, KERB_Z));
+@@ -156,7 +174,9 @@ function buildRoad(root, settings) {
+   ramp.position.set(dropMid, 0.132, -88.4);
+   root.add(ramp);
+   // North edge stone, solid to the road so it cannot float either.
+-  root.add(box(width, 0.26, 0.26, granite, (road.minX + road.maxX) / 2, 0.13, -103.78));
++  [[road.minX, JUNCTION.minX], [JUNCTION.maxX, road.maxX]].forEach(([from, to]) => {
++    root.add(box(to - from, 0.26, 0.26, granite, (from + to) / 2, 0.13, -103.78));
++  });
+   const channel = new THREE.MeshStandardMaterial({ color: '#4a4e53', roughness: 0.92 });
+   root.add(plane(width - 2, 0.34, channel, (road.minX + road.maxX) / 2, 0.034, -88.66));
+   const grate = pbr('metal', [1, 1], { roughness: 0.52, metalness: 0.85, color: '#2a3037', anisotropy, ao: false });
+@@ -843,45 +863,52 @@ export function buildStudioRow2026({ settings = { propDensity: 1, dynamicLights:
+   };
+ 
+   buildRoad(group, { ...settings, detail, anisotropy });
+-  buildPavement(group, { ...settings, anisotropy });
+-  buildBays(group, { ...settings, detail, anisotropy }, state);
++  const frontage = new THREE.Group();
++  frontage.name = 'studio-row-2026-resited-frontage';
++  const origin = placeFrontage(0, 0);
++  frontage.position.set(origin.x, 0, origin.z);
++  frontage.rotation.y = Math.PI / 2;
++  frontage.scale.set(FRONTAGE.lengthScale, 1, FRONTAGE.depthScale);
++  buildPavement(frontage, { ...settings, anisotropy });
++  buildBays(frontage, { ...settings, detail, anisotropy }, state);
++  group.add(frontage);
+ 
+   // Pavement furniture, kept clear of the shop doors.
+   const trees = [[-111.2, -86.3], [-102.5, -86.3], [-89.5, -86.3], [-75.5, -86.3], [-58.5, -86.3]];
+   if (density >= 0.35) {
+-    trees.forEach(([x, z], index) => group.add(streetTree(x, z, index * 2.1, { detail })));
++    trees.forEach(([x, z], index) => frontage.add(streetTree(x, z, index * 2.1, { detail })));
+   }
+   if (density >= 0.5) {
+-    group.add(bench(-99, -86.9, 0, { wood: materials.wood }));
+-    group.add(bench(-63, -86.9, 0, { wood: materials.wood }));
+-    group.add(bin(-95.5, -87.1, materials));
+-    group.add(bin(-61, -87.1, materials));
+-    group.add(hydrant(-110.5, -86.6, materials));
+-    group.add(bikeRack(-85.5, -87.1, materials));
++    frontage.add(bench(-99, -86.9, 0, { wood: materials.wood }));
++    frontage.add(bench(-63, -86.9, 0, { wood: materials.wood }));
++    frontage.add(bin(-95.5, -87.1, materials));
++    frontage.add(bin(-61, -87.1, materials));
++    frontage.add(hydrant(-110.5, -86.6, materials));
++    frontage.add(bikeRack(-85.5, -87.1, materials));
+     // Bollards line the kerb on the footway, not in the gutter.
+-    for (let i = 0; i < 5; i += 1) group.add(bollard(-110 + i * 2.2, -87.7, materials));
+-    for (let i = 0; i < 4; i += 1) group.add(bollard(-58 - i * 2.2, -87.7, materials));
++    for (let i = 0; i < 5; i += 1) frontage.add(bollard(-110 + i * 2.2, -87.7, materials));
++    for (let i = 0; i < 4; i += 1) frontage.add(bollard(-58 - i * 2.2, -87.7, materials));
+     // The things a real footway has and this one did not: a pillar box, planted
+     // beds, a night-bus flag, a loading restriction and the street name at the
+     // corner. Each sits between the tree line and the kerb and clear of a door
+     // (doors are at bay.x + width/2 - 1.15).
+-    group.add(mailbox(-94.6, -87.5, materials));
+-    group.add(planter(-95.9, -86.4, materials));
+-    group.add(planter(-72.4, -86.4, materials));
+-    group.add(busFlag(-68.9, -87.7, materials));
+-    group.add(poleSign(-51.9, -87.6, 'STUDIO ROW', 'W1 · STUDIO 808', '#d9e6f2', materials));
+-    group.add(poleSign(-108.2, -87.5, 'LOADING ONLY', '8AM – 11AM', '#f0c48a', materials));
++    frontage.add(mailbox(-94.6, -87.5, materials));
++    frontage.add(planter(-95.9, -86.4, materials));
++    frontage.add(planter(-72.4, -86.4, materials));
++    frontage.add(busFlag(-68.9, -87.7, materials));
++    frontage.add(poleSign(-51.9, -87.6, 'STUDIO ROW', 'W1 · STUDIO 808', '#d9e6f2', materials));
++    frontage.add(poleSign(-108.2, -87.5, 'LOADING ONLY', '8AM – 11AM', '#f0c48a', materials));
+   }
+   if (density >= 0.35) {
+-    group.add(overheadCables({ x: -110, z: -87.55 }, { x: -54, z: -87.55 }, materials));
++    frontage.add(overheadCables({ x: -110, z: -87.55 }, { x: -54, z: -87.55 }, materials));
+   }
+-  group.add(streetlight(-110, -87.55, 1, lightBudget >= 1, materials, state));
+-  group.add(streetlight(-54, -87.55, -1, lightBudget >= 2, materials, state));
++  frontage.add(streetlight(-110, -87.55, 1, lightBudget >= 1, materials, state));
++  frontage.add(streetlight(-54, -87.55, -1, lightBudget >= 2, materials, state));
+   // Wall packs over the shop doors: small pools that lift the footway at night.
+   STUDIO_ROW_2026.bays.forEach((bay) => {
+     const pool = groundPool({ x: bay.x, z: -87.6, size: 5.5, color: '#ffe0b0', opacity: 0.22 });
+     if (pool) {
+-      group.add(pool);
++      frontage.add(pool);
+       state.pools.push(pool);
+     }
+   });
+@@ -929,7 +956,7 @@ export function buildStudioRow2026({ settings = { propDensity: 1, dynamicLights:
+ 
+   // Solid volumes the player must not walk through.
+   const colliders = [
+-    ...STUDIO_ROW_2026.colliders.map((entry) => ({ ...entry, tag: 'studio-row-2026-frontage' })),
++    ...STUDIO_ROW_2026.colliders.map((entry) => frontageCollider({ ...entry, tag: 'studio-row-2026-frontage' })),
+     ...STUDIO_ROW_2026.parking.map((bay, index) => ({
+       minX: bay.x - 2.5,
+       maxX: bay.x + 2.5,
+@@ -937,12 +964,14 @@ export function buildStudioRow2026({ settings = { propDensity: 1, dynamicLights:
+       maxZ: bay.z + 1.15,
+       tag: `studio-row-2026-car-${index}`,
+     })),
++    ...[
+     { minX: -100, maxX: -98, minZ: -87.5, maxZ: -86.3, tag: 'studio-row-2026-bench' },
+     { minX: -64, maxX: -62, minZ: -87.5, maxZ: -86.3, tag: 'studio-row-2026-bench-2' },
+     ...trees.map(([x, z], index) => ({ minX: x - 0.8, maxX: x + 0.8, minZ: z - 0.8, maxZ: z + 0.8, tag: `studio-row-2026-tree-${index}` })),
+     { minX: -94.95, maxX: -94.25, minZ: -87.85, maxZ: -87.15, tag: 'studio-row-2026-mailbox' },
+     { minX: -96.5, maxX: -95.3, minZ: -86.72, maxZ: -86.08, tag: 'studio-row-2026-planter-a' },
+     { minX: -73.0, maxX: -71.8, minZ: -86.72, maxZ: -86.08, tag: 'studio-row-2026-planter-b' },
++    ].map(frontageCollider),
+   ];
+ 
+   return {
 diff --git a/world/src/world/got-the-time.js b/world/src/world/got-the-time.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..dd1b3ed2c3d2fda08e8c09b76ffac9b81654e72d
@@ -272,4 +435,33 @@ index 0000000000000000000000000000000000000000..9bb76dc06d1c79ebf18d10ab8c5045ab
 +  assert.ok(bounds.min.x >= -4.8 && bounds.max.x <= -3);
 +  assert.ok(bounds.min.z >= -6.25 && bounds.max.z <= -5.55);
 +  assert.ok(bounds.min.y >= 0.8099 && bounds.max.y <= 1.2);
++});
+diff --git a/world/test/world-2026.test.js b/world/test/world-2026.test.js
+index f593f04ea303132c84152ff877adc534468b5581..512018d0dee2e77839fe53ccb53ab5e73b3e394a 100644
+--- a/world/test/world-2026.test.js
++++ b/world/test/world-2026.test.js
+@@ -1,3 +1,4 @@
++import * as THREE from 'three';
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
+ import {
+@@ -123,3 +124,19 @@ test('Studio Row 2026 has three real shopfronts, interiors and merged colliders'
+   low.group.traverse((node) => { if (node.isMesh) lowMeshes.push(node); });
+   assert.ok(lowMeshes.length < meshes.length, 'mobile low must build less street furniture');
+ });
++
++test('West End intersection keeps the full roadway clear without removing storefront collision', () => {
++  const street = buildStudioRow2026();
++  street.group.updateMatrixWorld(true);
++  const block = street.colliders.find(a => a.tag === 'studio-row-2026-frontage');
++  assert.ok(block.minX > -84 && block.maxX < -57 && block.minZ < -76 && block.maxZ > -35);
++  assert.ok(block.maxX - block.minX > 19 && block.maxZ - block.minZ > 53);
++  assert.ok(street.colliders.every(a => a.maxX < -100 || a.minX > -84), 'full West End corridor');
++  const geometry = new THREE.Box3();
++  street.group.getObjectByName('studio-row-2026-resited-frontage').traverse(node => {
++    // Flat additive light may spill onto the road; it is not a solid prop.
++    if (node.isMesh && !node.userData.pool) geometry.union(new THREE.Box3().setFromObject(node));
++  });
++  assert.ok(geometry.min.x > -84 && geometry.max.x > block.minX, 'visible building and props no longer span the road');
++  assert.equal(street.group.children.filter(a => a.name.startsWith('studio-row-2026-car')).length, 3);
 +});

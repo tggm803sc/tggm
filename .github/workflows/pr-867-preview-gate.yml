@@ -22,8 +22,8 @@ jobs:
       AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
       AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
       MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
-      EXPECTED_PATCH_SHA256: 0f682334a0a50bee0487497ef52594b5b467525e5727fa306e0908e41e12ebd2
-      EXPECTED_PATCHED_TREE: f16463f28dafc0c6031c2cff1e0fdff42120624c
+      EXPECTED_PATCH_SHA256: 83a5bcec5028f423edd205c22b8dde64c1dcfba51c6b93226c0939e8f2a39f45
+      EXPECTED_PATCHED_TREE: 6fcf1b35b0aa4fedc9997b189d4ea2904912057e
       PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
       SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
@@ -129,6 +129,8 @@ jobs:
           world/src/world/game/family-home.js
           world/src/world/game/music-bedroom-props.js
           world/test/music-bedroom-props.test.js
+          world/src/world/game/street-2026.js
+          world/test/world-2026.test.js
           PATHS
           git worktree add --detach "$work" "$AUDITED_BASE_SHA"
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
@@ -146,7 +148,7 @@ jobs:
                   raise SystemExit('patch includes binary, rename, or unexpected record')
               got.append(fields[2])
           if records[-1] or sorted(got) != expected:
-              raise SystemExit('patch does not target exactly the seven approved source/test paths')
+              raise SystemExit('patch does not target exactly the nine approved source/test paths')
           PY
           git -C "$work" apply --check --index "$patch"
           git -C "$work" apply --index "$patch"
@@ -164,7 +166,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_PIN }}
-      - name: Syntax-check the seven patched modules and carrier smoke
+      - name: Syntax-check the nine patched modules and carrier smoke
         id: syntax
         shell: bash
         run: |
