@@ -298,8 +298,9 @@ function bedroom(root, colliders, withLight) {
     root.add(box(0.5, 0.32, 0.16, material('#15171c', { roughness: 0.5 }), [x, 1.02, -6.05]));
     root.add(dressResidentialMesh(root, box(0.42, 0.24, 0.01, null, [x, 1.02, -5.96]), 'display', i === 0 ? 'arrangement' : 'mix'));
   });
-  root.add(box(0.72, 0.035, 0.24, material('#20242c'), [-4.06, 0.8275, -5.7]));
-  root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.56, 0.835, -5.7]));
+  // Leave the left front desktop open for both music props in the player-side view.
+  root.add(box(0.54, 0.035, 0.24, material('#20242c'), [-3.66, 0.8275, -5.7]));
+  root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.29, 0.835, -5.7]));
   root.add(buildMusicBedroomProps());
   // The boxes to pack. They used to stand in the doorway's capsule clearance:
   // the opening was wide but the boxes' radius band reached into it, so walking
