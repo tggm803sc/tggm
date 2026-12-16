@@ -52,7 +52,7 @@ try{
   await page.keyboard.press('p');
   const phone=page.getByRole('dialog',{name:'Phone',exact:true});
   await phone.waitFor({state:'visible'});
-  await phone.getByRole('button',{name:'Map',exact:true}).click();
+  await phone.getByRole('group',{name:'World apps',exact:true}).getByRole('button',{name:'Map',exact:true}).click();
   const dest=phone.locator('.w-destination-row').filter({hasText:/Chester · family home/i});
   await dest.getByRole('button',{name:'Drive',exact:true}).click();
   await phone.waitFor({state:'hidden'});
