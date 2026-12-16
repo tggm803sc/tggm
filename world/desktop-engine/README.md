@@ -10,3 +10,9 @@ Use the portable **TGG Engine Studio Windows x64** ZIP from a verified build. Ex
 - The desktop shell intentionally does not activate TGG Remote, provide arbitrary Windows control, publish the game, or access a normal career.
 
 The initial Windows check is **packaging and entrypoint validation**, not physical Windows UI or performance proof. Next: edit one scene prop, export a revision, play the same scene, and verify persistence on The Studio. Focus the next shared-life slice on the existing apartment grid, smart refrigerator action, needs update, and save/resume. The desktop and browser use the same engine code; fixes should not fork.
+
+### Local discovery status
+
+The native title and workspace have stable accessible names. The status bar distinguishes **Native Studio starting**, **Native Studio ready**, and whether the local **Shared Test Room** panel is open. **Check Game Room** reads only the embedded Studio page and queues no additional check while one is pending. An open panel does not prove that the game is running, that Windows screen sharing works, or that a desktop-control bridge is connected. This does not change access to a different app or desktop window.
+
+The `--verify-studio-discovery` packaging check inspects the starting accessibility properties without displaying a window. The browser fixture checks the room panel independently in the actual Game Studio page. Neither replaces a physical Windows / screen-sharing check.

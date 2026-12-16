@@ -47,6 +47,13 @@ jobs:
             $bad = Start-Process -FilePath $exe -ArgumentList '--validate-package' -WindowStyle Hidden -Wait -PassThru
             if ($bad.ExitCode -ne 2) { throw 'Native EXE did not reject a missing build stamp.' }
           } finally { Move-Item -LiteralPath $moved -Destination $stamp }
+      - name: Check Studio discovery names and native starting state without showing a window
+        run: |
+          $exe = (Resolve-Path out/TGG-Engine-Studio/TGG-Engine-Studio.exe).Path
+          $probe = Start-Process -FilePath $exe -ArgumentList '--verify-studio-discovery' -WindowStyle Hidden -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'The native Studio discovery contract did not pass.' }
+          node --test world/test/studio-window-discovery.test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check resumable delivery in the Windows Studio executable
         run: |
           $exe = (Resolve-Path out/TGG-Engine-Studio/TGG-Engine-Studio.exe).Path
@@ -87,6 +94,8 @@ jobs:
           Remove-Item -LiteralPath (Join-Path $root 'studio-updates') -Recurse -Force
           "SHA-256: $hash" | Out-File -FilePath (Join-Path (Resolve-Path out).Path 'TGG-Engine-Studio-Content.sha256')
       - uses: actions/upload-artifact@v4
+        # The discovery draft runs tests without publishing either Windows archive.
+        if: github.head_ref != 'dot/studio-window-discovery-labels'
         with:
           name: TGG-Engine-Studio-Content
           path: |
@@ -95,6 +104,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        # The discovery draft runs tests without publishing either Windows archive.
+        if: github.head_ref != 'dot/studio-window-discovery-labels'
         with:
           name: TGG-Engine-Studio-Windows-x64
           path: out/TGG-Engine-Studio

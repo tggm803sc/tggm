@@ -35,6 +35,14 @@ internal static class Program
         return 0;
     }
 
+    private static int VerifyStudioDiscovery(EnginePackage bundle)
+    {
+        if (!StudioWindowDiscovery.ContractHolds()) return 2;
+        ApplicationConfiguration.Initialize();
+        using var preview = new EngineWindow(bundle, bundle);
+        return preview.HasDiscoveryLabels() ? 0 : 2;
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -47,6 +55,7 @@ internal static class Program
                 return args switch
                 {
                     ["--validate-package"] => 0,
+                    ["--verify-studio-discovery"] => VerifyStudioDiscovery(bundle),
                     ["--verify-bandwidth"] => VerifyBandwidth(),
                     ["--stage-content-update", var zip, var sha] => StudioUpdates.Stage(zip, sha).Length == 40 ? 0 : 2,
                     ["--verify-selected-build", var commit] => StudioUpdates.Select(bundle).Commit == commit ? 0 : 2,
@@ -69,9 +78,14 @@ internal static class Program
 internal sealed class EngineWindow : Form
 {
     private const string ReferenceTutorial = "https://www.youtube.com/watch?v=bJE2dUhmun8&t=2954s";
-    private const string SiteHost = "tgg-engine-studio.local";
+    private const string SiteHost = StudioWindowDiscovery.VirtualHost;
     private const string StudioPath = "https://" + SiteHost + "/game-studio/index.html";
     private readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(16, 23, 34) };
+    private readonly StatusStrip discoveryStrip = new() { Dock = DockStyle.Bottom, SizingGrip = false };
+    private readonly ToolStripStatusLabel discoveryStatus = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
+    private bool webViewReady;
+    private int roomNavigation;
+    private Task<string?>? pendingRoomProbe;
     private readonly ToolStrip tools = new() { GripStyle = ToolStripGripStyle.Hidden };
     private readonly ToolStripLabel status = new();
     private readonly EnginePackage bundle;
@@ -103,7 +117,17 @@ internal sealed class EngineWindow : Form
     {
         bundle = package;
         this.original = original;
-        Text = "TGG Engine Studio 2027";
+        Name = StudioWindowDiscovery.WindowName;
+        AccessibleName = StudioWindowDiscovery.WindowAccessibleName;
+        AccessibleDescription = "Native TGG Engine Studio. The status bar identifies its local workspace and game room separately.";
+        Text = StudioWindowDiscovery.WindowAccessibleName;
+        view.Name = StudioWindowDiscovery.WebViewName;
+        view.AccessibleName = StudioWindowDiscovery.WebViewAccessibleName;
+        view.AccessibleDescription = "Embedded local Game Studio workspace, separate from a disposable game session.";
+        discoveryStatus.Name = StudioWindowDiscovery.StatusName;
+        discoveryStatus.AccessibleName = StudioWindowDiscovery.StatusAccessibleName;
+        discoveryStrip.Items.Add(discoveryStatus);
+        ShowDiscovery(StudioRoomObservation.NotChecked);
         MinimumSize = new Size(840, 570);
         Size = new Size(1350, 860);
         BackColor = Color.FromArgb(16, 23, 34);
@@ -111,6 +135,10 @@ internal sealed class EngineWindow : Form
         var studio = new ToolStripButton("Game Studio");
         var editor = new ToolStripButton("Playtest / Live Editor");
         var production = new ToolStripButton("Production Tools");
+        var checkRoom = new ToolStripButton("Check Game Room") { Name = "TggCheckSharedTestRoom" };
+        checkRoom.AccessibleName = "Check the local TGG Shared Test Room";
+        checkRoom.ToolTipText = "Reads only the embedded Game Studio room panel; does not connect to Windows or start a game.";
+        checkRoom.Click += async (_, _) => await CheckRoomAsync();
         var reference = new ToolStripButton("Reference tutorial");
         reference.Click += (_, _) =>
         {
@@ -139,9 +167,10 @@ internal sealed class EngineWindow : Form
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, checkRoom, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
+        Controls.Add(discoveryStrip);
         Controls.Add(tools);
         tools.Dock = DockStyle.Top;
         Shown += async (_, _) =>
@@ -252,6 +281,53 @@ internal sealed class EngineWindow : Form
         view.CoreWebView2?.Navigate(StudioPath + section);
     }
 
+    internal bool HasDiscoveryLabels() =>
+        Name == StudioWindowDiscovery.WindowName && AccessibilityObject.Name == StudioWindowDiscovery.WindowAccessibleName &&
+        view.Name == StudioWindowDiscovery.WebViewName && view.AccessibilityObject.Name == StudioWindowDiscovery.WebViewAccessibleName &&
+        discoveryStatus.Name == StudioWindowDiscovery.StatusName &&
+        discoveryStatus.AccessibleName == StudioWindowDiscovery.StatusAccessibleName &&
+        discoveryStatus.Text == StudioWindowDiscovery.Summary(false, StudioRoomObservation.NotChecked);
+
+    private void ShowDiscovery(StudioRoomObservation observation, bool unavailable = false)
+    {
+        if (!IsDisposed) discoveryStatus.Text = StudioWindowDiscovery.Summary(webViewReady, observation, unavailable);
+    }
+
+    private static async Task<string?> ReadLocalRoomAsync(CoreWebView2 web)
+    {
+        // Observe a late failure even if the status stopped waiting earlier.
+        try { return await web.ExecuteScriptAsync(StudioWindowDiscovery.RoomProbeScript); }
+        catch (Exception) { return null; }
+    }
+
+    private async Task CheckRoomAsync()
+    {
+        if (IsDisposed || !webViewReady) return;
+        var address = view.Source;
+        if (!StudioWindowDiscovery.IsStudioDocument(address) || view.CoreWebView2 is not { } web)
+        {
+            ShowDiscovery(StudioRoomObservation.OtherPage);
+            return;
+        }
+        // A delayed WebView must not fill its queue with repeated probes.
+        if (pendingRoomProbe is { IsCompleted: false }) return;
+        var generation = roomNavigation;
+        bool StillTheSameDocument() =>
+            !IsDisposed && generation == roomNavigation && Equals(address, view.Source);
+        ShowDiscovery(StudioRoomObservation.Checking);
+        var probe = ReadLocalRoomAsync(web);
+        pendingRoomProbe = probe;
+        try
+        {
+            var result = await probe.WaitAsync(TimeSpan.FromMilliseconds(1500));
+            if (StillTheSameDocument()) ShowDiscovery(StudioWindowDiscovery.ParseResult(result));
+        }
+        catch (TimeoutException)
+        {
+            if (StillTheSameDocument()) ShowDiscovery(StudioRoomObservation.TimedOut);
+        }
+    }
+
     private async Task OpenStudio()
     {
         try
@@ -272,7 +348,12 @@ internal sealed class EngineWindow : Form
             web.Settings.AreDefaultContextMenusEnabled = false;
             web.SetVirtualHostNameToFolderMapping(SiteHost, bundle.Root, CoreWebView2HostResourceAccessKind.Deny);
             web.ContainsFullScreenElementChanged += (_, _) => SetPresentation(web.ContainsFullScreenElement);
-            web.NavigationStarting += (_, e) => { e.Cancel = !AllowedNavigation(e.Uri); };
+            web.NavigationStarting += (_, e) => {
+                e.Cancel = !AllowedNavigation(e.Uri);
+                if (e.Cancel) return;
+                roomNavigation++;
+                ShowDiscovery(StudioRoomObservation.NotChecked);
+            };
             web.FrameNavigationStarting += (_, e) => { e.Cancel = !AllowedNavigation(e.Uri, blankFrame: true); };
             web.NewWindowRequested += (_, e) => e.Handled = true;
             web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
@@ -283,22 +364,34 @@ internal sealed class EngineWindow : Form
                 if (Local(resource) || resource.Scheme is "data" or "blob" or "about") return;
                 e.Response = environment.CreateWebResourceResponse(null, 403, "External resource disabled", "");
             };
-            web.NavigationCompleted += (_, e) =>
+            web.NavigationCompleted += async (_, e) =>
             {
-                if (!e.IsSuccess) status.Text = "Local page did not load (" + e.WebErrorStatus + ").";
-                else status.Text = "Local studio · " + bundle.Commit[..7] + " · isolated test saves";
+                if (!e.IsSuccess)
+                {
+                    status.Text = "Local page did not load (" + e.WebErrorStatus + ").";
+                    ShowDiscovery(StudioRoomObservation.Unconfirmed);
+                }
+                else
+                {
+                    status.Text = "Local studio · " + bundle.Commit[..7] + " · isolated test saves";
+                    await CheckRoomAsync();
+                }
             };
+            webViewReady = true;
+            ShowDiscovery(StudioRoomObservation.NotChecked);
             tools.Enabled = true;
             Navigate("");
         }
         catch (WebView2RuntimeNotFoundException)
         {
+            ShowDiscovery(StudioRoomObservation.NotChecked, unavailable: true);
             MessageBox.Show("The Microsoft Edge WebView2 Runtime is required. No game data was changed.",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
         }
         catch (Exception ex)
         {
+            ShowDiscovery(StudioRoomObservation.NotChecked, unavailable: true);
             MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
         }
