@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eatFamilyMeal, FAMILY_MOTHER, readFamilyVisits, talkToFamily } from '../src/world/life/family-visits.js';
+import { canSayMovingDayFarewell, eatFamilyMeal, FAMILY_MOTHER, readFamilyVisits, talkToFamily } from '../src/world/life/family-visits.js';
 import { readNeeds } from '../src/world/life/needs.js';
 const oldSave=()=>({ cash:30, world:{entry:{stage:'chester',movingDay:{done:['leave']}},life:{apartment:{keys:true},activities:{stats:{hunger:30},history:['old']}}} });
 
@@ -35,4 +35,31 @@ test('one family meal per day restores existing hunger and preserves Moving Day,
  assert.ok(repeat.already);
  assert.equal(repeat.save,reloaded);
  assert.equal(readNeeds(eatFamilyMeal(reloaded,{day:1}).save).hunger,78);
+});
+
+test('first departure offers Mom’s farewell only after packing and preserves the original record', () => {
+ const save = oldSave();
+ save.world.entry={ mode:'new-life', stage:'family-home', movingDay:{done:['pack']} };
+ const options={day:3,hour:8,opening:true,at:5};
+ assert.equal(canSayMovingDayFarewell(save),false);
+ const greeting=talkToFamily(save,FAMILY_MOTHER,options);
+ assert.doesNotMatch(greeting.line,/music gear packed/);
+ const ready={...greeting.save,world:{...greeting.save.world,entry:{...save.world.entry,movingDay:{done:['pack','gear']}}}};
+ assert.equal(canSayMovingDayFarewell(ready),true);
+ const farewell=talkToFamily(ready,FAMILY_MOTHER,options);
+ assert.match(farewell.line,/music gear packed.*Call me when you get to Charlotte/);
+ assert.equal(farewell.speaker,'Mom');
+ assert.equal(farewell.already,true);
+ assert.equal(farewell.save,ready,'an early same-day greeting does not suppress the farewell or duplicate its record');
+ const firstFarewell=talkToFamily({...ready,world:{...ready.world,life:save.world.life}},FAMILY_MOTHER,options);
+ assert.equal(firstFarewell.line,farewell.line);
+ assert.deepEqual(readFamilyVisits(firstFarewell.save).conversations,{[FAMILY_MOTHER]:3});
+ assert.equal(firstFarewell.save.world.entry,ready.world.entry);
+ assert.doesNotMatch(talkToFamily(ready,'ray-stackhouse',options).line,/music gear packed/);
+ for(const entry of [{...ready.world.entry,stage:'chester'}, {...ready.world.entry,movingDay:{done:['pack','gear','leave']}},
+   {...ready.world.entry,mode:'campaign'}]){
+   const other={...ready,world:{...ready.world,entry}};
+   assert.equal(canSayMovingDayFarewell(other),false);
+   assert.doesNotMatch(talkToFamily(other,FAMILY_MOTHER,options).line,/music gear packed/);
+ }
 });
