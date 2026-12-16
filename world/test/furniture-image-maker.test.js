@@ -38,3 +38,26 @@ test('unrecognized catalog IDs, export styles, and cameras are rejected', () => 
   assert.throws(() => makeFurnitureImagePlan({ catalogId: 'side-table', style: 'glb' }), /Select a valid/);
   assert.throws(() => makeFurnitureImagePlan({ catalogId: 'side-table', view: '__proto__' }), /Select a valid/);
 });
+
+import { Box3, Vector3 } from 'three';
+import { MODEL_KINDS, MODEL_FINISHES, generateFurnitureModel, disposeFurnitureModel } from '../src/builder/furniture-image-maker-model.js';
+
+test('original models have grounded geometry, bounded dimensions and deterministic recipes', () => {
+  for (const kind of MODEL_KINDS) for (const finish of MODEL_FINISHES) {
+    const standard = generateFurnitureModel({kind,finish});
+    const compact = generateFurnitureModel({kind,finish,compact:true});
+    const box = new Box3().setFromObject(standard);
+    const size = box.getSize(new Vector3());
+    assert.ok(Math.abs(box.min.y)<1e-6);
+    assert.ok(Math.abs(size.x-standard.userData.footprintM.width)<1e-6);
+    assert.ok(Math.abs(size.y-standard.userData.heightM)<1e-6);
+    assert.ok(Math.abs(size.z-standard.userData.footprintM.depth)<1e-6);
+    assert.ok(compact.userData.footprintM.width < standard.userData.footprintM.width);
+    assert.equal(standard.children.length, kind==='chair'?6:5);
+    const repeat=generateFurnitureModel({kind,finish});
+    assert.deepEqual(repeat.userData, standard.userData);
+    for (const node of [standard,compact,repeat]) disposeFurnitureModel(node);
+  }
+  assert.throws(() => generateFurnitureModel({kind:'unknown'}), /supported/);
+  assert.throws(() => generateFurnitureModel({finish:'__proto__'}), /supported/);
+});

@@ -1,3 +1,4 @@
+import { generateFurnitureModel, disposeFurnitureModel } from './furniture-image-maker-model.js';
 import { drawFurnitureImage, IMAGE_SIZE, imageMakerCatalog, makeFurnitureImagePlan } from './furniture-image-maker.js';
 import './furniture-image-maker.css';
 
@@ -78,6 +79,41 @@ if (root) {
     const blob = new Blob([JSON.stringify(current.reference, null, 2) + '\n'], { type: 'application/json' });
     download(blob, current.fileStem + '.json');
   });
+  const models = document.createElement('section');
+  models.setAttribute('aria-labelledby', 'tgg-model-title');
+  models.innerHTML = `
+    <h3 id="tgg-model-title">TGG 3D Model Generator</h3>
+    <p>Make an original 3D model offline. Export does not add it to your game or save.</p>
+    <label>Model type <select data-model-kind><option>chair</option><option>bench</option><option>table</option></select></label>
+    <label>Model finish <select data-model-finish><option>walnut</option><option>cream</option><option>slate</option></select></label>
+    <label><input type="checkbox" data-model-compact> Compact size</label>
+    <button type="button" class="b-btn" data-model-export>Generate and download GLB</button>
+    <output data-model-result aria-live="polite"></output>`;
+  root.append(models);
+  const button = models.querySelector('[data-model-export]');
+  const result = models.querySelector('[data-model-result]');
+  button.onclick = async () => {
+    button.disabled = true;
+    let node;
+    try {
+      node = generateFurnitureModel({
+        kind:models.querySelector('[data-model-kind]').value,
+        finish:models.querySelector('[data-model-finish]').value,
+        compact:models.querySelector('[data-model-compact]').checked,
+      });
+      const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
+      const bytes = await new GLTFExporter().parseAsync(node, { binary:true });
+      if (!(bytes instanceof ArrayBuffer)) throw new Error('GLB export did not return a binary model.');
+      const { kind, finish, compact, footprintM, heightM } = node.userData;
+      download(new Blob([bytes], { type:'model/gltf-binary' }), 'tgg-'+kind+'-'+finish+'-'+(compact?'compact':'standard')+'.glb');
+      result.textContent = 'Exported '+kind+' · '+footprintM.width.toFixed(2)+' × '+footprintM.depth.toFixed(2)+' m footprint · '+heightM.toFixed(2)+' m high.';
+    } catch {
+      result.textContent = 'The model could not be exported. Your game and saves were not changed.';
+    } finally {
+      if (node) disposeFurnitureModel(node);
+      button.disabled = false;
+    }
+  };
   choices();
   generate();
 }
