@@ -131,3 +131,5 @@ test('arrow-function regex rule definitions do not self-trigger shell findings',
 
 // Keep the chapter and receipt tests in the existing CI entry point.
 import './guide.test.mjs';
+
+import './spec-engine.test.mjs';

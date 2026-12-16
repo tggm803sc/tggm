@@ -1,0 +1,71 @@
+name: TGG Spec Check Checks
+
+on:
+  pull_request:
+    paths:
+      - 'tgg-review/**'
+      - '.github/workflows/tgg-spec-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-spec-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spec-check-tests:
+    name: Spec Check tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check and tests
+        run: |
+          set -euo pipefail
+          node --check tgg-review/spec-check.mjs
+          node --check tgg-review/spec-engine.mjs
+          node --test tgg-review/engine.test.mjs
+
+  spec-check-cli-smoke:
+    name: Spec Check CLI smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TGG_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run Spec Check CLI digest, pass and hold
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/tgg-spec-check-cli-smoke"
+          mkdir -p "$OUT"
+          cat > "$OUT/spec.json" <<'JSON'
+          {"id":"cli-smoke","requirements":[{"id":"g1","kind":"gameplay","check":"smoke"}]}
+          JSON
+          node tgg-review/spec-check.mjs digest < "$OUT/spec.json" > "$OUT/digest.json"
+          SPEC_SHA=$(DIGEST_JSON="$OUT/digest.json" node -e 'const fs=require("node:fs");const d=JSON.parse(fs.readFileSync(process.env.DIGEST_JSON,"utf8"));if(!/^[a-f0-9]{64}$/.test(d.specSha256||""))throw Error("bad_digest");process.stdout.write(d.specSha256);')
+          export SPEC_SHA
+          SPEC_FILE="$OUT/spec.json" PACKET="$OUT/pass-packet.json" TGG_HEAD_SHA="$TGG_HEAD_SHA" \
+          node -e 'const fs=require("node:fs");const spec=JSON.parse(fs.readFileSync(process.env.SPEC_FILE,"utf8"));fs.writeFileSync(process.env.PACKET,JSON.stringify({spec,evidence:[{id:"g1",kind:"gameplay",check:"smoke",revision:process.env.TGG_HEAD_SHA,status:"pass",ref:"hosted-smoke"}]}));'
+          node tgg-review/spec-check.mjs check "$TGG_HEAD_SHA" "$SPEC_SHA" < "$OUT/pass-packet.json" > "$OUT/pass-result.json"
+          PASS_RESULT="$OUT/pass-result.json" TGG_HEAD_SHA="$TGG_HEAD_SHA" node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.env.PASS_RESULT,"utf8"));if(r.schema!=="tgg.spec-check.v1"||r.status!=="pass"||r.approved!==false||r.revision!==process.env.TGG_HEAD_SHA||r.requirements?.[0]?.result!=="matched")throw Error("pass_smoke_failed");console.log(JSON.stringify({status:r.status,approved:r.approved,requirements:r.requirements.length}));'
+          SPEC_FILE="$OUT/spec.json" PACKET="$OUT/empty-packet.json" \
+          node -e 'const fs=require("node:fs");const spec=JSON.parse(fs.readFileSync(process.env.SPEC_FILE,"utf8"));fs.writeFileSync(process.env.PACKET,JSON.stringify({spec,evidence:[]}));'
+          set +e
+          node tgg-review/spec-check.mjs check "$TGG_HEAD_SHA" "$SPEC_SHA" < "$OUT/empty-packet.json" > "$OUT/hold-result.json"
+          HOLD_EXIT=$?
+          set -e
+          test "$HOLD_EXIT" -eq 1
+          HOLD_RESULT="$OUT/hold-result.json" node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.env.HOLD_RESULT,"utf8"));if(r.status!=="hold"||r.approved!==false||r.requirements?.[0]?.result!=="missing-evidence")throw Error("hold_smoke_failed");console.log(JSON.stringify({status:r.status,approved:r.approved,requirements:r.requirements.length}));'
