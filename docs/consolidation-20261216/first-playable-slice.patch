@@ -990,6 +990,20 @@ index 16887dc2127fcbe25acf0492aa5926ba8d9c0b2d..e8c1cc0bd42e7113f2f69fa400957dd8
      Object.hasOwn(SCENE_KEYS, sceneId) ? SCENE_KEYS[sceneId] : 'city';
    return { key, ...AMBIENCE_PROFILES[key] };
  }
+diff --git a/world/src/world/data/bible.js b/world/src/world/data/bible.js
+index 8ffa274fd3131a1abae5359801aefb69f0cc733e..f3e24687a8d7198deb370d75087de097f603525f 100644
+--- a/world/src/world/data/bible.js
++++ b/world/src/world/data/bible.js
+@@ -282,6 +282,9 @@ export const APPEARANCE_OPTIONS = {
+     { id: 'stage', label: 'Stage Fit', top: '#121216', bottom: '#212127', shoes: '#e8e8ee', accent: '#d94f8a' },
+     { id: 'suit', label: 'Business Cut', top: '#232a38', bottom: '#191e28', shoes: '#101216', accent: '#8fb6ff' },
+     { id: 'workwear', label: 'Workwear', top: '#4d5b46', bottom: '#2f382c', shoes: '#5a4a36', accent: '#e8c76a' },
++    { id: 'chester-varsity', label: 'Chester Varsity', top: '#793543', bottom: '#334151', shoes: '#f1e5d2', accent: '#eac581' },
++    { id: 'studio-slate', label: 'Studio Slate', top: '#375c70', bottom: '#20282e', shoes: '#c9d4df', accent: '#9adfd4' },
++    { id: 'stage-cream', label: 'Stage Cream', top: '#dbbc85', bottom: '#24233c', shoes: '#e5d9be', accent: '#eb7f56' },
+   ],
+   accessories: [
+     { id: 'none', label: 'None' },
 diff --git a/world/src/world/digital-mindset.js b/world/src/world/digital-mindset.js
 index 5fe70391c49069a0fc3ab6b83a7e955b555fa5ba..78abcb21dd963666a22f9356402f6da205b52c59 100644
 --- a/world/src/world/digital-mindset.js
@@ -1103,6 +1117,41 @@ index 34d12f574ab87098e183376eeedf5d9c347cbe05..8e484a15d3691dda36820022007416e5
      if (weather) latestWeather = weather;
      if (ambience && ambienceKey === profile.key) {
        setWeather(latestWeather);
+diff --git a/world/src/world/game/class-cabin.js b/world/src/world/game/class-cabin.js
+index ddb017c774bb066b5b16e2562c754342a63b40a6..e9641334a9fb631e52b27b92be635e96cf0e96ec 100644
+--- a/world/src/world/game/class-cabin.js
++++ b/world/src/world/game/class-cabin.js
+@@ -123,7 +123,11 @@ export function cabinSpecFor(config, bodyId, volume = {}) {
+     headlinerWidth: volume.headlinerWidth,
+     // A body with a load bed declares it; every other class leaves it null.
+     bed: volume.bed ?? null,
+-    cabinFrontZ: screenZ + 0.1,
++    // Tall bodies have a longer hood; the windshield base puts the pads beyond
++    // the seated driver's reach. Their dash marks the actual footwell firewall.
++    cabinFrontZ: bodyId === 'suv' || bodyId === 'pickup'
++      ? Math.min(screenZ - 0.02, Math.max(dashZ + 0.02, seatZ + 0.68))
++      : screenZ + 0.1,
+     wheelRadius,
+     trim: paint.trim,
+     stitch: paint.stitch,
+@@ -408,8 +412,15 @@ export function buildClassCabin(spec) {
+     pedals.add(pad);
+     return pad;
+   };
+-  const brakePad = makePad(`${spec.id}-brake-pedal`, 0.16, 0.13, spec.seatX - 0.08);
+-  const acceleratorPad = makePad(`${spec.id}-accelerator-pedal`, 0.14, 0.22, spec.seatX + 0.16);
++  const tallFootwell = spec.id === 'suv' || spec.id === 'pickup';
++  const brakeWidth = 0.16;
++  const acceleratorWidth = 0.14;
++  const insideFlank = (x, width) => {
++    const inset = innerWidth / 2 - width / 2 - 0.03;
++    return tallFootwell ? THREE.MathUtils.clamp(x, -inset, inset) : x;
++  };
++  const brakePad = makePad(`${spec.id}-brake-pedal`, brakeWidth, 0.13, insideFlank(spec.seatX - 0.08, brakeWidth));
++  const acceleratorPad = makePad(`${spec.id}-accelerator-pedal`, acceleratorWidth, 0.22, insideFlank(spec.seatX + 0.16, acceleratorWidth));
+   const contactBrake = new THREE.Object3D();
+   contactBrake.name = `${spec.id}-toe-contact-brake`;
+   contactBrake.position.set(0, 0.012, -0.024);
 diff --git a/world/src/world/game/digital-mindset-panel.js b/world/src/world/game/digital-mindset-panel.js
 index ebc94b31aaa8c4727dcd630e4c51ad540b8fd3cd..6cc05c1e9d95ca7564e28294fa4283d8ca1bb4be 100644
 --- a/world/src/world/game/digital-mindset-panel.js
@@ -1743,6 +1792,35 @@ index 0000000000000000000000000000000000000000..dff3017fb6d5e975dbf0ec775f3e802e
 +    assert.equal(finishFirstNight(campaign, {position:dest}).save, campaign);
 +  }
 +  assert.equal(readEntry({}).movingDay.firstNightClosed, undefined);
++});
+diff --git a/world/test/class-cabin.test.js b/world/test/class-cabin.test.js
+index d187b8d851273a7c4fd5e32bf246c8ffd8e3a4bf..926c8f87a44829e6e512960a387ac9d887778b1b 100644
+--- a/world/test/class-cabin.test.js
++++ b/world/test/class-cabin.test.js
+@@ -185,3 +185,24 @@ test('the driver controls sit where a driver can reach them', () => {
+     assert.ok(wheelPos.y > spec.floorY + 0.4, `${entry.body}: wheel above the floor`);
+   }
+ });
++
++test('active SUV and pickup keep the whole pedal face in the reachable footwell', () => {
++  for (const [id, body] of [[VEHICLE_TYPES.SUV, 'suv'], [VEHICLE_TYPES.PICKUP, 'pickup']]) {
++    const config = vehicleConfig(id);
++    const mesh = buildVehicle(id);
++    const spec = cabinSpecFor(config, body, CLASS_VOLUMES[body]);
++    const flank = (spec.width - 0.26) / 2;
++    assert.ok(mesh.getObjectByName(body + '-cabin'), body + ': active factory mounts the intended cabin');
++    for (const [name, dataName] of [['brake', 'brakePedal'], ['accelerator', 'accelerator']]) {
++      const contact = mesh.userData.pedalContacts[name];
++      const pad = mesh.userData.controls[dataName];
++      const toe = mesh.worldToLocal(contact.getWorldPosition(new THREE.Vector3()));
++      assert.equal(contact.parent, pad, body + ': toe marker travels with the pedal');
++      assert.ok(toe.z - spec.seatZ > 0.42 && toe.z - spec.seatZ < 0.66,
++        body + ' ' + name + ': toe contact must be 0.42–0.66m ahead of the driver hip; got ' + (toe.z - spec.seatZ));
++      assert.ok(toe.z < spec.dashZ, body + ' ' + name + ': pad behind the dash, not under the bonnet');
++      assert.ok(Math.abs(pad.position.x) + (name === 'brake' ? 0.08 : 0.07) < flank,
++        body + ' ' + name + ': whole pedal within cabin flank');
++    }
++  }
 +});
 diff --git a/world/test/got-the-time.test.js b/world/test/got-the-time.test.js
 new file mode 100644

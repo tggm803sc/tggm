@@ -8,7 +8,7 @@ import { isAbsolute, join, relative, resolve, sep, extname } from 'node:path';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(join(process.cwd(), 'package.json'))('playwright');
 
-const [dist, carrierSha, patchedTree, receipt, executablePath, browserProduct, runnerBrowserVersion] = process.argv.slice(2);
+const [dist, carrierSha, patchedTree, receipt, executablePath, browserProduct, runnerBrowserVersion, variant] = process.argv.slice(2);
 const trustedBinaries = new Map([
   ['/usr/local/share/chromium/chrome-linux/chrome','Chromium'],
   ['/opt/google/chrome/google-chrome','Google Chrome'],
@@ -112,7 +112,10 @@ const fakeOrigin = 'http://127.0.0.1:' + fake.address().port;
 const fakeUrl = fakeOrigin + '/sentinel';
 const fakeSave = 'fictional-production-save-never-access-real-saves';
 const playUrl = worldUrl + '?mission-preview=digital-mindset';
-const plan = {code:'studio',plan:'Save the studio hour',mix:'Keep the rough take',choice:'raw',width:1024,height:680,touch:false};
+assert.ok(['studio','callback'].includes(variant), 'Choose exactly one approved Chapter 2 path');
+const plan = variant === 'studio'
+  ? {code:'studio',plan:'Save the studio hour',mix:'Keep the rough take',choice:'raw',width:1024,height:680,touch:false}
+  : {code:'callback',plan:'Schedule a callback after the session',mix:'Clean up the vocal',choice:'clean',width:390,height:844,touch:true};
 const blocked=[], errors=[], audio=[];
 let chapterActive=false, browser;
 try {
@@ -120,7 +123,7 @@ try {
     '--ignore-gpu-blocklist','--disable-dev-shm-usage','--disable-background-networking','--disable-component-update']});
   assert.equal(browser.version(), runnerBrowserVersion, 'selected browser version differs from Playwright handshake');
   const context=await browser.newContext({
-    viewport:{width:plan.width,height:plan.height},serviceWorkers:'block',
+    viewport:{width:plan.width,height:plan.height},hasTouch:plan.touch,serviceWorkers:'block',
     storageState:{cookies:[],origins:[
       {origin,localStorage:[{name:normal,value:sentinel}]},
       {origin:fakeOrigin,localStorage:[{name:normal,value:fakeSave}]}
@@ -218,7 +221,7 @@ try {
   await context.close();
   await writeFile(receipt, JSON.stringify({
     status:'passed',scope:'synthetic_career_and_studio_desk_fixture_no_route_or_visual_review',
-    carrier_sha:carrierSha,tested_tree:patchedTree,world_html_sha256:worldHtmlSha256,
+    input:plan.touch?'emulated-touch':'keyboard',carrier_sha:carrierSha,tested_tree:patchedTree,world_html_sha256:worldHtmlSha256,
     chapter_2_actual_save_continue:true,reload_receipt:restored.receipt,
     ordinary_save_sentinel_preserved:true,distinct_fake_production_origin_unchanged:true,
     prior_chapter_cash_career_music_releases_unchanged:true,chapter_media_attempts:0,

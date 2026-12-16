@@ -22,8 +22,8 @@ jobs:
       AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
       AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
       MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
-      EXPECTED_PATCH_SHA256: e747937286419bcb71c5c0e6ee41d8f7bdc50b3332bba16c9d131d26ef900286
-      EXPECTED_PATCHED_TREE: acc106fa7decc96de137463d87f9bccc029ee724
+      EXPECTED_PATCH_SHA256: cdeeae064680f0c9625811dbfc2eac476eb11dd00a8a8ec2efbf7d7fb526734b
+      EXPECTED_PATCHED_TREE: 7ef8225b30642eb3d6057a1efec1408db07b4214
       PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
       SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
@@ -148,6 +148,9 @@ jobs:
           tgg-review/release-evidence-shipper.test.mjs
           tgg-review/release-evidence.mjs
           tgg-review/release-evidence.test.mjs
+          world/src/world/data/bible.js
+          world/src/world/game/class-cabin.js
+          world/test/class-cabin.test.js
           PATHS
           git worktree add --detach "$work" "$AUDITED_BASE_SHA"
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
@@ -165,7 +168,7 @@ jobs:
                   raise SystemExit('patch includes binary, rename, or unexpected record')
               got.append(fields[2])
           if records[-1] or sorted(got) != expected:
-              raise SystemExit('patch does not target exactly the twenty-six approved source/test paths')
+              raise SystemExit('patch does not target exactly the twenty-nine approved source/test paths')
           PY
           git -C "$work" apply --check --index "$patch"
           git -C "$work" apply --index "$patch"
@@ -183,7 +186,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_PIN }}
-      - name: Syntax-check the twenty-six patched modules and carrier smoke
+      - name: Syntax-check the twenty-nine patched modules and carrier smoke
         id: syntax
         shell: bash
         run: |
@@ -265,13 +268,16 @@ jobs:
           cd "$TGG_GATE_DIR/source/world"
           mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
           [[ "${#installed[@]}" == 3 ]]
-          sudo -n unshare --net -- bash -ceu '
-            ip link set dev lo up
-            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
-            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
-              "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
-          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/first-playable-smoke.mjs" \
-             "$PWD/dist" "$GITHUB_SHA" "$EXPECTED_PATCHED_TREE" "$TGG_GATE_DIR/browser.json" "${installed[@]}"
+          for variant in studio callback; do
+            sudo -n unshare --net -- bash -ceu '
+              ip link set dev lo up
+              test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+              exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
+                "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}" "${12}"
+            ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/first-playable-smoke.mjs" \
+               "$PWD/dist" "$GITHUB_SHA" "$EXPECTED_PATCHED_TREE" "$TGG_GATE_DIR/browser-$variant.json" "${installed[@]}" "$variant"
+          done
+          jq --slurp '{chapter2_paths:.}' "$TGG_GATE_DIR/browser-studio.json" "$TGG_GATE_DIR/browser-callback.json" > "$TGG_GATE_DIR/browser.json"
       - name: Recheck carrier, main, base and exact staged tree
         id: recheck
         shell: bash
