@@ -2,7 +2,6 @@ import {
   SAVE_KEY,
   BACKUP_KEY,
   appendJournalCompletion,
-  hasJournalCompletion,
   parseProgress,
   serializeProgress,
 } from './progress.js';
@@ -26,16 +25,19 @@ const EVENT_BY_JOURNAL_ID = Object.freeze(
 
 function replayJournal(progress) {
   const entries = progress?.journal?.completed ?? [];
-  const events = entries
-    .filter((id) => Object.hasOwn(EVENT_BY_JOURNAL_ID, id))
-    .map((id) => EVENT_BY_JOURNAL_ID[id]);
   let state = createCargoMissionState();
-  for (const event of events) {
-    const result = advanceCargoMission(state, event);
+  for (const id of entries) {
+    if (id === MAYA_STORY_UNLOCK_ID) {
+      // The marker follows the return. A later return cannot retroactively
+      // make an earlier marker valid.
+      if (state.stage !== 'complete') return null;
+      continue;
+    }
+    if (!Object.hasOwn(EVENT_BY_JOURNAL_ID, id)) continue;
+    const result = advanceCargoMission(state, EVENT_BY_JOURNAL_ID[id]);
     if (!result.changed) return null;
     state = result.state;
   }
-  if (entries.includes(MAYA_STORY_UNLOCK_ID) && state.stage !== 'complete') return null;
   return state;
 }
 
@@ -97,15 +99,12 @@ export function serializeCargoMissionProgress(progress, state) {
   ) {
     throw new TypeError('Refusing to serialize invalid cargo mission progress');
   }
-  if (
-    next?.journal?.completed?.includes(MAYA_STORY_UNLOCK_ID)
-    && state.stage !== 'complete'
-  ) throw new TypeError('Refusing to preserve an early Maya unlock marker');
   for (const event of state.completedEvents) {
     const journalId = AIRPORT_CARGO_JOURNAL_EVENTS[event];
     if (journalId) next = appendJournalCompletion(next, journalId);
   }
   if (state.mayaUnlocked) next = appendJournalCompletion(next, MAYA_STORY_UNLOCK_ID);
+  if (!replayJournal(next)) throw new TypeError('Refusing to serialize out-of-order cargo journal entries');
   return serializeProgress(next);
 }
 
@@ -183,10 +182,7 @@ export function saveCargoMissionProgress(storage, progress, state, { writable = 
 /** Shared campaign gate for the existing Maya story flow. */
 export function isMayaStoryUnlocked(progress) {
   const state = replayJournal(progress);
-  return Boolean(
-    state
-    && state.stage === 'complete'
-    && state.mayaUnlocked
-    && hasJournalCompletion(progress, MAYA_STORY_UNLOCK_ID)
-  );
+  // A complete legacy journal can lack the redundant marker. Preserve access
+  // based on its ordered cargo events, just like The Room's save loader.
+  return Boolean(state && state.stage === 'complete' && state.mayaUnlocked);
 }
