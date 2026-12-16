@@ -9,25 +9,27 @@ assert.equal(url.pathname, '/world.html');
 assert.equal(url.search + url.hash + url.username + url.password, '');
 assert.ok(['baseline','candidate','south-and-wall'].includes(mode));
 const browser = await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const touch = process.env.TGG_INPUT === 'touch';
 const results = [];
 async function traverse({id,x,z,heading,key='w',stopAt}) {
-  const context = await browser.newContext({viewport:{width:960,height:615},reducedMotion:'reduce',serviceWorkers:'block'});
+  const context = await browser.newContext({viewport:touch?{width:640,height:400}:{width:960,height:615},hasTouch:touch,isMobile:touch,reducedMotion:'reduce',serviceWorkers:'block'});
   try {
     await context.route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.continue():route.abort());
     const page = await context.newPage();
     page.setDefaultTimeout(35000);
     await page.goto(url.href,{waitUntil:'domcontentloaded'});
-    const click = name => page.getByRole('button',{name}).first().click();
+    const press = locator => touch ? locator.tap() : locator.click();
+    const click = name => press(page.getByRole('button',{name}).first());
     const next = () => click(/^continue$/i);
     await click(/^start a new life/i);
     await page.getByLabel('Character name').first().fill('Jordan Road QA');
-    await next(); await page.locator('.w-card-choice').first().click(); await next(); await next();
-    await page.locator('.w-card-choice').filter({hasText:'Music Producer'}).click(); await next(); await click(/^start career$/i);
+    await next(); await press(page.locator('.w-card-choice').first()); await next(); await next();
+    await press(page.locator('.w-card-choice').filter({hasText:'Music Producer'})); await next(); await click(/^start career$/i);
     await page.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
-    await page.locator('.w-menu-entry:not(.is-disabled)').filter({hasText:/family sedan|borrowed|meridian horizon/i}).first().click();
+    await press(page.locator('.w-menu-entry:not(.is-disabled)').filter({hasText:/family sedan|borrowed|meridian horizon/i}).first());
     await page.waitForFunction(() => !!window.__TGG_WORLD__?.session);
     const skip = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
-    if (await skip.isVisible()) await skip.click();
+    if (await skip.isVisible()) await press(skip);
     await page.evaluate(({x,z,heading})=>{
       const {save,session}=window.__TGG_WORLD__;
       if(save.world.garage.activeVehicleId!=='family-sedan') throw Error('Not the family sedan');
@@ -50,15 +52,23 @@ async function traverse({id,x,z,heading,key='w',stopAt}) {
     });
     const start=await read();
     assert.equal(start.scene,'scene-district');
-    await page.keyboard.down(key);
+    const cdp = touch ? await context.newCDPSession(page) : null;
+    const setThrottle = async held => {
+      if (!touch) return held ? page.keyboard.down(key) : page.keyboard.up(key);
+      const stick = page.locator('.w-stick');
+      const box = held ? await stick.boundingBox() : null;
+      if (held) assert.ok(box, 'touch throttle must be visible');
+      await cdp.send('Input.dispatchTouchEvent', {type:held?'touchStart':'touchEnd',touchPoints:held?[{id:1,x:box.x+box.width/2,y:box.y+box.height/2-box.width*0.42}]:[]});
+    };
+    await setThrottle(true);
     let throttle = true;
     const frames=[], limit=Date.now()+75000;
     while(Date.now()<limit){
       const f=await read(); frames.push(f);
       if(stopAt?.(f)) break;
       // Normal key pulses keep the car below the district speed limit.
-      if (throttle && f.speed >= 10) { await page.keyboard.up(key); throttle=false; }
-      else if (!throttle && f.speed < 7) { await page.keyboard.down(key); throttle=true; }
+      if (throttle && f.speed >= 10) { await setThrottle(false); throttle=false; }
+      else if (!throttle && f.speed < 7) { await setThrottle(true); throttle=true; }
       if(frames.length>=11) {
         const recent=frames.slice(-10);
         if(Math.hypot(recent.at(-1).x-recent[0].x,recent.at(-1).z-recent[0].z)<0.15 &&
@@ -66,7 +76,7 @@ async function traverse({id,x,z,heading,key='w',stopAt}) {
       }
       await page.waitForTimeout(180);
     }
-    await page.keyboard.up(key);
+    if (throttle) await setThrottle(false);
     const end=await read();
     console.log(id,JSON.stringify({start,end,samples:frames.length}));
     results.push({id,start,end,frames});
@@ -96,7 +106,7 @@ try {
   }
   console.log('PASS_WEST_END_'+mode.toUpperCase());
 } finally {
-  if(output) await writeFile(output,JSON.stringify({mode,results},null,2));
+  if(output) await writeFile(output,JSON.stringify({mode,input:touch?'touch':'keyboard',results},null,2));
   await browser.close();
 }
 
