@@ -101,7 +101,9 @@ try{
   const start=await read();
   assert.ok(start.drive.z>246&&start.drive.speed<.1&&/Chester/i.test(start.guide?.destination??'')&&start.targets.length>=3,JSON.stringify(start));
   console.log('Q011 start phone '+JSON.stringify(phoneRow),JSON.stringify(start));
-  const points=[[25.4,248],[25,190],[25,130],[2,58],[0,22],[0,5]];
+  // Center on the published SC-9 deck as the diagonal ends, rather than
+  // carrying a diagonal line down the shared straight to the gate.
+  const points=[[25.4,248],[25,190],[25,130],[2,58],[0,48],[0,22],[0,5]];
   let segment=0, last, crossing, yieldObservations=0;
   const yieldEvents=[];
   let priorYield=false;
