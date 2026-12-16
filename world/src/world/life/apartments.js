@@ -160,6 +160,14 @@ export function readApartment(save) {
   return readSlice(save, 'apartment', defaultApartment);
 }
 
+/** Read-only lobby status. A different unit's key never authorizes 2B. */
+export function mailbox2BStatus(save) {
+  const { lease, keys } = readApartment(save);
+  if (lease?.unitId !== '2b') return 'Mailbox 2B · Reserved for the 2B leaseholder.';
+  if (keys !== true) return 'Mailbox 2B · Collect your keys at the leasing office.';
+  return 'Mailbox 2B · You have the mailbox key.';
+}
+
 export function writeApartment(save, patch, action = null, at = Date.now()) {
   return writeSlice(save, 'apartment', { ...readApartment(save), ...patch }, action, at);
 }
