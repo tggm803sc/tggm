@@ -684,14 +684,17 @@ function handleHomeAction(action, context = {}) {
   if (sceneId === 'scene-family-home' &&
       (action === 'family' || action === 'breakfast' || action.startsWith('family-talk:'))) {
     const { day, hour } = context;
+    const speakerId = action === 'family' ? FAMILY_MOTHER : action.slice('family-talk:'.length);
     const visit = action === 'breakfast'
       ? eatFamilyMeal(RUNTIME.save, { day })
-      : talkToFamily(RUNTIME.save, action === 'family' ? FAMILY_MOTHER : action.slice('family-talk:'.length), {
+      : talkToFamily(RUNTIME.save, speakerId, {
           day, hour, opening: readEntry(RUNTIME.save).stage === 'family-home',
         });
     if (!visit) return;
     if (!visit.already) applyLifeAction({ save: visit.save });
-    RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
+    const duration = 4.4;
+    if (action !== 'breakfast') RUNTIME.session?.cueFamilyReply(speakerId, duration);
+    RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, duration);
     return;
   }
   if (action === 'gear') {
