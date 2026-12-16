@@ -361,7 +361,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerMesh = null;
   let playerFigure = null;
   let footShoulder = false, footCameraSide = 0, footBodyHidden = false;
-  let porchCameraBlend = 0;
   let playerFootStride = INITIAL_FOOT_STRIDE;
   let playerFigureToken = 0;
   let playerSeated = false;
@@ -681,7 +680,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // so settle the lens here instead of reaching for a variable that only
     // exists inside the frame loop.
     if (!keepWalker) {
-      porchCameraBlend = 0;
       easeCameraFov(1, true);
       applyCameraNear();
     }
@@ -5539,9 +5537,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? { x:vanState.x, z:vanState.z, heading:vanState.heading } : null;
     if (leaving) callbacks.onHomeAction?.('leave', { save, sceneId:currentSceneId });
     loadScene(destination, null, { freeRoam:true, intro:false, keepWalker:true, vehicleSpawn:parked });
-    // A scene swap can change the collision tier while the walker is on the
-    // same pavement. Carry the rendered lens into a short, bounded handoff.
-    porchCameraBlend = 0.45;
     hud.showTutorial(leaving ? (awaitingStarterGarageDeparture(save)
       ? 'Main Street · your car is in the family garage'
       : 'Main Street · your car is in the driveway · drive toward Charlotte')
@@ -6722,7 +6717,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // all, rise over the obstruction and look down rather than clip through.
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
-    const cameraSolids = [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
+    const overPorchSeam = !immediate && (currentSceneId === STACKHOUSE_FRONT.home || currentSceneId === STACKHOUSE_FRONT.street)
+      && Math.abs(player.x) <= STACKHOUSE_FRONT.halfWalk + STACKHOUSE_FRONT.radius
+      && player.z >= STACKHOUSE_FRONT.doorZ + 0.18 && player.z <= STACKHOUSE_FRONT.outerZ + 1.4
+      && (player.y || 0) < 0.45;
+    // The shared raised roof has empty space beneath it. Opt only this short
+    // walking path into true slab tests; ordinary walls keep their stock rig.
+    const blockers = (sceneInfo?.cameraBlockers || []).map(box =>
+      overPorchSeam && box.tag === 'porch-roof' ? {...box, cameraSlab:true} : box);
+    const cameraSolids = [...solidColliders(), ...blockers];
     const solvedRig = resolveFootCamera({
       target: targetPoint,
       desired,
@@ -6749,7 +6752,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    const overPorchSeam = porchCameraBlend > 0 && !immediate;
     const snap = immediate || (sideJump && !overPorchSeam);
     if (overPorchSeam) {
       // At low frame rates a legal solver target can be a full camera tier
@@ -6761,13 +6763,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cameraTarget.lerp(aim, mix(cameraTarget, aim, 6));
       const safe = resolveCameraCollision(targetPoint, cameraPosition, cameraSolids);
       if (safe.collided) cameraPosition.set(safe.x, safe.y, safe.z);
-      porchCameraBlend = Math.max(0, porchCameraBlend - delta);
     } else {
       const smooth = snap ? 1 : Math.min(1, delta * 7);
       cameraPosition.lerp(solved, smooth);
       cameraTarget.lerp(aim, Math.min(1, delta * 9));
       if (snap) {
-        porchCameraBlend = 0;
         cameraPosition.copy(solved);
         cameraTarget.copy(aim);
       }
