@@ -46,7 +46,35 @@ try {
   await page.getByRole('status').filter({ hasText: 'Handoff active' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), true);
   assert.match(await qaStatus.textContent(), /Game control active/);
+  const keyboard = page.getByRole('button', { name:'Focus TGG Keyboard' });
+  const mousePad = page.getByRole('button', { name:'TGG Mouse drag pad' });
+  // Observe only the typed message key inside the real disposable frame.
+  await iframe.evaluate(el => {
+    const child = el.contentWindow;
+    child.tggQaInputKeys = [];
+    child.addEventListener('message', event => {
+      if (event.source === window && event.data?.kind === 'pulse') child.tggQaInputKeys.push(event.data.key);
+    });
+  });
+  const readKeys = () => iframe.evaluate(el => el.contentWindow.tggQaInputKeys);
+  await page.keyboard.press('ArrowUp');
+  assert.deepEqual(await readKeys(), [], 'unfocused keyboard never sends a game pulse');
+  await keyboard.focus();
+  await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => document.querySelector('iframe[title="TGG World beta gameplay"]').contentWindow.tggQaInputKeys.includes('w'));
+  await page.keyboard.press('Escape');
+  assert.equal(await keyboard.evaluate(el=>el===document.activeElement),false);
+  await mousePad.scrollIntoViewIfNeeded();
+  const bounds = await mousePad.boundingBox();
+  assert.ok(bounds);
+  await page.mouse.move(bounds.x + bounds.width/2, bounds.y + bounds.height/2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width/2 + 23, bounds.y + bounds.height/2);
+  await page.waitForFunction(() => document.querySelector('iframe[title="TGG World beta gameplay"]').contentWindow.tggQaInputKeys.includes('d'));
+  await page.mouse.up();
   await stop.click();
+  assert.equal(await keyboard.isDisabled(),true);
+  assert.equal(await mousePad.isDisabled(),true);
   await page.getByText('Last handoff result: You took back game control', { exact:true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Forward', exact: true }).isEnabled(), false);
   assert.equal(await page.evaluate(() => localStorage.getItem('tgg-world:saves:v1')), 'beta-room-must-not-touch');
@@ -64,6 +92,8 @@ try {
   await page.getByText('Connection lost · Remote game controls off', { exact:true }).waitFor();
   assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isEnabled(), false);
   assert.equal(await autoGrant.isChecked(), false, 'a fresh handoff must be approved after disconnect');
+  assert.equal(await keyboard.isDisabled(),true);
+  assert.equal(await mousePad.isDisabled(),true);
   await page.getByText('Last handoff result: Game feed lost; handoff revoked', { exact:true }).waitFor();
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await page.getByRole('button', { name: 'End test session' }).click();

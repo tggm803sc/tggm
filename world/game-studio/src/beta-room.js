@@ -41,6 +41,13 @@ export function mountBetaRoom() {
         <button type="button" class="button secondary" data-key=" ">Brake</button>
         <button type="button" class="button secondary" data-key="e">Interact</button>
       </div>
+      <fieldset data-tgg-input disabled>
+        <legend>TGG Mouse and Keyboard</legend>
+        <button type="button" class="button secondary" data-tgg-keyboard aria-describedby="tgg-keyboard-help">Focus TGG Keyboard</button>
+        <p class="note" id="tgg-keyboard-help">Only while focused: arrows or W A S D to move, E to interact. Tab or Escape leaves the pad.</p>
+        <button type="button" class="button secondary" data-tgg-mouse style="touch-action:none" aria-describedby="tgg-mouse-help">TGG Mouse drag pad</button>
+        <p class="note" id="tgg-mouse-help">Hold and drag to move. Release to stop. Game only; no Windows input.</p>
+      </fieldset>
       <div class="beta-pad" aria-label="Vehicle controls" hidden>
         <button type="button" class="button secondary" data-drive="wa">Drive left</button>
         <button type="button" class="button secondary" data-drive="w">Drive straight</button>
@@ -156,8 +163,64 @@ export function mountBetaRoom() {
   const feedFresh = () => lastSceneAt != null &&
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
   const canDrive = () => armed && feedFresh();
+  const inputPanel = host.querySelector('[data-tgg-input]');
+  const keyboardPad = host.querySelector('[data-tgg-keyboard]');
+  const mousePad = host.querySelector('[data-tgg-mouse]');
+  const keys = new Map([['ArrowUp','w'],['ArrowLeft','a'],['ArrowDown','s'],['ArrowRight','d'],
+    ['w','w'],['a','a'],['s','s'],['d','d'],['e','e']]);
+  let inputRepeat = null, held = '', pointer = null;
+  function releaseInput() {
+    clearInterval(inputRepeat);
+    inputRepeat = null;
+    held = '';
+  }
+  function clearTggInput() {
+    releaseInput();
+    if (pointer && mousePad.hasPointerCapture(pointer.id)) mousePad.releasePointerCapture(pointer.id);
+    pointer = null;
+  }
+  function beginInput(key) {
+    if (key === held) return;
+    releaseInput();
+    if (!key || !canDrive()) return;
+    held = key;
+    const send = () => { if (canDrive() && held === key) post('pulse', key); };
+    send();
+    if (key !== 'e') inputRepeat = setInterval(send, 125);
+  }
+  keyboardPad.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { releaseInput(); keyboardPad.blur(); return; }
+    if (document.activeElement !== keyboardPad || !canDrive() || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+    const key = keys.get(e.key);
+    if (!key) return;
+    e.preventDefault();
+    if (!e.repeat && !pointer) beginInput(key);
+  });
+  keyboardPad.addEventListener('keyup', e => {
+    if (keys.get(e.key) === held) releaseInput();
+  });
+  keyboardPad.addEventListener('blur', releaseInput);
+  mousePad.addEventListener('pointerdown', e => {
+    if (!canDrive() || !e.isPrimary || e.button !== 0 || pointer) return;
+    releaseInput();
+    mousePad.setPointerCapture(e.pointerId);
+    pointer = { id:e.pointerId, x:e.clientX, y:e.clientY };
+  });
+  mousePad.addEventListener('pointermove', e => {
+    if (pointer?.id !== e.pointerId || !canDrive()) return;
+    const dx = e.clientX-pointer.x, dy = e.clientY-pointer.y;
+    beginInput(Math.max(Math.abs(dx),Math.abs(dy)) < 12 ? '' :
+      Math.abs(dx)>Math.abs(dy) ? (dx>0?'d':'a') : (dy>0?'s':'w'));
+  });
+  for (const event of ['pointerup','pointercancel','lostpointercapture','blur'])
+    mousePad.addEventListener(event, e => {
+      if (e.type === 'blur' || pointer?.id === e.pointerId) clearTggInput();
+    });
+  window.addEventListener('blur', clearTggInput);
   const update = () => {
     const connected = feedFresh();
+    inputPanel.disabled = !canDrive();
+    if (inputPanel.disabled) clearTggInput();
     setText(sessionStatus, room.hidden ? 'No QA session' : feedLost ? 'Connection lost · Remote game controls off' :
       !connected ? 'QA session · Waiting for game feed' : armed ? 'Game control active · Disposable QA' :
       requested ? 'QA session · Waiting for game confirmation' : 'Studio game reachable · View only');
