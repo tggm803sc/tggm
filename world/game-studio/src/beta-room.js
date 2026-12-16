@@ -1,6 +1,10 @@
 import { installPreviewUpdater } from './beta-preview-update.js';
 import { mountLayoutPanel } from './beta-layout-panel.js';
+import { createBetaRoomHandoff } from './beta-room-handoff.js';
 import { SCOPE } from '../../src/world/game/beta-room-bridge.js';
+
+const randomHex = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
+  value => value.toString(16).padStart(2, '0')).join('');
 
 export function mountBetaRoom() {
   const host = document.querySelector('[data-beta-room]');
@@ -152,10 +156,11 @@ export function mountBetaRoom() {
   const buttons = [...host.querySelectorAll('[data-key]')];
   const vehiclePad = host.querySelector('[aria-label="Vehicle controls"]');
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
-  let token = '', armed = false, requested = false, ready = false, vehicle = false, rpt;
+  let token = '', roomId = '', receiverProof = '', handoff = null;
+  let armed = false, requested = false, pendingApprove = false, ready = false, vehicle = false, rpt;
   const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
   const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
-  let currentScene = '', parkedSince = null, lastSceneAt = null, unsaved = false;
+  let currentScene = '', currentMode = '', parkedSince = null, lastSceneAt = null, unsaved = false;
   let autoResume = new URLSearchParams(location.search).get('resume-test') === '1';
   const updateAck = installPreviewUpdater({
     read: () => ({ open:!room.hidden, armed, unsaved, parkedSince, lastSceneAt }),
@@ -163,7 +168,7 @@ export function mountBetaRoom() {
   });
   const feedFresh = () => lastSceneAt != null &&
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
-  const canDrive = () => armed && feedFresh();
+  const canDrive = () => feedFresh() && handoff?.status().connected === true;
   const inputPanel = host.querySelector('[data-tgg-input]');
   const keyboardPad = host.querySelector('[data-tgg-keyboard]');
   const mousePad = host.querySelector('[data-tgg-mouse]');
@@ -219,8 +224,15 @@ export function mountBetaRoom() {
     });
   window.addEventListener('blur', clearTggInput);
   const update = () => {
+    const active = handoff?.status();
+    if (active?.closed) {
+      requested = false; armed = false; pendingApprove = false;
+      autoGrant.checked = false;
+    } else {
+      armed = active?.connected === true;
+    }
     const connected = feedFresh();
-    inputPanel.disabled = !canDrive();
+    inputPanel.disabled = !(connected && armed);
     if (inputPanel.disabled) clearTggInput();
     setText(sessionStatus, room.hidden ? 'No QA session' : feedLost ? 'Connection lost · Remote game controls off' :
       !connected ? 'QA session · Waiting for game feed' : armed ? 'Game control active · Disposable QA' :
@@ -238,31 +250,94 @@ export function mountBetaRoom() {
       live.hidden = true; live.textContent = '';
     }
   };
+  const refreshSceneStatus = () => {
+    if (!currentScene || room.hidden || feedLost) return;
+    status.textContent = `${armed ? 'Handoff active (Studio controls only)' : 'Your controls'} · ${currentScene} · ${currentMode}`;
+  };
+  const closeHandoff = () => {
+    const active = handoff;
+    handoff = null;
+    if (active) {
+      try { active.close(); } catch { /* Closing must not block the room. */ }
+    }
+  };
+  const ensureHandoff = () => {
+    if (!token || !roomId || !receiverProof) return null;
+    if (handoff && !handoff.status().closed) return handoff;
+    closeHandoff();
+    handoff = createBetaRoomHandoff({
+      roomId, token, proof: receiverProof,
+      sendToGame: (kind, key) => {
+        if (!token) return false;
+        post(kind, key);
+        return true;
+      },
+      onOffer: () => {
+        if (!pendingApprove || !handoff) return;
+        pendingApprove = false;
+        if (!handoff.approve()) {
+          requested = false;
+          update();
+        }
+      },
+      onReady: () => {
+        lastOutcome = 'Game confirmed the handoff';
+        update();
+        refreshSceneStatus();
+      },
+      onRevoked: ({ reason } = {}) => {
+        requested = false; armed = false; pendingApprove = false;
+        if (reason === 'room-disconnected' || reason === 'expired-or-feed-lost' || reason === 'fresh-room-required') {
+          autoGrant.checked = false;
+          if (!feedLost) lastOutcome = 'Game feed lost; handoff revoked';
+        }
+        update();
+        refreshSceneStatus();
+      },
+    });
+    if (feedFresh()) handoff.roomFeed();
+    return handoff;
+  };
   const arm = () => {
     if (!ready || !token || requested || !feedFresh()) return;
+    const active = ensureHandoff();
+    if (!active) return;
     requested = true;
-    post('grant');
+    pendingApprove = true;
+    if (!active.offerGrant()) {
+      requested = false;
+      pendingApprove = false;
+    }
     update();
   };
-  const disarm = (clearApproval = false) => {
+  const disarm = (clearApproval = false, reason = 'take-back') => {
     if (clearApproval) autoGrant.checked = false;
-    requested = false; armed = false;
-    if (token) post('revoke');
+    requested = false; armed = false; pendingApprove = false;
+    handoff?.takeBack(reason);
     update();
+    refreshSceneStatus();
   };
   const loseFeed = () => {
     clearTimeout(sceneExpiry);
     feedLost = true; lastOutcome = 'Game feed lost; handoff revoked';
     lastSceneAt = null; parkedSince = null; ready = false;
-    disarm(true);
+    autoGrant.checked = false;
+    requested = false; armed = false; pendingApprove = false;
+    closeHandoff();
+    update();
     if (!room.hidden) status.textContent = 'Game feed paused · waiting to reconnect';
   };
   open.onclick = () => {
     clearTimeout(sceneExpiry);
+    closeHandoff();
     lastSceneAt = null; parkedSince = null;
-    token = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
-    ready = false; armed = false; requested = false; vehicle = false; autoGrant.checked = false;
+    token = randomHex(16);
+    roomId = 'room-' + randomHex(8);
+    receiverProof = randomHex(16);
+    ready = false; armed = false; requested = false; pendingApprove = false;
+    vehicle = false; autoGrant.checked = false;
     feedLost = false; lastOutcome = 'No handoff result yet';
+    currentScene = ''; currentMode = '';
     setText(packageBuild, 'Checking Studio package build…');
     void loadPackageBuild(token);
     const url = new URL('../world.html', location.href);
@@ -272,7 +347,9 @@ export function mountBetaRoom() {
     autoResume = false;
     frame.src = url.href;
     status.textContent = 'Start or continue your separate test career to enable handoff.';
-    room.hidden = false; open.disabled = true; update();
+    room.hidden = false; open.disabled = true;
+    ensureHandoff();
+    update();
   };
   host.querySelector('[data-guide-fog]').onclick = () => post('exit-guide-contrast', false);
   host.querySelector('[data-guide-clear]').onclick = () => post('exit-guide-contrast', true);
@@ -283,13 +360,18 @@ export function mountBetaRoom() {
   grant.onclick = arm;
   autoGrant.onchange = () => {
     if (autoGrant.checked) arm();
-    else disarm(true);
+    else disarm(true, 'auto-approve-off');
   };
-  stop.onclick = () => { lastOutcome = 'You took back game control'; disarm(true); };
+  stop.onclick = () => { lastOutcome = 'You took back game control'; disarm(true, 'take-back'); };
   host.querySelector('[data-beta-close]').onclick = () => {
     if (presenting()) void document.exitFullscreen().catch(() => {});
     clearTimeout(sceneExpiry);
-    disarm(true); ready = false; token = ''; currentScene = ''; parkedSince = null; lastSceneAt = null; unsaved = false; layout.resetRoom(); frame.removeAttribute('src');
+    autoGrant.checked = false;
+    requested = false; armed = false; pendingApprove = false;
+    closeHandoff();
+    ready = false; token = ''; roomId = ''; receiverProof = '';
+    currentScene = ''; currentMode = ''; parkedSince = null; lastSceneAt = null; unsaved = false;
+    layout.resetRoom(); frame.removeAttribute('src');
     room.hidden = true; open.disabled = false; update();
   };
   window.addEventListener('message', e => {
@@ -307,9 +389,7 @@ export function mountBetaRoom() {
       ready = true;
       sceneExpiry = setTimeout(loseFeed, GAME_FEED_TIMEOUT_MS);
     }
-    const previouslyArmed = armed;
-    armed = requested && feedFresh() && m.armed === true;
-    if (armed && !previouslyArmed) lastOutcome = 'Game confirmed the handoff';
+    if (m.kind === 'scene' || m.kind === 'state') handoff?.receiveGameMessage(m);
     if (m.kind === 'update-checkpoint') { updateAck(m); return; }
     if (m.kind === 'corridor-layout') { unsaved = true; layout.acknowledge(m.layout); }
     if (m.kind === 'corridor-look' || m.kind === 'exit-guide-contrast') unsaved = true;
@@ -320,6 +400,7 @@ export function mountBetaRoom() {
     if (m.kind === 'exit-guide-contrast') guideResult.textContent = m.enabled ? 'Clearer signs applied live.' : 'Haze comparison applied live.';
     if (m.kind === 'scene') {
       vehicle = m.mode === 'vehicle';
+      currentMode = m.mode;
       if (currentScene !== m.scene) { currentScene = m.scene; if (m.scene !== 'scene-corridor') layout.resetRoom(); }
       guides.hidden = m.scene !== 'scene-corridor';
       if (guides.hidden) guideResult.textContent = '';
@@ -336,7 +417,7 @@ export function mountBetaRoom() {
         live.hidden = true;
         live.textContent = '';
       }
-      status.textContent = `${armed ? 'Handoff active (Studio controls only)' : 'Your controls'} · ${m.scene} · ${m.mode}`;
+      refreshSceneStatus();
     }
   });
   for (const button of buttons) {
@@ -355,7 +436,12 @@ export function mountBetaRoom() {
   for (const button of driveButtons) button.onclick = () => {
     if (canDrive() && vehicle) post('drive', button.dataset.drive);
   };
-  window.addEventListener('pagehide', () => { clearTimeout(sceneExpiry); disarm(true); });
+  window.addEventListener('pagehide', () => {
+    clearTimeout(sceneExpiry);
+    autoGrant.checked = false;
+    requested = false; armed = false; pendingApprove = false;
+    closeHandoff();
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden) loseFeed(); });
   update();
   if (autoResume) {

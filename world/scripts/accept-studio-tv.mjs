@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
+const address = process.argv[2] || 'http://127.0.0.1:4173/game-studio/';
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -9,20 +10,22 @@ try {
     loads++;
     await route.fulfill({ contentType: 'text/html', body: `<script>
       const token = new URL(location.href).searchParams.get('beta-room');
-      let armed = false;
-      const scene = () => parent.postMessage({scope:'tgg-beta-room-v1', token, kind:'scene',
-        mode:'foot', scene:'scene-family-home', armed}, location.origin);
+      let armed = false, sequence = 0;
+      const emit = data => parent.postMessage({...data, scope:'tgg-beta-room-v1', token,
+        sequence: ++sequence}, location.origin);
+      const scene = () => emit({kind:'scene', mode:'foot', scene:'scene-family-home', armed});
       addEventListener('message', ({data}) => {
         if (data.token !== token) return;
         if (data.kind === 'grant' || data.kind === 'revoke') {
-          armed = data.kind === 'grant'; scene();
+          armed = data.kind === 'grant';
+          emit({kind:'state', armed}); scene();
         }
         if (data.kind === 'pulse') window.pulse = data.key;
       });
       scene(); setInterval(scene,125);
     </script>` });
   });
-  await page.goto('http://127.0.0.1:4173/game-studio/');
+  await page.goto(address);
   await page.getByRole('button', { name: 'Open disposable game' }).click();
   const status = page.locator('[data-beta-status]');
   const game = page.frameLocator('.beta-game iframe');
