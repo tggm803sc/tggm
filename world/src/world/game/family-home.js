@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
@@ -715,13 +716,51 @@ function garage(root, colliders, withPracticals) {
     root.add(box(0.51,0.039,0.49,concrete,[x,0.472,-2.04]));
     root.add(box(0.13,0.05,0.009,marker,[x,0.36,-1.806]));
   }
-  colliders.push({ minX:13.10,maxX:14.31,minZ:-2.40,maxZ:-1.73,tag:'garage-tool-chest' });
+  colliders.push({ minX:13.10,maxX:14.31,minZ:-2.40,maxZ:-1.33,tag:'garage-tool-chest' });
   const enamel = material('#9a4937',{ roughness:0.45,metalness:0.28 });
   root.add(box(1.21,0.93,0.66,enamel,[13.705,0.465,-2.07]));
-  for (const y of [0.18,0.36,0.54,0.72]) {
+  for (const y of [0.18,0.36,0.54]) {
     root.add(box(1.12,0.017,0.012,steel,[13.705,y,-1.735]));
     root.add(box(0.59,0.027,0.021,concrete,[13.705,y+0.07,-1.735]));
   }
+  // Reuse the top handle and seam, but move them with a shallow steel tray.
+  // Reserve the furthest open edge in the chest collider. It does not touch
+  // the parked-car rectangle, and the switch is operated from clear floor.
+  const face = box(1.10,0.13,0.024,enamel,[13.705,0.73,-1.747]);
+  const seam = box(1.12,0.017,0.012,steel,[13.705,0.72,-1.735]);
+  const handle = box(0.59,0.027,0.021,concrete,[13.705,0.79,-1.721]);
+  const tray = box(1.08,0.055,0.40,steel,[13.705,0.65,-1.954]);
+  const divider = box(0.03,0.07,0.36,timber,[13.76,0.705,-1.95]);
+  const tools = box(0.28,0.047,0.075,marker,[13.44,0.702,-1.84]);
+  // Bake one moving draw with the existing prop colours. In the closed pose
+  // the solid chest itself hides the recessed tray and its contents.
+  const drawerParts = [face, seam, handle, tray, divider, tools].map(piece => {
+    const geometry = piece.geometry.clone().translate(piece.position.x, piece.position.y, piece.position.z);
+    const count = geometry.getAttribute('position').count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) piece.material.color.toArray(colors, i * 3);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geometry;
+  });
+  const drawer = new THREE.Mesh(mergeGeometries(drawerParts), new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.58, metalness: 0.21,
+  }));
+  drawerParts.forEach(part => part.dispose());
+  drawer.name = 'garage-top-tool-drawer';
+  drawer.userData.dynamic = true;
+  root.add(drawer);
+  let drawerOpen = false;
+  const garageDrawer = {
+    x: 13.72, z: -0.59, radius: 0.32,
+    get open() { return drawerOpen; },
+    toggle() { drawerOpen = !drawerOpen; return drawerOpen; },
+    advance(delta, reducedMotion = false) {
+      const goal = drawerOpen ? 0.38 : 0;
+      const step = reducedMotion ? 0.38 : Math.max(0, Number(delta) || 0) * 0.93;
+      const left = goal - drawer.position.z;
+      drawer.position.z += Math.sign(left) * Math.min(Math.abs(left), step);
+    },
+  };
   root.add(box(1.19,0.035,0.64,steel,[13.705,0.948,-2.069]));
 
   // Real housings with two cool fluorescent diffusers overhead and a
@@ -745,7 +784,7 @@ function garage(root, colliders, withPracticals) {
     task.position.set(11.375,1.77,-2.18);
     root.add(task);
   }
-  return exteriorDoors;
+  return { exteriorDoors, garageDrawer };
 }
 
 function exterior(root) {
@@ -1013,7 +1052,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   root.add(ceiling);
   finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
-  const garageExteriorDoors = garage(root, colliders, withPracticals);
+  const { exteriorDoors: garageExteriorDoors, garageDrawer } = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
   bedroom(root, colliders, withPracticals);
@@ -1153,6 +1192,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
     ],
     homeAnchors: HOME_ANCHORS,
+    garageDrawer,
     furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_YARD_SEATS],
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.

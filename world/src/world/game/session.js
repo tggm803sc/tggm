@@ -3400,6 +3400,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    const toolDrawer = currentSceneId === 'scene-family-home' ? sceneInfo?.garageDrawer : null;
+    if (toolDrawer && footState.grounded && Math.hypot(player.x - toolDrawer.x, player.z - toolDrawer.z) < toolDrawer.radius) {
+      setPrompt(toolDrawer.open ? 'Press E to close the top tool drawer' : 'Press E to open the top tool drawer');
+      if (interactPressed) {
+        interactPressed = false;
+        toolDrawer.toggle();
+      }
+      return;
+    }
     if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
       const screen = sceneInfo.root.getObjectByName('family-television-screen');
       if (screen?.material?.color) {
@@ -7876,6 +7885,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
+    sceneInfo?.garageDrawer?.advance(delta, reducedMotion);
     const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null

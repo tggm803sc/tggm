@@ -1,0 +1,47 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { createCareerSave, SAVE_KEY, writeSave } from '../../src/world/save.js';
+import { collectKeys, signLease } from '../../src/world/life/apartments.js';
+import { withWorldPosition } from '../../src/world/world-position.js';
+const evidence = process.argv[3] ?? 'artifacts/garage-tool-drawer';
+await mkdir(evidence, { recursive: true });
+const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+page.setDefaultTimeout(65000);
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+const save=collectKeys(signLease(createCareerSave({profile:{id:'drawer-qa',name:'Drawer QA',cash:4000,careerId:'producer'},stage:'first-apartment'}).save,{unitId:'2b',day:1}).save).save;
+const pose={version:1,sceneId:'scene-family-home',mode:'foot',player:{x:13.72,y:0,z:-0.59,heading:Math.PI},vehicle:null,seatId:null};
+const mem=new Map();
+assert.equal(writeSave(withWorldPosition(save,pose),{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)}).ok,true);
+const prompt=word=>page.waitForFunction(word=>(document.querySelector('.w-prompt-label')?.textContent||'').includes(word+' the top tool drawer'),word);
+const state=()=>page.evaluate(()=>{
+  const w=window.__TGG_WORLD__;
+  const {scene,mode,player}=w.pose();
+  return {scene,mode,player,moving:w.save.world.entry.movingDay.done,cash:w.save.profile.cash};
+});
+try {
+  await page.goto(process.argv[2],{waitUntil:'domcontentloaded'});
+  await page.evaluate(({key,json})=>localStorage.setItem(key,json),{key:SAVE_KEY,json:mem.get(SAVE_KEY)});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:/^continue(?:\s|$)/i}).first().tap();
+  await prompt('open');
+  const before=await state();
+  assert.equal(before.scene,pose.sceneId);
+  assert.equal(before.mode,pose.mode);
+  assert.ok(Math.hypot(before.player.x-13.72,before.player.z+0.59)<0.04);
+  await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve({x:13.83,y:1.42,z:0.38,tx:13.70,ty:0.71,tz:-1.67}));
+  await page.screenshot({path:path.join(evidence, 'garage-drawer-closed.png')});
+  await page.locator('.w-touch-btn.interact').tap();
+  await prompt('close');
+  await page.waitForTimeout(1000);
+  await page.screenshot({path:path.join(evidence, 'garage-drawer-open.png')});
+  await page.locator('.w-touch-btn.interact').tap();
+  await prompt('open');
+  const after=await state();
+  assert.deepEqual(after,before);
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({passed:true,viewport:[390,844],device:'Chromium emulated touch',entry:'actual Continue using isolated synthetic saved position, no teleport',inputs:['ACT opens top drawer','ACT closes top drawer'],unchanged:['cash','Moving Day','player pose'],camera:'staged for pixel evidence only'}));
+}finally{await browser.close();}
