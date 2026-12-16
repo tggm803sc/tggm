@@ -1266,7 +1266,30 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // A backgrounded tab or a pause can interrupt a touch without a pointerup.
   // Drop both held axes and the one-shot ACT latch; a late move must not steer.
+  const pendingTouches = new Set();
+  const interruptedTouches = new Set();
+  function onTouchDown(event) {
+    if (event.pointerType !== 'touch') return;
+    interruptedTouches.delete(event.pointerId);
+    pendingTouches.add(event.pointerId);
+  }
+  function onTouchEnd(event) {
+    if (event.pointerType === 'touch') pendingTouches.delete(event.pointerId);
+  }
+  function blockInterruptedClick(event) {
+    if (event.pointerType !== 'touch' || !interruptedTouches.has(event.pointerId)) return;
+    // A release from the previous screen is not a tap on a newly opened menu.
+    interruptedTouches.delete(event.pointerId);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+  root.addEventListener('pointerdown', onTouchDown, true);
+  root.addEventListener('pointerup', onTouchEnd, true);
+  root.addEventListener('pointercancel', onTouchEnd, true);
+  root.addEventListener('click', blockInterruptedClick, true);
   function resetHeldTouch() {
+    for (const pointer of pendingTouches) interruptedTouches.add(pointer);
+    pendingTouches.clear();
     const pointer = stickPointer;
     stickPointer = null;
     stickThrottle = 0;
@@ -1407,6 +1430,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       window.removeEventListener('blur', resetHeldTouch);
       window.removeEventListener('pagehide', resetHeldTouch);
       document.removeEventListener('visibilitychange', onTouchVisibility);
+      root.removeEventListener('pointerdown', onTouchDown, true);
+      root.removeEventListener('pointerup', onTouchEnd, true);
+      root.removeEventListener('pointercancel', onTouchEnd, true);
+      root.removeEventListener('click', blockInterruptedClick, true);
       hud.remove();
       overlayHost.remove();
     },

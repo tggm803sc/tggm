@@ -71,6 +71,19 @@ try {
   await events('touchMove', [{ ...reverse, y: reverse.y + 4 }]);
   assert.deepEqual(await state(), neutral, 'late move from old reverse touch is ignored');
   await events('touchEnd');
+  await page.evaluate(() => {
+    window.touchFocusEvents = [];
+    function record(event) {
+      const history = window.touchFocusEvents;
+      if (history.length >= 32) return;
+      history.push({ type: event.type, pointerType: event.pointerType, id: event.pointerId,
+        target: event.target?.closest?.('button')?.textContent.trim().slice(0, 65) || event.target?.className,
+        hidden: window.__TGG_WORLD__?.hud.overlayRoot.querySelector('.w-pause')?.hidden });
+    }
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
+      document.addEventListener(type, record, true);
+    }
+  });
   await start('.w-touch-btn.gas');
   assert.ok((await state()).y < 0, 'fresh gas works after cancellation');
   const pause = await page.getByRole('button', { name: 'Pause', exact: true }).boundingBox();
@@ -84,13 +97,15 @@ try {
   console.log('Q085: held gas, brake and reverse cleared; Pause held through focus loss');
   const beforeResume = await page.evaluate(() => {
     const world = window.__TGG_WORLD__;
-    const overlay = document.querySelector('.w-pause');
+    const overlay = world.hud.overlayRoot.querySelector('.w-pause');
     const button = overlay?.querySelector('.tgg-pause-item.is-primary');
     return { cinematic: world.session.cinematicActive, phone: world.hud.phoneOpen,
       dialogue: world.hud.dialogueOpen, hidden: overlay?.hidden, rootAttached: overlay?.isConnected,
       button: button?.textContent, display: button && getComputedStyle(button).display,
       visibility: button && getComputedStyle(button).visibility,
-      focus: document.activeElement?.tagName };
+      focus: document.activeElement?.textContent?.slice(0, 65),
+      history: window.touchFocusEvents,
+      overlays: [...document.querySelectorAll('[role=dialog]:not([hidden])')].map(x => x.getAttribute('aria-label')) };
   });
   console.log('Q085 resume preflight', JSON.stringify(beforeResume));
   await finishOpeningCut();
