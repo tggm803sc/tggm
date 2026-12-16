@@ -25,10 +25,9 @@ async function check(seat,action){
   const page=await browser.newPage({viewport:{width:640,height:420},hasTouch:true,isMobile:true,serviceWorkers:'block',
     storageState:{cookies:[],origins:[{origin,localStorage:[{name:key,value:JSON.stringify(fs)}]}]}});
   page.setDefaultTimeout(50000);
-  let release;
-  const pending=new Promise(resolve=>{release=resolve;});
   const errors=[],held=[],snapshots={};
   receipt[label]={snapshots,held,errors};
+  const release=()=>page.evaluate(()=>window.__q006ReleaseAvatar?.());
   const take=async name=>{
     const state=await page.evaluate(key=>{
       const s=window.__TGG_WORLD__.session;
@@ -67,14 +66,22 @@ async function check(seat,action){
   };
   try{
     page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(()=>{
+      window.__q006AvatarGate=new Promise(resolve=>{window.__q006ReleaseAvatar=resolve;});
+      window.__q006AvatarReady=0;
+    });
     await page.route('**/*',async r=>{
       const target=new URL(r.request().url());
       if(target.origin!==origin)return r.abort();
-      if(/\/identity\/casual-man-(?:rigged|mobile)\.glb$/i.test(target.pathname)){
-        held.push(target.pathname);
-        await pending;
-      }
-      return r.continue();
+      if(target.pathname!=='/src/world/game/session.js')return r.continue();
+      // Gate the loaded figure's delivery to session only. The real asset is
+      // loaded normally and the release does not replace avatar or save logic.
+      const response=await r.fetch(),body=await response.text();
+      const marker='    request.then((figure) => {';
+      assert.equal(body.split(marker).length,2);
+      return r.fulfill({response,body:body.replace(marker,
+        '    request.then(async figure => { window.__q006AvatarReady++; await window.__q006AvatarGate; return figure; }).then((figure) => {'
+      )});
     });
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:/^continue\b/i}).first().tap();
@@ -82,6 +89,8 @@ async function check(seat,action){
       const s=window.__TGG_WORLD__?.session,d=s?.debugDriveState();
       return s?.debugState.sceneId==='scene-family-home'&&d.mode==='vehicle'&&d.seated&&d.seat===seat&&!d.entering;
     },seat);
+    await page.waitForFunction(()=>window.__q006AvatarReady===1);
+    held.push('licensed figure loaded; session callback gated');
     const prior=await take('continued-before-avatar');
     assert.equal(prior.identity,'loading');
     assert.equal(prior.position.seatId,seat);
@@ -94,10 +103,10 @@ async function check(seat,action){
       assert.equal(foot.drive.mode,'foot');
       assert.equal(foot.identity,'loading');
     }
-    release();
+    await release();
     await page.waitForFunction(()=>window.__TGG_WORLD__.session.playerIdentity.status==='licensed');
     const ready=await take('after-licensed-avatar');
-    assert.ok(held.length,'a real deferred avatar request controlled the race');
+    assert.ok(held.length,'the real loaded figure is gated before the session upgrade');
     assert.equal(ready.drive.mode,action==='keep-seat'?'vehicle':'foot');
     if(action==='keep-seat'){
       assert.equal(ready.drive.seat,seat);
