@@ -105,6 +105,35 @@ test('Shared Test Room handoff uses the #821 wiring and stays active while fed',
     'The second forward step did not reach the game.');
 });
 
+test('Shared Test Room sends pad, drive and live-editor commands through the #821 layers', async t => {
+  const f = fixture(t);
+  assert.equal(f.handoff.command('pulse', 'w'), false, 'no command before connection');
+  await connect(f.handoff, f.feed);
+  const layout = { building: { x: -76, z: 600, finish: 'brick' },
+    road: { x1: -32, z1: 532, x2: -58, z2: 584 } };
+  const expected = [
+    ['pulse', 'w'], ['pulse', ' '], ['pulse', 'e'], ['drive', 'wa'],
+    ['exit-guide-contrast', true],
+    ['corridor-look', { target: 'trees', variant: 'tall' }],
+    ['corridor-layout', layout],
+  ];
+  for (const [kind, key] of expected) assert.equal(f.handoff.command(kind, key), true);
+  await until(() => f.sent.length === 1 + expected.length,
+    'The commands did not reach the game.');
+  assert.deepEqual(f.sent.slice(1), expected.map(([kind, key]) => ({ kind, key })));
+
+  const before = f.sent.length;
+  assert.equal(f.handoff.command('pulse', 'Enter'), false);
+  assert.equal(f.handoff.command('drive', 'asd'), false);
+  assert.equal(f.handoff.command('corridor-look', { target: 'roads', variant: 'move' }), false);
+  assert.equal(f.handoff.command('update-checkpoint', 'a'.repeat(32)), false);
+  assert.equal(f.sent.length, before, 'Rejected commands must not reach the game.');
+
+  assert.equal(f.handoff.takeBack(), true);
+  await until(() => f.sent.some(command => command.kind === 'revoke'), 'Take Back did not reach the game.');
+  assert.equal(f.handoff.command('pulse', 'w'), false, 'no command after Take Back');
+});
+
 test('game disarm closes the Shared Test Room handoff through #821 disconnect handling', async t => {
   const f = fixture(t);
   await connect(f.handoff, f.feed);

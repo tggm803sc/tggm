@@ -36,7 +36,7 @@ export function createGameOnlyRoomWiring({
   if (typeof verifyGameAck !== 'function') {
     throw new TypeError('Verified game acknowledgement is required.');
   }
-  for (const method of ['offer', 'stepForward', 'revoke', 'onAck', 'onFeed', 'onDisconnect', 'close']) {
+  for (const method of ['offer', 'stepForward', 'command', 'revoke', 'onAck', 'onFeed', 'onDisconnect', 'close']) {
     if (typeof room[method] !== 'function') {
       throw new TypeError(`Room adapter method ${method} is required.`);
     }
@@ -77,6 +77,10 @@ export function createGameOnlyRoomWiring({
       stepForward: grantId => {
         if (closed || closing) return;
         room.stepForward(grantId);
+      },
+      command: (grantId, command) => {
+        if (closed || closing) return false;
+        return room.command(grantId, command);
       },
       revoke: grantId => {
         if (closed) return;
@@ -120,6 +124,10 @@ export function createGameOnlyRoomWiring({
     if (closed) return false;
     return host.stepForward();
   }
+  function command(value) {
+    if (closed) return false;
+    return host.command(value);
+  }
   function takeBack(reason = 'take-back') {
     if (closed) return false;
     return host.takeBack(reason);
@@ -141,7 +149,7 @@ export function createGameOnlyRoomWiring({
   }
 
   return Object.freeze({
-    roomFeed, offerGrant, approve, stepForward, takeBack, close,
+    roomFeed, offerGrant, approve, stepForward, command, takeBack, close,
     status: () => ({ ...host.status(), roomId: room.roomId, receiver: receiver.clientId }),
   });
 }

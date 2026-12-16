@@ -7,6 +7,7 @@
  * acknowledgement to confirmGame().
  */
 import { createGameReceiver } from './game-only-receiver.js';
+import { normalizeGameOnlyCommand } from './game-only-commands.js';
 
 const SCOPE = 'tgg-disposable-game-control-v1';
 const NAME = /^[A-Za-z0-9_-]{1,48}$/;
@@ -49,7 +50,7 @@ export function createGameOnlyHost({
   const receiver = createGameReceiver({
     disposable: true, clientId, port: port1, game, now, random, leaseMs,
   });
-  let offer = null, approved = false, stepped = false, closed = false;
+  let offer = null, approved = false, stepped = false, closed = false, commandSequence = 0;
 
   const send = (kind, details = {}) => {
     if (closed || !offer) return false;
@@ -61,7 +62,7 @@ export function createGameOnlyHost({
       return true;
     } catch { return false; }
   };
-  const clear = () => { offer = null; approved = false; stepped = false; };
+  const clear = () => { offer = null; approved = false; stepped = false; commandSequence = 0; };
 
   function onMessage(event) {
     const data = event.data;
@@ -121,6 +122,16 @@ export function createGameOnlyHost({
     stepped = true;
     return true;
   }
+  function command(value) {
+    if (closed || !offer || !approved) return false;
+    if (typeof game.command !== 'function' || !receiver.status().connected) return false;
+    const normalized = normalizeGameOnlyCommand(value);
+    if (!normalized) return false;
+    const sequence = commandSequence + 1;
+    if (!send('command', { sequence, command: normalized })) return false;
+    commandSequence = sequence;
+    return true;
+  }
   function takeBack(reason = 'take-back') {
     if (closed) return false;
     try { return receiver.takeBack(reason); }
@@ -138,7 +149,7 @@ export function createGameOnlyHost({
   }
 
   return Object.freeze({
-    roomFeed, offerGrant, approve, gameAcknowledged, stepForward, takeBack, close,
+    roomFeed, offerGrant, approve, gameAcknowledged, stepForward, command, takeBack, close,
     status: () => {
       const state = closed ? { connected: false, awaitingAcknowledgement: false } : receiver.status();
       return {

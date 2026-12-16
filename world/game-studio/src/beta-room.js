@@ -158,17 +158,18 @@ export function mountBetaRoom() {
   const driveButtons = [...host.querySelectorAll('[data-drive]')];
   let token = '', roomId = '', receiverProof = '', handoff = null;
   let armed = false, requested = false, pendingApprove = false, ready = false, vehicle = false, rpt;
-  const post = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
-  const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), post);
   let currentScene = '', currentMode = '', parkedSince = null, lastSceneAt = null, unsaved = false;
   let autoResume = new URLSearchParams(location.search).get('resume-test') === '1';
-  const updateAck = installPreviewUpdater({
-    read: () => ({ open:!room.hidden, armed, unsaved, parkedSince, lastSceneAt }),
-    post, status:host.querySelector('[data-preview-updater]'), toggle:host.querySelector('[data-preview-auto]'),
-  });
+  const postToGame = (kind, key) => frame.contentWindow?.postMessage({ scope: SCOPE, token, kind, key }, location.origin);
   const feedFresh = () => lastSceneAt != null &&
     Date.now() - lastSceneAt < GAME_FEED_TIMEOUT_MS && !document.hidden && !room.hidden;
   const canDrive = () => feedFresh() && handoff?.status().connected === true;
+  const sendCommand = (kind, key) => canDrive() && handoff?.command(kind, key) === true;
+  const layout = mountLayoutPanel(host.querySelector('[data-layout-panel]'), sendCommand);
+  const updateAck = installPreviewUpdater({
+    read: () => ({ open:!room.hidden, armed, unsaved, parkedSince, lastSceneAt }),
+    post: postToGame, status:host.querySelector('[data-preview-updater]'), toggle:host.querySelector('[data-preview-auto]'),
+  });
   const inputPanel = host.querySelector('[data-tgg-input]');
   const keyboardPad = host.querySelector('[data-tgg-keyboard]');
   const mousePad = host.querySelector('[data-tgg-mouse]');
@@ -190,7 +191,7 @@ export function mountBetaRoom() {
     releaseInput();
     if (!key || !canDrive()) return;
     held = key;
-    const send = () => { if (canDrive() && held === key) post('pulse', key); };
+    const send = () => { if (canDrive() && held === key) sendCommand('pulse', key); };
     send();
     if (key !== 'e') inputRepeat = setInterval(send, 125);
   }
@@ -232,7 +233,10 @@ export function mountBetaRoom() {
       armed = active?.connected === true;
     }
     const connected = feedFresh();
-    inputPanel.disabled = !(connected && armed);
+    const guidesActive = connected && armed;
+    inputPanel.disabled = !guidesActive;
+    guides.toggleAttribute('inert', !guidesActive);
+    guides.setAttribute('aria-disabled', String(!guidesActive));
     if (inputPanel.disabled) clearTggInput();
     setText(sessionStatus, room.hidden ? 'No QA session' : feedLost ? 'Connection lost · Remote game controls off' :
       !connected ? 'QA session · Waiting for game feed' : armed ? 'Game control active · Disposable QA' :
@@ -269,7 +273,7 @@ export function mountBetaRoom() {
       roomId, token, proof: receiverProof,
       sendToGame: (kind, key) => {
         if (!token) return false;
-        post(kind, key);
+        postToGame(kind, key);
         return true;
       },
       onOffer: () => {
@@ -351,11 +355,11 @@ export function mountBetaRoom() {
     ensureHandoff();
     update();
   };
-  host.querySelector('[data-guide-fog]').onclick = () => post('exit-guide-contrast', false);
-  host.querySelector('[data-guide-clear]').onclick = () => post('exit-guide-contrast', true);
+  host.querySelector('[data-guide-fog]').onclick = () => sendCommand('exit-guide-contrast', false);
+  host.querySelector('[data-guide-clear]').onclick = () => sendCommand('exit-guide-contrast', true);
   for (const button of guides.querySelectorAll('[data-look]')) button.onclick = () => {
     const [target, variant] = button.dataset.look.split(':');
-    post('corridor-look', { target, variant });
+    sendCommand('corridor-look', { target, variant });
   };
   grant.onclick = arm;
   autoGrant.onchange = () => {
@@ -425,16 +429,16 @@ export function mountBetaRoom() {
     button.addEventListener('pointerdown', e => {
       if (!canDrive() || button.dataset.key === 'e') return;
       button.setPointerCapture(e.pointerId);
-      stopRepeat(); const send = () => { if (canDrive()) post('pulse', button.dataset.key); };
+      stopRepeat(); const send = () => { if (canDrive()) sendCommand('pulse', button.dataset.key); };
       send(); rpt = setInterval(send, 125);
     });
     for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event, stopRepeat);
     button.addEventListener('click', e => {
-      if (canDrive() && (e.detail === 0 || button.dataset.key === 'e')) post('pulse', button.dataset.key);
+      if (canDrive() && (e.detail === 0 || button.dataset.key === 'e')) sendCommand('pulse', button.dataset.key);
     });
   }
   for (const button of driveButtons) button.onclick = () => {
-    if (canDrive() && vehicle) post('drive', button.dataset.drive);
+    if (canDrive() && vehicle) sendCommand('drive', button.dataset.drive);
   };
   window.addEventListener('pagehide', () => {
     clearTimeout(sceneExpiry);

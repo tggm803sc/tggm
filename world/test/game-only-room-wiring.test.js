@@ -6,7 +6,13 @@ import { createGameOnlyRoomWiring } from '../game-studio/src/game-only-room-wiri
 
 const SCOPE = 'tgg-game-only-room-v1';
 const TOKEN = '0123456789abcdef0123456789abcdef';
-const wait = () => new Promise(resolve => setTimeout(resolve, 10));
+const until = async (check, message) => {
+  const limit = Date.now() + 1000;
+  while (!check()) {
+    if (Date.now() > limit) throw new Error(message);
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+};
 
 function fakeRoom({ roomId = 'qa-room', proofFor = id => 'room-ack-' + id, autoAck = true } = {}) {
   const sent = [];
@@ -39,6 +45,7 @@ function fakeRoom({ roomId = 'qa-room', proofFor = id => 'room-ack-' + id, autoA
       emit({ scope: SCOPE, token: TOKEN, roomId: room, kind: 'ack', grantId, proof }),
     offers: () => sent.filter(m => m.kind === 'offer'),
     steps: () => sent.filter(m => m.kind === 'step-forward'),
+    commands: () => sent.filter(m => m.kind === 'command'),
     revokes: () => sent.filter(m => m.kind === 'revoke'),
     closed: () => closed,
   };
@@ -70,10 +77,10 @@ async function connected(t, overrides = {}) {
   const f = fixture(t, overrides);
   f.room.feed();
   assert.equal(f.wiring.offerGrant(), true);
-  await wait();
+  await until(() => f.wiring.status().offer && f.wiring.status().awaitingAcknowledgement,
+    'The room offer was not recorded.');
   assert.equal(f.wiring.approve(), true);
-  await wait();
-  assert.equal(f.wiring.status().connected, true);
+  await until(() => f.wiring.status().connected, 'The room did not become connected.');
   return f;
 }
 
@@ -87,7 +94,7 @@ test('room adapter requires a disposable named room, token and transport', () =>
 
 test('wiring requires a disposable room, named receiver, proof and verification', () => {
   const room = { disposable: true, roomId: 'qa-room',
-    offer() {}, stepForward() {}, revoke() {}, onAck() {}, onFeed() {}, onDisconnect() {}, close() {} };
+    offer() {}, stepForward() {}, command() {}, revoke() {}, onAck() {}, onFeed() {}, onDisconnect() {}, close() {} };
   const base = {
     room,
     receiver: { clientId: 'qa-agent', proof: 'pair-7f3a' },
@@ -111,54 +118,102 @@ test('wires one offer, approval, forward step and Take Back through the room', a
   assert.equal(f.room.offers()[0].roomId, 'qa-room');
 
   assert.equal(f.wiring.stepForward(), true);
-  await wait();
-  assert.equal(f.room.steps().length, 1);
+  await until(() => f.room.steps().length === 1, 'The forward step did not reach the room.');
   assert.equal(f.room.steps()[0].grantId, grantId);
   assert.equal(f.room.steps()[0].sequence, 1);
   assert.equal(f.wiring.stepForward(), false, 'second step is rejected');
   assert.equal(f.room.steps().length, 1);
 
   assert.equal(f.wiring.takeBack(), true);
-  await wait();
-  assert.equal(f.room.revokes().length, 1);
+  await until(() => f.room.revokes().length === 1, 'Take Back did not reach the room.');
   assert.equal(f.room.revokes()[0].grantId, grantId);
   assert.equal(f.wiring.status().connected, false);
   assert.equal(f.wiring.stepForward(), false);
   assert.equal(f.room.steps().length, 1);
 });
 
+test('routes bounded commands through the host and room after connection', async t => {
+  const f = fixture(t);
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 'w' }), false);
+  f.room.feed();
+  assert.equal(f.wiring.offerGrant(), true);
+  await until(() => f.wiring.status().offer && f.wiring.status().awaitingAcknowledgement,
+    'The room offer was not recorded.');
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 'w' }), false, 'no command before approval');
+  assert.equal(f.wiring.approve(), true);
+  await until(() => f.wiring.status().connected, 'The room did not become connected.');
+  const grantId = f.wiring.status().offer.grantId;
+
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 'Enter' }), false, 'unknown action is rejected');
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 'w' }), true);
+  assert.equal(f.wiring.command({ kind: 'drive', key: 'wa' }), true);
+  assert.equal(f.wiring.command({ kind: 'corridor-look', key: { target: 'trees', variant: 'tall' } }), true);
+  await until(() => f.room.commands().length === 3, 'The commands did not reach the room.');
+  assert.deepEqual(f.room.commands().map(message => message.sequence), [1, 2, 3]);
+  assert.deepEqual(f.room.commands().map(message => message.command), [
+    { kind: 'pulse', key: 'w' },
+    { kind: 'drive', key: 'wa' },
+    { kind: 'corridor-look', key: { target: 'trees', variant: 'tall' } },
+  ]);
+  assert.deepEqual(f.room.commands()[0], {
+    scope: SCOPE, token: TOKEN, roomId: 'qa-room', kind: 'command',
+    grantId, sequence: 1, command: { kind: 'pulse', key: 'w' },
+  });
+
+  assert.equal(f.wiring.takeBack(), true);
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 's' }), false);
+});
+
 test('a bad room acknowledgement does not connect; a later good one does', async t => {
-  const f = fixture(t, { roomOptions: { proofFor: () => 'wrong-proof' } });
+  let checks = 0;
+  const f = fixture(t, {
+    roomOptions: { proofFor: () => 'wrong-proof' },
+    wiring: {
+      verifyGameAck: ({ grantId, roomId, proof }) => {
+        checks++;
+        return roomId === 'qa-room' && proof === 'room-ack-' + grantId;
+      },
+    },
+  });
   f.room.feed();
   f.wiring.offerGrant();
-  await wait();
-  f.wiring.approve();
-  await wait();
+  await until(() => f.wiring.status().offer && f.wiring.status().awaitingAcknowledgement,
+    'The room offer was not recorded.');
+  assert.equal(f.wiring.approve(), true);
+  await until(() => checks > 0, 'The bad room acknowledgement was not checked.');
   assert.equal(f.wiring.status().connected, false);
   assert.equal(f.wiring.stepForward(), false);
   assert.equal(f.room.steps().length, 0);
 
   const grantId = f.wiring.status().offer.grantId;
   f.room.ack(grantId, 'room-ack-' + grantId);
-  await wait();
-  assert.equal(f.wiring.status().connected, true);
+  await until(() => f.wiring.status().connected, 'The good room acknowledgement did not connect.');
 });
 
 test('an acknowledgement for another room is ignored', async t => {
-  const f = fixture(t, { roomOptions: { autoAck: false } });
+  let checks = 0;
+  const f = fixture(t, {
+    roomOptions: { autoAck: false },
+    wiring: {
+      verifyGameAck: ({ grantId, roomId, proof }) => {
+        checks++;
+        return roomId === 'qa-room' && proof === 'room-ack-' + grantId;
+      },
+    },
+  });
   f.room.feed();
   f.wiring.offerGrant();
-  await wait();
+  await until(() => f.wiring.status().offer && f.wiring.status().awaitingAcknowledgement,
+    'The room offer was not recorded.');
   const grantId = f.wiring.status().offer.grantId;
   f.room.ack(grantId, 'room-ack-' + grantId, 'other-room');
-  f.wiring.approve();
-  await wait();
+  assert.equal(checks, 0, 'an acknowledgement for another room is dropped');
+  assert.equal(f.wiring.approve(), true);
   assert.equal(f.wiring.status().connected, false);
   assert.equal(f.wiring.stepForward(), false);
 
   f.room.ack(grantId, 'room-ack-' + grantId);
-  await wait();
-  assert.equal(f.wiring.status().connected, true);
+  await until(() => f.wiring.status().connected, 'The room acknowledgement did not connect.');
 });
 
 test('feed loss revokes the grant and blocks movement', async t => {
@@ -177,8 +232,7 @@ test('room disconnect revokes, closes and blocks further movement', async t => {
   const f = await connected(t);
   const grantId = f.wiring.status().offer.grantId;
   f.room.disconnect();
-  await wait();
-  assert.equal(f.wiring.status().closed, true);
+  await until(() => f.wiring.status().closed, 'The room disconnect did not close the wiring.');
   assert.equal(f.wiring.status().connected, false);
   assert.equal(f.room.revokes().length, 1);
   assert.equal(f.room.revokes()[0].grantId, grantId);
@@ -190,10 +244,9 @@ test('room disconnect revokes, closes and blocks further movement', async t => {
 test('a stale acknowledgement after Take Back cannot re-arm', async t => {
   const f = await connected(t);
   const grantId = f.wiring.status().offer.grantId;
-  f.wiring.takeBack();
-  await wait();
+  assert.equal(f.wiring.takeBack(), true);
+  await until(() => f.room.revokes().length === 1, 'Take Back did not reach the room.');
   f.room.ack(grantId, 'room-ack-' + grantId);
-  await wait();
   assert.equal(f.wiring.status().connected, false);
   assert.equal(f.wiring.status().offer, null);
   assert.equal(f.wiring.stepForward(), false);
@@ -203,7 +256,8 @@ test('a new offer replaces and revokes the old grant', async t => {
   const f = await connected(t);
   const oldId = f.wiring.status().offer.grantId;
   assert.equal(f.wiring.offerGrant(), true);
-  await wait();
+  await until(() => f.wiring.status().offer && f.wiring.status().offer.grantId !== oldId &&
+    f.wiring.status().awaitingAcknowledgement, 'The new offer was not recorded.');
   const newId = f.wiring.status().offer.grantId;
   assert.notEqual(newId, oldId);
   assert.equal(f.room.revokes().length, 1);
@@ -211,8 +265,7 @@ test('a new offer replaces and revokes the old grant', async t => {
   assert.equal(f.room.offers().length, 2);
   assert.equal(f.wiring.status().connected, false);
   assert.equal(f.wiring.approve(), true);
-  await wait();
-  assert.equal(f.wiring.status().connected, true);
+  await until(() => f.wiring.status().connected, 'The new offer did not connect.');
 });
 
 test('close is idempotent and blocks further room calls', async t => {
@@ -223,6 +276,7 @@ test('close is idempotent and blocks further room calls', async t => {
   assert.equal(f.room.closed(), true);
   assert.equal(f.wiring.offerGrant(), false);
   assert.equal(f.wiring.stepForward(), false);
+  assert.equal(f.wiring.command({ kind: 'pulse', key: 'w' }), false);
   assert.equal(f.wiring.takeBack(), false);
 });
 
@@ -230,14 +284,14 @@ test('a stale revoke does not clear a newer offer', async t => {
   const f = await connected(t);
   const oldId = f.wiring.status().offer.grantId;
   assert.equal(f.wiring.offerGrant(), true);
-  await wait();
+  await until(() => f.wiring.status().offer && f.wiring.status().offer.grantId !== oldId &&
+    f.wiring.status().awaitingAcknowledgement, 'The new offer was not recorded.');
   const newId = f.wiring.status().offer.grantId;
   assert.equal(f.wiring.approve(), true);
-  await wait();
+  await until(() => f.wiring.status().connected, 'The new offer did not connect.');
   f.adapter.revoke(oldId);
   assert.equal(f.wiring.stepForward(), true);
-  await wait();
-  assert.equal(f.room.steps().length, 1);
+  await until(() => f.room.steps().length === 1, 'The forward step did not reach the room.');
   assert.equal(f.room.steps()[0].grantId, newId);
 });
 

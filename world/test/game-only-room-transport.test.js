@@ -166,6 +166,56 @@ test('game disarm and explicit disconnect emit one disconnected event and close'
   assert.equal(closed.messages.length, 0);
 });
 
+test('only allowed local and live-editor commands cross an acknowledged grant in order', () => {
+  const { transport, sent } = fixture();
+  assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 1,
+    command: { kind: 'pulse', key: 'w' } })), /not confirmed/);
+  transport.send(roomMessage('offer', { grantId: 'grant-1' }));
+  assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 1,
+    command: { kind: 'pulse', key: 'w' } })), /not confirmed/);
+  transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 1 }));
+
+  const layout = { building: { x: -76, z: 600, finish: 'brick' },
+    road: { x1: -32, z1: 532, x2: -58, z2: 584 } };
+  const commands = [
+    [{ kind: 'pulse', key: 'w' }, { kind: 'pulse', key: 'w' }],
+    [{ kind: 'pulse', key: 'e' }, { kind: 'pulse', key: 'e' }],
+    [{ kind: 'drive', key: 'wa' }, { kind: 'drive', key: 'wa' }],
+    [{ kind: 'exit-guide-contrast', key: true }, { kind: 'exit-guide-contrast', key: true }],
+    [{ kind: 'corridor-look', key: { target: 'trees', variant: 'tall' } },
+      { kind: 'corridor-look', key: { target: 'trees', variant: 'tall' } }],
+    [{ kind: 'corridor-layout', key: layout }, { kind: 'corridor-layout', key: layout }],
+  ];
+  commands.forEach(([command], index) => {
+    assert.equal(transport.send(roomMessage('command', {
+      grantId: 'grant-1', sequence: index + 1, command,
+    })), true);
+  });
+  assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 6,
+    command: { kind: 'pulse', key: 'w' } })), /not next/);
+  for (const bad of [
+    { kind: 'pulse', key: 'Enter' },
+    { kind: 'drive', key: 'asd' },
+    { kind: 'corridor-look', key: { target: 'roads', variant: 'move' } },
+    { kind: 'corridor-layout', key: { building: null } },
+    { kind: 'update-checkpoint', key: 'a'.repeat(32) },
+  ]) {
+    assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 7,
+      command: bad })), /Unsupported game command/);
+  }
+  assert.deepEqual(sent, [{ kind: 'grant' }, ...commands.map(([, expected]) => expected)]);
+
+  const next = fixture();
+  next.transport.send(roomMessage('offer', { grantId: 'grant-1' }));
+  next.transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 1 }));
+  next.transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 1,
+    command: { kind: 'pulse', key: 'w' } }));
+  next.transport.send(roomMessage('offer', { grantId: 'grant-2' }));
+  next.transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 2 }));
+  assert.equal(next.transport.send(roomMessage('command', { grantId: 'grant-2', sequence: 1,
+    command: { kind: 'pulse', key: 'a' } })), true);
+});
+
 test('PR #821 room wiring runs offer, ack, one forward step and Take Back through the transport', async t => {
   const sent = [];
   let sequence = 0;

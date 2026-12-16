@@ -50,6 +50,7 @@ export function createBetaRoomHandoff({
     offerGrant: () => wiring.offerGrant(),
     approve: () => wiring.approve(),
     stepForward: () => wiring.stepForward(),
+    command: (kind, key) => wiring.command({ kind, key }),
     takeBack: reason => wiring.takeBack(reason),
     close: () => wiring.close(),
     status: () => wiring.status(),

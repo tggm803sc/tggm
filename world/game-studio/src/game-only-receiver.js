@@ -3,6 +3,8 @@
  * host is registered by this module. The isolated host supplies the port and
  * the game callbacks, and must clear the grant on room/transport teardown.
  */
+import { normalizeGameOnlyCommand } from './game-only-commands.js';
+
 const TICKET_MS = 5000;
 const FEED_MS = 1800;
 const NAME = /^[A-Za-z0-9_-]{1,48}$/;
@@ -54,7 +56,7 @@ export function createGameReceiver({ disposable = false, clientId, port, game,
     if (closed || !live()) return false;
     takeBack('replaced');
     grant = { id:random(), room, expires:now() + leaseMs,
-      receiver:false, game:false, stepped:false };
+      receiver:false, game:false, stepped:false, commandSequence:0 };
     const current = grant;
     send('offered', { grantId:current.id, roomId:current.room });
     if (grant !== current) return false;
@@ -85,6 +87,15 @@ export function createGameReceiver({ disposable = false, clientId, port, game,
       try { game.stepForward(id); }
       catch { takeBack('step-not-confirmed'); return; }
       send('step-forwarded', { grantId:id, sequence:1 });
+    } else if (data.kind === 'command' && connected()) {
+      if (!Number.isSafeInteger(data.sequence) || data.sequence !== grant.commandSequence + 1) return;
+      const command = normalizeGameOnlyCommand(data.command);
+      if (!command || typeof game.command !== 'function') return;
+      grant.commandSequence = data.sequence; // Consume before crossing the game boundary.
+      const id = grant.id;
+      try {
+        if (game.command(id, command) === false) throw new Error('Command not confirmed.');
+      } catch { takeBack('command-not-confirmed'); return; }
     }
   }
   const portClosed = () => close();

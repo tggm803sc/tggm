@@ -7,6 +7,7 @@
  * to receiveGameMessage().
  */
 import { SCOPE as STUDIO_SCOPE } from '../../src/world/game/beta-room-bridge.js';
+import { normalizeGameOnlyCommand } from './game-only-commands.js';
 
 export const ROOM_SCOPE = 'tgg-game-only-room-v1';
 const NAME = /^[A-Za-z0-9_-]{1,48}$/;
@@ -20,6 +21,7 @@ export function createGameOnlyRoomTransport({ roomId, token, sendToGame } = {}) 
   let offeredGrant = null;
   let ackedGrant = null;
   let ackProof = null;
+  let commandSequence = 0;
   const listeners = new Set();
 
   const emit = message => { for (const listener of [...listeners]) listener(message); };
@@ -30,6 +32,7 @@ export function createGameOnlyRoomTransport({ roomId, token, sendToGame } = {}) 
     offeredGrant = null;
     ackedGrant = null;
     ackProof = null;
+    commandSequence = 0;
   };
   const forward = (kind, key) => {
     const sent = key === undefined ? sendToGame(kind) : sendToGame(kind, key);
@@ -61,6 +64,7 @@ export function createGameOnlyRoomTransport({ roomId, token, sendToGame } = {}) 
       offeredGrant = grantId;
       ackedGrant = null;
       ackProof = null;
+      commandSequence = 0;
       return true;
     }
     if (message.kind === 'step-forward') {
@@ -69,6 +73,19 @@ export function createGameOnlyRoomTransport({ roomId, token, sendToGame } = {}) 
         fail('The game has not confirmed this grant.');
       }
       forward('pulse', 'w');
+      return true;
+    }
+    if (message.kind === 'command') {
+      if (offeredGrant !== grantId || ackedGrant !== grantId) {
+        fail('The game has not confirmed this grant.');
+      }
+      if (!Number.isSafeInteger(message.sequence) || message.sequence !== commandSequence + 1) {
+        fail('The command sequence is not next.');
+      }
+      const command = normalizeGameOnlyCommand(message.command);
+      if (!command) fail('Unsupported game command.');
+      forward(command.kind, command.key);
+      commandSequence = message.sequence;
       return true;
     }
     if (message.kind === 'revoke') {
