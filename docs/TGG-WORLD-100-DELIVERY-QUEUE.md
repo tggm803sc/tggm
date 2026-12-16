@@ -63,7 +63,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 | ID | Deliverable |
 |---|---|
 | 041 | Keep the optional CGI candidate behind matched nonblank frames, Android fallback and independent review. **Exact [#723](https://github.com/tggm803sc/tggm/pull/723) draft proof:** matched nonblank Chester bedroom, Meridian and Studio 808 frames and unchanged default Android fallback passed. All nine hosted checks passed; independent human review is still outstanding. Not published. |
-| 042 | Carry the approved lighting into one extra house room with matched-camera comparison. |
+| 042 | Carry the approved lighting into one extra house room with matched-camera comparison. **Verified on exact [CGI draft #723](https://github.com/tggm803sc/tggm/pull/723):** same living-room dusk camera and furniture; optional desktop look warmed the ceiling-lamp glow and cooled sofa shadows. Emulated Android retained the mobile-low standard look, without desktop glow. Three nonblank Chromium captures passed, isolated save sentinel unchanged. No physical device or release. |
 | 043 | Compare road, building, jacket, vehicle and furniture materials under reference lighting. |
 | 044 | Verify car, wet-road and wood-floor reflections at normal gameplay distance. |
 | 045 | Compare Chester planting variants on the same route and quality preset. **Existing three-way draft [#651](https://github.com/tggm803sc/tggm/pull/651):** six matched static driving-camera windows compare original/global/per-clump grass under Mobile Low. This is not a matched walking route or a production winner decision; keep the original draw-call gate. |
