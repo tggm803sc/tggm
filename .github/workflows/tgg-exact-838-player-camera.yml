@@ -17,8 +17,9 @@ jobs:
       TGG_SEQUENCE_01_GPS: '1'
       TGG_SEQUENCE_01_MINDSET: '1'
       TGG_INPUT: touch
-      TGG_EVIDENCE_DIR: ${{ runner.temp }}/exact-838-evidence
     steps:
+      - name: Initialize runner-local evidence path
+        run: echo "TGG_EVIDENCE_DIR=$RUNNER_TEMP/exact-838-evidence" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
