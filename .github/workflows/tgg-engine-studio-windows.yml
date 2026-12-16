@@ -47,6 +47,25 @@ jobs:
             $bad = Start-Process -FilePath $exe -ArgumentList '--validate-package' -WindowStyle Hidden -Wait -PassThru
             if ($bad.ExitCode -ne 2) { throw 'Native EXE did not reject a missing build stamp.' }
           } finally { Move-Item -LiteralPath $moved -Destination $stamp }
+      - name: Verify the native toolbar QA launch contract (no game window or test browser)
+        run: |
+          $root = (Resolve-Path out/TGG-Engine-Studio).Path
+          $exe = Join-Path $root 'TGG-Engine-Studio.exe'
+          $qa = Join-Path $root 'qa'
+          $absent = Start-Process -FilePath $exe -ArgumentList '--verify-local-qa' -WindowStyle Hidden -Wait -PassThru
+          if ($absent.ExitCode -ne 2) { throw 'Native QA did not fail closed without its bundled runtime.' }
+          if (Test-Path $qa) { throw 'Unexpected QA files in the portable build.' }
+          New-Item -ItemType Directory -Path $qa | Out-Null
+          try {
+            Copy-Item (Get-Command node).Source (Join-Path $qa 'node.exe')
+            Copy-Item world/scripts/local-qa-engine-studio.mjs, world/scripts/local-qa-auto-next.mjs -Destination $qa
+            $probe = Start-Process -FilePath $exe -ArgumentList '--verify-local-qa' -WindowStyle Hidden -Wait -PassThru
+            if ($probe.ExitCode -ne 0) { throw 'Native QA could not verify the packaged build on its own test server.' }
+          } finally {
+            Remove-Item -LiteralPath $qa -Recurse -Force
+          }
+          node --test world/scripts/local-qa-auto-next.test.mjs world/scripts/local-qa-engine-studio.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check resumable delivery in the Windows Studio executable
         run: |
           $exe = (Resolve-Path out/TGG-Engine-Studio/TGG-Engine-Studio.exe).Path
@@ -98,5 +117,59 @@ jobs:
         with:
           name: TGG-Engine-Studio-Windows-x64
           path: out/TGG-Engine-Studio
+          if-no-files-found: error
+          retention-days: 7
+      - name: Stage a separate QA-enabled copy, leaving normal Studio unchanged
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stock = (Resolve-Path out/TGG-Engine-Studio).Path
+          $root = Join-Path (Resolve-Path out).Path 'TGG-Engine-Studio-Local-QA'
+          Copy-Item -LiteralPath $stock -Destination $root -Recurse
+          $qa = Join-Path $root 'qa'
+          New-Item -ItemType Directory -Path $qa,(Join-Path $qa 'node_modules') | Out-Null
+          $node = (Get-Command node).Source
+          Copy-Item -LiteralPath $node -Destination (Join-Path $qa 'node.exe')
+          $license = Join-Path (Split-Path $node) 'LICENSE'
+          if (Test-Path -LiteralPath $license) {
+            Copy-Item -LiteralPath $license -Destination (Join-Path $qa 'NODE-LICENSE')
+          } else {
+            $version = & $node --version
+            if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Unexpected Node version.' }
+            Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile (Join-Path $qa 'NODE-LICENSE')
+          }
+          foreach ($script in @('local-qa-engine-studio.mjs','local-qa-auto-next.mjs','local-qa-browser-guard.mjs','accept-richburg-rest-parking.mjs','accept-chester-market.mjs')) {
+            Copy-Item -LiteralPath "world/scripts/$script" -Destination $qa
+          }
+          foreach ($module in @('playwright','playwright-core')) {
+            Copy-Item -LiteralPath "world/node_modules/$module" -Destination (Join-Path $qa 'node_modules') -Recurse
+          }
+          $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $qa 'browsers'
+          & (Join-Path $qa 'node.exe') (Join-Path $qa 'node_modules/playwright/cli.js') install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'The pinned Playwright browser did not install into the QA package.' }
+          $exe = Join-Path $root 'TGG-Engine-Studio.exe'
+          $probe = Start-Process -FilePath $exe -ArgumentList '--verify-local-qa' -WindowStyle Hidden -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'The QA-enabled EXE did not verify its exact bundled game.' }
+          $smoke = @'
+          const assert = require('node:assert/strict');
+          const { chromium } = require('./node_modules/playwright');
+          (async () => {
+            const browser = await chromium.launch({ headless: true });
+            try {
+              const page = await browser.newPage();
+              await page.setContent('<title>Disposable QA test</title>');
+              assert.equal(await page.title(), 'Disposable QA test');
+            } finally { await browser.close(); }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          '@
+          Push-Location $qa
+          try {
+            & (Join-Path $qa 'node.exe') -e $smoke
+            if ($LASTEXITCODE -ne 0) { throw 'Bundled Chromium could not open a fresh disposable page.' }
+          } finally { Pop-Location }
+          if (Test-Path (Join-Path $stock 'qa')) { throw 'QA files leaked into the normal Studio package.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Engine-Studio-Local-QA-Windows-x64
+          path: out/TGG-Engine-Studio-Local-QA
           if-no-files-found: error
           retention-days: 7
