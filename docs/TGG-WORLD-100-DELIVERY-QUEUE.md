@@ -36,14 +36,14 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 |---|---|
 | 021 | On the seated-breakfast candidate, test Cancel, finish, one daily meal and Continue. **Hosted keyboard and emulated touch passed** on [seated breakfast #719](https://github.com/tggm803sc/tggm/actions/runs/49600509383), 29 steps each: early Cancel, one free meal, duplicate refusal, and Continue. #719 stays stacked on #717 and blocked for release pending independent approval. |
 | 022 | Verify keyboard and touch can enter and leave the breakfast chair without snagging. **Partial #719 proof:** normal keyboard/touch approach to the chair and automatic return to the same clear standing position passed. A separate normal walk away after the stand and physical phone testing were not exercised. |
-| 023 | Reflect packed belongings in the bedroom without advancing Moving Day early. |
+| 023 | Reflect packed belongings in the bedroom without advancing Moving Day early. **Draft:** [#760](https://github.com/tggm803sc/tggm/pull/760) shows tape and labels on the original bedroom cartons after Pack without adding an objective or changing collisions. Hosted proof pending. |
 | 024 | Tie the farewell to normal gameplay and return control cleanly. **Baseline (`c32305a`):** the continuous opening used normal pack/gear actions, then existing family interaction and breakfast; walking and departure remained available. This verifies the existing interaction, not a new explicit post-pack farewell or animation. |
-| 025 | Keep the 2B lease, door and mailbox consistent when keys are issued. |
-| 026 | Add one selectable first-evening apartment task without a mandatory cinematic. |
-| 027 | Verify the intended 3D fridge model rotates in preview without charging. |
-| 028 | Verify furniture Cancel, placement, one charge, seating collision and restoration. |
-| 029 | Verify washer/dryer cycles survive leaving and reload without charging twice. |
-| 030 | Show apartment charges before confirmation and let the player decline without losing cash. |
+| 025 | Keep the 2B lease, door and mailbox consistent when keys are issued. **Localhost baseline:** the #010 fresh opening obtained the lease and keys, used the physical 2B door and carried boxes. Mailboxes were decorative on current main; authoritative status interaction in development. |
+| 026 | Add one selectable first-evening apartment task without a mandatory cinematic. **Existing draft proof:** [#624](https://github.com/tggm803sc/tggm/pull/624) passed 10 hosted checks and 157 route steps for explicit no-charge finish, Continue and physical return home. Alternative bed route passed separately on #561. Unmerged; newer Build/Buy integration needs separate proof. |
+| 027 | Verify the intended 3D fridge model rotates in preview without charging. **Exact simulated-touch draft proof:** [#706](https://github.com/tggm803sc/tggm/actions/runs/49541462104/job/152531465720) rendered the original 3D fridge, placed it at 270°, charged $145 once, and restored it on Continue. Preview/rotation source checks passed; not physical Android or live. |
+| 028 | Verify furniture Cancel, placement, one charge, seating collision and restoration. **Exact simulated-touch draft proof:** [#706](https://github.com/tggm803sc/tggm/actions/runs/49541462104/job/152531465720) canceled preview, bought the layout once for $120, used the stool and restored the layout on Continue. |
+| 029 | Verify washer/dryer cycles survive leaving and reload without charging twice. **Prior released browser proof:** [#409](https://github.com/tggm803sc/tggm/pull/409), shipped at `d08c79c`, passed staged Chromium wash → save/reload → dry → collect, $5 exactly once. Not replayed on current localhost. |
+| 030 | Show apartment charges before confirmation and let the player decline without losing cash. **Verified UX gap on `c32305a`:** fresh staged office visit showed only ‘speak to the leasing office,’ then first E signed a 12-month $860/month lease and issued keys. This starter case had $0 deposit; a separate normal Moving Day visit charged $100. The terms appeared only on a subsequent interaction, with no pre-sign quote or decline. |
 
 ## 4. Locations and world life
 | ID | Deliverable |
