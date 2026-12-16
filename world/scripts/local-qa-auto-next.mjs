@@ -58,7 +58,7 @@ export async function verifyBuild({ url, sha }, signal) {
 
 export async function runBatch(options, {
   verify = verifyBuild, execute = launchTask, signal = new AbortController().signal,
-  output = () => {}, intervalMs = 2000, attemptMs = 5 * 60 * 1000,
+  output = () => {}, intervalMs = 2000, attemptMs = 12 * 60 * 1000,
 } = {}) {
   options = checkedOptions(options);
   const receipt = { schema: 'tgg-world-local-qa/v1', buildId: options.sha,
