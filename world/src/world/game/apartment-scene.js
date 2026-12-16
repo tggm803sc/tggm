@@ -510,6 +510,14 @@ function unitInterior(root, colliders) {
   }
   detail('apartment-studio-panel-side', 0.04, 0.035, 1.75, warmEdge, 12.738, 1.12, -2.96);
   detail('apartment-studio-rug', 2.7, 0.018, 2.1, material('#3d4248', { roughness: 1 }), 14.6, 0.04, -0.65);
+  // The booth already has a microphone and treatment. Keep the record
+  // crate beneath the worktop, inside the desk collider and off the aisle.
+  detail('apartment-studio-crate', 0.38, 0.22, 0.36, oak, 15.54, 0.15, -1.4);
+  const sleeve = pbrMaterial('vinyl-record');
+  for (let i=0;i<7;i++) {
+    detail('apartment-studio-vinyl-'+i, 0.31, 0.31, 0.022,
+      i%3===0 ? warmEdge : sleeve, 15.54, 0.285, -1.52+i*0.04);
+  }
   detail('apartment-studio-lamp-base', 0.16, 0.045, 0.16, ink, 15.82, 0.8425, -1.62);
   detail('apartment-studio-lamp-stem', 0.035, 0.29, 0.035, steel, 15.82, 1.01, -1.62);
   detail('apartment-studio-lamp', 0.18, 0.17, 0.17, warmShade, 15.82, 1.225, -1.62);
@@ -529,6 +537,8 @@ function unitInterior(root, colliders) {
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'boxes' });
   solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#9a7748', y: 0.5, tag: 'boxes' });
   detail('apartment-box-tape', 0.1, 0.02, 0.62, material('#d6c39a'), 8.8, 1.02, -2.4);
+
+
 }
 
 export function buildApartments({ settings = {} } = {}) {

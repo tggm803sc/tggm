@@ -49,3 +49,12 @@ test('2B bath side wall blocks the player while both entrances remain clear', ()
   assert.equal(ceilingLights.length, 0, 'no new dynamic light in Mobile Low');
 });
 
+
+test('record crate sits inside the studio desk footprint below the worktop', () => {
+  const desk=bounds('apartment-studio-worktop');
+  for (const name of ['crate',...Array.from({length:7},(_,i)=>'vinyl-'+i)]) {
+    const b=bounds('apartment-studio-'+name);
+    assert.ok(b.hi[1]<desk.lo[1] && b.lo[1]>=0);
+    for (const k of [0,2]) assert.ok(b.lo[k]>=desk.lo[k] && b.hi[k]<=desk.hi[k]);
+  }
+});
