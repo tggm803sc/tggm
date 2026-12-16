@@ -10,14 +10,23 @@ try {
     await route.fulfill({ contentType: 'text/html', body: `<script>
       const token = new URL(location.href).searchParams.get('beta-room');
       let armed = false;
-      const scene = () => parent.postMessage({scope:'tgg-beta-room-v1', token, kind:'scene',
-        mode:'foot', scene:'scene-family-home', armed}, location.origin);
+      const instance='2'.repeat(32);document.documentElement.dataset.tggBetaRoomInstance=instance;
+      let sequence=0;
+      const emit=data=>parent.postMessage({scope:'tgg-beta-room-v1',token,instance,sequence:++sequence,sentAt:Date.now(),...data},location.origin);
+      const scene=()=>emit({kind:'scene',mode:'foot',scene:'scene-family-home',armed});
       addEventListener('message', ({data}) => {
         if (data.token !== token) return;
-        if (data.kind === 'grant' || data.kind === 'revoke') {
-          armed = data.kind === 'grant'; scene();
+        if (data.kind === 'grant' && data.instance===instance && /^[a-f0-9]{32}$/.test(data.grantId)) {
+          armed = true;
+          emit({kind:'state',armed,grantId:data.grantId});
+          scene();
         }
-        if (data.kind === 'pulse') window.pulse = data.key;
+        if (data.kind === 'revoke') {
+          armed = false;
+          emit({kind:'state',armed});
+          scene();
+        }
+        if(data.kind==='pulse'&&data.instance===instance)window.pulse=data.key;
       });
       scene(); setInterval(scene,125);
     </script>` });

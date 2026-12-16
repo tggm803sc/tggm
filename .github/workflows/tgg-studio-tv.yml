@@ -6,13 +6,14 @@ on:
       - 'world/scripts/accept-studio-tv.mjs'
       - 'world/scripts/accept-team-viewer.mjs'
       - 'world/scripts/accept-team-viewer-fixture.mjs'
+      - 'world/scripts/accept-studio-jordan-lock.mjs'
       - '.github/workflows/tgg-studio-tv.yml'
 permissions:
   contents: read
 jobs:
   fullscreen-handoff:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -30,6 +31,9 @@ jobs:
             curl --fail --silent http://127.0.0.1:4173/game-studio/ >/dev/null && break
             sleep 1
           done
+          node --test test/studio-connection-state.test.js
           node scripts/accept-studio-tv.mjs
           node scripts/accept-team-viewer-fixture.mjs http://127.0.0.1:4173/game-studio/
           node scripts/accept-team-viewer.mjs http://127.0.0.1:4173/game-studio/
+
+          node scripts/accept-studio-jordan-lock.mjs http://127.0.0.1:4173/world.html

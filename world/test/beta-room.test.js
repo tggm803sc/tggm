@@ -27,9 +27,10 @@ test('controls are only short movement, brake and interaction commands', () => {
 });
 
 test('handoff has no countdown but revoke, hide and teardown stop input', t => {
-  const parent = { postMessage() {} };
+  const outgoing=[];
+  const parent={postMessage(value){outgoing.push(value);}};
   const win = Object.assign(new EventTarget(), { parent });
-  const doc = Object.assign(new EventTarget(), { hidden: false, querySelector: () => null });
+  const doc=Object.assign(new EventTarget(),{documentElement:{dataset:{}},hidden:false,querySelector:()=>null});
   t.mock.method(Date, 'now', () => 0);
   const globals = { window: win, document: doc, location: { origin: host.origin, search: '?beta-room=' + host.token } };
   const restore = [];
@@ -45,9 +46,10 @@ test('handoff has no countdown but revoke, hide and teardown stop input', t => {
     betaMove: (key, ms) => { moves++; inputs.push([key, ms]); return () => { stops++; }; },
   });
   t.after(() => { try { dispose(); } finally { restore.forEach(fn => fn()); } });
-  const send = (kind, key) => {
+  assert.ok(validBetaId(doc.documentElement.dataset.tggBetaRoomInstance));
+  const send = (kind, key, fields={}) => {
     const message = new Event('message');
-    Object.assign(message, event({ kind, key }, { source: parent }));
+    Object.assign(message, event({kind,key,...fields},{source:parent}));
     win.dispatchEvent(message);
   };
   send('pulse', 'w'); assert.equal(moves, 0);
@@ -66,6 +68,25 @@ test('handoff has no countdown but revoke, hide and teardown stop input', t => {
   mode = 'vehicle'; send('drive', 'wa');
   assert.deepEqual(inputs.slice(-2), [['w', 900], ['a', 900]]);
   send('revoke'); assert.equal(moves, 5); assert.equal(stops, 5);
+  const grantId='d'.repeat(32),instance=doc.documentElement.dataset.tggBetaRoomInstance;
+  send('grant',undefined,{grantId,instance,sentAt:Date.now()-3500});
+  send('pulse','w',{grantId,instance,sentAt:Date.now()});assert.equal(moves,5,'expired grant denied');
+  send('grant',undefined,{grantId,instance:'f'.repeat(32),sentAt:Date.now()});
+  send('pulse','w',{grantId,instance,sentAt:Date.now()});assert.equal(moves,5,'scoped grant cannot arm a different document');
+  send('grant',undefined,{grantId,instance,sentAt:Date.now()});
+  const ack=outgoing.at(-1);
+  assert.equal(ack.grantId,grantId);assert.equal(ack.instance,doc.documentElement.dataset.tggBetaRoomInstance);
+  assert.ok(ack.sequence>1&&Number.isSafeInteger(ack.sentAt));
+  send('pulse','w');send('pulse','w',{grantId,instance,sentAt:Date.now()-500});
+  send('pulse','w',{grantId:'e'.repeat(32),instance,sentAt:Date.now()});assert.equal(moves,5,'old or missing authority denied');
+  send('pulse','w',{grantId,instance:'f'.repeat(32),sentAt:Date.now()});
+  assert.equal(moves,5,'scoped pulse cannot affect a different document');
+  Date.now.mock.mockImplementation(()=>26*60*60*1000);
+  send('pulse','w',{grantId,instance,sentAt:Date.now()});assert.equal(moves,6,'healthy granted session still accepts fresh input');
+  dispose();dispose();
+  assert.equal(doc.documentElement.dataset.tggBetaRoomInstance,undefined,'teardown clears only its document marker');
+  send('grant',undefined,{grantId,instance,sentAt:Date.now()});send('pulse','w',{grantId,instance,sentAt:Date.now()});
+  assert.equal(moves,6);assert.equal(stops,6);
 });
 
 test('live truck readout only includes finite game coordinates, heading and speed', () => {
