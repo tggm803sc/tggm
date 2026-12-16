@@ -174,6 +174,7 @@ export function readEntry(save) {
       movingDay: {
         done: Array.isArray(raw.movingDay?.done) ? raw.movingDay.done : [],
         startedAt: Number(raw.movingDay?.startedAt) || 0,
+        ...(raw.movingDay?.firstNightClosed === true ? { firstNightClosed: true } : {}),
       },
       startedAt: Number(raw.startedAt) || 0,
       legacy: false,
@@ -368,7 +369,7 @@ export function continueDecision(save, { nextMissionId = null } = {}) {
     return { kind: 'free-roam', target: 'scene-corridor', label: 'Continue Your Story', detail: 'On I-77 · resume the drive toward Charlotte' };
   }
   if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'first-apartment') {
-    return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: 'At 721 East · continue your Charlotte life' };
+    return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: moving.chapterClosed ? 'At 721 East · Moving Day complete · continue your Charlotte life' : 'At 721 East · continue your Charlotte life' };
   }
   if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'chester') {
     return { kind: 'free-roam', target: 'scene-neighborhood', label: 'Continue Your Story', detail: 'In Chester · continue Moving Day' };
@@ -440,7 +441,10 @@ export function movingDayState(save) {
     origin: entry.origin,
     done: [...done],
     total: MOVING_DAY.length,
+    // The existing departure checklist still drives the same story gates.
+    // Finishing the first night is a separate, explicit closing action.
     complete: done.size >= MOVING_DAY.length,
+    chapterClosed: entry.movingDay.firstNightClosed === true,
     rows: MOVING_DAY.map((row) => ({
       ...row, done: done.has(row.id),
       ...(awaitingStarterGarageDeparture(save) && row.id === 'load'
@@ -478,7 +482,7 @@ export function completeMovingDay(save, id, at = Date.now()) {
     already: false,
     state,
     line: state.complete
-      ? `Moving Day complete · ${row.label} · ${state.total}/${state.total}`
+      ? `Moving Day · home checklist complete · finish your first night at 721 East`
       : `Moving Day · ${row.label} · ${done.size}/${state.total}`,
   };
 }

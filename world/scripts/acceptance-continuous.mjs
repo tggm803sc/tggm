@@ -20,6 +20,7 @@
  */
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -40,6 +41,8 @@ const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
 const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+const returnAfterNight = process.env.TGG_FIRST_NIGHT_RETURN === '1';
+if (returnAfterNight && (!chapterOne || firstCareer)) throw new Error('The first-night return needs the normal opening chapter route.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -456,7 +459,11 @@ async function movingDay() {
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
   if (pending) {
     for (const [x,z,label,tolerance] of [
-      [7.75,3.0,'kitchen east aisle',0.38], [8.35,3.25,'garage side door approach',0.27],
+      [7.75,3.0,'kitchen east aisle',0.38],
+      // A keyboard step can settle slightly off center while still lined up
+      // with the clear doorway (z 2.4–4.1). Do not make it chase a point along
+      // the wall; the next tight waypoint proves it physically crossed.
+      [8.35,touch ? 3.25 : 3.30,'garage side door approach',touch ? 0.27 : 0.42],
       [10.05,3.25,'inside garage',0.27], [10.52,2.91,'garage car loading side',0.42],
     ]) await walkTo(x,z,{tolerance,timeout:45000,label});
     await captureCheckpoint('garage-starter-car');
@@ -690,9 +697,10 @@ async function driveToCharlotte() {
   if (parked.scene !== 'scene-apartments') fail('apartments:parked', `expected apartments, got ${parked.scene}`);
 }
 
-async function driveUntil(key, predicate, checkpoint) {
+async function driveUntil(key, predicate, checkpoint, { speedCap = null } = {}) {
   const deadline = Date.now() + 60000;
-  await controls.down(key);
+  const limited = key === 'w' && speedCap !== null;
+  if (!limited) await controls.down(key);
   try {
     while (Date.now() < deadline) {
       const [currentScene, state] = await Promise.all([scene(), drive()]);
@@ -700,10 +708,15 @@ async function driveUntil(key, predicate, checkpoint) {
         record(checkpoint, { scene: currentScene, vehicle: state });
         return;
       }
+      // On the opening return, use the actual accelerator/brake rather than
+      // holding full throttle across the speed-enforced Charlotte connector.
+      if (limited) await applyRoadKeys(new Set(state.speed > speedCap + .6
+        ? ['Space'] : state.speed < speedCap - .6 ? ['w'] : []));
       await page.waitForTimeout(100);
     }
   } finally {
-    await controls.up(key);
+    if (limited) await applyRoadKeys(new Set());
+    else await controls.up(key);
   }
   throw new Error(`${checkpoint} stalled in ${await scene()}: ${JSON.stringify(await drive())}`);
 }
@@ -826,17 +839,21 @@ async function waitForSeatedDriver(label) {
   throw new Error(label + ' failed to seat the driver: ' + JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
 }
 
-async function richburgAndChesterReturn() {
+async function richburgAndChesterReturn({ walletCheckpoint = null } = {}) {
   // visitMainCity ends on foot beside the same west-facing parked car.
   await interact(/get in your car/i, 'return to Chester car');
   await waitForSeatedDriver('return to Chester car');
-  await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered');
+  await driveUntil('w', (currentScene) => currentScene === 'scene-corridor', 'i77:southbound-entered', {
+    speedCap: walletCheckpoint ? 10 : null,
+  });
+  await walletCheckpoint?.('entered I-77 southbound');
   await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const started = await drive();
   if (started.z < 825 || Math.cos(started.heading) > -0.8) {
     throw new Error('The 721 East west exit did not enter the southbound carriageway: ' + JSON.stringify(started));
   }
-  await followRoad('richburg:south-exit-approach', [[started.x, started.z], [25.4, 545], [29.4, 510], [29.4, 454]], { cruise: 15 });
+  await followRoad('richburg:south-exit-approach', [[started.x, started.z], [25.4, 545], [29.4, 510], [29.4, 454]], { cruise: walletCheckpoint ? 12.5 : 15 });
+  await walletCheckpoint?.('Richburg southbound ramp approach');
   await followRoad('richburg:south-arrived', [[29.4, 454], [43, 417], [57, 366], [57, 326]], { cruise: 7 });
   await driveUntil('Space', (_, state) => Math.abs(state.speed) <= 0.5, 'richburg:south-stopped');
   const stopped = await drive();
@@ -844,6 +861,7 @@ async function richburgAndChesterReturn() {
     throw new Error('Not stopped in the southbound facilities aisle: ' + JSON.stringify(stopped));
   }
   await captureCheckpoint('richburg-southbound');
+  await walletCheckpoint?.('Richburg southbound facilities');
   await followRoad('richburg:south-rejoined', [[stopped.x, stopped.z], [57, 307], [53, 286], [42, 265], [29.4, 227]], { cruise: 7 });
   await followRoad('chester:exit-78-ramp', [[29.4, 227], [25, 190], [25, 130], [2, 58], [0, 22]], { cruise: 8 });
   await followRoad('chester:return-handoff', [[0, 22], [0, 5]], { expectedHandoff: 'scene-neighborhood', cruise: 5.5 });
@@ -852,6 +870,7 @@ async function richburgAndChesterReturn() {
     throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
   }
   await captureCheckpoint('chester-return');
+  await walletCheckpoint?.('Chester Main Street handoff');
 }
 
 async function chapterButton(locator) {
@@ -921,7 +940,8 @@ async function reloadChapterApartment() {
     const world = window.__TGG_WORLD__, save = world.save;
     const a = save.world.life?.apartment || {};
     return { cash:save.profile.cash, profileId:save.profile.id ?? save.profile.name,
-      keys:a.keys, lease:a.lease?.number, studio:a.studio, furniture:a.furnitureRoom?.items,
+      keys:a.keys, lease:a.lease?.number, studio:a.studio, movedIn:a.movedIn, furniture:a.furnitureRoom?.items,
+      firstNightClosed:save.world.entry?.movingDay?.firstNightClosed === true,
       position:world.session.debugPose().player };
   });
   const before = await getState();
@@ -1090,6 +1110,19 @@ async function apartmentAndStudio() {
   const boxed = await apartment();
   record('apartment:boxes', { movedIn: boxed?.movedIn || [] });
   if (!boxed?.movedIn?.includes('boxes')) fail('apartment:boxes', 'boxes were not carried in');
+  const toast = page.locator('.w-toast');
+  const arrival = await toast.textContent();
+  if (!/^First night in 2B[.]/.test(arrival || '') || !/bed|bedroom/i.test(arrival) || !/recording corner/.test(arrival)) {
+    throw new Error('The first 2B door beat did not offer the two existing physical activities: '+arrival);
+  }
+  await toast.waitFor({ state: 'hidden', timeout: 12000 });
+  await interact(/open the door to 2b/i, 'unit revisit');
+  if (await toast.isVisible() && /^First night in 2B[.]/.test(await toast.textContent() || '')) {
+    throw new Error('The first arrival replayed at an already opened door.');
+  }
+  const revisited = await apartment();
+  if (JSON.stringify(boxed) !== JSON.stringify(revisited)) throw new Error('Reopening the door changed the apartment save.');
+  record('first-night:arrival-once', { freeChoice: true, saveUnchangedOnRevisit: true });
 
   if (chapterOne) await furnishChapterApartment();
 
@@ -1112,7 +1145,20 @@ async function apartmentAndStudio() {
   if (!studio?.studio) fail('apartment:studio', 'recording corner did not set up');
 
   await captureCheckpoint('apartment-2b');
-  if (chapterOne) await reloadChapterApartment();
+  await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugState?.weather?.ambience === '721-east-unit-2b',
+    null, { timeout: 12000 });
+  record('first-night:window-room-tone', { authoredRoom: '721-east-unit-2b' });
+  if (chapterOne && !returnAfterNight) {
+    await reloadChapterApartment();
+    const toast = page.locator('.w-toast:not(.hidden)');
+    if (await toast.count() && /^First night in 2B[.]/.test(await toast.textContent() || '')) throw new Error('Continue replayed the first arrival.');
+  } else if (!chapterOne) {
+    await interact(/open your recording corner/i, 'physical first-night console');
+    await page.locator('.w-console').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByRole('button',{name:'Leave the console',exact:true}).click();
+    await page.locator('.w-console').waitFor({ state: 'hidden' });
+    record('first-night:physical-console', { opened: true, closed: true, noRecordingRequested: true });
+  }
   await controls.press('p');
   await page.waitForTimeout(800);
   const records = page.locator('.w-phone button').filter({ hasText: /Records/i }).first();
@@ -1140,6 +1186,126 @@ async function apartmentAndStudio() {
   record('screenshot', { path: shot });
 }
 
+// Compare the real persisted fields, including every apartment field. The
+// simulation's day/needs and physical fuel/wear live outside this invariant.
+function firstNightDifferences(expected, actual, prefix = '') {
+  if (isDeepStrictEqual(expected, actual)) return [];
+  if (expected && actual && typeof expected === 'object' && typeof actual === 'object' &&
+      Array.isArray(expected) === Array.isArray(actual)) {
+    const keys = new Set([...Object.keys(expected), ...Object.keys(actual)]);
+    const fields = [...keys].flatMap(key => firstNightDifferences(expected[key], actual[key], prefix ? prefix + '.' + key : key));
+    if (fields.length) return fields;
+  }
+  return [{ field: prefix || '(root)', before: expected === undefined ? '(missing)' : expected, after: actual === undefined ? '(missing)' : actual }];
+}
+
+function assertFirstNightState(checkpoint, expected, actual) {
+  const differences = firstNightDifferences(expected, actual);
+  const rawOrderMatched = JSON.stringify(expected) === JSON.stringify(actual);
+  record('first-night:state-comparison', { checkpoint, differences, rawOrderMatched });
+  if (differences.length) {
+    throw new Error(checkpoint + ' changed persisted Moving Day state: ' + JSON.stringify(differences));
+  }
+}
+
+async function enterFamilyHouseFromMainStreet() {
+  const car = await drive();
+  const goal = { x:0, z:7.4 }; // Chester's existing home-door anchor.
+  await followRoad('chester:drive-to-family-frontage', [[car.x,car.z],[23,12],[4,12]], {
+    cruise:4.5, tolerance:1.25,
+  });
+  await driveUntil('Space', (_, state) => Math.abs(state.speed) <= .3, 'chester:stop-at-family-frontage');
+  const parked = await drive();
+  if (parked.x < -.5 || parked.x > 8 || Math.abs(parked.z - 12) > 1.65) {
+    throw new Error('The car did not stop in the family frontage lane: ' + JSON.stringify(parked));
+  }
+  await interact(/e to get out/i, 'step out at family frontage');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().mode === 'foot');
+  const leavingCar = (await pose()).player;
+  for (const [x,z] of vaultCurbWaypoints(parked, leavingCar, goal)) {
+    await walkTo(x,z,{label:'Chester walk around the parked car',tolerance:.38,timeout:35000});
+  }
+  // Step toward the house before walking parallel to Main Street. The old
+  // z=9 waypoint runs along the eastbound traffic lane's collision envelope.
+  const frontageZ = 8;
+  const curb = (await pose()).player;
+  await walkTo(curb.x,frontageZ,{label:'clear the eastbound lane',tolerance:.16,timeout:35000});
+  await walkTo(goal.x,frontageZ,{label:'family front path',tolerance:.16,timeout:35000});
+  await walkTo(goal.x,goal.z,{label:'family front door',tolerance:.55,timeout:35000});
+  await interact(/go back into the house/i, 'use the real family front door');
+  await page.waitForFunction(() => window.__TGG_WORLD__.session.debugPose().scene === 'scene-family-home');
+  const inside = await pose();
+  if (Math.abs(inside.player.x)>1.3 || inside.player.z>6.5 || inside.player.z<4.2 || inside.mode!=='foot') {
+    throw new Error('The family front door did not land in the living room: '+JSON.stringify(inside));
+  }
+  await captureCheckpoint('chester-family-living-room');
+  record('chester:walked-into-family-home',{floor:'living room',normalControls:true});
+}
+
+async function closeNightAndReturnToChester() {
+  const console = page.locator('.w-console');
+  await chapterButton(console.getByRole('button',{name:'Leave the console',exact:true}));
+  await console.waitFor({state:'hidden'});
+  const snapshot = () => page.evaluate(() => {
+    const save=window.__TGG_WORLD__.save;
+    return {
+      cash:save.profile.cash,
+      // Durable ledger: the real traffic-law callback writes a fine alert
+      // when it charges $25 speeding / $50 red light. Ignore other new alerts.
+      fines:(save.world.phone?.alerts || []).filter(row=>row.kind==='fine')
+        .map(({id,title,body})=>({id,title,body})),
+      garageVehicle:save.world.garage?.activeVehicleId || save.world.entry.vehicleId,
+      apartment:save.world.life.apartment,
+      closed:save.world.entry.movingDay.firstNightClosed === true,
+    };
+  });
+  const before = await snapshot();
+  if (before.closed) throw new Error('The studio or elapsed time closed Moving Day without the player.');
+  for (const [x,z,label,tolerance] of [
+    [16.4,-0.4,'leave the recording corner',.36],
+    [16.62,-2.5,'first night closing point',.29],
+  ]) await walkTo(x,z,{label,tolerance,timeout:35000});
+  await interact(/finish moving day for tonight/i,'explicit first-night finish');
+  await page.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.entry?.movingDay?.firstNightClosed === true);
+  const after = await snapshot();
+  assertFirstNightState('explicit 2B close',{...before,closed:true},after);
+  await captureCheckpoint('first-night-closed');
+  await reloadChapterApartment();
+  const afterContinue = await snapshot();
+  assertFirstNightState('Continue in 2B',after,afterContinue);
+  await page.waitForFunction(() => !/finish moving day for tonight/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  record('first-night:closed-and-reloaded',{ explicit:true, noFee:true, sameVehicle:after.garageVehicle });
+  // Backtrack the exact lobby and parking waypoints that the same run used
+  // on arrival. Never place or turn the car through a QA hook.
+  for (const [x,z,label] of [
+    [14.8,-3.2,'2B exit opening'], [15.4,-6.8,'2B door'], [5.9,-6,'hall'],
+    [5.9,-9.2,'north office'], [7.6,-9.2,'office east end'], [7.6,-12,'office east'],
+    [4.4,-12,'office aisle'], [-1.2,-12.1,'office west'], [-4,-12,'office door'],
+    [-12,-8,'lobby'], [-12,-2.2,'front entrance'], [-12,4,'front path'],
+    [-10,10,'courtyard'], [-10,16,'courtyard south'], [-10,22,'parking exit'], [-6,24,'parking west'],
+  ]) await walkTo(x,z,{label,tolerance:.45,timeout:40000});
+  const parked = await drive();
+  // The preceding Meridian round trip left the car pointing west in this lot.
+  const approach = vaultCurbWaypoints(parked, (await pose()).player, {x:parked.x-2.5,z:parked.z});
+  for (const [x,z] of approach) await walkTo(x,z,{label:'return car clearance',tolerance:.38,timeout:35000});
+  await walkTo(parked.x-2.5,parked.z,{label:'return car approach',tolerance:.5,timeout:35000});
+  const walletCheckpoint = async checkpoint => {
+    const {cash,fines} = await snapshot();
+    const prior = new Set(afterContinue.fines.map(row=>row.id));
+    record('first-night:road-wallet', {checkpoint,cash,startingCash:afterContinue.cash,
+      newFines:fines.filter(row=>!prior.has(row.id)),vehicle:await drive()});
+  };
+  await walletCheckpoint('721 East before boarding');
+  await richburgAndChesterReturn({walletCheckpoint});
+  const returned = await snapshot();
+  assertFirstNightState('Chester Main Street arrival',afterContinue,returned);
+  record('first-night:physical-return-to-chester',{cash:returned.cash,vehicle:returned.garageVehicle,lease:returned.apartment?.lease?.unitId,closed:returned.closed});
+  await enterFamilyHouseFromMainStreet();
+  const inHouse = await snapshot();
+  assertFirstNightState('inside family living room',afterContinue,inHouse);
+  record('first-night:physical-return-to-family-home',{cash:inHouse.cash,vehicle:inHouse.garageVehicle,lease:inHouse.apartment?.lease?.unitId,closed:inHouse.closed});
+}
+
 try {
   if (garageSave) {
     await page.goto(base,{waitUntil:'domcontentloaded'});
@@ -1154,10 +1320,11 @@ try {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
-    if (!chapterOne) await visitMainCity();
+    if (!chapterOne || returnAfterNight) await visitMainCity();
     if (richburgReturn) await richburgAndChesterReturn();
     else await apartmentAndStudio();
     if (firstCareer) await firstPaidProducerGig();
+    if (returnAfterNight) await closeNightAndReturnToChester();
   }
 
   const save = JSON.parse(await saveJson());
@@ -1174,7 +1341,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : returnAfterNight ? 'fresh-bedroom-2b-first-night-continue-southbound-chester' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,

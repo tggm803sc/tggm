@@ -1,0 +1,68 @@
+name: TGG first night and Build/Buy integration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tgg-first-night-build-buy-integration.yml'
+      - 'world/src/world/life/apartment-first-night.js'
+permissions:
+  contents: read
+jobs:
+  exact-integration:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/tgg-first-night-build-buy-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Test existing first-night choices, fee and furniture contracts
+        run: node --test test/apartment-first-night.test.js test/world-furniture-preview.test.js test/furniture-advertisements.test.js test/world-build-kits.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run the optional chapter ending and newer Build/Buy on one exact bundle
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE: 99f889ef8bc4efad054c135c2e055f2579e131e0
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_BASE"
+          ROOT="$RUNNER_TEMP/tgg-first-night-integration"
+          mkdir -p "$ROOT"/{first-night,bed,build-buy,desktop-furniture}
+          printf 'source_head=%s\ncurrent_main=%s\nsource_feature=7286b384c4353c1158009da6297dcde671383deb\n' "$EXPECTED_HEAD" "$EXPECTED_BASE" > "$ROOT/revision.txt"
+          LC_ALL=C tar --sort=name -czf "$RUNNER_TEMP/tgg-first-night-exact.tar.gz" -C dist .
+          sha256sum "$RUNNER_TEMP/tgg-first-night-exact.tar.gz" >> "$ROOT/revision.txt"
+          mv dist "$RUNNER_TEMP/integration-built"
+          mkdir dist
+          tar -xzf "$RUNNER_TEMP/tgg-first-night-exact.tar.gz" -C dist
+          python3 -m http.server 4195 --bind 127.0.0.1 --directory dist > "$ROOT/server.log" 2>&1 &
+          srv=$!
+          trap 'kill "$srv" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:4195/world.html >/dev/null
+          export TGG_BUILD_REF="$EXPECTED_HEAD"
+          unset GITHUB_SHA
+          result=0
+          TGG_INPUT=touch TGG_OPENING_CHAPTER=1 TGG_FIRST_NIGHT_RETURN=1 TGG_EVIDENCE_DIR="$ROOT/first-night" node scripts/acceptance-continuous.mjs http://127.0.0.1:4195/world.html 2>&1 | tee "$ROOT/first-night/run.log" || result=1
+          TGG_EVIDENCE_DIR="$ROOT/bed" node scripts/accept-apartment-bed-rest.mjs http://127.0.0.1:4195/world.html 2>&1 | tee "$ROOT/bed/run.log" || result=1
+          TGG_EVIDENCE_DIR="$ROOT/build-buy" node scripts/accept-first-furnishing.mjs http://127.0.0.1:4195/world.html 2>&1 | tee "$ROOT/build-buy/run.log" || result=1
+          TGG_EVIDENCE_DIR="$ROOT/desktop-furniture" node scripts/accept-furniture-preview-desktop.mjs http://127.0.0.1:4195/world.html 2>&1 | tee "$ROOT/desktop-furniture/run.log" || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-first-night-build-buy-exact
+          path: |
+            ${{ runner.temp }}/tgg-first-night-integration
+            ${{ runner.temp }}/tgg-first-night-exact.tar.gz
+          if-no-files-found: warn
+          retention-days: 14
