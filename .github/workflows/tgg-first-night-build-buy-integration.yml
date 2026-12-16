@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/tgg-first-night-build-buy-integration.yml'
       - 'world/src/world/life/apartment-first-night.js'
+      - 'world/scripts/acceptance-continuous.mjs'
 permissions:
   contents: read
 jobs:
@@ -19,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 2
+          fetch-depth: 4
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -33,10 +34,12 @@ jobs:
         env:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           EXPECTED_BASE: 99f889ef8bc4efad054c135c2e055f2579e131e0
+          EXPECTED_SOURCE_BASELINE: ea23de5e66f70736e89f142a0c376366184805eb
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          test "$(git rev-parse HEAD^)" = "$EXPECTED_BASE"
+          test "$(git rev-parse "$EXPECTED_SOURCE_BASELINE^")" = "$EXPECTED_BASE"
+          git merge-base --is-ancestor "$EXPECTED_SOURCE_BASELINE" "$EXPECTED_HEAD"
           ROOT="$RUNNER_TEMP/tgg-first-night-integration"
           mkdir -p "$ROOT"/{first-night,bed,build-buy,desktop-furniture}
           printf 'source_head=%s\ncurrent_main=%s\nsource_feature=7286b384c4353c1158009da6297dcde671383deb\n' "$EXPECTED_HEAD" "$EXPECTED_BASE" > "$ROOT/revision.txt"
