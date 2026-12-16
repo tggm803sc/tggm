@@ -1,0 +1,35 @@
+name: TGG Chester starter bedroom
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/starter-bedroom-build.js'
+      - '.github/workflows/tgg-chester-starter-bedroom.yml'
+permissions:
+  contents: read
+jobs:
+  bedroom:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/chester-first-furnishing-main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/world-starter-bedroom-build.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Preview, cancel, apply, walk and reload in the real Chester bedroom
+        run: |
+          set -euo pipefail
+          python3 -m http.server 42638 --bind 127.0.0.1 --directory dist &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:42638/world.html >/dev/null
+          TGG_STARTER_BEDROOM_ONLY=1 node scripts/acceptance-continuous.mjs http://127.0.0.1:42638/world.html

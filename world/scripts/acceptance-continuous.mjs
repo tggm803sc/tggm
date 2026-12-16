@@ -33,6 +33,7 @@ const browser = await chromium.launch({
 // 640x400 keeps the software renderer above the movement-integration floor.
 // The final screenshot is taken at a larger viewport, not during the run.
 const touch = process.env.TGG_INPUT === 'touch';
+const starterBedroom=process.env.TGG_STARTER_BEDROOM_ONLY==='1';
 const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 // TGG_GARAGE_SAVE points to a private copy of tgg-world:saves:v1 at the load prompt.
 const garageSave = process.env.TGG_GARAGE_SAVE;
@@ -1140,8 +1141,54 @@ async function apartmentAndStudio() {
   record('screenshot', { path: shot });
 }
 
+
+async function starterBedroomSlice() {
+  const read = () => page.evaluate(() => {
+    const {save,session}=window.__TGG_WORLD__;
+    return { shelf:save.world.life?.starterBedroom?.shelf||'none',cash:save.profile.cash,
+      vehicle:save.world.garage?.activeVehicleId, entry:save.world.entry.stage,
+      moving:[...save.world.entry.movingDay.done], apartment:save.world.life?.apartment||null,
+      scene:session.debugPose().scene };
+  });
+  const open = () => interact(/for Build Mode/i,'starter bedroom Build Mode');
+  await interact(/get out of bed/i,'wake');
+  await walkTo(-5.25,-2,{tolerance:.38,label:'bedroom build point'});
+  const visual = () => page.evaluate(() => window.__TGG_WORLD__.session.debugScene());
+  const original=await visual();
+  const before=await read();
+  if(before.shelf!=='none'||before.scene!=='scene-family-home'||!before.moving.includes('wake'))
+    throw new Error('Expected a fresh awake bedroom without furniture edits');
+  const modal=page.getByRole('dialog',{name:'Chester bedroom Build Mode'});
+  const click = name => touch ? modal.getByRole('button',{name,exact:true}).tap() : modal.getByRole('button',{name,exact:true}).click();
+  await open();
+  await click('Left of window');
+  await modal.getByRole('status').getByText(/preview only/).waitFor();
+  if (JSON.stringify(await read())!==JSON.stringify(before)) throw new Error('Preview changed the save');
+  if ((await visual()).starterShelf?.slot!=='left') throw new Error('The preview shelf did not mount');
+  await captureCheckpoint('chester-shelf-preview');
+  await click('Cancel');await modal.waitFor({state:'hidden'});
+  if (JSON.stringify(await read())!==JSON.stringify(before) || (await visual()).starterShelf) throw new Error('Cancel changed the save or left a preview shelf');
+  await open();
+  await click('Right of window');
+  await click('Apply layout');await modal.waitFor({state:'hidden'});
+  const expected={...before,shelf:'right'};
+  if (JSON.stringify(await read())!==JSON.stringify(expected)) throw new Error('Apply touched unrelated state');
+  await walkTo(-4.55,-3.15,{tolerance:.35,label:'walk normally after applying shelf'});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await resumeGarage();
+  if (JSON.stringify(await read())!==JSON.stringify(expected)) throw new Error('Continue lost the layout or unrelated state');
+  const final=await visual();
+  if(final.starterShelf?.slot!=='right'||final.colliders!==original.colliders) throw new Error('Reload did not remount the shelf or changed collision');
+  await walkTo(-5.25,-2,{tolerance:.38,label:'walk normally after Continue'});
+  await captureCheckpoint('chester-shelf-reloaded-walk');
+  record('starter-bedroom:preview-cancel-apply-walk-and-continue', {slot:'right',cashUnchanged:true});
+}
+
 try {
-  if (garageSave) {
+  if (starterBedroom) {
+    await createLife();
+    await starterBedroomSlice();
+  } else if (garageSave) {
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await resumeGarage();
     await garageDeparture();
@@ -1149,8 +1196,8 @@ try {
     await createLife();
     await movingDay();
   }
-  if (failures.length || (await scene()) !== 'scene-neighborhood') throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
-  if (!garageStartOnly) {
+  if (!starterBedroom && (failures.length || (await scene()) !== 'scene-neighborhood')) throw new Error('Moving Day did not reach the neighborhood; refusing downstream drive checks');
+  if (!garageStartOnly && !starterBedroom) {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
@@ -1174,7 +1221,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: starterBedroom ? 'chester-starter-bedroom' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,
