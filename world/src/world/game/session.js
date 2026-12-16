@@ -1,5 +1,6 @@
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
+import { showMovingDayVanCargo } from './moving-day-van-bay.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
 /**
@@ -2015,7 +2016,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function spawnVan(position, typeId = activeVehicleType) {
     activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.FAMILY_SEDAN;
-    vanMesh = buildVehicle(activeVehicleType);
+    vanMesh = buildVehicle(activeVehicleType, {
+      movingDayVanCargo: currentSceneId === 'scene-family-home' && awaitingStarterGarageDeparture(save),
+    });
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;
     vanMesh.traverse((node) => {
@@ -7995,6 +7998,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
+    vanMesh?.userData?.movingDayVanBay?.setOpen(showMovingDayVanCargo({
+      activeVehicleId: save?.world?.garage?.activeVehicleId,
+      pending: awaitingStarterGarageDeparture(save),
+      done: save?.world?.entry?.movingDay?.done,
+      inGarage: currentSceneId === 'scene-family-home' &&
+        homeRoomAt(player.x, player.z)?.id === 'garage' &&
+        homeRoomAt(vanState.x, vanState.z)?.id === 'garage',
+      onFoot: mode === 'foot' && !seatEntry && !seatExit,
+      reachable: canReachHomeVehicle(),
+      stopped: Math.abs(vanState.speed) < 0.1,
+    }));
     updateTransportRide(delta);
     updateTransportPassenger(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
@@ -8841,6 +8855,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return switchVehicleType(id);
     },
 
+    debugMovingDayVanCargo() {
+      const bay = vanMesh?.userData?.movingDayVanBay;
+      return bay ? { open: bay.open, visible: bay.bay.visible, vehicleId: activeVehicleType } : null;
+    },
     debugSetVan(x, z, heading = vanState?.heading || 0) {
       if (!vanState) return null;
       vanState = { ...vanState, x, z, heading, speed: 0 };
