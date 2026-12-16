@@ -85,6 +85,54 @@ then reads GitHub REST using its short-lived, read-only `GITHUB_TOKEN`.
 No cloud AI provider, external API subscription, personal account credential,
 model inference or local machine access is required.
 
+## Local advisory inputs (Review Guide #824, Spec Check #831, Deploy Blueprints #832)
+
+`v1/draft-tool-advisories.mjs` runs the three unmerged tool drafts from files
+already on disk. It does not fetch, copy, merge or retarget their branches.
+Copy the committed template
+[`v1/draft-tool-advisories.example.json`](v1/draft-tool-advisories.example.json)
+to a local path, then replace the `REPLACE_WITH_...` values and the
+`/absolute/path/to/local/...` paths with local paths.
+
+- `expectedHead` and `baseHead` are the exact 40-hex commits for the draft.
+  `cwd` is a local Git checkout that already contains both commits.
+- `reviewGuide.cliPath` points to local `#824` or `#831` `tgg-review/cli.mjs`.
+- `specCheck.scriptPath` points to local `#831` `tgg-review/spec-check.mjs`.
+  Set `specSha256` from the reviewed spec (`node .../spec-check.mjs digest < reviewed-spec.json`).
+  The example packet has no receipts, so Spec Check reports a hold. Add only
+  real reviewed receipts. Add `artifactSha256` when a `build` requirement needs it.
+- `deployBlueprint.scriptPath` points to local `#832` `tgg-deploy/blueprint-plan.mjs`.
+  The example has no build receipts, so the plan is `HELD`. The plan is
+  advisory and deploy-free; it never applies or promotes anything.
+
+Run the adapter from the local checkout:
+
+```bash
+node tgg-autopilot/v1/draft-tool-advisories.mjs \
+  ./tgg-advisories.local.json \
+  ./tgg-advisories.local.output.json
+```
+
+Pass the output JSON into the existing read-only evidence filter as
+`advisories`. The caller still supplies trusted GitHub evidence and owner
+policy; advisory holds, stale receipts, approval claims or non-deploy-free
+receipts never become an approval or deploy:
+
+```js
+import {readFileSync} from 'node:fs';
+import {filterDraftEvidence} from './tgg-autopilot/v1/draft-evidence-filter.mjs';
+
+const advisories = JSON.parse(readFileSync('./tgg-advisories.local.output.json', 'utf8'));
+const result = filterDraftEvidence({
+  expectedHead, pr, policy, checks, artifacts, reviews, advisories,
+});
+console.log(result.status, result.advisories.status, result.advisories.approved);
+```
+
+The adapter returns `advisoryOnly:true`, `deployFree:true`, `approved:false`
+and `autoMerge:false`. Keep `#824` and `#831` local and unmerged until they
+are retargeted off their old stack. No branch fetching or merging is done here.
+
 ## Hard stops
 
 - `main`, protected draft branches, `star/*`, `freebuff/*`, and `dot/*`

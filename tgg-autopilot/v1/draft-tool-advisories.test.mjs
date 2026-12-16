@@ -87,3 +87,12 @@ test('runner invokes only allowed local tool scripts and returns normalized advi
     assert.equal(notAllowed.inputs[2].status,'invalid');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('committed example config names all three local tools without fetching branches',()=>{
+  const config=JSON.parse(fs.readFileSync(new URL('./draft-tool-advisories.example.json',import.meta.url),'utf8'));
+  assert.equal(config.reviewGuide.cliPath.endsWith('/review-guide-824/tgg-review/cli.mjs'),true);
+  assert.equal(config.specCheck.scriptPath.endsWith('/spec-check-831/tgg-review/spec-check.mjs'),true);
+  assert.equal(config.deployBlueprint.scriptPath.endsWith('/deploy-blueprints-832/tgg-deploy/blueprint-plan.mjs'),true);
+  assert.equal(/^https?:/.test(JSON.stringify(config)),false);
+  assert.equal(config.specCheck.packet.evidence.length,0);
+  assert.equal(config.deployBlueprint.blueprint.receipts.length,0);
+});
