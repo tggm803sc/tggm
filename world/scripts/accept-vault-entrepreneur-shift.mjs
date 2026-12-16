@@ -77,7 +77,13 @@ try {
   await button(/save career/i).click();
   await page.getByText('Career saved.', { exact: true }).waitFor();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await cont().click();
+  const mainMenu = page.getByRole('navigation', { name: 'Main menu', exact: true });
+  const resume = mainMenu.locator('button.tgg-nav-item').filter({
+    has: page.locator('.tgg-nav-label').getByText('Continue', { exact: true }),
+  });
+  await resume.waitFor();
+  assert.equal(await resume.isEnabled(), true, 'normal Continue was not enabled for the saved career');
+  await resume.click();
   await page.waitForFunction(amount => window.__TGG_WORLD__?.save?.profile?.cash === amount, paid.cash);
   assert.deepEqual(await snapshot(), paid, 'Continue restores the exact post-shift balance and career receipt');
   if (await skip.isVisible()) await skip.click();
