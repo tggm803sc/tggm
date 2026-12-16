@@ -6,7 +6,7 @@ A future host must verify it owns a disposable room, bind the intended authentic
 
 A draft offline host adapter is in `world/game-studio/src/game-only-host.js`. It binds a named receiver to a private MessageChannel, checks out-of-band proof, and routes only a verified game acknowledgement to `confirmGame()`. It is draft-only and adds no network route, endpoint or installed-UI import. Its tests are in `world/test/game-only-host.test.js`.
 
-The next draft step wires that host adapter to a disposable room and a named receiver. `world/game-studio/src/game-only-room-adapter.js` wraps an injected room transport with a room token and a fixed message scope. `world/game-studio/src/game-only-room-wiring.js` maps the host callbacks to room offer, one forward step and revoke calls, and maps room feed, acknowledgement and disconnect events back to the host. The transport is injected; this draft adds no network route, endpoint, native host or installed-UI import. Its tests are in `world/test/game-only-room-wiring.test.js`.
+The next draft step wires that host adapter to a disposable room and a named receiver. `world/game-studio/src/game-only-room-adapter.js` wraps an injected room transport with a room token and a fixed message scope. It accepts only acknowledgements for the current offer, rejects a second forward step, and revokes the current offer when closed. `world/game-studio/src/game-only-room-wiring.js` maps the host callbacks to room offer, one forward step and revoke calls, and maps room feed, acknowledgement and disconnect events back to the host. It buffers a fast room acknowledgement until the host records the offer and ignores callbacks during close. The transport is injected; this draft adds no network route, endpoint, native host or installed-UI import. Its tests are in `world/test/game-only-room-wiring.test.js`.
 
 Run all three test files from the `world/` folder of a checkout that has this branch:
 
@@ -14,4 +14,4 @@ Run all three test files from the `world/` folder of a checkout that has this br
 node --test test/game-only-receiver.test.js test/game-only-host.test.js test/game-only-room-wiring.test.js
 ```
 
-27 local tests pass: 8 receiver tests, 9 host tests and 10 wiring tests.
+29 local tests pass: 8 receiver tests, 9 host tests and 12 wiring tests.

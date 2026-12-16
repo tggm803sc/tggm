@@ -225,3 +225,31 @@ test('close is idempotent and blocks further room calls', async t => {
   assert.equal(f.wiring.stepForward(), false);
   assert.equal(f.wiring.takeBack(), false);
 });
+
+test('a stale revoke does not clear a newer offer', async t => {
+  const f = await connected(t);
+  const oldId = f.wiring.status().offer.grantId;
+  assert.equal(f.wiring.offerGrant(), true);
+  await wait();
+  const newId = f.wiring.status().offer.grantId;
+  assert.equal(f.wiring.approve(), true);
+  await wait();
+  f.adapter.revoke(oldId);
+  assert.equal(f.wiring.stepForward(), true);
+  await wait();
+  assert.equal(f.room.steps().length, 1);
+  assert.equal(f.room.steps()[0].grantId, newId);
+});
+
+test('closing the room adapter directly revokes its offer', () => {
+  const room = fakeRoom();
+  const adapter = createDisposableRoomAdapter({
+    disposable: true, roomId: 'qa-room', token: TOKEN, transport: room.transport,
+  });
+  room.feed();
+  assert.equal(adapter.offer({ grantId: 'grant-1', roomId: 'qa-room' }), true);
+  adapter.close();
+  assert.equal(room.revokes().length, 1);
+  assert.equal(room.revokes()[0].grantId, 'grant-1');
+  assert.equal(room.closed(), true);
+});

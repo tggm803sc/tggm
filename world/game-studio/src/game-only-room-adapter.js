@@ -40,7 +40,7 @@ export function createDisposableRoomAdapter({
     const data = event.data ?? event;
     if (!data || data.scope !== SCOPE || data.token !== token || data.roomId !== roomId) return;
     if (data.kind === 'ack') {
-      if (typeof data.grantId !== 'string' || typeof data.proof !== 'string') return;
+      if (data.grantId !== offeredGrant || typeof data.proof !== 'string') return;
       emit(ackListeners, { grantId: data.grantId, roomId, proof: data.proof });
     } else if (data.kind === 'feed') {
       emit(feedListeners, { roomId });
@@ -59,6 +59,7 @@ export function createDisposableRoomAdapter({
 
   function offer({ grantId, roomId: offerRoomId } = {}) {
     if (closed || !NAME.test(grantId ?? '') || offerRoomId !== roomId) return false;
+    if (offeredGrant && offeredGrant !== grantId) revoke(offeredGrant);
     if (!send('offer', { grantId })) return false;
     offeredGrant = grantId;
     stepped = false;
@@ -74,9 +75,11 @@ export function createDisposableRoomAdapter({
   function revoke(grantId) {
     if (closed) return false;
     const target = grantId ?? offeredGrant;
-    offeredGrant = null;
-    stepped = false;
     if (!NAME.test(target ?? '')) return false;
+    if (target === offeredGrant) {
+      offeredGrant = null;
+      stepped = false;
+    }
     return send('revoke', { grantId: target });
   }
 
@@ -86,6 +89,9 @@ export function createDisposableRoomAdapter({
 
   function close() {
     if (closed) return;
+    if (offeredGrant) {
+      try { revoke(offeredGrant); } catch { /* Close must still release local state. */ }
+    }
     closed = true;
     try {
       if (typeof offMessage === 'function') offMessage();

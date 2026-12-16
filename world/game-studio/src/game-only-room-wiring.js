@@ -42,8 +42,7 @@ export function createGameOnlyRoomWiring({
   }
 
   let closed = false;
-  let currentGrant = null;
-  let stepped = false;
+  let closing = false;
   const pendingAcks = new Map();
 
   const host = createGameOnlyHost({
@@ -57,31 +56,24 @@ export function createGameOnlyRoomWiring({
     now,
     random,
     onOffer: offer => {
-      currentGrant = offer.grantId;
-      stepped = false;
-      onOffer?.(offer);
       for (const id of pendingAcks.keys()) if (id !== offer.grantId) pendingAcks.delete(id);
       const ack = pendingAcks.get(offer.grantId);
       if (ack && ack.roomId === offer.roomId) {
         pendingAcks.delete(offer.grantId);
         host.gameAcknowledged(ack.grantId, ack.roomId, ack.proof);
       }
+      onOffer?.(offer);
     },
     onReady,
-    onRevoked: value => {
-      currentGrant = null;
-      stepped = false;
-      onRevoked?.(value);
-    },
+    onRevoked,
     onStepForwarded,
     game: {
       offer: (grantId, roomId) => {
-        if (closed) return;
+        if (closed || closing) return;
         room.offer({ grantId, roomId });
       },
       stepForward: grantId => {
-        if (closed || stepped || grantId !== currentGrant) return;
-        stepped = true;
+        if (closed || closing) return;
         room.stepForward(grantId);
       },
       revoke: grantId => {
@@ -92,7 +84,7 @@ export function createGameOnlyRoomWiring({
   });
 
   const handleAck = ack => {
-    if (closed || !ack) return;
+    if (closed || closing || !ack) return;
     const offer = host.status().offer;
     if (!offer || offer.grantId !== ack.grantId || offer.roomId !== ack.roomId) {
       pendingAcks.set(ack.grantId, { grantId: ack.grantId, roomId: ack.roomId, proof: ack.proof });
@@ -102,11 +94,11 @@ export function createGameOnlyRoomWiring({
   };
   const offAck = room.onAck(handleAck);
   const offFeed = room.onFeed(() => {
-    if (closed) return;
+    if (closed || closing) return;
     host.roomFeed();
   });
   const offDisconnect = room.onDisconnect(() => {
-    if (closed) return;
+    if (closed || closing) return;
     try { host.takeBack('room-disconnected'); } finally { close(); }
   });
 
@@ -131,11 +123,13 @@ export function createGameOnlyRoomWiring({
     return host.takeBack(reason);
   }
   function close() {
-    if (closed) return;
+    if (closed || closing) return;
+    closing = true;
     try {
       host.close();
     } finally {
       closed = true;
+      closing = false;
       pendingAcks.clear();
       if (typeof offAck === 'function') offAck();
       if (typeof offFeed === 'function') offFeed();
