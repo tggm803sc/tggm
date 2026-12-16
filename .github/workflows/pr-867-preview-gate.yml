@@ -83,7 +83,7 @@ jobs:
           git diff --no-renames --name-only -z "$before" "$GITHUB_SHA" > "$gate/carrier-push-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$GATE_FILE"|\
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE"|\
               docs/consolidation-20261216/TGG-400-PR-SWEEP-CHECKPOINT.md|\
               docs/consolidation-20261216/disposition-manifest.csv) ;;
               *) printf 'Unexpected cumulative carrier path: %q\n' "$path" >&2; exit 1 ;;
@@ -91,11 +91,11 @@ jobs:
           done < "$gate/carrier-all-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$GATE_FILE") ;;
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE") ;;
               *) printf 'Unexpected path in triggering push: %q\n' "$path" >&2; exit 1 ;;
             esac
           done < "$gate/carrier-push-paths"
-          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$PEDAL_FILE" "$GATE_FILE"; do
+          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$PEDAL_FILE" "$OUTFIT_FILE" "$GATE_FILE"; do
             mode="$(git ls-tree "$GITHUB_SHA" -- "$path" | cut -d ' ' -f 1)"
             [[ "$mode" == 100644 ]]
           done
