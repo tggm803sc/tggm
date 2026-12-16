@@ -151,6 +151,25 @@ function rug(root, x, z, w, d, color) {
   return mesh;
 }
 
+function bedroomCeilingFixture(root, withLight) {
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(.225, .225, .042, 24),
+    material('#403a35', { roughness: .42, metalness: .25 }));
+  plate.name = 'chester-bedroom-flush-plate';
+  plate.position.set(-6, CEILING - .026, -3.4);
+  const diffuser = new THREE.Mesh(new THREE.CylinderGeometry(.192, .208, .062, 24),
+    new THREE.MeshStandardMaterial({ color: '#fff0dc', roughness: .8,
+      emissive: '#ffd8ab', emissiveIntensity: withLight ? .16 : 0 }));
+  diffuser.name = 'chester-bedroom-opal-diffuser';
+  diffuser.position.set(-6, CEILING - .078, -3.4);
+  root.add(plate, diffuser);
+  if (withLight) {
+    const light = new THREE.PointLight('#ffe4c6', 2.75, 6.5, 2);
+    light.name = 'chester-bedroom-soft-pool';
+    light.position.set(-6, CEILING - .62, -3.4);
+    root.add(light);
+  }
+}
+
 function ceilingLamp(root, x, z, withLight) {
   // A 9 cd point light 0.35 m under a cream ceiling clipped the slab to pure
   // white and made every room read as fogged. The shade is now a warm diffuser
@@ -311,7 +330,7 @@ function bedroom(root, colliders, withLight) {
   // The previous picture was mounted inside the bedroom doorway. Move it onto solid wall.
   roofArt(root, -3.19, 1.8, -1.65, -1);
   windowPane(root, -6, 1.6, -6.85, 0, 2.0, 1.2);
-  ceilingLamp(root, -6, -3.4, withLight);
+  bedroomCeilingFixture(root, withLight);
 }
 
 function roofArt(root, x, y, z, face = 1) {
@@ -882,8 +901,8 @@ function finishings(root, withPracticals, walls) {
   add(0.17, 0.19, 0.025, material('#121417'), -3.14, 0.98, -5.947);
   add(0.5, 0.34, 0.05, material('#22262b'), -8.9, 1.32, -5.6);
   add(0.4, 0.5, 0.04, material('#c9a25c', { roughness: 0.8 }), -3.19, 1.75, -4.7);
-  practical(-6, 2.25, -3.4, '#ffe0b5', 8, 7);
-  practical(-3.3, 1.35, -5.8, '#9fe8ff', 3, 3);
+  // Keep the desk readable without a second light washing the bedroom ceiling.
+  practical(-3.66, 1.21, -5.83, '#dcebf2', 1.8, 2.4);
 
   // --- Bathroom: mirror, vanity, fixtures, towels -------------------------
   add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
