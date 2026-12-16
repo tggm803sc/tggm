@@ -5,10 +5,11 @@ import { buildMusicBedroomProps } from '../src/world/game/music-bedroom-props.js
 
 test('the four amber pads and notebook stay on the existing desk without lights or shadows', () => {
   const props = buildMusicBedroomProps();
-  const pads = props.children.filter(mesh => mesh.name === 'bedroom-beat-pad-amber');
-  assert.equal(pads.length, 4);
-  assert.ok(pads.every(mesh => mesh.material.emissiveIntensity > 0));
-  assert.equal(new Set(pads.map(mesh => [mesh.position.x, mesh.position.z].join(','))).size, 4);
+  assert.equal(props.children.length, 2);
+  const hardware = props.getObjectByName('bedroom-beat-pad-and-notebook');
+  const amberGroup = hardware.geometry.groups.find(group => group.materialIndex === 1);
+  assert.equal(amberGroup.count, 4 * 36, 'all four box faces remain in the amber draw');
+  assert.ok(hardware.material[1].emissiveIntensity > 0);
   assert.ok(props.getObjectByName('bedroom-digital-mindset-notebook-page'));
   assert.ok(props.children.every(mesh => mesh.isMesh && !mesh.castShadow && !mesh.isLight));
   const bounds = new Box3().setFromObject(props);
