@@ -106,7 +106,7 @@ This is the execution queue for the existing game, alongside the [Reality 150 tr
 |---|---|
 | 071 | Artist: record, review and credit one approved test take exactly once. **Source/domain proof:** the current scored synthetic take, no-take/no-pay, single master release and subsequent royalties tests pass. An approved audible actor take and a real browser credit run are not implied. |
 | 072 | Producer: verify an approved arrangement and credit beyond Rome’s first payout. **Source/domain proof:** booking → cut → one scored settlement → label terms is tested on current studio code. Rome’s playable payout is separate. Arrangement approval and producer release credit still need their dedicated browser run. |
-| 073 | DJ: test a playable crowd-reactive set with a clear result and receipt. |
+| 073 | DJ: test a playable crowd-reactive set with a clear result and receipt. **Disposable Chromium pass:** staged at Neon Room, live set changed crowd feedback, Nia reviewed the arrangement, one performance paid $180, and Continue restored the exact wallet/result without replay. Local bundle `world-D1fkklCy.js`, hash `0047255657fb7069d3f316180823af3a01e5bdcde6991c5da31d2a6a2bcfb5ea`; receipt verified. Eleven clean-main focused tests separately passed. Staged activity/browser proof, not deployed revision, city approach, rendered crowd animation or physical phone. |
 | 074 | Actor/filmmaker: test audition through shot using existing production tools. |
 | 075 | Creator: complete one brief → edited story → scored result without external posting. |
 | 076 | Entrepreneur: verify one venue shift, visible costs and single settlement. |
