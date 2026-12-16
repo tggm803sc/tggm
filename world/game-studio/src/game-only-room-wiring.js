@@ -18,6 +18,7 @@ export function createGameOnlyRoomWiring({
   createChannel,
   now,
   random,
+  leaseMs,
   onOffer,
   onReady,
   onRevoked,
@@ -55,6 +56,7 @@ export function createGameOnlyRoomWiring({
     createChannel,
     now,
     random,
+    leaseMs,
     onOffer: offer => {
       for (const id of pendingAcks.keys()) if (id !== offer.grantId) pendingAcks.delete(id);
       const ack = pendingAcks.get(offer.grantId);

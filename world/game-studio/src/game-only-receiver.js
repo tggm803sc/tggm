@@ -9,11 +9,14 @@ const NAME = /^[A-Za-z0-9_-]{1,48}$/;
 const SCOPE = 'tgg-disposable-game-control-v1';
 
 export function createGameReceiver({ disposable = false, clientId, port, game,
-  now = () => performance.now(), random = () => crypto.randomUUID() } = {}) {
+  now = () => performance.now(), random = () => crypto.randomUUID(), leaseMs = TICKET_MS } = {}) {
   if (disposable !== true || !NAME.test(clientId ?? '') ||
       !port || !['postMessage','addEventListener','removeEventListener','start'].every(k => typeof port[k] === 'function') ||
       !game || !['offer','stepForward','revoke'].every(k => typeof game[k] === 'function')) {
     throw new TypeError('A named receiver and a disposable game are required.');
+  }
+  if (typeof leaseMs !== 'number' || !(leaseMs > 0)) {
+    throw new TypeError('A positive lease time is required.');
   }
 
   let room = null, beat = -Infinity, grant = null, closed = false;
@@ -50,7 +53,7 @@ export function createGameReceiver({ disposable = false, clientId, port, game,
   function offer() {
     if (closed || !live()) return false;
     takeBack('replaced');
-    grant = { id:random(), room, expires:now() + TICKET_MS,
+    grant = { id:random(), room, expires:now() + leaseMs,
       receiver:false, game:false, stepped:false };
     const current = grant;
     send('offered', { grantId:current.id, roomId:current.room });

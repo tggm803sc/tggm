@@ -22,6 +22,7 @@ export function createGameOnlyHost({
   createChannel = () => new MessageChannel(),
   now,
   random,
+  leaseMs,
   onOffer = () => {},
   onReady = () => {},
   onRevoked = () => {},
@@ -46,7 +47,7 @@ export function createGameOnlyHost({
 
   const { port1, port2 } = createChannel();
   const receiver = createGameReceiver({
-    disposable: true, clientId, port: port1, game, now, random,
+    disposable: true, clientId, port: port1, game, now, random, leaseMs,
   });
   let offer = null, approved = false, stepped = false, closed = false;
 
