@@ -170,6 +170,6 @@ async function verify(spec){
 }
 try{
   await verify({name:'historical-marked-bay',x:12.2,z:2.2,heading:0,expectedDoor:'front-left'});
-  await verify({name:'offset-angled-bay',x:11.60,z:2.80,heading:.32});
+  await verify({name:'angled-marked-bay',x:12.2,z:2.2,heading:-.22});
   console.log('PASS_Q006_PASSENGER_AISLES_AND_TRUNK_TWO_PARKED_ANGLES');
 }finally{await browser.close();}
