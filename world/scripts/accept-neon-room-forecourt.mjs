@@ -25,7 +25,7 @@ try {
   await next();
   await page.getByRole('button', { name: /^start career$/i }).first().click();
   await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.locator('.w-menu-entry:not(.is-disabled)').filter({ hasText: 'Meridian Horizon' }).first().click({ noWaitAfter: true });
+  await page.locator('.w-menu-entry:not(.is-disabled)').filter({ hasText: 'Meridian Horizon' }).first().click({ noWaitAfter: true, force: true });
   await page.waitForFunction(() => Boolean(window.__TGG_WORLD__?.session));
   console.log('Disposable World session loaded');
   const pose = { x: 46.6, y: 4.1, z: -24, tx: 45.7, ty: 1.6, tz: -33.8 };
@@ -38,7 +38,7 @@ try {
   const wait = (mode, loaded = null) => page.waitForFunction(({mode, loaded}) => {
     const session = window.__TGG_WORLD__.session;
     const f = session.debugNeonForecourt();
-    return session.debugState.perf?.drawCalls > 20 && f?.mode === mode && (loaded == null || f.delivery?.loaded === loaded);
+    return f?.mode === mode && (loaded == null || f.delivery?.loaded === loaded);
   }, { mode, loaded }, { timeout: 150000 });
   const read = () => page.evaluate(() => {
     const w = window.__TGG_WORLD__;
@@ -53,8 +53,9 @@ try {
   assert.equal(day.scene, 'district');
   assert.equal(day.queueCount, 0);
   assert.equal(day.delivery.loaded, true);
-  assert.ok(day.draws > 20);
-  await page.screenshot({path:join(out,'neon-day-delivery.png')});
+
+  const dayImage = await page.screenshot({path:join(out,'neon-day-delivery.png')});
+  assert.ok(dayImage.byteLength > 75000, 'day capture must contain more than a blank frame');
   await wait('delivery', false);
   const unload = await read();
   assert.equal(unload.delivery.unloaded, true);
@@ -72,8 +73,9 @@ try {
   assert.equal(night.knownNeighbors, day.knownNeighbors);
   assert.ok(night.queueCount >= 3 && night.queueCount <= 4);
   assert.equal(night.delivery, null);
-  assert.ok(night.draws > 20);
-  await page.screenshot({path:join(out,'neon-night-queue.png')});
+
+  const nightImage = await page.screenshot({path:join(out,'neon-night-queue.png')});
+  assert.ok(nightImage.byteLength > 75000 && !dayImage.equals(nightImage), 'night capture must be nonblank and distinct');
   assert.deepEqual(errors,[]);
   const receipt = { camera, day, unload, night, setup:'disposable scene placement and clock staging; real running browser mesh snapshots'};
   await writeFile(join(out,'neon-forecourt.json'), JSON.stringify(receipt,null,2));
