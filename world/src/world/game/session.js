@@ -3539,7 +3539,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // milestone ahead and the distance left to the destination anchor.
     const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
     const gps = readout?.ok
-      ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
+      ? `${readout.instruction}${readout.remaining == null ? '' : ` · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`}`
       : journey?.destination?.id === 'chester' ? 'I-77 South · follow signs for Chester' : 'I-77 North · follow signs for Charlotte';
     setPrompt(stopped ? `${gps} · E to get out` : gps);
     if (stopped && interactPressed) {

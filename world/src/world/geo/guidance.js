@@ -174,6 +174,17 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
     .filter((line) => line.length >= 20);
   let offRouteFrames = 0;
   let replanCount = 0;
+  let missedHomeExit = false;
+
+  function passedChesterRamp(x, z) {
+    const exit = sceneId === 'scene-corridor' && gate?.sense === 'lte' ? map?.homewardExit : null;
+    if (!exit || z >= exit.rampMouthZ - 2 || x < exit.south.minX || x > exit.south.maxX + 0.75) return null;
+    const onRamp = exit.ramps.some(road => {
+      const projection = projectOnPolyline([road.from, road.to], x, z);
+      return projection && projection.lateral <= road.width / 2 + 0.75;
+    });
+    return onRamp ? null : exit;
+  }
 
   function nearestRoad(pool, x, z, skip = null) {
     let best = null;
@@ -256,6 +267,21 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
       }
     }
     let replanned = false;
+    const exit = passedChesterRamp(x, z);
+    if (exit) {
+      // The longitudinal gate distance is not a safe route on this side of
+      // the divider. Do not draw a straight shortcut across it or the verge.
+      replanned = !missedHomeExit;
+      if (replanned) replanCount += 1;
+      missedHomeExit = true;
+      offRouteFrames = 0;
+      const back = exit.rampMouthZ - z;
+      return { ok:true, remaining:null, remainingLabel:'—',
+        instruction:'Missed Exit 78 · return to the ramp when clear',
+        next:{ label:exit.label, distance:back }, lateral:hit.lateral,
+        offRoute:true, replanned, arrived:false, progress:0 };
+    }
+    missedHomeExit = false;
     if (hit.lateral > 45) {
       offRouteFrames += 1;
       const rejoin = offRouteFrames >= REJOIN_FRAMES ? nearestRoad(allRoads, x, z, active) : null;
@@ -400,7 +426,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   /** Gate crossing with hysteresis: the car has to be moving through it. */
   let gateLatched = false;
   function crossedGate(x, z) {
-    if (!gate) return null;
+    if (!gate || passedChesterRamp(x, z)) return null;
     const value = gate.axis === 'x' ? x : z;
     if (!Number.isFinite(value)) return null;
     // The side of the threshold is declared on the gate, never guessed from the
@@ -417,7 +443,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
 
   /** Route points for the minimap, optionally clipped to the current view. */
   function routePoints() {
-    if (!points) return [];
+    if (!points || missedHomeExit) return [];
     const line = points.map((p) => ({ x: p.x, z: p.z }));
     // The minimap line has to reach the destination, not stop at the last node.
     if (arrival && Number.isFinite(arrival.x) && Number.isFinite(arrival.z)) line.push({ x: arrival.x, z: arrival.z });

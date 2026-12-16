@@ -1,0 +1,40 @@
+name: TGG World missed Chester exit QA
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-missed-chester-exit.mjs'
+      - '.github/workflows/tgg-q020-missed-chester-exit.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-drive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Drive past the exit and return to its approach
+        env:
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-q020
+        run: |
+          npm exec vite preview -- --host 127.0.0.1 --port 42020 & web=$!
+          trap 'kill "$web" 2>/dev/null || true' EXIT
+          curl --fail --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:42020/world.html -o /dev/null
+          timeout 210s node scripts/accept-missed-chester-exit.mjs http://127.0.0.1:42020/world.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-q020-missed-chester-exit
+          path: ${{ runner.temp }}/tgg-q020
+          if-no-files-found: ignore
+          retention-days: 7
