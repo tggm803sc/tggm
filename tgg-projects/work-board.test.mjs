@@ -32,3 +32,10 @@ test('Voice-compatible ticket draft requires review and does not create a queue 
   assert.equal(b.total,2);assert.equal(b.proposals[0].submitted,false);
   assert.match(toMarkdown(b),/Add &lt;proof&gt;/);assert.match(toMarkdown(b),/not a release decision/);
 });
+
+test('Voice Actions full-length context stays within the proposal contract',()=>{
+  const description='Input '.padEnd(4000,'a')+'\n\nReferences: '+'c'.repeat(1600);
+  assert.equal(workBoard({markdown,queueRevision:q,drafts:[{kind:'ticket_draft',title:'Full Voice brief',
+    description, queueId:'002'}]}).proposals[0].description,description);
+  assert.throws(()=>workBoard({markdown,queueRevision:q,drafts:[{title:'Too long',description:'x'.repeat(6001)}]}));
+});

@@ -53,7 +53,7 @@ function explicitEvidence(value) {
 
 export function draftTicket(value, validIds) {
   if (!value || (value.kind !== undefined && value.kind !== 'ticket_draft') ||
-      !bounded(value.title, 3, 120) || !bounded(value.description, 3, 800) ||
+      !bounded(value.title, 3, 120) || !bounded(value.description, 3, 6000) ||
       (value.queueId !== undefined && !validIds.has(value.queueId))) throw new Error('Invalid ticket draft.');
   return {kind:'ticket_draft', title:value.title.trim(), description:value.description.trim(),
     ...(value.queueId ? {queueId:value.queueId} : {}), approval:'required', submitted:false};
