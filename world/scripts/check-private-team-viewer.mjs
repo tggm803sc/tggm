@@ -183,7 +183,8 @@ try {
   console.log('PASS: unreachable and waiting are distinct; paired-without-picture times out, clears and requires an explicit new invitation.');
   assert.equal(frameRequests,freshBaseline,'no game frames before a successful viewer claim');
   const same=await open('host',new URL(invite).pathname+new URL(invite).hash);
-  await same.getByText(/Invitation unavailable/).waitFor();
+  await same.getByText('Private Studio access is required. Sign in on the approved connection.',{exact:true}).waitFor({timeout:10_000});
+  assert.equal(await same.getByRole('img',{name:'Shared disposable game picture'}).isVisible(),false);
   assert.equal(frameRequests,freshBaseline,'same owner session does not unlock frames');
   const newViewer=await open('viewer',new URL(invite).pathname+new URL(invite).hash);
   await newViewer.getByText('Viewing · game picture only.',{exact:true}).waitFor();
