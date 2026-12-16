@@ -138,10 +138,28 @@ async function branch({choice,dir,cue,name}){
      throw Error('Walk target timeout: '+JSON.stringify({x,z}));
    };
    await tap('Close');
-   await walk(0,7.70,(_p,d)=>d<.3);
-   await menuPrompt(/leave Studio 808/);
-   await act();
+   await walk(0,7.70,(p,d)=>p.ctx.inDistrict||d<.3);
+   if(!(await page.evaluate(()=>window.__TGG_WORLD__.session.digitalMindsetContext().inDistrict))){
+     await menuPrompt(/leave Studio 808/);
+     await act();
+   }
    await wait(()=>window.__TGG_WORLD__.session.digitalMindsetContext().inDistrict);
+   await keep('ordinary-exit-back-outside');
+   const enterWithoutSideJob=async()=>{
+     await menuPrompt(/Press E to (?:enter Studio 808|take the .*Studio 808)/);
+     if(await page.locator('.w-prompt-label').filter({hasText:/take the/i}).count()){
+       await tap('Phone');
+       const app=page.locator('button.w-home-app[data-app="jobs"]:visible').first();
+       if(!(await app.isVisible()))await tap('Phone home');
+       await app.tap();
+       const pass=page.locator('.w-job-row.stacked').filter({hasText:/Studio 808/i}).getByRole('button',{name:'Pass',exact:true}).first();
+       while(await pass.isVisible())await pass.tap();
+       await tap('Close phone');
+       await menuPrompt(/Press E to enter Studio 808/);
+     }
+     await act();
+     await wait(()=>window.__TGG_WORLD__.session.digitalMindsetContext().insideStudio);
+   };
    // Stage only the exterior booking desk. Booking interaction, room re-entry,
    // floor movement and reward settlement continue through gameplay controls.
    await page.evaluate(()=>{
@@ -163,9 +181,7 @@ async function branch({choice,dir,cue,name}){
    assert.equal(booked.tracks.length,saved.tracks.length);
    assert.deepEqual(booked.mission,saved.mission);
    await page.evaluate(()=>window.__TGG_WORLD__.session.debugTeleport(-124,-115,0));
-   await menuPrompt(/Press E to enter Studio 808/);
-   await act();
-   await wait(()=>window.__TGG_WORLD__.session.digitalMindsetContext().insideStudio);
+   await enterWithoutSideJob();
    await walk(0,-4.10,(p,_d)=>p.ctx.atDesk);
    await menuPrompt(/cut the midnight session/);
    const perform=async decision=>{
@@ -240,9 +256,7 @@ async function branch({choice,dir,cue,name}){
      else s.debugTeleport(-124,-115,0);
      s.debugSetHour(22);
    });
-   await menuPrompt(/Press E to enter Studio 808/);
-   await act();
-   await wait(()=>window.__TGG_WORLD__.session.digitalMindsetContext().insideStudio);
+   await enterWithoutSideJob();
    await walk(0,-4.10,(p,_d)=>p.ctx.atDesk);
    await act();
    const duplicate=await keep('console-revisited-after-continue');
