@@ -58,10 +58,26 @@ try{
   assert(after.frame.far>=300&&after.frame.fog.far>=260,JSON.stringify(after.frame));
   const setCam=async([x,y,z,tx,ty,tz])=>page.evaluate(([x,y,z,tx,ty,tz])=>window.__TGG_WORLD__.session.debugObserve({x,y,z,tx,ty,tz}),[x,y,z,tx,ty,tz]);
   await setCam([20,2.44,14,3,1.6,4.7]);await shot('02-chester-side-boundary');
+  // Isolate the eastbound test from steering around parked traffic. QA stages
+  // once in-lane; the car only advances using normal accelerator and braking.
+  await page.evaluate(()=>{
+    const s=window.__TGG_WORLD__.session;
+    s.debugObserve();
+    s.debugDrive({x:19,z:11.95,heading:Math.PI/2,speed:0});
+  });
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().x>=98);
+  await page.keyboard.up('w');
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>Math.abs(window.__TGG_WORLD__.session.debugDriveState().speed)<.6);
+  await page.keyboard.up('Space');
+  const away=await page.evaluate(()=>window.__TGG_WORLD__.session.debugDriveState());
+  assert(away.x>=98 && away.x<162,'away from house but still in authored Chester');
+  await setCam([away.x,3.2,away.z,4,1.6,1.8]);await shot('03-after-real-driving-looking-back');
   await setCam([145,10,22,5,2,2]);await shot('03-140m-look-back');
   await setCam([177,10,29,6,2,3]);await shot('04-170m-look-back');
   assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),'regular-save-sentinel');
   assert.deepEqual(errors,[]);
-  await writeFile(out+'/receipt.json',JSON.stringify({before,after,checks:['actual accelerator crossed scene boundary from staged car','low profile camera distances','staged 140m and 170m camera views','unchanged regular save'],errors},null,2));
+  await writeFile(out+'/receipt.json',JSON.stringify({before,after,away,checks:['actual accelerator crossed scene boundary from staged car','low profile camera distances','real eastbound drive from staged x19 past x98','staged 140m and 170m camera views','unchanged regular save'],errors},null,2));
   console.log(JSON.stringify({before,after,errors},null,2));
 } finally {await browser.close();}

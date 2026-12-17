@@ -24,6 +24,7 @@ import { buildChesterTraffic } from './chester-traffic.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildChesterDowntown, CHESTER_DOWNTOWN_BOUNDS } from '../geo/chester-downtown.js';
 import { buildChesterHistoricSet } from './chester-historic-set.js';
+import { buildChesterDowntownInfill } from '../geo/chester-downtown-infill.js';
 import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
@@ -738,6 +739,13 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   });
   root.add(historic.group);
   colliders.push(...historic.colliders);
+  const infill=buildChesterDowntownInfill({roads:downtown.roads,keepClear:historic.colliders});
+  root.add(infill.root);colliders.push(...infill.colliders);
+  // This plaza marker identifies the historic district in-game; its position
+  // is a scenic composition, not a surveyed location for an existing sign.
+  plaque(root,'historic-hill','THE HILL · HISTORIC CHESTER',{
+    x:-198.1,y:1.40,z:-174.8,w:3.35,h:.46,rotation:1.78,bg:'#353b35',
+  });
   const plaza = new THREE.MeshStandardMaterial({map:chesterFinish('brick'),color:'#b5a092',roughness:.94});
   for(const [x,z,w,length,heading] of [[-199,-172,4.0,13,1.78],[-86,-150.7,27,3.2,0]]){
     const connection=box(w,.025,length,plaza,[x,.021,z]);

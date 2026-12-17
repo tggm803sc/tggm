@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { box, material } from '../game/meshes.js';
+import { chesterFinish, projectChesterUV } from '../game/chester-residential-materials.js';
 import { CHESTER_DOWNTOWN_WAYS } from './chester-downtown-source.js';
 
 export const CHESTER_DOWNTOWN_SOURCE = Object.freeze({
@@ -38,11 +39,11 @@ export function buildChesterDowntown(roadMaterial) {
  const root=new THREE.Group();root.name='chester-historic-downtown';
  root.userData.provenance=CHESTER_DOWNTOWN_SOURCE;
  const b=CHESTER_DOWNTOWN_BOUNDS;
- const grass=material('#546451',{roughness:1});
+ const grass=material('#adb494',{map:chesterFinish('grass'),roughness:1});
  const deck=box(b.maxX-b.minX,.12,b.maxZ-b.minZ,grass,[(b.minX+b.maxX)/2,-.06,(b.minZ+b.maxZ)/2]);
- deck.name='chester-downtown-ground';root.add(deck);
+ deck.name='chester-downtown-ground';projectChesterUV(deck.geometry,5.4);root.add(deck);
  // Keep the connector grounded between the authored turf and the new deck.
- const connector=box(10,.12,56,grass,[-160,-.06,-23]);connector.name='chester-downtown-connector-verge';root.add(connector);
+ const connector=box(10,.12,56,grass,[-160,-.06,-23]);connector.name='chester-downtown-connector-verge';projectChesterUV(connector.geometry,4.2);root.add(connector);
  const positions=[],uv=[],indices=[];
  const vertex=(x,z)=>{const i=positions.length/3;positions.push(x,ROAD_Y,z);uv.push(x/4,z/4);return i;};
  const segments=planChesterDowntown(),joints=new Map();

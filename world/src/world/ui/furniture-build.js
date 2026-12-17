@@ -407,5 +407,8 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
  dialog.addEventListener('close',()=>{onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();
+ // Frame the actual first furnishing area, not the midpoint of the whole lot.
+ // Every room-picker change can subsequently pan or set a different center.
+ onCamera?.({x:(activeZone.minX+activeZone.maxX)/2,z:(activeZone.minZ+activeZone.maxZ)/2});
  return {close:()=>{if(dialog.open)dialog.close();else dialog.remove();}};
 }
