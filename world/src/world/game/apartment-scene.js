@@ -882,7 +882,7 @@ export function buildApartments({ settings = {} } = {}) {
     // The old x=4 anchor stood outside 2B, in the hall/laundry side of the
     // building. The counter now sits on the unit's north wall and the prompt
     // stands in the clear aisle in front of it.
-    { id: 'kitchen', label: 'Kitchen', prompt: 'Stock the kitchen', x: 10.3, z: -2.3, radius: 1.7 },
+    { id: 'kitchen', label: 'Kitchen counter', prompt: 'Stock the kitchen or cook', x: 10.3, z: -2.3, radius: 1.7 },
     // The desk owns x 13.7..15.9 / z -1.75..-1.05, so its own centre was not a
     // standable point. The prompt stands in the clear aisle in front of the chair.
     { id: 'studio', label: 'Recording corner', prompt: 'Set up the recording corner', x: 14.8, z: -0.4, radius: 1.8 },
