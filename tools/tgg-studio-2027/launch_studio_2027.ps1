@@ -33,6 +33,45 @@ function Sync-TggMain {
     } finally { Pop-Location }
 }
 
+$unrealExport = 'scripts/launch-studio-unreal-export.mjs'
+$unrealExportUrl = 'http://127.0.0.1:4174/world.html?unrealExport=1'
+$unrealExportProcess = $null
+function Open-TggUnrealExport {
+    $destination = $world
+    foreach ($part in @('public', 'models', 'unreal')) {
+        $destination = Join-Path $destination $part
+        $item = Get-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "The Unreal export folder cannot be a junction or symbolic link: $destination"
+        }
+        [IO.Directory]::CreateDirectory($destination) | Out-Null
+    }
+    Write-Host "When the game asks where to save, select: $destination"
+    # Reuse the regular local preview so its career and placed furniture are
+    # available. Do not stop, rebuild, or replace that server.
+    $localPreview = $null
+    try {
+        $localPreview = Invoke-WebRequest -Uri $preview -Method Head -UseBasicParsing -TimeoutSec 2 -MaximumRedirection 0
+    } catch { }
+    if ($localPreview -and $localPreview.StatusCode -eq 200) {
+        Write-Host 'Using your 8088 preview. It must be built from a version that includes Unreal export.'
+        Start-Process -FilePath ($preview + '?unrealExport=1')
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath (Join-Path $world 'node_modules/vite/bin/vite.js'))) {
+        throw 'World dependencies are missing. See the Studio 2027 README.'
+    }
+    Write-Host "Checkout export preview: $unrealExportUrl"
+    if ($script:unrealExportProcess -and -not $script:unrealExportProcess.HasExited) {
+        Start-Process -FilePath $unrealExportUrl
+        return
+    }
+    $node = (Get-Command node -ErrorAction Stop).Source
+    $script:unrealExportProcess = Start-Process -FilePath $node -WorkingDirectory $world -PassThru -ArgumentList @($unrealExport)
+    Write-Host "Close the preview terminal to stop it (process $($script:unrealExportProcess.Id))."
+}
+
 $player = 'scripts/tgg_vision_brain_player.mjs'
 $critic = 'scripts/run_custom_tgg_brain.mjs'
 if ($Mode -eq 'Check') {
@@ -43,6 +82,7 @@ if ($Mode -eq 'Check') {
     try {
         Invoke-Checked 'node' @('--check', $player)
         Invoke-Checked 'node' @('--check', $critic)
+        Invoke-Checked 'node' @('--check', $unrealExport)
         Write-Host 'Launcher and QA scripts are available.'
     } finally { Pop-Location }
     return
@@ -61,6 +101,7 @@ try {
         Write-Host '6. Sync local main safely'
         Write-Host '7. Launch Unreal Engine (TGGWorldReboot)'
         Write-Host '8. Sync Unreal .glb Models -> world/public/models/unreal/'
+        Write-Host 'E. Export Scene / Car to Unreal (.glb)'
         Write-Host 'Q. Quit'
         try {
             switch ((Read-Host 'Choose an option').Trim().ToUpperInvariant()) {
@@ -92,8 +133,9 @@ try {
                 '6' { Sync-TggMain }
                 '7' { Start-TggUnreal -RepoRoot $repo }
                 '8' { Sync-TggUnrealGlbs -RepoRoot $repo }
+                'E' { Open-TggUnrealExport }
                 'Q' { return }
-                default { Write-Host 'Choose 1-8 or Q.' }
+                default { Write-Host 'Choose one of the options shown above.' }
             }
         } catch { Write-Warning $_.Exception.Message }
     }

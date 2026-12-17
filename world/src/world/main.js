@@ -1,3 +1,4 @@
+import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
 import { applySeatedActivity } from './life/seated-activities.js';
 import { settleResidencyShow } from './uptown-residency.js';
@@ -3511,6 +3512,17 @@ function showLaunch() {
 }
 
 function boot() {
+  const url = new URL(location.href);
+  if (url.searchParams.get('unrealExport') === '1') {
+    // The desktop launcher opens this read-only workshop without entering
+    // Live Mode or changing the existing career.
+    const { save } = loadSave('slot-1');
+    mountUnrealExport({ host: root, getSource: () => ({ save }),
+      note: save ? undefined : 'No career is saved on this local preview. Exports use the original house and starter paint.' });
+    url.searchParams.delete('unrealExport');
+    root.append(h('a', { class: 'w-unreal-export-back', href: url.href, text: 'Back to TGG World' }));
+    return;
+  }
   loadPrefs();
   const booted = bootstrapWorldProject({ storage: localStorage });
   RUNTIME.project = booted.project;

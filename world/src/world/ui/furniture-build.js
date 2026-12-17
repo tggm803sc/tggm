@@ -1,3 +1,4 @@
+import { mountUnrealExport } from './unreal-export.js';
 import * as roomStyles from '../life/furniture-room.js';
 import { furnitureAdvertisements, suggestFurnitureAction } from '../life/furniture-advertisements.js';
 import { readNeeds } from '../life/needs.js';
@@ -97,6 +98,15 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  previewSurface.setAttribute('aria-label','3D furniture placement view');
  const modeBar=make('div');modeBar.className='w-build-mode-bar';
  modeBar.append(closeMode);
+ if(family||yard){
+  const unreal=make('button','Export Scene / Car to Unreal (.glb)');
+  unreal.type='button';unreal.className='w-build-mode-export';
+  unreal.addEventListener('click',()=>{
+   const source={save,draft:{unit,room:draft}};
+   mountUnrealExport({getSource:()=>source,note:'Exports the current placed draft, including unapplied furniture. Your career save is unchanged.'});
+  });
+  modeBar.append(unreal);
+ }
  const heading=make('h2',roomName+' · Build / Buy Pro');
  const note=make('p','Choose a prebuilt item or a furnished corner. Nothing is charged until you apply your layout.');
  const status=make('p');status.setAttribute('role','status');
