@@ -16,11 +16,15 @@ import { randomBytes } from 'node:crypto';
 import { buildPlan, titleFromBrief } from './src/builder/planner.js';
 import { createQueue, finishTask, nextReadyTask, recordBrowserCheck, startTask, taskProgress } from './src/builder/queue.js';
 import { qualityById } from './src/builder/catalog.js';
+import { createBuilderSceneTransport, isBuilderSceneRoute } from './src/builder/scene-review-transport.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const WORKSPACES = join(ROOT, 'builder-workspaces');
 const TEMPLATES = join(ROOT, 'src', 'builder', 'templates');
 const PORT = Number(process.env.TGG_BUILDER_PORT) || 8788;
+// This legacy runner has no authenticated Builder principal. Keep private scene
+// actions closed here until a real authenticated host installs the adapter.
+const sceneTransport = createBuilderSceneTransport();
 const THREE_MODULE = join(ROOT, 'node_modules', 'three', 'build', 'three.module.js');
 const PROJECT_ID = /^[a-z0-9][a-z0-9-]{2,90}$/;
 
@@ -690,9 +694,10 @@ async function previewRoute(id, rest) {
 }
 
 async function handle(req, res) {
-  if (req.method === 'OPTIONS') return json(res, 204, {});
   const url = new URL(req.url || '/', 'http://local');
   const path = url.pathname;
+  if (isBuilderSceneRoute(path)) return sceneTransport(req, res, path);
+  if (req.method === 'OPTIONS') return json(res, 204, {});
   if (path === '/builder-api/health') {
     return json(res, 200, { ok: true, service: 'tgg-auto-builder', workspaces: existsSync(WORKSPACES) ? (await readdir(WORKSPACES)).length : 0, node: process.version, root: 'local workspace executor' });
   }
