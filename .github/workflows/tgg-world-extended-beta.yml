@@ -80,7 +80,7 @@ jobs:
           (cd "$RUNNER_TEMP/tgg-beta-dist" && sha256sum -c world-beta-dist.sha256)
           mkdir dist
           tar -xf "$RUNNER_TEMP/tgg-beta-dist/world-beta-dist.tar" -C dist
-      - run: npx playwright install --with-deps chromium
+      - run: node ../.github/scripts/ensure-playwright-chromium.mjs
       - name: Play the assigned story and family garage routes
         env:
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta
