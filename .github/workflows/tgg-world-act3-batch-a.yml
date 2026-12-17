@@ -1,0 +1,59 @@
+name: TGG World Act III Hollywood
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tgg-world-act3-batch-a.yml'
+      - 'world/src/world/act3-*.js'
+      - 'world/src/world/act3-*.css'
+      - 'world/src/world/hollywood-estate*'
+      - 'world/src/world/game/hollywood-estate*'
+      - 'world/scripts/check-act3-hollywood.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-act3-hollywood-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  act3-hollywood:
+    name: Hollywood gameplay on desktop and portrait
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --test --test-concurrency=2 test/*.test.js
+      - name: Build disposable World career QA
+        run: VITE_TGG_ACT2_QA=1 npm run build
+      - name: Play the full Act III Batch A path in Chromium
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
+          mkdir -p "$RUNNER_TEMP/act3-hollywood"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43671 --strictPort &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          entry=http://127.0.0.1:43671/world.html
+          curl --fail --silent --show-error --retry 10 --retry-connrefused "$entry" -o /dev/null
+          node scripts/check-act3-hollywood.mjs "$entry" "$RUNNER_TEMP/act3-hollywood" | tee "$RUNNER_TEMP/act3-hollywood/browser.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-world-act3-hollywood-evidence
+          path: ${{ runner.temp }}/act3-hollywood/
+          if-no-files-found: warn
+          retention-days: 7

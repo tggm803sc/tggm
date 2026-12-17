@@ -1,6 +1,11 @@
 import { settleResidencyShow } from './uptown-residency.js';
 import { applyMogulAction } from './mogul-empire.js';
 import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
+import { applyHollywoodEstateAction, estateZoneForUnit, ESTATE_SCENE } from './hollywood-estate.js';
+import { ACT3_MAJOR_CHANNEL, applyAct3Label } from './act3-label.js';
+import { settleAct3Awards } from './act3-awards.js';
+import './act3-awards.css';
+import './act3-label-boardroom.css';
 import { completeBatchBConvoy } from './batch-b-convoy.js';
 import { settleStreetballGame, tickStreetballCarryover } from './streetball.js';
 import { equipStreetballGear, unequipStreetballGear } from './streetball-merch.js';
@@ -246,7 +251,7 @@ const RUNTIME = {
 import { recordMayaTerms } from './maya-story.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
 import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
-import { publishConsoleMaster } from './releases.js';
+import { publishConsoleMaster, releaseTrack } from './releases.js';
 import { settleSurrealVideo } from './surreal-video.js';
 import { saveStudioSession } from './studio-sessions.js';
 import { syncMayaThread } from './maya-phone.js';
@@ -296,6 +301,19 @@ function persistSave({ force = false, positionOverride } = {}) {
     RUNTIME.hud?.showToast?.(result.message, 5);
   }
   return result;
+}
+
+function persistAct3Outcome(result, { positionOverride } = {}) {
+  if (!result.ok) return result;
+  const previous = RUNTIME.save;
+  RUNTIME.save = result.save;
+  const receipt = persistSave({ positionOverride });
+  if (!receipt.ok) {
+    RUNTIME.save = previous;
+    const reason = receipt.message || 'This Hollywood change could not be saved.';
+    return { ok:false, reason, message:reason };
+  }
+  return { ...result, save:RUNTIME.save };
 }
 
 function persistProject() {
@@ -2463,7 +2481,7 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onFurnitureRoom: (draft, colliders, unit='2b',player) => {
-        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':storefrontIdFromUnit(unit)?unit:null;
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':storefrontIdFromUnit(unit)?unit:estateZoneForUnit(unit)?ESTATE_SCENE.replace(/^scene-/,''):null;
         if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
         const result=changeRoom(previous,draft,{colliders,unit,player});
@@ -2524,6 +2542,16 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
         }
       },
+      onHollywoodEstateAction: (kind, payload, context) => {
+        const result = applyHollywoodEstateAction(RUNTIME.save, kind, payload, context);
+        return persistAct3Outcome(result, { positionOverride:result.position });
+      },
+      onAct3LabelAction: (payload) => persistAct3Outcome(applyAct3Label(RUNTIME.save, payload)),
+      onAct3LabelRelease: ({ trackId, channel }, { day, hour }) => {
+        if (channel !== 'independent' && channel !== ACT3_MAJOR_CHANNEL) return { ok:false, reason:'Unknown distribution option.' };
+        return persistAct3Outcome(releaseTrack(RUNTIME.save, { trackId, channel, day, hour }));
+      },
+      onAct3AwardsSettle: (payload, context) => persistAct3Outcome(settleAct3Awards(RUNTIME.save, payload, context)),
       onStorefrontAction: (action, options, context) => {
         const previous = RUNTIME.save;
         const result = applyStorefrontAction(previous, action, options, context);

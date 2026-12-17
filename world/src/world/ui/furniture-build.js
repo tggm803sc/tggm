@@ -4,6 +4,7 @@ import { BUILD_SWATCHES, PRO_ROOM_FORMAT, buildZone, FURNITURE_CATALOG, footprin
 
 import { buildBuyHistory } from './build-buy-history.js';
 import { storefrontDefinition, storefrontIdFromUnit } from '../storefront-empire.js';
+import { estateZoneForUnit } from '../hollywood-estate.js';
 import { createFurnitureIcon } from './furniture-catalog-icon.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES, filterBuildItems } from '../life/build-kits.js';
@@ -32,11 +33,13 @@ export function nearestPreviewTile(room,item,colliders){
 export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,unit='2b',player}){
  const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808';
  const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
- const roomName=storefront?.name || (studio?'Studio 808':'Apartment 2B');
+ const estate=estateZoneForUnit(unit);
+ const roomName=estate?.label || storefront?.name || (studio?'Studio 808':'Apartment 2B');
  const cols=(zone.maxX-zone.minX)*4+1, rows=(zone.maxZ-zone.minZ)*4+1;
  const options={colliders,unit,player};
  let draft={...original,format:PRO_ROOM_FORMAT}, serial=0, selected=null, showCandidate=false;
- let x=storefront?3.25:studio?5:12.25,z=storefront?-1:studio?-3.5:7,rotation=180,swatch='original',snap=true;
+ let x=estate?.anchor[0] ?? (storefront?3.25:studio?5:12.25),
+     z=estate?.anchor[1] ?? (storefront?-1:studio?-3.5:7),rotation=180,swatch='original',snap=true;
  const history=buildBuyHistory(draft);
  function clearCandidate(){selected=null;showCandidate=false;}
  function stage(next){draft=history.stage({...next,format:PRO_ROOM_FORMAT});clearCandidate();render();}
@@ -255,7 +258,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,uni
    if(!plan.ok){draftNotice.textContent=plan.reason;return;}
    if(!plan.added.length){draftNotice.textContent=choice.label+' is already in your draft.';return;}
    stage(plan.room);
-   draftNotice.textContent=choice.label+' staged · '+money(plan.cost)+' in additions. Apply to place it in 2B.';
+   draftNotice.textContent=choice.label+' staged · '+money(plan.cost)+' in additions. Apply to place it in '+roomName+'.';
    render();
   });
   preview.title=choice.detail;
@@ -266,11 +269,11 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,uni
  const browse=btn('Browse prebuilt furniture',()=>{
   catalogHeading.focus({preventScroll:true});catalogHeading.scrollIntoView({block:'start',inline:'nearest'});
  });
- dialog.append(heading,checkout,note,browse,...(studio||storefront?[]:[starterPanel]),planHeading,planHint,select,coords,grid,snapControl,angle,swatches,undo,redo,eyedropper,
+ dialog.append(heading,checkout,note,browse,...(studio||storefront||estate?[]:[starterPanel]),planHeading,planHint,select,coords,grid,snapControl,angle,swatches,undo,redo,eyedropper,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),
   btn('Place / move',placeDraft),
   btn('New item',()=>{selected=null;showCandidate=true;snapCandidate();render();}),catalogPanel,list,usePanel,
-  ...(studio||storefront?[]:[make('h3','TGG Room Designer · offline'),
+  ...(studio||storefront||estate?[]:[make('h3','TGG Room Designer · offline'),
   make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
   description,btn('Generate layout preview',()=>{
     const quote=changeRoom(save,draft,options);
