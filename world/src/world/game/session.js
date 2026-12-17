@@ -3,6 +3,7 @@ import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
 import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
 import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
+import { chartCoverCampaign } from '../act2-cover-campaign.js';
 import { labelStudioConflict, mogulChart, mogulView } from '../mogul-empire.js';
 import { stopMogulAudio } from './mogul-panel.js';
 import { streetballCarryover } from '../streetball.js';
@@ -86,6 +87,9 @@ import {
   studioBookingPrompt,
 } from '../studio-booking.js';
 import { mountStudioConsole } from './studio-console-ui.js';
+import { mountSurrealVideo } from './surreal-video-ui.js';
+import { qualifiesForVideo } from '../surreal-video.js';
+import { openStadiumDirector } from './stadium-director-panel.js';
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
@@ -533,6 +537,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let sequencerOpen = false;
   let studioConsoleOpen = false;
   let recordingOpen = false;
+  let surrealVideoAbort = null;
+  let stadiumDirector = null;
   let circuitShow = null;
   let crownShow = null;
   let crownShowMission = null;
@@ -1911,6 +1917,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildCltTerminal();
     } else if (sceneId === HUB_SCENE) {
       sceneInfo = buildTourHub(readWorldTour(save)?.hub);
+      sceneInfo.setStadiumVisual?.(worldTourView(save, tourContext()).stadium, engine.profile, stageDisplaySettings());
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
@@ -1998,6 +2005,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       destination: journey?.destination || null,
     });
     engine.scene.fog.far = engine.settings.drawDistance;
+    syncChartCover();
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
     listeningRoom = null;
@@ -2328,6 +2336,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function commitVenueOutcome(venueId, result, action = null, success = true, take = null) {
     if (!result) return;
+    let masterTrack = null;
     // A take cut in a room the player paid for pays the booked rate. The bonus,
     // the quality of the take and the closed slot all travel inside the venue
     // state, so the save path below persists one result, once.
@@ -2383,6 +2392,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (venueId === STUDIO_BOOKING_VENUE && action === 'session' && result.bookedRate) {
       const recorded = addSessionTrack(save, { result, day: cityDay, hour: cityHour });
       if (recorded.ok) {
+        masterTrack = recorded.track;
         save =
           callbacks.onMusic?.({
             save: recorded.save,
@@ -2428,6 +2438,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // own table; this only closes the job, once.
     settleOpportunityHere(venueId);
     syncPhone();
+    return masterTrack;
   }
 
   /**
@@ -2517,24 +2528,63 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     recordingOpen = true;
     const activeRun = run;
     const activeScene = currentSceneId;
-    let take = null;
     try {
-      take = await mountStudioTake({ root: hud.overlayRoot || container, audio });
+      const take = await mountStudioTake({ root: hud.overlayRoot || container, audio });
+      if (!stillLive(activeRun, activeScene)) return;
+      if (!take) {
+        hud.showToast('Console closed · the room is still booked', 3.6);
+        return;
+      }
+      const state = readVenueState(save, venue.id);
+      const result = payVenueActivity(venue.id, state, cityDay, cityHour, bookingNight(cityDay, cityHour));
+      if (!result) {
+        hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
+        return;
+      }
+      const track = commitVenueOutcome(venue.id, result, 'session', true, take);
+      if (take.dreamVideo && track) await playStudioMusicVideo(track);
     } finally {
       recordingOpen = false;
     }
-    if (!stillLive(activeRun, activeScene)) return;
-    if (!take) {
-      hud.showToast('Console closed · the room is still booked', 3.6);
-      return;
+  }
+
+  function stageDisplaySettings() {
+    return { ...save?.settings, reducedMotion: reducedMotion || save?.settings?.reducedMotion === true };
+  }
+
+  async function playStudioMusicVideo(track) {
+    if (!qualifiesForVideo(track) || surrealVideoAbort) return;
+    const activeRun = run, activeScene = currentSceneId;
+    const abort = new AbortController();
+    surrealVideoAbort = abort;
+    // The dream set is the visible scene. Let its rhythm UI own the frame
+    // budget, rather than rendering the hidden studio behind every beat.
+    engine.suspendScene?.(true);
+    try {
+      const result = await mountSurrealVideo({
+        // The native top layer owns pointer input; the HUD overlay underneath
+        // deliberately ignores pointer events except on its own controls.
+        root: document.body,
+        track,
+        mobileLow: engine.settings.mobile === true || ['mobile-low', 'performance'].includes(engine.profile),
+        reducedMotion: stageDisplaySettings().reducedMotion,
+        ultraRealistic: save?.settings?.realisticLighting === true,
+        signal: abort.signal,
+      });
+      if (!result || destroyed || !stillLive(activeRun, activeScene)) return;
+      const changed = callbacks.onSurrealVideo?.({ trackId:track.id, result });
+      if (changed?.ok) {
+        save = changed.save;
+        hud.setSave(save);
+      }
+      hud.showToast(changed?.message || 'The video cut could not be saved.', 5);
+    } finally {
+      surrealVideoAbort = null;
+      if (!destroyed) {
+        engine.suspendScene?.(false);
+        if (stillLive(activeRun, activeScene)) engine.renderer.domElement.focus?.();
+      }
     }
-    const state = readVenueState(save, venue.id);
-    const result = payVenueActivity(venue.id, state, cityDay, cityHour, bookingNight(cityDay, cityHour));
-    if (!result) {
-      hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
-      return;
-    }
-    commitVenueOutcome(venue.id, result, 'session', true, take);
   }
 
   /** The Northside meeting: hear the offer, sign it or keep the masters. */
@@ -4416,8 +4466,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
   }
 
+  function syncChartCover() {
+    if (!sceneInfo?.setChartCover || cinematicPlayer?.active || photoMode) return;
+    sceneInfo.setChartCover(chartCoverCampaign(save, { day: cityDay, hour: cityHour }));
+  }
+
   function syncPhone() {
     if (!save || destroyed) return;
+    syncChartCover();
     // The board refreshes with the city day. Keeping the refresh in the save
     // layer means opening the phone, crossing midnight and a reload all see the
     // same offers and the same missed-booking consequences.
@@ -4661,7 +4717,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * session record rather than a release payout — so there is nothing to farm.
    */
   async function openStudioConsole({ selfTest = false } = {}) {
-    if (studioConsoleOpen) return;
+    if (studioConsoleOpen || recordingOpen) return;
     studioConsoleOpen = true;
     try {
       const label = readLabelDeal(save);
@@ -4683,17 +4739,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
       }
       const deskSessions = readStudioSessions(save);
-      await mountStudioConsole({
+      const deskResult = await mountStudioConsole({
+        offerVideo: !selfTest && mogulContext().atStudioDesk,
         root: hud.overlayRoot || container,
         initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
         selfTest,
         release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
-        onRelease: (payload) => callbacks.onStudioRelease?.(payload) || { ok: false, reason: 'No catalog is open.' },
+        onRelease: (payload) => {
+          const published = callbacks.onStudioRelease?.({ ...payload, day:cityDay, hour:cityHour }) || { ok: false, reason: 'No catalog is open.' };
+          if (published.ok && published.save) save = published.save;
+          return published;
+        },
         sessions: {
           list: deskSessions,
           onSave: (record) => callbacks.onStudioSession?.(record) || { ok: false, reason: 'No session book is open.' },
         },
       });
+      if (deskResult?.videoTrack && !destroyed && mogulContext().atStudioDesk) await playStudioMusicVideo(deskResult.videoTrack);
     } finally {
       studioConsoleOpen = false;
       syncPhone();
@@ -4965,7 +5027,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const result = callbacks.onWorldTour?.(operation,payload,before);
     if (!result?.ok) {
       hud.showToast(result?.reason || 'Tour progress could not be saved.',4);
-      return;
+      return result;
     }
     save = result.save;
     hud.setSave(save);
@@ -4978,6 +5040,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     syncPhone();
     hud.showToast(result.line,4);
+    return result;
+  }
+
+  function showStadiumDirector() {
+    if (stadiumDirector) return;
+    const view = worldTourView(save, tourContext()).stadium;
+    if (!view?.available) return;
+    const render = (state) => sceneInfo?.setStadiumVisual?.(state, engine.profile, stageDisplaySettings());
+    stadiumDirector = openStadiumDirector({
+      view, profile:engine.profile, settings:stageDisplaySettings(), onAction:tourAction, onVisual:render,
+      onClose: () => {
+        stadiumDirector = null;
+        if (!destroyed) render(worldTourView(save, tourContext()).stadium);
+      },
+    });
   }
 
   function tourObjectives() {
@@ -5090,6 +5167,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showToast(result?.line || result?.reason || 'The label desk is unavailable.', 4);
       return result;
     }
+    if (action === 'stadiumDirector') return showStadiumDirector();
     if (action === 'worldTour') return tourAction(payload.operation,payload);
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
@@ -8191,7 +8269,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -8288,6 +8366,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (midnight) syncPhone();
+    else if (Math.floor(cityHour) !== Math.floor(previousHour)) syncChartCover();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
     // dusk arrive with the schedules instead of snapping on a preset.
     lightingAccumulator += delta;
@@ -8708,6 +8787,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    surrealVideoAbort?.abort();
+    stadiumDirector?.close();
     stopMogulAudio();
     closeCulture();
     act2Director?.dispose();
@@ -9809,9 +9890,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         plan: crownShowPlan(save, { day: cityDay, hour: cityHour }).status,
       };
     },
+    /** QA hook: in-world cover surfaces, including the bus attachment. */
+    debugChartCovers() {
+      const covers = [];
+      sceneInfo?.root?.traverse((node) => {
+        if (!node.isMesh || !node.userData.tggChartCover) return;
+        covers.push({ name:node.name, visible:node.visible, title:node.userData.tggSignText,
+          texture:node.material.map.id, uploads:node.material.map.version, parent:node.parent?.name });
+      });
+      return covers;
+    },
     /** QA hook: jump the city clock to an hour so schedules can be checked. */
     debugSetHour(hour) {
       cityHour = ((Number(hour) % 24) + 24) % 24;
+      syncChartCover();
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
       syncStreetLife();

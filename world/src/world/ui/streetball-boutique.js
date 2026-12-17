@@ -25,7 +25,7 @@ export function openStreetballBoutique({ container = document.body, save, onEqui
   append(title, 'h2', 'TGG Boutique');
   const exit = button(header, 'Close');
   const meter = append(dialog, 'p', '', 'streetball-boutique__meter');
-  append(dialog, 'p', 'Earn court rep with pickup games and label clout with in-game music releases. Drops are earned, not bought.');
+  append(dialog, 'p', 'Earn drops through pickup games, in-game releases and Studio 808 music videos. Nothing is bought.');
   const list = append(dialog, 'ul', '', 'streetball-boutique__list');
   const feedback = append(dialog, 'p');
   feedback.setAttribute('role', 'status');
@@ -50,12 +50,12 @@ export function openStreetballBoutique({ container = document.body, save, onEqui
       palette.style.setProperty('--drop-color', drop.color);
       palette.style.setProperty('--drop-trim', drop.trim);
       palette.setAttribute('aria-hidden', 'true');
-      const category = drop.slot === 'sneakers' ? 'SNEAKER DROP' : 'CREW APPAREL';
+      const category = drop.video ? 'MUSIC VIDEO EXCLUSIVE' : drop.slot === 'sneakers' ? 'SNEAKER DROP' : 'CREW APPAREL';
       append(card, 'div', category, 'streetball-boutique__tag');
       append(card, 'h3', drop.name);
       append(card, 'p', drop.description);
       append(card, 'p', drop.unlocked ? (drop.equipped ? 'Equipped' : 'Unlocked')
-        : `Locked · ${drop.rep} court rep${drop.clout ? ` + ${drop.clout} label clout` : ''}`);
+        : drop.unlockHint ? `Locked · ${drop.unlockHint}` : `Locked · ${drop.rep} court rep${drop.clout ? ` + ${drop.clout} label clout` : ''}`);
       if (drop.unlocked) {
         const action = button(card, drop.equipped ? 'Unequip' : 'Equip');
         action.setAttribute('aria-label', `${action.textContent} ${drop.name}`);

@@ -1,3 +1,4 @@
+import { qualifiesForVideo } from '../surreal-video.js';
 /**
  * TGG Studio — the console.
  *
@@ -112,7 +113,7 @@ function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
   ctx.stroke();
 }
 
-export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null } = {}) {
+export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null, offerVideo = false } = {}) {
   return new Promise((resolve) => {
     const overlay = h('div', {
       class: 'w-overlay w-console',
@@ -1127,6 +1128,13 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       releaseLine.textContent = result.line || `“${payload.title}” is out. It earns from the next night.`;
       releaseConfirm.disabled = true;
       releaseConfirm.textContent = 'Released ✓';
+      if (offerVideo && qualifiesForVideo(result.track)) {
+        releaseConfirm.after(h('button', {
+          class: 'w-btn primary', type:'button', text:'Put on headphones · make a music video',
+          'data-studio-video-launch':'',
+          onclick: () => close({ videoTrack:result.track }),
+        }));
+      }
       releaseBtn.textContent = 'Released ✓';
       releaseBtn.disabled = true;
       [...genreRow.children, ...pathRow.children].forEach((node) => {

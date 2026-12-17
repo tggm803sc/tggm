@@ -5,6 +5,7 @@
  * Uses one in-game career document; never touches real Agency/VenueOS data.
  */
 import { applyCareerRewards } from './careers.js';
+import { readTrackVideoHype } from './surreal-video.js';
 
 export const MOGUL_ARTISTS = Object.freeze([
   Object.freeze({ id: 'echo-vale', name: 'Echo Vale', genre: 'Alt R&B', note: 'A glassy harmony stack and a strong first verse.', title: 'Afterimage', motif: 'glass' }),
@@ -217,7 +218,9 @@ export function mogulChart(save) {
     typeof track.title === 'string').map((track) => ({
     id: `career:${track.id}`, title: track.title, artist: save.profile?.name || 'Jordan',
     motif: ['glass', 'rail', 'soft'][[...track.id].reduce((n, char) => (n + char.charCodeAt(0)) % 3, 0)],
-    score: Math.max(0, Math.min(100, stamp(track.percent))) + Math.min(30, Math.floor(stamp(track.revenue?.gross) / 25)),
+    // Video hype can tip the fictional chart, not streams, cash, or royalties.
+    score: Math.max(0, Math.min(100, stamp(track.percent))) + Math.min(30, Math.floor(stamp(track.revenue?.gross) / 25))
+      + Math.min(10, Math.floor(readTrackVideoHype(track) / 4)),
     publishedAt: stamp(track.release?.at), source: 'career',
   }));
   const reputation = Math.max(0, stamp(save?.profile?.reputation));
