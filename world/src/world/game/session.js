@@ -16,6 +16,8 @@ import { sceneRainAmount } from './weather-exclusion.js';
 import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
+import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
+import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
@@ -1875,6 +1877,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
+    } else if (sceneId === CLT_SCENE) {
+      sceneInfo = buildCltTerminal();
+    } else if (sceneId === HUB_SCENE) {
+      sceneInfo = buildTourHub(readWorldTour(save)?.hub);
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
@@ -3617,6 +3623,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'scene-apartments': '721 East Apartments · the leasing office is in the lobby',
       'scene-corridor': 'I-77 North · E to get in and drive · SC-9 → Rock Hill → Charlotte',
       'scene-wild-kingdom': 'Wild Kingdom · three runes, a shrine, and a portal home',
+      [CLT_SCENE]: 'Charlotte Douglas · follow the terminal signs · P for Tours',
+      [HUB_SCENE]: 'Tour hub · follow the venue signs · P for Tours',
       'scene-district': 'Free roam · your car is at the kerb · P for the phone',
     };
     if (labels[sceneId]) hud.showTutorial(labels[sceneId], 7);
@@ -4408,6 +4416,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
+      tour: worldTourView(save,tourContext()),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
@@ -4838,7 +4847,51 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+
+  function tourContext() {
+    return {scene:currentSceneId,mode,player,
+      busy:Boolean((currentMissionId && !completed) || seatEntry || seatExit || cinematicPlayer?.active || furnitureSeat || photoMode),
+      position:worldPosition()};
+  }
+
+  function tourAction(operation, payload={}) {
+    const before = tourContext();
+    const result = callbacks.onWorldTour?.(operation,payload,before);
+    if (!result?.ok) {
+      hud.showToast(result?.reason || 'Tour progress could not be saved.',4);
+      return;
+    }
+    save = result.save;
+    hud.setSave(save);
+    if (result.position) {
+      hud.togglePhone(false);
+      loadingScreen.show();
+      loadScene(result.position.sceneId,null,{freeRoam:true,intro:false,checkpoint:result.position});
+      updateCamera(1/60,true);
+      engine.renderer.domElement.focus?.();
+    }
+    syncPhone();
+    hud.showToast(result.line,4);
+  }
+
+  function tourObjectives() {
+    const view=worldTourView(save,tourContext());
+    const marker=sceneInfo.tourMarker;
+    marker.visible=Boolean(view.step);
+    if (view.step) marker.position.set(view.step.point.x,0.025,view.step.point.z);
+    if (view.step?.close) {
+      setPrompt('Press E to '+view.step.text);
+      if (interactPressed) {
+        interactPressed=false;
+        tourAction('interact');
+      }
+    } else if (view.scheduling) setPrompt('Open the TGG Phone · Tours · select a venue soundcheck');
+    else if (view.step) setPrompt('Follow the amber floor marker to '+view.step.text);
+    else setPrompt('Open the TGG Phone · Tours');
+  }
+
   function phoneAction(action, payload = {}) {
+    if (action === 'worldTour') return tourAction(payload.operation,payload);
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
       const next = storyOffer(save);
@@ -7831,7 +7884,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
-  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood']);
+  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood', 'scene-district', 'scene-venue-studio-808']);
   let coopPeers = [];
   const guests = createCoopGuests({
     mount: layer => engine.scene.add(layer),
@@ -8076,7 +8129,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
       }
     }
-    if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    if (sceneInfo.tourMarker) tourObjectives();
+    else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);

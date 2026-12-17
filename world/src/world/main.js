@@ -127,6 +127,7 @@ import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
 import { readWorldPosition, withWorldPosition } from './world-position.js';
+import { applyWorldTour } from './world-tour.js';
 import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
@@ -245,7 +246,7 @@ function withStoryFlags(save, flags) {
   };
 }
 
-function persistSave({ force = false } = {}) {
+function persistSave({ force = false, positionOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
   // The live clock is the truth, not the hour the last write happened to catch.
   // Stamp it before writing so a reload, and the opportunity board, restart from
@@ -255,7 +256,7 @@ function persistSave({ force = false } = {}) {
     RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
   }
   if (!force && RUNTIME.session) {
-    const position = RUNTIME.session.worldPosition?.();
+    const position = positionOverride === undefined ? RUNTIME.session.worldPosition?.() : positionOverride;
     if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
   const result = writeSave(RUNTIME.save, undefined, { force });
@@ -1869,6 +1870,18 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
+      },
+      onWorldTour: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyWorldTour(previous,action,payload,context);
+        if (!result.ok) return result;
+        RUNTIME.save=result.save;
+        const written=persistSave({positionOverride:result.position});
+        if (!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'Tour progress could not be saved; nothing moved.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onPhone: (action, payload = {}) => {
         // Moving Day: using the phone is the second thing a new life does.

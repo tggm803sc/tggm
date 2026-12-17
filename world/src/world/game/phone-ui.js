@@ -11,6 +11,8 @@ import { PAINTS } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import '../ui/phone-2027.css';
+import '../ui/world-tour.css';
+import { TOUR_HUBS, TOUR_FLIGHTS, TOUR_SOUNDCHECKS } from '../world-tour.js';
 import crownArt from '../assets/bookings/the-crown.jpg';
 import neonArt from '../assets/bookings/neon-room.jpg';
 import meridianArt from '../assets/bookings/meridian-festival.jpg';
@@ -22,6 +24,7 @@ const ICONS = {
   map: '◎',
   ride: '⇄',
   missions: '▣',
+  tours: '✈',
   jobs: '⌂',
   bookings: '✦',
   records: '♪',
@@ -37,6 +40,7 @@ export const PHONE_TABS = [
   { id: 'map', label: 'Map' },
   { id: 'ride', label: 'TGG RIDE' },
   { id: 'missions', label: 'Missions' },
+  { id: 'tours', label: 'Tours' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
@@ -60,6 +64,7 @@ export const PHONE_HOME_APPS = [
   { id: 'map', label: 'Map', icon: '◎', tone: 'blue', group: 'World' },
   { id: 'ride', label: 'RIDE', icon: '⇄', tone: 'mint', group: 'World' },
   { id: 'missions', label: 'Missions', icon: '▣', tone: 'gold', group: 'World' },
+  { id: 'tours', label: 'Tours', icon: '✈', tone: 'blue', group: 'World' },
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
@@ -158,6 +163,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMap({ data, nav, state }));
   } else if (section === 'ride') {
     body.appendChild(renderRide({ data, act, nav }));
+  } else if (section === 'tours') {
+    body.appendChild(renderTours({ data, act, state }));
   } else if (section === 'missions') {
     body.appendChild(renderMissions({ data, act }));
   } else if (section === 'jobs') {
@@ -182,6 +189,57 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
 
 function sectionHead(title, sub) {
   return h('div', { class: 'w-phone-heading' }, h('h3', { text: title }), sub ? h('p', { class: 'w-phone-sub', text: sub }) : null);
+}
+
+
+function renderTours({ data, act, state }) {
+  const wrap = h('section', { class: 'w-phone-section w-tour-app', 'aria-label':'TGG World Tours' });
+  const view = data.tour;
+  wrap.append(sectionHead('World Tours', 'Charlotte Douglas · CLT'));
+  if (!view) { wrap.append(emptyNote('Tours are unavailable in this session.')); return wrap; }
+  wrap.append(h('div', { class:'w-tour-banner' },
+    h('span',{class:'w-tour-tag',text:'OFFLINE ITINERARY'}),
+    h('strong',{text:view.status}),
+    h('small',{text:'Fictional flights and venue bookings · no external services or payments'})
+  ));
+  const submit = (operation, payload={}) => act('worldTour', {operation,...payload});
+  const button = (text, action, attrs={}) => h('button',{
+    class:'w-btn primary', type:'button', disabled:!view.available, onclick:action,...attrs,text
+  });
+  if (view.tour) {
+    const rows = [
+      ['Itinerary', `CLT ⇄ ${view.destination.code} · ${view.destination.city}`],
+      ['Flight', `${view.flight.label} · ${view.minutes} fictional flight minutes each way`],
+      ['Venue', view.destination.venue],
+      ['Soundcheck', view.soundcheck?.label || 'Schedule after venue check-in'],
+      ['Tours completed', view.tour.completedCount],
+    ];
+    wrap.append(h('dl',{ class:'w-tour-receipt', 'aria-label':'Tour itinerary' },
+      ...rows.flatMap(([label,value])=>[h('dt',{text:label}),h('dd',{text:value})])));
+  }
+  if (!view.tour || view.tour.stage==='complete') {
+    // Keep a draft choice while the phone repaints for the World clock, not in the save.
+    const draft = state.tourDraft || (state.tourDraft={});
+    const destination = h('select',{id:'w-tour-destination',onchange:e=>{draft.hub=e.currentTarget.value;}},...TOUR_HUBS.map(row=>
+      h('option',{ value:row.id, selected:draft.hub===row.id, text:`${row.city} (${row.code})` })));
+    const service = h('select',{id:'w-tour-flight',onchange:e=>{draft.flight=e.currentTarget.value;}},...TOUR_FLIGHTS.map(row=>
+      h('option',{ value:row.id, selected:draft.flight===row.id, text:row.label })));
+    wrap.append(h('div',{ class:'w-tour-fields' },
+      h('label',{for:'w-tour-destination',text:'Tour destination'}),destination,
+      h('label',{for:'w-tour-flight',text:'Flight type'}),service,
+      button('Reserve round trip',()=>submit('book',{hub:destination.value,flight:service.value}))));
+  } else if (view.ride) {
+    wrap.append(button(view.ride,()=>submit('ride-clt')));
+  } else if (view.resume) {
+    wrap.append(button('Resume your tour',()=>submit('resume')));
+  } else if (view.scheduling) {
+    wrap.append(h('p',{text:'Choose a local call time at the venue.'}),
+      ...TOUR_SOUNDCHECKS.map(slot=>button(`Schedule soundcheck · ${slot.label}`,()=>submit('schedule',{slot:slot.id}))));
+  } else if (view.step) {
+    wrap.append(h('p',{class:'w-phone-sub',text:`Close the phone and follow the amber floor marker to ${view.step.text}.`}));
+  }
+  if (!view.available) wrap.append(emptyNote('Travel actions are available on foot between active missions.'));
+  return wrap;
 }
 
 function emptyNote(text) {
