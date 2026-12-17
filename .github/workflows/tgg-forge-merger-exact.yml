@@ -1,0 +1,71 @@
+name: TGG Merger exact compatibility only
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-forge-merger-exact.yml'
+      - 'tgg-forge/packages/merge-intelligence/merger/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  combined-proof:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/forge-merger-exact-817-837'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify exact source pins, disjoint authored changes and untouched candidate blobs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/merger-proof"
+          node tgg-forge/packages/merge-intelligence/merger/collect.mjs "$RUNNER_TEMP/merger-proof" > "$RUNNER_TEMP/merger-proof/before.json"
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1])); const c=r.combination;if (!c.ancestry||c.conflicts!==false||!c.exactBlobs||c.headSha!==r.live.combined||Object.entries(c.inputs).some(([k,v])=>r.live[k]!==v)||Object.values(r.components).some(r=>r.checks.length!==1||r.checks[0].status!=="pass")) process.exit(2);' "$RUNNER_TEMP/merger-proof/before.json"
+          node --test tgg-forge/packages/merge-intelligence/stack/report.test.mjs tgg-forge/packages/merge-intelligence/merger/report.test.mjs
+      - run: npm ci
+        working-directory: world
+      - name: Focused seat and signage source tests and production build
+        working-directory: world
+        run: |
+          node --test test/garage-continue.test.js test/world-family-home-garage.test.js test/world-vehicle-interior.test.js test/corridor-exit-signs.test.js test/corridor-richburg-paired.test.js test/corridor-richburg-rest-area.test.js
+          npm run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Smoke compiled title, then run passenger and paired approach evidence on one disposable source
+        working-directory: world
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/merger-proof"
+          npx vite --host 127.0.0.1 --port 41950 --strictPort > "$out/vite.log" 2>&1 &
+          src=$!
+          python3 -m http.server 41951 --bind 127.0.0.1 --directory dist > "$out/compiled.log" 2>&1 &
+          bundle=$!
+          trap 'kill "$src" "$bundle" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:41950/world.html >/dev/null
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:41951/world.html >/dev/null
+          node ../tgg-forge/packages/merge-intelligence/merger/browser.mjs http://127.0.0.1:41950/world.html http://127.0.0.1:41951/world.html "$out" 2>&1 | tee "$out/browser.log"
+      - name: Re-observe all refs and emit a compatibility-only receipt
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/merger-proof"
+          mkdir -p "$out"
+          node tgg-forge/packages/merge-intelligence/merger/collect.mjs "$out" > "$out/snapshot.json"
+          node tgg-forge/packages/merge-intelligence/merger/cli.mjs --json < "$out/snapshot.json" > "$out/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-merger-exact-817-837-receipt
+          path: ${{ runner.temp }}/merger-proof
+          if-no-files-found: warn
+          retention-days: 7

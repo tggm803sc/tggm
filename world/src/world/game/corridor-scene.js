@@ -343,7 +343,9 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Street lights every 70 m.
   for (let z = 140; z < LENGTH; z += 70) {
-    if (z < 217 || (z > 266 && z < 408) || (z > 510 && z < 691) || z > 760) lightPole(root, -1.5, z, 1);
+    // Keep the northbound pole behind the Richburg board at 216 and before the ramp mouth.
+    const northLampZ = z === 210 ? 222 : z;
+    if (z < 217 || (z > 266 && z < 408) || (z > 510 && z < 691) || z > 760) lightPole(root, -1.5, northLampZ, 1);
     const southLampZ = z + 30;
     if (southLampZ < 217 || (southLampZ > 270 && southLampZ < 425) || southLampZ > 464) {
       lightPole(root, 33.6, southLampZ, -1);
