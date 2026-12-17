@@ -1,0 +1,49 @@
+name: TGG World Act II Batch B
+on:
+  push:
+    branches: [feat/act2-pinkslip-heists-tycoon]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-act2-batch-b-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exact-branch:
+    name: Unit suite and Act II Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Select the runner-installed Chromium
+        run: |
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome"
+          "$chrome" --version
+          echo "TGG_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+      - name: Run the real game with fresh disposable careers
+        run: |
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 48742 --strictPort >/tmp/tgg-act2-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:48742/world.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --silent --fail http://127.0.0.1:48742/world.html >/dev/null
+          node scripts/accept-act2-batch-b.mjs http://127.0.0.1:48742/world.html

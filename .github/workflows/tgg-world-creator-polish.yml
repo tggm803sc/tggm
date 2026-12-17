@@ -1,0 +1,88 @@
+name: TGG World Creator Polish
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tgg-world-creator-polish.yml'
+      - 'world/src/world/ui/creation*.js'
+      - 'world/src/world/ui/creation*.css'
+      - 'world/scripts/check-creator-polish.mjs'
+      - 'world/scripts/check-creator-step-rail.mjs'
+      - 'world/scripts/check-creator-finish.mjs'
+      - 'world/scripts/check-studio-vision-qa.mjs'
+      - 'world/scripts/tgg*vision*.mjs'
+      - 'world/scripts/run_custom_tgg_brain.mjs'
+      - 'world/test/tgg-studio-vision-qa.test.js'
+      - 'tools/tgg-studio-2027/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-creator-polish-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  creator:
+    name: Creator desktop and portrait gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --test --test-concurrency=2 test/*.test.js
+      - name: Build disposable career QA
+        run: VITE_TGG_ACT2_QA=1 npm run build
+      - name: Check the real creator and opening in Chromium
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
+          mkdir -p "$RUNNER_TEMP/creator-polish"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43689 --strictPort &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          entry=http://127.0.0.1:43689/world.html
+          curl --fail --silent --show-error --retry 10 --retry-connrefused "$entry" -o /dev/null
+          node scripts/check-creator-polish.mjs "$entry" "$RUNNER_TEMP/creator-polish" | tee "$RUNNER_TEMP/creator-polish/browser.log"
+          node scripts/check-creator-step-rail.mjs "$entry" narrow | tee "$RUNNER_TEMP/creator-polish/narrow-rail.log"
+          node scripts/check-creator-finish.mjs "$entry" "$RUNNER_TEMP/creator-polish" | tee "$RUNNER_TEMP/creator-polish/final-creator.log"
+      - name: Check isolated Vision QA player and critic with synthetic Ollama
+        run: |
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
+          node scripts/check-studio-vision-qa.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-world-creator-polish-evidence
+          path: ${{ runner.temp }}/creator-polish/
+          if-no-files-found: warn
+          retention-days: 7
+
+  windows-launcher:
+    name: Windows Studio launcher
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify launcher entry point without changing the checkout
+        shell: powershell
+        run: |
+          & ./tools/tgg-studio-2027/launch_studio_2027.ps1 -Mode Check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

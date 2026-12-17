@@ -2,19 +2,26 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SCENE_PMREM_SIGMA } from '../../core/environment-lighting.js';
 import { loadPlayableFigure } from '../game/identity-library.js';
+import { applyCreationLighting, CREATION_LIGHTING_OPTIONS, paintCreationLightingBackdrop } from './creation-lighting.js';
 
 export function createCreationPreview(host, announce) {
+  const defaultLight = CREATION_LIGHTING_OPTIONS[0].id;
+  paintCreationLightingBackdrop(host, defaultLight);
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   } catch {
     announce('3D preview requires WebGL. You can still save your character.');
-    return { update() {}, frame() {}, turn() {}, dispose() {} };
+    let active = true;
+    return {
+      update() {}, frame() {}, turn() {},
+      setLighting: (id) => active && paintCreationLightingBackdrop(host, id),
+      dispose() { active = false; },
+    };
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.setAttribute('aria-label', '3D avatar preview');
@@ -28,23 +35,23 @@ export function createCreationPreview(host, announce) {
   room.dispose();
   pmrem.dispose();
   const turntable = new THREE.Group();
-  scene.add(turntable, new THREE.HemisphereLight('#e7f0df', '#88908b', 1.5));
-  const key = new THREE.DirectionalLight('#fff1de', 2.1);
-  key.position.set(2, 4, 3);
+  const fill = new THREE.HemisphereLight();
+  const key = new THREE.DirectionalLight();
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.normalBias = 0.015;
-  const rim = new THREE.DirectionalLight('#b6d9fc', 1.65);
-  rim.position.set(-2, 3, -2);
-  scene.add(key, rim);
+  const rim = new THREE.DirectionalLight();
+  scene.add(turntable, fill, key, rim);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(100, 100),
-    new THREE.ShadowMaterial({ opacity: 0.43 }),
+    new THREE.ShadowMaterial(),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   floor.position.y = -0.005;
   scene.add(floor);
+  const lightRig = { renderer, fill, key, rim, floor: floor.material };
+  applyCreationLighting(lightRig, defaultLight);
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
   let close = false;
@@ -53,6 +60,9 @@ export function createCreationPreview(host, announce) {
   let revision = 0;
   let disposed = false;
   let releaseFigure = () => {};
+  let renderedWidth = 0;
+  let renderedHeight = 0;
+  let lighting = defaultLight;
 
   function draw() {
     const { clientWidth: width, clientHeight: height } = host;
@@ -63,7 +73,11 @@ export function createCreationPreview(host, announce) {
     camera.position.set(0, target + (close ? 0.02 : 0.11), distance);
     camera.lookAt(0, target, 0);
     camera.updateProjectionMatrix();
-    renderer.setSize(width, height, false);
+    if (width !== renderedWidth || height !== renderedHeight) {
+      renderer.setSize(width, height, false);
+      renderedWidth = width;
+      renderedHeight = height;
+    }
     renderer.render(scene, camera);
   }
 
@@ -123,6 +137,15 @@ export function createCreationPreview(host, announce) {
       turntable.rotation.y += radians;
       draw();
     },
+    setLighting(id) {
+      if (disposed) return false;
+      if (id === lighting) return true;
+      if (!applyCreationLighting(lightRig, id)) return false;
+      lighting = id;
+      paintCreationLightingBackdrop(host, id);
+      draw();
+      return true;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -134,6 +157,7 @@ export function createCreationPreview(host, announce) {
       key.shadow.map?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
+      canvas.remove();
     },
   };
 }

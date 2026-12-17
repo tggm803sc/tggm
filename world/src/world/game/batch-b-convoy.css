@@ -1,0 +1,27 @@
+.tgg-convoy { color:#f7edf1; --convoy-ink:#191728; --convoy-line:#716070; }
+.tgg-convoy-body {display:grid; gap:.65rem; padding:.25rem}
+.tgg-convoy h3,.tgg-convoy h4,.tgg-convoy p {margin:0}
+.tgg-convoy p {line-height:1.35; font-size:.875rem}
+.tgg-convoy-head {background:linear-gradient(130deg,#383053,#181827);padding:.85rem;border-radius:.75rem;border:1px solid var(--convoy-line)}
+.tgg-convoy-head p {color:#f3c783;letter-spacing:.14em;font-size:.67rem;font-weight:750}
+.tgg-convoy-head h3 {margin-top:.2rem;font-size:1.25rem}
+.tgg-convoy-card {display:grid;gap:.35rem;padding:.65rem;border:1px solid var(--convoy-line);border-radius:.7rem;background:var(--convoy-ink)}
+.tgg-convoy-card p {color:#dfd2e0}
+.tgg-convoy-routes {display:grid;gap:.35rem}
+.tgg-convoy button {border:1px solid #8d637b;border-radius:.45rem;min-height:44px;padding:.25rem .5rem;background:#322234;color:#fff;font:inherit;cursor:pointer}
+.tgg-convoy button:hover {background:#463047}
+.tgg-convoy button:disabled {opacity:.65;cursor:default}
+.tgg-convoy button:focus-visible,.tgg-convoy-course:focus-visible {outline:2px solid #ffd993;outline-offset:2px}
+.tgg-convoy-course {display:grid;gap:.45rem;min-width:0}
+.tgg-convoy-road {overflow:hidden;border-radius:.55rem;border:1px solid #524c6a;background:#111323}
+.tgg-convoy-road svg {width:100%;height:auto;display:block}
+.tgg-convoy-road .tgg-convoy-player {transition:transform .14s ease-out}
+.tgg-convoy-road.is-steady .tgg-convoy-stripes,.tgg-convoy-road.is-boost .tgg-convoy-stripes {animation:tgg-convoy-lanes .4s linear both}
+.tgg-convoy-road.is-boost .tgg-convoy-stripes {animation-duration:.23s}
+.tgg-convoy-road.is-steady .tgg-convoy-vip,.tgg-convoy-road.is-boost .tgg-convoy-vip {animation:tgg-convoy-bob .32s ease-out both}
+.tgg-convoy-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem}
+.tgg-convoy-marker {font-weight:700;color:#ffd993}
+.tgg-convoy-position,.tgg-convoy-hint,.tgg-convoy-feedback {color:#d2cce2}
+@keyframes tgg-convoy-lanes {to{stroke-dashoffset:25}}
+@keyframes tgg-convoy-bob {50%{translate:0 -4px}}
+@media(prefers-reduced-motion:reduce) {.tgg-convoy-road *{animation:none!important;transition:none!important}}

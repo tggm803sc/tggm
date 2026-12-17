@@ -7,7 +7,9 @@
  * retrieved and settings are written to the save.
  */
 
+import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
+import { renderStorefrontPanel } from './storefront-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
@@ -26,12 +28,14 @@ const ICONS = {
   map: '◎',
   ride: '⇄',
   missions: '▣',
+  convoy: '◇',
   tours: '✈',
   jobs: '⌂',
   bookings: '✦',
   records: '♪',
   profile: '◍',
   mogul: '♫',
+  storefronts: '▤',
   garage: '⛭',
   settings: '⚙',
   alerts: '!',
@@ -43,11 +47,13 @@ export const PHONE_TABS = [
   { id: 'map', label: 'Map' },
   { id: 'ride', label: 'TGG RIDE' },
   { id: 'missions', label: 'Missions' },
+  { id: 'convoy', label: 'Convoy' },
   { id: 'tours', label: 'Tours' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
   { id: 'mogul', label: 'Label' },
+  { id: 'storefronts', label: 'Storefronts' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
@@ -68,11 +74,13 @@ export const PHONE_HOME_APPS = [
   { id: 'map', label: 'Map', icon: '◎', tone: 'blue', group: 'World' },
   { id: 'ride', label: 'RIDE', icon: '⇄', tone: 'mint', group: 'World' },
   { id: 'missions', label: 'Missions', icon: '▣', tone: 'gold', group: 'World' },
+  { id: 'convoy', label: 'Convoy', icon: '◇', tone: 'pink', group: 'World' },
   { id: 'tours', label: 'Tours', icon: '✈', tone: 'blue', group: 'World' },
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
   { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
+  { id: 'storefronts', label: 'Storefronts', icon: '▤', tone: 'mint', group: 'Work' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
   { id: 'garage', label: 'Garage', icon: '⛭', tone: 'mint', group: 'Life' },
   { id: 'settings', label: 'Settings', icon: '⚙', tone: 'muted', group: 'Life' },
@@ -170,6 +178,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderRide({ data, act, nav }));
   } else if (section === 'tours') {
     body.appendChild(renderTours({ data, act, state }));
+  } else if (section === 'convoy') {
+    body.appendChild(renderBatchBConvoy({ view:data.batchBConvoy, onComplete:(receipt) => act('batchBConvoy', {receipt}) }));
   } else if (section === 'missions') {
     body.appendChild(renderMissions({ data, act }));
   } else if (section === 'jobs') {
@@ -180,6 +190,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderRecords({ data, act }));
   } else if (section === 'mogul') {
     body.appendChild(renderMogulPanel({ data, act, nav }));
+  } else if (section === 'storefronts') {
+    body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
