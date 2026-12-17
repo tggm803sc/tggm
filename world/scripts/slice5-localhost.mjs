@@ -34,7 +34,8 @@ const server = createServer({requestTimeout: 10_000, headersTimeout: 5_000}, asy
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+  // GLTFLoader reads packaged textures via same-origin, browser-created blob URLs.
+  res.setHeader('Content-Security-Policy', "connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
   if (req.socket.remoteAddress !== host || req.headers.host !== expectedHost ||
       Object.keys(req.headers).some(k => k === 'forwarded' || k.startsWith('x-forwarded-'))) return deny(res, 403);
   if (!req.url?.startsWith('/') || req.url.startsWith('//')) return deny(res, 400);
