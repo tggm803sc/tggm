@@ -192,3 +192,5 @@ jobs:
         run: npm run check:tgg-intelligence
       - name: Run live TGG Agent integration including Project Lens and Navigator
         run: npm run check:tgg-agent
+      - name: Verify TGG Agent hardening boundaries
+        run: npm run check:tgg-agent-hardening

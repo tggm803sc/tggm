@@ -18,6 +18,24 @@ export function edgePointAtZ(from,to,width,z,side) {
   return p(from.x + dx/dz*(z-from.z-shiftZ) + shiftX,z);
 }
 
+// Clip an oriented paint rectangle to the outside of a carriageway. Include
+// the width's projected X extent so the visible corners cannot enter a lane.
+export function clipCorridorPaintOutsideX(mark, outsideX) {
+  const dx = Math.sin(mark.rotation);
+  const dz = Math.cos(mark.rotation);
+  const limit = outsideX + Math.abs(dz) * mark.w / 2;
+  if (Math.abs(dx) < 1e-9) return mark.x >= limit ? mark : null;
+
+  const half = mark.d / 2;
+  const crossing = (limit - mark.x) / dx;
+  const from = dx > 0 ? Math.max(-half, crossing) : -half;
+  const to = dx > 0 ? half : Math.min(half, crossing);
+  if (to - from <= 1e-9) return null;
+  if (from === -half && to === half) return mark;
+  const center = (from + to) / 2;
+  return { ...mark, x: mark.x + dx * center, z: mark.z + dz * center, d: to - from };
+}
+
 export function planI77Markings({north,south,lanesNorth,lanesSouth,length,exitRamp}) {
   const plan=[];
   const add=(kind,from,to,color,width=.17)=>plan.push({kind,from,to,color,width});

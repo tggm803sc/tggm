@@ -9,6 +9,8 @@
  *
  * Everything here is pure and Node-safe: the session writes the returned save.
  */
+import { readProducer, writeProducer } from './life/producer.js';
+import { claimConsoleMoodletBonus } from './life/moodlets.js';
 import { tuningById } from './studio-console.js';
 
 export const SESSION_LIMIT = 8;
@@ -50,18 +52,18 @@ export function saveStudioSession(save, record, { at = Date.now() } = {}) {
   if (!save) return { ok: false, reason: 'No save to write to.' };
   if (!session) return { ok: false, reason: 'That is not a session.' };
   const sessions = [session, ...readStudioSessions(save).filter((entry) => entry.id !== session.id)].slice(0, SESSION_LIMIT);
+  const next = {
+    ...save,
+    world: { ...(save.world || {}), studio: { ...(save.world?.studio || {}), sessions } },
+    modified: at,
+  };
+  const reward = session.recorded && session.durationSeconds > 0
+    ? claimConsoleMoodletBonus(next, { at }) : { save: next, xp: 0 };
   return {
-    ok: true,
-    session,
-    sessions,
-    save: {
-      ...save,
-      world: {
-        ...(save.world || {}),
-        studio: { ...(save.world?.studio || {}), sessions },
-      },
-      modified: at,
-    },
+    ok: true, session, sessions, moodletXp: reward.xp,
+    save: reward.xp
+      ? writeProducer(reward.save, { xp: readProducer(reward.save).xp + reward.xp }, 'studio-moodlet-bonus')
+      : reward.save,
   };
 }
 

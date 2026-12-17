@@ -1,0 +1,67 @@
+.w-stadium-director {
+  width:min(41rem,calc(100% - 1rem)); max-height:calc(100% - 1rem); max-height:calc(100dvh - 1rem);
+  box-sizing:border-box; overflow:auto; margin:auto; padding:clamp(.65rem,2vw,1.05rem);
+  color:#f6f9ff; background:#101826; border:1px solid #5b7594; border-radius:1rem;
+  font: 500 1rem/1.3 system-ui,sans-serif;
+}
+.w-stadium-director::backdrop { background:rgba(7,11,23,.58); }
+.w-stadium-director header { display:flex; align-items:flex-start; justify-content:space-between; gap:.6rem; }
+.w-stadium-director h2 { font-size:clamp(1.25rem,3.2vw,1.6rem); }
+.w-stadium-director :is(h2,p) { margin:.26em 0; }
+.w-stadium-director header small { color:#9ce4ff; font-weight:700; font-size:.73rem; letter-spacing:.1em; }
+.w-stadium-director button,.w-stadium-director select {
+  box-sizing:border-box; min-height:44px; padding:.45rem .65rem; font:inherit;
+  color:#f5f8ff; background:#1c304c; border:1px solid #6988ad; border-radius:.45rem;
+}
+.w-stadium-director button { cursor:pointer; }
+.w-stadium-director button:disabled { opacity:.63; cursor:default; }
+.w-stadium-director :is(button,select,input):focus-visible { outline:3px solid #99e5ff; outline-offset:2px; }
+.w-stadium-director [data-stage-close] { flex:none; }
+.w-stadium-director fieldset {
+  display:flex; gap:.52rem; flex-wrap:wrap; align-items:end; padding:.48rem;
+  border:1px solid #57708d; border-radius:.55rem; margin:.4rem 0 0;
+}
+.w-stadium-director fieldset label { display:grid; gap:.14rem; flex:1 1 9rem; }
+.w-stadium-director legend { color:#dbe9fa; }
+.w-stadium-director .w-stadium-hint { font-size:.86rem; color:#b8cce4; }
+.w-stadium-control { display:grid; grid-template-columns:1fr auto; gap:.33rem .45rem; align-items:center; }
+.w-stadium-assist { display:flex; gap:.35rem; min-height:44px; align-items:center; cursor:pointer; }
+.w-stadium-assist input { width:1.2rem; height:1.2rem; }
+.w-stadium-control :is(output,p,.w-stadium-cue-buttons) { grid-column:1/-1; }
+.w-stadium-control p { min-height:2.55em; padding:.33rem .5rem; background:#192940; border-radius:.48rem; }
+.w-stadium-control p[data-phase=live] { border-inline-start:4px solid #94deac; }
+.w-stadium-control output:not([hidden]) { display:block; font-weight:750; color:#a5f8c5; }
+.w-stadium-cue-buttons { display:grid; gap:.34rem; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.w-stadium-cue-buttons button { padding-inline:.2rem; }
+.w-stadium-cue-buttons .is-target { color:#132128; background:#a5f8c5; border-color:#c8ffe1; }
+.w-stadium-cue-buttons kbd { font-size:.8rem; }
+.w-stadium-preview {
+  --stage-wash:#70ccff; position:relative; isolation:isolate; overflow:hidden; contain:strict;
+  height:clamp(3.2rem,12vw,6rem); margin:.5rem 0; border:1px solid #46607f; border-radius:.6rem;
+  background:linear-gradient(180deg,#071022,#15263e);
+}
+.w-stadium-rig {
+  position:absolute; top:.26rem; left:16%; right:16%; bottom:33%; border:.22rem solid #687b98; border-bottom:0;
+  background:linear-gradient(116deg,transparent 12%,var(--stage-wash) 13%,transparent 23%),
+    linear-gradient(-116deg,transparent 12%,var(--stage-wash) 13%,transparent 23%);
+  opacity:.67;
+}
+.w-stadium-crowd {
+  position:absolute; bottom:.2rem; inset-inline:.4rem; height:38%; color:#9bb0d2;
+  background: radial-gradient(ellipse at 50% 45%, currentColor 15%, transparent 18%) 0 0 / 15px 13px repeat;
+}
+.w-stadium-preview[data-cue=crowd] .w-stadium-crowd { color:#c5dcfa; }
+.w-stadium-fountains { display:none; }
+.w-stadium-preview[data-effects=enhanced] .w-stadium-rig { transition:opacity .42s ease-out; }
+.w-stadium-preview[data-effects=enhanced][data-cue=lights] .w-stadium-rig { opacity:1; }
+.w-stadium-preview[data-effects=enhanced][data-cue=finale]:is([data-pyro=fountain],[data-pyro=comet]) .w-stadium-fountains {
+  display:block; position:absolute; bottom:18%; height:72%; inset-inline:18%; color:#ffd38f;
+  background: repeating-linear-gradient(113deg,transparent 0 22%,currentColor 22.2% 22.8%,transparent 23% 25%);
+  animation:w-stadium-finale .85s ease-out both;
+}
+.w-stadium-preview[data-effects=enhanced][data-cue=finale][data-pyro=comet] .w-stadium-fountains { color:#d4a9ff; transform:scaleX(-1); }
+@keyframes w-stadium-finale { from{ opacity:0; } 45%{ opacity:.62; } to{ opacity:.28; } }
+@media (prefers-reduced-motion:reduce) {
+  .w-stadium-preview .w-stadium-rig { transition:none !important; }
+  .w-stadium-preview .w-stadium-fountains { display:none !important; animation:none !important; }
+}

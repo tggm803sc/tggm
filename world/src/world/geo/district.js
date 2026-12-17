@@ -93,7 +93,7 @@ export async function buildRealPlace(slug, {
   if (wanted.streets) {
     const streets = buildStreets(data, {
       transform, quality: preset, radius, heightAt: sample,
-      ...(featureBand ? { allowSegment: bounds => withinBand(bounds) &&
+      ...(featureBand || layers.clearStreetBounds ? { allowSegment: bounds => withinBand(bounds) &&
         !clearings.some(zone => intersectsRect(bounds, zone)) } : {}),
     });
     root.add(streets.group);

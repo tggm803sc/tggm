@@ -5,9 +5,11 @@
  * skyline, all built from primitives and canvas textures. Every solid object
  * also contributes a collider, so what the player sees is what stops the van.
  */
+import { createMogulSignLayer } from './mogul-signs.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { box, material, objectiveRing } from './meshes.js';
+import { box, material, objectiveRing, signBoard } from './meshes.js';
+import { WEST_END_COURT, TGG_BOUTIQUE, buildStreetballCourt, buildStreetballBoutique } from './streetball-venues.js';
 import { buildCrownExterior } from './crown-venue.js';
 import { createRooftops } from './rooftop-kit.js';
 import { buildStudioRow2026 } from './street-2026.js';
@@ -1074,8 +1076,14 @@ function landmarkDressing(landmark, signs) {
     group.add(billboard);
   }
   if (landmark.id === 'the-vault') {
-    const sign = signs.board('THE VAULT', 'MEMBERS · LIVE ROOM · AFTER HOURS', { width: 10, height: 2.6, color: '#c9a2ff', background: '#0f0b14' });
-    sign.position.set(0, 8.6, 0);
+    // One standalone, shared CanvasTexture keeps the entry name sharp on
+    // the profile that heavily downsamples the shared district sign atlas.
+    const sign = signBoard('THE VAULT', 'MEMBERS CLUB', { width: 10, height: 2.6, color: '#eee8da', background: '#20282d' });
+    sign.name='vault-entrance-marquee';
+    sign.material.toneMapped=false;
+    // Put the placard on the existing canopy fascia, in front of the batched
+    // glass and column silhouettes instead of sunk behind their front plane.
+    sign.position.set(0, 8.85, 3.13);
     group.add(sign);
     for (let i = -2; i <= 2; i += 1) {
       const column = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 7.2, 10), sharedMaterial('#5a5347', { roughness: 0.85 }));
@@ -1245,10 +1253,14 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
   for (let i = 1; i < bays; i += 1) {
     group.add(box(0.09, 3.6, 0.12, dark, [-width / 2 + (width / bays) * i, 2.2, 0.46]));
   }
+  const vault = building.id === 'the-vault';
   const doorX = -width / 2 + (width / bays) * (Math.floor(bays / 2) + 0.5);
   group.add(box(1.5, 2.8, 0.14, dark, [doorX, 1.5, 0.42]));
-  group.add(box(1.22, 2.35, 0.08, new THREE.MeshBasicMaterial({ color: '#ffd39a' }), [doorX, 1.5, 0.48]));
-  group.add(box(0.07, 0.6, 0.1, sharedMaterial('#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
+  const doorGlow=box(1.22, 2.35, 0.08,
+    new THREE.MeshBasicMaterial(vault ? { color: '#a6b7b7', toneMapped:false } : { color: '#ffd39a' }), [doorX, 1.5, 0.48]);
+  if(vault) doorGlow.name='vault-neutral-street-portal';
+  group.add(doorGlow);
+  group.add(box(0.07, 0.6, 0.1, sharedMaterial(vault ? '#ddd6bd' : '#cbb27b', { metalness: 0.8, roughness: 0.2 }), [doorX + 0.5, 1.55, 0.5]));
 
   // Entry stoop: concrete landing at door threshold with a step down to grade.
   const stoopMat = sharedMaterial('#9a9284', { roughness: 0.86, metalness: 0.03 });
@@ -1289,10 +1301,10 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
       const fasciaStyle = {
         width: unitWidth * 0.84,
         height: 0.86,
-        color: unit.color,
-        background: '#0a0d12',
+        color: vault ? '#eee8da' : unit.color,
+        background: vault ? '#20282d' : '#0a0d12',
       };
-      const tagline = unit.tagline || 'MIDTOWN · MERIDIAN';
+      const tagline = vault ? 'MEMBERS ENTRY' : (unit.tagline || 'MIDTOWN · MERIDIAN');
       // Defect D-1 (fixed in `board()`): this band is built on local +z and the
       // south frontage turns the whole group by π, so Studio Row was reading the
       // board's rear plane. Rotating the board never helped because the rear
@@ -1315,7 +1327,7 @@ function storefrontBand(building, palette, side, { signs, units = [], axis = 'z'
     blade.rotation.y = Math.PI / 2;
     group.add(blade);
     group.add(box(0.06, 0.06, 1.15, sharedMaterial('#2a2e34', { metalness: 0.6 }), [width / 2 - 1.5, 6.46, 0.72]));
-    group.add(box(0.08, 2.1, 0.08, new THREE.MeshBasicMaterial({ color: '#ff8fb4' }), [width / 2 - 1.5, 7.55, 0.95]));
+    group.add(box(0.08, 2.1, 0.08, new THREE.MeshBasicMaterial({ color: vault ? '#e3dfd3' : '#ff8fb4' }), [width / 2 - 1.5, 7.55, 0.95]));
   }
   return group;
 }
@@ -2099,6 +2111,7 @@ function steamPlumes(points) {
 export function buildDistrict({
   settings = { propDensity: 1 },
   events = [],
+  mogul = null,
   hour = 22,
   day = 1,
   weather = null,
@@ -2397,6 +2410,10 @@ export function buildDistrict({
   // scene's top material buckets).
   const rooftops = createRooftops({ buildings, profile: quality });
   root.add(rooftops.group);
+
+  const streetballVenues = plan.id === MIDTOWN_DISTRICT.id ? [WEST_END_COURT, TGG_BOUTIQUE] : [];
+  const streetballCourt = streetballVenues.length ? buildStreetballCourt(root, WEST_END_COURT) : null;
+  if (streetballCourt) buildStreetballBoutique(root);
 
   // Buildings, colliders and landmark dressing.
   buildings.forEach((building) => {
@@ -2818,6 +2835,18 @@ export function buildDistrict({
   }
   setEvents(events);
 
+  const chartBuilding = buildings.find((building) => building.id === 'the-current');
+  const musicShop = buildings.find((building) => building.landmarkId === 'crown-records');
+  const roofFace = chartBuilding && ROOF_BILLBOARDS[chartBuilding.id];
+  const setMogulSigns = plan.features.signage ? createMogulSignLayer({
+    root,
+    roof: roofFace && { x: chartBuilding.x, y: chartBuilding.height + BILLBOARD_LIFT,
+      z: chartBuilding.z - chartBuilding.d / 2 - BILLBOARD_SETBACK - 0.04, width: roofFace.width, height: roofFace.height },
+    storefront: musicShop && { x: musicShop.x + 3.2, y: 2.2,
+      z: musicShop.z - musicShop.d / 2 - 0.28, width: 2.6, height: 1.25 },
+  }) : null;
+  setMogulSigns?.(mogul);
+
   // Street life: who is on the pavement at this hour, in this weather, at this
   // profile's budget. Rebuilt only when the hour, weather or profile changes.
   const streetLife = plan.features.streetLife
@@ -2923,8 +2952,9 @@ export function buildDistrict({
   return {
     root,
     detailLod,
-    grounds,
-    colliders: [...plan.colliders, ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
+    grounds: [...grounds, ...(streetballCourt?.grounds ?? [])],
+    streetballVenues,
+    colliders: [...plan.colliders, ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
     street2026: studioStreet,
     studioRow,
     sky,
@@ -2961,6 +2991,7 @@ export function buildDistrict({
     // QA reads the plan, not the merged meshes: the static batch owns geometry.
     rooftops: rooftops.stats,
     setEvents,
+    setMogulSigns,
     setStreetLife,
     streetLife,
     animate,

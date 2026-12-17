@@ -14,6 +14,8 @@ import {
   readBookings,
 } from '../src/world/bookings.js';
 import { createCareerSave } from '../src/world/save.js';
+import { bookStudioRoom } from '../src/world/studio-booking.js';
+import { localBookingDistance } from '../src/world/booking-compare.js';
 import { readPhone } from '../src/world/phone.js';
 import { readVenueState } from '../src/world/venues.js';
 
@@ -355,4 +357,37 @@ test('followers raise the room a venue can offer', () => {
   const loudNeon = groupFor(bookingBoard(loud.save, { day: 6, hour: 23 }), 'neon-room').offer;
   assert.ok(loudNeon.audience > quietNeon.audience);
   assert.ok(loudNeon.following > quietNeon.following);
+});
+
+test('read-only comparison shows real room caps, terms, schedules and studio rates',()=>{
+ const save=ensureBookings(baseSave(),{day:1,hour:23}).save;
+ const initial=JSON.stringify(save);
+ const board=bookingBoard(save,{day:1,hour:23});
+ const neon=board.compare.find(row=>row.venueId==='neon-room');
+ const offer=groupFor(board,'neon-room').offer;
+ assert.equal(neon.capacity,400);
+ assert.equal(neon.audience,offer.audience);
+ assert.equal(neon.payout,offer.payoutLabel);
+ assert.equal(neon.guarantee,offer.guarantee);
+ assert.equal(neon.open,true);
+ assert.equal(bookingBoard(save,{day:1,hour:20}).compare.find(row=>row.venueId==='neon-room').open,false);
+ assert.ok(!board.compare.some(row=>row.venueId==='the-crown'));
+ assert.match(board.compare.find(row=>row.venueId==='studio-808').setup,/2h · \$180.*6h · \$420/);
+ assert.equal(JSON.stringify(save),initial);
+ const booked=bookStudioRoom(save,{optionId:'studio-two-hours',day:1,hour:23});
+ assert.ok(booked.ok,booked.reason);
+ const studio=bookingBoard(booked.save,{day:1,hour:23}).compare.find(row=>row.venueId==='studio-808');
+ assert.equal(studio.status,'Room held');
+ assert.match(studio.setup,/2 hours · \$180 paid/);
+ assert.match(studio.payout,/depends on the finished take/);
+});
+
+test('booking distance uses only venue and player pins on the current game map',()=>{
+ const me={id:'player',x:13,z:8}, venue={id:'venue:neon-room',kind:'venue',x:16,z:12};
+ assert.equal(localBookingDistance('neon-room',{points:[me,venue]}),5);
+ assert.equal(localBookingDistance('neon-room',{points:[me,{...venue,x:13,z:8}]}),0);
+ assert.equal(localBookingDistance('neon-room',{points:[me,{...venue,kind:'road-link'}]}),null);
+ assert.equal(localBookingDistance('neon-room',{points:[me,{...venue,x:NaN}]}),null);
+ assert.equal(localBookingDistance('neon-room',{points:[me]}),null);
+ assert.equal(localBookingDistance('neon-room',null),null);
 });

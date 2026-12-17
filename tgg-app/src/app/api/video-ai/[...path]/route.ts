@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { requireFlowOperator } from '@/lib/flow/auth';
+import { videoAiProxyTarget } from '@/lib/video-ai/proxy-target';
 
 const INTERNAL_TOKEN = () => process.env.TGG_VIDEO_AI_INTERNAL_TOKEN ?? '';
-const INTERNAL_BASE = () =>
-  (process.env.TGG_VIDEO_AI_INTERNAL_URL ?? 'http://video-ai:10050').replace(/\/+$/, '');
+const INTERNAL_BASE = () => process.env.TGG_VIDEO_AI_INTERNAL_URL ?? 'http://video-ai:10050';
 const REQUEST_HEADERS = ['accept','content-type','range','x-tgg-asset-name','x-tgg-asset-type','x-tgg-duration-ms'];
 const RESPONSE_HEADERS = ['accept-ranges','content-disposition','content-length','content-range','content-type','etag','last-modified','x-tgg-owner','x-tgg-service'];
 
@@ -14,9 +14,16 @@ async function proxy(request: Request): Promise<Response> {
   if (Buffer.byteLength(token, 'utf8') < 32) {
     return NextResponse.json({ ok: false, error: 'video_ai_internal_auth_not_configured' }, { status: 503, headers: { 'cache-control': 'no-store' } });
   }
-  const incoming = new URL(request.url);
-  const path = incoming.pathname.replace(/^\/api\/video-ai(?=\/|$)/, '') || '/';
-  const target = new URL(path + incoming.search, INTERNAL_BASE() + '/');
+  let target: URL | null;
+  try {
+    target = videoAiProxyTarget(new URL(request.url), INTERNAL_BASE());
+  } catch {
+    return NextResponse.json({ ok: false, error: 'video_ai_internal_url_invalid' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
+  if (!target) {
+    return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404, headers: { 'cache-control': 'no-store' } });
+  }
+
   const headers = new Headers();
   headers.set('authorization', `Bearer ${token}`);
   for (const name of REQUEST_HEADERS) {

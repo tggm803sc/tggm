@@ -179,3 +179,84 @@ export function createNiaCoiledHair(){
   hair.name='stackhouse-nia-coils';
   return hair;
 }
+
+const sculptCache = new WeakMap();
+
+/**
+ * One local subdivision pass on the rigged face. Welded interior edges bow
+ * toward the original normal field; UV/material seams remain exactly linear.
+ * Original rig bindings and pose indices are preserved. New edge vertices
+ * merge the two skin bindings and retain the strongest four influences.
+ */
+export function sculptHouseholdHead(geometry) {
+  if (sculptCache.has(geometry)) return sculptCache.get(geometry);
+  const attrs = geometry.attributes;
+  const pos = attrs.position, norm = attrs.normal;
+  if (!geometry.index || !pos || !norm || !attrs.skinWeight || !attrs.skinIndex ||
+      pos.count > 1550 || Object.keys(geometry.morphAttributes).length || geometry.groups.length > 1) {
+    return geometry;
+  }
+  const counts = new Map(), indices = [], mids = new Map();
+  const pairs = (a,b,c) => [[a,b],[b,c],[c,a]];
+  const key = (a,b) => Math.min(a,b)*pos.count+Math.max(a,b);
+  const get = (attr,i,j) => [attr.getX,attr.getY,attr.getZ,attr.getW][j].call(attr,i);
+  const out = Object.fromEntries(Object.entries(attrs).map(([k,attr]) => [
+    k, Array.from({length:attr.count*attr.itemSize},(_,i)=>get(attr,Math.floor(i/attr.itemSize),i%attr.itemSize)),
+  ]));
+  for (let i=0;i<geometry.index.count;i+=3) {
+    const [a,b,c] = [i,i+1,i+2].map(j=>geometry.index.getX(j));
+    for(const [u,v] of pairs(a,b,c)) counts.set(key(u,v),(counts.get(key(u,v))||0)+1);
+  }
+  const pa=new THREE.Vector3(), pb=new THREE.Vector3(), na=new THREE.Vector3(), nb=new THREE.Vector3();
+  const center=new THREE.Vector3(), delta=new THREE.Vector3(), blend=new THREE.Vector3();
+  function midpoint(i,j) {
+    const k=key(i,j);
+    if(mids.has(k))return mids.get(k);
+    const result=out.position.length/3;
+    mids.set(k,result);
+    pa.fromBufferAttribute(pos,i); pb.fromBufferAttribute(pos,j);
+    na.fromBufferAttribute(norm,i).normalize(); nb.fromBufferAttribute(norm,j).normalize();
+    center.copy(pa).lerp(pb,.5);
+    if(counts.get(k)===2 && na.dot(nb)>.58 && delta.subVectors(pb,pa).lengthSq()<.036){
+      // Sample the curved normal field at the middle, keeping the adjustment
+      // small enough to preserve eyelids, the lips, and the original silhouette.
+      center.addScaledVector(na,-delta.dot(na)*.13)
+        .addScaledVector(nb,delta.dot(nb)*.13);
+    }
+    out.position.push(center.x,center.y,center.z);
+    blend.copy(na).add(nb);
+    if(blend.lengthSq()<1e-8) blend.copy(na);
+    blend.normalize();
+    out.normal.push(blend.x,blend.y,blend.z);
+    const weightMap=new Map();
+    for (const v of [i,j]) for(let n=0;n<4;n++){
+      const joint=get(attrs.skinIndex,v,n), w=get(attrs.skinWeight,v,n);
+      if(w>0)weightMap.set(joint,(weightMap.get(joint)||0)+w*.5);
+    }
+    const top=[...weightMap].sort((a,b)=>b[1]-a[1]||a[0]-b[0]).slice(0,4);
+    const total=top.reduce((sum,entry)=>sum+entry[1],0)||1;
+    for(let n=0;n<4;n++){
+      out.skinIndex.push(top[n]?.[0]||0); out.skinWeight.push((top[n]?.[1]||0)/total);
+    }
+    for(const [name,attr] of Object.entries(attrs)){
+      if(['position','normal','skinIndex','skinWeight'].includes(name))continue;
+      for(let n=0;n<attr.itemSize;n++)out[name].push((get(attr,i,n)+get(attr,j,n))*.5);
+    }
+    return result;
+  }
+  for(let i=0;i<geometry.index.count;i+=3){
+    const [a,b,c]=[i,i+1,i+2].map(j=>geometry.index.getX(j));
+    const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+    indices.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+  }
+  const result=new THREE.BufferGeometry();
+  result.setIndex(indices);
+  for(const [name,attr] of Object.entries(attrs)){
+    const type=name==='skinIndex'?Uint16Array:Float32Array;
+    result.setAttribute(name,new THREE.BufferAttribute(new type(out[name]),attr.itemSize));
+  }
+  if(geometry.groups.length)result.addGroup(0,indices.length,geometry.groups[0].materialIndex);
+  result.computeBoundingBox(); result.computeBoundingSphere();
+  sculptCache.set(geometry,result);
+  return result;
+}

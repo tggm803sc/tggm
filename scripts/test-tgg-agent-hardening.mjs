@@ -1,4 +1,8 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Node 24 has global fetch. We target the installed Node (v24.22.1).
 
@@ -14,6 +18,7 @@ const DEAD_URL = `http://127.0.0.1:${DEAD_PORT}`;
 
 const servers = [];
 let failures = 0;
+let testRoot;
 
 function log(msg){
   process.stdout.write(`[tgg-agent-hardening-test] ${msg}\n`);
@@ -67,6 +72,7 @@ async function cleanup(){
     s.child.on('exit', resolve);
     setTimeout(resolve, 3000);
   })));
+  if(testRoot) await rm(testRoot, {recursive:true, force:true});
 }
 
 async function stopAndExit(code){
@@ -82,9 +88,18 @@ process.on('uncaughtException', error => {
 async function main(){
   log('Starting existing TGG services (reused, not duplicated)…');
 
-  startServer('tgg-projects/server.mjs', { TGG_PROJECTS_PORT: String(PROJECTS_PORT) }, 'tgg-projects');
-  startServer('tgg-source/server.mjs',   { TGG_SOURCE_PORT: String(SOURCE_PORT) },   'tgg-source');
-  startServer('tgg-higgsfield/server.mjs', { TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT) }, 'tgg-higgsfield');
+  testRoot = await mkdtemp(join(tmpdir(), 'tgg-agent-hardening-'));
+  const projectsToken = randomBytes(32).toString('hex');
+  startServer('tgg-projects/server.mjs', {
+    TGG_PROJECTS_PORT: String(PROJECTS_PORT), TGG_PROJECTS_ROOT: join(testRoot, 'projects'),
+    TGG_PROJECTS_INTERNAL_TOKEN: projectsToken
+  }, 'tgg-projects');
+  startServer('tgg-source/server.mjs', {
+    TGG_SOURCE_PORT: String(SOURCE_PORT), TGG_SOURCE_ROOT: join(testRoot, 'source')
+  }, 'tgg-source');
+  startServer('tgg-higgsfield/server.mjs', {
+    TGG_HIGGSFIELD_PORT: String(HIGGSFIELD_PORT), TGG_HIGGSFIELD_ROOT: join(testRoot, 'higgsfield')
+  }, 'tgg-higgsfield');
 
   const sourceOk = await waitForHealth(SOURCE_URL, 'TGG Source');
   const projectsOk = await waitForHealth(PROJECTS_URL, 'TGG Projects');
@@ -96,8 +111,7 @@ async function main(){
 
   if(!(sourceOk && projectsOk && higgsOk)){
     log('Cannot proceed without TGG services.');
-    process.exitCode = 1;
-    return;
+    return stopAndExit(1);
   }
 
   const { TggAgent, validRepoName, validBranchName, validSha, validJobId,
@@ -112,7 +126,9 @@ async function main(){
   await assertThrows(() => { validRepoName('a'.repeat(101)); }, 'validRepoName rejects >100 chars');
 
   assert(validBranchName('kilo-branch') === 'kilo-branch', 'validBranchName accepts valid branch');
-  await assertThrows(() => { validBranchName('kilo/branch'); }, 'validBranchName rejects slash');
+  assert(validBranchName('kilo/branch') === 'kilo/branch', 'validBranchName accepts a namespaced Git branch');
+  await assertThrows(() => { validBranchName('kilo//branch'); }, 'validBranchName rejects an empty namespace segment');
+  await assertThrows(() => { validBranchName('kilo/../branch'); }, 'validBranchName rejects a traversal segment');
 
   assert(validSha('a'.repeat(40)) === 'a'.repeat(40), 'validSha accepts 40 hex');
   await assertThrows(() => { validSha('HEAD'); }, 'validSha rejects HEAD');
@@ -169,7 +185,8 @@ async function main(){
     agentId: 'kilo-code-hardening',
     sourceUrl: SOURCE_URL,
     projectsUrl: PROJECTS_URL,
-    higgsfieldUrl: HIGGSFIELD_URL
+    higgsfieldUrl: HIGGSFIELD_URL,
+    projectsInternalToken: projectsToken
   });
   const health = await agent.health();
   assert(health.ok === true, 'live agent health ok');
@@ -233,9 +250,16 @@ async function main(){
   /* ===== 10. Source operations with invalid input ===== */
   log('--- source input validation ---');
   await assertThrows(() => agent.createSourceRepo({repo: 'bad/name'}), 'createSourceRepo rejects bad name');
-  await assertThrows(() => agent.createSourceBranch({repo: 'ok', branch: 'bad/name'}), 'createSourceBranch rejects bad branch');
+  await assertThrows(() => agent.createSourceBranch({repo: 'ok', branch: 'kilo/branch.lock'}), 'createSourceBranch rejects a reserved Git ref suffix');
   await assertThrows(() => agent.createSourceCommit({repo: 'ok', branch: 'b', message: 'm', files: []}), 'createSourceCommit rejects empty files');
   await assertThrows(() => agent.createSourceCheckRun({repo: 'ok', sha: 'HEAD'}), 'createSourceCheckRun rejects HEAD sha');
+
+  const repoName = 'tgg-agent-hardening';
+  const sourceRepo = await agent.createSourceRepo({repo: repoName});
+  assert(sourceRepo.ok === true, 'Source created the branch test repository');
+  const sourceBranch = await agent.createSourceBranch({repo: repoName, branch: 'kilo/branch'});
+  assert(sourceBranch.ok === true && sourceBranch.data.branches.some(branch => branch.name === 'kilo/branch'),
+    'Source created a namespaced Git branch through the Agent');
 
   /* ===== 11. Secret leakage: scan all response payloads for tokens ===== */
   log('--- secret leakage scan ---');
@@ -272,6 +296,12 @@ async function main(){
   });
   assert(event.ok === true, 'event recorded');
 
+  const unauthenticatedAgent = new TggAgent({
+    agentId: 'kilo-code-registry-unauthenticated', projectsUrl: PROJECTS_URL, projectsInternalToken: ''
+  });
+  const deniedRegistry = await unauthenticatedAgent.getRegistry();
+  assert(deniedRegistry.status === 401 && deniedRegistry.data.error === 'internal_authorization_required',
+    'registry rejects an agent without the internal token');
   const registry = await agent.getRegistry();
   assert(registry.ok === true, 'registry readable');
   const kiloProject = (registry.data && registry.data.projects || []).find(p => p.id === 'tgg-kilo');

@@ -18,6 +18,8 @@
  * `surfaces` are `{minX,maxX,minZ,maxZ,top,slope?}`. Nothing here touches three.js.
  */
 
+import { exitLeaf, leafCapsuleOverlap } from './door-collision.js';
+
 export const FOOT_PHYSICS_VERSION = 2;
 
 export const FOOT = Object.freeze({
@@ -108,6 +110,7 @@ export function blockedByCapsule(boxes, x, z, feetY, { radius = FOOT.radius, hei
     if (minY >= feetY + height) continue;
     if (x + radius <= box.minX || x - radius >= box.maxX) continue;
     if (z + radius <= box.minZ || z - radius >= box.maxZ) continue;
+    if (box.footLeaf && !leafCapsuleOverlap(box.footLeaf,x,z,radius)) continue;
     return box;
   }
   return null;
@@ -121,6 +124,11 @@ export function depenetrate(boxes, x, z, feetY, options = {}) {
   for (let pass = 0; pass < FOOT.depenetrationPasses; pass += 1) {
     const box = blockedByCapsule(boxes, nextX, nextZ, feetY, options);
     if (!box) return { x: nextX, z: nextZ, moved: pass > 0 };
+    if (box.footLeaf) {
+      const point=exitLeaf(box.footLeaf,nextX,nextZ,radius);
+      nextX=point.x;nextZ=point.z;
+      continue;
+    }
     // Leave through the nearest face rather than the middle of the box.
     const left = nextX + radius - box.minX;
     const right = box.maxX - (nextX - radius);
