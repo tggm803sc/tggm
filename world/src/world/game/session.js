@@ -48,6 +48,7 @@ import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReac
 import { availableBuiltObjectUse } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
 import { createLivePickup } from './live-pickup.js';
+import { createFamilyMealVisual, isChesterDiningChair } from './live-family-meal.js';
 import { openFurnitureBuild, prepareFurnitureCatalog } from '../ui/furniture-build.js';
 import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
 import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
@@ -416,6 +417,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let act2Radio;
   let streetballActiveSeconds = 0;
   const livePickup = createLivePickup();
+  const familyMeal = createFamilyMealVisual();
+  let pendingFamilyMeal = false;
   const indoorSeating=createIndoorSeatingController();
   const freePlayerSeat=chair=>!indoorSeating.isReserved(chair.id);
   const systemItemMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -695,6 +698,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    familyMeal.stop();
+    pendingFamilyMeal=false;
     livePickup.cancel();
     indoorSeating.reset();
     furnitureApproach=null;
@@ -3835,6 +3840,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     const contextScene=onChesterLot()?(sceneInfo.streetAnchors?.includes(near)?'scene-neighborhood':'scene-family-home'):currentSceneId;
+    if(near.id==='breakfast'&&contextScene==='scene-family-home'&&readFamilyVisits(save).mealDay!==cityDay) approachFamilyBreakfast();
     callbacks.onHomeAction?.(near.id, {
       save, sceneId: contextScene, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
       ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
@@ -6495,7 +6501,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function approachFamilyBreakfast() {
+    if (!footState.grounded || furnitureSeat || furnitureApproach || !onChesterLot()) return;
+    const dining = sceneInfo.furnitureSeats.filter(seat=>isChesterDiningChair(seat)&&freePlayerSeat(seat));
+    const colliders = solidColliders();
+    const immediate = availableFurnitureSeat(dining,player,colliders);
+    if(immediate&&startFurnitureSeat(immediate)) {
+      pendingFamilyMeal=true;
+      return;
+    }
+    const seat=nearestFurnitureApproach(dining,player,colliders,{radius:1.55});
+    // Use the regular foot solver and seat reservation instead of moving the
+    // capsule through furniture. No animation is promised if all chairs are
+    // occupied/blocked; the ordinary story action still remains playable.
+    if(seat)furnitureApproach={scene:sceneInfo,seat,remaining:2.8,meal:true};
+  }
+
   function clearFurnitureSeat() {
+    familyMeal.stop();
+    pendingFamilyMeal=false;
     if (!furnitureSeat) return;
     if (furnitureSeat.seat.kind === 'sleep') releaseSleepingRig();
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
@@ -6546,7 +6570,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function setSeatedPrompt(){
     const choice=nextSeatedAction(),seat=furnitureSeat;
-    setPrompt(seat.phase==='standing-up'?'Standing up…':seat.phase==='sitting-down'?'Sitting down…'
+    setPrompt(familyMeal.active?'Eating breakfast · move to stand':seat.phase==='standing-up'?'Standing up…':seat.phase==='sitting-down'?'Sitting down…'
       :seat.seat.kind==='sleep'?'Press E to get out of bed · move to get up'
       :choice?'Press E to '+(choice.kind==='notebook'?'write in your studio notebook':choice.label.toLowerCase())+' · move to stand'
       :'Press E to stand up · move to stand');
@@ -6555,6 +6579,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function performSeatedAction(choice){
     seatedChoices?.done.add(choice.kind);
     if(choice.kind==='eat'||choice.kind==='talk'){
+      if(choice.kind==='eat'&&isChesterDiningChair(furnitureSeat?.seat)&&readFamilyVisits(save).mealDay!==cityDay)pendingFamilyMeal=true;
       const action=choice.kind==='eat'?'breakfast':(onChesterLot()?'family-talk:':'neighbor:')+choice.npcId;
       callbacks.onHomeAction?.(action,{save,sceneId:onChesterLot()?'scene-family-home':currentSceneId,day:cityDay,hour:cityHour});
       return;
@@ -6578,7 +6603,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!furnitureSeat) return false;
     if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
     const moving=Math.hypot(input.x,input.y)>.20;
-    if(furnitureSeat.phase!=='standing-up'&&(moving||interactPressed)){
+    familyMeal.restorePose();
+    if(moving){familyMeal.stop();pendingFamilyMeal=false;}
+    if(furnitureSeat.phase!=='standing-up'&&(moving||interactPressed&&!familyMeal.active)){
       const choice=interactPressed&&!moving?nextSeatedAction():null;
       if(choice)performSeatedAction(choice);
       else if(moving||furnitureSeat.phase==='seated'){
@@ -6598,6 +6625,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
     const pose = furnitureSeatPose(next,standingHipY);
+    if(pendingFamilyMeal&&next.phase==='seated'){
+      pendingFamilyMeal=false;
+      familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo?.root,seat:next.seat,reduced:reduceItemMotion()});
+    }
     if (next.seat.kind === 'sleep' && sleepingRig?.mesh === playerMesh) {
       const { origin } = next;
       playerMesh.position.set(origin.x, origin.y, origin.z).lerp(sleepingRig.start, pose.weight);
@@ -6605,7 +6636,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.speed = 0;
       return true;
     }
-    playerMesh.position.set(pose.x,next.origin.y,pose.z);
+    const pull=.07*familyMeal.pull;
+    playerMesh.position.set(pose.x+Math.sin(pose.heading)*pull,next.origin.y,pose.z+Math.cos(pose.heading)*pull);
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
       playerFigure.mixer.update(delta);
@@ -6619,6 +6651,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y = pose.pelvisY-standingHipY;
       updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
     }
+    familyMeal.update(delta,playerMesh,reduceItemMotion());
     player.speed = 0;
     return true;
   }
@@ -6669,7 +6702,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(gap<=.13){
         furnitureApproach=null;
         const checked=freePlayerSeat(seat)&&availableFurnitureSeat([seat],player,solidColliders());
-        if(checked&&startFurnitureSeat(checked))return;
+        if(checked&&startFurnitureSeat(checked)){pendingFamilyMeal=travel.meal===true;return;}
       }else if(travel.remaining<=0)furnitureApproach=null;
       else{
         // Drive the same capsule/surfaces/collision solver as keyboard input.
@@ -8972,7 +9005,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       enabled:!currentMissionId&&!cinematicPlayer?.active,
       hold:blocked||photoMode||!!livePickup.active,player,colliders:solidColliders(),
       reservedSeatId:furnitureSeat?.seat.id||furnitureApproach?.seat.id,reduced:reduceItemMotion(),
-      hour:cityHour,televisionAvailable:onChesterLot(),manualTv:familyTvManual,
+      hour:cityHour,day:cityDay,televisionAvailable:onChesterLot(),manualTv:familyTvManual,
       furnitureActivity:elapsed<familyFurnitureAttentionUntil,
     });
     npcs.forEach((npc, index) => {
@@ -10359,6 +10392,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugSeating() {
       return {player:furnitureSeat?{phase:furnitureSeat.phase,seat:furnitureSeat.seat.id,
         body:playerMesh?.position?.toArray(),action:nextSeatedAction()?.kind||null}:null,
+        meal:familyMeal.snapshot(),
         approach:furnitureApproach?.seat.id||null,indoor:indoorSeating.snapshot()};
     },
     debugItemMotion() {

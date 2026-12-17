@@ -96,19 +96,19 @@ try {
  await page.getByText(/Press E to eat something/i).first().waitFor({state:'visible'});
  await page.keyboard.press('e');
  await page.waitForFunction(()=>Number.isInteger(window.__TGG_WORLD__.save.world.life?.family?.mealDay));
- assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player),null);
- await page.getByText(/Press E to sit on the .*chair/i).first().waitFor({state:'visible'});
- await page.keyboard.press('e');
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.bite>=1);
  const seated=await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player);
  assert.match(seated.seat,/home-dining-/);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true);
+ assert.equal((await slot()).world.entry.movingDay.done.filter(action=>action==='breakfast').length,1);
  await page.keyboard.down('w');
  try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player===null);}
  finally{await page.keyboard.up('w');}
 
  // Start just outside meal range but within the dining chair's approach.
  // Once seated, ACT must eat without standing up or paying twice.
- await open(ready,5.30,2.98,{mobile:true,reducedMotion:'reduce'});
+ await open(ready,5.30,2.98,{mobile:true});
  await page.getByRole('button',{name:/sit on the dining chair/i}).tap();
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
  await page.getByRole('button',{name:/eat something/i}).tap();
@@ -118,6 +118,8 @@ try {
     Number.isInteger(save.world.life?.family?.mealDay) &&
     session.debugSeating().player?.phase==='seated';
  });
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.active===true);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true);
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
 
  await open(base,-1,4.55);

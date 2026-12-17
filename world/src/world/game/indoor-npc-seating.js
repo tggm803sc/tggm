@@ -4,6 +4,7 @@ import {availableFurnitureSeat,beginFurnitureSeat,advanceFurnitureSeat,furniture
 import {animateAvatar} from './meshes.js';
 import {updateStudioFace} from './character-2026.js';
 import {HUMANOID_SLOTS} from './character-pipeline.js';
+import {createFamilyMealVisual,isChesterDiningChair} from './live-family-meal.js';
 
 const FAMILY='scene-family-home',APT='scene-apartments';
 const NPC_CAPSULE={radius:.31,height:1.76};
@@ -14,6 +15,8 @@ const SPEED=.96,STEP=.35;
 const STOVE=Object.freeze({x:7.44,z:5.80,heading:0,kind:'cook'});
 const POT=Object.freeze({x:7.44,y:1.17,z:6.63});
 const cookingHour=hour=>Number.isFinite(hour)&&((hour>=6&&hour<11)||(hour>=16&&hour<21));
+const mealWindow=hour=>hour>=7&&hour<10?'am':hour>=17&&hour<20?'pm':null;
+const isMealNpc=id=>id==='denise-stackhouse'||id==='ray-stackhouse';
 const familySeatRole=seat=>seat.id.startsWith('home-dining-')?'dining':
  seat.id.startsWith('home-sofa-')?'watch-tv':'relax';
 const policies=Object.freeze({
@@ -80,6 +83,22 @@ export function resolveIndoorSeatRoute(start,goal,rooms,colliders){
   }
  }
  return null;
+}
+/** Bridge only the actual kitchen/living doorway; both legs still use
+ * the normal collider-swept room route, including blocked exit recovery. */
+export function familyDiningRooms(scene){
+ const z=scene.familyPlotOffsetZ??0;
+ return [...(scene.rooms||[]).filter(room=>['living','kitchen'].includes(room.id)),
+  {id:'dining-doorway',minX:2.7,maxX:3.3,minZ:5+z,maxZ:6+z}];
+}
+export function resolveDiningRoute(start,goal,rooms,colliders){
+ const direct=resolveIndoorSeatRoute(start,goal,rooms,colliders);
+ if(direct||!rooms.some(r=>r.id==='dining-doorway'))return direct;
+ const doorway=rooms.find(r=>r.id==='dining-doorway');
+ const through={x:4.2,z:(doorway.minZ+doorway.maxZ)/2};
+ const first=resolveIndoorSeatRoute(start,through,rooms,colliders);
+ const second=first&&resolveIndoorSeatRoute(through,goal,rooms,colliders);
+ return second?[...first,...second]:null;
 }
 function ownCollider(seat,colliders){
  return colliders.find(c=>c.tag===seat.colliderTag&&seat.x>=c.minX-.02&&seat.x<=c.maxX+.02&&
@@ -208,7 +227,7 @@ function cookingSteam(){
 }
 
 export function createIndoorSeatingController(){
- let current=null,clock=0,planning=0,player=null,reduced=false,policyScene=null,steam=null,screenState=null;
+ let current=null,clock=0,planning=0,player=null,reduced=false,policyScene=null,steam=null,screenState=null,mealHeld=false;
  function restoreScreen(){
   if(!screenState)return;
   // Never undo a color a player-controlled TV action wrote after our frame.
@@ -220,12 +239,16 @@ export function createIndoorSeatingController(){
  }
  const states=new Map(),holders=new Map(),scratch=rigScratch();
  function release(s){
+  s.meal?.stop();
+  s.mealPlanned=null;
+  s.mealStart=false;
   if(s.seat&&holders.get(s.seat.id)===s)holders.delete(s.seat.id);
   s.seat=null;s.station=null;s.route=null;s.pathAt=0;s.sit=null;s.phase='idle';s.speed=0;s.ready=clock+5;
  }
  function reset(){
   steam?.dispose();steam=null;restoreScreen();
   for(const [npc,s] of states){
+   s.meal?.stop();
    unpose(s.rig);
    const at=npc.data?.position;
    if(s.phase!=='idle'&&at&&npc.mesh.parent){
@@ -242,7 +265,7 @@ export function createIndoorSeatingController(){
    return;
   }
   player=options.player;reduced=!!options.reduced;
-  const hold=!!options.hold,delta=Math.min(.10,dt);
+  const hold=mealHeld=!!options.hold,delta=Math.min(.10,dt);
   if(!hold)clock+=delta;
   const colliders=options.colliders||scene.colliders||[],slots=scene.furnitureSeats||[];
   for(const [npc,s] of states)if(!npcs.includes(npc)||!npc.mesh.parent){release(s);states.delete(npc);}
@@ -261,6 +284,8 @@ export function createIndoorSeatingController(){
     s.rig=readRig(npc,s.rig);
     if(!s.rig){s.ready=clock+4;continue;}
     const rooms=getRooms(scene,policy);
+    const window=Number.isInteger(options.day)&&isMealNpc(npc.data.id)&&mealWindow(options.hour);
+    const mealKey=window?options.day+':'+window:null;
     if(npc.data.id==='denise-stackhouse'&&cookingHour(options.hour)&&clock>=s.nextCook){
      const route=(!player||Math.hypot(player.x-STOVE.x,player.z-STOVE.z)>.92)&&
        resolveIndoorSeatRoute(start,STOVE,rooms,colliders);
@@ -271,15 +296,23 @@ export function createIndoorSeatingController(){
       continue;
      }
     }
-    const nearby=slots.filter(seat=>eligibleSeat(seat,policy,rooms)&&!holders.has(seat.id)&&seat.id!==options.reservedSeatId)
-      .map(seat=>({seat,distance:Math.hypot(start.x-seat.approachX,start.z-seat.approachZ)-(seat.id.startsWith('bought:')?1.5:0)}))
+    const wantsMeal=mealKey&&s.lastMeal!==mealKey;
+    const diningRooms=wantsMeal?familyDiningRooms(scene):rooms;
+    const openSeat=seat=>!holders.has(seat.id)&&seat.id!==options.reservedSeatId;
+    const nearby=slots.filter(seat=>openSeat(seat)&&(eligibleSeat(seat,policy,rooms)||
+       wantsMeal&&isChesterDiningChair(seat)))
+      .map(seat=>({seat,distance:Math.hypot(start.x-seat.approachX,start.z-seat.approachZ)
+        -(wantsMeal&&isChesterDiningChair(seat)?10:0)-(seat.id.startsWith('bought:')?1.5:0)}))
       .sort((a,b)=>a.distance-b.distance);
     nextPlan=false;planning=clock+.55;
     for(const {seat} of nearby){
      if(!maySit(seat,colliders)||player&&Math.hypot(player.x-seat.approachX,player.z-seat.approachZ)<.88)continue;
-     const route=resolveIndoorSeatRoute(start,{x:seat.approachX,z:seat.approachZ},rooms,colliders);
+     const mealChair=wantsMeal&&isChesterDiningChair(seat);
+     const routeRooms=mealChair?diningRooms:rooms;
+     const route=resolveDiningRoute(start,{x:seat.approachX,z:seat.approachZ},routeRooms,colliders);
      if(!route)continue;
-     s.seat=seat;s.rooms=rooms;s.route=route;s.pathAt=0;s.phase='walk';s.stall=0;holders.set(seat.id,s);break;
+     s.mealPlanned=mealChair?mealKey:null;
+     s.seat=seat;s.rooms=routeRooms;s.route=route;s.pathAt=0;s.phase='walk';s.stall=0;holders.set(seat.id,s);break;
     }
     if(!s.seat)s.ready=clock+4;
    }else if(s.phase==='walk'||s.phase==='return'){
@@ -299,7 +332,7 @@ export function createIndoorSeatingController(){
       for(const other of npcs)if(other!==npc)addActor(other.mesh.position.x,other.mesh.position.z,.22);
       if(player)addActor(player.x,player.z,.40);
       const target=s.route[s.route.length-1];
-      const route=resolveIndoorSeatRoute(p,target,s.rooms,barriers);
+      const route=resolveDiningRoute(p,target,s.rooms,barriers);
       if(route){s.route=route;s.pathAt=0;s.stall=0;}
       else if(s.stall>3.7){unpose(s.rig);release(s);}
      }
@@ -339,12 +372,17 @@ export function createIndoorSeatingController(){
     if(!s.sit){
      const at=prior.origin;
      npc.mesh.position.set(at.x,at.y,at.z);npc.mesh.rotation.y=at.heading;
-     const route=resolveIndoorSeatRoute(at,npc.data.position,s.rooms,colliders);
+     const route=resolveDiningRoute(at,npc.data.position,s.rooms,colliders);
      if(route){s.route=route;s.pathAt=0;s.phase='return';s.speed=0;}
      else{unpose(s.rig);release(s);}
     }else if(s.sit.phase==='seated'){
      if(s.phase!=='seated'){
       s.phase='seated';s.until=clock+(familySeatRole(s.seat)==='watch-tv'?24:17);
+      if(s.mealPlanned){
+       s.lastMeal=s.mealPlanned;
+       s.mealPlanned=null;
+       s.mealStart=true;
+      }
      }else if(sceneId===FAMILY&&clock>=s.until&&
        (!player||Math.hypot(player.x-s.seat.approachX,player.z-s.seat.approachZ)>.92)){
       s.phase='stand';s.sit=requestFurnitureStand(s.sit);
@@ -398,6 +436,7 @@ export function createIndoorSeatingController(){
   const s=states.get(npc);
   if(!s||s.phase==='idle')return false;
   const m=npc.mesh;
+  s.meal?.restorePose();
   unpose(s.rig);
   s.rig=readRig(npc,s.rig);
   if(!s.rig)return false;
@@ -408,7 +447,8 @@ export function createIndoorSeatingController(){
   m.position.y=npc.baseY||0;
   if(pose){
    weight=pose.weight;
-   m.position.x=pose.x;m.position.z=pose.z;m.rotation.y=pose.heading;
+   const pull=.07*(s.meal?.pull??0);
+   m.position.x=pose.x+Math.sin(pose.heading)*pull;m.position.z=pose.z+Math.cos(pose.heading)*pull;m.rotation.y=pose.heading;
   }
   const rig=s.rig;
   if(rig.kind==='procedural'){
@@ -436,9 +476,18 @@ export function createIndoorSeatingController(){
     m.position.y+=(s.seat.y+.08-hipsY)*weight;
    }
   }
+  const actor=rig.kind==='procedural'?rig.source:m;
+  if(s.mealStart){
+   s.mealStart=false;
+   s.meal??=createFamilyMealVisual();
+   s.meal.start({actor,authored:rig.kind==='authored'?rig.source:null,root:current?.root,seat:s.seat,reduced});
+  }
+  if(s.phase==='seated')s.meal?.update(mealHeld?0:dt,actor,reduced,voice);
+  else s.meal?.stop();
   return true;
  }
  return {step,present,reset,isReserved:id=>holders.has(id),snapshot:()=>[...states].flatMap(([npc,s])=>
   s.seat||s.station?[{id:npc.data.id,seat:s.seat?.id??null,state:s.phase,talking:s.converse,
-    routine:s.station?.kind??(policyScene===FAMILY?familySeatRole(s.seat):'sit'),reacting:s.reacting}]:[])};
+    routine:s.station?.kind??(policyScene===FAMILY?familySeatRole(s.seat):'sit'),reacting:s.reacting,
+    meal:s.meal?.snapshot()??null}]:[])};
 }

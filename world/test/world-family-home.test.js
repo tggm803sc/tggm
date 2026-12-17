@@ -100,7 +100,13 @@ test('the Chester breakfast action wins over the dining chair at the touch walkt
     for (let i = 0; i < 8; i++) session.debugTick(1 / 60);
     assert.deepEqual(actions, ['breakfast']);
     assert.ok(career.world.entry.movingDay.done.includes('breakfast'));
-    assert.match(prompts.at(-1), /sit on the dining chair/i, 'the seat is still available after breakfast');
+    for (let i = 0; i < 65; i++) session.debugTick(1 / 60);
+    assert.match(session.debugSeating().player?.seat ?? '', /^home-dining-/,
+      'standing breakfast blends into a real dining chair');
+    assert.ok(session.debugSeating().meal?.active, 'a seated food presentation is visible');
+    for (let i = 0; i < 300; i++) session.debugTick(1 / 60);
+    assert.equal(session.debugSeating().meal?.cleared, true);
+    assert.deepEqual(actions, ['breakfast'], 'animation never re-awards the meal');
   } finally {
     session.destroy();
   }

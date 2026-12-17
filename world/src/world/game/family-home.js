@@ -706,9 +706,10 @@ function kitchen(root, colliders, withLight) {
   // Three chairs stay around the table, but the south one sits on the east side:
   // at (5.3, 5.4) its capsule band and the hall wall left a 0.59 m gap, which is
   // narrower than the player, so leaving the kitchen west was impossible.
-  HOME_DINING_SEATS.forEach(({x,z,heading,colliderTag}) => {
+  HOME_DINING_SEATS.forEach(({id,x,z,heading,colliderTag}) => {
     colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: colliderTag });
     const chair = new THREE.Group();
+    chair.name = id;
     chair.position.set(x, 0, z);
     chair.rotation.y = heading;
     root.add(chair);
@@ -718,6 +719,23 @@ function kitchen(root, colliders, withLight) {
     }
     for (const lx of [-0.17, 0.17]) chair.add(box(0.045, 0.48, 0.045, diningWood, [lx, 0.67, -0.18]));
     roundedProp(chair, 'dining-chair-back', [0.37, 0.20, 0.055], 0.02, diningWood, [0, 0.82, -0.18]);
+    // Keep each movable chair at one draw instead of preserving every leg
+    // and spindle as a separate draw when transacting a meal.
+    const parts=chair.children.map(part=>{
+      part.updateMatrix();
+      const geometry=part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
+      return geometry.applyMatrix4(part.matrix);
+    });
+    const merged=mergeGeometries(parts);
+    parts.forEach(part=>part.dispose());
+    if(merged){
+      const model=new THREE.Mesh(merged,diningWood);
+      model.name='dining-chair-model';
+      model.castShadow=true;model.receiveShadow=true;
+      model.userData.dynamic=true;
+      chair.clear();chair.add(model);
+    }else chair.children.forEach(part=>{part.userData.dynamic=true;});
+
   });
   const ceramic = material('#eee2c8', { roughness: 0.51, metalness: 0 });
   const espresso = material('#4b2920', { roughness: 0.55, metalness: 0 });
