@@ -11,3 +11,11 @@
 .w-exit78 button:disabled{opacity:.5}
 .w-exit78-controls button{flex:1 0 auto;touch-action:none;user-select:none}
 .w-exit78-controls button[data-input="accelerate"]{background:#226555}
+.w-exit78-midnight{padding:8px 10px;margin:8px 0;background:#22213d;border:1px solid #665888;border-radius:10px}
+.w-exit78-midnight summary{cursor:pointer;min-height:28px;line-height:28px;color:#ffe1ae}
+.w-exit78-midnight p,.w-exit78 [data-wager-status]{font-size:13px;line-height:1.4;margin:7px 0}
+.w-exit78-midnight [data-wager-confirm]{border:1px solid #bc9252;background:#3b3429;border-radius:8px;padding:8px;margin:8px 0}
+.w-exit78-midnight [data-wager-confirm] label{display:block;padding:6px 0}
+.w-exit78-midnight button + button{margin-left:6px}
+.w-exit78 [data-wager-status]{padding:7px 10px;background:#273651;border-radius:8px;border-left:3px solid #ffa847}
+.w-exit78 [hidden]{display:none!important}
