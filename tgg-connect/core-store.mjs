@@ -115,7 +115,7 @@ export async function getTask(id){
   try{return JSON.parse(await fs.readFile(path.join(TASKS,id+'.json'),'utf8'));}
   catch(e){if(e.code==='ENOENT')throw new Error('task_not_found');throw e;}
 }
-export async function listTasks(limit=50,status=null){
+export async function listTasks(limit=50,status=null,matches=()=>true){
   const requested=limit===null||limit===undefined?50:Number(limit);
   const count=Math.max(1,Math.min(100,Number.isFinite(requested)?requested:50));
   const names=(await fs.readdir(TASKS)).filter(name=>name.endsWith('.json'));
@@ -124,13 +124,14 @@ export async function listTasks(limit=50,status=null){
     const id=name.slice(0,-5);
     const task=await withTaskLock(id,async()=>{
       const file=path.join(TASKS,name),current=JSON.parse(await fs.readFile(file,'utf8'));
+      if(!matches(current))return null;
       if(current.status==='running'&&current.lease_expires_at&&Date.parse(current.lease_expires_at)<=Date.now()){
         current.status='queued';current.claimed_by=null;current.claim_id=null;current.claimed_at=null;current.lease_expires_at=null;current.updated_at=new Date().toISOString();
         await write(file,current);await audit({type:'task.lease_expired',task_id:current.task_id});
       }
       return current;
     });
-    if(!status||task.status===status)items.push(task);
+    if(task&&(!status||task.status===status))items.push(task);
   }
   return items.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,count);
 }

@@ -108,6 +108,28 @@
                 "cancelled"
               ]
             }
+          },
+          {
+            "name": "target_adapter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9._-]{1,79}$"
+            }
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "description": "Repeat to match any of the specified operations.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9._-]{1,99}$"
+              }
+            }
           }
         ],
         "responses": {
