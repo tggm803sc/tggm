@@ -64,6 +64,7 @@ try {
  console.log('Fresh career ready');
  await stage(5.2,-9.9);
  await act(/speak to the leasing office/);
+ await tap(/^sign 2b lease/i);
  await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.life?.apartment?.keys);
  assert.equal((await state()).lease,'2b');
  await stage(12.5,5.2);

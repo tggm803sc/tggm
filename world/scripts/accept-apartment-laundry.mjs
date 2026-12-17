@@ -39,6 +39,9 @@ try {
   const cash = await stage(5.2,-9.9);
   await advance(12);
   await interact(/speak to the leasing office/);
+  const sign = page.getByRole('button', { name: /^sign 2b lease/i });
+  if (touch) await sign.tap();
+  else await sign.click();
   await page.waitForFunction(() => window.__TGG_WORLD__?.save?.world?.life?.apartment?.keys === true);
   assert.equal(await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash), cash);
   await stage(4,10.6);

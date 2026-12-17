@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readApartment, signLease, collectKeys, moveInStep, setupStudio } from '../src/world/life/apartments.js';
+import { readApartment, leaseQuote, signLease, collectKeys, moveInStep, setupStudio } from '../src/world/life/apartments.js';
 
 function fresh(cash = 1100) {
   return {
@@ -21,6 +21,22 @@ test('the first-key programme waives deposit and first month, with rent on day 3
   assert.equal(signed.lease.nextDueDay, 31);
   assert.equal(signed.save.profile.cash, 1100);
   assert.equal(readApartment(signed.save).lease.number, '2B');
+});
+
+test('the read-only First Key quote and final charge use the same terms', () => {
+  const save = fresh(100);
+  const snapshot = JSON.stringify(save);
+  const quote = leaseQuote('2b', 12, { firstKey: true });
+  assert.equal(quote.ok, true);
+  assert.equal(quote.term.months, 12);
+  assert.equal(quote.monthly, 860);
+  assert.equal(quote.deposit, 0);
+  assert.equal(quote.dueAtSigning, 0);
+  assert.equal(JSON.stringify(save), snapshot);
+  const signed = signLease(save, { unitId: '2b', termMonths: 12, firstKey: true });
+  assert.equal(signed.lease.paidTotal, quote.dueAtSigning);
+  assert.equal(signed.lease.monthly, quote.monthly);
+  assert.equal(signed.lease.deposit, quote.deposit);
 });
 
 test('without the programme a new producer still cannot rent 2B', () => {

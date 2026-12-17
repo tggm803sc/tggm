@@ -1206,10 +1206,23 @@ async function apartmentAndStudio() {
     await walkTo(x, z, { tolerance: 0.65, timeout: 40000, label });
   }
   await interact(/leasing office/i, 'lease');
+  await chapterButton(page.getByRole('button', { name: /^sign 2b lease/i }));
   const leased = await apartment();
   record('apartment:lease', { lease: leased?.lease?.number || null, keys: leased?.keys || false, cash: await page.evaluate(() => window.__TGG_WORLD__.save.profile.cash) });
   if (leased?.lease?.number !== '2B') fail('apartment:lease', '2B lease was not signed');
   if (!leased?.keys) fail('apartment:keys', 'keys were not collected');
+
+  if (touch) {
+    // Closing the checkout moves the pad while the touch driver is finding
+    // the first joystick coordinate. A touch that starts off-stick does not
+    // acquire it on later moves; wait for the rendered control to settle.
+    await page.waitForFunction(() => {
+      const pad = document.querySelector('.w-touch-controls');
+      if (!pad || pad.closest('.in-conversation,.in-market-checkout') || getComputedStyle(pad).visibility !== 'visible') return false;
+      return !pad.getAnimations().some(animation =>
+        animation.transitionProperty === 'padding-bottom' && animation.playState !== 'finished');
+    });
+  }
 
   for (const [x, z, label] of [
     [5.9, -6.0, 'hall'],

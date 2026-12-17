@@ -185,7 +185,7 @@ export function tourUnit(id) {
   };
 }
 
-export function leaseQuote(unitId, termMonths = 12) {
+export function leaseQuote(unitId, termMonths = 12, { firstKey = false } = {}) {
   const unit = unitById(unitId);
   const term = LEASE_TERMS.find((row) => row.months === termMonths) || LEASE_TERMS[0];
   if (!unit) return { ok: false, reason: 'That unit does not exist.' };
@@ -196,8 +196,8 @@ export function leaseQuote(unitId, termMonths = 12) {
     unit,
     term,
     monthly,
-    deposit: unit.deposit,
-    dueAtSigning: unit.deposit + monthly,
+    deposit: firstKey ? 0 : unit.deposit,
+    dueAtSigning: firstKey ? 0 : unit.deposit + monthly,
   };
 }
 
@@ -210,10 +210,9 @@ export function leaseQuote(unitId, termMonths = 12) {
  * single available unit, which left 2B's recording corner unreachable.
  */
 export function signLease(save, { unitId, termMonths = 12, at = Date.now(), day = null, firstKey = false } = {}) {
-  const quote = leaseQuote(unitId, termMonths);
+  const quote = leaseQuote(unitId, termMonths, { firstKey });
   if (!quote.ok) return { ok: false, reason: quote.reason, save };
-  const deposit = firstKey ? 0 : quote.deposit;
-  const dueAtSigning = firstKey ? 0 : deposit + quote.monthly;
+  const { deposit, dueAtSigning } = quote;
   const cash = round(save?.profile?.cash);
   if (cash < dueAtSigning) {
     return {
