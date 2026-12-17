@@ -620,10 +620,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     subtitles.classList.toggle('w-subtitles--cinematic',cinematic);
     subtitles.classList.remove('hidden');
     if (subtitleTimer) clearTimeout(subtitleTimer);
-    subtitleTimer = setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
+    // The live dialogue camera owns this card's lifetime. A wall-clock timer
+    // could hide text before a slow renderer has presented the second shot.
+    subtitleTimer = cinematic ? null : setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
   }
 
-  function hideSubtitle() {
+  function hideSubtitle({ cinematicOnly = false } = {}) {
+    if (cinematicOnly && !subtitles.classList.contains('w-subtitles--cinematic')) return;
     if (subtitleTimer) clearTimeout(subtitleTimer);
     subtitleTimer = null;
     subtitles.classList.add('hidden');

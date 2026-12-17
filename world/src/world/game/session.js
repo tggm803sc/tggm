@@ -7222,6 +7222,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function endLiveDialogue() {
     if (!liveDialogue) return;
     restoreDialoguePerformance();
+    if (!liveDialogue.modal) hud.hideSubtitle?.({cinematicOnly:true});
     liveDialogue = null;
   }
 
@@ -9146,7 +9147,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Engine delta intentionally drops hitch time for movement. A spoken
       // subtitle and its shot share real render time instead of falling out of
       // sync on slow portrait devices or software-rendered QA.
-      liveDialogue.age+=Math.max(0,Number.isFinite(frameMs)?frameMs/1000:delta);
+      liveDialogue.age+=Math.min(.95,Math.max(0,Number.isFinite(frameMs)?frameMs/1000:delta));
       if((!liveDialogue.modal&&liveDialogue.age>=liveDialogue.duration)||mode!=='foot'||reduceItemMotion()||photoMode||furnitureBuild||
         hud.paused||hud.phoneOpen||cinematicPlayer?.active||!liveDialogue.npc.mesh.visible||
         distance(player,liveDialogue.npc.mesh.position)>4.4)endLiveDialogue();
