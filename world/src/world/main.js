@@ -934,6 +934,8 @@ function showLifeHub(initialTab = 'home') {
   RUNTIME.lifeHub?.root?.remove?.();
   RUNTIME.lifeHub = openLifeHub({
     save: RUNTIME.save,
+    readCurrentSave: () => RUNTIME.save,
+    readClock: () => RUNTIME.session?.clock?.(),
     initialTab,
     onSave: (next) => {
       RUNTIME.save = next;
