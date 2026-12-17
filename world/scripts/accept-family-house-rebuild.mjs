@@ -13,15 +13,19 @@ const out = process.env.TGG_EVIDENCE_DIR || 'artifacts/chapter-one-house';
 assert(['127.0.0.1', 'localhost'].includes(base.hostname), 'Use a separate loopback server only');
 assert(['play', 'captures'].includes(mode));
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({
+  ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
 const canonical = 'tgg-world:saves:v1';
 const sentinel = 'regular-career-must-not-change';
 const play = mode === 'play';
+const portrait = play && process.env.TGG_FAMILY_VIEWPORT === 'portrait';
 const page = await browser.newPage({
-  viewport: { width: 720, height: 440 },
+  viewport: portrait ? { width: 390, height: 844 } : { width: 720, height: 440 },
   hasTouch: play, isMobile: play,
-  ...(play ? { storageState: { cookies: [], origins: [{ origin: base.origin,
-    localStorage: [{ name: canonical, value: sentinel }] }] } } : {}),
+  storageState: { cookies: [], origins: [{ origin: base.origin,
+    localStorage: [{ name: canonical, value: sentinel }] }] },
 });
 const cdp = await page.context().newCDPSession(page);
 await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -119,18 +123,30 @@ async function capture(name, cam) {
 }
 try {
   await newLife();
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), canonical), sentinel, 'Build must use the separate QA save key');
   if (play) {
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), canonical), sentinel, 'Build must use the separate QA save key');
     await interact(/get out of bed/, 'wake up in bed');
     await page.waitForFunction(() => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('wake'));
     // Real capsule/doors; no scene or pose writes. Walk from the bed to the
     // kitchen by the bedroom door, living passage and the south kitchen aisle.
+    await walk(-4.8,-3.03,'bedroom aisle',.45);
+    await walk(-1.5,-3,'through bedroom door',.55);
+    await page.waitForFunction(() => {
+      const leaf = window.__TGG_WORLD__.session.debugDoorStates().find(door => door.id === 'chester-player-bedroom');
+      return leaf?.solid && leaf.open >= .95 && Math.abs(leaf.z + 2.12) < .02;
+    });
+    await page.screenshot({ path: join(out, 'bedroom-door-crossing.png') });
+    await record('Bedroom leaf swung clear of the hall with collision still enabled');
     for (const [x,z,name,radius] of [
-      [-4.8,-3.03,'bedroom aisle',.45], [-1.5,-3,'bedroom door',.55], [-1.5,-1,'north hall',.55],
+      [-1.5,-1,'north hall',.55],
       [-1.6,1.5,'south hall',.55], [-1.6,2.8,'living opening',.48],
       [-1.6,4.2,'living room',.52], [2.5,5.7,'kitchen approach',.55],
       [4.0,5.7,'kitchen doorway',.52], [4.4,3.6,'family table',.50],
     ]) await walk(x,z,name,radius);
+    await page.waitForFunction(() =>
+      window.__TGG_WORLD__.session.debugDoorStates()
+        .some(door => door.id === 'chester-player-bedroom' && door.open <= .05));
+    await record('Bedroom leaf closed after Jordan cleared it');
     await interact(/talk to your mother/, 'family goodbye');
     await page.waitForFunction(() => window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('family'));
     for (const [x,z,name,radius] of [[4.1,5.6,'kitchen exit',.50],[2.5,5.65,'living return',.43],[1.8,5.92,'entry shelf',.38]]) {
@@ -177,11 +193,15 @@ try {
       ['03-kitchen',[3.95,1.60,6.14,7.23,1.10,2.41]],
       ['04-front-porch',[10.2,2.32,20.2,-1.14,1.61,7.62]],
     ]) await capture(name, shot);
+    await page.evaluate(() => window.__TGG_WORLD__.session.debugSetDoor('chester-player-bedroom', 1));
+    await capture('07-bedroom-door-fully-open', [-4.38,1.72,-.99,-4.05,1.12,-5.38]);
     await page.evaluate(() => {
       const w=window.__TGG_WORLD__, s=w.session;
       // Keep baseline and candidate street angles identical; this is not the playthrough.
-      delete w.save.world.entry.starterGaragePending;
-      s.syncSave(w.save);
+      const staged = structuredClone(w.save);
+      staged.world.entry.stage = 'chester';
+      delete staged.world.entry.starterGaragePending;
+      s.syncSave(staged);
       s.enterScene('scene-neighborhood');
       s.debugSetHour(9.5);
     });

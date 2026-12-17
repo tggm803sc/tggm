@@ -242,9 +242,12 @@ function bedroom(root, colliders, withLight) {
     root.add(box(0.045, 0.32, 0.035, brass, [-7.79, 1.08, z + (z < -1.6 ? 0.28 : -0.28)]));
   }
   // Desk and the gear that has to be packed: two monitors, a keyboard, headphones.
-  // Maintain the original desk footprint for navigation, but leave real legroom.
-  colliders.push({ minX: -4.8, maxX: -3, minZ: -6.25, maxZ: -5.55, tag: 'desk' });
+  // Standing clearance follows the desk face. A matching rear infill closes the
+  // otherwise inaccessible seam against the north wall, behind the electronics.
+  colliders.push({ minX:-4.8,maxX:-3.15,minZ:-6.25,maxZ:-5.55,minY:0,maxY:.81,tag:'desk' });
   root.add(box(1.8, 0.06, 0.7, wood, [-3.9, 0.78, -5.9]));
+  root.add(box(1.65,.73,.755,wood,[-3.975,.365,-6.6225]));
+  colliders.push({minX:-4.8,maxX:-3.15,minZ:-7,maxZ:-6.245,minY:0,maxY:.73,tag:'desk-rear-storage'});
   const deskMetal = pbrMaterial('steel-dark');
   for (const x of [-4.68, -3.12]) for (const z of [-6.16, -5.64]) {
     root.add(box(0.075, 0.75, 0.075, deskMetal, [x, 0.375, z]));
@@ -1145,20 +1148,20 @@ export function buildFamilyHome({ settings = {} } = {}) {
   utility(root, colliders);
   exterior(root);
   garden(root, colliders);
-  // Room openings use the same one-mesh passage leaves, approach trigger and
-  // collision footprints as the existing house doors. No static dressing is
-  // removed and no duplicate frame or moving-only render parts are needed.
+  // The bedroom leaf pivots on the room-facing side of the south jamb. It
+  // folds beside the partition rather than standing across the bedroom view;
+  // the small stand-off clears both the wall and its original framed print.
   const roomDoors = [
-    { id: 'chester-player-bedroom', x: -3, z: -3.88, width: 1.76, hingeSide: 1 },
+    { id: 'chester-player-bedroom', x: -3.25, z: -2.12, width: 1.76, heading: -Math.PI / 2, hingeSide: -1, solidLeaf:true, swing:177.5 * Math.PI / 180 },
     { id: 'chester-family-bathroom', x: -3, z: 1.12, width: 1.56, hingeSide: 1 },
     { id: 'chester-family-kitchen', x: 3, z: 1.02, width: 1.16, hingeSide: -1 },
-  ].map(({ id, x, z, width, hingeSide }) => {
+  ].map(({ id, x, z, width, heading = Math.PI / 2, hingeSide, solidLeaf = false, swing }) => {
     const door = buildPassageDoor({
-      id, x, z, width, height: 2.06, thickness: 0.055, heading: Math.PI / 2,
-      open: 0, hingeSide, color: '#d8c9ad',
+      id, x, z, width, height: 2.06, thickness: 0.055, heading,
+      open: 0, hingeSide, color: '#d8c9ad', solidLeaf, swing,
     });
     root.add(door.group);
-    return { ...door, autoRadius: 2.2 };
+    return { ...door, autoRadius: solidLeaf ? 2.55 : 2.2 };
   });
   const backDoor = buildPassageDoor({ id: 'chester-backyard', x: -0.85, z: -7.15, width: 1.7, open: 0, hingeSide: -1 });
   root.add(backDoor.group);

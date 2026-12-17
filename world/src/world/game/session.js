@@ -210,7 +210,7 @@ import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnim
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
-import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
+import { DOOR_SOLID_BELOW, advancePassageLeaf, doorPanels } from './door-collision.js';
 import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
@@ -1812,7 +1812,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         door.open = next.lift / fullTravel(GARAGE_OVERHEAD);
         return;
       }
-      if (door.auto !== false) {
+      if (door.auto !== false && door.solidLeaf) {
+        door.open=advancePassageLeaf(door,mode==='vehicle'?vanState:player,delta,PLAYER_RADIUS);
+      } else if (door.auto !== false) {
         const open = Number(door.open) || 0;
         // A driver opens the garage door: the trigger follows the car when the
         // player is at the wheel, not the body left behind at the doorway.
@@ -9907,7 +9909,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           kind: 'interior',
           open: Number(open.toFixed(2)),
           auto: door.auto !== false,
-          solid: door.kind === 'overhead' ? Boolean(overheadBarrier(door.lift, FOOT.height)) : open < DOOR_SOLID_BELOW,
+          solid: door.kind === 'overhead' ? Boolean(overheadBarrier(door.lift, FOOT.height)) : door.solidLeaf || open < DOOR_SOLID_BELOW,
           ...(door.kind === 'overhead' ? { clearance: Number(openClearance(door.lift).toFixed(3)) } : {}),
           x: door.hingeX,
           z: door.hingeZ,
@@ -9931,7 +9933,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (interior) {
         interior.open = open === true ? 1 : open === false ? 0 : Math.max(0, Math.min(1, Number(open) || 0));
         interior.auto = auto;
-        if (interior.group) interior.group.rotation.y = interior.open * (interior.swing || Math.PI * 0.55) * (interior.hingeSide < 0 ? -1 : 1);
+        if (interior.setOpen) interior.setOpen(interior.open);
+        else if (interior.group) interior.group.rotation.y = interior.open * (interior.swing || Math.PI * 0.55) * (interior.hingeSide < 0 ? -1 : 1);
         return { id, open: interior.open, auto };
       }
       const key = String(id).replace(/^vehicle-/, '');

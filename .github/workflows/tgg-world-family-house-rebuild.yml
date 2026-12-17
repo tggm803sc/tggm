@@ -37,9 +37,16 @@ jobs:
       - run: node --test --test-concurrency=2 test/*.test.js
       - name: Build the game using disposable career storage
         run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
-      - run: npx playwright install --with-deps chromium
+      - name: Use runner Chrome or install Playwright Chromium
+        run: |
+          if browser="$(command -v google-chrome || command -v chromium)"; then
+            echo "TGG_CHROME=$browser" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
       - name: Walk the opening and capture actual game frames
         env:
+          TGG_FAMILY_VIEWPORT: portrait
           TGG_EVIDENCE: ${{ runner.temp }}/chester-opening
         run: |
           mkdir -p "$TGG_EVIDENCE"
