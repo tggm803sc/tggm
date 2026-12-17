@@ -1,0 +1,42 @@
+name: TGG Q044 matched reflection evidence
+on:
+  pull_request:
+    branches: [main]
+    paths: ['world/scripts/check-q044-reflections.mjs', '.github/workflows/tgg-q044-reflection-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  reflection-frames:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/q044-gameplay-distance-reflection-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: world
+        name: Build the exact disposable game
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - working-directory: world
+        name: Capture game-distance dry, wet and wood frames
+        run: |
+          set -euo pipefail
+          python3 -m http.server 43944 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/q044-server.log" 2>&1 &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:43944/world.html -o /dev/null
+          TGG_CAPTURE_SHA="$(git rev-parse HEAD)" node scripts/check-q044-reflections.mjs http://127.0.0.1:43944/world.html "$RUNNER_TEMP/q044-frames"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q044-reflection-frames
+          path: |
+            ${{ runner.temp }}/q044-frames
+            ${{ runner.temp }}/q044-server.log
+          retention-days: 3
