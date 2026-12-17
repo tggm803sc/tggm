@@ -1,3 +1,4 @@
+import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
 import { applySeatedActivity } from './life/seated-activities.js';
 import { settleResidencyShow } from './uptown-residency.js';
 import { applyMogulAction } from './mogul-empire.js';
@@ -507,7 +508,7 @@ function handleHomeAction(action, context = {}) {
     if (action === 'home-door') {
       // Back in through the front door, not into the bedroom: the door opens from
       // the living room, so that is where stepping inside puts you.
-      RUNTIME.session?.enterScene('scene-family-home', { spawn: { x: 0, z: 5.6, heading: Math.PI } });
+      RUNTIME.session?.enterScene('scene-family-home', { spawn: FAMILY_FOYER_ENTRY });
       return;
     }
     if (action === 'drive') {

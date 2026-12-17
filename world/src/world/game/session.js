@@ -693,7 +693,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- scene ---
 
-  function clearScene() {
+  function clearScene({ keepWalkingRig = false } = {}) {
     livePickup.cancel();
     indoorSeating.reset();
     furnitureApproach=null;
@@ -729,7 +729,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The van is attached to the scene root, not to sceneInfo.root. Detach the
     // player first (it may be a child of the van while driving), then remove and
     // dispose the van itself or the old vehicle survives every scene swap.
-    releasePlayerMesh();
+    if (!keepWalkingRig) releasePlayerMesh();
     if (vanMesh) {
       vanMesh.parent?.remove(vanMesh);
       engine.disposeScene(vanMesh);
@@ -988,16 +988,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * A non-rendering transform holds position while the licensed model loads.
    * Headless physics fixtures retain their old synthetic body for measurement.
    */
-  function spawnPlayer(config, start = null) {
-    config = withStreetballGearAppearance(config || {}, save);
-    const point = start || sceneInfo.spawn;
-    player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
+  function plantWalkingPlayer(point) {
+    player = { x: point.x, y: 0, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footShoulder = false;
     footCameraSide = 0;
     footBodyHidden = false;
     playerFootStride = INITIAL_FOOT_STRIDE;
+    footLastTick = null;
+  }
+
+  function spawnPlayer(config, start = null) {
+    config = withStreetballGearAppearance(config || {}, save);
+    plantWalkingPlayer(start || sceneInfo.spawn);
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
@@ -1325,7 +1329,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     streetballPanel?.close();
     closeCulture();
-    clearScene();
+    const porchCrossing = freeRoam && mode === 'foot' && (
+      (currentSceneId === 'scene-neighborhood' && sceneId === 'scene-family-home') ||
+      (currentSceneId === 'scene-family-home' && sceneId === 'scene-neighborhood'));
+    // The licensed walking rig belongs to the session, not to either scene.
+    // Keep it mounted so the browser never renders a porch handoff without Jordan.
+    const keepWalkingRig = Boolean(porchCrossing && playerFigure && playerMesh &&
+      playerMesh.parent === engine.scene && !furnitureSeat && !playerSeated && !seatEntry && !seatExit);
+    if (porchCrossing) {
+      keys.clear();
+      dragging = false;
+      observePose = null;
+      engine.camera.clearViewOffset?.();
+      interactPressed = false;
+      setPrompt(null);
+    }
+    clearScene({ keepWalkingRig });
     frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
@@ -1387,10 +1406,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       spawnVan(sceneInfo.vanSpawn);
     }
 
-    spawnPlayer(
-      save.profile.avatar,
-      spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null),
-    );
+    const playerStart = spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null);
+    if (keepWalkingRig) {
+      plantWalkingPlayer(playerStart || sceneInfo.spawn);
+      playerMesh.position.set(player.x, 0, player.z);
+      playerMesh.rotation.set(0, player.heading, 0);
+      playerMesh.visible = true;
+      playerFigure.setRole('idle', { fade: 0 });
+      playerFigure.action?.setEffectiveTimeScale(1);
+      playerFigure.mixer.update(0);
+    } else spawnPlayer(save.profile.avatar, playerStart);
     if (restored) {
       player.y = restored.player.y;
       footState = { x:player.x, y:player.y, z:player.z, vy:0, grounded:true };
@@ -1445,6 +1470,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     placeRings();
     syncPhone();
+    if (porchCrossing) updateCamera(1 / 60, true);
     sceneChangeListener?.({ sceneId, missionId: currentMissionId, freeRoam: !!freeRoam });
     // The score follows the place and the mission, not a separate jukebox. A
     // cinematic can change the mood and this restores it when the scene ends.
@@ -7599,6 +7625,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyCameraNear();
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
+    // Near the foyer, a trailing camera may otherwise follow the open doorway
+    // back onto the porch even though the player has already moved inside.
+    const insideFamilyFoyer = currentSceneId === 'scene-family-home' &&
+      Math.abs(player.x) < 1.3 && player.z >= 4.85 && player.z < 7.1;
+    const foyerBackLimit = Math.max(6.70, player.z);
     const targetPoint = new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
     // Dragging down raises the camera and, past the default framing, lifts the
     // look target too. On foot that is how the player reads the upper facades
@@ -7620,6 +7651,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       targetPoint.z - Math.cos(heading) * distance,
     );
     desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : 9));
+    if (insideFamilyFoyer) desired.z = Math.min(desired.z, foyerBackLimit);
     // Indoors the boom points straight into a wall a metre behind the player, so
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
@@ -7641,6 +7673,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyCameraFov(solvedRig.fov ?? null);
     easeCameraFov(delta, immediate);
     const solved = new THREE.Vector3(solvedRig.position.x, solvedRig.position.y, solvedRig.position.z);
+    if (insideFamilyFoyer) solved.z = Math.min(solved.z, foyerBackLimit);
     const aim = new THREE.Vector3(solvedRig.aim.x, solvedRig.aim.y, solvedRig.aim.z);
     // An interior has a lid. The boom's default lift (2.1 + pitch) is taller
     // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
@@ -8988,8 +9021,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const drivewayDrive = mode === 'vehicle' && playerSeatId === 'driver' && !currentMissionId && !seatEntry && !seatExit
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
+    const movementScene = currentSceneId;
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
+    if (currentSceneId !== movementScene) return;
     const drivewayHop = preDrive && mode === 'vehicle' && crossFamilyDriveway(currentSceneId, preDrive, vanState);
     if (drivewayHop) { crossGarageMouth(drivewayHop); return; }
     // Door closing continues after the body is back on foot, so an exit does
@@ -9119,7 +9154,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
-    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives(delta);
+    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') {
+      const homeScene = currentSceneId;
+      homeObjectives(delta);
+      if (currentSceneId !== homeScene) return;
+    }
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
       currentMissionId === 'm1-02-the-room' ||
@@ -10230,7 +10269,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         visibleTriangles += (node.geometry.index?.count || node.geometry.attributes.position?.count || 0) / 3;
       });
       return {
-        skinnedMeshes, visibleSkinnedMeshes, visibleTriangles,
+        rigId: playerMesh.uuid, skinnedMeshes, visibleSkinnedMeshes, visibleTriangles,
         x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
         rx: playerMesh.rotation.x, visible: playerMesh.visible && (!approvedOnly || !!playerFigure),
         cinematic: Boolean(cinematicPlayer?.active),

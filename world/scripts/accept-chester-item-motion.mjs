@@ -85,17 +85,18 @@ try {
  assert.equal((await motion()).pickup.active,false,'Reduced Motion still grants the item immediately');
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
 
- // Sit on a physically mounted kitchen chair, eat by the normal family meal
- // action, then stand to the unchanged saved approach rather than inside it.
+ // Stand at the overlapping table/chair spot. The meal wins while the
+ // opening objective is pending; afterward the same chair is still usable.
  await open(ready,5.30,3.27);
+ await page.getByText(/Press E to eat something/i).first().waitFor({state:'visible'});
+ await page.keyboard.press('e');
+ await page.waitForFunction(()=>Number.isInteger(window.__TGG_WORLD__.save.world.life?.family?.mealDay));
+ assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player),null);
  await page.getByText(/Press E to sit on the .*chair/i).first().waitFor({state:'visible'});
  await page.keyboard.press('e');
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
  const seated=await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player);
  assert.match(seated.seat,/home-dining-/);
- await page.getByText(/Press E to eat something/i).first().waitFor({state:'visible'});
- await page.keyboard.press('e');
- await page.waitForFunction(()=>Number.isInteger(window.__TGG_WORLD__.save.world.life?.family?.mealDay));
  await page.keyboard.down('w');
  try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player===null);}
  finally{await page.keyboard.up('w');}
@@ -128,7 +129,7 @@ try {
  assert.deepEqual(failures,[]);
  await writeFile(out+'/chester-item-motion.json',JSON.stringify({desktop:true,reducedMotionTouch:true,pickupFrames:active.length,
   rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,familyMeal:true,unchangedRegularSave:true},null,2));
- console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and seated breakfast/stand');
+ console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and breakfast priority/sit/stand');
 } catch(error) {
  console.error(error);
  console.error(await page?.evaluate(()=>({pose:window.__TGG_WORLD__?.session?.debugPose?.(),hud:document.querySelector('.w-prompt')?.textContent})).catch(()=>null));
