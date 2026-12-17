@@ -79,6 +79,9 @@ jobs:
           node --check scripts/test-tgg-coordination-postgres-e2e.mjs
           bash -n tgg-ci/run-canonical-check.sh
 
+      - name: Project planner release handoff regression
+        run: node --test tgg-flow/project-planner.test.mjs
+
       - name: TGG provider directory regression
         run: npm run check:tgg-providers
 
@@ -92,7 +95,7 @@ jobs:
         run: node scripts/test-tgg-flow-coordination-e2e.mjs
 
       - name: Worker dispatch and retry regression
-        run: node --test tgg-flow/worker.test.mjs
+        run: node --test tgg-flow/worker.test.mjs tgg-flow/worker-eligibility.test.mjs
 
       - name: Phase 4 coordination regression
         env:

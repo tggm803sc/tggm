@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFamilyHome, HOME_GARAGE_BAY, homeRoomAt } from '../src/world/game/family-home.js';
+import { overheadBarrier } from '../src/world/game/garage-overhead.mjs';
 import { doorPanels } from '../src/world/game/door-collision.js';
 import { blockedByCapsule, buildSurfaceIndex, groundAt, moveCapsule } from '../src/world/game/foot-physics.js';
 
@@ -33,7 +34,6 @@ test('a full parking rectangle is empty, grounded and bounded by solid storage a
   }
   assert.equal(blockedByCapsule(h.colliders, 11.4, -2.0, 0)?.tag, 'garage-workbench');
   assert.equal(blockedByCapsule(h.colliders, 13.7, -2.0, 0)?.tag, 'garage-tool-chest');
-  const carriage = h.doors.filter(d => d.id.startsWith('chester-garage-carriage-'));
-  assert.equal(carriage.length, 2);
-  assert.ok(moveCapsule({ x: 12, y: 0, z: 4.5 }, 0, 2, [...h.colliders, ...doorPanels(carriage)]).blocked);
+  assert.ok(h.doors.some(d => d.id === 'chester-garage-overhead'));
+  assert.ok(moveCapsule({ x: 12, y: 0, z: 4.5 }, 0, 2, [...h.colliders, overheadBarrier(0, 1.7)]).blocked);
 });

@@ -1,4 +1,17 @@
-import { awaitingStarterGarageDeparture } from '../entry.js';
+import { createAct2Director } from '../../act2-director.js';
+import { normalizeDirectorTake } from '../../act2-director-take.js';
+import { createAct2Gram } from '../../act2-gram.js';
+import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
+import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
+import { chartCoverCampaign } from '../act2-cover-campaign.js';
+import { labelStudioConflict, mogulChart, mogulView } from '../mogul-empire.js';
+import { stopMogulAudio } from './mogul-panel.js';
+import { streetballCarryover } from '../streetball.js';
+import { withStreetballGearAppearance } from '../streetball-merch.js';
+import { openStreetballCourt } from '../ui/streetball-court.js';
+import { openStreetballBoutique } from '../ui/streetball-boutique.js';
+import { createCoopGuests } from './coop-session.js';
+import { awaitingStarterGarageDeparture, CHAPTER_ONE_KIT, openingKitStatus } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
 /**
@@ -11,20 +24,33 @@ import { createHouseholdVisual } from './household-cast.js';
 import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
+import { apartmentListeningRoom, apartmentStudioPrompt, firstNightClosureStatus } from '../life/apartment-first-night.js';
 import { sceneRainAmount } from './weather-exclusion.js';
 import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
+import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
+import { readBatchBConvoy } from '../batch-b-convoy.js';
+import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
-import { buildFamilyHome, homeRoomAt } from './family-home.js';
+import { homeRoomAt } from './family-home.js';
+import { buildConnectedChester } from './connected-chester.js';
+import { addChapterOneShelf } from './chapter-one-props.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
-import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
-import { buildNeighbourhood } from './chester.js';
+import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterToFamily as familyStreetToHome } from '../life/chester-property-layout.js';
+const FAMILY_STREET_SHIFT_Z=-CHESTER_HOUSE_SETBACK;
+import { canReachFamilyTv, canWatchFamilyTv, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
-import { refreshApartmentFurniture } from './apartment-furniture.js';
-import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
-import { openFurnitureBuild } from '../ui/furniture-build.js';
+import { finishBuildRoom } from './tgg-room-surfaces.js';
+import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects, setApartmentFurnitureGhostValidity } from './apartment-furniture.js';
+import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReachYardBuild, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
+import { availableBuiltObjectUse } from './tgg-built-object-use.js';
+import { createBuildBuyMotion } from './build-buy-motion.js';
+import { createLivePickup } from './live-pickup.js';
+import { openFurnitureBuild, prepareFurnitureCatalog } from '../ui/furniture-build.js';
+import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
+import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
@@ -39,7 +65,10 @@ import { regionalRoadRoute } from '../geo/regional-road-route.js';
 import { createRegionalPreloader } from '../geo/regional-preload.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
+import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
+import { residencyBoard, residencyPlan, residencySetlist } from '../uptown-residency.js';
 import { lawViolation } from '../traffic-ai.js';
+import { studioInviteDoorActive } from '../digital-mindset.js';
 import {
   VENUES,
   applyVenueShift,
@@ -70,6 +99,9 @@ import {
   studioBookingPrompt,
 } from '../studio-booking.js';
 import { mountStudioConsole } from './studio-console-ui.js';
+import { mountSurrealVideo } from './surreal-video-ui.js';
+import { qualifiesForVideo } from '../surreal-video.js';
+import { openStadiumDirector } from './stadium-director-panel.js';
 import { mountStudioTake } from './studio-take-ui.js';
 import { qualifiesForLabel, scoreTake } from '../studio-recording.js';
 import { NORTHSIDE_LABEL, labelPrompt, passLabelDeal, readLabelDeal, signLabelDeal, unlockLabelOffer } from '../label-deal.js';
@@ -139,7 +171,7 @@ import {
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
-import { updateVehicleLighting } from './vehicle-lighting.js';
+import { applyVehicleShadowPolicy,syncVehicleContactSurface,updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
@@ -157,7 +189,9 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
-import { availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, SEAT_DURATION } from './furniture-seating.js';
+import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, nearestFurnitureApproach, SEAT_DURATION } from './furniture-seating.js';
+import { createIndoorSeatingController } from './indoor-npc-seating.js';
+import { seatedFurnitureActions } from './furniture-seat-context.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
@@ -184,12 +218,13 @@ import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnim
 import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
-import { DOOR_SOLID_BELOW, doorPanels } from './door-collision.js';
+import { DOOR_SOLID_BELOW, advancePassageLeaf, doorPanels } from './door-collision.js';
+import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
 import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
-import { rushSummary } from '../city-rush.js';
+import { readRush, rushSummary } from '../city-rush.js';
 import { availableContracts, empireSummary } from '../transport-empire.js';
 import {
   advancePassenger,
@@ -334,6 +369,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     container,
     profile: engineProfileFor(display, save?.settings?.profile),
     timeOfDay: save?.settings?.timeOfDay || 'night',
+    realisticLighting: save?.settings?.realisticLighting === true,
     onFrame: (frame) => tick(frame),
   });
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
@@ -362,11 +398,40 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerFigureToken = 0;
   let playerSeated = false;
   let furnitureSeat = null;
+  let seatedChoices=null;
+  let furnitureApproach=null;
+  let pendingBuildFromSeat=null;
   let familyTv = null;
+  let familyTvManual = false;
+  let familyFurnitureAttentionUntil = -Infinity;
   // Only unblocked, simulated free-roam time contributes to life needs.
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
+  let chesterHornPending=false,chesterHornAt=-Infinity;
   let furnitureBuild = null;
+  let storefrontReturn = null;
+  let streetballPanel = null;
+  let act2Director;
+  let act2Gram;
+  let act2Radio;
+  let streetballActiveSeconds = 0;
+  const livePickup = createLivePickup();
+  const indoorSeating=createIndoorSeatingController();
+  const freePlayerSeat=chair=>!indoorSeating.isReserved(chair.id);
+  const systemItemMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const reduceItemMotion = () => !!(save?.settings?.reducedMotion || systemItemMotion?.matches);
+  let furnitureMotion = null;
+  let furnitureGhost = null;
+  let furnitureView = null;
+  const furnitureRay = new THREE.Raycaster();
+  const furnitureNdc = new THREE.Vector2();
+  function clearFurnitureGhost(){
+    if(!furnitureGhost)return;
+    furnitureMotion?.forget(furnitureGhost.node);
+    furnitureGhost.node.removeFromParent();
+    engine.disposeScene(furnitureGhost.node);
+    furnitureGhost=null;
+  }
   let furnitureRig = null;
   let playerSeatId = 'driver';
   let playerAvatar = save?.profile?.avatar || {};
@@ -403,7 +468,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
-  let pinnedOpeningVenue = null; // transient final marker beyond the Meridian road leg
+  let pinnedOpeningVenue = null; // transient first-gig marker beyond the Meridian road leg
+  let pinnedMapVenue = null; // explicit venue selected on the world map
   let familyWelcomeShown = false;
   let guidance = null;
   const regionalPreloader = createRegionalPreloader();
@@ -502,7 +568,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let sequencerOpen = false;
   let studioConsoleOpen = false;
   let recordingOpen = false;
+  let surrealVideoAbort = null;
+  let stadiumDirector = null;
   let circuitShow = null;
+  let uptownSet=null;
+  let uptownOfferOpen=false;
   let crownShow = null;
   let crownShowMission = null;
   let crownShowRun = null;
@@ -526,6 +596,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let hudAccumulator = 0;
   let breathing = 0;
   let lastPrompt = '';
+  let promptWrites = 0;
   let introShown = false;
   let beatDialogueShown = new Set();
   let cargoDialogueShown = false;
@@ -592,6 +663,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }, 0);
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
+  let listeningRoom = null;
   // Hysteresis state for the rain overlay: it goes off above one frame time
   // and only comes back well below it, so a phone near the line does not
   // flicker the whole screen pass on and off.
@@ -622,7 +694,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- scene ---
 
-  function clearScene() {
+  function clearScene({ keepWalkingRig = false } = {}) {
+    livePickup.cancel();
+    indoorSeating.reset();
+    furnitureApproach=null;
+    pendingBuildFromSeat=null;
+    clearFurnitureGhost();
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
@@ -643,6 +720,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (sceneInfo?.root) {
       for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
+      sceneInfo.chesterSocial?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -652,7 +730,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The van is attached to the scene root, not to sceneInfo.root. Detach the
     // player first (it may be a child of the van while driving), then remove and
     // dispose the van itself or the old vehicle survives every scene swap.
-    releasePlayerMesh();
+    if (!keepWalkingRig) releasePlayerMesh();
     if (vanMesh) {
       vanMesh.parent?.remove(vanMesh);
       engine.disposeScene(vanMesh);
@@ -911,15 +989,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * A non-rendering transform holds position while the licensed model loads.
    * Headless physics fixtures retain their old synthetic body for measurement.
    */
-  function spawnPlayer(config, start = null) {
-    const point = start || sceneInfo.spawn;
-    player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
+  function plantWalkingPlayer(point) {
+    player = { x: point.x, y: 0, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footShoulder = false;
     footCameraSide = 0;
     footBodyHidden = false;
     playerFootStride = INITIAL_FOOT_STRIDE;
+    footLastTick = null;
+  }
+
+  function spawnPlayer(config, start = null) {
+    config = withStreetballGearAppearance(config || {}, save);
+    plantWalkingPlayer(start || sceneInfo.spawn);
     playerFigure = null;
     playerSeated = false;
     playerFigureToken += 1;
@@ -953,6 +1036,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return;
         }
         applyFigureLook(figure, config);
+        figure.setOpeningDetail?.(currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
         figure.lod.traverse((node) => {
           if (node.isMesh) node.castShadow = !!engine.settings.shadows;
         });
@@ -1116,7 +1200,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
     const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
-    const visual = currentSceneId === 'scene-family-home'
+    const visual = sceneInfo?.home?.npcs?.some(actor=>actor.id===data.id)
       ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
@@ -1198,6 +1282,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function defaultFraming(sceneId) {
     const cinematic = engine.profile === 'pc';
+    if (storefrontIdFromScene(sceneId)) return { distance: cinematic ? 2.9 : 2.5, pitch: 0.17, yaw: 0 };
     if (sceneId === 'scene-studio') return { distance: 5, pitch: 0.22, yaw: 0 };
     if (sceneId === 'scene-district') {
       return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
@@ -1228,7 +1313,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     weather = next;
     engine.applyWeather?.(next);
     applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
-    audio.setWeather?.(weatherFxEnabled ? next : { ...next, rain: 0 });
+    const audioWeather = weatherFxEnabled ? next : { ...next, rain: 0 };
+    const room = apartmentListeningRoom({
+      save, sceneId: currentSceneId, mode, position: player, rooms: sceneInfo?.apartmentRooms, previous: listeningRoom,
+    });
+    if (room !== listeningRoom) {
+      listeningRoom = room;
+      audio.startAmbience?.({ sceneId: currentSceneId, roomId: room, venueId: sceneInfo?.venue?.id || null, weather: audioWeather });
+    } else audio.setWeather?.(audioWeather);
     if (announce && previous?.id !== next.id) {
       hud.showToast(weatherNotice(next), 3.2);
     }
@@ -1236,7 +1328,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
-    clearScene();
+    streetballPanel?.close();
+    closeCulture();
+    const porchCrossing = freeRoam && mode === 'foot' && (
+      (currentSceneId === 'scene-neighborhood' && sceneId === 'scene-family-home') ||
+      (currentSceneId === 'scene-family-home' && sceneId === 'scene-neighborhood'));
+    // The licensed walking rig belongs to the session, not to either scene.
+    // Keep it mounted so the browser never renders a porch handoff without Jordan.
+    const keepWalkingRig = Boolean(porchCrossing && playerFigure && playerMesh &&
+      playerMesh.parent === engine.scene && !furnitureSeat && !playerSeated && !seatEntry && !seatExit);
+    if (porchCrossing) {
+      keys.clear();
+      dragging = false;
+      observePose = null;
+      engine.camera.clearViewOffset?.();
+      interactPressed = false;
+      setPrompt(null);
+    }
+    clearScene({ keepWalkingRig });
     frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
@@ -1292,16 +1401,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
     } else if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
     else if (ownCar) spawnVan(ownCar, activeVehicleType);
-    else if (awaitingStarterGarageDeparture(save) && sceneId === 'scene-family-home' && sceneInfo.garage?.starterPark) {
+    else if (awaitingStarterGarageDeparture(save) && sceneInfo.home && sceneInfo.garage?.starterPark) {
       spawnVan(sceneInfo.garage.starterPark, activeVehicleType);
     } else if (sceneInfo.vanSpawn && !(sceneId === 'scene-neighborhood' && awaitingStarterGarageDeparture(save))) {
       spawnVan(sceneInfo.vanSpawn);
     }
 
-    spawnPlayer(
-      save.profile.avatar,
-      spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null),
-    );
+    const playerStart = spawn || (ownCar ? doorPoint(ownCar) : freeRoam ? sceneInfo.freeRoamSpawn || sceneInfo.spawn : null);
+    if (keepWalkingRig) {
+      plantWalkingPlayer(playerStart || sceneInfo.spawn);
+      playerMesh.position.set(player.x, 0, player.z);
+      playerMesh.rotation.set(0, player.heading, 0);
+      playerMesh.visible = true;
+      playerFigure.setRole('idle', { fade: 0 });
+      playerFigure.action?.setEffectiveTimeScale(1);
+      playerFigure.mixer.update(0);
+    } else spawnPlayer(save.profile.avatar, playerStart);
     if (restored) {
       player.y = restored.player.y;
       footState = { x:player.x, y:player.y, z:player.z, vy:0, grounded:true };
@@ -1356,6 +1471,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     placeRings();
     syncPhone();
+    if (porchCrossing) updateCamera(1 / 60, true);
     sceneChangeListener?.({ sceneId, missionId: currentMissionId, freeRoam: !!freeRoam });
     // The score follows the place and the mission, not a separate jukebox. A
     // cinematic can change the mood and this restores it when the scene ends.
@@ -1712,12 +1828,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true, ownVehicle = true } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null } = {}) {
     const base = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
     if (!doors) return base;
-    const leaves = [...doorPanels(interiorDoors), ...(ownVehicle ? vehicleDoorBoxes() : [])];
+    const leaves = [...doorPanels(interiorDoors.filter((door) => door.kind !== 'overhead')),
+      ...interiorDoors.filter((door) => door.kind === 'overhead')
+        .map((door) => overheadBarrier(door.lift, vehicleClearance ?? FOOT.height)).filter(Boolean),
+      ...(ownVehicle ? vehicleDoorBoxes() : [])];
     return leaves.length ? [...base, ...leaves] : base;
   }
 
@@ -1729,7 +1848,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateDoors(delta) {
     const step = Math.max(0, Number(delta) || 0) * 3.2;
     interiorDoors.forEach((door) => {
-      if (door.auto !== false) {
+      if (door.kind === 'overhead') {
+        const occupants = [];
+        if (player && mode !== 'vehicle') occupants.push({ x: player.x, z: player.z, radius: PLAYER_RADIUS });
+        if (vanState) {
+          const config = currentVehicleConfig();
+          occupants.push({ x: vanState.x, z: vanState.z, heading: vanState.heading,
+            halfWidth: config.collision.halfWidth ?? config.collision.radius,
+            // The vehicle solver uses a three-circle body; include its end caps.
+            halfLength: (config.collision.halfLength ?? 1.3) + (config.collision.halfWidth ?? config.collision.radius) });
+        }
+        const focus = mode === 'vehicle' ? vanState : player;
+        const requestedOpen = !!focus && Math.hypot(door.hingeX - focus.x, door.hingeZ - focus.z) < door.autoRadius;
+        // Restore a parked/occupied sill with the door already safely overhead.
+        const sensor = occupants.length ? occupants : null;
+        const initial = door.lift ?? (sillOccupied(sensor) ? fullTravel(GARAGE_OVERHEAD) : 0);
+        const next = advanceOverhead(initial, { requestedOpen, occupants: sensor, dt: delta });
+        if (next.lift !== door.lift) door.setLift(next.lift);
+        door.lift = next.lift;
+        door.open = next.lift / fullTravel(GARAGE_OVERHEAD);
+        return;
+      }
+      if (door.auto !== false && door.solidLeaf) {
+        door.open=advancePassageLeaf(door,mode==='vehicle'?vanState:player,delta,PLAYER_RADIUS);
+      } else if (door.auto !== false) {
         const open = Number(door.open) || 0;
         // A driver opens the garage door: the trigger follows the car when the
         // player is at the wheel, not the body left behind at the doorway.
@@ -1834,15 +1976,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
+    familyTvManual = false;
+    familyFurnitureAttentionUntil = -Infinity;
     currentSceneId = sceneId;
-    if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
+    playerFigure?.setOpeningDetail?.(sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood');
+    uptownSet=null;
+    const storefrontId = storefrontIdFromScene(sceneId);
+    if (storefrontId && ownsStorefront(save, storefrontId)) {
+      sceneInfo = buildStorefront(storefrontId, readStorefronts(save)[storefrontId].business);
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),storefrontUnit(storefrontId));
+    } else if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
-    } else if (sceneId === 'scene-family-home') {
-      // A new life starts in a real house, not on a street outside one.
-      sceneInfo = buildFamilyHome({ settings: engine.settings });
-    } else if (sceneId === 'scene-neighborhood') {
-      sceneInfo = buildNeighbourhood({ settings: engine.settings });
+      if(sceneInfo.buildBuy) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),'808');
+    } else if (sceneId === CLT_SCENE) {
+      sceneInfo = buildCltTerminal();
+    } else if (sceneId === HUB_SCENE) {
+      sceneInfo = buildTourHub(readWorldTour(save)?.hub);
+      sceneInfo.setStadiumVisual?.(worldTourView(save, tourContext()).stadium, engine.profile, stageDisplaySettings());
+    } else if (sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood') {
+      sceneInfo = buildConnectedChester({ settings:engine.settings, streetFrame:sceneId==='scene-neighborhood' });
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_BUILD_UNIT);
+      prepareFurnitureCatalog(FAMILY_BUILD_UNIT);
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
+      sceneInfo.openingKit = addChapterOneShelf(sceneInfo.home.root, save.world?.entry?.chapterOneKit===true);
+      if(sceneInfo.openingStudioGear) sceneInfo.openingStudioGear.visible=!save.world?.entry?.movingDay?.done?.includes('gear');
     } else if (sceneId === 'scene-corridor') {
       sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
@@ -1858,6 +2017,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildDistrict({
         settings: engine.settings,
         events: districtEvents(save, { day: cityDay, hour: cityHour }),
+        mogul: mogulChart(save),
         hour: cityHour,
         day: cityDay,
         weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
@@ -1898,7 +2058,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildAirport({ settings: engine.settings });
     }
     dressRoadLinks(sceneId, sceneInfo);
+    const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
+    if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
     engine.scene.add(sceneInfo.root);
+    engine.setSceneId?.(sceneId);
     // Walkable surfaces belong to the scene that was just attached, so the solver
     // is rebuilt with it: a footway, a venue floor and the airport apron are
     // three different sets of tops.
@@ -1921,9 +2084,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       gate: gateForScene(sceneId, { destination: journey?.destination?.id || 'charlotte' }),
       destination: journey?.destination || null,
     });
-    engine.scene.fog.far = engine.settings.drawDistance;
+    syncChartCover();
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
+    listeningRoom = null;
     audio.startAmbience?.({
       sceneId,
       venueId: sceneInfo.venue?.id || null,
@@ -1981,9 +2145,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vanMesh = buildVehicle(activeVehicleType);
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;
-    vanMesh.traverse((node) => {
-      if (node.isMesh) node.castShadow = !!engine.settings.shadows;
-    });
+    applyVehicleShadowPolicy(vanMesh,engine.settings.shadows);
+    syncVehicleContactSurface(vanMesh,groundAt(footSurfaces,position.x,position.z,{feetY:0})?.top);
     engine.scene.add(vanMesh);
     vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
     applyVehiclePaint();
@@ -2113,6 +2276,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (sceneInfo?.root) {
       for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
+      sceneInfo.chesterSocial?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -2155,6 +2319,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function enterVenue(venueId) {
     const venue = venueById(venueId);
     if (!venue || sceneInfo?.venue || mode !== 'foot' || hud.dialogueOpen) return;
+    if (uptownClub(venueId) && !isVenueOpen(venue, cityHour)) return;
     outside = {
       sceneId: currentSceneId,
       player: { ...player },
@@ -2172,13 +2337,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     navTarget = null;
     swapScene(venueSceneId(venueId), { player: venue.spawn, mode: 'foot', orbitYaw: 0 });
     audio.door();
-    hud.showTutorial(`${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
+    const storyAppointment = studioInviteDoorActive(save, {
+      venueId: venue.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
+    });
+    hud.showTutorial(storyAppointment
+      ? 'Digital Mindset · Walk to the studio desk, then open the Digital Mindset panel.'
+      : `${venue.name} — ${venue.blurb}. Walk to the ring, press E.`, 7);
     const host = roomHost(venue);
     const openNow = isVenueOpen(venue, cityHour);
     // The host remembers the last night you worked this room: a new name gets
     // the door list, a trusted one gets the room, a missed booking gets said.
     const greeting = openNow ? hostGreeting(save, { hostId: host?.id, venueId }) : null;
-    hud.showSubtitle(
+    if (storyAppointment) {
+      hud.showSubtitle('Studio 808', 'Maya’s invite is good. The desk is straight ahead.', 4.2);
+    } else hud.showSubtitle(
       openNow ? host.name : venue.name,
       openNow
         ? greeting?.line || host.barks?.[0] || venue.blurb
@@ -2225,7 +2397,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveVenue() {
     if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
-    if (crownShow || circuitShow) {
+    if (crownShow || circuitShow || uptownSet) {
+      uptownSet=null;
       resetCrownShow();
       resetCircuitShow();
       hud.setMission(mission, run);
@@ -2237,13 +2410,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const exit = { x: venue.entrance.x, z: venue.entrance.z + 2.2, heading: Math.PI }; // face the street
     swapScene(back.sceneId, { player: exit, vanState: back.vanState, mode: 'foot', orbitYaw: back.orbitYaw });
     missionElapsed = back.missionElapsed;
-    cityHour = back.cityHour;
+    if (!uptownClub(venue.id)) cityHour = back.cityHour;
     audio.door();
     hud.showToast(`Left ${venue.name}.`, 2.4);
   }
 
   function commitVenueOutcome(venueId, result, action = null, success = true, take = null) {
     if (!result) return;
+    let masterTrack = null;
     // A take cut in a room the player paid for pays the booked rate. The bonus,
     // the quality of the take and the closed slot all travel inside the venue
     // state, so the save path below persists one result, once.
@@ -2299,6 +2473,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (venueId === STUDIO_BOOKING_VENUE && action === 'session' && result.bookedRate) {
       const recorded = addSessionTrack(save, { result, day: cityDay, hour: cityHour });
       if (recorded.ok) {
+        masterTrack = recorded.track;
         save =
           callbacks.onMusic?.({
             save: recorded.save,
@@ -2344,6 +2519,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // own table; this only closes the job, once.
     settleOpportunityHere(venueId);
     syncPhone();
+    return masterTrack;
   }
 
   /**
@@ -2433,24 +2609,63 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     recordingOpen = true;
     const activeRun = run;
     const activeScene = currentSceneId;
-    let take = null;
     try {
-      take = await mountStudioTake({ root: hud.overlayRoot || container, audio });
+      const take = await mountStudioTake({ root: hud.overlayRoot || container, audio });
+      if (!stillLive(activeRun, activeScene)) return;
+      if (!take) {
+        hud.showToast('Console closed · the room is still booked', 3.6);
+        return;
+      }
+      const state = readVenueState(save, venue.id);
+      const result = payVenueActivity(venue.id, state, cityDay, cityHour, bookingNight(cityDay, cityHour));
+      if (!result) {
+        hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
+        return;
+      }
+      const track = commitVenueOutcome(venue.id, result, 'session', true, take);
+      if (take.dreamVideo && track) await playStudioMusicVideo(track);
     } finally {
       recordingOpen = false;
     }
-    if (!stillLive(activeRun, activeScene)) return;
-    if (!take) {
-      hud.showToast('Console closed · the room is still booked', 3.6);
-      return;
+  }
+
+  function stageDisplaySettings() {
+    return { ...save?.settings, reducedMotion: reducedMotion || save?.settings?.reducedMotion === true };
+  }
+
+  async function playStudioMusicVideo(track) {
+    if (!qualifiesForVideo(track) || surrealVideoAbort) return;
+    const activeRun = run, activeScene = currentSceneId;
+    const abort = new AbortController();
+    surrealVideoAbort = abort;
+    // The dream set is the visible scene. Let its rhythm UI own the frame
+    // budget, rather than rendering the hidden studio behind every beat.
+    engine.suspendScene?.(true);
+    try {
+      const result = await mountSurrealVideo({
+        // The native top layer owns pointer input; the HUD overlay underneath
+        // deliberately ignores pointer events except on its own controls.
+        root: document.body,
+        track,
+        mobileLow: engine.settings.mobile === true || ['mobile-low', 'performance'].includes(engine.profile),
+        reducedMotion: stageDisplaySettings().reducedMotion,
+        ultraRealistic: save?.settings?.realisticLighting === true,
+        signal: abort.signal,
+      });
+      if (!result || destroyed || !stillLive(activeRun, activeScene)) return;
+      const changed = callbacks.onSurrealVideo?.({ trackId:track.id, result });
+      if (changed?.ok) {
+        save = changed.save;
+        hud.setSave(save);
+      }
+      hud.showToast(changed?.message || 'The video cut could not be saved.', 5);
+    } finally {
+      surrealVideoAbort = null;
+      if (!destroyed) {
+        engine.suspendScene?.(false);
+        if (stillLive(activeRun, activeScene)) engine.renderer.domElement.focus?.();
+      }
     }
-    const state = readVenueState(save, venue.id);
-    const result = payVenueActivity(venue.id, state, cityDay, cityHour, bookingNight(cityDay, cityHour));
-    if (!result) {
-      hud.showToast('The take is already on the sheet tonight. The desk opens again tomorrow.', 4);
-      return;
-    }
-    commitVenueOutcome(venue.id, result, 'session', true, take);
   }
 
   /** The Northside meeting: hear the offer, sign it or keep the masters. */
@@ -3227,6 +3442,134 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return result;
   }
 
+  async function talkUptownPromoter(venue,plan) {
+    if (uptownOfferOpen || hud.dialogueOpen) return;
+    uptownOfferOpen=true;
+    const boundScene=sceneInfo;
+    const club=plan.club;
+    try {
+      const ready=plan.status==='ready';
+      const label=plan.resident?'Plan tonight’s residency':'Audition for a residency';
+      const brief=ready
+        ? (plan.resident ? 'Your name is still on the artist list. Give the regulars a set to remember.' : club.invite)
+        : plan.status==='need-releases' ? 'I need at least two released singles before I can give you a set.'
+          : plan.status==='played' ? 'You are already on tonight’s sheet. The next late-night slot opens tomorrow.'
+            : 'Come back when the club is open.';
+      const choice=await hud.choose({
+        speaker:club.promoter,line:brief,
+        detail:ready ? `${plan.threshold}+ crowd score · $${plan.pay} if you hold the floor · two or three songs` : club.greenRoom,
+        options:[...(ready?[{id:'prepare',label}]:[]),{id:'leave',label:'Step away'}],
+      });
+      if (choice!=='prepare' || destroyed || sceneInfo!==boundScene || currentMissionId) return;
+      const setlist=await pickPerformanceSetlist({
+        heading:venue.name,formatTitle:plan.title,speakerId:club.promoterId,minSongs:plan.minSongs,
+        maxSongs:plan.maxSongs,check:ids=>residencySetlist(save,ids),
+      });
+      if (!setlist || destroyed || sceneInfo!==boundScene || currentMissionId) return;
+      const timeline=crownPerformanceTimeline(setlist);
+      uptownSet={timeline,trackIds:setlist.map(t=>t.id),cueElapsed:setlist.map(()=>null),
+        phase:'stage',elapsed:0,lastSong:-1,energy:34};
+      hud.showToast(`Setlist ready · ${setlist.length} tracks · head to the stage.`,3.5);
+    } finally {
+      uptownOfferOpen=false;
+    }
+  }
+
+  function uptownClubObjectives(venue,delta) {
+    const club=uptownClub(venue.id);
+    if (!club) return;
+    const open=isVenueOpen(venue,cityHour);
+    const ledger=save.world?.venues?.[venue.id]?.residency;
+    const night=bookingNight(cityDay,cityHour);
+    const vip=Number.isSafeInteger(ledger?.joinedOn)&&ledger.joinedOn>0&&ledger.joinedOn<=night;
+    const show=uptownSet;
+    if (show?.phase==='playing') {
+      show.elapsed+=delta;
+      const song=crownSongAt(show.timeline.songs,show.elapsed);
+      if (song && song.index!==show.lastSong) {
+        show.lastSong=song.index;
+        hud.showSubtitle(venue.name,`“${song.title}” · one drop per song`,2.5);
+      }
+      const cue=crownCueAt(show.timeline.songs,show.elapsed);
+      const near=distance(player,venue.activity)<=venue.activity.radius;
+      const ready=near && cue && show.cueElapsed[cue.songIndex]===null;
+      setPrompt(!near ? 'Return to the stage to hit the drops' : ready ? `Press E — drop · “${cue.song.title}”` :
+        (song ? `“${song.title}” · hold the floor · ${Math.max(0,Math.ceil(show.timeline.seconds-show.elapsed))}s` : `Finish the set · ${venue.name}`));
+      if (ready && interactPressed) {
+        interactPressed=false;
+        show.cueElapsed[cue.songIndex]=show.elapsed;
+        show.energy=Math.min(95,show.energy+18+Math.round(cue.accuracy*8));
+        sceneInfo.uptown.setPerformance('playing',show.energy);
+        audio.blip(465,.11,'triangle',.10);
+        hud.showToast(`Drop hit · “${cue.song.title}”`,1.2);
+      }
+      if (show.elapsed>=show.timeline.seconds) {
+        const settled=callbacks.onUptownShow?.({
+          venueId:venue.id,startedDay:show.startedDay,startedHour:show.startedHour,
+          trackIds:show.trackIds,cueElapsed:show.cueElapsed,
+        });
+        uptownSet=null;
+        if (!settled?.ok) {
+          sceneInfo.uptown.setPerformance('idle');
+          hud.showToast(settled?.reason || 'Set could not be saved. Nothing was paid.',4.5);
+          return;
+        }
+        save=settled.save;
+        hud.setSave(save);
+        sceneInfo.uptown.setPerformance('afterglow',settled.result.score);
+        const result=settled.result;
+        const perk=result.earnedVIP?' · residency earned · VIP backstage unlocked':'';
+        hud.showToast(`${venue.name} · ${result.score}/100 · ${result.success ? '$'+result.cash+' paid' : 'No payout'}${perk}`,5.5);
+        hud.showSubtitle(club.promoter,result.earnedVIP?`You’re on the list now. ${club.greenRoom} is yours to visit.` :
+          result.success?'The crowd stayed. Same slot next night.':'Bring it back tomorrow and land the drops.',4.2);
+        syncPhone();
+      }
+      return;
+    }
+    if (distance(player,UPTOWN_VIP_LOUNGE)<=UPTOWN_VIP_LOUNGE.radius && vip) {
+      setPrompt(`Press E · ${club.greenRoom}`);
+      if (interactPressed) {
+        interactPressed=false;
+        hud.showSubtitle(club.promoter,`Welcome backstage, resident. Tonight’s room belongs to the artists.`,4.2);
+      }
+      return;
+    }
+    if (distance(player,UPTOWN_VIP_DOOR)<=UPTOWN_VIP_DOOR.radius) {
+      setPrompt(!vip ? 'VIP backstage · earn a residency to get on the list' :
+        player.x>7.45 ? 'Press E to open the door to the dance floor' : 'Press E to unlock VIP backstage');
+      if (vip && interactPressed) {
+        interactPressed=false;
+        sceneInfo.uptown.setVipDoor(true);
+        audio.door();
+        hud.showToast(`VIP cleared · ${club.greenRoom}`,3);
+      }
+      return;
+    }
+    if (distance(player,venue.activity)<=venue.activity.radius) {
+      const ready=show?.phase==='stage' && open && !(ledger?.lastNight>=night);
+      setPrompt(ready ? 'Press E to play your Uptown set' : `Visit ${club.promoter} at the residency desk first`);
+      if (ready && interactPressed) {
+        interactPressed=false;
+        show.phase='playing';
+        show.elapsed=0;
+        show.startedDay=cityDay;
+        show.startedHour=cityHour;
+        sceneInfo.uptown.setPerformance('playing',show.energy);
+        hud.showToast('One drop per song. Follow the cue on screen.',3.2);
+      }
+      return;
+    }
+    if (distance(player,UPTOWN_PROMOTER_DESK)<=UPTOWN_PROMOTER_DESK.radius && open) {
+      setPrompt(`Press E to talk residency with ${club.promoter}`);
+      if (interactPressed) {
+        interactPressed=false;
+        void talkUptownPromoter(venue,residencyPlan(save,{venueId:venue.id,day:cityDay,hour:cityHour}));
+      }
+      return;
+    }
+    setPrompt(open ? null : `Show floor closed · doors ${venueHoursLabel(venue)}`);
+  }
+
   function runCircuitObjectives(delta) {
     const show = circuitShow;
     if (!show) return false;
@@ -3292,64 +3635,265 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
+  function decorateHomeUnit(allowSeated=false) {
+    if (mode !== 'foot' || !footState.grounded || currentMissionId || (furnitureSeat&&!allowSeated) || cinematicPlayer?.active ||
+        furnitureBuild || hud.paused || hud.dialogueOpen || hud.phoneOpen || photoMode ||
+        cultureOpen() || streetballPanel || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen) return null;
+    if (onChesterLot()&&canReachYardBuild(player.x,familyLocalZ(player.z))) return FAMILY_YARD_UNIT;
+    if (onChesterLot()&&homeRoomAt(player.x,familyLocalZ(player.z))) return FAMILY_BUILD_UNIT;
+    if (currentSceneId === 'scene-apartments' && ownsBuildZone(save) && sceneInfo?.apartmentRooms?.some(room =>
+        room.id === 'unit-2b' && player.x > room.minX && player.x < room.maxX && player.z > room.minZ && player.z < room.maxZ)) return '2b';
+    if (currentSceneId === 'scene-venue-studio-808' && sceneInfo?.buildBuy) return '808';
+    const property=storefrontIdFromScene(currentSceneId);
+    if(property && ownsStorefront(save,property)) return storefrontUnit(property);
+    return null;
+  }
+
+  function requestRoomBuild() {
+    const unit=decorateHomeUnit(true);
+    if(!unit)return false;
+    if(furnitureSeat){
+      pendingBuildFromSeat=unit;
+      furnitureSeat=requestFurnitureStand(furnitureSeat);
+      playerFigure?.setRole('idle',{fade:SEAT_DURATION});
+    }else openRoomBuild(unit);
+    return true;
+  }
+
+  function openRoomBuild(unit) {
+    livePickup.cancel();
+    furnitureApproach=null;
+    interactPressed=false;
+    keys.clear();
+    const scene=sceneInfo;
+    const shift=unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT?(scene.familyPlotOffsetZ??0):0;
+    const streetYard=shift!==0;
+    const zoneLocal=buildZone(unit);
+    const zone={...zoneLocal,minZ:zoneLocal.minZ+shift,maxZ:zoneLocal.maxZ+shift};
+    const center=unit===FAMILY_YARD_UNIT?{x:player.x,z:player.z}:{x:(zone.minX+zone.maxX)/2,z:(zone.minZ+zone.maxZ)/2};
+    const position={x:player.x,z:player.z-shift};
+    furnitureMotion=createBuildBuyMotion({root:scene.root,low:engine.settings.mobile===true||
+      engine.profile==='mobile-low'||engine.profile==='performance'});
+    furnitureView={mode:'overhead',x:center.x,z:center.z,angle:Math.PI/4,zoom:1};
+    const ceilingMeshes=[];
+    scene.root.traverse(mesh=>{if(mesh.visible && /^(family-build-ceiling|stackhouse-residential-roof|apartment-ceiling-unit-2b)$/.test(mesh.name)){mesh.visible=false;ceilingMeshes.push(mesh);}});
+    const draftGroup=new THREE.Group();
+    draftGroup.name='tgg-build-draft-room';
+    draftGroup.position.z=shift;
+    scene.root.add(draftGroup);
+    const hideCommitted=scene.playerFurnitureByUnit?.[unit]?.group;
+    if(hideCommitted)hideCommitted.visible=false;
+    let draftKey=null;
+    function syncDraft(layout){
+      const key=JSON.stringify(layout);
+      if(key===draftKey||sceneInfo!==scene)return;
+      draftKey=key;
+      for(const model of [...draftGroup.children]){
+        model.removeFromParent();engine.disposeScene(model);
+      }
+      for(const item of layout.items){
+        const model=makeFurnitureVisual(item,unit);
+        if(model)draftGroup.add(model);
+      }
+      if(unit!==FAMILY_YARD_UNIT)finishBuildRoom(scene,layout.finishes);
+    }
+    function projectBuildFloor(clientX,clientY) {
+      const canvas=engine.renderer.domElement, rect=canvas.getBoundingClientRect();
+      if(!rect.width||!rect.height)return null;
+      furnitureNdc.set((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2);
+      engine.camera.updateMatrixWorld(true);
+      furnitureRay.setFromCamera(furnitureNdc,engine.camera);
+      const {origin,direction}=furnitureRay.ray;
+      if(direction.y>=-0.002)return null;
+      const t=-origin.y/direction.y;
+      return {x:origin.x+t*direction.x,z:origin.z+t*direction.z-shift};
+    }
+    const obstacles=()=>{
+      const owned=scene.playerFurnitureByUnit?.[unit]?.colliders;
+      const base=solidColliders().filter(b=>!(owned?.includes(b)||owned?.some(row=>row.tag===b.tag)));
+      return streetYard?base.map(b=>({...b,minZ:b.minZ-shift,maxZ:b.maxZ-shift})):base;
+    };
+    furnitureBuild=openFurnitureBuild({save,unit,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
+      onPlace:item=>{
+        const model=draftGroup.children.find(node=>node.name==='bought:'+item.id);
+        if(model) furnitureMotion?.drop(model,{reducedMotion:reduceItemMotion(),dust:!streetYard});
+      },
+      onCamera:action=>{
+        const view=furnitureView;if(!view)return;
+        if(action==='overhead'||action==='free') view.mode=action;
+        else if(action==='reset') Object.assign(view,{x:center.x,z:center.z,angle:Math.PI/4,zoom:1});
+        else if(action==='left')view.x=Math.max(zone.minX,view.x-.45);
+        else if(action==='right')view.x=Math.min(zone.maxX,view.x+.45);
+        else if(action==='up')view.z=Math.max(zone.minZ,view.z-.45);
+        else if(action==='down')view.z=Math.min(zone.maxZ,view.z+.45);
+        else if(action==='orbit')view.angle+=Math.PI/6;
+        else if(action==='in')view.zoom=Math.max(.62,view.zoom-.12);
+        else if(action==='out')view.zoom=Math.min(1.25,view.zoom+.12);
+        else if(typeof action==='object'&&action){view.x=action.x;view.z=action.z+shift;}
+        updateCamera(1/60,true);
+      },
+      onPreview:preview=>{
+        if(!preview||sceneInfo!==scene){clearFurnitureGhost();return;}
+        const {item}=preview,y=furnitureBaseHeight(unit,item.z),bounds=footprint(item);
+        const key=[item.catalogId,item.swatch].join(':');
+        if(furnitureGhost?.key!==key){
+          const previous=furnitureGhost?.node;
+          const node=createApartmentFurnitureGhost(item,preview.valid,unit);
+          if(!node){clearFurnitureGhost();return;}
+          if(previous&&furnitureGhost.key.startsWith(item.catalogId+':')){
+            node.position.copy(previous.position);
+            node.rotation.y=previous.rotation.y;
+          }else node.position.z+=shift;
+          clearFurnitureGhost();
+          scene.root.add(node);
+          furnitureGhost={node,wide:preview.wide,key};
+        }
+        furnitureGhost.wide=preview.wide;
+        setApartmentFurnitureGhostValidity(furnitureGhost.node,preview.valid);
+        furnitureMotion?.aim(furnitureGhost.node,item.x,y,item.z+shift,item.rotation*Math.PI/180,{
+          reducedMotion:reduceItemMotion(),width:bounds.maxX-bounds.minX,depth:bounds.maxZ-bounds.minZ
+        });
+      },
+      onApply:draft=>{
+        if(sceneInfo!==scene||mode!=='foot'||(unit==='2b'&&!ownsBuildZone(save)))return {ok:false,reason:'Furnishing area is no longer available.'};
+        const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z-shift});
+        if(result?.ok&&result.save){
+          save=result.save;
+          refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),unit);
+          hud.setSave?.(save);
+        }
+        return result;
+      },
+      onClose:()=>{
+        clearFurnitureGhost();furnitureBuild=null;furnitureView=null;
+        furnitureMotion?.dispose();furnitureMotion=null;
+        draftGroup.removeFromParent();engine.disposeScene(draftGroup);
+        engine.camera.clearViewOffset?.();
+        for(const mesh of ceilingMeshes)mesh.visible=true;
+        const committed=scene.playerFurnitureByUnit?.[unit]?.group;
+        if(committed)committed.visible=true;
+        if(sceneInfo===scene&&unit!==FAMILY_YARD_UNIT)finishBuildRoom(scene,readRoom(save,unit).finishes);
+        keys.clear();interactPressed=false;updateCamera(1/60,true);engine.renderer.domElement.focus?.();
+      }
+    });
+  }
+
+  function offerFurnitureApproach(seats) {
+    if(furnitureApproach||furnitureSeat||currentMissionId||!footState.grounded||playerIdentityStatus==='loading'||!seats?.length)return false;
+    const seat=nearestFurnitureApproach(seats.filter(freePlayerSeat),player,solidColliders(),{radius:1.45});
+    if(!seat)return false;
+    setPrompt('Press E to walk to the '+seat.label);
+    if(interactPressed){
+      interactPressed=false;
+      furnitureApproach={scene:sceneInfo,seat,remaining:2.3};
+    }
+    return true;
+  }
+
+  /** Live furniture competes with ambient chatter, never story anchors. */
+  function promptBuiltObjectUse() {
+    const unit=decorateHomeUnit();
+    if (!unit) return false;
+    const placed=sceneInfo?.playerFurnitureByUnit?.[unit]?.room;
+    const shift=(unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT)?sceneInfo.familyPlotOffsetZ??0:0;
+    const near=shift?{...player,z:player.z-shift}:player;
+    const boxes=shift?solidColliders().map(b=>({...b,minZ:b.minZ-shift,maxZ:b.maxZ-shift})):solidColliders();
+    const used=placed?.items.length?availableBuiltObjectUse(placed,near,boxes):null;
+    if (!used) return false;
+    setPrompt('Press E to '+used.label.toLowerCase());
+    if (interactPressed) {
+      interactPressed=false;
+      if (used.seat) {
+        const seat=used.seat;
+        startFurnitureSeat(shift?{...seat,z:seat.z+shift,approachZ:seat.approachZ+shift}:seat);
+      }
+      else {
+        const result=callbacks.onBuiltObjectUse?.(used);
+        if (result?.ok && result.save) {
+          save=result.save;
+          if (!result.inspectOnly) {
+            noteBuiltObjectUse(sceneInfo,used,{power:result.power,now:elapsed});
+            if(currentSceneId==='scene-family-home')familyFurnitureAttentionUntil=elapsed+2.4;
+          }
+        }
+        if (result?.message) hud.showToast(result.message,3);
+      }
+    }
+    return true;
+  }
+
+  function offerHomeAnchor(near) {
+    const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
+    setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
+    if (!interactPressed) return;
+    interactPressed = false;
+    audio.blip(520, 0.08, 'triangle', 0.1);
+    if (near.id === 'door' || (near.id==='home-door'&&onChesterLot())) {
+      // Opening the physical leaf never loads a scene or repositions Jordan.
+      // The proximity sensor will keep the door open while he walks through.
+      if (!onChesterLot()) leaveHome();
+      return;
+    }
+    const contextScene=onChesterLot()?(sceneInfo.streetAnchors?.includes(near)?'scene-neighborhood':'scene-family-home'):currentSceneId;
+    callbacks.onHomeAction?.(near.id, {
+      save, sceneId: contextScene, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
+      ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
+    });
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
-    if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
-      if (canWatchFamilyTv(player)) familyTv.remaining -= delta;
+    const chester=onChesterLot();
+    const localZ=familyLocalZ(player.z);
+    const familyInterior=chester&&localZ<7.2&&homeRoomAt(player.x,localZ);
+    if (chester && familyTv && !familyTv.done) {
+      if (canWatchFamilyTv({...player,z:localZ})) familyTv.remaining -= delta;
       else familyTv.remaining = FAMILY_TV.watchSeconds;
       if (familyTv.remaining <= 0) {
         familyTv.done = true;
-        callbacks.onHomeAction?.('watch-family-tv', { save, sceneId: currentSceneId, day: cityDay });
+        callbacks.onHomeAction?.('watch-family-tv', { save, sceneId:'scene-family-home', day: cityDay });
       }
     }
-    if (furnitureSeat) {
-      setPrompt(furnitureSeat.phase === 'standing-up' ? 'Standing up…' : 'Press E to stand up · move to stand');
-      return;
+    if(furnitureSeat){setSeatedPrompt();return;}
+    // A nearby dining chair is optional; don't consume the opening breakfast
+    // interaction while Jordan is standing within reach of the table.
+    if (familyInterior && !currentMissionId && footState.grounded &&
+        save.world?.entry?.stage === 'family-home' &&
+        !save.world.entry.movingDay?.done?.includes('breakfast')) {
+      const breakfast = sceneInfo?.homeAnchors?.find(anchor => anchor.id === 'breakfast');
+      if (breakfast && distance(player, breakfast) <= breakfast.radius) {
+        offerHomeAnchor(breakfast);
+        return;
+      }
     }
-    // Build/Buy is local to the tenant's reserved furnishing area. The
-    // player remains outside the footprint during preview and commitment.
-    if (currentSceneId === 'scene-apartments' && !currentMissionId &&
-        ownsBuildZone(save) && Math.hypot(player.x-12.5,player.z-5.2)<0.65 &&
-        player.x < BUILD_ZONE.maxX && player.z < BUILD_ZONE.minZ-0.42) {
+
+    if (currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&
+        Math.hypot(player.x-12.5,player.z-5.2)<0.65&&
+        player.x<BUILD_ZONE.maxX&&player.z<BUILD_ZONE.minZ-.42) {
       setPrompt('Press E for Build / Buy · furnish your apartment');
-      if (interactPressed) {
-        interactPressed = false;
-        keys.clear();
-        const scene=sceneInfo;
-        const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
-        furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
-          onApply:draft=>{
-            if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
-            const result=callbacks.onFurnitureRoom?.(draft,obstacles());
-            if(result?.ok && result.save){
-              save=result.save;
-              refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
-              hud.setSave?.(save);
-            }
-            return result;
-          },
-          onClose:()=>{furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
-        });
-      }
+      if(interactPressed) openRoomBuild('2b');
       return;
     }
+    const bed = currentSceneId === 'scene-apartments' ? apartmentBedRest(save) : null;
+    const seats = sceneInfo?.furnitureSeats?.filter(freePlayerSeat)||[];
     const seat = !currentMissionId && footState.grounded
-      ? availableFurnitureSeat(sceneInfo?.furnitureSeats, player, solidColliders())
+      ? availableFurnitureSeat(bed ? [...seats, bed] : seats, player, solidColliders())
       : null;
     if (seat && playerIdentityStatus !== 'loading') {
-      setPrompt(`Press E to sit on the ${seat.label}`);
+      setPrompt(seat.kind === 'sleep' ? 'Press E to sleep in your bed' : `Press E to sit on the ${seat.label}`);
       if (interactPressed) {
         interactPressed = false;
         startFurnitureSeat(seat);
       }
       return;
     }
-    if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
+    if (familyInterior && canReachFamilyTv({...player,z:localZ})) {
       const screen = sceneInfo.root.getObjectByName('family-television-screen');
       if (screen?.material?.color) {
         setPrompt(familyTv ? 'Press E to switch off the TV' : 'Press E to switch on the TV');
         if (interactPressed) {
           interactPressed = false;
+          familyTvManual = true;
           familyTv = familyTv ? null : { remaining: FAMILY_TV.watchSeconds, done: false };
           screen.material.color.set(familyTv ? '#6383ac' : '#20323c');
           if (familyTv) hud.showToast('Chester Community TV · stay in the living room to watch', 3);
@@ -3357,18 +3901,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
     }
-    const anchors = sceneInfo?.homeAnchors;
+    const anchors=familyInterior||!chester?sceneInfo?.homeAnchors:sceneInfo.streetAnchors;
     if (!anchors?.length) return;
-    const starterGarage = currentSceneId === 'scene-family-home' && awaitingStarterGarageDeparture(save);
+    const starterGarage=chester&&awaitingStarterGarageDeparture(save);
     const moving = starterGarage ? new Set(save.world.entry.movingDay?.done || []) : null;
-    if (starterGarage && homeRoomAt(player.x, player.z)?.id === 'garage' && canReachHomeVehicle()) {
+    if (starterGarage && homeRoomAt(player.x, localZ)?.id === 'garage' && canReachHomeVehicle()) {
       const canLoad = moving.has('pack') && moving.has('gear') && !moving.has('load');
       setPrompt(canLoad ? 'Press E to load the boxes and music gear into your car'
         : moving.has('load') ? 'Press E to get in your car · pull out onto Main Street'
         : 'Press E to get in your car · pack your belongings and music gear first if you want to load them');
       if (interactPressed) {
         interactPressed = false;
-        if (canLoad) callbacks.onHomeAction?.('load', { save, sceneId: currentSceneId });
+        if (canLoad) callbacks.onHomeAction?.('load', { save, sceneId:'scene-family-home' });
         else enterVehicle('driver');
       }
       return;
@@ -3376,9 +3920,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let near = null;
     let best = Infinity;
     let priority = -Infinity;
-    for (const anchor of anchors) {
+    const kitStatus = openingKitStatus(save);
+    const openingAnchors=starterGarage&&familyInterior&&kitStatus==='ready'?
+      [...anchors,{...CHAPTER_ONE_KIT,z:CHAPTER_ONE_KIT.z+(sceneInfo.familyPlotOffsetZ??0)}]:anchors;
+    for (const anchor of openingAnchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      if (anchor.id === 'first-night-close' &&
+          (gap > anchor.radius || currentMissionId || Math.abs(player.y || 0) >= 0.55 || firstNightClosureStatus(save) !== 'ready')) continue;
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
         best = gap;
@@ -3395,14 +3944,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
     }
-    if (!near && currentSceneId === 'scene-family-home') {
+    if(!near&&furnitureApproach){setPrompt('Walking to the '+furnitureApproach.seat.label+' · move to cancel');return;}
+    if (!near && promptBuiltObjectUse()) return;
+    if(!near&&offerFurnitureApproach(seats))return;
+    if (!near && familyInterior) {
       const npc = nearestNpc(1.8);
       if (npc) {
         setPrompt(`Press E to talk to ${npc.data.name}`);
         if (interactPressed) {
           interactPressed = false;
           callbacks.onHomeAction?.('family-talk:' + npc.data.id, {
-            save, sceneId: currentSceneId, day: cityDay, hour: cityHour,
+            save, sceneId:'scene-family-home', day: cityDay, hour: cityHour,
           });
         }
         return;
@@ -3437,21 +3989,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         return;
       }
-      setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
-        ? 'Your car is in the garage · take the side door from the kitchen'
-        : 'WASD to walk · E to interact · P for the phone');
+      if(chester&&!familyInterior){setPrompt(null);return;}
+      setPrompt(kitStatus === 'collected' ? 'Notebook and keys packed · step out through the front door'
+        : starterGarage && moving.has('pack') && moving.has('gear')
+          ? 'Your car is in the garage · take the side door from the kitchen'
+          : kitStatus === 'ready' ? 'Your notebook and keys are on the shelf by the front door'
+            : 'WASD to walk · E to interact · P for the phone');
       return;
     }
-    setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
-    if (!interactPressed) return;
-    interactPressed = false;
-    audio.blip(520, 0.08, 'triangle', 0.1);
-    if (near.id === 'door') {
-      callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
-      leaveHome();
-      return;
-    }
-    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
+    offerHomeAnchor(near);
   }
 
   /**
@@ -3483,7 +4029,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // milestone ahead and the distance left to the destination anchor.
     const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
     const gps = readout?.ok
-      ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
+      ? `${readout.instruction}${readout.remaining == null ? '' : ` · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`}`
       : journey?.destination?.id === 'chester' ? 'I-77 South · follow signs for Chester' : 'I-77 North · follow signs for Charlotte';
     setPrompt(stopped ? `${gps} · E to get out` : gps);
     if (stopped && interactPressed) {
@@ -3503,6 +4049,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
+    if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
+    // These venues preserve the outdoor checkpoint captured on entry: Continue
+    // never restores a half-played show or leaves the parked car inside the club.
+    if (!currentMissionId && sceneInfo.uptown && outside?.sceneId==='scene-district') return undefined;
     if (currentMissionId && !completed || !POSITION_SCENES.includes(currentSceneId)) return null;
     if (seatEntry || seatExit || cinematicPlayer?.active || photoMode || furnitureSeat ||
         (mode === 'foot' && !footState.grounded)) return undefined;
@@ -3561,6 +4111,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'scene-apartments': '721 East Apartments · the leasing office is in the lobby',
       'scene-corridor': 'I-77 North · E to get in and drive · SC-9 → Rock Hill → Charlotte',
       'scene-wild-kingdom': 'Wild Kingdom · three runes, a shrine, and a portal home',
+      [CLT_SCENE]: 'Charlotte Douglas · follow the terminal signs · P for Tours',
+      [HUB_SCENE]: 'Tour hub · follow the venue signs · P for Tours',
       'scene-district': 'Free roam · your car is at the kerb · P for the phone',
     };
     if (labels[sceneId]) hud.showTutorial(labels[sceneId], 7);
@@ -3587,15 +4139,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, scene: currentSceneId, driving: true };
   }
 
-  /** Continue driving at the same coordinates, heading and signed speed. */
+  /** Continue at the same physical position, heading and signed speed. */
   function crossGarageMouth(hop) {
     const from = currentSceneId;
     const firstGarageDeparture = from === 'scene-family-home' && awaitingStarterGarageDeparture(save);
     if (!firstGarageDeparture && from === 'scene-family-home' && save.world?.entry?.stage === 'family-home') {
       callbacks.onHomeAction?.('leave', { save, sceneId: from });
     }
+    const lift=interiorDoors.find(door=>door.id==='chester-garage-overhead')?.lift;
     loadScene(hop.scene, null, { freeRoam:true, intro:false,
       spawn:hop.vehicle, vehicleSpawn:hop.vehicle });
+    const overhead=interiorDoors.find(door=>door.id==='chester-garage-overhead');
+    if(overhead && Number.isFinite(lift)) {
+      overhead.lift=lift;
+      overhead.open=lift/fullTravel(GARAGE_OVERHEAD);
+      overhead.setLift(lift);
+    }
     enterVehicle('driver', { continuing:true });
     vanState.speed = hop.vehicle.speed;
     if (firstGarageDeparture) {
@@ -3619,10 +4178,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // is the front walk outside the door, clear of the porch overhang, so the
     // street is what the player sees rather than the inside of a shell.
     const exit = sceneInfo?.doorExit;
+    const park = sceneInfo?.garage?.starterPark;
+    const driveway = sceneInfo?.vanSpawn;
+    const porch = exit?.spawn && driveway && openingKitStatus(save) === 'collected' &&
+      vanMesh && park && distance(park, vanState) < 0.5;
+    // Save the destination foot pose and parked car in the same write as the
+    // story transition. Reloading on the doorstep must not restore an older
+    // interior/garage pose after committing the porch departure.
+    const position = porch ? normalizeWorldPosition({
+      version: 1, mode: 'foot', sceneId: exit.to, player: { ...exit.spawn, y: 0 },
+      vehicle: { ...familyHomeToStreet(driveway), id: activeVehicleType }, seatId: null,
+    }) : null;
+    callbacks.onHomeAction?.(position ? 'porch-departure' : 'leave', { save, sceneId: currentSceneId, position });
+    if (position && awaitingStarterGarageDeparture(save)) return { left: false };
     loadScene(exit?.to || 'scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
-      spawn: exit?.spawn || { x: 0, z: 10.8, heading: -Math.PI / 2 },
+      spawn: exit?.spawn || familyHomeToStreet({ x: 0, z: 10.8, heading: -Math.PI / 2 }),
     });
     updateCamera(1 / 60, true);
     hud.showTutorial(awaitingStarterGarageDeparture(save)
@@ -3667,7 +4239,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
-    if (link.to === 'scene-district' && pinnedOpeningVenue) {
+    if (link.to === 'scene-district' && pinnedMapVenue) {
+      const target = pinnedMapVenue;
+      navigateTo('venue:' + target);
+    } else if (link.to === 'scene-district' && pinnedOpeningVenue) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       const target = pinnedOpeningVenue;
       pinnedOpeningVenue = null;
@@ -3745,12 +4320,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function onChesterLot() { return Boolean(sceneInfo?.home && sceneInfo?.street); }
+  function familyLocalZ(z) {return z-(sceneInfo?.familyPlotOffsetZ??0);}
   function inFamilyInterior() {
-    if (currentSceneId !== 'scene-family-home' || mode !== 'foot') return false;
-    const room = homeRoomAt(player.x,player.z);
+    if (!onChesterLot() || mode !== 'foot') return false;
+    const z=familyLocalZ(player.z);
+    const room = homeRoomAt(player.x,z);
     if (!room || room.id === 'garage') return false;
     const passage = FAMILY_GARAGE_PASSAGE;
-    if (player.z >= passage.z && player.z <= passage.z + passage.width &&
+    if (z >= passage.z && z <= passage.z + passage.width &&
         player.x > passage.x - PLAYER_RADIUS - 0.16) return false;
     return true;
   }
@@ -3758,8 +4336,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function canReachHomeVehicle() {
     if (!vanMesh || mode !== 'foot' || distance(player,vanState) > 4.4) return false;
     // A short distance through a wall doesn't put a driver next to their car.
-    if (currentSceneId === 'scene-family-home') {
-      const room = homeRoomAt(player.x,player.z);
+    if (onChesterLot()) {
+      const room = homeRoomAt(player.x,familyLocalZ(player.z));
       if (room && room.id !== 'garage') return false;
     }
     return true;
@@ -4012,6 +4590,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       runChapterVenueObjectives(venue);
       return;
     }
+    if (!currentMissionId && sceneInfo.uptown) { uptownClubObjectives(venue,delta); return; }
+    if(!currentMissionId&&sceneInfo.buildBuy){
+      if(furnitureSeat){setPrompt('Press E to stand up · move to stand');return;}
+      if(distance(player,sceneInfo.buildBuy)<=sceneInfo.buildBuy.radius){
+        setPrompt('Press E for Build / Buy · furnish Studio 808');
+        if(interactPressed)openRoomBuild('808');
+        return;
+      }
+      const seat=footState.grounded&&availableFurnitureSeat(sceneInfo.furnitureSeats||[],player,solidColliders());
+      if(seat&&playerIdentityStatus!=='loading'){
+        setPrompt('Press E to sit on the '+seat.label);
+        if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
+        return;
+      }
+    }
     if (distance(player, venue.activity) <= venue.activity.radius) {
       // An unnamed second single is finished but not closed: the console is
       // where the name belongs, and it asks every time the player comes back.
@@ -4019,6 +4612,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         setPrompt('Press E to name the new master');
         if (interactPressed) void runSecondSingleNaming();
         return;
+      }
+      if (!currentMissionId && venue.id === STUDIO_BOOKING_VENUE) {
+        const block = labelStudioConflict(save, { day: cityDay, hour: cityHour, hours: 0.001 });
+        if (block?.status === 'booked' && mogulContext().atStudioDesk && (cityDay - 1) * 24 + cityHour >= block.start) {
+          setPrompt('Press E to open your TGG label session');
+          if (interactPressed) {
+            interactPressed = false;
+            hud.togglePhone(true, 'mogul');
+          }
+          return;
+        }
       }
       // The room's own activity is locked to the night it ran, not the clock
       // day: a support bill still owns the ring after an earlier activity.
@@ -4143,7 +4747,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return sceneInfo?.homeAnchors?.find(a => a.id === 'home-door') || null;
         }
         if (currentSceneId === 'scene-family-home') {
-          if (mode === 'vehicle') return {x:FAMILY_DRIVEWAY.x,z:FAMILY_DRIVEWAY.z,label:'Garage driveway · Main Street'};
+          if (mode === 'vehicle') return {x:FAMILY_DRIVEWAY.x,z:FAMILY_DRIVEWAY.homeZ,label:'Garage driveway · Main Street'};
+          if (openingKitStatus(save) === 'collected' && homeRoomAt(player.x, player.z)?.id !== 'garage') {
+            return { x: 0, z: 6.6, label: 'Front porch · your car' };
+          }
           const done=save.world.entry.movingDay?.done || [];
           if (done.includes('pack') && done.includes('gear') && done.includes('family') && done.includes('breakfast')) {
             const garage=homeRoomAt(player.x,player.z)?.id === 'garage';
@@ -4276,8 +4883,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return [...contacts, ...extra];
   }
 
+  function mogulContext() {
+    const studioDesk = sceneInfo?.venue?.id === 'studio-808' ? sceneInfo.venue.activity :
+      currentSceneId === 'scene-studio' ? sceneInfo?.console : null;
+    return { day: cityDay, hour: cityHour,
+      atStudioDesk: !currentMissionId && mode === 'foot' && Boolean(studioDesk && distance(player, studioDesk) <= studioDesk.radius),
+    };
+  }
+
+  function syncChartCover() {
+    if (!sceneInfo?.setChartCover || cinematicPlayer?.active || photoMode) return;
+    sceneInfo.setChartCover(chartCoverCampaign(save, { day: cityDay, hour: cityHour }));
+  }
+
   function syncPhone() {
     if (!save || destroyed) return;
+    syncChartCover();
     // The board refreshes with the city day. Keeping the refresh in the save
     // layer means opening the phone, crossing midnight and a reload all see the
     // same offers and the same missed-booking consequences.
@@ -4298,6 +4919,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (currentSceneId === 'scene-district') {
       const street = districtEvents(save, { day: cityDay, hour: cityHour });
       sceneInfo?.setEvents?.(street);
+      sceneInfo?.setMogulSigns?.(mogulChart(save));
       districtCast?.setBooked?.(street.map((event) => event.venueId));
     }
     const phone = readPhone(save);
@@ -4334,6 +4956,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // note never shows up as “Contact”.
       contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
+      mogul: mogulView(save, mogulContext()),
+      storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
         career: careerCard(save, { hour: cityHour, day: cityDay }),
@@ -4345,10 +4969,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget, journey: journeyPhoneView() },
+      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
+        journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
+      tour: worldTourView(save,tourContext()),
+      batchBConvoy: readBatchBConvoy(save),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
@@ -4412,6 +5039,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    if (typeof pointId === 'string' && pointId.startsWith('airport-hustle:')) {
+      const active = readRide(save).active;
+      if (!active?.request?.airportHustle || currentSceneId !== 'scene-airport') return false;
+      const id = active.phase === 'pickup' ? active.request.fromId : active.request.toId;
+      if (pointId !== `airport-hustle:${id}`) return false;
+      const stop = stopById(id);
+      if (!stop) return false;
+      navTarget = { id:pointId, x:stop.x, z:stop.z, label:stop.name, radius:4 };
+      drawMap();
+      syncPhone();
+      return true;
+    }
     if (typeof pointId === 'string' && pointId.startsWith('opening-gig:')) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       if (!gig || gig.navigation !== pointId || gig.state === 'complete') return false;
@@ -4424,8 +5063,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (routed) pinnedOpeningVenue = gig.venueId;
       return routed;
     }
-    // A manual destination or clear action replaces the previous gig route.
+    if (typeof pointId === 'string' && pointId.startsWith('venue:') && currentSceneId !== 'scene-district') {
+      const venue = venueById(pointId.slice('venue:'.length));
+      const hasRoad = onChesterLot() || regionalRoadRoute(currentSceneId, 'scene-district')?.length;
+      if (!venue || !hasRoad || currentMissionId || sceneInfo?.venue) {
+        hud.showToast('No road route to that venue from here.', 3);
+        return false;
+      }
+      if (!navigateTo('journey:meridian')) return false;
+      pinnedMapVenue = venue.id;
+      hud.showToast(`GPS set · ${venue.name} via Meridian`, 5);
+      return true;
+    }
+    // A new direct destination or clear action replaces the deferred venue.
     pinnedOpeningVenue = null;
+    pinnedMapVenue = null;
     // A destination is a journey, not a marker: it swaps which gates the drive
     // passes through and rebuilds the route for the whole chain of scenes.
     if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
@@ -4493,7 +5145,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * session record rather than a release payout — so there is nothing to farm.
    */
   async function openStudioConsole({ selfTest = false } = {}) {
-    if (studioConsoleOpen) return;
+    if (studioConsoleOpen || recordingOpen) return;
     studioConsoleOpen = true;
     try {
       const label = readLabelDeal(save);
@@ -4515,17 +5167,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
       }
       const deskSessions = readStudioSessions(save);
-      await mountStudioConsole({
+      const deskResult = await mountStudioConsole({
+        offerVideo: !selfTest && mogulContext().atStudioDesk,
         root: hud.overlayRoot || container,
         initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
         selfTest,
         release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
-        onRelease: (payload) => callbacks.onStudioRelease?.(payload) || { ok: false, reason: 'No catalog is open.' },
+        onRelease: (payload) => {
+          const published = callbacks.onStudioRelease?.({ ...payload, day:cityDay, hour:cityHour }) || { ok: false, reason: 'No catalog is open.' };
+          if (published.ok && published.save) save = published.save;
+          return published;
+        },
         sessions: {
           list: deskSessions,
           onSave: (record) => callbacks.onStudioSession?.(record) || { ok: false, reason: 'No session book is open.' },
         },
       });
+      if (deskResult?.videoTrack && !destroyed && mogulContext().atStudioDesk) await playStudioMusicVideo(deskResult.videoTrack);
     } finally {
       studioConsoleOpen = false;
       syncPhone();
@@ -4541,6 +5199,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!best || metres < best.metres) best = { ...stop, metres: Math.round(metres) };
     });
     return best;
+  }
+
+  function canStartAirportHustle() {
+    return currentSceneId === 'scene-airport' && !currentMissionId && mode === 'vehicle' && playerSeatId === 'driver';
   }
 
   /** Everything the TGG RIDE app renders, read from the save in one place. */
@@ -4559,6 +5221,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           .slice(0, 3)
       : [];
     return {
+      airportHustleReady: canStartAirportHustle() && !readRush(current).active,
       career: transportSummary(current),
       driver: rideSummary(current),
       here,
@@ -4592,6 +5255,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
+    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
     // A fare belongs to the street: an interior scene has no road to drive.
     if (sceneInfo?.venue || mode !== 'vehicle') return;
     if (ridePassenger && ridePassenger.fareId === active.request.id) return;
@@ -4604,6 +5272,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x: stand.x,
       z: stand.z,
     });
+    // Continue resumes the approved flight transfer with the same passenger aboard.
+    if (active.request.airportHustle && active.phase === 'dropoff') {
+      ridePassenger = { ...ridePassenger, phase:'seated' };
+    }
   }
 
   /**
@@ -4622,6 +5294,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const active = readRide(save).active;
     if (!active) {
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
+    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
@@ -4766,7 +5443,225 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+
+  function tourContext() {
+    return {scene:currentSceneId,mode,player,
+      busy:Boolean((currentMissionId && !completed) || seatEntry || seatExit || cinematicPlayer?.active || furnitureSeat || photoMode),
+      position:worldPosition()};
+  }
+
+  function tourAction(operation, payload={}) {
+    const before = tourContext();
+    const result = callbacks.onWorldTour?.(operation,payload,before);
+    if (!result?.ok) {
+      hud.showToast(result?.reason || 'Tour progress could not be saved.',4);
+      return result;
+    }
+    save = result.save;
+    hud.setSave(save);
+    if (result.position) {
+      hud.togglePhone(false);
+      loadingScreen.show();
+      loadScene(result.position.sceneId,null,{freeRoam:true,intro:false,checkpoint:result.position});
+      updateCamera(1/60,true);
+      engine.renderer.domElement.focus?.();
+    }
+    syncPhone();
+    hud.showToast(result.line,4);
+    return result;
+  }
+
+  function showStadiumDirector() {
+    if (stadiumDirector) return;
+    const view = worldTourView(save, tourContext()).stadium;
+    if (!view?.available) return;
+    const render = (state) => sceneInfo?.setStadiumVisual?.(state, engine.profile, stageDisplaySettings());
+    stadiumDirector = openStadiumDirector({
+      view, profile:engine.profile, settings:stageDisplaySettings(), onAction:tourAction, onVisual:render,
+      onClose: () => {
+        stadiumDirector = null;
+        if (!destroyed) render(worldTourView(save, tourContext()).stadium);
+      },
+    });
+  }
+
+  function tourObjectives() {
+    const view=worldTourView(save,tourContext());
+    const marker=sceneInfo.tourMarker;
+    marker.visible=Boolean(view.step);
+    if (view.step) marker.position.set(view.step.point.x,0.025,view.step.point.z);
+    if (view.step?.close) {
+      setPrompt('Press E to '+view.step.text);
+      if (interactPressed) {
+        interactPressed=false;
+        tourAction('interact');
+      }
+    } else if (view.scheduling) setPrompt('Open the TGG Phone · Tours · select a venue soundcheck');
+    else if (view.step) setPrompt('Follow the amber floor marker to '+view.step.text);
+    else setPrompt('Open the TGG Phone · Tours');
+  }
+
+  function writeCulture(key, value) {
+    const result = callbacks.onAct2CultureSave?.(key, value);
+    if (!result?.ok) {
+      hud.showToast('Could not save culture progress. Your career was not changed.', 4);
+      return false;
+    }
+    save = result.save;
+    hud.setSave(save);
+    return true;
+  }
+
+  function clearCultureInput() {
+    keys.clear();
+    keyInteractHeld = false;
+    interactPressed = false;
+    interactHeld = false;
+    hud.consumeTouchAction?.();
+  }
+
+  function cultureOpen() {
+    return act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio);
+  }
+
+  function closeCulture() {
+    act2Director?.close();
+    act2Gram?.close();
+    act2Radio?.close();
+  }
+
+  function showCulture(app, spot = null) {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || seatEntry || seatExit || cinematicPlayer?.active ||
+        cultureOpen() || furnitureBuild || streetballPanel || studioConsoleOpen || sequencerOpen || hud.dialogueOpen || hud.paused) {
+      hud.showToast('Open this in free roam while standing on foot.', 3);
+      return false;
+    }
+    hud.togglePhone(false);
+    clearCultureInput();
+    if (app === 'director') {
+      act2Director ||= createAct2Director({
+        root: hud.overlayRoot || container,
+        engine,
+        getSubject: () => playerMesh || player,
+        getCameraBounds: () => ({
+          colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
+          ceiling: sceneInfo?.venue?.id === 'studio-808' ? 5.4 : undefined,
+        }),
+        onClip: clip => getGram().addDirectorClip(clip),
+      });
+      act2Director.open();
+      return true;
+    }
+    if (app === 'radio' || app === 'cypher') {
+      const cityId = spot?.id || save?.world?.act2Radio?.station ||
+        (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
+      const releases = readMusic(save).tracks.filter(track => track.status === 'released')
+        .map(track => ({ id: track.id, title: track.title, genre: track.genre }));
+      act2Radio = openAct2Radio({
+        cityId,
+        mode: app,
+        state: save?.world?.act2Radio,
+        releases,
+        onSave: state => writeCulture('act2Radio', state),
+        onClose: () => { act2Radio = null; clearCultureInput(); },
+      });
+      return true;
+    }
+    if (app === 'gram') {
+      getGram().open();
+      return true;
+    }
+    return false;
+  }
+
+  function getGram() {
+    act2Gram ||= createAct2Gram({
+      normalizeDirectorTake,
+      onSave: state => writeCulture('act2Gram', state),
+    });
+    act2Gram.setState(save?.world?.act2Gram);
+    return act2Gram;
+  }
+
+  function canVisitStorefront() {
+    return currentSceneId === 'scene-district' && !currentMissionId && mode === 'foot' &&
+      !seatEntry && !seatExit && !furnitureSeat && !cinematicPlayer?.active && !photoMode;
+  }
+
+  function storefrontAction(kind, payload = {}, { quiet = false } = {}) {
+    const fail = reason => {
+      if (!quiet) hud.showToast(reason, 4);
+      return { ok:false, reason };
+    };
+    const inside = storefrontIdFromScene(currentSceneId);
+    if (kind === 'visit') {
+      if (!canVisitStorefront() || !ownsStorefront(save, payload.id)) return fail('Visit an owned storefront from Meridian on foot.');
+      const origin = worldPosition();
+      if (!origin) return fail('Stand clear of traffic and furniture before visiting.');
+      storefrontReturn = origin;
+      hud.togglePhone(false);
+      hud.setPaused?.(false);
+      return enterScene(storefrontSceneId(payload.id));
+    }
+    if (kind === 'build') {
+      if (inside !== payload.id || !ownsStorefront(save, inside)) return fail('Open Build / Buy Pro from your storefront.');
+      hud.togglePhone(false);
+      openRoomBuild(storefrontUnit(inside));
+      return { ok:true };
+    }
+    if (currentMissionId && kind !== 'collect') return fail('Finish the active mission before making a purchase.');
+    const result = callbacks.onStorefrontAction?.(kind, payload, { day:cityDay });
+    if (result?.ok) {
+      save = result.save;
+      hud.setSave(save);
+      if (!quiet) syncPhone();
+    }
+    if (!quiet || result?.ok) hud.showToast(result?.line || result?.reason || 'Storefront transaction unavailable.', 4);
+    return result;
+  }
+
+  function storefrontObjectives() {
+    const house = sceneInfo.storefront;
+    if (distance(player, house.exit) <= house.exit.radius) {
+      setPrompt('Press E · Return to Meridian');
+      if (interactPressed) {
+        interactPressed = false;
+        const checkpoint = storefrontReturn;
+        storefrontReturn = null;
+        if (checkpoint) restoreWorldPosition(checkpoint);
+        else enterScene('scene-district');
+      }
+    } else if (distance(player, house.desk) <= house.desk.radius) {
+      setPrompt('Press E · Build / Buy Pro');
+      if (interactPressed) storefrontAction('build', { id:house.shop.id });
+    } else setPrompt('Find the marked layout desk or the exit · P for Storefronts');
+  }
+
   function phoneAction(action, payload = {}) {
+    if (action === 'act2Culture') return showCulture(payload.app);
+    if (action === 'storefront') return storefrontAction(payload.kind, payload);
+    if (action === 'mogul') {
+      const result = callbacks.onMogulAction?.(payload.kind, payload, mogulContext());
+      if (result?.ok) {
+        save = result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      hud.showToast(result?.line || result?.reason || 'The label desk is unavailable.', 4);
+      return result;
+    }
+    if (action === 'stadiumDirector') return showStadiumDirector();
+    if (action === 'worldTour') return tourAction(payload.operation,payload);
+    if (action === 'batchBConvoy') {
+      const result = callbacks.onBatchBConvoy?.(payload.receipt);
+      if (result?.ok) {
+        save = result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      hud.showToast(result?.ok ? `Convoy filed · +${result.reward} credits` : (result?.reason || 'No reward filed.'), 4);
+      return result;
+    }
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
       const next = storyOffer(save);
@@ -5328,7 +6223,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (furnitureBuild || (down && isTyping(event.target))) return;
+    if (cultureOpen()) {
+      if (down && !event.defaultPrevented && ['Escape', 'Esc'].includes(code)) {
+        event.preventDefault();
+        closeCulture();
+      }
+      return;
+    }
+    if (furnitureBuild || streetballPanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -5337,6 +6239,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (photoMode) return;
+    if(down&&code.toLowerCase()==='h'&&!event.repeat&&currentSceneId==='scene-neighborhood'&&mode==='vehicle'&&
+       playerSeatId==='driver'&&!seatEntry&&!seatExit&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen){
+      if(elapsed-chesterHornAt>=1.1){
+        chesterHornAt=elapsed;chesterHornPending=true;audio.cue?.('horn',{gain:.42});
+      }
+      event.preventDefault();return;
+    }
+    if (down && !event.repeat && !event.defaultPrevented && code.toLowerCase()==='b' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if(requestRoomBuild()){event.preventDefault();return;}
+    }
     if (down && (code === 'y' || code === 'Y')) {
       event.preventDefault?.();
       callbacks.onPhotoMode?.();
@@ -5488,9 +6400,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveThroughDoor(exit) {
     if (exit.event === 'home-leave') {
-      // The Moving Day event and the entry stage belong to the home only; a
-      // venue must never be able to raise them.
-      callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
+      leaveHome();
+      return;
     } else if (exit.event === 'venue-leave' && sceneInfo?.venue && outside) {
       // leaveVenue restores the street position, the parked car, the clock and
       // the mission elapsed time it captured on the way in.
@@ -5514,6 +6425,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // a seated position into the save or relaxes the furniture's collision.
   function startFurnitureSeat(seat) {
     if (!playerMesh || furnitureSeat || mode !== 'foot') return false;
+    livePickup.cancel();
     const procedural = playerMesh.userData?.rig;
     const pelvis = playerFigure ? boneFor(playerFigure.model, AUTHORED_GROUPS.hips) : null;
     const hips = procedural?.legs || [];
@@ -5525,46 +6437,133 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       : hips[0].position.y;
     if (!Number.isFinite(standingHipY) || standingHipY <= 0) return false;
     furnitureSeat = beginFurnitureSeat(seat, player);
+    if(currentSceneId==='scene-family-home'&&seat.id.startsWith('bought:'))familyFurnitureAttentionUntil=elapsed+2.4;
+    seatedChoices={done:new Set(),actions:[],after:-Infinity};
     // Capture the arms too: the seated pose rests forearms on the thighs, and
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
     furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
     player.speed = 0;
-    if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
+    if (seat.kind === 'sleep') {
+      if (playerFigure) {
+        playerFigure.setRole('idle', { fade: 0 });
+        playerFigure.mixer.update(0);
+      }
+      // Fit the approved body once at the supported bed end pose. Then the
+      // same reversible furniture blend moves it from the safe floor origin.
+      playerMesh.rotation.set(-Math.PI / 2, seat.heading, 0, 'YXZ');
+      fitSleepingRig(seat);
+      playerMesh.position.set(player.x, player.y || 0, player.z);
+      playerMesh.rotation.set(0, player.heading, 0, 'XYZ');
+    } else if (playerFigure) playerFigure.setRole('sit', { fade: SEAT_DURATION });
     return true;
   }
 
   function clearFurnitureSeat() {
     if (!furnitureSeat) return;
+    if (furnitureSeat.seat.kind === 'sleep') releaseSleepingRig();
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
       for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
       const origin = furnitureSeat.origin;
       playerMesh.position.set(origin.x, origin.y, origin.z);
-      playerMesh.rotation.set(0, origin.heading, 0);
+      playerMesh.rotation.set(0, origin.heading, 0, 'XYZ');
       if (playerFigure) {
         playerFigure.setRole('idle', { fade: 0 });
         playerFigure.mixer.update(0);
       }
     }
     furnitureSeat = null;
+    seatedChoices=null;
     furnitureRig = null;
+  }
+
+  function nextSeatedAction(){
+    if(!seatedChoices||furnitureSeat?.phase!=='seated'||furnitureSeat.seat.kind==='sleep')return null;
+    if(elapsed>=seatedChoices.after){
+      const unit=decorateHomeUnit(true);
+      if(!unit)return null;
+      const home=onChesterLot();
+      const apartment=currentSceneId==='scene-apartments';
+      const shift=(unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT)?sceneInfo.familyPlotOffsetZ??0:0;
+      const seat=furnitureSeat.seat;
+      seatedChoices.actions=seatedFurnitureActions({
+        seat:shift?{...seat,z:seat.z-shift}:seat,
+        room:sceneInfo?.playerFurnitureByUnit?.[unit]?.room||{unit,items:[]},
+        colliders:shift?solidColliders().map(box=>({...box,minZ:box.minZ-shift,maxZ:box.maxZ-shift})):solidColliders(),
+        authored:shift?sceneInfo.seatedFixtures.map(row=>({...row,z:row.z-shift})):sceneInfo?.seatedFixtures,
+        people:npcs.map(npc=>({id:npc.data.id,name:npc.data.name,visible:npc.mesh.visible,
+          x:npc.mesh.position.x,z:npc.mesh.position.z-shift})),
+        permissions:{familyMeal:home&&readFamilyVisits(save).mealDay!==cityDay,
+          notebook:save.world?.entry?.chapterOneKit===true,drink:true,gear:true,
+          talk:home||apartment},
+      });
+      seatedChoices.after=elapsed+.20;
+    }
+    return seatedChoices.actions.find(choice=>!seatedChoices.done.has(choice.kind))||null;
+  }
+
+  function setSeatedPrompt(){
+    const choice=nextSeatedAction(),seat=furnitureSeat;
+    setPrompt(seat.phase==='standing-up'?'Standing up…':seat.phase==='sitting-down'?'Sitting down…'
+      :seat.seat.kind==='sleep'?'Press E to get out of bed · move to get up'
+      :choice?'Press E to '+(choice.kind==='notebook'?'write in your studio notebook':choice.label.toLowerCase())+' · move to stand'
+      :'Press E to stand up · move to stand');
+  }
+
+  function performSeatedAction(choice){
+    seatedChoices?.done.add(choice.kind);
+    if(choice.kind==='eat'||choice.kind==='talk'){
+      const action=choice.kind==='eat'?'breakfast':(onChesterLot()?'family-talk:':'neighbor:')+choice.npcId;
+      callbacks.onHomeAction?.(action,{save,sceneId:onChesterLot()?'scene-family-home':currentSceneId,day:cityDay,hour:cityHour});
+      return;
+    }
+    const physical=(choice.kind==='drink'||choice.kind==='gear'&&choice.use?.kind==='listen')&&choice.use;
+    const result=physical?callbacks.onBuiltObjectUse?.(choice.use)
+      :callbacks.onSeatedActivity?.(choice.kind==='gear'?'studio':choice.kind);
+    if(result?.ok&&result.save){
+      save=result.save;
+      if(physical)noteBuiltObjectUse(sceneInfo,choice.use,{power:result.power,now:elapsed});
+      else if(choice.kind==='gear'){
+        audio.blip(262,.13,'triangle',.08);
+        audio.blip(392,.19,'sine',.04);
+        if(choice.use)noteBuiltObjectUse(sceneInfo,choice.use,{now:elapsed});
+      }
+    }
+    if(result?.message)hud.showToast(result.message,3.2);
   }
 
   function updateFurnitureSeat(delta, input) {
     if (!furnitureSeat) return false;
     if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
-    if (furnitureSeat.phase !== 'standing-up' &&
-        (interactPressed || Math.hypot(input.x,input.y) > 0.2)) {
-      furnitureSeat = requestFurnitureStand(furnitureSeat);
-      if (playerFigure) playerFigure.setRole('idle', { fade: SEAT_DURATION });
+    const moving=Math.hypot(input.x,input.y)>.20;
+    if(furnitureSeat.phase!=='standing-up'&&(moving||interactPressed)){
+      const choice=interactPressed&&!moving?nextSeatedAction():null;
+      if(choice)performSeatedAction(choice);
+      else if(moving||furnitureSeat.phase==='seated'){
+        furnitureSeat=requestFurnitureStand(furnitureSeat);
+        if(playerFigure)playerFigure.setRole('idle',{fade:SEAT_DURATION});
+      }
     }
-    interactPressed = false;
+    interactPressed=false;
     const next = advanceFurnitureSeat(furnitureSeat,delta,reducedMotion);
-    if (!next) { clearFurnitureSeat(); return true; }
+    if (!next) {
+      clearFurnitureSeat();
+      const build=pendingBuildFromSeat;
+      pendingBuildFromSeat=null;
+      if(build&&decorateHomeUnit()===build)openRoomBuild(build);
+      return true;
+    }
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
     const pose = furnitureSeatPose(next,standingHipY);
+    if (next.seat.kind === 'sleep' && sleepingRig?.mesh === playerMesh) {
+      const { origin } = next;
+      playerMesh.position.set(origin.x, origin.y, origin.z).lerp(sleepingRig.start, pose.weight);
+      playerMesh.rotation.set(-Math.PI / 2 * pose.weight, pose.heading, 0, 'YXZ');
+      player.speed = 0;
+      return true;
+    }
     playerMesh.position.set(pose.x,next.origin.y,pose.z);
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
@@ -5590,7 +6589,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateFoot(delta) {
     updateDoors(delta);
     const input = inputVector(delta);
+    if (livePickup.active) {
+      if (Math.abs(input.x) + Math.abs(input.y) > .20 || reduceItemMotion()) livePickup.cancel();
+      else livePickup.restorePose();
+    }
     if (updateFurnitureSeat(delta,input)) return;
+    if (furnitureApproach&&(interactPressed||Math.abs(input.x)+Math.abs(input.y)>.20||
+        !footState.grounded||furnitureApproach.scene!==sceneInfo)){
+      furnitureApproach=null;
+      interactPressed=false;
+    }
     // A teleport (spawn, interior door, vehicle exit) moves `player` without the
     // solver seeing it. Re-seat the capsule instead of walking it back.
     if (Math.hypot(footState.x - player.x, footState.z - player.z) > 0.9) {
@@ -5611,8 +6619,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Keep the viewing heading independent so moving around a jamb does not
     // rotate the destination out from under a held stick. Driving is unchanged.
     const vector = touchWalkVector(input.touchWalk ? input.x : 0, input.y, heading);
-    let moveX = vector.x;
-    let moveZ = vector.z;
+    let moveX = vector.x, moveZ = vector.z;
+    if(furnitureApproach){
+      const travel=furnitureApproach,seat=travel.seat;
+      const dx=seat.approachX-player.x,dz=seat.approachZ-player.z;
+      const gap=Math.hypot(dx,dz);
+      travel.remaining-=delta;
+      if(gap<=.13){
+        furnitureApproach=null;
+        const checked=freePlayerSeat(seat)&&availableFurnitureSeat([seat],player,solidColliders());
+        if(checked&&startFurnitureSeat(checked))return;
+      }else if(travel.remaining<=0)furnitureApproach=null;
+      else{
+        // Drive the same capsule/surfaces/collision solver as keyboard input.
+        // Do not write the target into the player's position or change camera yaw.
+        const magnitude=Math.min(.43,gap/Math.max(.001,delta*3.5));
+        moveX=dx/gap*magnitude;moveZ=dz/gap*magnitude;
+        const goal=Math.atan2(moveX,moveZ);
+        const turn=Math.atan2(Math.sin(goal-player.heading),Math.cos(goal-player.heading));
+        player.heading+=turn*Math.min(1,delta*9);
+        touchFootFacing=true;
+      }
+    }
     const length = Math.hypot(moveX, moveZ);
     if (input.touchWalk && length > 0.05) {
       touchFootFacing = true;
@@ -5624,7 +6652,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.heading = heading;
     }
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
-    const maxSpeed = 3.5 * sprint;
+    const courtFitness = currentMissionId ? null : streetballCarryover(save);
+    const maxSpeed = 3.5 * sprint * (courtFitness?.agilityMultiplier ?? 1) *
+      (sprint > 1 ? courtFitness?.staminaMultiplier ?? 1 : 1);
     const moving = length > 0.05;
     // Analog sticks can approach furniture and doorways at a walking crawl.
     // Keyboard forward/back retains full speed, including while turning.
@@ -5679,6 +6709,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footLastTick = tick;
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
+    if(onChesterLot()&&familyLocalZ(gaitStart.z)<7.2&&familyLocalZ(player.z)>=7.2&&Math.abs(player.x)<.85){
+      if(save.world?.entry?.stage==='family-home'&&!awaitingStarterGarageDeparture(save)) {
+        callbacks.onHomeAction?.('leave',{save,sceneId:'scene-family-home'});
+      }
+      const position=worldPosition();
+      if(position)callbacks.onHomeAction?.('porch-walk-checkpoint',{save,sceneId:'scene-family-home',position});
+    }
     if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
@@ -5701,6 +6738,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         talking: false,
       });
     }
+    if (livePickup.active) livePickup.update(delta,playerMesh);
   }
 
   function updateVehicle(delta) {
@@ -5769,7 +6807,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
     // the body sideways the moment it spawns.
-    const solids = [...solidColliders({ doors: true, ownVehicle: false }), ...trafficBoxes];
+    const solids = [...solidColliders({ doors: true, ownVehicle: false, vehicleClearance: config.dimensions.height }), ...trafficBoxes];
     const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
@@ -5951,7 +6989,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sleepingRig = null;
   }
 
-  function fitSleepingRig(stage) {
+  function fitSleepingRig(bed = null) {
     if (!playerMesh || sleepingRig?.mesh === playerMesh) return;
     releaseSleepingRig();
     const model = playerFigure?.model || playerMesh;
@@ -5983,11 +7021,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       rotations.set(bone, bone.quaternion.clone());
       bone.quaternion.copy(parent.invert().multiply(delta).multiply(world));
     };
+    const footDirection = bed ? -1 : 1;
     for (const [side, short, sign] of [['Left','L',-1], ['Right','R',1]]) {
-      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,1));
-      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,1));
-      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,1));
-      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,1));
+      align([side+'UpLeg','UpperLeg'+short], [side+'Leg','LowerLeg'+short], new THREE.Vector3(sign*0.025,0,footDirection));
+      align([side+'Leg','LowerLeg'+short], [side+'Foot','Foot'+short], new THREE.Vector3(0,0,footDirection));
+      align([side+'Arm','UpperArm'+short], [side+'ForeArm','LowerArm'+short], new THREE.Vector3(sign*0.10,0,footDirection));
+      align([side+'ForeArm','LowerArm'+short], [side+'Hand','Hand'+short], new THREE.Vector3(0,0,footDirection));
     }
     playerMesh.updateMatrixWorld(true);
     // Precise world bounds include the currently deformed skinned vertices.
@@ -5995,9 +7034,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const bounds = new THREE.Box3().setFromObject(model, true);
     if (!bounds.isEmpty() && [bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.z].every(Number.isFinite)) {
       const center = bounds.getCenter(new THREE.Vector3());
-      playerMesh.position.x += -6 - center.x;
-      playerMesh.position.z += -5.3 - center.z;
-      playerMesh.position.y += 0.79 - bounds.min.y;
+      playerMesh.position.x += (bed?.x ?? -6) - center.x;
+      playerMesh.position.z += (bed?.z ?? -5.3) - center.z;
+      playerMesh.position.y += (bed?.y ?? 0.79) - bounds.min.y;
       playerMesh.updateMatrixWorld(true);
     }
     sleepingRig = { mesh: playerMesh, rotations, procedural, start: playerMesh.position.clone() };
@@ -6175,12 +7214,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       reducedMotion,
       onFrame(entry, local, progress, { reduced }) {
         if (currentSceneId === 'scene-family-home' && entry.stage?.pose === 'lie' && !entry.motion && playerMesh) {
-          fitSleepingRig(entry.stage);
+          fitSleepingRig();
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
           // The procedural body has its own articulated sit/rise path. Keep
           // authored GLTF behavior unchanged until its real clip is accepted.
-          if (!playerFigure) fitSleepingRig(entry.stage);
+          if (!playerFigure) fitSleepingRig();
           const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
           const pose = rig
             ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
@@ -6494,6 +7533,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (act2Director?.isOpen() && act2Director.update(delta)) return;
     if (mode !== 'vehicle' || photoMode || cinematicFrame || observePose) hud.setPortraitHorizon?.(null);
     if (photoMode) {
       applyPhotoCamera(delta);
@@ -6501,6 +7541,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (cinematicFrame) {
       applyCinematicCamera(delta);
+      return;
+    }
+    if (furnitureBuild && furnitureView && mode==='foot') {
+      const {mode:shot,x,z,zoom,angle}=furnitureView;
+      const ceiling=Number.isFinite(sceneInfo?.ceiling)?sceneInfo.ceiling:2.65;
+      const rect=engine.renderer.domElement.getBoundingClientRect?.();
+      if(rect?.width && rect.height)engine.camera.setViewOffset?.(rect.width,rect.height,0,rect.height*.21,rect.width,rect.height);
+      const height=currentSceneId==='scene-family-home'||currentSceneId==='scene-apartments'?6.6*zoom:Math.min(ceiling-.22,3.6*zoom);
+      if(shot==='overhead') {
+        engine.camera.position.set(x,height,z+.06);
+        engine.camera.lookAt(x,0,z+.28);
+      } else {
+        const radius=1.22*zoom;
+        engine.camera.position.set(x+Math.cos(angle)*radius,Math.min(height,1.84),z+Math.sin(angle)*radius);
+        engine.camera.lookAt(x,.44,z);
+      }
       return;
     }
     if (collisionOverlay) {
@@ -6586,6 +7642,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyCameraNear();
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
     const heading = cameraHeading();
+    // Near the foyer, a trailing camera may otherwise follow the open doorway
+    // back onto the porch even though the player has already moved inside.
+    const homeZ=familyLocalZ(player.z);
+    const insideFamilyFoyer=onChesterLot()&&Math.abs(player.x)<1.3&&homeZ>=4.85&&homeZ<7.15;
+    const nearChesterPorch=onChesterLot()&&Math.abs(player.x)<2.2&&homeZ>=4.4&&homeZ<11.2;
+    const foyerBackLimit=Math.max(6.70+(sceneInfo?.familyPlotOffsetZ??0),player.z);
     const targetPoint = new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
     // Dragging down raises the camera and, past the default framing, lifts the
     // look target too. On foot that is how the player reads the upper facades
@@ -6596,8 +7658,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.x >= room.minX && player.x <= room.maxX &&
       player.z >= room.minZ && player.z <= room.maxZ &&
       (player.y || 0) < room.ceiling - 0.6);
-    // The market is an interior in the outdoor Chester scene. Keep the camera
-    // below its roof before solving occlusion, not after the boom left the shop.
+    // Chester's market and bedroom threshold have lower eye clearances.
+    // Apply them before solving occlusion, not after a high boom crossed a header.
     if (localCameraRoom) targetPoint.y = Math.min(targetPoint.y, localCameraRoom.ceiling - 0.7);
     const distance = localCameraRoom ? Math.min(2.7, cameraDistance) : cameraDistance;
     const height = 2.1 + orbitPitch * 4.4;
@@ -6606,7 +7668,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
     );
+    // At the opening, keep a short shoulder view on the clear centre line.
+    // The generic occlusion solver otherwise alternates eye/full-boom tiers
+    // as the sightline grazes the underside of the porch and the jamb.
+    const axialPorch=nearChesterPorch&&Math.abs(player.x)<.55&&Math.abs(Math.sin(heading))<.42;
+    if(axialPorch)desired.set(player.x,Math.min(2.10,(player.y||0)+1.95),
+      player.z-Math.sign(Math.cos(heading))*1.35);
     desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : 9));
+    if (insideFamilyFoyer) desired.z = Math.min(desired.z, foyerBackLimit);
+    if (nearChesterPorch) desired.y=Math.min(desired.y,2.18);
     // Indoors the boom points straight into a wall a metre behind the player, so
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
@@ -6628,23 +7698,37 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyCameraFov(solvedRig.fov ?? null);
     easeCameraFov(delta, immediate);
     const solved = new THREE.Vector3(solvedRig.position.x, solvedRig.position.y, solvedRig.position.z);
-    const aim = new THREE.Vector3(solvedRig.aim.x, solvedRig.aim.y, solvedRig.aim.z);
+    if (insideFamilyFoyer) solved.z = Math.min(solved.z, foyerBackLimit);
+    if (nearChesterPorch) solved.y=Math.min(solved.y,2.18);
+    const aim=nearChesterPorch?targetPoint.clone():new THREE.Vector3(solvedRig.aim.x,solvedRig.aim.y,solvedRig.aim.z);
     // An interior has a lid. The boom's default lift (2.1 + pitch) is taller
     // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
     // the room renders as a bright empty plane. The rooftop terrace is above
     // the ceiling, so the clamp only applies while the feet are indoors.
-    const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
+    const ceiling = localCameraRoom?.ceiling ?? (onChesterLot()&&!homeRoomAt(player.x,homeZ)?null:sceneInfo?.ceiling);
     if (Number.isFinite(ceiling) && (player.y || 0) < ceiling - 0.6) {
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    const snap = immediate || sideJump;
-    const smooth = snap ? 1 : Math.min(1, delta * 7);
-    cameraPosition.lerp(solved, smooth);
-    cameraTarget.lerp(aim, Math.min(1, delta * 9));
+    // A solved sightline may change tiers instantly at a jamb. In connected
+    // Chester limit the actual lens and aim speed instead of snapping to it.
+    const continuous=onChesterLot()&&!immediate;
+    const snap=immediate||(sideJump&&!continuous);
+    const dt=Math.max(0,Math.min(.10,delta));
+    const smooth=snap?1:Math.min(1,delta*7);
+    const pace=(base,from,to,speed)=>Math.min(base,speed*dt/Math.max(.001,from.distanceTo(to)));
+    cameraPosition.lerp(solved,continuous?pace(smooth,cameraPosition,solved,5.8):smooth);
+    const aimBlend=Math.min(1,delta*9);
+    cameraTarget.lerp(aim,continuous?pace(aimBlend,cameraTarget,aim,6.6):aimBlend);
     if (snap) {
       cameraPosition.copy(solved);
       cameraTarget.copy(aim);
+    }
+    if (localCameraRoom?.capFollow) {
+      // An interpolated lens from the previous room can't rise into this
+      // low header before catching up to the freshly solved camera.
+      cameraPosition.y = Math.min(cameraPosition.y, localCameraRoom.ceiling - 0.35);
+      cameraTarget.y = Math.min(cameraTarget.y, localCameraRoom.ceiling - 0.7);
     }
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking
@@ -6652,6 +7736,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
     if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
+    if (nearChesterPorch) footBodyHidden=false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
@@ -6675,6 +7760,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(null);
       return;
     }
+    if (promptBuiltObjectUse()) return;
     const npc = nearestNpc(3.4);
     if (!npc) {
       setPrompt(null);
@@ -6691,6 +7777,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function setPrompt(text, progress) {
+    promptWrites++;
     if (text !== lastPrompt) {
       lastPrompt = text;
       hud.setPrompt(text, progress ?? null);
@@ -7027,6 +8114,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Interior scenes carry no vehicle mesh. Refusing here keeps mode on
     // foot instead of stranding the loop in vehicle mode with nothing to drive.
     if (!playerMesh || !vanMesh) return false;
+    livePickup.cancel();
     const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
@@ -7179,6 +8267,54 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
   }
 
+  function cultureObjectives() {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel || cultureOpen()) return false;
+    const spot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === currentSceneId && distance(player, spot) <= spot.radius);
+    if (!spot) return false;
+    setPrompt(`Press E · ${spot.label}`);
+    if (interactPressed) showCulture('cypher', spot);
+    return true;
+  }
+
+  function streetballObjectives() {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
+    const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
+    if (!spot) return false;
+    setPrompt('Press E · ' + (spot.kind === 'court' ? 'Play ' : 'Enter ') + spot.label);
+    if (!interactPressed) return true;
+    interactPressed = false; keys.clear(); keyInteractHeld = false; interactHeld = false;
+    const close = () => {
+      streetballPanel = null; keys.clear(); keyInteractHeld = false; interactHeld = false;
+      interactPressed = false;
+      if (!destroyed) engine.renderer.domElement.focus?.();
+    };
+    if (spot.kind === 'court') {
+      streetballPanel = openStreetballCourt({
+        courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
+        label: spot.label, save, onClose: close,
+        onFinish: (game) => {
+          const result = callbacks.onStreetballFinish?.(game);
+          if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
+          return result;
+        },
+      });
+    } else {
+      const gear = (kind, value) => {
+        const result = callbacks.onStreetballGear?.(kind, value);
+        if (result?.ok && result.save) {
+          save = result.save;
+          const point = { x: player.x, z: player.z, heading: player.heading };
+          releasePlayerMesh(); spawnPlayer(save.profile?.avatar || {}, point);
+          hud.setSave(save);
+        }
+        return result;
+      };
+      streetballPanel = openStreetballBoutique({ save, onClose: close,
+        onEquip: (id) => gear('equip', id), onUnequip: (slot) => gear('unequip', slot) });
+    }
+    return true;
+  }
+
   function districtObjectives(delta) {
     const step = currentStep(run)?.objectiveId;
     // The booking desk stands on the pavement outside Studio 808, so it is
@@ -7212,12 +8348,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
     }
+    // An accepted Digital Mindset invite takes the normal Studio 808 door,
+    // ahead of the optional public job prompt, without opening other venues.
+    const inviteDoor = currentSceneId === 'scene-district' && !currentMissionId ? nearestVenueDoor() : null;
+    if (inviteDoor && studioInviteDoorActive(save, {
+      venueId: inviteDoor.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
+    })) {
+      setPrompt('Press E to enter Studio 808 · Digital Mindset');
+      if (interactPressed) enterVenue(inviteDoor.id);
+      return;
+    }
     // A venue door is usable in free roam and between objectives, but never
     // overrides a character standing in front of the player: Zara holds the
     // Neon Room door during mission 3.
     if (mode === 'foot' && !nearestNpc(3.4)) {
       const venue = nearestVenueDoor();
       if (venue) {
+        if (!currentMissionId && uptownClub(venue.id)) {
+          const open=isVenueOpen(venue,cityHour);
+          setPrompt(open ? `Press E to enter ${venue.name} · Uptown residency` :
+            `${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
+          if (open && interactPressed) { interactPressed=false; enterVenue(venue.id); }
+          return;
+        }
         // An accepted support bill is tonight's show: the door says whose it is.
         const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
         if (bill?.support) {
@@ -7722,6 +8875,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
+  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood', 'scene-district', 'scene-venue-studio-808']);
+  let coopPeers = [];
+  const guests = createCoopGuests({
+    mount: layer => engine.scene.add(layer),
+    dispose: figure => engine.disposeScene(figure),
+  });
+  function coopPose() {
+    const inScope = COOP_SCENES.has(currentSceneId) && mode === 'foot' && player;
+    const heading = Number(player?.heading) || 0;
+    return { scene: inScope ? currentSceneId : 'scene-coop-unavailable',
+      x: inScope ? player.x : 0, y: inScope ? player.y ?? 0 : 0, z: inScope ? player.z : 0,
+      heading: Math.atan2(Math.sin(heading), Math.cos(heading)),
+      speed: inScope ? player.speed ?? 0 : 0, onFoot: Boolean(inScope) };
+  }
+
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     // `debugTick` advances the simulation on demand; those deltas are test input,
     // not frame times, so they must not pollute the pacing evidence.
@@ -7731,6 +8899,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (destroyed) return;
     if (approvedOnly && !playerFigure) return;
+    if (coopPeers.length) guests.update(coopPose(), coopPeers, delta, engineElapsed);
     resumeCompletedMission();
     refreshWorldMissionRoute();
     // First real frame: the scene is built and the player is planted, so the
@@ -7751,19 +8920,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    hud.setDecorateHouse?.(!blocked&&!!decorateHomeUnit(true));
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
+    const ambientSeating=(onChesterLot()&&save.world?.entry?.chapterOneKit===true)||
+      (currentSceneId==='scene-apartments'&&ownsBuildZone(save));
+    if(ambientSeating)indoorSeating.step(onChesterLot()?'scene-family-home':currentSceneId,sceneInfo,npcs,delta,{
+      enabled:!currentMissionId&&!cinematicPlayer?.active,
+      hold:blocked||photoMode||!!livePickup.active,player,colliders:solidColliders(),
+      reservedSeatId:furnitureSeat?.seat.id||furnitureApproach?.seat.id,reduced:reduceItemMotion(),
+      hour:cityHour,televisionAvailable:onChesterLot(),manualTv:familyTvManual,
+      furnitureActivity:elapsed<familyFurnitureAttentionUntil,
+    });
     npcs.forEach((npc, index) => {
       const near = distance(player, npc.mesh.position);
+      const time = engineElapsed + index * 1.7;
+      const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
+      if(ambientSeating&&indoorSeating.present(npc,delta,time,talking))return;
       if (near < 7) {
         const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
         const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
       }
-      const time = engineElapsed + index * 1.7;
-      const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
       if (!npc.visual?.update(delta, talking)) {
         const figure = npc.visual?.fallback || npc.mesh;
         animateAvatar(figure, { speed: 0, time, talking });
@@ -7794,6 +8974,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // Presentation-only life: shop glow, sign electricity and road steam.
     sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: cityHour });
+    const lowItemMotion=reduceItemMotion();
+    furnitureMotion?.tick(delta,lowItemMotion);
+    updatePlacedObjects(sceneInfo,elapsed,delta,lowItemMotion||engine.settings.mobile===true||
+      engine.profile==='mobile-low'||engine.profile==='performance');
     if (districtCast) {
       districtCast.setFocus(player.x, player.z);
       districtCast.animate(engineElapsed);
@@ -7814,6 +8998,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
       const minutes = delta * 2.5;
       needsActiveMinutes += minutes;
+      if (mode === 'foot' && streetballCarryover(save).remainingSeconds > 0) {
+        streetballActiveSeconds += delta;
+        if (streetballActiveSeconds >= 1) {
+          save = callbacks.onStreetballCooldown?.(streetballActiveSeconds) || save;
+          streetballActiveSeconds = 0;
+        }
+      }
       if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
     }
     cityHour = (cityHour + delta / 24) % 24;
@@ -7828,6 +9019,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         save = settled;
         hud.setSave(save);
       }
+      if (Object.keys(readStorefronts(save)).length) storefrontAction('collect', {}, { quiet:true });
     }
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
@@ -7841,6 +9033,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (midnight) syncPhone();
+    else if (Math.floor(cityHour) !== Math.floor(previousHour)) syncChartCover();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
     // dusk arrive with the schedules instead of snapping on a preset.
     lightingAccumulator += delta;
@@ -7863,8 +9056,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const drivewayDrive = mode === 'vehicle' && playerSeatId === 'driver' && !currentMissionId && !seatEntry && !seatExit
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
+    const movementScene = currentSceneId;
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
+    if (currentSceneId !== movementScene) return;
+    if(vanMesh?.userData.lighting){
+      const pose=vanMesh.position;
+      syncVehicleContactSurface(vanMesh,groundAt(footSurfaces,pose.x,pose.z,{feetY:pose.y})?.top);
+    }
     const drivewayHop = preDrive && mode === 'vehicle' && crossFamilyDriveway(currentSceneId, preDrive, vanState);
     if (drivewayHop) { crossGarageMouth(drivewayHop); return; }
     // Door closing continues after the body is back on foot, so an exit does
@@ -7874,7 +9073,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateTransportPassenger(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
-    sceneInfo?.update?.(delta, { player, vehicle: mode === 'vehicle' ? vanState : null });
+    sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null });
     if (sceneInfo?.localTraffic) {
       const { halfWidth, halfLength, radius } = currentVehicleConfig().collision;
       const bodyRadius = halfWidth ?? radius;
@@ -7883,12 +9082,26 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         // radius beyond the nose/rear probe used by resolveVehicleFootprint.
         vehicle: vanMesh ? { ...vanState, halfWidth: bodyRadius, halfLength: (halfLength ?? 1.3) + bodyRadius } : null,
         player: mode === 'foot' ? player : null,
+        night: cityHour>=19.25||cityHour<6.75,
+        horn: chesterHornPending,
+        onHorn: ({x,z})=>{
+          const focus=mode==='vehicle'?vanState:player;
+          const range=Math.hypot(focus.x-x,focus.z-z);
+          if(range<24) audio.cue?.('horn',{pan:Math.max(-1,Math.min(1,(x-focus.x)/16)),gain:Math.max(.08,.33-range*.011)});
+        },
       });
     }
+    chesterHornPending=false;
+    sceneInfo?.sidewalkLife?.update(delta);
+    sceneInfo?.chesterSocial?.update(delta,{focus:mode==='vehicle'?vanState:player,
+      viewer:mode==='foot'?player:null,hour:cityHour});
+    // A marked attraction owns Interact inside its physical radius. Chester's
+    // district-wide east-side walking handoff must not consume the same press.
+    const atAttraction = cultureObjectives() || streetballObjectives();
     // Gate handoff: driving through the edge of a built place continues the
-    // journey in the next one, carrying the speed across. No menu, no E press,
-    // and the same rule works southbound for the drive home.
-    if (mode === 'vehicle') {
+    // journey in the next one, carrying the speed across.
+    if (atAttraction) { /* the attraction handles this frame's prompt */ }
+    else if (mode === 'vehicle') {
       followDirectionOfTravel();
       if (!synthetic && !currentMissionId && playerSeatId === 'driver' && !seatEntry && !seatExit &&
           typeof window !== 'undefined' && window.__TGG_GEO__ !== false) {
@@ -7922,12 +9135,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const readout = guidance.updateAt(vanState.x, vanState.z, vanState.heading);
         if (readout?.ok) setPrompt(vanState.speed < 1.5 ? `${readout.instruction} · E to get out` : readout.instruction);
       }
-    } else if (currentSceneId === 'scene-neighborhood') {
+    } else if (onChesterLot()) {
       // The gate above is a vehicle edge, so a walker still had no way out of
       // the block. The same SC-9 crossing point now works on foot, and the car
       // waits in the near lane on the other side.
       const trigger = sceneInfo?.exitRoute?.triggerX ?? 70;
-      if (player.x > trigger - 4) {
+      if (player.x > trigger - 4 && Math.abs(player.z - (sceneInfo?.exitRoute?.from?.z??12)) < 5.5) {
         setPrompt('Press E to walk out of Chester onto SC-9 · I-77 North');
         if (interactPressed) {
           interactPressed = false;
@@ -7951,7 +9164,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
       }
     }
-    if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    const beforeRoomPrompt = promptWrites;
+    if (atAttraction) { /* keep the attraction prompt above */ }
+    else if (sceneInfo?.tourMarker) tourObjectives();
+    else if (sceneInfo?.storefront) storefrontObjectives();
+    else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
@@ -7976,7 +9193,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
     }
-    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') homeObjectives(delta);
+    else if (sceneInfo?.homeAnchors?.length && mode === 'foot') {
+      const homeScene = currentSceneId;
+      homeObjectives(delta);
+      if (currentSceneId !== homeScene) return;
+    }
     else if (isDay4Mission(currentMissionId)) day4DistrictObjectives(delta);
     else if (
       currentMissionId === 'm1-02-the-room' ||
@@ -8005,6 +9226,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
     else airportObjectives(delta);
+    if(furnitureSeat&&mode==='foot'&&!currentMissionId)setSeatedPrompt();
+    else if (!atAttraction && (promptWrites===beforeRoomPrompt||!lastPrompt) && decorateHomeUnit() &&
+        !promptBuiltObjectUse() && promptWrites===beforeRoomPrompt && sceneInfo?.playerFurniture) {
+      if(furnitureApproach)setPrompt('Walking to the '+furnitureApproach.seat.label+' · move to cancel');
+      else if(!offerFurnitureApproach(sceneInfo.furnitureSeats))setPrompt(null);
+    }
     traffic?.update(delta, {
       hour: cityHour,
       player,
@@ -8256,6 +9483,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    surrealVideoAbort?.abort();
+    stadiumDirector?.close();
+    stopMogulAudio();
+    closeCulture();
+    act2Director?.dispose();
+    act2Gram?.dispose();
+    streetballPanel?.close();
+    guests.clear();
     regionalPreloader.destroy();
     unbind();
     cinematicPlayer?.destroy?.();
@@ -8307,10 +9542,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     characterPath: characterSnapshot,
     loading: () => loadingScreen.state,
     phoneAction,
+    suspendForRace(value) {
+      keys.clear();
+      engine.suspendScene(value);
+    },
     openStudioConsole,
+    digitalMindsetContext: () => ({
+      inMission: Boolean(currentMissionId),
+      inChester: ['scene-family-home', 'scene-neighborhood'].includes(currentSceneId),
+      inDistrict: currentSceneId === 'scene-district',
+      onFoot: mode === 'foot',
+      insideStudio: sceneInfo?.venue?.id === 'studio-808',
+      atDesk: mode === 'foot' && sceneInfo?.venue?.id === 'studio-808'
+        && distance(player, sceneInfo.venue.activity) <= sceneInfo.venue.activity.radius,
+    }),
     navigateTo,
     tapInteract,
     syncPhone,
+    canStartAirportHustle,
+    setRealisticLighting: (enabled) => engine.setRealisticLighting?.(enabled),
     /** Register the one listener the host uses to score a scene transition. */
     onSceneChange(listener) {
       sceneChangeListener = typeof listener === 'function' ? listener : null;
@@ -8404,6 +9654,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     get progress() {
       return objectiveProgress(run);
     },
+    openDecorateHome() {
+      return requestRoomBuild();
+    },
     get sceneName() {
       // The attached scene, not the mission it belongs to. This used to be
       // derived from the mission id and answered "airport" while the district
@@ -8420,6 +9673,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** QA hook: place the player for a framed acceptance run. */
     /** QA hook: put the driven car at a pose so a gate can be exercised. */
+    coopPose,
+    debugCoopGuests: () => guests.snapshot(),
+    coopGuests(peers) {
+      coopPeers = Array.isArray(peers) ? peers.slice(0, 3) : [];
+      if (!coopPeers.length) guests.clear();
+    },
     debugDrive({ x, z, speed = 0, heading = vanState.heading } = {}) {
       if (mode !== 'vehicle') return null;
       vanState = { ...vanState, x, z, speed, heading };
@@ -8684,8 +9943,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Re-seat the session's copy after a gameplay action replaced the save. */
     syncSave(next) {
       if (!next) return save;
+      const collect = sceneInfo?.openingKit && openingKitStatus(save)==='ready' &&
+        next.world?.entry?.chapterOneKit===true;
+      const gear=sceneInfo?.openingStudioGear;
+      const gearPacked=next.world?.entry?.movingDay?.done?.includes('gear');
+      const collectGear=gear&&gearPacked&&!save.world?.entry?.movingDay?.done?.includes('gear');
       save = next;
-      if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
+      const items=collect?sceneInfo.openingKit.children:collectGear?[gear]:null;
+      if(items&&mode==='foot') livePickup.start({actor:playerMesh,figure:playerFigure?.model,items,
+        reducedMotion:reduceItemMotion()});
+      if(sceneInfo?.openingKit) sceneInfo.openingKit.visible=save.world?.entry?.chapterOneKit!==true||
+        sceneInfo.openingKit.children.some(livePickup.owns);
+      if(gear&&!livePickup.owns(gear))gear.visible=!gearPacked;
+      if(['scene-family-home','scene-neighborhood'].includes(currentSceneId)&&!furnitureSeat)refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
+      if((onChesterLot()||['scene-apartments','scene-venue-studio-808'].includes(currentSceneId))&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),onChesterLot()?FAMILY_BUILD_UNIT:currentSceneId==='scene-venue-studio-808'?'808':'2b');
       hud.setSave?.(save);
       return save;
     },
@@ -9037,17 +10308,38 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         visibleTriangles += (node.geometry.index?.count || node.geometry.attributes.position?.count || 0) / 3;
       });
       return {
-        skinnedMeshes, visibleSkinnedMeshes, visibleTriangles,
+        rigId: playerMesh.uuid, skinnedMeshes, visibleSkinnedMeshes, visibleTriangles,
         x: playerMesh.position.x, y: playerMesh.position.y, z: playerMesh.position.z,
         rx: playerMesh.rotation.x, visible: playerMesh.visible && (!approvedOnly || !!playerFigure),
         cinematic: Boolean(cinematicPlayer?.active),
         bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       };
     },
+    debugSeating() {
+      return {player:furnitureSeat?{phase:furnitureSeat.phase,seat:furnitureSeat.seat.id,
+        body:playerMesh?.position?.toArray(),action:nextSeatedAction()?.kind||null}:null,
+        approach:furnitureApproach?.seat.id||null,indoor:indoorSeating.snapshot()};
+    },
+    debugItemMotion() {
+      const node=furnitureGhost?.node;
+      return {pickup:livePickup.snapshot(),preview:node?{
+        position:node.position.toArray(),yaw:node.rotation.y,valid:node.userData.placementValid
+      }:null};
+    },
+    debugPlacedFurniture() {
+      const live=sceneInfo?.playerFurniture;
+      const group=live?.group;
+      if(!group?.visible||group.parent!==sceneInfo.root)return [];
+      return group.children.map(node=>({
+        name:node.name,position:node.position.toArray(),meshes:node.getObjectsByProperty('isMesh',true).length,
+        collider:sceneInfo.colliders.some(box=>box.tag===node.name),
+      }));
+    },
     debugPose() {
       return {
         scene: currentSceneId,
         mode,
+        navigation: { journey: pinnedJourney, pendingVenue: pinnedMapVenue, target: navTarget?.id || null },
         player: {
           x: Number(player.x.toFixed(2)),
           y: Number((player.y || 0).toFixed(2)),
@@ -9096,7 +10388,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           kind: 'interior',
           open: Number(open.toFixed(2)),
           auto: door.auto !== false,
-          solid: open < DOOR_SOLID_BELOW,
+          solid: door.kind === 'overhead' ? Boolean(overheadBarrier(door.lift, FOOT.height)) : door.solidLeaf || open < DOOR_SOLID_BELOW,
+          ...(door.kind === 'overhead' ? { clearance: Number(openClearance(door.lift).toFixed(3)) } : {}),
           x: door.hingeX,
           z: door.hingeZ,
           width: door.width,
@@ -9119,7 +10412,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (interior) {
         interior.open = open === true ? 1 : open === false ? 0 : Math.max(0, Math.min(1, Number(open) || 0));
         interior.auto = auto;
-        if (interior.group) interior.group.rotation.y = interior.open * (interior.swing || Math.PI * 0.55) * (interior.hingeSide < 0 ? -1 : 1);
+        if (interior.setOpen) interior.setOpen(interior.open);
+        else if (interior.group) interior.group.rotation.y = interior.open * (interior.swing || Math.PI * 0.55) * (interior.hingeSide < 0 ? -1 : 1);
         return { id, open: interior.open, auto };
       }
       const key = String(id).replace(/^vehicle-/, '');
@@ -9228,6 +10522,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         boom: round(Math.hypot(position.x - cameraTarget.x, position.z - cameraTarget.z)),
         fov: round(camera.fov),
         near: camera.near,
+        far: camera.far,
+        fog: { near:engine.scene.fog?.near ?? null, far:engine.scene.fog?.far ?? null },
         inside: inside ? { tag: inside.tag || null, minX: inside.minX, maxX: inside.maxX, minZ: inside.minZ, maxZ: inside.maxZ } : null,
       };
     },
@@ -9328,9 +10624,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         plan: crownShowPlan(save, { day: cityDay, hour: cityHour }).status,
       };
     },
+    /** QA hook: in-world cover surfaces, including the bus attachment. */
+    debugChartCovers() {
+      const covers = [];
+      sceneInfo?.root?.traverse((node) => {
+        if (!node.isMesh || !node.userData.tggChartCover) return;
+        covers.push({ name:node.name, visible:node.visible, title:node.userData.tggSignText,
+          texture:node.material.map.id, uploads:node.material.map.version, parent:node.parent?.name });
+      });
+      return covers;
+    },
     /** QA hook: jump the city clock to an hour so schedules can be checked. */
     debugSetHour(hour) {
       cityHour = ((Number(hour) % 24) + 24) % 24;
+      syncChartCover();
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
       syncStreetLife();
@@ -10203,6 +11510,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         violations,
         signals: traffic?.signalSnapshot?.() || null,
         vehicles: sceneInfo?.localTraffic?.snapshot() || traffic?.vehicleSnapshot?.(8) || null,
+        chesterSeating:sceneInfo?.chesterSocial?.snapshot?.()||null,
+        chesterLaneBodies:sceneInfo?.localTraffic?.obstacleBoxes?.()||null,
         trafficLanes: traffic?.laneSnapshot?.() || null,
         pedestrians: traffic?.snapshot?.() || null,
         hour: Number(cityHour.toFixed(2)),

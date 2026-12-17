@@ -159,3 +159,27 @@ test('the Vault pitch camera sees past the chandelier without blocking the aisle
   });
   assert.equal(offAxis.collision.collided, false);
 });
+
+test('Vault gets a neutral exit and warm set without a third light, new shadows, or new collision', () => {
+  const restore = installCanvasStub();
+  try {
+    const venue = venueById('the-vault');
+    const room = buildInterior(venue, { settings:{ id:'mobile-low' } });
+    const door = room.root.getObjectByName('venue-exit-door');
+    const amber = room.root.getObjectByName('vault-baked-amber-set-pool');
+    assert.equal(room.lights.length, 2);
+    assert.equal(room.lights.every(l => l.isPointLight && !l.castShadow),true);
+    assert.equal(room.lights[0].color.getHexString(),'e0e8e9');
+    assert.equal(room.lights[1].color.getHexString(),'ffb767');
+    assert.ok(amber?.isMesh && amber.material.isMeshBasicMaterial && !amber.material.depthWrite);
+    assert.ok(room.root.getObjectByName('vault-amber-host-desk'));
+    assert.ok(door.children[0].material.emissiveIntensity < 0.5);
+    assert.deepEqual(room.spawn, venue.spawn);
+    assert.deepEqual(room.exit, venue.exit);
+    assert.deepEqual(room.activity, venue.activity);
+    assert.deepEqual(room.doors.map(x => [x.id,x.width,x.open]), [['venue-exit',3.2,1]]);
+    assert.ok(room.colliders.every(x => !x.tag.startsWith('vault-baked')));
+    const theCurrent = buildInterior(venueById('the-current'));
+    assert.equal(theCurrent.root.getObjectByName('vault-baked-amber-set-pool'),undefined);
+  } finally { restore(); }
+});

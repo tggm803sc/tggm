@@ -3,7 +3,7 @@
  * mission unlock, and never store transient velocity or half-completed doors.
  */
 export const POSITION_SCENES = Object.freeze([
-  'scene-family-home','scene-neighborhood','scene-corridor','scene-apartments','scene-district','scene-airport'
+  'scene-family-home','scene-neighborhood','scene-corridor','scene-apartments','scene-district','scene-airport','scene-clt-tour','scene-tour-hub'
 ]);
 const finite = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 100000;
 const pose = value => value && [value.x,value.z,value.heading].every(finite);

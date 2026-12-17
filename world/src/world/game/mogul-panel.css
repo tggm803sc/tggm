@@ -1,0 +1,10 @@
+.mogul-picture { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.4rem; background: #181829; }
+.mogul-panel { display: grid; gap: 0.7rem; padding-bottom: 0.6rem; }
+.mogul-card { display: grid; gap: 0.55rem; padding: 0.9rem; border: 1px solid #ffffff24; border-radius: 0.8rem; }
+.mogul-card h3, .mogul-card p, .mogul-panel [role="status"] { margin: 0; }
+.mogul-row { display: grid; gap: 0.5rem; border-top: 1px solid #ffffff18; padding-top: 0.65rem; }
+.mogul-field { display: grid; gap: 0.3rem; font-size: 0.8rem; }
+.mogul-field select { padding: 0.5rem; min-width: 0; border-radius: 0.4rem; color: #fff2dc; background: #242032; border: 1px solid #ffffff32; }
+.mogul-action { min-height: 2.75rem; padding: 0.5rem; border-radius: 0.4rem; color: #fff2dc; background: #342a40; border: 1px solid #ffffff32; text-align: left; }
+.mogul-action:disabled { opacity: 0.46; cursor: default; }
+.mogul-action:focus-visible, .mogul-field select:focus-visible { outline: 2px solid #e7ad70; outline-offset: 2px; }

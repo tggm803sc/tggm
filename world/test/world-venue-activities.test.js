@@ -3,10 +3,19 @@ import assert from 'node:assert/strict';
 
 import { VENUES, applyVenueAction, emptyVenueState } from '../src/world/venues.js';
 import { VENUE_ACTIVITY_SCRIPTS, venueActivityScript } from '../src/world/venue-activities.js';
+import { UPTOWN_CLUBS, uptownClub } from '../src/world/uptown-club-catalog.js';
 
-test('every enterable venue has a playable activity sequence and outcome', () => {
+test('enterable venues have a scripted outcome or a dedicated residency', () => {
   for (const venue of VENUES) {
     const script = venueActivityScript(venue.id);
+    if (uptownClub(venue.id)) {
+      // These stages settle timed, chosen setlists through the residency
+      // ledger, not through the old generic once-a-day payout.
+      assert.equal(venue.activity.id, 'residency');
+      assert.equal(script, null);
+      assert.equal(applyVenueAction(venue.id, emptyVenueState(), 'residency', { day: 1 }), null);
+      continue;
+    }
     assert.ok(script, `${venue.id} has an activity script`);
     assert.ok(script.action, `${venue.id} names its outcome action`);
     assert.equal(
@@ -30,7 +39,8 @@ test('every enterable venue has a playable activity sequence and outcome', () =>
   }
 });
 
-test('activity scripts and venue ids stay in lockstep', () => {
-  assert.deepEqual(Object.keys(VENUE_ACTIVITY_SCRIPTS).sort(), VENUES.map((venue) => venue.id).sort());
+test('scripted activities and standalone residencies cover every venue exactly once', () => {
+  const activityIds = [...Object.keys(VENUE_ACTIVITY_SCRIPTS), ...UPTOWN_CLUBS.map(club => club.id)];
+  assert.deepEqual(activityIds.sort(), VENUES.map(venue => venue.id).sort());
   assert.equal(venueActivityScript('unknown-venue'), null);
 });

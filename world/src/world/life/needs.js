@@ -4,6 +4,7 @@
  * stress is the only inverse metric (100 = stressed).
  * Rest is credited for simulated minutes actually seated, not button clicks.
  */
+import { creditRestMoodlet } from './moodlets.js';
 import { readSlice, writeSlice } from './life-save.js';
 
 export const DEFAULT_NEEDS=Object.freeze({energy:62,mood:58,inspiration:54,social:46,comfort:65,hunger:75,stress:25});
@@ -38,7 +39,7 @@ export function needMood(stats){
  * active simulation time and flushes on the existing clock-save boundary.
  * No offline decay, wall-clock catch-up or rewards for repeated interactions.
  */
-export function advanceNeeds(save,{activeMinutes=0,seatedMinutes=0}={},at=Date.now()){
+export function advanceNeeds(save,{activeMinutes=0,seatedMinutes=0,hour,day}={},at=Date.now()){
  if(!save||!Number.isFinite(activeMinutes)||!Number.isFinite(seatedMinutes)||activeMinutes<=0||seatedMinutes<0||seatedMinutes>activeMinutes)return save;
  // Cap a single sample to prevent malformed clock input from draining a save.
  const active=Math.min(activeMinutes,120);
@@ -51,5 +52,6 @@ export function advanceNeeds(save,{activeMinutes=0,seatedMinutes=0}={},at=Date.n
   hunger:-active*0.10,
  };
  const activities=readSlice(save,'activities',()=>({stats:DEFAULT_NEEDS,history:[],last:null,count:0}));
- return writeSlice(save,'activities',{...activities,stats:needEffects(activities.stats,effects)},'life-needs:clock',at);
+ const next = writeSlice(save,'activities',{...activities,stats:needEffects(activities.stats,effects)},'life-needs:clock',at);
+ return creditRestMoodlet(next,{seatedMinutes:seated,hour,day},at);
 }

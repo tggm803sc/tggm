@@ -46,6 +46,17 @@
         }
       }
     },
+    "/v1/progress": {
+      "get": {
+        "operationId": "getProjectProgress",
+        "summary": "Report milestone coverage and recorded evidence for registered projects",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Progress report. Completion is null for projects without milestones." },
+          "401": { "description": "Internal bearer authorization required." }
+        }
+      }
+    },
     "/v1/save-everything": {
       "post": {
         "operationId": "saveEverything",

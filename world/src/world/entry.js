@@ -171,9 +171,11 @@ export function readEntry(save) {
       missionId: raw.missionId || null,
       suspendedMission: raw.suspendedMission || null,
       ...(raw.starterGaragePending === true ? { starterGaragePending: true } : {}),
+      ...(raw.chapterOneKit === true ? { chapterOneKit: true } : {}),
       movingDay: {
         done: Array.isArray(raw.movingDay?.done) ? raw.movingDay.done : [],
         startedAt: Number(raw.movingDay?.startedAt) || 0,
+        ...(raw.movingDay?.firstNightClosed === true ? { firstNightClosed: true } : {}),
       },
       startedAt: Number(raw.startedAt) || 0,
       legacy: false,
@@ -311,9 +313,8 @@ export function enterCampaign(save, missionId = 'm1-01-deadline-gate-9', at = Da
 /**
  * Moving Day — the first chapter, and the smallest complete one.
  *
- * Every objective is wired to a real action. There is no "talk to your family"
- * row here because the family home is not built yet, and a checklist step that
- * cannot be completed is a bug wearing a feature's clothes.
+ * Every objective is wired to a real action. The optional porch departure
+ * shares the same checklist and never resets the established garage route.
  */
 export const MOVING_DAY = Object.freeze([
   { id: 'wake', label: 'Wake up', hint: 'Stand up in your bedroom.' },
@@ -368,7 +369,7 @@ export function continueDecision(save, { nextMissionId = null } = {}) {
     return { kind: 'free-roam', target: 'scene-corridor', label: 'Continue Your Story', detail: 'On I-77 · resume the drive toward Charlotte' };
   }
   if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'first-apartment') {
-    return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: 'At 721 East · continue your Charlotte life' };
+    return { kind: 'free-roam', target: 'scene-apartments', label: 'Continue Your Story', detail: moving.chapterClosed ? 'At 721 East · Moving Day complete · continue your Charlotte life' : 'At 721 East · continue your Charlotte life' };
   }
   if (['new-life','free-roam'].includes(entry.mode) && entry.stage === 'chester') {
     return { kind: 'free-roam', target: 'scene-neighborhood', label: 'Continue Your Story', detail: 'In Chester · continue Moving Day' };
@@ -425,6 +426,31 @@ export function awaitingStarterGarageDeparture(save) {
   return entry?.mode === 'new-life' && entry.stage === 'family-home' && entry.starterGaragePending === true;
 }
 
+/** The notebook and keys are on the entry shelf after the kitchen goodbye. */
+export const CHAPTER_ONE_KIT = Object.freeze({
+  id: 'chapter-one-kit', x: 1.8, z: 5.92, radius: 0.78,
+  label: 'Pick up your studio notebook and car keys',
+  prompt: 'Pick up your studio notebook and car keys',
+});
+
+export function openingKitStatus(save) {
+  if (!awaitingStarterGarageDeparture(save)) return 'unavailable';
+  if (save.world.entry.chapterOneKit === true) return 'collected';
+  const done = save.world.entry.movingDay?.done;
+  return done?.includes('wake') && done.includes('family') ? 'ready' : 'waiting';
+}
+
+export function collectOpeningKit(save, at = Date.now()) {
+  if (openingKitStatus(save) !== 'ready') return { ok: false, save };
+  return { ok: true, save: withEntry(save, { ...readEntry(save), chapterOneKit: true }, at) };
+}
+
+/** Both the walking and interact-door routes use this same saved transition. */
+export function recordStarterPorchDeparture(save, at = Date.now()) {
+  return openingKitStatus(save) === 'collected'
+    ? recordStarterGarageDeparture(save, at) : { ok: false, save };
+}
+
 export function recordStarterGarageDeparture(save, at = Date.now()) {
   if (!awaitingStarterGarageDeparture(save)) return { ok: false, save };
   const completed = completeMovingDay(save, 'leave', at);
@@ -440,7 +466,10 @@ export function movingDayState(save) {
     origin: entry.origin,
     done: [...done],
     total: MOVING_DAY.length,
+    // The existing departure checklist still drives the same story gates.
+    // Finishing the first night is a separate, explicit closing action.
     complete: done.size >= MOVING_DAY.length,
+    chapterClosed: entry.movingDay.firstNightClosed === true,
     rows: MOVING_DAY.map((row) => ({
       ...row, done: done.has(row.id),
       ...(awaitingStarterGarageDeparture(save) && row.id === 'load'
@@ -478,7 +507,7 @@ export function completeMovingDay(save, id, at = Date.now()) {
     already: false,
     state,
     line: state.complete
-      ? `Moving Day complete · ${row.label} · ${state.total}/${state.total}`
+      ? `Moving Day · home checklist complete · finish your first night at 721 East`
       : `Moving Day · ${row.label} · ${done.size}/${state.total}`,
   };
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import crypto from 'node:crypto';
+import {projectProgress} from './progress.mjs';
 import {verifyPatchApproval} from '../tgg-intelligence/patch-approval.mjs';
 import {initSnapshots,createSnapshot,getSnapshot,listSnapshots,createAsset,getAsset,listAssets,recordEvent,listEvents,createSaveManifest,getSaveManifest,listSaveManifests,getLatestSave,createPatchApprovalRecord,getPatchApprovalRecord,listPatchApprovalRecords,consumePatchApprovalRecord} from './state-store.mjs';
 
@@ -35,7 +36,7 @@ async function projectsAppManifest(){
     capabilities:[
       'project-registry','snapshots','assets','events','save-everything',
       'sealed-save-manifests','latest-save-pointer','bundle-sha256-verification','patch-approval-ledger','one-time-approval-consumption',
-      'source-bridge','higgsfield-bridge','ci-receipts'
+      'source-bridge','higgsfield-bridge','ci-receipts','project-progress'
     ]
   };
 }
@@ -428,6 +429,11 @@ http.createServer(async(req,res)=>{
     }
     if(req.method==='GET'&&url.pathname==='/v1/projects'&&!internalAuthorized(req))return send(res,401,{ok:false,error:'internal_authorization_required'});
     if(req.method==='GET'&&url.pathname==='/v1/projects')return send(res,200,{ok:true,...data});
+    if(req.method==='GET'&&url.pathname==='/v1/progress'){
+      if(!internalAuthorized(req))return send(res,401,{ok:false,error:'internal_authorization_required'});
+      const plan=JSON.parse(await fs.readFile(path.join(ROOT,'progress-plan.json'),'utf8'));
+      return send(res,200,{ok:true,...projectProgress(data,plan)});
+    }
     if(req.method==='GET'&&url.pathname==='/v1/dashboard')return send(res,200,{ok:true,...await dashboardState()});
     if(req.method==='POST'&&url.pathname==='/v1/save-everything'){
       const saved=await saveEverything(await body(req));

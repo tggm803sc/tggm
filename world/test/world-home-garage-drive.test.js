@@ -9,7 +9,7 @@ import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
 import { buildFamilyHome, HOME_GARAGE_BAY } from '../src/world/game/family-home.js';
 import { GARAGE_DRIVE } from '../src/world/game/home-garage.js';
-import { doorPanels } from '../src/world/game/door-collision.js';
+import { fullTravel, GARAGE_OVERHEAD, overheadBarrier } from '../src/world/game/garage-overhead.mjs';
 import { moveCapsule } from '../src/world/game/foot-physics.js';
 import { resolveVehicleFootprint } from '../src/world/driving.js';
 import { createCareerSave } from '../src/world/save.js';
@@ -72,10 +72,11 @@ test('the car can be driven from the drive, through the gate, into the bay', () 
   assert.equal(throughGate.blocked, false, 'the gate is open to the apron');
   assert.ok(throughGate.z < 8.0, `the walker stands on the apron (${throughGate.z})`);
 
-  // On through the open carriage doors into the bay.
-  const doors = h.doors.filter((door) => door.id.startsWith('chester-garage-carriage-'));
-  assert.equal(doors.length, 2);
-  const open = [...h.colliders, ...doorPanels(doors.map((door) => ({ ...door, open: 1 })))];
+  // On through the open overhead door into the bay.
+  const door = h.doors.find((door) => door.id === 'chester-garage-overhead');
+  assert.ok(door.group.isInstancedMesh);
+  assert.equal(overheadBarrier(fullTravel(GARAGE_OVERHEAD), 1.7), null);
+  const open = h.colliders;
   const intoBay = moveCapsule({ x: 12.7, y: 0, z: 7.0 }, 0, -4.2, open);
   assert.equal(intoBay.blocked, false, 'the open bay takes the walker');
   assert.ok(intoBay.z < 3.0, `the walker reaches the bay (${intoBay.z})`);
@@ -85,21 +86,22 @@ test('the car can be driven from the drive, through the gate, into the bay', () 
   assert.ok(GARAGE_DRIVE.gate.maxX - GARAGE_DRIVE.gate.minX >= 2.4);
 });
 
-test('a shut carriage door stops the car; open leaves clear the way', () => {
+test('a shut overhead door stops the car; the rolled panels clear the way', () => {
   const h = buildFamilyHome({ settings: { dynamicLights: 0 } });
-  const doors = h.doors.filter((door) => door.id.startsWith('chester-garage-carriage-'));
+  assert.ok(h.doors.some((door) => door.id === 'chester-garage-overhead'));
   const car = { x: 12.7, z: 7.8, heading: Math.PI, speed: 5 };
 
-  const closed = doorPanels(doors.map((door) => ({ ...door, open: 0 })));
-  assert.equal(closed.length, 2, 'both leaves block when shut');
+  const closed = [overheadBarrier(0, 2.3)];
+  assert.ok(closed[0], 'the closed panel blocks even a tall vehicle');
   const blocked = resolveVehicleFootprint(car, closed, { radius: 0.95, halfLength: 2.2 });
   assert.ok(blocked.impact > 0, 'the car meets the shut doors');
   // The body is pushed out of the leaf; the point is that it does not enter
   // the bay past the door line.
   assert.ok(blocked.z > 5.4, `the car stays outside the bay (${blocked.z})`);
 
-  const open = doorPanels(doors.map((door) => ({ ...door, open: 1 })));
-  assert.equal(open.length, 0, 'open leaves are not solids');
+  const barrier = overheadBarrier(fullTravel(GARAGE_OVERHEAD), 2.3);
+  assert.equal(barrier, null, 'rolled above the van roof');
+  const open = [barrier].filter(Boolean);
   const through = resolveVehicleFootprint(car, open, { radius: 0.95, halfLength: 2.2 });
   assert.equal(through.impact, 0, 'the car rolls through');
   assert.equal(through.z, car.z);
@@ -123,8 +125,8 @@ test('the old driveway save can still park in the bay and leave its car', () => 
   const parked = session.debugDrive({ x: 12.0, z: 1.2, heading: Math.PI, speed: 0 });
   assert.ok(parked, 'the car can be placed in the bay');
   for (let i = 0; i < 120; i += 1) session.debugTick(1 / 60);
-  const leaves = session.debugDoorStates().filter((door) => door.id.startsWith('chester-garage-carriage-'));
-  assert.ok(leaves.length === 2 && leaves.every((door) => door.open > 0.8), 'both leaves opened for the car');
+  const gate = () => session.debugDoorStates().find((door) => door.id === 'chester-garage-overhead');
+  assert.ok(gate()?.clearance > 2.3, 'panel cleared the van roof');
 
   session.debugExitVehicle();
   for (let i = 0; i < 120; i += 1) session.debugTick(1 / 60);
@@ -132,4 +134,15 @@ test('the old driveway save can still park in the bay and leave its car', () => 
   assert.equal(session.debugDriveState().mode, 'foot');
   assert.ok(foot.x > 9.15 && foot.x < 14.65, `stepped out in the garage (${foot.x})`);
   assert.ok(foot.z > -2.6 && foot.z < 5.6, `stepped out in the garage (${foot.z})`);
+
+  // A parked vehicle still owns its sill safety footprint after the player leaves.
+  session.debugSetVan(12.2, 5.6, Math.PI);
+  session.debugTeleport(0, 0, 0);
+  for (let i = 0; i < 150; i += 1) session.debugTick(1 / 60);
+  assert.ok(gate()?.clearance > 2.3, 'an unoccupied stopped car holds the door overhead');
+  assert.equal(session.debugDriveState().speed, 0);
+  session.debugSetVan(12.2, 1.2, Math.PI);
+  for (let i = 0; i < 150; i += 1) session.debugTick(1 / 60);
+  assert.equal(gate().open, 0, 'clear sill can close after the body moves away');
+  session.destroy();
 });

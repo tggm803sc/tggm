@@ -75,10 +75,27 @@ try {
  const dialog=page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
  await dialog.waitFor();
  assert.equal(await button('Apply layout').isEnabled(),false);
+ await tap('Browse prebuilt furniture');
+ const catalog=dialog.getByRole('region',{name:'Expandable furniture catalog'});
+ await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('side-table');
+ const card=catalog.getByRole('button',{name:'Side table · $65',exact:true});
+ assert.equal(await card.locator('svg[data-furniture-form="table"]').count(),1);
+ await card.tap();
+ assert.equal(await dialog.getByRole('heading',{name:'2B floor plan'}).evaluate(n=>document.activeElement===n),true);
+ await dialog.getByRole('button',{name:'Grid 12.25, 7',exact:true}).tap();
+ await tap('Place / move');
+ await dialog.getByText(/Layout cost \$65/).waitFor();
+ assert.equal((await state()).cash,before.cash);
+ assert.equal((await state()).room?.items?.length||0,0);
+ await screenshot('2b-catalog-placement');
+ await tap('Cancel');await dialog.waitFor({state:'hidden'});
+ await act(/build \/ buy/);
  await tap('Preview Recording corner');
  await dialog.getByText(/Layout cost \$120/).waitFor();
  assert.equal((await state()).cash,before.cash);
  assert.equal((await state()).room?.items?.length||0,0);
+ const smart=dialog.getByRole('region',{name:'Smart furniture previews'});
+ await smart.getByText(/Studio stool.*Sit.*Clear approach/i).waitFor();
  await screenshot('2b-touch-checkout');
  await tap('Cancel');await dialog.waitFor({state:'hidden'});
  assert.equal((await state()).cash,before.cash);
@@ -109,5 +126,42 @@ try {
  assert.deepEqual(continued.room,bought.room);
  assert.equal(continued.lease,'2b');
  assert.equal(continued.keys,true);
+ // Keep the just-restored room and add one real fridge through the touch UI.
+ await stage(12.5,5.2);
+ await act(/build \/ buy/);
+ await tap('Browse prebuilt furniture');
+ await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('tgg-compact-fridge');
+ await catalog.getByRole('button',{name:'TGG compact fridge · $145',exact:true}).tap();
+ await tap('Rotate 90°');
+ let chosen=null;
+ for(const label of ['Grid 13.25, 6.25','Grid 13.5, 6.5','Grid 11.75, 6.5','Grid 12, 6.25','Grid 12.75, 6.25','Grid 13.5, 7.25']){
+  await dialog.getByRole('button',{name:label,exact:true}).tap();
+  if(await dialog.getByText(/TGG compact fridge fits here/).count()){chosen=label;break;}
+ }
+ assert.ok(chosen,'Find a valid fridge tile without blocking existing furniture');
+ await tap('Place / move');
+ await dialog.getByText(/Layout cost \$145/).waitFor();
+ assert.equal((await state()).cash,continued.cash);
+ await tap('Apply layout');
+ await dialog.waitFor({state:'hidden'});
+ const withFridge=await state();
+ const fridge=withFridge.room.items.find(i=>i.catalogId==='tgg-compact-fridge');
+ assert.ok(fridge);
+ assert.equal(fridge.rotation,270);
+ assert.equal(withFridge.cash,continued.cash-145);
+ const modelCount=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugHide({name:'tgg-generated-fridge',visible:true}));
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugHide({name:'tgg-generated-fridge',visible:true})===1);
+ assert.equal(await modelCount(),1);
+ await page.evaluate(({x,z})=>window.__TGG_WORLD__.session.debugObserve({x:x+.74,y:1.23,z:z-.7,tx:x,ty:.45,tz:z}),fridge);
+ await paint();await screenshot('2b-real-fridge');await camera(false);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await tap(/^continue(?:\s|$)/i);
+ await page.waitForFunction(()=>window.__TGG_WORLD__?.save?.world?.life?.apartment?.furnitureRoom?.items?.length===3,null,{timeout:90000});
+ const restored=await state();
+ assert.deepEqual(restored.room,withFridge.room);
+ assert.equal(restored.cash,withFridge.cash);
+ assert.equal(restored.lease,'2b');
+ assert.equal(restored.keys,true);
+ console.log('PASS: real fridge model mounted, rotated 270 degrees, charged exactly $145, and survived Continue.');
  console.log(JSON.stringify({result:'PASS',input:'emulated Android touch',staged:['leasing-office','2B build point'],transaction:{cost:120,cash:continued.cash},mountedItems:continued.room.items,seatUsed:true,continuePreserved:true}));
 } finally { await browser.close(); }
