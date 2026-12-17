@@ -31,6 +31,7 @@ import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './tr
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
 import { chesterPlantGeometry } from './chester-vegetation.js';
+import { buildChesterFrontYards } from './chester-front-yards.js';
 import { buildChesterResidentialBlock } from './chester-residential-block.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { buildFamilyFrontage, buildStackhouseRoof } from './family-frontage.js';
@@ -463,7 +464,7 @@ function streetDressing(root) {
 
 function plantPlacements() {
   const trees=[[-12.4,4.4,6.8],[17.3,4.3,7.5],[-22.5,4.5,5.5],[31.9,20.7,5.8],
-    [-38.3,5.0,6.5],[-19.8,30.2,9.1],[15.9,38.4,8.5],[38.3,35.4,8.7],
+    [-37.8,-21.1,6.2],[39.6,-19.4,7.0],[-60.8,-26.3,7.5],[31.2,-20.8,6.4],[-20.8,-9.8,6.0],[20.8,-12.4,6.8],[-38.3,5.0,6.5],[-19.8,30.2,9.1],[15.9,38.4,8.5],[38.3,35.4,8.7],
     [PARK.x-8,PARK.z+7,7.3],[PARK.x+8,PARK.z+7,8.4],
     [-121,3.6,8.2],[-105,4.8,7.1],[-94,3.2,9.2],[-76,1.4,7.9],[-44,-1.4,9.1],[-65,-3.2,7.9],
     [46,-2.4,7.7],[67,2.1,9.1],[87,5.1,8.7],[115,3.1,9.5],[130,-4.8,7.5],[154,-3.7,9.1],
@@ -690,7 +691,7 @@ export function buildChesterThresholdView({ settings = {} } = {}) {
   const roadMat = chesterRoadMaterial(settings);
   buildStreetGround(root);
   buildStreetSurfaces(root, roadMat);
-  buildFamilyStreetMouth(root);
+  buildFamilyStreetMouth(root,{detail:false});
   streetDressing(root);
   // Opposite landmarks use the actual facade/world coordinates; no off-map
   // proxy blocking the view. Stock, checkout staff and hinges mount in town.
@@ -718,7 +719,7 @@ const FAMILY_FRONT_PAVING = Object.freeze([
   {x:FAMILY_FALLBACK_CAR.x,w:5.4,start:12.57-CHESTER_HOUSE_SETBACK,end:northCurb,y:.025,top:.065,tag:'chester-family-drive-extension'},
   {x:FAMILY_DRIVEWAY.x,w:FAMILY_DRIVEWAY.width,start:9.55-CHESTER_HOUSE_SETBACK,end:northCurb,y:.025,top:.065,tag:'chester-garage-driveway-mouth'},
 ]);
-function buildFamilyStreetMouth(root) {
+function buildFamilyStreetMouth(root,{detail=true}={}) {
   function apron(w,d,x,y,z,name) {
     const mesh=box(w,.08,d,STREET_SLAB,[x,y,z]);
     projectChesterUV(mesh.geometry,2.4);
@@ -738,6 +739,19 @@ function buildFamilyStreetMouth(root) {
       mesh.geometry=mergeGeometries([original,joint]);
       original.dispose();joint.dispose();
     }
+  }
+  // Subtle poured-concrete control joints, drawn only over the private
+  // pavement. They are paint-thin and leave the real driving surface alone.
+  const joints=[];
+  for(const p of (detail?FAMILY_FRONT_PAVING.filter(row=>row.x!==0):[])) {
+    for(let xz=p.start+2.25;xz<northWalkInside-.28;xz+=2.95) {
+      joints.push(new THREE.PlaneGeometry(p.w-.17,.037).rotateX(-Math.PI/2).translate(p.x,p.top+.002,xz));
+    }
+  }
+  if(joints.length){
+    const mesh=new THREE.Mesh(mergeGeometries(joints),new THREE.MeshStandardMaterial({color:'#8c8679',roughness:.96}));
+    mesh.name='chester-family-concrete-joints';root.add(mesh);
+    for(const g of joints)g.dispose();
   }
   const garageMouth = FAMILY_DRIVEWAY;
   plaque(root, 'stackhouse-garage', 'FAMILY GARAGE', {
@@ -782,7 +796,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   highwaySign(root, TOWN_EXIT.signX-28, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
   highwaySign(root, TOWN_EXIT.triggerX+2, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
 
-  root.add(buildChesterResidentialBlock());
+  const frontYards=buildChesterFrontYards();
+  root.add(buildChesterResidentialBlock(),frontYards.root);
+  colliders.push(...frontYards.colliders);
   const overhead=stackhouse(root, HOUSES.find(row=>row.player), colliders);
   // Preserve the existing neighborhood wayfinding as porch nameplates.
   HOUSES.forEach(row => {

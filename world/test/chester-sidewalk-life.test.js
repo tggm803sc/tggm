@@ -4,6 +4,7 @@ import { Box3,Matrix4,Vector3 } from 'three';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import {
   buildChesterSidewalkLife,CHESTER_PARKED_CARS,CHESTER_SIDEWALK_WALKERS,sampleChesterWalker,
+  CHESTER_YARD_PLAY,sampleChesterDog,sampleChesterYardPlay,
 } from '../src/world/game/chester-sidewalk-life.js';
 import { HOUSES,STREETS,chesterResidentialLot } from '../src/world/life/neighborhood.js';
 
@@ -97,4 +98,54 @@ test('Mobile Low walks at 15 Hz in seven instanced draws, with static distinct p
   assert.ok(bodies.reduce((n,m)=>n+m.geometry.index.count*m.count/3,0)<19000);
   first.update(-19);first.update(NaN);
   assert.deepEqual(first.snapshot(),after);
+});
+
+
+test('leashed dogs stay together with their adults and within real, continuous pavement',()=>{
+  const fixture=buildNeighbourhood({settings:{quality:'high'}});
+  const walk=fixture.root.getObjectByName('chester-cut-sidewalks');
+  const m=new Matrix4();fixture.root.updateMatrixWorld(true);walk.geometry.computeBoundingBox();
+  const bounds=Array.from({length:walk.count},(_,i)=>{
+    walk.getMatrixAt(i,m);
+    return walk.geometry.boundingBox.clone().applyMatrix4(m.premultiply(walk.matrixWorld));
+  });
+  const people=CHESTER_SIDEWALK_WALKERS.filter(w=>/walker-(rowan|pierre)$/.test(w.id));
+  assert.equal(people.length,2);
+  const life=fixture.sidewalkLife;
+  for(const who of people)for(let i=0;i<210;i++){
+    const a=sampleChesterWalker(who,i*.16),d=sampleChesterDog(who,i*.16);
+    assert.ok(Math.hypot(a.x-d.x,a.z-d.z)<.67);
+    assert.ok(bounds.some(b=>d.x>=b.min.x+.56&&d.x<=b.max.x-.56&&d.z>=b.min.z+.45&&d.z<=b.max.z-.45),who.id+' dog clearance');
+  }
+  const before=life.snapshot();
+  const first=life.root.getObjectByName('chester-sidewalk-dog-rowan-dog');
+  const leash=life.root.getObjectByName('chester-sidewalk-dog-rowan-dog-leash');
+  assert.equal(first.children.length,8);assert.ok(leash.isLine);
+  const joints=leash.geometry.attributes.position.array.slice();
+  for(let i=0;i<90;i++)life.update(1/60);
+  assert.notDeepEqual(before.dogs,life.snapshot().dogs);
+  assert.notDeepEqual(joints,leash.geometry.attributes.position.array);
+});
+
+test('children and ball animate inside two front lawns, with driveway and solid clearance',()=>{
+  const {sidewalkLife:life,colliders}=buildNeighbourhood({settings:{quality:'high'}});
+  const mobile=buildChesterSidewalkLife({settings:{mobile:true}});
+  assert.equal(life.snapshot().yardPlay.length,2);assert.equal(mobile.snapshot().yardPlay.length,1);
+  for(const patch of CHESTER_YARD_PLAY){
+    const {front,lot,drive}=chesterResidentialLot(HOUSES.find(r=>r.id===patch.house));
+    let first=null;
+    for(let i=0;i<200;i++){
+      const f=sampleChesterYardPlay(patch,i*.17);
+      for(const p of [f.ball,...f.kids]){
+        assert.ok(p.x>lot.minX+.31&&p.x<lot.maxX-.31);
+        assert.ok(p.z>front+1.35&&p.z<lot.maxZ-1.7);
+        assert.ok(Math.abs(p.x-drive.x)>drive.width*.5+.65);
+        assert.ok(colliders.every(c=>c.minX===undefined||p.x+.34<=c.minX||p.x-.34>=c.maxX||p.z+.34<=c.minZ||p.z-.34>=c.maxZ),patch.id+' avoids static obstacles');
+      }
+      assert.ok(Math.hypot(f.kids[0].x-f.kids[1].x,f.kids[0].z-f.kids[1].z)>2.20);
+      assert.ok(f.kids.every(k=>Math.hypot(k.x-f.ball.x,k.z-f.ball.z)>.43));
+      if(i===0)first=f;
+      if(i===13)assert.notDeepEqual(f,first);
+    }
+  }
 });

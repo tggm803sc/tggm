@@ -133,7 +133,7 @@ export function buildChesterResidentialBlock() {
       const end=southLot ? drive.maxZ-1.8 : drive.minZ+1.8;
       const apron=new THREE.BoxGeometry(5.4,.062,3.6);
       add('concrete',apron,'#a9a79c',g=>g.translate(drive.x,.03,end),concrete);
-      const mailboxZ=roadEdge+(southLot ? 2.75 : -2.75);
+      const mailboxZ=roadEdge+(southLot ? 3.75 : -3.75);
       const mailboxX=drive.x+drive.width*.5+.52;
       const worldBox=(color,w,h,d,x,y,z)=>add('trim',new THREE.BoxGeometry(w,h,d),color,g=>g.translate(x,y,z));
       worldBox('#736851',.13,1.01,.13,mailboxX,.505,mailboxZ);

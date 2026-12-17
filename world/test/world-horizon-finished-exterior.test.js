@@ -44,3 +44,26 @@ test('usable glazing and hinge-local mirrors show the existing four-seat cabin',
   assert.ok(auto.getObjectByName('horizon-windscreen-glass').material.opacity < 0.3);
   assert.equal(buildVehicle('performance-sedan').getObjectByName('horizon-mirror-left'), undefined);
 });
+
+
+test('Horizon has a single clear pane per hinged door and untinted cabin sightlines', () => {
+  const car = buildVehicle('family-sedan');
+  car.updateMatrixWorld(true);
+  for (const [id, {group}] of Object.entries(car.userData.doors)) {
+    const pane = group.getObjectByName('horizon-side-glass-' + id);
+    assert.equal(pane.material.side, THREE.DoubleSide);
+    assert.equal(pane.material.forceSinglePass, true);
+    assert.equal(pane.material.depthWrite, false);
+    assert.ok(pane.material.opacity <= 0.15);
+    const side = id.endsWith('right') ? 1 : -1;
+    const crossing = new THREE.Raycaster(
+      new THREE.Vector3(side * 1.6, 1.135, id.startsWith('front') ? 0.47 : -0.49),
+      new THREE.Vector3(-side, 0, 0), 0, 2,
+    ).intersectObject(pane, false);
+    assert.equal(crossing.length, 1, 'single sheet, not a double-tint sealed box: '+id);
+  }
+  assert.ok(car.getObjectByName('horizon-windscreen-glass').material.opacity <= 0.15);
+  assert.ok(car.getObjectByName('horizon-backlight-glass').material.opacity <= 0.19);
+  assert.equal(car.userData.paint.clearcoat, 1);
+  assert.ok(car.userData.paint.envMapIntensity > 1.3);
+});

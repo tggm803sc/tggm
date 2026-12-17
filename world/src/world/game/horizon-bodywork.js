@@ -54,6 +54,41 @@ export function horizonWindshield(material, rear = false) {
   }, material, rear ? 'horizon-backlight-glass' : 'horizon-windscreen-glass');
 }
 
+/** Single-surface automotive glass. A rounded box presents two transparent
+ * faces per window and can double the tint from a diagonal angle; the bent
+ * sheet gives a clear sightline to the cabin at street-eye height instead. */
+export function horizonDoorGlass(material, side, spec) {
+  const { id, glassDepth, glassHeight, glassY, glassZ, hingeZ } = spec;
+  return panel(10, 5, (u, t) => {
+    const edge = side * u;
+    const taper = id.startsWith('front') ? 0.053 : 0.033;
+    return [
+      side * (-0.001 - 0.048 * t + 0.012 * (1 - u * u) * Math.sin(t * Math.PI)),
+      glassY + (t - 0.5) * glassHeight,
+      glassZ - hingeZ + edge * glassDepth * 0.5 - taper * t * (edge + 1) * 0.5,
+    ];
+  }, material, `horizon-side-glass-${id}`);
+}
+
+/** Teardrop shell, widened at the outboard lens and tucked at the hinge.
+ * Deform the existing rounded box instead of adding parked-car draw calls. */
+export function horizonMirrorCap(geometry, side) {
+  const pos = geometry.getAttribute('position');
+  for (let i = 0; i < pos.count; i += 1) {
+    const across = side * pos.getX(i) / 0.114;
+    const along = pos.getZ(i) / 0.077;
+    const nose = Math.max(0, along);
+    pos.setXYZ(i,
+      pos.getX(i) * (1 - 0.16 * nose),
+      pos.getY(i) * (0.92 + 0.08 * across - 0.21 * nose) + across * 0.009,
+      pos.getZ(i) - 0.026 * across * across);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 export function horizonTyre() {
   // Round shoulder, recessed inner bead, and raised outer shoulder channels.
   // The lathe's two end circles aren't capped, so the separate alloy can be

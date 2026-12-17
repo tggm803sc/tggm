@@ -22,12 +22,12 @@ function route(id,label,side,x0,x1,speed,phase,style,bias=0){
 // Each line lies on one UNBROKEN stretch. Empty gaps are intentional: family
 // apron/gate, public doors, bus stop, posted crossings, and private drive cuts.
 export const CHESTER_SIDEWALK_WALKERS=Object.freeze([
-  route('chester-walker-rowan','Rowan block pavement','north',-35.1,-25.4,1.15,.24,0,-.06),
+  route('chester-walker-rowan','Rowan block pavement','north',-34.5,-26.0,1.15,.24,0,-.06),
   route('chester-walker-hardware','Hardware block pavement','south',-36.9,-26.4,1.02,.72,1,.34),
   route('chester-walker-market','Market east pavement','south',25.7,36.8,1.24,.36,2,.25),
   route('chester-walker-northside','North Main pavement','north',19.1,31.2,.98,.53,3,-.26),
   route('chester-walker-records','Records-to-park pavement','south',45.35,50.4,1.11,.09,4,.08),
-  route('chester-walker-pierre','School-side pavement','north',64.8,75.4,1.18,.44,5,.16),
+  route('chester-walker-pierre','School-side pavement','north',65.4,74.8,1.18,.44,5,.16),
   route('chester-walker-marsh','Marsh block approach','north',-126.5,-113.3,1.03,.26,6,.23),
   route('chester-walker-doyle','Doyle block approach','south',68.1,77.25,1.19,.62,7,-.22),
 ]);
@@ -79,6 +79,32 @@ export function sampleChesterWalker(spec,seconds=0){
     walking:step.speed>0.01,pace:step.speed,
     gait:(step.u*distance/.97)*TAU+(back?1.5:0),turning:!move,
   };
+}
+
+// Play patches are deliberately off the driveways and porch paths, on the
+// private side of the mown front lawn. These are ambient, not mission actors.
+export const CHESTER_YARD_PLAY=Object.freeze([
+  Object.freeze({id:'rowan-lawn',house:'rowan',x:-44.5,z:-18.1,phase:0,styles:[1,4]}),
+  Object.freeze({id:'pierre-lawn',house:'pierre',x:45.5,z:-17.1,phase:1.2,styles:[2,6]}),
+]);
+const DOG_WALKERS=Object.freeze({
+  'chester-walker-rowan':{id:'rowan-dog',fur:'#a47045',trim:'#45342a',collar:'#ab4741'},
+  'chester-walker-pierre':{id:'pierre-dog',fur:'#332f2c',trim:'#e0c4a0',collar:'#4d877e'},
+});
+export function sampleChesterDog(spec,seconds=0){
+  const pose=sampleChesterWalker(spec,seconds);
+  return {...pose,x:pose.x-Math.sin(pose.heading)*.17,z:pose.z+.57};
+}
+export function sampleChesterYardPlay(spec,seconds=0){
+  const t=seconds*1.08+spec.phase;
+  const ball={x:spec.x+.72*Math.sin(t),z:spec.z+.49*Math.sin(t*2),y:.12+.25*Math.pow(Math.sin(t*2),2)};
+  const kids=spec.styles.map((style,i)=>{
+    const a=t+i*Math.PI;
+    const x=spec.x+1.48*Math.cos(a),z=spec.z+1.15*Math.sin(a);
+    return {id:spec.id+'-kid-'+i,style,scale:i===0?.68:.73,x,z,height:.015,
+      heading:Math.atan2(ball.x-x,ball.z-z),gait:a*5,pace:.87};
+  });
+  return {ball,kids};
 }
 
 function merged(...geometries){
@@ -154,9 +180,10 @@ function outfitBatch(root,walkers){
     lay(spec,i,pose){
       const t=finishProfiles[spec.style], stride=Math.sin(pose.gait)*pose.pace;
       const bounce=(1-Math.cos(pose.gait*2))*.013*pose.pace;
-      base.position.set(pose.x,WALK_HEIGHT+bounce,pose.z);
+      base.position.set(pose.x,(pose.height??WALK_HEIGHT)+bounce,pose.z);
       base.rotation.y=pose.heading;
-      base.scale.set(t.scale*t.girth,t.scale,t.scale*t.girth);
+      const height=t.scale*(spec.scale??1);
+      base.scale.set(height*t.girth,height,height*t.girth);
       base.updateMatrix();
       [[torso,0,1],[head,.004,1],[hair,1.60*(1-t.hairTall),t.hairTall]].forEach(([mesh,y,sy])=>
         local(mesh,i,0,y,0,0,1,sy));
@@ -174,6 +201,68 @@ function outfitBatch(root,walkers){
       }
     },
     flush(){for(const mesh of meshes)mesh.instanceMatrix.needsUpdate=true;},
+  };
+}
+
+function dogActor(root,style){
+  const group=new THREE.Group();
+  group.name='chester-sidewalk-dog-'+style.id;
+  const paint=(color)=>new THREE.MeshStandardMaterial({color,roughness:.87});
+  const fur=paint(style.fur),trim=paint(style.trim),collar=paint(style.collar);
+  const add=(g,mat,host=group)=>{
+    const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;host.add(mesh);return mesh;
+  };
+  add(merged(oval(0,.32,0,.148,.137,.29),oval(0,.342,.157,.146,.143,.14),
+    oval(0,.425,.251,.106,.113,.116),oval(0,.405,.329,.086,.064,.109)),fur);
+  add(merged(oval(-.084,.433,.233,.042,.104,.055),oval(.084,.433,.233,.042,.104,.055),
+    oval(0,.418,.421,.043,.032,.026),oval(-.058,.456,.329,.013,.014,.015),oval(.058,.456,.329,.013,.014,.015),
+    oval(0,.289,.182,.087,.084,.053)),trim);
+  add(new THREE.TorusGeometry(.083,.018,5,12).rotateX(-.37).translate(0,.364,.213),collar);
+  const tail=new THREE.Group();tail.position.set(0,.351,-.243);group.add(tail);
+  add(taper(.039,.014,.208,.9).rotateX(-.91).translate(0,.06,-.084),fur,tail);
+  const legs=[];
+  for(const side of [-1,1])for(const end of [-1,1]){
+    const leg=new THREE.Group();leg.position.set(side*.10,.262,end*.179);group.add(leg);
+    add(merged(taper(.040,.023,.215,.94,-.103),oval(0,-.226,.025,.041,.029,.058)),fur,leg);
+    legs.push({leg,sign:side*end});
+  }
+  const rope=new THREE.BufferGeometry();
+  const points=new THREE.BufferAttribute(new Float32Array(9),3).setUsage(THREE.DynamicDrawUsage);
+  rope.setAttribute('position',points);
+  const leash=new THREE.Line(rope,new THREE.LineBasicMaterial({color:0x463932}));
+  leash.name=group.name+'-leash';leash.frustumCulled=false;root.add(group,leash);
+  return {
+    lay(p,d){
+      group.position.set(d.x,WALK_HEIGHT+.025*Math.abs(Math.sin(d.gait*1.9))*d.pace,d.z);
+      group.rotation.y=d.heading;
+      tail.rotation.y=Math.sin(d.gait*1.95)*.55;
+      for(const {leg,sign} of legs)leg.rotation.x=sign*Math.sin(d.gait*1.85)*.42*d.pace;
+      const leadX=d.x+Math.sin(d.heading)*.213,leadZ=d.z+Math.cos(d.heading)*.213;
+      points.setXYZ(0,p.x,WALK_HEIGHT+.91,p.z+.21);
+      points.setXYZ(1,(p.x+leadX)*.5,WALK_HEIGHT+.51,(p.z+.21+leadZ)*.5);
+      points.setXYZ(2,leadX,group.position.y+.375,leadZ);
+      points.needsUpdate=true;
+    },
+  };
+}
+function yardPlayBatch(root,patches){
+  const ballShape=new THREE.IcosahedronGeometry(.12,1);
+  const balls=patches.map(p=>{
+    const mat=new THREE.MeshStandardMaterial({color:'#d2aa54',roughness:.68,flatShading:true});
+    const ball=new THREE.Mesh(ballShape,mat);
+    ball.name='chester-yard-ball-'+p.id;root.add(ball);return ball;
+  });
+  const kids=outfitBatch(root,patches.flatMap(p=>sampleChesterYardPlay(p).kids));
+  return {
+    update(seconds){
+      patches.forEach((patch,i)=>{
+        const {ball,kids:players}=sampleChesterYardPlay(patch,seconds);
+        balls[i].position.set(ball.x,ball.y,ball.z);
+        balls[i].rotation.set(seconds*2.1,seconds*3.5,0);
+        players.forEach((pose,j)=>kids.lay(pose,i*2+j,pose));
+      });
+      kids.flush();
+    },
   };
 }
 
@@ -201,11 +290,18 @@ export function buildChesterSidewalkLife({settings={},makeParkedVehicle=buildChe
   root.name='chester-sidewalk-life';walk.name='chester-sidewalk-ambient-walkers';root.add(walk);
   const parkedRoot=parkedFleet(root,parkedCars,makeParkedVehicle);
   const actor=outfitBatch(walk,walkers);
+  const life=new THREE.Group();life.name='chester-yard-ambient-life';root.add(life);
+  const dogs=walkers.filter(w=>DOG_WALKERS[w.id]).map(w=>({w,...dogActor(life,DOG_WALKERS[w.id])}));
+  const patches=CHESTER_YARD_PLAY.slice(0,low?1:2);
+  const yard=yardPlayBatch(life,patches);
   let elapsed=0,updates=0,pending=0;
   const threshold=1/(low?15:24);
   function flush(){
     walkers.forEach((spec,i)=>actor.lay(spec,i,sampleChesterWalker(spec,elapsed)));
-    actor.flush();updates++;
+    actor.flush();
+    dogs.forEach(d=>d.lay(sampleChesterWalker(d.w,elapsed),sampleChesterDog(d.w,elapsed)));
+    yard.update(elapsed);
+    updates++;
   }
   flush();
   return {
@@ -217,6 +313,8 @@ export function buildChesterSidewalkLife({settings={},makeParkedVehicle=buildChe
       if(pending<threshold)return;
       pending%=threshold;flush();
     },
-    snapshot:()=>({elapsed,updates,walkers:walkers.map(w=>({id:w.id,label:w.label,...sampleChesterWalker(w,elapsed)}))}),
+    snapshot:()=>({elapsed,updates,walkers:walkers.map(w=>({id:w.id,label:w.label,...sampleChesterWalker(w,elapsed)})),
+      dogs:dogs.map(d=>({id:DOG_WALKERS[d.w.id].id,...sampleChesterDog(d.w,elapsed)})),
+      yardPlay:patches.map(p=>({id:p.id,...sampleChesterYardPlay(p,elapsed)}))}),
   };
 }

@@ -22,7 +22,7 @@ import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-f
 import { updateVehicleMotion } from './vehicle-motion.js';
 import { buildHorizonRear } from './horizon-rear.js';
 import { buildHorizonFront } from './horizon-front.js';
-import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonCrown, horizonTyre, fillHorizonAlloy } from './horizon-bodywork.js';
+import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonDoorGlass, horizonMirrorCap, horizonCrown, horizonTyre, fillHorizonAlloy } from './horizon-bodywork.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -85,7 +85,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
 
   // Two-layer finish: a coloured metallic base under a clear coat, so the GT's
   // flanks carry a moving highlight instead of a flat metallic sheen.
-  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: horizon ? 0.26 : 0.22, metalness: 0.66, envMapIntensity: horizon ? 1.24 : 1.5, ...(horizon && { clearcoat: 1, clearcoatRoughness: 0.09 }) });
+  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: horizon ? 0.26 : 0.22, metalness: 0.66, envMapIntensity: horizon ? 1.42 : 1.5, ...(horizon && { clearcoat: 1, clearcoatRoughness: 0.075 }) });
   const roofPaint = horizon ? null : vehiclePaint('#12151a', { roughness: 0.3, metalness: 0.4, clearcoatRoughness: 0.08 });
   const dark = material('#0c0e12', { roughness: 0.72, metalness: 0.18 });
   const trim = vehicleChrome({ color: '#8e979f' });
@@ -99,8 +99,17 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     envMapIntensity: 2,
     ...(horizon && { side: THREE.DoubleSide }),
   });
-  const hatchGlass = horizon ? glass.clone() : glass;
-  if (horizon) hatchGlass.side = THREE.DoubleSide;
+  const sideGlassMaterial = horizon ? vehicleGlass({ color: '#9fbbbe', opacity: 0.14,
+    roughness: 0.09, metalness: 0.06, envMapIntensity: 1.22, side: THREE.DoubleSide }) : glass;
+  // One render per sheet, with illumination on either viewing side.
+  if (horizon) sideGlassMaterial.forceSinglePass = true;
+  const hatchGlass = horizon ? windshieldGlass.clone() : glass;
+  if (horizon) {
+    hatchGlass.opacity = 0.19;
+    hatchGlass.forceSinglePass = true;
+    windshieldGlass.opacity = 0.15;
+    windshieldGlass.forceSinglePass = true;
+  }
 
   // The cabin is built before the side panels so each interior door card can
   // be attached to its exterior hinge as one assembly.
@@ -233,15 +242,17 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
       door.add(horizon
         ? horizonDoorSkin(paint, sideSign, spec.skinDepth, spec.skinZ - spec.hingeZ)
         : box(0.05, 0.5, spec.skinDepth, paint, [sideSign * 0.0053, 0.72, spec.skinZ - spec.hingeZ]));
-      const sideGlass = box(0.025, spec.glassHeight, spec.glassDepth, glass, [
-        sideSign * (horizon ? -0.024 : -0.01), spec.glassY, spec.glassZ - spec.hingeZ,
-      ]);
-      if (horizon) sideGlass.rotation.z = sideSign * 0.15;
+      const sideGlass = horizon ? horizonDoorGlass(sideGlassMaterial, sideSign, spec)
+        : box(0.025, spec.glassHeight, spec.glassDepth, glass, [
+          sideSign * -0.01, spec.glassY, spec.glassZ - spec.hingeZ,
+        ]);
       door.add(sideGlass);
       const handle = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.035, 0.16, 2, 0.012), trim);
       handle.position.set(sideSign * 0.035, 0.86, spec.handleZ - spec.hingeZ);
       if (horizon) {
         handle.name = `horizon-handle-${spec.id}`;
+        handle.rotation.x = -0.11;
+        handle.rotation.y = sideSign * 0.13;
         const cup = new THREE.Mesh(new RoundedBoxGeometry(0.023, 0.052, 0.188, 2, 0.01), dark);
         cup.position.copy(handle.position);
         cup.position.x -= sideSign * 0.011;
@@ -250,11 +261,12 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
         if (spec.id.startsWith('front')) {
           const mount = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.048, 0.075, 2, 0.019), dark);
           mount.position.set(sideSign * 0.045, 1.037, -0.055);
-          const cap = new THREE.Mesh(new RoundedBoxGeometry(0.228, 0.091, 0.154, 2, 0.041), paint);
+          const cap = new THREE.Mesh(horizonMirrorCap(new RoundedBoxGeometry(0.228, 0.091, 0.154, 2, 0.041), sideSign), paint);
           cap.name = `horizon-mirror-${side}`;
           cap.position.set(sideSign * 0.155, 1.057, -0.085);
           const view = new THREE.Mesh(new RoundedBoxGeometry(0.190, 0.062, 0.022, 2, 0.009), trim);
-          view.position.set(0, 0.003, -0.072);
+          view.position.set(0, 0.003, -0.088);
+          view.rotation.y = sideSign * 0.14;
           cap.add(view);
           door.add(mount, cap);
         }

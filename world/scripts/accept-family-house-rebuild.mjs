@@ -227,11 +227,15 @@ try {
     });
     await capture('05-chester-street', [-1.55,1.65,13.0,-45,1.25,14.4]);
     await capture('06-horizon-in-driveway', [-1.55,1.47,13.0-CHESTER_HOUSE_SETBACK,-5.37,.67,9.65-CHESTER_HOUSE_SETBACK]);
-    await capture('09-horizon-cabin-through-glass', [-4.32,1.73,11.1,-5.6,.91,9.6]);
+    await capture('09-horizon-cabin-through-glass', [-4.32,1.73,11.1-CHESTER_HOUSE_SETBACK,-5.6,.91,9.6-CHESTER_HOUSE_SETBACK]);
     await capture('10-west-junction-and-deep-lots', [-77,2.28,16.4,-108,1.1,17.0]);
     await capture('11-main-street-courthouse', [-181,4.5,-166,-208,5,-171]);
     await capture('12-gadsden-storefronts-and-parking', [-103,3.3,-139,-84,3.2,-163]);
     await capture('13-east-commercial-corridor', [104,2.7,14,137,2.5,36]);
+    await capture('14-rowan-yard-walkball-and-dog', [-42.9,2.9,3.5,-48,1.55,-16.5]);
+    await page.evaluate(() => window.__TGG_WORLD__.session.debugSetHour(19.8));
+    await capture('15-porch-lanterns-and-driveway-at-dusk', [1.85,2.2,2.45,-4.8,1.38,-8.4]);
+
   }
   assert.deepEqual(errors, [], 'Uncaught browser errors');
 } catch (error) {
