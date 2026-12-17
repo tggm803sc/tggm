@@ -1,0 +1,33 @@
+name: TGG Furniture Image Maker
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-furniture-image-maker.yml'
+      - 'world/builder.html'
+      - 'world/src/builder/furniture-image-maker*'
+      - 'world/src/world/game/apartment-furniture.js'
+      - 'world/src/world/life/furniture-room.js'
+      - 'world/src/world/life/build-kits.js'
+      - 'world/test/furniture-image-maker.test.js'
+      - 'world/scripts/test-furniture-image-maker.mjs'
+permissions:
+  contents: read
+jobs:
+  furniture-render:
+    # The locked Playwright 1.56 installer supports Ubuntu 24.04, not 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test test/furniture-image-maker.test.js
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/test-furniture-image-maker.mjs

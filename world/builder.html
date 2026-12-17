@@ -21,6 +21,7 @@
         </div>
         <nav class="b-top-links" aria-label="Builder navigation">
           <a href="./specialists.html">Specialists</a>
+          <a href="#furniture-image-maker">Furniture Image Maker</a>
           <a href="./world.html">TGG World</a>
           <a class="b-top-primary" href="#new-project">New project</a>
         </nav>
@@ -244,6 +245,29 @@
           </div>
         </section>
 
+        <section id="furniture-image-maker" aria-labelledby="furniture-image-title">
+          <span class="b-eyebrow">TGG DESIGN TOOLS / CATALOG RENDER</span>
+          <h2 id="furniture-image-title">TGG Furniture Image Maker</h2>
+          <p>Make a transparent product image or a dimensioned blueprint from furniture already built for 2B. This is a local render, not a new 3D model or a placement in your game.</p>
+          <div class="tgg-image-maker-grid">
+            <div>
+              <form class="tgg-image-maker-controls">
+                <label>Find furniture<input id="furniture-image-filter" type="search" placeholder="Sofa, desk, planter…" /></label>
+                <label><span id="furniture-image-item-label">Catalog item</span><select id="furniture-image-item" aria-labelledby="furniture-image-item-label"></select></label>
+                <label><span id="furniture-image-view-label">View</span><select id="furniture-image-view" aria-labelledby="furniture-image-view-label"><option value="product">Three-quarter</option><option value="front">Front</option><option value="top">Overhead</option></select></label>
+                <label><span id="furniture-image-style-label">Output style</span><select id="furniture-image-style" aria-labelledby="furniture-image-style-label"><option value="catalog">Transparent catalog</option><option value="blueprint">Blueprint</option></select></label>
+                <button class="b-btn" type="submit" id="furniture-image-generate">Generate image</button>
+              </form>
+              <div class="tgg-image-maker-buttons">
+                <button class="b-btn" id="furniture-image-png" type="button" disabled>Download PNG</button>
+                <button class="b-btn" id="furniture-image-reference" type="button" disabled>Download asset reference</button>
+              </div>
+              <p id="furniture-image-status" role="status">Preparing a local preview…</p>
+            </div>
+            <div><canvas id="furniture-image-canvas" width="900" height="720" role="img" aria-label="Furniture image preview"></canvas></div>
+          </div>
+        </section>
+
         <footer class="b-footer">
           <span>TGG AUTO BUILDER · real execution server · Node built-ins · local Three.js · no external API keys</span>
           <span>No deploy / publish / push. Browser checks require a live preview; VR/AR is reported BLOCKED when unavailable.</span>
@@ -251,5 +275,6 @@
       </main>
     </div>
     <script type="module" src="./src/builder/main.js"></script>
+    <script type="module" src="./src/builder/furniture-image-maker-ui.js"></script>
   </body>
 </html>

@@ -1,0 +1,10 @@
+#furniture-image-maker { margin: 2rem 0; padding: clamp(1rem, 3vw, 2rem); border: 1px solid #314238; border-radius: 18px; background: #101817; }
+#furniture-image-maker h2 { color: #e9f7ee; margin: .35rem 0; }
+#furniture-image-maker p { color: #b7c9bf; margin: .5rem 0 1rem; }
+.tgg-image-maker-grid { display: grid; grid-template-columns: minmax(220px, .9fr) minmax(0, 1.25fr); gap: 1.25rem; }
+.tgg-image-maker-controls label { display: grid; gap: .35rem; margin-bottom: .8rem; color: #d2e7db; font-size: .9rem; }
+.tgg-image-maker-controls :is(select, input) { color: #e9f7ee; background: #0c1111; font: inherit; padding: .65rem; min-height: 42px; border: 1px solid #40564e; border-radius: .45rem; width: 100%; }
+.tgg-image-maker-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
+#furniture-image-maker button:disabled { opacity: .5; }
+#furniture-image-canvas { width: min(100%, 900px); height: auto; display: block; border: 1px solid #40564e; border-radius: 12px; background: repeating-conic-gradient(#24302d 0 25%, #1c2724 0 50%) 0 0 / 26px 26px; }
+@media (max-width: 700px) { .tgg-image-maker-grid { grid-template-columns: 1fr; } }
