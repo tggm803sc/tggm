@@ -1,0 +1,76 @@
+name: TGG Deploy Blueprint Checks
+
+on:
+  pull_request:
+    paths:
+      - 'tgg-deploy/**'
+      - '.github/workflows/tgg-deploy-blueprint-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-deploy-blueprint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  blueprint-tests:
+    name: Blueprint plan tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check and unit tests
+        run: |
+          set -euo pipefail
+          node --check tgg-deploy/blueprint-plan.mjs
+          node --test tgg-deploy/test/blueprint-plan.test.mjs
+
+  blueprint-cli-smoke-held:
+    name: Blueprint CLI smoke (held)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run blueprint-plan CLI held case
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/tgg-deploy-blueprint-smoke"
+          mkdir -p "$OUT"
+          set +e
+          node tgg-deploy/blueprint-plan.mjs < tgg-deploy/examples/world-blueprint.json > "$OUT/held-plan.json"
+          HELD_EXIT=$?
+          set -e
+          test "$HELD_EXIT" -eq 2
+          HELD_PLAN="$OUT/held-plan.json" node -e 'const fs=require("node:fs");const plan=JSON.parse(fs.readFileSync(process.env.HELD_PLAN,"utf8"));if(plan.schema!=="tgg.deploy.plan.v1"||plan.status!=="HELD"||plan.effect!=="none"||plan.applyExecuted!==false||plan.productionPromoted!==false||plan.services?.length!==2)throw Error("held_plan_smoke_failed");if(plan.services.some(s=>s.state!=="HELD"||s.artifactSha256!==null))throw Error("held_service_smoke_failed");if(!plan.services[0].blockers.some(b=>b.code==="NO_RECEIPT"))throw Error("held_receipt_smoke_failed");console.log(JSON.stringify({status:plan.status,effect:plan.effect,applyExecuted:plan.applyExecuted,productionPromoted:plan.productionPromoted,services:plan.services.map(s=>({id:s.id,state:s.state,blockers:s.blockers.map(b=>b.code)}))}));'
+
+  blueprint-cli-smoke-plan-only:
+    name: Blueprint CLI smoke (plan-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run blueprint-plan CLI plan-only case
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/tgg-deploy-blueprint-smoke"
+          mkdir -p "$OUT"
+          EXAMPLE=tgg-deploy/examples/world-blueprint.json INPUT="$OUT/plan-only-input.json" node -e 'const fs=require("node:fs");const b=JSON.parse(fs.readFileSync(process.env.EXAMPLE,"utf8"));b.receipts=b.services.map(s=>({serviceId:s.id,revision:s.revision,artifactSha256:"b".repeat(64),checksPassed:true}));fs.writeFileSync(process.env.INPUT,JSON.stringify(b));'
+          node tgg-deploy/blueprint-plan.mjs < "$OUT/plan-only-input.json" > "$OUT/plan-only.json"
+          PLAN_ONLY="$OUT/plan-only.json" node -e 'const fs=require("node:fs");const plan=JSON.parse(fs.readFileSync(process.env.PLAN_ONLY,"utf8"));if(plan.schema!=="tgg.deploy.plan.v1"||plan.status!=="PLAN_ONLY"||plan.effect!=="none"||plan.applyExecuted!==false||plan.productionPromoted!==false||plan.services?.length!==2)throw Error("plan_only_smoke_failed");if(plan.services.some(s=>s.state!=="REVIEW_ONLY"||s.blockers.length!==0||s.artifactSha256!=="b".repeat(64)))throw Error("plan_only_service_smoke_failed");console.log(JSON.stringify({status:plan.status,effect:plan.effect,applyExecuted:plan.applyExecuted,productionPromoted:plan.productionPromoted,services:plan.services.map(s=>({id:s.id,state:s.state,artifactSha256:s.artifactSha256}))}));'

@@ -1,0 +1,23 @@
+{
+  "schema": "tgg.deploy.blueprint.v1",
+  "services": [
+    {
+      "id": "world-regressions",
+      "kind": "qa-workflow",
+      "template": "tgg-build-qa",
+      "repository": "tggm803sc/tggm",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "world-preview",
+      "kind": "static-service",
+      "template": "tgg-game-preview",
+      "repository": "tggm803sc/tggm",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dependsOn": [
+        "world-regressions"
+      ]
+    }
+  ],
+  "receipts": []
+}
