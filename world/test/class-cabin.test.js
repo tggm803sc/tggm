@@ -185,3 +185,24 @@ test('the driver controls sit where a driver can reach them', () => {
     assert.ok(wheelPos.y > spec.floorY + 0.4, `${entry.body}: wheel above the floor`);
   }
 });
+
+test('active SUV and pickup keep the whole pedal face in the reachable footwell', () => {
+  for (const [id, body] of [[VEHICLE_TYPES.SUV, 'suv'], [VEHICLE_TYPES.PICKUP, 'pickup']]) {
+    const config = vehicleConfig(id);
+    const mesh = buildVehicle(id);
+    const spec = cabinSpecFor(config, body, CLASS_VOLUMES[body]);
+    const flank = (spec.width - 0.26) / 2;
+    assert.ok(mesh.getObjectByName(body + '-cabin'), body + ': active factory mounts the intended cabin');
+    for (const [name, dataName] of [['brake', 'brakePedal'], ['accelerator', 'accelerator']]) {
+      const contact = mesh.userData.pedalContacts[name];
+      const pad = mesh.userData.controls[dataName];
+      const toe = mesh.worldToLocal(contact.getWorldPosition(new THREE.Vector3()));
+      assert.equal(contact.parent, pad, body + ': toe marker travels with the pedal');
+      assert.ok(toe.z - spec.seatZ > 0.42 && toe.z - spec.seatZ < 0.66,
+        body + ' ' + name + ': toe contact must be 0.42–0.66m ahead of the driver hip; got ' + (toe.z - spec.seatZ));
+      assert.ok(toe.z < spec.dashZ, body + ' ' + name + ': pad behind the dash, not under the bonnet');
+      assert.ok(Math.abs(pad.position.x) + (name === 'brake' ? 0.08 : 0.07) < flank,
+        body + ' ' + name + ': whole pedal within cabin flank');
+    }
+  }
+});

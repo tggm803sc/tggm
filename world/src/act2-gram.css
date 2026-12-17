@@ -1,0 +1,77 @@
+.tgg-gram {
+  box-sizing: border-box;
+  inline-size: min(92vw, 750px);
+  max-inline-size: 95vw;
+  max-block-size: min(85vh, 860px);
+  padding: 0;
+  overflow: auto;
+  background: #171525;
+  border: 1px solid #77577c;
+  border-radius: 19px;
+  color: #faf4ff;
+  color-scheme: dark;
+  box-shadow: 0 20px 70px #080715b5;
+  font: 500 15px/1.45 system-ui, sans-serif;
+}
+.tgg-gram::backdrop { background: #100a1bd4; }
+.tgg-gram-head {
+  z-index: 1;
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  background: #24192e;
+  border-bottom: 1px solid #533c5c;
+}
+.tgg-gram h2, .tgg-gram h3, .tgg-gram p { margin: 0; }
+.tgg-gram h2 { font-size: 25px; letter-spacing: -.045em; }
+.tgg-gram h3 { font-size: 19px; }
+.tgg-gram-head p, .tgg-gram-note { color: #e0c9e8; font-size: 13px; }
+.tgg-gram-feed { display: grid; gap: 13px; padding: 14px; }
+.tgg-gram-card {
+  display: grid;
+  min-inline-size: 0;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid #4d3c5a;
+  border-radius: 13px;
+  background: #252035;
+}
+.tgg-gram-card .tgg-gram-eyebrow { color: #ffbc93; font: 700 11px/1.5 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.tgg-gram-stage { position: relative; isolation: isolate; overflow: hidden; border-radius: 9px; background: #13121f; }
+.tgg-gram-stage canvas { display: block; inline-size: 100%; block-size: auto; max-block-size: 230px; object-fit: cover; }
+.tgg-gram .tgg-gram-timer {
+  position: absolute;
+  inset-inline-end: 7px;
+  inset-block-start: 7px;
+  border-radius: 5px;
+  padding: 3px 6px;
+  background: #120e22e8;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tgg-gram button {
+  min-block-size: 44px;
+  margin: 0;
+  padding: 4px 10px;
+  font: 650 12px/1.25 system-ui, sans-serif;
+  border-radius: 8px;
+  border: 1px solid #7c6388;
+  background: #332945;
+  color: #fff4fd;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tgg-gram button:hover { background: #4c365c; }
+.tgg-gram button:focus-visible { outline: 2px solid #ffd390; outline-offset: 2px; }
+.tgg-gram button[aria-pressed="true"] { background: #f4a17d; color: #22142b; border-color: #ffcf9a; }
+.tgg-gram .tgg-gram-play { position: absolute; inset-inline-start: 8px; inset-block-end: 8px; background: #21172ee8; }
+.tgg-gram-reactions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tgg-gram .tgg-gram-live { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (min-width: 610px) {
+  .tgg-gram-feed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tgg-gram .tgg-gram-error { margin: 12px 14px; padding: 8px; border-radius: 6px; color: #271529; background: #ffcf9a; }

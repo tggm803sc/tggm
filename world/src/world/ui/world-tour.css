@@ -1,0 +1,12 @@
+
+/* Slice 5 World Tours — the existing TGG Phone and its mobile dock remain intact. */
+.w-tour-app { display:grid; gap:.75rem; min-width:0; }
+.w-tour-banner { display:grid; gap:.4rem; padding:1rem; border:1px solid #547796; border-radius:1rem; background:linear-gradient(120deg,#183451,#151d31); color:#ebf9ff; }
+.w-tour-tag { color:#9fe9f9; font-size:.72rem; font-weight:800; letter-spacing:.13em; }
+.w-tour-banner small,.w-tour-receipt dt { color:#b5cddc; }
+.w-tour-receipt,.w-tour-fields { display:grid; gap:.55rem; margin:0; padding:.85rem; border:1px solid #405775; border-radius:.85rem; background:#162334; }
+.w-tour-receipt { grid-template-columns:auto minmax(0,1fr); }
+.w-tour-receipt dd { margin:0; color:#eef5ff; overflow-wrap:anywhere; }
+.w-tour-fields label { color:#e9f9ff; font-weight:600; }
+.w-tour-fields select { min-height:2.55rem; min-width:0; color:inherit; background:#1b3047; border:1px solid #587797; padding:.4rem; border-radius:.55rem; }
+.w-tour-app .w-btn { min-height:2.6rem; white-space:normal; }

@@ -7,6 +7,8 @@
  * now discriminated (`doorExit`) and every building that hands the player to a
  * street declares one: the family home, every standard venue and Studio 808.
  */
+import { chesterToFamily } from '../src/world/life/chester-property-layout.js';
+import { buildNeighbourhood } from '../src/world/game/chester.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -76,7 +78,8 @@ test('a doorway has to fit the player and land somewhere real', () => {
 test('the family home declares a door line clear of the porch roof', () => {
   const home = buildFamilyHome();
   assert.equal(home.exit, undefined, 'the home publishes one kind of exit, not two');
-  assert.deepEqual(validateDoorExit(home.doorExit, { bounds: home.bounds }), []);
+  const town=buildNeighbourhood();
+  assert.deepEqual(validateDoorExit(home.doorExit,{bounds:town.bounds,colliders:town.colliders}),[]);
   assert.equal(home.doorExit.to, 'scene-neighborhood');
   assert.equal(home.doorExit.event, 'home-leave');
   const roof = home.cameraBlockers.find((box) => box.tag === 'porch-roof');
@@ -84,7 +87,7 @@ test('the family home declares a door line clear of the porch roof', () => {
   assert.ok(roof.maxY > 2 && roof.maxY < 3, `the roof is a real slab (${roof.maxY})`);
   // The spawn is the front walk beyond the overhang, so the whole chase boom
   // starts in open air instead of inside the roof.
-  assert.ok(home.doorExit.spawn.z > roof.maxZ, `spawn ${home.doorExit.spawn.z} is clear of ${roof.maxZ}`);
+  assert.ok(chesterToFamily(home.doorExit.spawn).z > roof.maxZ, `spawn ${home.doorExit.spawn.z} is clear of ${roof.maxZ}`);
 });
 
 test('the porch overhang pulls the lens out instead of swallowing it', () => {

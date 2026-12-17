@@ -1,0 +1,47 @@
+.w-create-2027 .w-create-preview {
+  background:
+    radial-gradient(46% 40% at 50% 62%, var(--creation-light-halo, rgba(216, 168, 80, 0.18)), transparent 72%),
+    radial-gradient(58% 48% at 50% 100%, var(--creation-light-spill, rgba(95, 139, 255, 0.12)), transparent 76%);
+}
+
+.w-create-2027 .w-stage-lighting {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 64px;
+  inset-inline-start: clamp(12px, 1.8vw, 22px);
+  display: grid;
+  gap: 4px;
+  width: min(190px, 47%);
+  margin: 0;
+  padding: 0;
+}
+
+.w-create-2027 .w-stage-lighting[hidden] {
+  display: none;
+}
+
+.w-create-2027 .w-stage-lighting .w-label {
+  font-size: 10px;
+  letter-spacing: .05em;
+  color: var(--tgg-platinum);
+}
+
+.w-create-2027 .w-stage-lighting .w-input {
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 7px;
+  font-size: 13px;
+  background-color: rgba(5, 7, 12, .94);
+}
+
+@media (max-width: 560px) {
+  .w-create-2027 .w-stage-lighting {
+    inset-block-start: 12px;
+    width: min(132px, 42vw);
+  }
+
+  .w-create-2027 .w-stage-lighting .w-input {
+    font-size: 11px;
+  }
+}

@@ -53,8 +53,15 @@ export const TRANSPORT_STOPS = VENUES.map((venue) => ({
   z: venue.entrance.z,
 }));
 
+// Special scene-local stops are intentionally excluded from the ordinary city board.
+export const AIRPORT_HUSTLE_STOPS = Object.freeze({
+  'airport-vip-curb': Object.freeze({ id: 'airport-vip-curb', name: 'Meridian VIP arrivals curb', kind: 'airport', x: 4, z: -26.5 }),
+  'airport-vip-drop': Object.freeze({ id: 'airport-vip-drop', name: 'Meridian ground transport', kind: 'airport', x: 4, z: 64 }),
+});
+
 export function stopById(id) {
-  return TRANSPORT_STOPS.find((stop) => stop.id === id) || null;
+  return TRANSPORT_STOPS.find((stop) => stop.id === id)
+    || (Object.hasOwn(AIRPORT_HUSTLE_STOPS, id) ? AIRPORT_HUSTLE_STOPS[id] : null);
 }
 
 /**

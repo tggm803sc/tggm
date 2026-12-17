@@ -18,13 +18,20 @@
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
+import { sc9LanePoints } from '../src/world/life/chester-sc9-route.js';
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from '../src/world/life/chester-property-layout.js';
+import { CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { STUDIO_I77_ROUTE, studioTouchSteer } from './lib/studio-808-i77-route.mjs';
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const base = process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html';
+const silentStory = process.env.TGG_SEQUENCE_01_MINDSET === '1';
+const baseUrl = new URL(process.argv[2] || process.env.TGG_BASE || 'http://127.0.0.1:5173/world.html');
+if (silentStory) baseUrl.searchParams.set('mission-preview', 'digital-mindset');
+const base = baseUrl.href;
 const evidenceDir = path.resolve(process.env.TGG_EVIDENCE_DIR || path.join(process.cwd(), '..', 'screenshots'));
 const browser = await chromium.launch({
   ...(process.env.TGG_CHROME ? { executablePath: process.env.TGG_CHROME } : {}),
@@ -38,8 +45,13 @@ const richburgReturn = process.env.TGG_RETURN_RICHBURG === '1';
 const garageSave = process.env.TGG_GARAGE_SAVE;
 const garageStartOnly = Boolean(garageSave) || process.env.TGG_GARAGE_START_ONLY === '1';
 const streetRevealCheck = process.env.TGG_STREET_REVEAL || '';
-const chapterOne = process.env.TGG_OPENING_CHAPTER === '1';
+const studio808Drive = process.env.TGG_SEQUENCE_01_STUDIO_808 === '1';
+const verifyStudioGps = process.env.TGG_SEQUENCE_01_GPS === '1';
+if (verifyStudioGps && !studio808Drive) throw Error('The GPS check needs the continuous Studio 808 drive.');
+if (silentStory && (!studio808Drive || !verifyStudioGps)) throw Error('Silent Mission One needs the full drive and GPS checks.');
+const chapterOne = studio808Drive || process.env.TGG_OPENING_CHAPTER === '1';
 const firstCareer = process.env.TGG_FIRST_CAREER === '1';
+if (studio808Drive && (firstCareer || !['127.0.0.1','localhost'].includes(new URL(base).hostname))) throw Error('Sequence 01 needs an isolated localhost build.');
 if (firstCareer && !chapterOne) throw new Error('TGG_FIRST_CAREER requires TGG_OPENING_CHAPTER.');
 if (chapterOne && (richburgReturn || garageStartOnly || streetRevealCheck)) {
   throw new Error('TGG_OPENING_CHAPTER cannot be combined with alternative route modes.');
@@ -49,7 +61,11 @@ if (streetRevealCheck && (!garageStartOnly || !['play','skip','reduced'].include
 }
 const width = Number(process.env.TGG_VIEWPORT_WIDTH || (chapterOne && touch ? 390 : 640));
 const height = Number(process.env.TGG_VIEWPORT_HEIGHT || (chapterOne && touch ? 844 : 400));
-const storageState = garageSave ? { cookies: [], origins: [{
+const untouchedRegular = 'untouched-regular-save-sentinel';
+const storageState = silentStory ? { cookies: [], origins: [{
+  origin: new URL(base).origin,
+  localStorage: [{ name:'tgg-world:saves:v1', value:untouchedRegular }],
+}] } : garageSave ? { cookies: [], origins: [{
   origin: new URL(base).origin,
   localStorage: [{name:'tgg-world:saves:v1', value:await readFile(garageSave,'utf8')}],
 }] } : undefined;
@@ -322,7 +338,7 @@ async function interact(expected, label) {
 async function createLife() {
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /^start a new life/i }).first().click();
-  await page.getByLabel('Character name').first().fill('Route QA');
+  await page.getByLabel('Character name').first().fill(silentStory ? 'Jordan' : 'Route QA');
   await page.getByRole('button', { name: /^continue$/i }).first().click();
   await page.locator('.w-card-choice').first().click();
   await page.getByRole('button', { name: /^continue$/i }).first().click();
@@ -424,6 +440,28 @@ async function garageDeparture() {
 
 async function movingDay() {
   await interact(/get out of bed/i, 'wake');
+  if (silentStory) {
+    await page.getByRole('button',{name:'Studio text · Digital Mindset',exact:true}).click();
+    await page.getByRole('button',{name:'Accept studio invite',exact:true}).click();
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+    const nav=(await pose()).navigation;
+    if(nav?.journey!=='meridian'||nav.pendingVenue!=='studio-808'||nav.target!==null) {
+      throw Error('Maya’s invitation did not set the real regional route: '+JSON.stringify(nav));
+    }
+    record('sequence01:maya-invite-gps-from-chester',nav);
+  } else if (verifyStudioGps) {
+    await page.getByRole('button',{name:/^pause/i}).first().click();
+    await page.getByRole('button',{name:/world map/i}).click();
+    const map=page.getByRole('dialog',{name:'World map'});
+    await map.getByRole('button',{name:/^Studio 808,/i}).click();
+    await map.getByRole('button',{name:/^set gps/i}).click();
+    await map.waitFor({state:'hidden'});
+    const nav=(await pose()).navigation;
+    if(nav?.journey!=='meridian'||nav.pendingVenue!=='studio-808'||nav.target!==null) {
+      throw Error('Studio 808 GPS did not accept a regional leg from Chester: '+JSON.stringify(nav));
+    }
+    record('sequence01:gps-studio-808-set-in-chester',nav);
+  }
   await captureCheckpoint('family-home');
   await walkTo(-7.6, -3.2, { tolerance: 0.85, label: 'wardrobe' });
   await interact(/get dressed/i, 'dress');
@@ -453,6 +491,9 @@ async function movingDay() {
   await interact(/talk to your mother/i, 'family');
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
   await interact(/eat something/i, 'breakfast');
+  const breakfastCount = (await moving()).filter(step => step === 'breakfast').length;
+  if (breakfastCount !== 1) throw new Error('The kitchen interaction did not record breakfast exactly once.');
+
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
   if (pending) {
     for (const [x,z,label,tolerance] of [
@@ -535,7 +576,7 @@ async function pullOutOfFamilyGarage() {
         record('garage:eastbound-turn',{vehicle:car});
         break;
       }
-      const turn=car.z>=9.35 || crossed;
+      const turn=crossed || car.z>=9.35+CHESTER_HOUSE_SETBACK;
       const steer=(phase===1||phase===3)?-1:turn?1:0;
       const throttle=phase===1 ? (car.speed>-1.65?-1:0) : (car.speed<2.55?1:0);
       if (touch) {
@@ -603,12 +644,10 @@ async function parkAfterOutboundArrival() {
 async function driveToCharlotte() {
   await page.waitForTimeout(1200);
   if ((await drive()).mode!=='vehicle') {
-    await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
+    const driveway=familyToChester(FAMILY_FALLBACK_CAR);
+    await walkTo(driveway.x,driveway.z, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
     await interact(/get in your car/i, 'load');
     await waitForSeatedDriver('legacy driveway car');
-  } else {
-    const outbound=await drive();
-    await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,10.7],[47,11.95]],{cruise:4.8,tolerance:2.1});
   }
   const seated = await drive();
   const loadedDone = await moving();
@@ -616,33 +655,41 @@ async function driveToCharlotte() {
   if (seated.mode !== 'vehicle') fail('vehicle:enter', 'E did not put the player in the car');
   if (loadedDone.length !== 10) fail('moving-day:load', `expected 10 steps after loading the car, got ${loadedDone.length}: ${loadedDone.join(',')}`);
 
-  await controls.down('w');
-  let entered = false;
-  for (let second = 1; second <= 120; second += 1) {
-    await page.waitForTimeout(1000);
-    if (second % 10 === 0) console.log('CHESTER', second, JSON.stringify(await drive()));
-    if ((await scene()) === 'scene-corridor') {
-      entered = true;
-      await skipCinematic('interstate');
-      record('i77:entered', { second, speed: (await drive()).speed, position: await pose().then((p) => p.player) });
-      await captureCheckpoint('interstate');
-      break;
-    }
+  // A fixed W-only heading from the garage drifted over the double yellow
+  // into westbound traffic. Steer the real eastbound lane through the gate;
+  // leave all traffic braking, speed limits and collision response enabled.
+  const eastboundZ=CHESTER_BLOCK.mainZ-2.45;
+  if ((await scene()) === 'scene-family-home') {
+    await driveUntil('w', currentScene => currentScene === 'scene-neighborhood', 'garage:legacy-town-handoff');
   }
-  if (!entered) {
-    await controls.up('w');
-    throw new Error(`Main Street did not hand over to the corridor: ${JSON.stringify(await drive())}`);
-  }
+  const outbound=await drive();
+  await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,eastboundZ],[47,eastboundZ]],{cruise:4.8,tolerance:1.75});
+  const aligned=await drive();
+  await followRoad('chester:i77-lane-follow',[[aligned.x,aligned.z],[62,eastboundZ],...sc9LanePoints(-2.45).map(p=>[p.x,p.z])],
+    {expectedHandoff:'scene-corridor',cruise:14,tolerance:1.75,maxError:3.5,precision:true,timeout:400000});
+  await skipCinematic('interstate');
+  record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
+  await captureCheckpoint('interstate');
+  if (studio808Drive) {
+    // The street transfer can retain a small post-handoff steering angle.
+    // Holding W only amplifies that error for 900 m and can hit the verge.
+    await followRoad('sequence01:i77-northbound', STUDIO_I77_ROUTE.points, {
+      expectedHandoff: STUDIO_I77_ROUTE.handoff, cruise: 15.5,
+      maxError: STUDIO_I77_ROUTE.laneError, precision: true, timeout: 360000,
+    });
+  } else {
+    await controls.down('w');
 
-  for (let second = 1; second <= 240; second += 1) {
-    await page.waitForTimeout(1000);
-    if ((await scene()) === 'scene-apartments') break;
-    await skipCinematic('interstate');
-    const state = await drive();
-    if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
+    for (let second = 1; second <= 240; second += 1) {
+      await page.waitForTimeout(1000);
+      if ((await scene()) === 'scene-apartments') break;
+      await skipCinematic('interstate');
+      const state = await drive();
+      if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
+      if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
+    }
+    await controls.up('w');
   }
-  await controls.up('w');
   if ((await scene()) !== 'scene-apartments') {
     await controls.down('Space');
     await page.waitForTimeout(2200);
@@ -742,11 +789,12 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5,
+  maxError = tolerance + 2.5, precision = false, timeout = 210000 } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
-  const deadline = Date.now() + 210000;
+  const deadline = Date.now() + timeout;
   let nextLog = Date.now() + 15000;
   try {
     while (Date.now() < deadline) {
@@ -765,7 +813,7 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const lateral = Math.abs((state.x - x0) * dz - (state.z - z0) * dx) / length;
       const remaining = length - along;
       maxCenterlineError = Math.max(maxCenterlineError, lateral);
-      if (lateral > tolerance + 2.5) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
+      if (lateral > maxError) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
       if (!expectedHandoff && segment === points.length - 2 && remaining <= 1.4 && lateral <= tolerance) {
         record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
         return;
@@ -774,7 +822,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         segment += 1;
         continue;
       }
-      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const lookAhead = precision ? Math.max(7,Math.min(18,Math.abs(state.speed)*.95)) :
+        Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
       const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
       let targetX = x0 + dx * t;
       let targetZ = z0 + dz * t;
@@ -791,13 +840,22 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
       const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
       const keys = new Set();
-      if (Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
+      const proportional = touch && precision;
+      if (!proportional && Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
       const turnSpeed = Math.abs(error) > 0.22 ? 5.5 : cruise;
       const nearPoint = remaining <= 9 && !expectedHandoff;
       const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
       if (state.speed < speedCap - 0.65) keys.add('w');
       if (state.speed > speedCap + 1.7) keys.add('Space');
-      await applyRoadKeys(keys);
+      if(proportional) {
+        // Active joystick input is still delivered as normal Chromium touch.
+        walkStick = { x:studioTouchSteer(error),y:keys.has('w')?-1:0 };
+        // Update even when throttle/brake held state is unchanged.
+        for(const key of roadKeys)if(!keys.has(key))held.delete(key);
+        roadKeys.clear();
+        for(const key of keys){held.add(key);roadKeys.add(key);}
+        await updateTouch();
+      } else await applyRoadKeys(keys);
       await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
@@ -805,7 +863,9 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
     }
   } finally {
+    if(touch&&precision) walkStick=null;
     await applyRoadKeys(new Set());
+    if(touch&&precision) await updateTouch();
   }
   throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
 }
@@ -824,6 +884,77 @@ async function waitForSeatedDriver(label) {
     await page.waitForTimeout(200);
   }
   throw new Error(label + ' failed to seat the driver: ' + JSON.stringify({ vehicle: last, scene: await scene(), prompt: await prompt() }));
+}
+
+async function driveAndWalkIntoStudio808() {
+  const parked=await drive();
+  await walkTo(parked.x-2.5,parked.z,{tolerance:.65,label:'721 East same car'});
+  await interact(/get in your car/i,'721 East driver door');
+  await waitForSeatedDriver('721 East to Studio Row');
+  await driveUntil('w', current => current==='scene-district','sequence01:meridian-entered');
+  const arrival=await waitForSeatedDriver('Meridian Avenue arrival');
+  if (verifyStudioGps) {
+    const nav=(await pose()).navigation;
+    if(nav?.target!=='venue:studio-808'||nav.pendingVenue!==null) {
+      throw Error('GPS did not hand off to Studio 808 after entering Meridian: '+JSON.stringify(nav));
+    }
+    record('sequence01:gps-local-studio-808',nav);
+  }
+  await followRoad('sequence01:studio-row-drive',[[arrival.x,arrival.z],[0,-108],[-6,-96],[-95,-96],[-118,-101],[-124,-101]],{cruise:7,tolerance:3});
+  await driveUntil('Space',(_, state)=>Math.abs(state.speed)<=.5,'sequence01:studio-row-stopped');
+  const stop=await drive();
+  if(stop.x < -131 || stop.x > -119 || stop.z < -105 || stop.z > -97) throw Error('Not parked by the 808 forecourt: '+JSON.stringify(stop));
+  await interact(/e to get out/i,'exit the driver seat near Studio 808');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().mode==='foot');
+  record('sequence01:studio-row-parked-on-foot',{vehicle:stop,position:(await pose()).player});
+  await captureCheckpoint('studio-808-parking');
+  await walkTo(-124,-107,{tolerance:.7,label:'Studio 808 forecourt'});
+  await walkTo(-124,-114.7,{tolerance:.55,label:'Studio 808 entrance'});
+  const expected=silentStory ? /enter Studio 808 · Digital Mindset/i : /(enter Studio 808|Cut the hook at Studio 808)/i;
+  const door=await prompt();
+  record('sequence01:studio-door',{scene:await scene(),prompt:door});
+  if(!expected.test(door))throw Error('Reached 808 but no open entrance was offered: '+JSON.stringify({prompt:door,position:(await pose()).player}));
+  await interact(expected,'Studio 808 entrance');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-venue-studio-808');
+  record('sequence01:studio-808-entered',{scene:await scene(),position:(await pose()).player});
+  await captureCheckpoint('studio-808-interior');
+  if (silentStory) await finishSilentStudioMission();
+}
+
+async function finishSilentStudioMission() {
+  await walkTo(3.1,3.1,{tolerance:.65,label:'Studio right aisle'});
+  await walkTo(3.1,-4.9,{tolerance:.65,label:'Studio back aisle'});
+  await walkTo(0,-4.55,{tolerance:.42,label:'Maya desk'});
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.digitalMindsetContext().atDesk);
+  const button=(name)=>page.getByRole('button',{name,exact:true}).first();
+  await button('Digital Mindset · open desk').click();
+  await button('Sit at the desk').click();
+  await button('Tell her: I know what happens when I go back').click();
+  await page.getByLabel('Session cue in seconds').fill('36');
+  await page.getByLabel('Session direction').selectOption('raw');
+  await button('Save Session').click();
+  const title='Jordan · Digital Mindset';
+  await page.getByText(title,{exact:true}).first().waitFor();
+  const checkReceipt=async()=>{
+    const captured=await page.evaluate(()=>({
+      regular:localStorage.getItem('tgg-world:saves:v1'),
+      qa:JSON.parse(localStorage.getItem('tgg-world:qa:digital-mindset:saves:v1'))?.slots?.[0]?.world?.musicMissions?.['digital-mindset'],
+    }));
+    const q=captured.qa;
+    if(captured.regular!==untouchedRegular||q?.step!=='complete'||q.session?.title!==title||
+       q.session?.artist!=='Yung Superstar'||q.session?.cue!==36||q.session?.direction!=='raw') {
+      throw Error('Expected the isolated silent session receipt, found '+JSON.stringify(q));
+    }
+    return q.session;
+  };
+  record('sequence01:silent-session-saved',await checkReceipt());
+  await captureCheckpoint('digital-mindset-saved');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('navigation',{name:'Main menu'}).getByRole('button',{name:/^Continue\b/i}).click();
+  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session),null,{timeout:90000});
+  await button('Digital Mindset · saved').click();
+  await page.getByText(title,{exact:true}).first().waitFor();
+  record('sequence01:silent-session-restored',await checkReceipt());
 }
 
 async function richburgAndChesterReturn() {
@@ -848,7 +979,7 @@ async function richburgAndChesterReturn() {
   await followRoad('chester:exit-78-ramp', [[29.4, 227], [25, 190], [25, 130], [2, 58], [0, 22]], { cruise: 8 });
   await followRoad('chester:return-handoff', [[0, 22], [0, 5]], { expectedHandoff: 'scene-neighborhood', cruise: 5.5 });
   const returned = await drive();
-  if ((await scene()) !== 'scene-neighborhood' || returned.x > 52 || Math.abs(returned.z - 12) > 4.6) {
+  if ((await scene()) !== 'scene-neighborhood' || Math.abs(returned.x-TOWN_EXIT.returnSpawn.x)>8 || Math.abs(returned.z-TOWN_EXIT.returnSpawn.z)>4.6) {
     throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
   }
   await captureCheckpoint('chester-return');
@@ -1154,9 +1285,12 @@ try {
     await driveToCharlotte();
     if (failures.length || (await scene()) !== 'scene-apartments') throw new Error('Drive did not reach apartments; refusing downstream studio checks');
     await captureCheckpoint('charlotte-arrival');
-    if (!chapterOne) await visitMainCity();
-    if (richburgReturn) await richburgAndChesterReturn();
-    else await apartmentAndStudio();
+    if (studio808Drive) await driveAndWalkIntoStudio808();
+    else {
+      if (!chapterOne) await visitMainCity();
+      if (richburgReturn) await richburgAndChesterReturn();
+      else await apartmentAndStudio();
+    }
     if (firstCareer) await firstPaidProducerGig();
   }
 
@@ -1174,7 +1308,7 @@ try {
     buildRef: process.env.GITHUB_SHA || process.env.TGG_BUILD_REF || null,
     physicalAndroid: false,
     viewport: { width, height },
-    route: garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
+    route: silentStory ? 'sequence-01-chester-to-silent-mission-and-continue' : studio808Drive ? 'sequence-01-chester-to-studio-808' : garageSave ? 'continue-garage-three-checkpoints' : firstCareer ? 'fresh-garage-through-first-paid-producer-gig' : chapterOne ? 'fresh-garage-to-furnished-2b-and-recording' : garageStartOnly ? 'fresh-bedroom-to-garage-to-main-street' : richburgReturn ? 'southbound-richburg-and-chester-return' : 'unit-2b-recording-studio',
     startedAt,
     finishedAt: new Date().toISOString(),
     base,

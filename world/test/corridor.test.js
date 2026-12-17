@@ -258,3 +258,38 @@ test('the drive home stays on route all the way down the Exit 78 ramp', () => {
   assert.match(home.instruction, /Chester in \d+ m/);
   assert.doesNotMatch(home.instruction, /Exit 82|Rock Hill|Fort Mill|state line/);
 });
+
+test('missed Chester Exit 78 does not present the remaining gate distance as a drivable route', () => {
+  const settings = {
+    sceneId:'scene-corridor', map:corridor.map,
+    milestones:milestonesForScene('scene-corridor',corridor),
+    arrival:corridor.arrival, gate:SCENE_GATES['scene-corridor'].inbound,
+    destination:{label:'Chester',finalScene:'scene-neighborhood'},
+  };
+  const guide=createGuidance(settings);
+  assert.match(guide.updateAt(29.4,165,Math.PI).instruction,/Exit 78/);
+  for (const z of [117,95,75,50,26]) {
+    const step=guide.updateAt(29.4,z,Math.PI);
+    assert.match(step.instruction,/^Missed Exit 78/);
+    assert.equal(step.replanned,z===117);
+    assert.equal(step.remaining,null);
+    assert.equal(step.arrived,false);
+    assert.deepEqual(guide.routePoints(),[],'no blue shortcut across the divider');
+  }
+  assert.equal(guide.replans,1);
+  assert.equal(guide.crossedGate(29.4,11),null,'wrong side does not trigger a scene teleport');
+  assert.deepEqual(guide.crossedGate(0,11),{scene:'scene-neighborhood',label:'Chester'});
+  assert.equal(guide.updateAt(29.4,132,0).offRoute,false,'returning to the mouth clears the warning');
+  const a=corridor.map.homewardExit.ramps[1];
+  for(let i=0;i<=20;i++){
+    const f=i/20, x=a.from.x+(a.to.x-a.from.x)*f, z=a.from.z+(a.to.z-a.from.z)*f;
+    const state=guide.updateAt(x,z,Math.PI);
+    assert.equal(state.offRoute,false,'normal exit pavement stays on route');
+    assert.notEqual(state.remaining,null);
+    assert.equal(resolveVehicleFootprint({x,z,heading:Math.PI,speed:5},corridor.colliders,
+      {radius:1.15,halfLength:1.3}).impact,0);
+  }
+  assert.ok(guide.routePoints().length>=2);
+  const outbound=createGuidance({...settings,gate:SCENE_GATES['scene-corridor'].outbound});
+  assert.doesNotMatch(outbound.updateAt(29.4,117,0).instruction,/Missed Exit 78/);
+});

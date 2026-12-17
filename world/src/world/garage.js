@@ -21,6 +21,12 @@ export const FUEL_COST_PER_POINT = 4;
 // several city jobs, short enough that refuelling stays part of the loop.
 export const FUEL_PER_METER = 0.015;
 
+export const TOURING_TUNE = Object.freeze({ id: 'touring-ecu', label: 'Touring ECU', cost: 120, fuelMultiplier: 0.8 });
+
+export function isTouringTuned(vehicle) {
+  return vehicle?.tuning?.ecu === TOURING_TUNE.id;
+}
+
 const clamp = (value) => Math.max(0, Math.min(GARAGE_MAX, Math.round(value * 10) / 10));
 
 /**
@@ -106,12 +112,30 @@ export function paintVehicle(save, vehicleId, paintId, at = Date.now()) {
   return next ? { save: next, paint } : null;
 }
 
+/** Install a fixed-price tune once, only on a vehicle actually owned by this save. */
+export function installGarageTune(save, vehicleId, tuneId, at = Date.now()) {
+  if (tuneId !== TOURING_TUNE.id) return { ok: false, reason: 'This tune is not in the garage catalogue.' };
+  const owned = save?.world?.garage?.vehicles;
+  const vehicle = Array.isArray(owned) ? owned.find((entry) => entry?.id === vehicleId) : null;
+  if (!vehicle) return { ok: false, reason: 'Only an owned vehicle can be tuned.' };
+  if (isTouringTuned(vehicle)) return { ok: false, reason: 'Touring ECU is already installed.' };
+  if (!Number.isFinite(save.profile?.cash) || save.profile.cash < TOURING_TUNE.cost) {
+    return { ok: false, reason: `Touring ECU costs $${TOURING_TUNE.cost}.` };
+  }
+  const next = withVehicle(save, vehicleId, (entry) => ({
+    ...entry, tuning: { ...entry.tuning, ecu: TOURING_TUNE.id },
+  }), { cost: TOURING_TUNE.cost, at });
+  return { ok: true, save: next, cost: TOURING_TUNE.cost,
+    line: `${vehicle.name} · Touring ECU installed · -$${TOURING_TUNE.cost}` };
+}
+
 /** Burn fuel for distance driven. Returns the save only when the meter moved. */
 export function burnFuel(save, vehicleId, meters, at = Date.now()) {
   if (!(meters > 0)) return null;
   const vehicle = garageVehicles(save).find((entry) => entry.id === vehicleId);
   if (!vehicle || vehicle.fuel <= 0) return null;
-  const fuel = clamp((Number(vehicle.fuel) || 0) - meters * FUEL_PER_METER);
+  const fuelRate = FUEL_PER_METER * (isTouringTuned(vehicle) ? TOURING_TUNE.fuelMultiplier : 1);
+  const fuel = clamp((Number(vehicle.fuel) || 0) - meters * fuelRate);
   if (fuel === vehicle.fuel) return null;
   return withVehicle(save, vehicleId, (entry) => ({ ...entry, fuel }), { at });
 }

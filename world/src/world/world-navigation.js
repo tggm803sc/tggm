@@ -17,7 +17,7 @@ const finitePoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 const validBounds = b => b && [b.minX,b.maxX,b.minZ,b.maxZ].every(Number.isFinite) && b.maxX>b.minX && b.maxZ>b.minZ;
 
 export function localSceneLabel(sceneId, sceneInfo, fallback = 'World') {
-  return sceneInfo?.venue?.name || LABELS[sceneId] || fallback;
+  return sceneInfo?.venue?.name || sceneInfo?.tourPlace || LABELS[sceneId] || fallback;
 }
 export function mapRoadRects(roads = []) {
   return roads.flatMap(r => {

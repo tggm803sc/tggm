@@ -22,3 +22,6 @@ tools/tgg-browser/.runtime/
 studio-cloud/data/
 studio-cloud/secrets/
 studio-cloud/.env
+
+# Local Studio screenshots and model reports
+/.tgg-studio-qa/

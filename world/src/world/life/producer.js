@@ -1,3 +1,4 @@
+import { studioMoodletBonus } from './moodlets.js';
 /**
  * Bedroom producer career.
  *
@@ -193,7 +194,8 @@ export function recordTake(save, { beatId = null, collaboratorId = null, seed = 
     seed: resolvedSeed >>> 0,
     at,
   };
-  const xp = Math.round(30 + score * 0.8 + (collaboratorId ? 25 : 0));
+  const bonus = studioMoodletBonus(save);
+  const xp = Math.round(30 + score * 0.8 + (collaboratorId ? 25 : 0)) + bonus;
   const next = writeProducer(
     save,
     {
@@ -210,7 +212,7 @@ export function recordTake(save, { beatId = null, collaboratorId = null, seed = 
     save: next,
     take,
     xp,
-    line: `Take scored ${score}/100 · +${xp} producer XP${collaboratorId ? ' · collaboration' : ''}`,
+    line: `Take scored ${score}/100 · +${xp} producer XP${bonus ? ' · +' + bonus + ' from moodlets' : ''}${collaboratorId ? ' · collaboration' : ''}`,
   };
 }
 
