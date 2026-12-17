@@ -25,7 +25,7 @@ const RAD = Math.PI / 180;
  */
 export const SCENE_GATES = Object.freeze({
   'scene-neighborhood': Object.freeze({
-    outbound: Object.freeze({ axis: 'x', sense: 'gte', at: TOWN_EXIT.triggerX, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
+    outbound: Object.freeze({ axis: 'x', sense: 'gte', at: TOWN_EXIT.triggerX, crossMin:TOWN_EXIT.from.z-TOWN_EXIT.width/2, crossMax:TOWN_EXIT.from.z+TOWN_EXIT.width/2, scene: 'scene-corridor', label: 'I-77 on-ramp' }),
     inbound: null,
   }),
   'scene-corridor': Object.freeze({
@@ -472,6 +472,8 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
       return null;
     }
     if (gateLatched) return null;
+    const cross=gate.axis==='x'?z:x;
+    if(Number.isFinite(gate.crossMin)&&(cross<gate.crossMin||cross>gate.crossMax))return null;
     gateLatched = true;
     return { scene: gate.scene, label: gate.label };
   }
@@ -554,7 +556,7 @@ export function gateForScene(sceneId, { destination = 'charlotte' } = {}) {
  */
 export const SCENE_MILESTONES = Object.freeze({
   'scene-neighborhood': Object.freeze([
-    Object.freeze({ x: TOWN_EXIT.triggerX, z: TOWN_EXIT.from.z, label: 'Main Street · I-77 on-ramp' }),
+    Object.freeze({ x: TOWN_EXIT.triggerX, z: TOWN_EXIT.from.z, label: 'SC-9 East · I-77 Exit 65' }),
   ]),
 });
 

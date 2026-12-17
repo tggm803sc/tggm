@@ -1,3 +1,4 @@
+import { mountExit65Gantry } from './chester-sc9-rural.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
 /**
@@ -325,6 +326,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const gravel = material('#6d675c', { roughness: 1 });
   const outbound=buildChesterOutboundApproach({roadMat});
   root.add(outbound.root);grounds.push(...outbound.grounds);colliders.push(...outbound.colliders);
+  mountExit65Gantry(root);
   root.add(box(2.2, 0.05, 86, gravel, [-6.1, 0.03, 43]));
   root.add(box(2.2, 0.05, 86, gravel, [6.1, 0.03, 43]));
   guardRail(root, -8.4, 6, 80);
@@ -357,7 +359,6 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(0.3, 7.2, 0.3, material('#767d83', { metalness: 0.4 }), [-0.9, 3.6, 190]));
   root.add(box(0.3, 7.2, 0.3, material('#767d83', { metalness: 0.4 }), [33.4, 3.6, 190]));
   root.add(box(35, 0.35, 0.35, material('#767d83', { metalness: 0.4 }), [16.2, 7.2, 190]));
-  signBoard(root, 'I-77 NORTH\nCharlotte', { x: 12.2, y: 5.95, z: 189, w: 6.8, h: 2.3 });
   signBoard(root, 'Rock Hill  12\nFort Mill  20', { x: 25.4, y: 5.95, z: 189, w: 6.4, h: 2.1 });
 
   addOverpasses(root, colliders, roadMat);

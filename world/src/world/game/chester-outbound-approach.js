@@ -5,11 +5,9 @@ import { box } from './meshes.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
-import { SC9_DECK, SC9_NORTH_APRON } from './corridor-markings.js';
 
 export const SC9_ENTRY_STATION=9;
-export const CHESTER_OUTBOUND_ORIGIN=TOWN_EXIT.triggerX-SC9_ENTRY_STATION;
-const NEAR_END=TOWN_EXIT.to.x-CHESTER_OUTBOUND_ORIGIN;
+export const CHESTER_OUTBOUND_ORIGIN=TOWN_EXIT.from.x-17;
 const TOWN_END=TOWN_EXIT.from.x-CHESTER_OUTBOUND_ORIGIN;
 // Sidewalks are outside the travel lanes but inside the existing guardrails.
 // End the east sidewalk before Exit 78's swept return path. The west one
@@ -30,9 +28,6 @@ const sash=material('#c0baa9');
 const glass=material('#4b6571',null,.26,.26);
 const pole=material('#505650',null,.42,.38);
 const amber=new THREE.MeshStandardMaterial({color:'#fff0ce',emissive:'#ffbd6d',emissiveIntensity:.95,roughness:.64});
-const white=new THREE.MeshBasicMaterial({color:'#ddd5bf',toneMapped:false});
-const yellow=new THREE.MeshBasicMaterial({color:'#dfb856',toneMapped:false});
-const grass=material('#68815a','grass');
 
 const LOTS=Object.freeze([
   {id:'cedar-cottage',x:17,z:26,w:9.8,d:12,h:3.2},
@@ -74,8 +69,10 @@ export function buildChesterOutboundApproach({town=false,roadMat}={}){
     part(null,walk.width,.032,.65,walk.x,.074,walk.to+.3,concrete,2.25);
   }
   for(const [z,side] of [[19,-1],[28,1],[43,-1],[63,-1]]){
-    const x=side*7.82;
+    const x=side*8.09;
     part(null,.20,6.15,.20,x,3.075,z,pole);
+    span(x,.44,z-.22,z+.22,0,'sc9-streetlight-post',colliders);
+    colliders.at(-1).maxY=6.15;
     part(null,1.47,.108,.14,x-side*.63,6.07,z,pole);
     part(null,.50,.112,.28,x-side*1.23,5.99,z,amber);
     part(null,.44,.16,.44,x,.08,z,concrete);
@@ -102,26 +99,10 @@ export function buildChesterOutboundApproach({town=false,roadMat}={}){
     if(doorRun>0)part(null,doorRun,.043,1.32,face-side*doorRun*.5,.023,z,concrete,2.2);
     span(x,w,z-d*.5,z+d*.5,0,'outbound-building',colliders);
   }
-  if(town && roadMat){
-    // What the driver sees beyond Chester’s fixed transfer gate is the same
-    // SC‑9 deck and joining apron shape, not a road ending in grass.
-    strip('chester-sc9-visible-continuation',0,SC9_DECK.maxX-SC9_DECK.minX,NEAR_END-.04,SC9_DECK.maxZ,.06,roadMat);
-    strip('chester-sc9-visible-north-apron',(SC9_NORTH_APRON.minX+SC9_NORTH_APRON.maxX)*.5,
-      SC9_NORTH_APRON.maxX-SC9_NORTH_APRON.minX,SC9_NORTH_APRON.minZ,SC9_NORTH_APRON.maxZ,.07,roadMat);
-    span(0,10,NEAR_END-.04,SC9_DECK.maxZ,.06,'sc9-visible-approach');
-    span((SC9_NORTH_APRON.minX+SC9_NORTH_APRON.maxX)*.5,SC9_NORTH_APRON.maxX-SC9_NORTH_APRON.minX,
-      SC9_NORTH_APRON.minZ,SC9_NORTH_APRON.maxZ,.07,'sc9-visible-ramp');
-    const extent=127;
-    part('chester-sc9-far-verge',104,.028,48,0,-.051,extent-24,grass,5.6);
-    for(const o of [-.14,.14])strip('sc9-extension-centre-'+o,o,.105,NEAR_END-.03,76.2,.079,yellow);
-    strip('sc9-extension-west-edge',-4.74,.12,NEAR_END-.2,76,.079,white);
-    strip('sc9-extension-east-edge',4.74,.12,NEAR_END-.2,76,.079,white);
-    strip('sc9-outbound-ramp-edge',SC9_NORTH_APRON.minX+.15,.135,83,SC9_NORTH_APRON.maxZ,.088,white);
-  }
   // Bake before rotation so these batches don't get the town transform twice.
   const translation=root.position.clone(), yaw=root.rotation.y;
   root.position.set(0,0,0);root.rotation.y=0;
   batchStaticScene(root,{protectMaterials:roadMat?[roadMat]:[]});
   root.position.copy(translation);root.rotation.y=yaw;
-  return {root,grounds,colliders:colliders.map(c=>({...c,minY:0,maxY:4.3}))};
+  return {root,grounds,colliders:colliders.map(c=>({...c,minY:0,maxY:c.maxY??4.3}))};
 }

@@ -171,7 +171,7 @@ import {
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
-import { updateVehicleLighting } from './vehicle-lighting.js';
+import { applyVehicleShadowPolicy,syncVehicleContactSurface,updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
@@ -2145,9 +2145,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vanMesh = buildVehicle(activeVehicleType);
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;
-    vanMesh.traverse((node) => {
-      if (node.isMesh) node.castShadow = !!engine.settings.shadows;
-    });
+    applyVehicleShadowPolicy(vanMesh,engine.settings.shadows);
+    syncVehicleContactSurface(vanMesh,groundAt(footSurfaces,position.x,position.z,{feetY:0})?.top);
     engine.scene.add(vanMesh);
     vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
     applyVehiclePaint();
@@ -9061,6 +9060,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot') updateFoot(delta);
     else updateVehicle(delta);
     if (currentSceneId !== movementScene) return;
+    if(vanMesh?.userData.lighting){
+      const pose=vanMesh.position;
+      syncVehicleContactSurface(vanMesh,groundAt(footSurfaces,pose.x,pose.z,{feetY:pose.y})?.top);
+    }
     const drivewayHop = preDrive && mode === 'vehicle' && crossFamilyDriveway(currentSceneId, preDrive, vanState);
     if (drivewayHop) { crossGarageMouth(drivewayHop); return; }
     // Door closing continues after the body is back on foot, so an exit does
@@ -9137,7 +9140,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // the block. The same SC-9 crossing point now works on foot, and the car
       // waits in the near lane on the other side.
       const trigger = sceneInfo?.exitRoute?.triggerX ?? 70;
-      if (player.x > trigger - 4) {
+      if (player.x > trigger - 4 && Math.abs(player.z - (sceneInfo?.exitRoute?.from?.z??12)) < 5.5) {
         setPrompt('Press E to walk out of Chester onto SC-9 · I-77 North');
         if (interactPressed) {
           interactPressed = false;
