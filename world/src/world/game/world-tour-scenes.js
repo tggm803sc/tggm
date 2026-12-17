@@ -77,6 +77,7 @@ export function buildCltTerminal() {
   board('Arrivals','Baggage & landside pickup',5,2.45,-.65,4.0);
   board('Gate A1','Commercial departures',-5,2.85,-10.1,5.3);
   board('Gate C2','Private charter',5,2.85,-10.1,5.3);
+  board('International departures','London LHR · Lagos LOS',0,3.05,-9.8,6.1);
   board('Pickup','Landside · Lane 2',6,2.2,14.3,4.1);
   block(-5,.50,-.85,3.6,1.0,1.0,colors.railing,{solid:true});
   block(5,.36,-.95,3.6,.72,.96,colors.railing,{solid:true});
@@ -117,6 +118,29 @@ export function buildTourHub(hubId) {
   block(0,.12,-9.6,10,.24,.84,hub.color,{lit:true});
   block(0,3.85,-7.7,12,.17,.28,hub.color,{lit:true});
   seat(-5.1,-6);seat(5.1,-6);seat(-5.1,-2.0);seat(5.1,-2.0);
+  if (hub.id === 'london') {
+    // One low-segment canopy over the exterior stage outline; leave the
+    // existing player lane, barrier and audience policy intact.
+    block(0,3.91,-10.0,14.6,.20,1.8,'#c9dfe9');
+    for (const side of [-1,1]) {
+      for (const offset of [0,1,2]) {
+        const mast = block(side*(5.1+offset*.7),4.8-offset*.24,-10.3,.14,2.55-offset*.23,.17,'#ffcb72');
+        mast.rotation.z = -side*(.18+offset*.06);
+      }
+      block(side*6.55,2.35,-9.5,.92,.38,.11,'#5e9bfc',{lit:true});
+    }
+    board('London Arena','LHR · Arena doors',0,4.2,-9.15,5.4);
+  } else if (hub.id === 'lagos') {
+    // Open-air festival header, side towers and textile-color strips are
+    // authored geometry; decorative pieces do not block the common lane.
+    for (const side of [-1,1]) {
+      block(side*7.02,2.2,-9.34,.60,4.4,.54,'#28343c');
+      for (let i=0;i<4;i++) block(side*6.25,3.7-i*.31,-9.22,.88,.17,.12,['#fcb968','#23b596','#f58156','#ffd877'][i],{lit:i===0});
+    }
+    block(0,4.47,-9.52,14.3,.19,.29,'#293745');
+    for (let i=0;i<6;i++) block(-5.8+i*2.32,4.1,-9.38,1.5,.33,.11,i%2?'#23b596':'#ffb45e',{lit:true});
+    board('Eko waterfront','Outdoor festival · Lagos LOS',0,4.55,-9.16,6.3);
+  }
   board(hub.venue,'TGG Stadium Stage · Soundcheck',0,2.8,-10.8,8);
   board(hub.city,`Local arrivals · ${hub.code}`,0,3.1,13.2,7.5);
   board('Venue check-in','Continue on your TGG Phone',0,2.65,-2.85,6.3);

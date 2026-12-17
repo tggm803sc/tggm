@@ -1,0 +1,49 @@
+name: TGG World Act III Batch B
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/**'
+      - '.github/workflows/tgg-world-act3-batch-b.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-act3-batch-b-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  act3-batch-b:
+    if: github.head_ref == 'feat/act3-global-tour-supercars-crew'
+    name: Global tour, exotics and crew browser acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --test --test-concurrency=2 test/*.test.js
+      - name: Build with isolated career storage
+        run: VITE_TGG_ACT3_BATCH_B_QA=1 npm run build
+      - name: Play the real game in Chromium
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 43839 --strictPort &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          entry=http://127.0.0.1:43839/world.html
+          curl -fsS --retry 10 --retry-connrefused "$entry" -o /dev/null
+          node scripts/accept-act3-batch-b.mjs "$entry"

@@ -12,6 +12,7 @@
 import { readProducer, writeProducer } from './life/producer.js';
 import { claimConsoleMoodletBonus } from './life/moodlets.js';
 import { tuningById } from './studio-console.js';
+import { scoreAct3CrewStudio } from './act3-crew.js';
 
 export const SESSION_LIMIT = 8;
 
@@ -28,6 +29,7 @@ function normalizeSession(raw) {
     recorded: !!raw.recorded,
     durationSeconds: Math.max(0, Math.round((Number(raw.durationSeconds) || 0) * 10) / 10),
     createdAt: Number(raw.createdAt) || 0,
+    ...(Number.isInteger(raw.crewQuality) && raw.crewQuality >= 0 && raw.crewQuality <= 100 ? { crewQuality: raw.crewQuality } : {}),
   };
 }
 
@@ -47,20 +49,27 @@ export function readStudioSessions(save) {
  * it instead of filling the book with copies. The newest session wins the shelf
  * when the limit is reached.
  */
-export function saveStudioSession(save, record, { at = Date.now() } = {}) {
+export function saveStudioSession(save, record, { at = Date.now(), crewAtStudio = false } = {}) {
   const session = normalizeSession(record);
   if (!save) return { ok: false, reason: 'No save to write to.' };
   if (!session) return { ok: false, reason: 'That is not a session.' };
-  const sessions = [session, ...readStudioSessions(save).filter((entry) => entry.id !== session.id)].slice(0, SESSION_LIMIT);
+  const previous = readStudioSessions(save);
+  const existingQuality = previous.find(entry => entry.id === session.id)?.crewQuality;
+  delete session.crewQuality;
+  const crew = scoreAct3CrewStudio(save, session, { at, crewAtStudio });
+  if (crew) session.crewQuality = crew.quality;
+  else if (existingQuality !== undefined) session.crewQuality = existingQuality;
+  const start = crew?.save || save;
+  const sessions = [session, ...previous.filter((entry) => entry.id !== session.id)].slice(0, SESSION_LIMIT);
   const next = {
-    ...save,
-    world: { ...(save.world || {}), studio: { ...(save.world?.studio || {}), sessions } },
+    ...start,
+    world: { ...(start.world || {}), studio: { ...(start.world?.studio || {}), sessions } },
     modified: at,
   };
   const reward = session.recorded && session.durationSeconds > 0
     ? claimConsoleMoodletBonus(next, { at }) : { save: next, xp: 0 };
   return {
-    ok: true, session, sessions, moodletXp: reward.xp,
+    ok: true, session, sessions, moodletXp: reward.xp, crewQualityBonus: crew?.bonus || 0,
     save: reward.xp
       ? writeProducer(reward.save, { xp: readProducer(reward.save).xp + reward.xp }, 'studio-moodlet-bonus')
       : reward.save,

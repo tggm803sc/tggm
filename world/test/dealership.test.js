@@ -20,7 +20,7 @@ import {
   sellVehicle,
   vehiclePrice,
 } from '../src/world/dealership.js';
-import { VEHICLE_IDS } from '../src/world/game/vehicle-config.js';
+import { VEHICLE_IDS, vehicleConfig } from '../src/world/game/vehicle-config.js';
 
 function baseSave({ cash = 200000, vehicles = null } = {}) {
   const created = createCareerSave({
@@ -47,9 +47,10 @@ function baseSave({ cash = 200000, vehicles = null } = {}) {
   };
 }
 
-test('every class in the game is on the showroom floor with a real price', () => {
+test('each model is stocked at its designated showroom with a real price', () => {
   const stock = dealershipStock(baseSave());
-  assert.equal(stock.length, VEHICLE_IDS.length, 'the stock is the vehicle catalogue');
+  assert.deepEqual(stock.map(item => item.id), VEHICLE_IDS.filter(id => !vehicleConfig(id).dealership));
+  assert.equal(stock.length + dealershipStock(baseSave(), { dealership: 'uptown-exotics' }).length, VEHICLE_IDS.length);
   for (const entry of stock) {
     assert.ok(entry.price > 0, `${entry.id} has a price`);
     assert.ok(entry.resale > 0 && entry.resale < entry.price, `${entry.id} resells below its price`);

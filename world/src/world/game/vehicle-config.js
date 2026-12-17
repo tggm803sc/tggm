@@ -22,6 +22,8 @@ export const VEHICLE_TYPES = Object.freeze({
   PICKUP: 'pickup',
   ELECTRIC_SEDAN: 'electric-sedan',
   MOTORCYCLE: 'motorcycle',
+  ASTER_R: 'aster-r',
+  VEYRA_X: 'veyra-x',
 });
 
 const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
@@ -547,6 +549,34 @@ const VARIANTS = [
     tuning: { maxSpeed: 40, acceleration: 17, maxSteer: 0.5, grip: 1.0 },
   },
   {
+    id: VEHICLE_TYPES.ASTER_R,
+    name: 'Aster R',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    bodyId: 'coupe',
+    scale: [1.065, 0.78, 1.01],
+    seats: 2,
+    paint: '#be663e',
+    plate: 'CLT ASTR',
+    dealership: 'uptown-exotics',
+    price: 48000,
+    maxSpeedKmh: 250,
+    tuning: { maxSpeed: 58, acceleration: 23, brakeForce: 35, maxSteer: 0.48, grip: 1.04 },
+  },
+  {
+    id: VEHICLE_TYPES.VEYRA_X,
+    name: 'Veyra X',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    bodyId: 'coupe',
+    scale: [1.10, 0.76, 1.12],
+    seats: 2,
+    paint: '#294965',
+    plate: 'CLT VYRA',
+    dealership: 'uptown-exotics',
+    price: 68000,
+    maxSpeedKmh: 280,
+    tuning: { maxSpeed: 66, acceleration: 26, brakeForce: 40, maxSteer: 0.43, grip: 1.09 },
+  },
+  {
     id: VEHICLE_TYPES.MUSCLE_CAR,
     name: 'Ironcrest Rumble',
     body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
@@ -625,6 +655,7 @@ function deriveVariant(base, spec) {
     // and differ for the four class-specific shells in `vehicle-bodies.js`.
     bodyId: spec.bodyId || spec.body,
     meshName: spec.id,
+    ...(spec.dealership ? { dealership: spec.dealership, price: spec.price } : {}),
     paint: spec.paint || base.paint,
     meshScale: Object.freeze({ x: width, y: height, z: length }),
     dimensions: Object.freeze({
@@ -652,7 +683,7 @@ function deriveVariant(base, spec) {
       wheelbase: round3(base.tuning.wheelbase * length),
       ...spec.tuning,
     }),
-    instruments: Object.freeze({ ...base.instruments, maxSpeedKmh: Math.round(base.instruments.maxSpeedKmh * (spec.scale[2] || 1)) }),
+    instruments: Object.freeze({ ...base.instruments, maxSpeedKmh: spec.maxSpeedKmh || Math.round(base.instruments.maxSpeedKmh * (spec.scale[2] || 1)) }),
     garageDefaults: Object.freeze({ name: spec.name, plate: spec.plate, fuel: 92, condition: 100 }),
   });
 }

@@ -6,6 +6,7 @@
  */
 import { applyCareerRewards } from './careers.js';
 import { readTrackVideoHype } from './surreal-video.js';
+import { applyInternationalTourProjection } from './international-tour.js';
 
 export const MOGUL_ARTISTS = Object.freeze([
   Object.freeze({ id: 'echo-vale', name: 'Echo Vale', genre: 'Alt R&B', note: 'A glassy harmony stack and a strong first verse.', title: 'Afterimage', motif: 'glass' }),
@@ -224,7 +225,7 @@ export function mogulChart(save) {
     publishedAt: stamp(track.release?.at), source: 'career',
   }));
   const reputation = Math.max(0, stamp(save?.profile?.reputation));
-  const ranked = [...state.releases, ...career].sort((a, b) =>
+  const ranked = applyInternationalTourProjection(save, [...state.releases, ...career]).sort((a, b) =>
     stamp(b.score) - stamp(a.score) || stamp(b.publishedAt) - stamp(a.publishedAt) || a.id.localeCompare(b.id))
     .map((row, index) => ({ ...row, rank: index + 1 }));
   const chart = ranked.slice(0, 12);

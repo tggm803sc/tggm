@@ -9,6 +9,7 @@
 
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
+import { renderAct3CrewPanel } from './act3-crew-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
@@ -36,6 +37,7 @@ const ICONS = {
   profile: '◍',
   mogul: '♫',
   culture: '✺',
+  crew: '☷',
   storefronts: '▤',
   garage: '⛭',
   settings: '⚙',
@@ -55,6 +57,7 @@ export const PHONE_TABS = [
   { id: 'records', label: 'Records' },
   { id: 'mogul', label: 'Label' },
   { id: 'culture', label: 'Culture' },
+  { id: 'crew', label: 'Crew' },
   { id: 'storefronts', label: 'Storefronts' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
@@ -72,6 +75,7 @@ export const PHONE_TABS = [
 export const PHONE_HOME_APPS = [
   { id: 'messages', label: 'Messages', icon: '✉', tone: 'gold', group: 'People' },
   { id: 'culture', label: 'Culture', icon: '✺', tone: 'violet', group: 'People' },
+  { id: 'crew', label: 'Crew', icon: '☷', tone: 'mint', group: 'People' },
   { id: 'contacts', label: 'Contacts', icon: '☰', tone: 'mint', group: 'People' },
   { id: 'alerts', label: 'Alerts', icon: '!', tone: 'pink', group: 'People' },
   { id: 'map', label: 'Map', icon: '◎', tone: 'blue', group: 'World' },
@@ -195,6 +199,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'culture') {
     body.appendChild(renderCultureApp(act));
+  } else if (section === 'crew') {
+    body.appendChild(renderAct3CrewPanel({ data, act }));
   } else if (section === 'storefronts') {
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
@@ -254,6 +260,9 @@ function renderTours({ data, act, state }) {
       ['Venue', view.destination.venue],
       ['Soundcheck', view.soundcheck?.label || 'Schedule after venue check-in'],
       ['Tours completed', view.tour.completedCount],
+      ...Object.entries(view.chart || {}).map(([city, entry]) => [
+        `${TOUR_HUBS.find(row=>row.id===city)?.city} chart reach`, `+${entry.points} chart points`,
+      ]),
       ...(view.stadium?.receipt ? [['Stadium show', `${view.stadium.receipt.hype}% crowd hype · ${view.stadium.receipt.hits}/${view.stadium.receipt.cues} cues`]] : []),
     ];
     wrap.append(h('dl',{ class:'w-tour-receipt', 'aria-label':'Tour itinerary' },
@@ -263,7 +272,7 @@ function renderTours({ data, act, state }) {
     // Keep a draft choice while the phone repaints for the World clock, not in the save.
     const draft = state.tourDraft || (state.tourDraft={});
     const destination = h('select',{id:'w-tour-destination',onchange:e=>{draft.hub=e.currentTarget.value;}},...TOUR_HUBS.map(row=>
-      h('option',{ value:row.id, selected:draft.hub===row.id, text:`${row.city} (${row.code})` })));
+      h('option',{ value:row.id, selected:draft.hub===row.id, text:`${row.city} (${row.code})${['london','lagos'].includes(row.id) ? ` · ${row.venue}` : ''}` })));
     const service = h('select',{id:'w-tour-flight',onchange:e=>{draft.flight=e.currentTarget.value;}},...TOUR_FLIGHTS.map(row=>
       h('option',{ value:row.id, selected:draft.flight===row.id, text:row.label })));
     wrap.append(h('div',{ class:'w-tour-fields' },
@@ -276,7 +285,7 @@ function renderTours({ data, act, state }) {
     wrap.append(button('Resume your tour',()=>submit('resume')));
   } else if (view.scheduling) {
     wrap.append(h('p',{text:'Choose a local call time at the venue.'}),
-      ...TOUR_SOUNDCHECKS.map(slot=>button(`Schedule soundcheck · ${slot.label}`,()=>submit('schedule',{slot:slot.id}))));
+      ...(view.soundchecks || TOUR_SOUNDCHECKS).map(slot=>button(`Schedule soundcheck · ${slot.label}`,()=>submit('schedule',{slot:slot.id}))));
   } else if (view.step) {
     wrap.append(h('p',{class:'w-phone-sub',text:`Close the phone and follow the amber floor marker to ${view.step.text}.`}));
   }

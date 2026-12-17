@@ -11,6 +11,7 @@ const feedbackMs=580;
 // closing the panel discards the attempt, not the chosen stage setup or trip.
 export function openStadiumDirector({view, profile, settings, onAction, onVisual, onClose}={}) {
   if (!view?.available || document.querySelector('.w-stadium-director')) return null;
+  const showCues = view.cues || STADIUM_CUES;
   const motion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const policy=stadiumVisualPolicy(profile,settings,motion?.matches);
   const previousFocus=document.activeElement;
@@ -40,16 +41,20 @@ export function openStadiumDirector({view, profile, settings, onAction, onVisual
       </div>
       <output data-stage-receipt hidden></output>
     </section>
-    <p class="w-stadium-hint">Optional show · no cash or story changes. Back to tour leaves the return flight available.</p>`;
+    <p class="w-stadium-hint" data-stage-tour-note></p>`;
   const $=query=>dialog.querySelector(query);
   const light=$('[data-stage-lights]'), pyro=$('[data-stage-pyro]'), assist=$('[data-stage-assist]');
   const start=$('[data-stage-start]'), preview=$('[data-stage-preview]'), prompt=$('[data-stage-prompt]');
   const output=$('[data-stage-receipt]'), save=$('[data-stage-save]'), close=$('[data-stage-close]');
   const buttons=[...dialog.querySelectorAll('[data-stage-cue]')];
+  $('[data-stage-tour-note]').textContent = view.international
+    ? 'International show · improve your city record to boost the fictional chart. No cash or story changes.'
+    : 'Optional show · no cash or story changes. Back to tour leaves the return flight available.';
   $('[data-stage-venue]').textContent=`${view.city} · ${view.venue}`;
   $('[data-stage-safety]').textContent=policy.simulatedPyro ?
     'Effects use a restrained, non-flashing finale. No audio or external services.' :
     'Effects use captions and steady color here. No flashing, audio, or external services.';
+  let chartPoints = view.chartPoints || 0;
   let savedConfig={...view.config}, receipt=view.receipt, responses=[], assisted=policy.reduced;
   let phase='idle', timer=0, onset=0, cue=null, closed=false, cleanupDone=false;
   light.value=savedConfig.light;
@@ -68,14 +73,14 @@ export function openStadiumDirector({view, profile, settings, onAction, onVisual
     prompt.textContent=text;
     prompt.dataset.phase=next;
     buttons.forEach(b=>{ b.disabled=next!=='live'; });
-    const keyed=next==='live' ? buttons.find(b=>b.dataset.stageCue===STADIUM_CUES[responses.length]?.input) : null;
+    const keyed=next==='live' ? buttons.find(b=>b.dataset.stageCue===showCues[responses.length]?.input) : null;
     buttons.forEach(b=>{ b.classList.toggle('is-target',b===keyed); });
   }
   function paintReceipt() {
     light.disabled=pyro.disabled=save.disabled=assist.disabled=start.disabled=true;
     start.textContent='Show recorded';
     output.hidden=false;
-    output.textContent=`${receipt.hits}/${receipt.cues} calls · ${receipt.hype}% crowd hype${receipt.assisted ? ' · untimed' : ''}`;
+    output.textContent=`${receipt.hits}/${receipt.cues} calls · ${receipt.hype}% crowd hype${receipt.assisted ? ' · untimed' : ''}${chartPoints ? ` · City record +${chartPoints} chart points` : ''}`;
     message('Show receipt saved. Head back to the CLT return gate when ready.','complete');
     visual();
   }
@@ -95,7 +100,10 @@ export function openStadiumDirector({view, profile, settings, onAction, onVisual
     cue=null;
     const result=onAction?.('stadium-settle', {responses,assisted});
     receipt=result?.ok ? result.save?.world?.tour?.stadium?.receipt : null;
-    if (receipt) { paintReceipt(); return; }
+    if (receipt) {
+      chartPoints = result.save?.world?.internationalTourChart?.[view.hub]?.points || chartPoints;
+      paintReceipt(); return;
+    }
     start.disabled=false;
     start.textContent='Retry saving show';
     message(result?.reason || 'The show could not be saved. You can retry or leave without a receipt.','retry');
@@ -106,9 +114,9 @@ export function openStadiumDirector({view, profile, settings, onAction, onVisual
     cue=null;
     visual();
     const index=responses.length;
-    if (index===STADIUM_CUES.length) { settle(); return; }
-    const pending=STADIUM_CUES[index];
-    message(`Cue ${index+1} of ${STADIUM_CUES.length} · Ready: ${pending.text}`,'ready');
+    if (index===showCues.length) { settle(); return; }
+    const pending=showCues[index];
+    message(`Cue ${index+1} of ${showCues.length} · Ready: ${pending.text}`,'ready');
     timer=setTimeout(()=>{
       onset=performance.now();
       message(`GO · ${pending.text}`,'live');
@@ -120,7 +128,7 @@ export function openStadiumDirector({view, profile, settings, onAction, onVisual
     clearTimeout(timer);
     const elapsedMs=performance.now()-onset;
     const response=input && (assisted||elapsedMs<=STADIUM_CUE_WINDOW_MS) ? {input,elapsedMs} : null;
-    const expected=STADIUM_CUES[responses.length].input;
+    const expected=showCues[responses.length].input;
     const hit=response?.input===expected;
     responses.push(response);
     cue=hit ? expected : null;

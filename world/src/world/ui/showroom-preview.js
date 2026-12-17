@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildVehicle } from '../game/vehicle-factory.js';
+import { applyVehicleWrap } from '../game/vehicle-finish.js';
 import { vehicleConfig } from '../game/vehicle-config.js';
 
 const OBSIDIAN = '#05070c';
@@ -38,7 +39,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   } catch {
     host.classList.add('is-flat');
-    return { show() {}, setPaint() {}, setInspection() {}, orbit() {}, dispose() {} };
+    return { show() {}, setPaint() {}, setWrap() {}, setInspection() {}, orbit() {}, dispose() {} };
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
@@ -241,6 +242,13 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     renderer.render(scene, camera);
   }
 
+  function setWrap(hex, finish) {
+    const paint = current?.userData?.paint;
+    if (paint?.color && hex) paint.color.set(hex);
+    applyVehicleWrap(paint, finish);
+    renderer.render(scene, camera);
+  }
+
   function setPaint(hex) {
     const paint = current?.userData?.paint;
     if (paint?.color && hex) {
@@ -343,6 +351,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
   return {
     show,
     setPaint,
+    setWrap,
     setInspection,
     dispose,
     resize,

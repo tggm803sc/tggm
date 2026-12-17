@@ -1,3 +1,6 @@
+import './game/exotic-showroom.css';
+import { applyAct3CrewAction } from './act3-crew.js';
+import { applyExoticDealer } from './exotic-dealer.js';
 import { settleResidencyShow } from './uptown-residency.js';
 import { applyMogulAction } from './mogul-empire.js';
 import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
@@ -263,6 +266,19 @@ function withStoryFlags(save, flags) {
       },
     },
   };
+}
+
+function persistAct3Action(action) {
+  const previous = RUNTIME.save;
+  const result = action(previous);
+  if (!result?.ok || !result.save) return result || { ok: false, reason: 'The action was not saved.' };
+  RUNTIME.save = result.save;
+  const receipt = persistSave(result.position ? { positionOverride: result.position } : {});
+  if (!receipt.ok) {
+    RUNTIME.save = previous;
+    return { ok: false, reason: receipt.message || 'The action was not saved.' };
+  }
+  return { ...result, save: RUNTIME.save };
 }
 
 function persistSave({ force = false, positionOverride } = {}) {
@@ -2548,16 +2564,20 @@ function startGame(missionId, options = {}) {
         }
         return { ...result, save: RUNTIME.save };
       },
-      onStudioSession: (record) => {
+      onAct3CrewAction: (payload, context) => persistAct3Action(
+        (save) => applyAct3CrewAction(save, payload, context),
+      ),
+      onExoticDealerAction: (payload) => persistAct3Action(
+        (save) => applyExoticDealer(save, payload, { missionId: RUNTIME.session?.debugState?.missionId }),
+      ),
+      onStudioSession: (record, context) => {
         // The desk keeps its own book: title, tempo, tuning and chain, so the
         // console reopens onto the same session. No audio and no payout.
-        const result = saveStudioSession(RUNTIME.save, record);
+        const result = persistAct3Action(save => saveStudioSession(save, record, context));
         if (!result.ok) return result;
-        RUNTIME.save = result.save;
-        persistSave();
         hud.setSave?.(RUNTIME.save);
         if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP', 3);
-        return { ok: true, session: result.session };
+        return { ok: true, session: result.session, save: RUNTIME.save };
       },
       onSurrealVideo: (entry) => {
         const previous = RUNTIME.save;

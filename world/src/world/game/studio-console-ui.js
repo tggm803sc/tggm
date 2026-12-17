@@ -817,6 +817,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       }
       state.recording = true;
       recordBtn.textContent = '■ Stop recording';
+      recordBtn.setAttribute('aria-label', 'Stop recording');
       recordBtn.classList.add('recording');
       status.textContent = state.monitor
         ? 'Recording with monitor on — wear headphones.'
@@ -839,6 +840,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
           takePromise = null;
           state.recording = false;
           recordBtn.textContent = '● Record vocal';
+          recordBtn.setAttribute('aria-label', 'Record a vocal take');
           recordBtn.classList.remove('recording');
           releaseMicIfIdle();
         });
@@ -924,7 +926,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       const saved = result.session || record;
       state.sessions = [saved, ...state.sessions.filter((entry) => entry.id !== saved.id)].slice(0, 8);
       paintSessionSelect();
-      status.textContent = `Saved “${saved.title}” · ${saved.bpm} BPM · ${tuningById(saved.tuning).label}. Open it from the desk list next time.`;
+      status.textContent = `Saved “${saved.title}” · ${saved.bpm} BPM · ${tuningById(saved.tuning).label}. ${saved.crewQuality != null ? `Producer-reviewed quality: ${saved.crewQuality}/100. ` : ''}Open it from the desk list next time.`;
       return saved;
     }
 

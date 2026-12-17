@@ -1,0 +1,13 @@
+.act3-crew-panel{display:grid;gap:.75rem;color:#f4f6ff}
+.act3-crew-panel h3,.act3-crew-panel h4,.act3-crew-panel p{margin:0}
+.act3-crew-panel h3,.act3-crew-panel h4{color:#bcf5dd;letter-spacing:.11em}
+.act3-crew-roster,.act3-crew-seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;padding:0;margin:0;list-style:none}
+.act3-crew-roster{grid-template-columns:1fr}
+.act3-crew-card,.act3-crew-studio,.act3-crew-cabin{display:grid;gap:.4rem;padding:.55rem;border:1px solid #324b50;border-radius:.75rem;background:#101e2b}
+.act3-crew-card small,.act3-crew-panel p{color:#bfccd7}
+.act3-crew-cabin{background:linear-gradient(100deg,#132e39 0 46%,#335051 48% 52%,#132e39 54%);border:2px solid #5ba08a;border-radius:1.25rem 1.25rem .65rem .65rem}
+.act3-crew-seat{display:grid;gap:.2rem;min-height:2.75rem;border:1px solid #506071;border-radius:.65rem .65rem .3rem .3rem;padding:.3rem .4rem;background:#1c2838;overflow-wrap:anywhere}
+.act3-crew-seat[data-occupied=true]{border-color:#73c2a3;background:#25454a;box-shadow:inset 0 2px 0 #b7efca}
+.act3-crew-seat span{font-size:.68rem;text-transform:uppercase;color:#c4d6d9}
+.act3-crew-seat strong{font-size:.84rem}
+.act3-crew-status:empty{display:none}

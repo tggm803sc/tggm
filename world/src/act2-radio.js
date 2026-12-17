@@ -19,7 +19,7 @@ function button(label, action, variant = '') {
   return item;
 }
 
-export function openAct2Radio({ cityId = null, mode = 'radio', state, releases = [],
+export function openAct2Radio({ cityId = null, mode = 'radio', state, releases = [], crewSupport = null,
   onSave, onClose, container = document.body } = {}) {
   let stored = normalizeAct2Radio(state);
   let city = Object.hasOwn(RADIO_CITIES, cityId) ? cityId : stored.station;
@@ -188,10 +188,11 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
     const tutorial = el('p', '', 'Ride the beat for three rounds. Tap 1 Flow, 2 Flip, or 3 Finish as each bar lights up, then pick your answer. Hold your timing and hand the mic back.');
     const record = el('p', 'act2-radio-show', `${stats.wins} wins / ${stats.plays} battles · best ${stats.best} · ${stored.hype} hype`);
     const start = button('Start battle', () => {
-      battle = createAct2Cypher(city, Math.max(Date.now(), stored.lastSerial[city] + 1));
+      battle = createAct2Cypher(city, Math.max(Date.now(), stored.lastSerial[city] + 1), crewSupport);
       renderBars(true);
     });
-    body.replaceChildren(label, rival, tutorial, record, start);
+    const crew = [crewSupport?.hype && 'Hype Man: wider cue and timing window', crewSupport?.security && 'Security: one off-beat tap forgiven each round'].filter(Boolean);
+    body.replaceChildren(label, rival, tutorial, record, ...(crew.length ? [el('p', 'act2-radio-show', crew.join(' · '))] : []), start);
   }
 
   function tap(token) {
@@ -200,6 +201,7 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
     const old = battle;
     battle = tapAct2Cypher(battle, token, elapsed);
     if (battle === old) return;
+    if (battle.shieldSpent && !old.shieldSpent) { setNotice('Security covered the first off-beat tap.'); return; }
     if (battle.mistakes !== old.mistakes) { setNotice('Off beat. Wait for the next light.'); return; }
     const newest = Object.keys(battle.hits).find(key => !Object.hasOwn(old.hits, key));
     const points = battle.hits[newest];
@@ -251,10 +253,10 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
       }
       progress.value = Math.max(0, elapsed);
       rows.forEach((item, i) => {
-        const activeCue = String(Math.abs(cues[i].at - elapsed) <= 125);
+        const activeCue = String(Math.abs(cues[i].at - elapsed) <= (battle.crew?.hype ? 165 : 125));
         if (item.dataset.active !== activeCue) item.dataset.active = activeCue;
         const checked = Object.hasOwn(battle.hits, i);
-        const result = checked ? (battle.hits[i] ? 'hit' : 'miss') : (elapsed > cues[i].at + 235 ? 'miss' : '');
+        const result = checked ? (battle.hits[i] ? 'hit' : 'miss') : (elapsed > cues[i].at + (battle.crew?.hype ? 275 : 235) ? 'miss' : '');
         if (item.dataset.result !== result) item.dataset.result = result;
       });
       frame = requestAnimationFrame(draw);
