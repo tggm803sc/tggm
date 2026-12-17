@@ -6,10 +6,11 @@ import { createGameReceiver } from '../game-studio/src/game-only-receiver.js';
 const SCOPE = 'tgg-disposable-game-control-v1';
 function fixture(t) {
   const {port1,port2} = new MessageChannel();
-  const offered = [], revoked = [], inbox = [];
+  const offered = [], revoked = [], inbox = [], actions = [];
   let position = 0, clock = 100, next = 0;
   const game = { offer:(...args) => offered.push(args),
     stepForward: id => { assert.equal(id, offered.at(-1)[0]); position++; },
+    command: (id, command) => { assert.equal(id, offered.at(-1)[0]); actions.push(command); },
     revoke: id => revoked.push(id) };
   const receiver = createGameReceiver({disposable:true, clientId:'qa-agent', port:port1,
     game, now:()=>clock, random:()=>String(++next)});
@@ -24,7 +25,7 @@ function fixture(t) {
     port2.postMessage({scope:SCOPE, clientId:'qa-agent', grantId, roomId, kind, ...extra});
     return new Promise(resolve=>{sync=resolve;port2.postMessage({barrier:true});});
   };
-  return {receiver, offered, revoked, inbox, send, position:()=>position,
+  return {receiver, offered, revoked, inbox, send, position:()=>position, actions:()=>actions,
     tick: ms => {clock += ms;}, approve: async () => {
       receiver.offer();
       receiver.confirmGame(...offered.at(-1));
@@ -69,6 +70,27 @@ test('Take Back prevents further steps and a stale acknowledgement cannot re-arm
   f.receiver.offer(); f.receiver.confirmGame(...f.offered.at(-1));
   await f.send('accept',{grantId:old}); await f.send('step-forward',{sequence:1});
   assert.equal(f.receiver.status().connected,false); assert.equal(f.position(),1);
+});
+test('commands require a connected grant, strict sequence and an allowlisted action', async t=>{
+  const f=fixture(t); f.receiver.offer(); f.receiver.confirmGame(...f.offered.at(-1));
+  await f.send('command',{sequence:1, command:{kind:'pulse', key:'w'}});
+  assert.equal(f.actions().length,0, 'no command before receiver acceptance');
+  await f.send('accept');
+  await f.send('command',{sequence:1, command:{kind:'pulse', key:'w'}});
+  await f.send('command',{sequence:1, command:{kind:'pulse', key:'w'}});
+  await f.send('command',{sequence:3, command:{kind:'pulse', key:'a'}});
+  await f.send('command',{sequence:2, command:{kind:'pulse', key:'Enter'}});
+  await f.send('command',{sequence:2, command:{kind:'drive', key:'wa'}});
+  await f.send('command',{sequence:3, command:{kind:'corridor-layout',
+    key:{building:{x:-76,z:600,finish:'brick'}, road:{x1:-32,z1:532,x2:-58,z2:584}}}});
+  assert.deepEqual(f.actions(), [
+    {kind:'pulse', key:'w'},
+    {kind:'drive', key:'wa'},
+    {kind:'corridor-layout', key:{building:{x:-76,z:600,finish:'brick'}, road:{x1:-32,z1:532,x2:-58,z2:584}}},
+  ]);
+  f.receiver.takeBack();
+  await f.send('command',{sequence:4, command:{kind:'pulse', key:'s'}});
+  assert.equal(f.actions().length,3);
 });
 test('feed loss and reopening do not restore an old grant', async t=>{
   const f=fixture(t); await f.approve(); f.tick(1900);

@@ -46,6 +46,14 @@ try {
 
   await game.locator('body').evaluate(() => window.__TGG_WORLD__.session.enterScene('scene-corridor'));
   const before = await game.locator('body').evaluate(() => ({url:location.href, pos:window.__TGG_WORLD__.session.betaReadout(), save:localStorage.getItem('tgg-world:saves:v1')}));
+  const approval = page.getByRole('checkbox', { name:'Auto-approve game control for this room' });
+  const stop = page.getByRole('button', { name:'Take back controls' });
+  const guides = page.locator('[data-exit-guides]');
+  await page.getByText(/^Your controls · scene-corridor/).waitFor();
+  assert.equal(await guides.evaluate(el => el.inert), true, 'live editor tools wait for an approved handoff');
+  await page.getByRole('button', { name:'Hand over game controls' }).click();
+  await page.getByText(/^Handoff active \(Studio controls only\) · scene-corridor/).waitFor();
+  assert.equal(await guides.evaluate(el => el.inert), false);
   await page.getByRole('button', {name:'Compare with haze'}).click();
   await page.getByText('Haze comparison applied live.', {exact:true}).waitFor();
   await page.getByRole('button', {name:'Show clearer signs'}).click();
@@ -107,18 +115,14 @@ try {
   const after = await game.locator('body').evaluate(() => ({url:location.href, pos:window.__TGG_WORLD__.session.betaReadout(), save:localStorage.getItem('tgg-world:saves:v1')}));
   assert.equal(after.pos.scene,'scene-corridor');
   assert.deepEqual(after,before);
-  const approval = page.getByRole('checkbox', { name:'Auto-approve game control for this room' });
-  const stop = page.getByRole('button', { name:'Take back controls' });
   assert.equal(await approval.isChecked(), false);
-  await page.getByText(/^Your controls · scene-corridor/).waitFor();
-  await approval.check();
-  await page.getByText(/^Handoff active \(Studio controls only\) · scene-corridor/).waitFor();
   await stop.click();
   assert.equal(await approval.isChecked(), false);
   // A new heartbeat from the actual game must not silently re-arm after stop.
   await page.getByText(/^Your controls · scene-corridor/).waitFor();
   assert.equal(await stop.isDisabled(), true);
   assert.equal(await page.getByRole('button', { name:'Forward', exact:true }).isDisabled(), true);
+  assert.equal(await guides.evaluate(el => el.inert), true);
   await approval.check();
   await page.getByText(/^Handoff active \(Studio controls only\) · scene-corridor/).waitFor();
   const toggleSceneFeed = async blocked => {
