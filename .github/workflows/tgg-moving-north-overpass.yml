@@ -1,0 +1,42 @@
+name: TGG stock moving view beneath I-77 north overpass
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-moving-north-overpass.yml','world/scripts/accept-i77-moving-bridge.mjs']
+permissions:
+  contents: read
+jobs:
+  overpass:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q015-moving-i77-overpass-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Hold stock driving input through the northern bridge span
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-overpass"
+          git rev-parse HEAD > "$RUNNER_TEMP/tgg-overpass/checkout.txt"
+          python3 -m http.server 41925 --bind 127.0.0.1 --directory dist >/tmp/tgg-overpass-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41925/world.html >/dev/null
+          node scripts/accept-i77-moving-bridge.mjs http://127.0.0.1:41925/world.html "$RUNNER_TEMP/tgg-overpass" | tee "$RUNNER_TEMP/tgg-overpass/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q015-north-overpass-motion-evidence
+          path: ${{ runner.temp }}/tgg-overpass
+          if-no-files-found: warn
+          retention-days: 7
