@@ -1,3 +1,6 @@
+import "../act2-director.css";
+import "../act2-gram.css";
+import "../act2-radio.css";
 import { applyMogulAction } from './mogul-empire.js';
 import { settleStreetballGame, tickStreetballCarryover } from './streetball.js';
 import { equipStreetballGear, unequipStreetballGear } from './streetball-merch.js';
@@ -1894,6 +1897,17 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return result;
+      },
+      onAct2CultureSave: (key, value) => {
+        if (!['act2Gram', 'act2Radio'].includes(key)) return { ok: false };
+        const previous = RUNTIME.save;
+        RUNTIME.save = { ...previous, world: { ...previous.world, [key]: value }, modified: Date.now() };
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return receipt;
+        }
+        return { ok: true, save: RUNTIME.save };
       },
       onStreetballCooldown: (seconds) => {
         RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
