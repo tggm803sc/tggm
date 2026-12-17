@@ -49,10 +49,24 @@ async function open(x,z,{reducedMotion='no-preference',mobile=false}={}) {
 }
 const camera=()=>page.evaluate(()=>window.__TGG_WORLD__.session.cameraPose());
 const pose=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugPose().player);
-const shot=id=>page.waitForFunction(([id])=>{
-  const current=window.__TGG_WORLD__.session.debugLiveDialogue();
-  return current?.npcId===id&&current.kind==='over-the-shoulder';
-},[id]);
+const watch=()=>page.evaluate(()=>{
+  const session=window.__TGG_WORLD__.session;
+  window.__dialogueFrames=[];
+  const start=performance.now();
+  const step=()=>{
+    const shot=session.debugLiveDialogue();
+    if(shot?.kind) {
+      window.__dialogueFrames.push({...shot, camera:session.cameraPose(),
+        player:session.debugPose().player,
+        card:document.querySelector('.w-subtitles--cinematic:not(.hidden) .w-sub-speaker')?.textContent});
+    }
+    if(performance.now()-start<30000)requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+});
+const shot=(id,kind='over-the-shoulder')=>page.waitForFunction(([id,kind])=>
+  window.__dialogueFrames?.find(frame=>frame.npcId===id&&frame.kind===kind),[id,kind],
+  {timeout:75000,polling:100}).then(handle=>handle.jsonValue());
 const approved=[];
 try {
   console.log('Opening Chester, keyboard');
@@ -61,17 +75,17 @@ try {
   await page.getByRole('button',{name:/talk to your mother/i}).waitFor({state:'visible'});
   const before=await camera();
   const playerBefore=await pose();
+  await watch();
   await page.keyboard.press('e');
   console.log('Pressed E for Denise');
-  await shot('denise-stackhouse');
+  const over=await shot('denise-stackhouse');
   console.log('Denise shoulder view active');
-  const card=page.locator('.w-subtitles--cinematic:not(.hidden)');
-  await card.getByText(/^Mom$/i).waitFor({state:'visible'});
+  assert.equal(over.card,'Mom');
   await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('family'));
-  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugLiveDialogue()?.kind==='two-shot');
-  const framed=await camera();
+  const both=await shot('denise-stackhouse','two-shot');
+  const framed=both.camera;
   assert(Math.hypot(...framed.pos.map((v,i)=>v-before.pos[i]))>.38);
-  const playerAfter=await pose();
+  const playerAfter=both.player;
   assert(Math.hypot(playerAfter.x-playerBefore.x,playerAfter.z-playerBefore.z)<.05,'No teleport or forced foot movement');
   await page.screenshot({path:out+'/denise-two-shot.png'});
   await page.keyboard.down('w');
@@ -81,9 +95,10 @@ try {
 
   console.log('Opening Chester, touch');
   await open(-2.45,5.25,{mobile:true});
+  await page.getByRole('button',{name:/talk to Dad/i}).waitFor({state:'visible'});
+  await watch();
   await page.getByRole('button',{name:/talk to Dad/i}).tap();
-  await shot('ray-stackhouse');
-  await page.locator('.w-subtitles--cinematic:not(.hidden)').getByText(/^Dad$/i).waitFor({state:'visible'});
+  assert.equal((await shot('ray-stackhouse')).card,'Dad');
   await page.screenshot({path:out+'/ray-touch-dialogue.png'});
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
   approved.push('Ray actual ACT from portrait HUD and subtitle card');
@@ -94,9 +109,10 @@ try {
     session.enterScene('scene-airport',{spawn:{x:-.4,z:-23.4,heading:0}});
     session.debugTeleport(-.4,-23.4,0);
   });
+  await page.getByRole('button',{name:/talk to Tariq/i}).waitFor({state:'visible'});
+  await watch();
   await page.getByRole('button',{name:/talk to Tariq/i}).tap();
-  await shot('tariq-vaughn');
-  await page.locator('.w-subtitles--cinematic:not(.hidden)').getByText(/^Tariq$/i).waitFor({state:'visible'});
+  assert.equal((await shot('tariq-vaughn')).card,'Tariq');
   approved.push('Tariq’s ambient ACT in airport free roam uses the same camera and caption');
 
   console.log('Opening Chester, reduced motion');
