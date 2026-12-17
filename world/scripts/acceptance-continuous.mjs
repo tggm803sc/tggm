@@ -489,6 +489,9 @@ async function movingDay() {
   await interact(/talk to your mother/i, 'family');
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
   await interact(/eat something/i, 'breakfast');
+  const breakfastCount = (await moving()).filter(step => step === 'breakfast').length;
+  if (breakfastCount !== 1) throw new Error('The kitchen interaction did not record breakfast exactly once.');
+
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
   if (pending) {
     for (const [x,z,label,tolerance] of [

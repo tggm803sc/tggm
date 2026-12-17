@@ -1,3 +1,4 @@
+import { completeMovingDay } from '../src/world/entry.js';
 import { familyToChester } from '../src/world/life/chester-property-layout.js';
 import { chesterToFamily } from '../src/world/life/chester-property-layout.js';
 import test from 'node:test';
@@ -98,5 +99,34 @@ test('the living-room opening clears the walking capsule beside the coat rack', 
     const crossing = moveCapsule({ x, y: 0, z: 2.28 }, 0, 1.92, colliders);
     assert.ok(crossing.z > 4.19, `the capsule clears the doorway at x=${x}`);
     assert.equal(crossing.blocked, false);
+  }
+});
+
+test('the Chester breakfast action wins over the dining chair at the touch walkthrough approach', async () => {
+  let career = ['wake', 'family'].reduce((current, action) => completeMovingDay(current, action).save, save());
+  const actions = [];
+  const { session, hud, prompts } = createHeadlessSession({ dom, save: career, callbacks: {
+    onHomeAction(action) {
+      actions.push(action);
+      career = completeMovingDay(career, action).save;
+      session.syncSave(career);
+    },
+  } });
+  try {
+    session.start('family-home');
+    while (session.playerIdentity.status === 'loading') await new Promise(resolve => setImmediate(resolve));
+    // Captured from the failing studio-808-touch input path.
+    session.debugTeleport(6.57, 3.07, Math.PI / 2);
+    session.debugTick(1 / 60);
+    assert.match(prompts.at(-1), /eat something from the kitchen table/i);
+    hud.touchState.interact = true;
+    session.debugTick(1 / 60);
+    hud.touchState.interact = false;
+    for (let i = 0; i < 8; i++) session.debugTick(1 / 60);
+    assert.deepEqual(actions, ['breakfast']);
+    assert.ok(career.world.entry.movingDay.done.includes('breakfast'));
+    assert.match(prompts.at(-1), /sit on the dining chair/i, 'the seat is still available after breakfast');
+  } finally {
+    session.destroy();
   }
 });

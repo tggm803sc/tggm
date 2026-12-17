@@ -3799,6 +3799,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function offerHomeAnchor(near) {
+    const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
+    setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
+    if (!interactPressed) return;
+    interactPressed = false;
+    audio.blip(520, 0.08, 'triangle', 0.1);
+    if (near.id === 'door') {
+      leaveHome();
+      return;
+    }
+    callbacks.onHomeAction?.(near.id, {
+      save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
+      ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
+    });
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
@@ -3810,6 +3826,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if(furnitureSeat){setSeatedPrompt();return;}
+    // A nearby dining chair is optional; don't consume the opening breakfast
+    // interaction while Jordan is standing within reach of the table.
+    if (currentSceneId === 'scene-family-home' && !currentMissionId && footState.grounded &&
+        save.world?.entry?.stage === 'family-home' &&
+        !save.world.entry.movingDay?.done?.includes('breakfast')) {
+      const breakfast = sceneInfo?.homeAnchors?.find(anchor => anchor.id === 'breakfast');
+      if (breakfast && distance(player, breakfast) <= breakfast.radius) {
+        offerHomeAnchor(breakfast);
+        return;
+      }
+    }
+
     if (currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&
         Math.hypot(player.x-12.5,player.z-5.2)<0.65&&
         player.x<BUILD_ZONE.maxX&&player.z<BUILD_ZONE.minZ-.42) {
@@ -3937,19 +3965,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             : 'WASD to walk · E to interact · P for the phone');
       return;
     }
-    const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
-    setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
-    if (!interactPressed) return;
-    interactPressed = false;
-    audio.blip(520, 0.08, 'triangle', 0.1);
-    if (near.id === 'door') {
-      leaveHome();
-      return;
-    }
-    callbacks.onHomeAction?.(near.id, {
-      save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
-      ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
-    });
+    offerHomeAnchor(near);
   }
 
   /**
