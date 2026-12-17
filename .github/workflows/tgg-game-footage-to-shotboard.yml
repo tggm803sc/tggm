@@ -1,0 +1,73 @@
+name: TGG Game Footage to Shotboard
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-game-footage-to-shotboard.yml'
+      - 'world/scripts/test-cinematic-shotboard-handoff.mjs'
+permissions:
+  contents: read
+jobs:
+  authentic-game-footage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check out the integration proof
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out the unchanged #546 recorder
+        uses: actions/checkout@v4
+        with:
+          ref: 3ae8c96f368b5daec20135ab96364d9eb47c53ec
+          path: recorder-source
+          persist-credentials: false
+      - name: Check out the unchanged #572 Shotboard
+        uses: actions/checkout@v4
+        with:
+          ref: 2c1590b4e8404b340aa377dc06b528c94ffbe165
+          path: shotboard-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Verify the two source pins and identical dependencies
+        run: |
+          test "$(git -C recorder-source rev-parse HEAD)" = 3ae8c96f368b5daec20135ab96364d9eb47c53ec
+          test "$(git -C shotboard-source rev-parse HEAD)" = 2c1590b4e8404b340aa377dc06b528c94ffbe165
+          cmp world/package-lock.json recorder-source/world/package-lock.json
+          cmp world/package-lock.json shotboard-source/world/package-lock.json
+          cmp world/package.json recorder-source/world/package.json
+          cmp world/package.json shotboard-source/world/package.json
+      - name: Set up the existing Chromium and media Inspector
+        working-directory: world
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Verify authentic footage carries through to an approved beat-timed edit
+        run: |
+          set -euo pipefail
+          npm ci --prefer-offline --prefix recorder-source/world
+          npm ci --prefer-offline --prefix shotboard-source/world
+          (cd recorder-source/world && exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5185 --strictPort) >/tmp/tgg-handoff-recorder.log 2>&1 &
+          recorder_pid=$!
+          (cd shotboard-source/world && exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5186 --strictPort) >/tmp/tgg-handoff-shotboard.log 2>&1 &
+          editor_pid=$!
+          stop_servers() {
+            status=$?
+            kill "$recorder_pid" "$editor_pid" 2>/dev/null || true
+            if [ "$status" -ne 0 ]; then
+              tail -n 18 /tmp/tgg-handoff-recorder.log /tmp/tgg-handoff-shotboard.log
+            fi
+          }
+          trap stop_servers EXIT
+          for route in 'http://127.0.0.1:5185/world.html' 'http://127.0.0.1:5186/film-studio/concept-designer.html'; do
+            for i in $(seq 1 24); do
+              if curl -fsS --max-time 2 "$route" -o /dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS --max-time 2 "$route" -o /dev/null
+          done
+          node world/scripts/test-cinematic-shotboard-handoff.mjs
