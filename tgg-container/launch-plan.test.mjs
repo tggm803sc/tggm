@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {compileLaunchPlan} from './launch-plan.mjs';
+const s=(id,dependsOn=[])=>({id,dependsOn,image:'localhost/tgg@sha256:'+'a'.repeat(64),memoryMiB:128,cpus:1});
+test('launch plan is ordered and restricted',()=>{const p=compileLaunchPlan([s('bot',['server']),s('server')]);assert.deepEqual(p.map(x=>x.id),['server','bot']);for(const x of p){assert.equal(x.executable,'podman');for(const flag of ['--network=none','--read-only','--cap-drop=ALL','--pull=never','--security-opt=no-new-privileges','--user=65532:65532'])assert.ok(x.args.includes(flag));assert.equal(x.status,'planned')}});
+test('reject caller-supplied command and flags',()=>{assert.throws(()=>compileLaunchPlan([{...s('bot'),command:['sh']}]));assert.throws(()=>compileLaunchPlan([s('--privileged')]))});

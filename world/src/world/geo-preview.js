@@ -1,7 +1,7 @@
 import {moveCapsule} from './game/foot-physics.js';
 import {importGeoWorld} from './game/geo-world.js';
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {createGeoRuntime} from './game/geo-runtime.js';
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xa5bacb);scene.fog=new THREE.Fog(0xa5bacb,400,1200);
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,1,2000);camera.position.set(90,120,150);

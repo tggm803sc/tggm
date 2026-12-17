@@ -69,14 +69,16 @@ credits screen before shipping.
   female mesh — with their outfits as real file swaps, not recolours. They are not one mesh
   duplicated under two names. Both have fixed authored heads (one head bone, no facial bones
   or blendshapes).
+- The shipped cast GLBs were repacked to remove unused accessors and buffer views.
+  Referenced vertex, skin, and animation bytes were copied unchanged.
 - Shipped-file checksums (SHA-256): `male-hoodie.glb`
-  `0c8086e98592236829ee104a9a52444cfbc50934258d1d6a33ca91b687dda1cf` (921,608 bytes);
-  `male-suit.glb` `ca006381fbc30a5e9fc9041116d59edf5a5bb9bca8455e8cf8cfe6187be37771`
-  (955,164 bytes); `female-suit.glb`
-  `b898f1a7175c26992307dac5af99f2b7504a8020561d7d687b32eac9c77ec0db` (935,584 bytes);
-  `female-punk.glb` `805828669af182f60ab909f709bb09eb357fc7f0a917869d060c06dc24822ab9`
-  (906,776 bytes); shared `cast-clips.glb`
-  `045344e403a61a5be8f07d05cd5ae9b7834e6bef4340fc269bd1dfe508d7ebc7` (685,344 bytes).
+  `15f2f9d0d45c8644f4643d0cb0c31ff3d79dd370e4dec4770bee493d7adf40ac` (375,108 bytes);
+  `male-suit.glb` `5a82339d6e7442cc44a60fb201544bf7cc8821f20f9e38f720daaa00c7124edb`
+  (408,676 bytes); `female-suit.glb`
+  `fff8138998536be5b96db6de911292590ec421a7ae6df9bde4da13c01f9c391b` (391,516 bytes);
+  `female-punk.glb` `09500f4da9180c56720b447e821bce3cd8204c8739a4888a4dd323710e1002d4`
+  (362,692 bytes); shared `cast-clips.glb`
+  `9d657f265a63ba779591c1db879cdb264170c306a8c42ec6b434cf5236198980` (515,880 bytes).
 - The female outfits are authored with their soles a couple of millimetres under the
   origin; the same load-time calibration absorbs that offset, so nothing trusts the file.
 - The UAL hero (`quaternius-hero.glb`) stays in the repo as the PBR material reference and

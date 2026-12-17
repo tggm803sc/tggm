@@ -25,7 +25,10 @@ export const SHOULDER_RELEASE = 1.35;
 /** How far ahead the eye rig looks, in metres. */
 export const EYE_AIM = 5;
 /** How far ahead the shoulder rig looks, in metres. */
-export const SHOULDER_AIM = 2.8;
+export const SHOULDER_AIM = 0.28;
+const SIDE_RANGE = 2.05;
+const SIDE_MIN = 1.48;
+const TIGHT_RELEASE = 1.12;
 
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
 
@@ -41,6 +44,7 @@ export function resolveFootCamera({
   heading = 0,
   colliders = [],
   shoulder = false,
+  side = 0,
   minBoom = MIN_FOOT_BOOM,
   eyeBoom = EYE_RIG_BOOM,
   release = SHOULDER_RELEASE,
@@ -70,6 +74,7 @@ export function resolveFootCamera({
     return {
       shoulder: nextShoulder,
       tier: 'boom',
+      side: 0,
       position: { x: px, y: py, z: pz },
       aim: { x: tx, y: ty, z: tz },
       hideBody: false,
@@ -82,14 +87,39 @@ export function resolveFootCamera({
     };
   }
 
+  if (boom < (side ? TIGHT_RELEASE : eyeBoom)) {
+    // First try a collision-checked quarter view instead of making the
+    // player disappear as soon as a wall shortens the rear boom.
+    const back = Math.min(0.38, Math.max(0.08, boom * 0.63));
+    const quarter = sign => {
+      const lens = resolveCameraCollision({x:tx,y:ty,z:tz},{
+        x: tx - sin * back + cos * sign * SIDE_RANGE,
+        y: Math.min(dy,ty + 0.52),
+        z: tz - cos * back - sin * sign * SIDE_RANGE,
+      },colliders);
+      return {sign,lens,distance:Math.hypot(lens.x-tx,lens.z-tz)};
+    };
+    const preferred = quarter(side || 1);
+    const chosen = preferred.distance >= SIDE_MIN ? preferred : quarter(-(side || 1));
+    if (chosen.distance >= SIDE_MIN) {
+      return {
+        shoulder:true, side:chosen.sign, tier:'quarter',
+        position:{x:chosen.lens.x,y:chosen.lens.y,z:chosen.lens.z},
+        aim:{x:tx+sin*0.16,y:ty-0.30,z:tz+cos*0.16},
+        fov:70, hideBody:false,
+        collision:{collided:true,fraction:Number(chosen.lens.fraction.toFixed(3)),fallback:'quarter',boom:Number(chosen.distance.toFixed(2))},
+      };
+    }
+  }
   if (boom < eyeBoom) {
-    // Flush against the wall: a lens behind the head looks at the top of a skull.
-    // Stand where the player stands and look where they look.
+    // A real alcove has no safe useful external lens on either side. Fall
+    // back to the eye only here, so the camera never goes through the wall.
     return {
       shoulder: true,
       tier: 'eye',
+      side: 0,
       position: { x: tx - sin * 0.08, y: ty + 0.45, z: tz - cos * 0.08 },
-      aim: { x: tx + sin * EYE_AIM, y: 1.45, z: tz + cos * EYE_AIM },
+      aim: { x: tx + sin * EYE_AIM, y: ty + 0.20, z: tz + cos * EYE_AIM },
       hideBody: true,
       collision: {
         collided: true,
@@ -100,17 +130,19 @@ export function resolveFootCamera({
     };
   }
 
-  // Shoulder: over the player's head, in front of the wall, aiming past them.
+  // Shoulder: lower the aim to keep the feet in frame near a wall.
   const back = Math.max(0.1, boom);
   return {
     shoulder: true,
     tier: 'shoulder',
+    side: 0,
+    fov: 67,
     position: {
       x: tx - sin * back,
-      y: Math.min(dy, ty + 1.35),
+      y: Math.min(dy, ty + 0.70),
       z: tz - cos * back,
     },
-    aim: { x: tx + sin * SHOULDER_AIM, y: 1.35, z: tz + cos * SHOULDER_AIM },
+    aim: { x: tx + sin * SHOULDER_AIM, y: ty - 0.24, z: tz + cos * SHOULDER_AIM },
     hideBody: false,
     collision: {
       collided: true,

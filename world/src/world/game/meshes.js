@@ -6,7 +6,7 @@
  * for a mobile WebGL profile.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
@@ -808,15 +808,30 @@ export function makeAvatar(avatarConfig, { scale = 1, simple = false } = {}) {
   return group;
 }
 
-export function animateAvatar(avatar, { speed = 0, time = 0, talking = false, performing = false } = {}) {
+export function animateAvatar(avatar, { speed = 0, time = 0, delta, talking = false, performing = false, pose = null, poseWeight = 1 } = {}) {
   const rig = avatar?.userData?.rig;
   if (!rig) return;
+  // Gait phase accumulates with real elapsed steps instead of being recomputed
+  // from absolute time, so changing speed mid-stride cannot teleport the swing
+  // (sin(time * freq(speed)) jumps whenever freq changes). Callers that pass
+  // delta (the session) get exact steps; time-only callers (tests, previews)
+  // derive the step from the monotonic clock, clamped so a tab switch or a
+  // teleport cannot spin the legs.
+  const stepDt = (() => {
+    const last = rig._gaitLastTime ?? 0;
+    let dt = Number.isFinite(delta) ? Math.max(0, delta) : Math.max(0, time - last);
+    if (dt > 0.5) dt = 0.5;
+    rig._gaitLastTime = time;
+    return dt;
+  })();
+  const poseBlend = pose === 'sit' || pose === 'drive' ? Math.min(1, Math.max(0, poseWeight)) : 0;
   // Studio 2026 rig: knees and elbows bend, the chest breathes, the eyelids
   // blink and the mouth moves when speaking. Still procedural and still cheap;
   // a player is a single figure, so it can afford joints the crowd cannot.
   if (rig.studio) {
     const stride = Math.min(speed / 4.2, 1.35);
-    const pace = time * (5.4 + speed * 1.5);
+    rig._gaitPhase = (rig._gaitPhase || 0) + stepDt * (5.4 + speed * 1.5);
+    const pace = rig._gaitPhase;
     const swing = Math.sin(pace) * 0.55 * stride;
     rig.legs[0].rotation.x = swing;
     rig.legs[1].rotation.x = -swing;
@@ -832,16 +847,22 @@ export function animateAvatar(avatar, { speed = 0, time = 0, talking = false, pe
         rig.elbows[0].rotation.x = 0.9 + Math.sin(beat * 2) * 0.4;
         rig.elbows[1].rotation.x = 0.8 + Math.cos(beat * 2) * 0.35;
       }
+      rig.root.rotation.x = 0;
       rig.root.position.y = Math.abs(Math.sin(beat * 2)) * 0.02;
     } else {
-      rig.arms[0].rotation.x = -swing * 0.78;
-      rig.arms[1].rotation.x = swing * 0.78;
-      rig.arms[0].rotation.z = -0.05 + Math.sin(time * 1.1) * 0.015;
-      rig.arms[1].rotation.z = 0.05 - Math.sin(time * 1.1) * 0.015;
+      // Running is not a faster walk: past a jog the elbows stay bent and pump
+      // close to the chest, and the whole figure leans into the stride.
+      const runBlend = Math.min(1, Math.max(0, (speed - 3.2) / 2.6));
+      const pump = runBlend * (0.55 + Math.abs(swing) * 0.35);
+      rig.arms[0].rotation.x = -swing * 0.78 - pump * 0.45;
+      rig.arms[1].rotation.x = swing * 0.78 - pump * 0.45;
+      rig.arms[0].rotation.z = -0.05 + Math.sin(time * 1.1) * 0.015 + runBlend * 0.1;
+      rig.arms[1].rotation.z = 0.05 - Math.sin(time * 1.1) * 0.015 - runBlend * 0.1;
       if (rig.elbows?.[0]) {
-        rig.elbows[0].rotation.x = 0.12 + Math.max(0, swing) * 0.5;
-        rig.elbows[1].rotation.x = 0.12 + Math.max(0, -swing) * 0.5;
+        rig.elbows[0].rotation.x = 0.12 + Math.max(0, swing) * 0.5 + runBlend * 0.85;
+        rig.elbows[1].rotation.x = 0.12 + Math.max(0, -swing) * 0.5 + runBlend * 0.85;
       }
+      rig.root.rotation.x = runBlend * 0.15;
       rig.root.position.y = Math.abs(Math.sin(pace)) * 0.035 * stride + (talking ? Math.sin(time * 2.4) * 0.004 : 0);
     }
     // Breathing: the ribcage expands, it does not scale the whole body.
@@ -868,11 +889,29 @@ export function animateAvatar(avatar, { speed = 0, time = 0, talking = false, pe
       rig.studio.mouth.lowerLip.position.y = restY - jaw;
       rig.studio.mouth.mouthLine.scale.y = 1 + jaw * 40;
     }
+    // Seated poses blend every joint the walk cycle just posed: hips fold to
+    // horizontal, knees fold back, and the arms settle instead of hanging
+    // through the seat (sit: forearms toward the thighs; drive: hands up
+    // toward a wheel). Weight lets a furniture sit-down rise/fall smoothly.
+    if (poseBlend > 0) {
+      const w = poseBlend;
+      const hipX = pose === 'drive' ? -1.35 : -Math.PI / 2;
+      const kneeX = pose === 'drive' ? 1.35 : Math.PI / 2;
+      const armX = pose === 'drive' ? -1.0 : -0.52;
+      const elbowX = pose === 'drive' ? 0.85 : 0.55;
+      rig.legs?.forEach((leg) => { leg.rotation.x += (hipX - leg.rotation.x) * w; });
+      rig.knees?.forEach((knee) => { knee.rotation.x += (kneeX - knee.rotation.x) * w; });
+      rig.arms?.forEach((arm) => { arm.rotation.x += (armX - arm.rotation.x) * w; });
+      rig.elbows?.forEach((elbow) => { elbow.rotation.x += (elbowX - elbow.rotation.x) * w; });
+      rig.root.rotation.x = (rig.root.rotation.x || 0) * (1 - w) + (pose === 'drive' ? 0.06 : 0.02) * w;
+      rig.root.position.y = (rig.root.position.y || 0) * (1 - w);
+    }
     return;
   }
   if (rig.simple) {
     const stride = Math.min(speed / 4.2, 1.3);
-    const pace = time * (5.2 + speed * 1.6);
+    rig._gaitPhase = (rig._gaitPhase || 0) + stepDt * (5.2 + speed * 1.6);
+    const pace = rig._gaitPhase;
     const swing = Math.sin(pace) * 0.5 * stride;
     // Walk: hips counter-swing, arms follow opposite, the body rises on each
     // step. Standing still, the stride collapses to an idle weight shift and a
@@ -893,15 +932,22 @@ export function animateAvatar(avatar, { speed = 0, time = 0, talking = false, pe
       rig.headGroup.rotation.y = Math.sin(time * 0.41) * 0.16 * (1 - stride * 0.5);
       rig.headGroup.rotation.x = Math.sin(time * 0.27) * 0.035;
     }
+    if (poseBlend > 0) {
+      const w = poseBlend;
+      rig.legs?.forEach((leg) => { leg.rotation.x += (-Math.PI / 2 - leg.rotation.x) * w; });
+      rig.arms?.forEach((arm) => { arm.rotation.x += (-0.52 - arm.rotation.x) * w; });
+      rig.root.position.y = (rig.root.position.y || 0) * (1 - w);
+    }
     return;
   }
   const stride = Math.min(speed / 4.2, 1.35);
-  const swing = Math.sin(time * (6 + speed * 1.4)) * 0.55 * stride;
+  rig._gaitPhase = (rig._gaitPhase || 0) + stepDt * (6 + speed * 1.4);
+  const swing = Math.sin(rig._gaitPhase) * 0.55 * stride;
   rig.legs[0].rotation.x = swing;
   rig.legs[1].rotation.x = -swing;
   rig.arms[0].rotation.x = -swing * 0.8;
   rig.arms[1].rotation.x = swing * 0.8;
-  rig.root.position.y = Math.abs(Math.sin(time * (6 + speed * 1.4))) * 0.045 * stride;
+  rig.root.position.y = Math.abs(Math.sin(rig._gaitPhase)) * 0.045 * stride;
   rig.headGroup.rotation.y = talking ? Math.sin(time * 5.5) * 0.07 : Math.sin(time * 0.4) * 0.04;
   if (!stride) {
     rig.arms[0].rotation.z = Math.sin(time * 1.2) * 0.02;
@@ -948,25 +994,47 @@ export function disposeGroup(group) {
  * on-ramp gantry must letter them identically.
  */
 export function roadSignTexture(label, { bg = '#1d5a38', fg = '#f2f1e8', width = 512, height = 192 } = {}) {
+  if (typeof label !== 'string' || !label.trim()) return null;
   if (typeof document === 'undefined') return null;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 64 || height < 48) return null;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx?.fillText || !ctx?.fillRect) return null;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = fg;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(12, 12, width - 24, height - 24);
+  ctx.lineWidth = Math.max(2, Math.min(8, height * 0.035));
+  const pad = Math.max(6, Math.round(height * 0.075));
+  ctx.strokeRect?.(pad, pad, width - 2 * pad, height - 2 * pad);
   ctx.fillStyle = fg;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const lines = String(label).split('\n');
-  const size = Math.min(76, Math.floor((height - 44) / Math.max(1, lines.length)));
-  ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
+  const lines = label.split('\n').map(line => line.trim()).filter(Boolean);
+  const lineHeight = (height - pad * 3) / lines.length;
+  const size = Math.max(1, Math.min(100, Math.floor(lineHeight * 0.78)));
+  const maxWidth = width - pad * 4;
+  const fitted = [];
   lines.forEach((line, index) => {
-    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 6));
+    ctx.font = `700 ${size}px "Arial Narrow", Arial, sans-serif`;
+    const measured = ctx.measureText?.(line)?.width || 0;
+    const fontSize = Math.max(1, Math.floor(size * Math.min(1, maxWidth / Math.max(1, measured))));
+    ctx.font = `700 ${fontSize}px "Arial Narrow", Arial, sans-serif`;
+    ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * lineHeight, maxWidth);
+    fitted.push(fontSize);
   });
-  return new THREE.CanvasTexture(canvas);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.userData.tggSign = { text: lines.join('\n'), minFontPx: Math.min(...fitted), width, height };
+  return texture;
+}
+
+/** Night-readable, correctly oriented sign faces; no extra scene lights. */
+export function readableSignMaterial(label, options = {}) {
+  const map = roadSignTexture(label, options);
+  const mat = new THREE.MeshBasicMaterial({ color: map ? 0xffffff : (options.bg || '#1d5a38'), map, toneMapped: false });
+  mat.userData.tggSign = { text: typeof label === 'string' ? label.trim() : '', textureReady: Boolean(map) };
+  return mat;
 }

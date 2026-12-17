@@ -1,0 +1,226 @@
+diff --git a/world/src/world/game/class-cabin.js b/world/src/world/game/class-cabin.js
+index a642648..ddb017c 100644
+--- a/world/src/world/game/class-cabin.js
++++ b/world/src/world/game/class-cabin.js
+@@ -121,6 +121,8 @@ export function cabinSpecFor(config, bodyId, volume = {}) {
+     roofFrontZ: volume.roofFrontZ ?? screenZ,
+     roofBackZ: volume.roofBackZ ?? cabinBackZ,
+     headlinerWidth: volume.headlinerWidth,
++    // A body with a load bed declares it; every other class leaves it null.
++    bed: volume.bed ?? null,
+     cabinFrontZ: screenZ + 0.1,
+     wheelRadius,
+     trim: paint.trim,
+@@ -194,7 +196,18 @@ export function buildClassCabin(spec) {
+       shell(seat, 0.07, backHeight * 0.82, 0.15, 0.025, trimMat, [side * (width / 2 - 0.035), backBottom + backHeight * 0.45, -0.17], [0.1, 0, 0]);
+     });
+     shell(seat, 0.22, 0.11, 0.09, 0.03, leather, [0, headrestY, -0.24], [0.1, 0, 0]);
++    // Two posts under the headrest, so it reads as adjustable and not glued on.
++    [-0.07, 0.07].forEach((dx) => {
++      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.08, 8), aluminium);
++      post.position.set(dx, headrestY - 0.08, -0.235);
++      post.rotation.x = 0.1;
++      seat.add(post);
++    });
+     shell(seat, 0.012, backHeight * 0.8, 0.01, 0.004, stitch, [0, backBottom + backHeight * 0.5, -0.128]);
++    // Seat-back pocket and the belt strap that crosses the backrest.
++    shell(seat, width * 0.68, backHeight * 0.42, 0.02, 0.008, material('#20242a'), [0, backBottom + backHeight * 0.34, -0.262], [0.1, 0, 0]);
++    shell(seat, 0.055, backHeight * 0.78, 0.014, 0.006, material('#0f1216'), [0.06, backBottom + backHeight * 0.5, -0.124], [0.1, 0, 0.34]);
++    shell(seat, 0.04, 0.05, 0.03, 0.008, aluminium, [0.06, backBottom + 0.03, -0.13], [0.1, 0, 0]);
+     seat.position.set(x, 0, z);
+     seats.add(seat);
+     return seat;
+@@ -256,6 +269,18 @@ export function buildClassCabin(spec) {
+   start.position.set(-spec.seatX * 0.4 - 0.11, dashY - 0.03, spec.dashZ - 0.105);
+   dashboard.add(start);
+ 
++  // Hazard switch under the centre screen, and the passenger airbag seam that
++  // every real dash has across the top of the glovebox lid.
++  const hazard = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.03, 0.012, 2, 0.006), rubber);
++  hazard.position.set(-spec.seatX * 0.4, dashY - 0.1, spec.dashZ - 0.1);
++  dashboard.add(hazard);
++  const hazardLamp = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.006), new THREE.MeshBasicMaterial({ color: '#c2571f', toneMapped: false }));
++  hazardLamp.position.set(-spec.seatX * 0.4, dashY - 0.1, spec.dashZ - 0.104);
++  dashboard.add(hazardLamp);
++  const airbagSeam = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.008, 0.012), material('#2a2f36', { roughness: 0.6 }));
++  airbagSeam.position.set(-spec.seatX, dashY + 0.085, spec.dashZ - spec.dashDepth / 2 - 0.004);
++  dashboard.add(airbagSeam);
++
+   const selector = new THREE.Group();
+   selector.name = `${spec.id}-gear-selector`;
+   selector.position.set(-spec.seatX * 0.15, cushY(spec) + 0.16, spec.seatZ + 0.34);
+@@ -263,6 +288,14 @@ export function buildClassCabin(spec) {
+   const knob = new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.05, 0.09, 2, 0.015), aluminium);
+   knob.position.y = 0.04;
+   selector.add(knob);
++  // A stitched boot around the lever, so the selector rises out of the console.
++  const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.075, 0.11, 10, 1, true), material('#1b1e22', { roughness: 0.96 }));
++  boot.position.y = -0.035;
++  selector.add(boot);
++  const bootRing = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.008, 6, 16), aluminium);
++  bootRing.rotation.x = Math.PI / 2;
++  bootRing.position.y = -0.09;
++  selector.add(bootRing);
+   group.add(selector);
+ 
+   // ------------------------------------------------------------ centre console
+@@ -272,6 +305,29 @@ export function buildClassCabin(spec) {
+   const consoleLength = spec.seatZ - spec.cabinBackZ - 0.2;
+   shell(consoleGroup, 0.28, 0.24, consoleLength, 0.04, interior, [0, spec.floorY + 0.18, spec.cabinBackZ + 0.2 + consoleLength / 2]);
+   shell(consoleGroup, 0.24, 0.03, consoleLength * 0.94, 0.012, piano, [0, spec.floorY + 0.31, spec.cabinBackZ + 0.2 + consoleLength / 2]);
++  // Two cupholders set into the lid, with a dark well under each ring.
++  [-0.055, 0.055].forEach((dx) => {
++    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.006, 6, 16), aluminium);
++    ring.name = `${spec.id}-cupholder`;
++    ring.rotation.x = Math.PI / 2;
++    ring.position.set(dx, spec.floorY + 0.328, spec.seatZ - 0.02);
++    consoleGroup.add(ring);
++    const well = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.05, 12), rubber);
++    well.position.set(dx, spec.floorY + 0.305, spec.seatZ - 0.02);
++    consoleGroup.add(well);
++  });
++  // Handbrake lever on the console's left flank.
++  const handbrake = new THREE.Group();
++  handbrake.name = `${spec.id}-handbrake`;
++  handbrake.position.set(-0.07, spec.floorY + 0.32, spec.seatZ - 0.12);
++  const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.17, 8), aluminium);
++  lever.rotation.z = 0.42;
++  lever.position.set(-0.02, 0.06, 0);
++  handbrake.add(lever);
++  const grip = new THREE.Mesh(new RoundedBoxGeometry(0.04, 0.05, 0.06, 2, 0.015), rubber);
++  grip.position.set(-0.055, 0.135, 0);
++  handbrake.add(grip);
++  consoleGroup.add(handbrake);
+   // Rear-seat air vents close the console.
+   if (spec.hasRearSeats) {
+     shell(consoleGroup, 0.18, 0.12, 0.04, 0.02, piano, [0, spec.floorY + 0.3, spec.rearSeatZ + 0.34]);
+@@ -408,6 +464,15 @@ export function buildClassCabin(spec) {
+     visor.position.set(side * 0.32, spec.headlinerY - 0.05, linerFront - 0.16);
+     visor.rotation.x = -0.28;
+     head.add(visor);
++    // Grab handle above each door, with a short strap on both ends.
++    const handle = new THREE.Mesh(new RoundedBoxGeometry(0.035, 0.026, 0.2, 2, 0.01), trimMat);
++    handle.position.set(side * (innerWidth / 2 - 0.09), spec.headlinerY - 0.07, spec.seatZ + 0.06);
++    head.add(handle);
++    [-0.09, 0.09].forEach((dz) => {
++      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.02), dashMat);
++      mount.position.set(side * (innerWidth / 2 - 0.09), spec.headlinerY - 0.048, spec.seatZ + 0.06 + dz);
++      head.add(mount);
++    });
+   });
+ 
+   // ------------------------------------------------------- pillars and trim
+@@ -444,9 +509,7 @@ export function buildClassCabin(spec) {
+ 
+   // --------------------------------------------------------------- door cards
+   const doorCards = {};
+-  const cardZ = spec.seatZ + 0.04;
+-  [-1, 1].forEach((side) => {
+-    const id = `front-${side < 0 ? 'left' : 'right'}`;
++  const buildCard = (side, cardZ, id) => {
+     const card = new THREE.Group();
+     card.name = `${spec.id}-door-card-${id}`;
+     const inward = -side;
+@@ -459,9 +522,26 @@ export function buildClassCabin(spec) {
+     speaker.rotation.y = Math.PI / 2;
+     speaker.position.set(inward * 0.035, spec.floorY + 0.24, 0.22);
+     card.add(speaker);
++    // Window switch on the armrest, a door pocket at the sill and a grab
++    // handle above the armrest.
++    const windowSwitch = new THREE.Mesh(new RoundedBoxGeometry(0.018, 0.016, 0.05, 2, 0.004), piano);
++    windowSwitch.position.set(inward * 0.09, spec.beltY - 0.115, 0.02);
++    card.add(windowSwitch);
++    shell(card, 0.02, 0.16, 0.34, 0.008, material('#22262c'), [inward * 0.036, spec.beltY - 0.4, 0.16]);
++    const grab = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.03, 0.2, 2, 0.008), trimMat);
++    grab.position.set(inward * 0.05, spec.beltY + 0.006, -0.14);
++    grab.rotation.z = 0.06;
++    card.add(grab);
+     card.position.set(side * (innerWidth / 2 - 0.01), 0, cardZ);
+     doorCards[id] = card;
+     group.add(card);
++  };
++  [-1, 1].forEach((side) => {
++    const name = side < 0 ? 'left' : 'right';
++    buildCard(side, spec.seatZ + 0.04, `front-${name}`);
++    // Four-door classes get rear cards too: armrest, sill pocket, handle and
++    // speaker, so the rear cabin is not a bare painted panel above the seat.
++    if (spec.doors >= 4) buildCard(side, spec.rearSeatZ + 0.04, `rear-${name}`);
+   });
+ 
+   // ----------------------------------------------------------------- cargo
+@@ -470,14 +550,19 @@ export function buildClassCabin(spec) {
+   group.add(cargo);
+   const cargoFloorY = spec.floorY;
+   if (spec.id === 'pickup') {
+-    // The bed is behind the cab: floor, inner walls and tailgate skin.
+-    const bedFront = spec.cabinBackZ - 0.1;
+-    const bedBack = spec.cabinBackZ - 1.7;
+-    shell(cargo, spec.width - 0.2, 0.04, Math.abs(bedFront - bedBack), 0.02, interior, [0, cargoFloorY + 0.12, (bedFront + bedBack) / 2]);
++    // The bed is behind the cab: floor, inner walls and tailgate skin, all
++    // inside the body's declared bed. The front edge stays clear of the cab so
++    // there is a gap band rather than cargo against the backlight.
++    const bed = spec.bed || { frontZ: spec.cabinBackZ - 0.1, backZ: spec.cabinBackZ - 1.7, floorY: cargoFloorY + 0.12, wallTopY: cargoFloorY + 0.54 };
++    const bedFront = bed.frontZ;
++    const bedBack = bed.backZ;
++    const bedFloorY = bed.floorY;
++    const bedWallTop = bed.wallTopY;
++    shell(cargo, spec.width - 0.24, 0.04, Math.abs(bedFront - bedBack), 0.02, interior, [0, bedFloorY, (bedFront + bedBack) / 2]);
+     [-1, 1].forEach((side) => {
+-      shell(cargo, 0.05, 0.42, Math.abs(bedFront - bedBack), 0.02, trimMat, [side * (spec.width / 2 - 0.1), cargoFloorY + 0.34, (bedFront + bedBack) / 2]);
++      shell(cargo, 0.05, bedWallTop - bedFloorY, Math.abs(bedFront - bedBack), 0.02, trimMat, [side * (spec.width / 2 - 0.12), bedFloorY + (bedWallTop - bedFloorY) / 2, (bedFront + bedBack) / 2]);
+     });
+-    shell(cargo, spec.width - 0.2, 0.42, 0.06, 0.02, trimMat, [0, cargoFloorY + 0.34, bedBack]);
++    shell(cargo, spec.width - 0.24, bedWallTop - bedFloorY, 0.06, 0.02, trimMat, [0, bedFloorY + (bedWallTop - bedFloorY) / 2, bedBack]);
+   } else {
+     // Boot behind the rear bulkhead: floor, side trims and a parcel shelf.
+     const bootFront = spec.cabinBackZ - 0.08;
+@@ -516,16 +601,43 @@ export function buildClassCabin(spec) {
+     ctx.strokeStyle = '#2a333d';
+     ctx.lineWidth = 2;
+     ctx.strokeRect(3, 3, width - 6, height - 6);
+-    ctx.strokeStyle = '#6f7c88';
+-    ctx.lineWidth = 3;
+-    ctx.beginPath();
+-    ctx.arc(70, height / 2, 46, Math.PI * 0.82, Math.PI * 0.82 + Math.PI * 1.36);
+-    ctx.stroke();
++    // Speedometer face: tick ring, a tachometer ring inside it, the pale needle
++    // and the hub. The old cluster drew two bare arcs and no needle.
++    const cx = 70;
++    const cy = height / 2;
++    const sweep = Math.PI * 1.36;
++    const startAngle = Math.PI * 0.82;
+     ctx.strokeStyle = '#c8a96a';
+     ctx.lineWidth = 5;
+     ctx.beginPath();
+-    ctx.arc(70, height / 2, 46, Math.PI * 0.82, Math.PI * 0.82 + Math.PI * 1.36 * Math.min(1, speed / 180));
++    ctx.arc(cx, cy, 46, startAngle, startAngle + sweep * Math.min(1, speed / 180));
+     ctx.stroke();
++    ctx.strokeStyle = '#7f8b95';
++    ctx.lineWidth = 1.5;
++    for (let tick = 0; tick <= 10; tick += 1) {
++      const angle = startAngle + (sweep * tick) / 10;
++      const inner = tick % 5 === 0 ? 34 : 38;
++      ctx.beginPath();
++      ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
++      ctx.lineTo(cx + Math.cos(angle) * 41, cy + Math.sin(angle) * 41);
++      ctx.stroke();
++    }
++    ctx.strokeStyle = '#3d4c57';
++    ctx.lineWidth = 2;
++    ctx.beginPath();
++    ctx.arc(cx, cy, 26, startAngle, startAngle + sweep * Math.min(1, Math.max(0, speed) / 220));
++    ctx.stroke();
++    const needleAngle = startAngle + sweep * Math.min(1, speed / 180);
++    ctx.strokeStyle = '#f2e4c8';
++    ctx.lineWidth = 2.5;
++    ctx.beginPath();
++    ctx.moveTo(cx, cy);
++    ctx.lineTo(cx + Math.cos(needleAngle) * 38, cy + Math.sin(needleAngle) * 38);
++    ctx.stroke();
++    ctx.fillStyle = '#c8a96a';
++    ctx.beginPath();
++    ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
++    ctx.fill();
+     ctx.fillStyle = '#d8e4ea';
+     ctx.textAlign = 'center';
+     ctx.textBaseline = 'middle';

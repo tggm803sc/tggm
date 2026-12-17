@@ -5,7 +5,7 @@
  * the project model and restored by the existing light instantiation path.
  */
 import * as THREE from 'three';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { commit, newId, registerObject, setSelection } from '../core/state.js';
 import { view } from '../core/scene.js';
 import { validateTextureDataUrl } from './materials.js';

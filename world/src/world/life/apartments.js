@@ -150,6 +150,7 @@ export function defaultApartment() {
     studio: false,
     studioSetupAt: null,
     rentPaid: [],
+    rentReceipts: [],
     keys: false,
     lastRentDay: null,
   };
@@ -159,8 +160,8 @@ export function readApartment(save) {
   return readSlice(save, 'apartment', defaultApartment);
 }
 
-export function writeApartment(save, patch, action = null) {
-  return writeSlice(save, 'apartment', { ...readApartment(save), ...patch }, action);
+export function writeApartment(save, patch, action = null, at = Date.now()) {
+  return writeSlice(save, 'apartment', { ...readApartment(save), ...patch }, action, at);
 }
 
 export function listUnits({ includeOccupied = true } = {}) {
@@ -335,41 +336,67 @@ export function setupStudio(save, at = Date.now()) {
   };
 }
 
+const RENT_PERIOD_DAYS = 30;
+const RENT_RECEIPT_LIMIT = 12;
+
 export function rentStatus(save, { day = null } = {}) {
   const apartment = readApartment(save);
   if (!apartment.lease) return { leased: false, due: false, monthly: 0, nextDueDay: null };
-  const currentDay = Number.isFinite(day) ? day : Number(save?.world?.day) || 1;
+  const currentDay = Number.isFinite(day) ? Math.max(1, Math.trunc(day)) : Math.max(1, Math.trunc(Number(save?.world?.day)) || 1);
+  const nextDueDay = Math.trunc(Number(apartment.lease.nextDueDay));
+  const monthly = apartment.lease.monthly;
+  const daysUntilDue = nextDueDay - currentDay;
+  const periodsDue = daysUntilDue > 0 ? 0 : 1 + Math.floor(-daysUntilDue / RENT_PERIOD_DAYS);
   return {
     leased: true,
     unit: apartment.lease.number,
-    monthly: apartment.lease.monthly,
-    nextDueDay: apartment.lease.nextDueDay,
-    daysUntilDue: apartment.lease.nextDueDay - currentDay,
-    due: currentDay >= apartment.lease.nextDueDay,
+    monthly,
+    nextDueDay,
+    daysUntilDue,
+    currentDay,
+    due: periodsDue > 0,
+    periodsDue,
+    balanceDue: periodsDue * monthly,
     paidDays: [...apartment.rentPaid],
+    receipts: [...(Array.isArray(apartment.rentReceipts) ? apartment.rentReceipts : [])].reverse(),
   };
 }
 
-export function payRent(save, { day = null, at = Date.now() } = {}) {
+export function payRent(save, { day = null, at = Date.now(), all = false, expectedDueDay = null } = {}) {
   const status = rentStatus(save, { day });
   if (!status.leased) return { ok: false, reason: 'No lease to pay rent on.', save };
+  if (expectedDueDay !== null && expectedDueDay !== status.nextDueDay) {
+    return { ok: false, reason: 'The rent schedule changed. Check the current balance before paying.', save };
+  }
   if (!status.due) {
     return { ok: false, reason: `Rent is not due until day ${status.nextDueDay}.`, save };
   }
+  const periods = all === true ? status.periodsDue : 1;
+  const amount = periods * status.monthly;
+  if (!Number.isSafeInteger(periods) || !Number.isSafeInteger(amount) || amount <= 0) {
+    return { ok: false, reason: 'The rent balance could not be verified.', save };
+  }
   const cash = round(save?.profile?.cash);
-  if (cash < status.monthly) {
-    return { ok: false, reason: `Rent is $${status.monthly.toLocaleString('en-US')}. You have $${cash.toLocaleString('en-US')}.`, save };
+  if (cash < amount) {
+    return { ok: false, reason: `Rent is $${amount.toLocaleString('en-US')}. You have $${cash.toLocaleString('en-US')}.`, save };
   }
   const apartment = readApartment(save);
-  const currentDay = Number.isFinite(day) ? day : Number(save?.world?.day) || 1;
-  const lease = { ...apartment.lease, nextDueDay: currentDay + 30, paidTotal: apartment.lease.paidTotal + status.monthly };
+  const lease = { ...apartment.lease, nextDueDay: status.nextDueDay + periods * RENT_PERIOD_DAYS, paidTotal: (Number(apartment.lease.paidTotal) || 0) + amount };
+  const receipt = {
+    unit: apartment.lease.number,
+    firstDueDay: status.nextDueDay,
+    lastDueDay: lease.nextDueDay - RENT_PERIOD_DAYS,
+    paidDay: status.currentDay,
+    periods,
+    amount,
+  };
   const next = writeApartment(
-    { ...save, profile: { ...save.profile, cash: cash - status.monthly } },
-    { lease, rentPaid: [...new Set([...apartment.rentPaid, currentDay])] },
+    { ...save, profile: { ...save.profile, cash: cash - amount } },
+    { lease, rentPaid: [...new Set([...apartment.rentPaid, status.currentDay])], rentReceipts: [...(Array.isArray(apartment.rentReceipts) ? apartment.rentReceipts : []), receipt].slice(-RENT_RECEIPT_LIMIT) },
     'rent-paid',
     at,
   );
-  return { ok: true, save: next, paid: status.monthly, line: `Rent paid · $${status.monthly.toLocaleString('en-US')} · ${apartment.lease.number}` };
+  return { ok: true, save: next, receipt, paid: amount, line: `Rent paid · $${amount.toLocaleString('en-US')} · ${receipt.unit} · ${periods} ${periods === 1 ? 'installment' : 'installments'}` };
 }
 
 export function apartmentSummary(save, { day = null } = {}) {

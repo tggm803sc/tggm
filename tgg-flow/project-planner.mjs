@@ -22,7 +22,6 @@ const CAPABILITY_MAP = {
   test: ['coding', 'review'],
   build: ['build', 'compile', 'package', 'deploy'],
   compile: ['build', 'compile', 'package', 'deploy'],
-  deploy: ['build', 'compile', 'package', 'deploy'],
   package: ['build', 'compile', 'package', 'deploy'],
   // Creative/production tasks
   design: ['tgg-creative', 'tgg-ai'],
@@ -49,11 +48,6 @@ const TASK_TEMPLATES = {
     task_type: 'agent',
     task_reference: 'kilo',
     max_attempts: 3,
-  },
-  deploy: {
-    task_type: 'agent',
-    task_reference: 'freebuff',
-    max_attempts: 2,
   },
   review: {
     task_type: 'agent',
@@ -88,10 +82,10 @@ function decompose(objective, projectId) {
   });
 
   // Determine build need
-  const needsBuild = /build|compile|make|construct|assemble/.test(lower);
-  const needsDeploy = /deploy|release|publish|ship/.test(lower);
-  const needsTest = /test|verify|check|validate/.test(lower);
-  const needsReview = /review|audit|inspect/.test(lower);
+  const release_handoff_required = /\b(?:deploy|release|publish|ship)\w*\b/.test(lower);
+  const needsBuild = release_handoff_required || /build|compile|make|construct|assemble/.test(lower);
+  const needsTest = release_handoff_required || /test|verify|check|validate/.test(lower);
+  const needsReview = release_handoff_required || /review|audit|inspect/.test(lower);
   const needsCreative = /creative|design|graphics|art|sound|music|vfx/.test(lower);
   const needsWorld = /world|simulat|game|level|scene/.test(lower);
 
@@ -121,6 +115,18 @@ function decompose(objective, projectId) {
     prevTask = 'run-build';
   }
 
+  if (needsWorld) {
+    tasks.push({
+      task_name: 'world-integration',
+      task_type: 'agent',
+      task_reference: 'tgg-world',
+      max_attempts: 3,
+      required_capabilities: ['tgg-world'],
+    });
+    dependencies.push(['world-integration', prevTask]);
+    prevTask = 'world-integration';
+  }
+
   if (needsTest) {
     tasks.push({
       task_name: 'run-tests',
@@ -145,30 +151,7 @@ function decompose(objective, projectId) {
     prevTask = 'review-output';
   }
 
-  if (needsDeploy) {
-    tasks.push({
-      task_name: 'deploy-artifact',
-      task_type: 'agent',
-      task_reference: 'freebuff',
-      max_attempts: 2,
-      required_capabilities: ['build', 'compile', 'package', 'deploy'],
-    });
-    dependencies.push(['deploy-artifact', prevTask]);
-    prevTask = 'deploy-artifact';
-  }
-
-  if (needsWorld) {
-    tasks.push({
-      task_name: 'world-integration',
-      task_type: 'agent',
-      task_reference: 'tgg-world',
-      max_attempts: 3,
-      required_capabilities: ['tgg-world'],
-    });
-    dependencies.push(['world-integration', prevTask]);
-  }
-
-  return { tasks, dependencies };
+  return { tasks, dependencies, release_handoff_required };
 }
 
 /*
@@ -182,12 +165,12 @@ async function createProjectFromObjective(input) {
   const objective = input.objective;
   if (!objective) throw new Error('objective_required');
 
-  const { tasks, dependencies } = decompose(objective, projectId);
+  const { tasks, dependencies, release_handoff_required } = decompose(objective, projectId);
 
   // Create execution
   const execution = await store.createExecution({
     definition_id: input.definition_id || `tgg-flow-def-${projectId}`,
-    input: { objective, project_id: projectId },
+    input: { objective, project_id: projectId, release_handoff_required },
     created_by: input.created_by || 'tgg-flow-planner',
     project_id: projectId,
   });
@@ -195,6 +178,7 @@ async function createProjectFromObjective(input) {
   // Create tasks in dependency order
   const taskMap = new Map();
   for (const taskSpec of tasks) {
+    const depends_on = dependencies.filter(([dependent]) => dependent === taskSpec.task_name).map(([, prerequisite]) => taskMap.get(prerequisite).id);
     const task = await store.createTask({
       execution_id: execution.id,
       definition_id: execution.definition_id,
@@ -202,6 +186,7 @@ async function createProjectFromObjective(input) {
       task_type: taskSpec.task_type,
       task_reference: taskSpec.task_reference,
       max_attempts: taskSpec.max_attempts,
+      depends_on,
       project_id: projectId,
       metadata: {
         required_capabilities: taskSpec.required_capabilities,
@@ -209,15 +194,6 @@ async function createProjectFromObjective(input) {
       },
     });
     taskMap.set(task.task_name, task);
-  }
-
-  // Add dependencies
-  for (const [dependent, dependency] of dependencies) {
-    const depTask = taskMap.get(dependency);
-    const depTaskObj = taskMap.get(dependent);
-    if (depTask && depTaskObj) {
-      await store.addTaskDependency(depTaskObj.id, depTask.id);
-    }
   }
 
   await store.recordEvent({
@@ -238,6 +214,7 @@ async function createProjectFromObjective(input) {
     project_id: projectId,
     execution_id: execution.id,
     objective,
+    release_handoff_required,
     tasks: [...taskMap.values()].map((t) => ({
       task_id: t.id,
       task_name: t.task_name,

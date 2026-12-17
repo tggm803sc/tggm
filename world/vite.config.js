@@ -103,6 +103,7 @@ export default defineConfig({
         gameSupervisor: 'game-studio/index.html',
         digitalProductionSupervisor: 'film-studio/digital-production.html',
         conceptDesignerSupervisor: 'film-studio/concept-designer.html',
+        studiosAssetReview: 'film-studio/asset-review.html',
       },
     },
   },

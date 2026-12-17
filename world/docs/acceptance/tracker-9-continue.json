@@ -1,0 +1,685 @@
+{
+  "tracker": 9,
+  "publicBuild": {
+    "commit": "090b322b1a95d2d52d09b3bda9468f5dd1053087",
+    "run": "48981576322",
+    "workflow": "tgg-world-pages"
+  },
+  "testRevision": "173b1f51f3856d767514138811200e25e1a1ba61",
+  "setup": "Isolated copy of world/test/fixtures/garage-before-load.json loaded once before navigation. Continue, load, enter, drive, brake and three reloads with Continue. No player save used.",
+  "regression": "18 tests passed including repeated scene restores with one matching vehicle root per checkpoint on main. Browser checks active vehicle and garage inventory. Gear means packed studio equipment.",
+  "runs": [
+    {
+      "buildRef": "090b322b1a95d2d52d09b3bda9468f5dd1053087",
+      "physicalAndroid": false,
+      "viewport": {
+        "width": 640,
+        "height": 400
+      },
+      "route": "continue-garage-three-checkpoints",
+      "startedAt": "2026-12-12T17:16:12.000Z",
+      "finishedAt": "2026-12-12T17:18:02.824Z",
+      "base": "https://tggm803sc.github.io/tggm/world/world.html",
+      "normalControlsOnly": true,
+      "input": "keyboard",
+      "rendererMode": "Chromium SwiftShader software rendering",
+      "debugTeleportUsed": false,
+      "failures": [],
+      "passed": true,
+      "stepCount": 18,
+      "observations": [
+        {
+          "name": "garage:before-load:before",
+          "at": "2026-12-12T17:16:27.875Z",
+          "before": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "garage:before-load:after",
+          "at": "2026-12-12T17:16:36.581Z",
+          "after": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "interact:load",
+          "at": "2026-12-12T17:16:42.868Z",
+          "prompt": "Press E to load the boxes and music gear into your car"
+        },
+        {
+          "name": "garage:loaded:before",
+          "at": "2026-12-12T17:16:45.225Z",
+          "before": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "garage:loaded:after",
+          "at": "2026-12-12T17:16:56.131Z",
+          "after": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "interact:garage driver door",
+          "at": "2026-12-12T17:17:01.861Z",
+          "prompt": "Press E to get in your car \u00b7 pull out onto Main Street"
+        },
+        {
+          "name": "garage:physical-main-street-handoff",
+          "at": "2026-12-12T17:17:16.560Z",
+          "vehicle": {
+            "mode": "vehicle",
+            "seat": "driver",
+            "seated": true,
+            "entering": false,
+            "exiting": false,
+            "entryProgress": null,
+            "canDrive": true,
+            "speed": 2.11,
+            "x": 12.95,
+            "z": 12.69,
+            "heading": 0.51
+          },
+          "atGateX": 12.480138678858246
+        },
+        {
+          "name": "garage:eastbound-turn",
+          "at": "2026-12-12T17:17:40.564Z",
+          "vehicle": {
+            "mode": "vehicle",
+            "seat": "driver",
+            "seated": true,
+            "entering": false,
+            "exiting": false,
+            "entryProgress": null,
+            "canDrive": true,
+            "speed": 3.53,
+            "x": 15.93,
+            "z": 11.4,
+            "heading": 1.58
+          }
+        },
+        {
+          "name": "garage:main-street-stopped",
+          "at": "2026-12-12T17:17:41.102Z",
+          "scene": "scene-neighborhood",
+          "vehicle": {
+            "mode": "vehicle",
+            "seat": "driver",
+            "seated": true,
+            "entering": false,
+            "exiting": false,
+            "entryProgress": null,
+            "canDrive": true,
+            "speed": 0,
+            "x": 16.06,
+            "z": 11.4,
+            "heading": 1.58
+          }
+        },
+        {
+          "name": "garage:street:before",
+          "at": "2026-12-12T17:17:44.963Z",
+          "before": {
+            "version": 1,
+            "sceneId": "scene-neighborhood",
+            "mode": "vehicle",
+            "player": {
+              "x": 12.624125785256766,
+              "y": 0,
+              "z": 12.001508072373857,
+              "heading": 0.37536582894945003
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 16.058535588744192,
+              "z": 11.402876537705692,
+              "heading": 1.5763233830187962
+            },
+            "seatId": "driver",
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load",
+              "leave"
+            ],
+            "pending": false
+          }
+        },
+        {
+          "name": "garage:street:after",
+          "at": "2026-12-12T17:17:57.785Z",
+          "after": {
+            "version": 1,
+            "sceneId": "scene-neighborhood",
+            "mode": "vehicle",
+            "player": {
+              "x": 16.058535588744192,
+              "y": 0,
+              "z": 11.402876537705692,
+              "heading": 1.5763233830187962
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 16.058535588744192,
+              "z": 11.402876537705692,
+              "heading": 1.5763233830187962
+            },
+            "seatId": "driver",
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load",
+              "leave"
+            ],
+            "pending": false
+          }
+        }
+      ]
+    },
+    {
+      "buildRef": "98185d4b00f317ca41d4ff2bb4365d4fb74b3f8f",
+      "physicalAndroid": false,
+      "viewport": {
+        "width": 640,
+        "height": 400
+      },
+      "route": "continue-garage-three-checkpoints",
+      "startedAt": "2026-12-12T17:16:28.347Z",
+      "finishedAt": "2026-12-12T17:18:19.660Z",
+      "base": "http://127.0.0.1:5191/world.html",
+      "normalControlsOnly": true,
+      "input": "keyboard",
+      "rendererMode": "Chromium SwiftShader software rendering",
+      "debugTeleportUsed": false,
+      "failures": [],
+      "passed": true,
+      "stepCount": 18,
+      "observations": [
+        {
+          "name": "garage:before-load:before",
+          "at": "2026-12-12T17:16:45.544Z",
+          "before": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "garage:before-load:after",
+          "at": "2026-12-12T17:16:55.617Z",
+          "after": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "interact:load",
+          "at": "2026-12-12T17:17:00.898Z",
+          "prompt": "Press E to load the boxes and music gear into your car"
+        },
+        {
+          "name": "garage:loaded:before",
+          "at": "2026-12-12T17:17:04.631Z",
+          "before": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "garage:loaded:after",
+          "at": "2026-12-12T17:17:14.481Z",
+          "after": {
+            "version": 1,
+            "sceneId": "scene-family-home",
+            "mode": "foot",
+            "player": {
+              "x": 10.502896870934203,
+              "y": 0,
+              "z": 3.25,
+              "heading": 1.5707963267948966
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 12.2,
+              "z": 2.2,
+              "heading": 0
+            },
+            "seatId": null,
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load"
+            ],
+            "pending": true
+          }
+        },
+        {
+          "name": "interact:garage driver door",
+          "at": "2026-12-12T17:17:21.171Z",
+          "prompt": "Press E to get in your car \u00b7 pull out onto Main Street"
+        },
+        {
+          "name": "garage:physical-main-street-handoff",
+          "at": "2026-12-12T17:17:36.524Z",
+          "vehicle": {
+            "mode": "vehicle",
+            "seat": "driver",
+            "seated": true,
+            "entering": false,
+            "exiting": false,
+            "entryProgress": null,
+            "canDrive": true,
+            "speed": 2.18,
+            "x": 12.73,
+            "z": 12.13,
+            "heading": 0.42
+          },
+          "atGateX": 12.604959687040314
+        },
+        {
+          "name": "garage:eastbound-turn",
+          "at": "2026-12-12T17:18:00.439Z",
+          "vehicle": {
+            "mode": "vehicle",
+            "seat": "driver",
+            "seated": true,
+            "entering": false,
+            "exiting": false,
+            "entryProgress": null,
+            "canDrive": true,
+            "speed": 2.38,
+            "x": 15.88,
+            "z": 11.39,
+            "heading": 1.55
+          }
+        },
+        {
+          "name": "garage:main-street-stopped",
+          "at": "2026-12-12T17:18:00.672Z",
+          "scene": "scene-neighborhood",
+          "vehicle": {
+            "mode": "vehicle",
+            "seat": "driver",
+            "seated": true,
+            "entering": false,
+            "exiting": false,
+            "entryProgress": null,
+            "canDrive": true,
+            "speed": 0,
+            "x": 15.92,
+            "z": 11.39,
+            "heading": 1.54
+          }
+        },
+        {
+          "name": "garage:street:before",
+          "at": "2026-12-12T17:18:05.055Z",
+          "before": {
+            "version": 1,
+            "sceneId": "scene-neighborhood",
+            "mode": "vehicle",
+            "player": {
+              "x": 12.639314598261361,
+              "y": 0,
+              "z": 11.918322476029207,
+              "heading": 0.3926729955996629
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 15.920012083816415,
+              "z": 11.386832986577328,
+              "heading": 1.544456974992461
+            },
+            "seatId": "driver",
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load",
+              "leave"
+            ],
+            "pending": false
+          }
+        },
+        {
+          "name": "garage:street:after",
+          "at": "2026-12-12T17:18:16.033Z",
+          "after": {
+            "version": 1,
+            "sceneId": "scene-neighborhood",
+            "mode": "vehicle",
+            "player": {
+              "x": 15.920012083816415,
+              "y": 0,
+              "z": 11.386832986577328,
+              "heading": 1.544456974992461
+            },
+            "vehicle": {
+              "id": "compact-sedan",
+              "x": 15.920012083816415,
+              "z": 11.386832986577328,
+              "heading": 1.544456974992461
+            },
+            "seatId": "driver",
+            "identity": {
+              "slot": "slot-1",
+              "id": "compact-sedan",
+              "plate": "TGG 14"
+            },
+            "owned": 1,
+            "live": "compact-sedan",
+            "speed": 0,
+            "done": [
+              "ride",
+              "wake",
+              "dress",
+              "pack",
+              "gear",
+              "phone",
+              "family",
+              "breakfast",
+              "load",
+              "leave"
+            ],
+            "pending": false
+          }
+        }
+      ]
+    }
+  ]
+}

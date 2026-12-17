@@ -5,9 +5,18 @@ import { MOVE_IN, UNIT_2B_DETAIL_ANCHORS } from '../src/world/life/apartments.js
 
 const scene = buildApartments({ settings: { dynamicLights: 0 } });
 const meshNames = new Set();
+// Named props are merged into batches and kept as zero-draw anchors: the name
+// still resolves, and the anchor records the world box its geometry occupies.
+const mergedProps = new Map();
 scene.root.traverse((node) => {
   if (node.isMesh && node.name) meshNames.add(node.name);
+  if (node.userData?.tggMerged) mergedProps.set(node.name, node);
 });
+function detailMesh(name) {
+  const anchor = mergedProps.get(name);
+  if (anchor) return anchor.userData.mergedBounds || null;
+  return meshNames.has(name) ? {} : null;
+}
 const anchors = new Map(scene.homeAnchors.map((anchor) => [anchor.id, anchor]));
 
 function blockedAt(x, z, radius = 0.42) {
@@ -48,9 +57,18 @@ test('unit 2B has named, visible detail in every room', () => {
     'apartment-bedroom-plant-leaf',
   ];
   for (const name of expected) {
-    assert.ok(meshNames.has(name), `missing visible detail mesh: ${name}`);
+    const bounds = detailMesh(name);
+    assert.ok(bounds, `missing visible detail mesh: ${name}`);
+    // A merged prop must carry real geometry, not just a leftover name.
+    if (bounds.minX !== undefined) {
+      assert.ok(
+        bounds.maxX - bounds.minX > 0.01 || bounds.maxY - bounds.minY > 0.01 || bounds.maxZ - bounds.minZ > 0.01,
+        `${name} has no geometry in its batch`,
+      );
+    }
   }
-  assert.ok(meshNames.size >= 40, `the apartment carries real detail (${meshNames.size} named meshes)`);
+  const named = new Set([...meshNames, ...mergedProps.keys()]);
+  assert.ok(named.size >= 40, `the apartment carries real detail (${named.size} named props)`);
 });
 
 test('the original anchors are preserved and the new detail anchors are merged', () => {

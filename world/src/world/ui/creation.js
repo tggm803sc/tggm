@@ -6,6 +6,7 @@ import { h } from '../../ui/dom.js';
 import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
 import { createCreationPreview } from './creation-preview.js';
 import { openAvatarStudio } from './avatar-studio.js';
+import { selectPlayableAvatar } from '../game/identity-library.js';
 
 const STEPS = [
   { id: 'look', label: 'Appearance' },
@@ -111,14 +112,6 @@ function wireChoiceKeys(grid) {
   });
 }
 
-const STARTING_LOOKS = [
-  { id: 'casual', label: 'Bomber jacket · textured model', config: { identityId: 'casual-man-cc0', bodySource: 'licensed' } },
-  { id: 'woman', label: 'Woman · customizable', config: { castOutfit: 'female-punk', bodyType: 'curvy', hair: 'curls', face: 'heart' } },
-  { id: 'man', label: 'Man · customizable', config: { castOutfit: 'male-hoodie', bodyType: 'athletic', hair: 'fade', face: 'angular' } },
-  { id: 'silver', label: 'Silver-haired woman', config: { castOutfit: 'female-suit', bodyType: 'lean', hair: 'lob', hairColor: 'silver', face: 'long' } },
-  { id: 'silver-man', label: 'Silver-haired man', config: { castOutfit: 'male-suit', bodyType: 'broad', hair: 'side-part', hairColor: 'silver', face: 'square', facialHair: 'short-beard' } },
-];
-
 function group(title, options, activeId, onPick) {
   return h('label', { class: 'w-field' },
     h('span', { class: 'w-label', text: title }),
@@ -179,9 +172,6 @@ export function mountCreation(root, { onCancel, onCreate }) {
     ),
   );
   let previewFrame = 0;
-  let startingLook = 'casual';
-  let activeControls = 'shape';
-
   function updatePreview() {
     cancelAnimationFrame(previewFrame);
     previewFrame = requestAnimationFrame(() => preview.update({ ...state.avatar }));
@@ -190,25 +180,6 @@ export function mountCreation(root, { onCancel, onCreate }) {
   function disposePreview() {
     cancelAnimationFrame(previewFrame);
     preview.dispose();
-  }
-
-  function editLook(key, value) {
-    state.avatar[key] = value;
-    updatePreview();
-  }
-
-  function applyStartingLook(id) {
-    const preset = STARTING_LOOKS.find((look) => look.id === id);
-    if (!preset) return;
-    startingLook = id;
-    state.avatar = defaultAvatarConfig({
-      name: state.avatar.name,
-      identityId: 'studio-2026',
-      bodySource: 'procedural',
-      ...preset.config,
-    });
-    render();
-    updatePreview();
   }
 
   function render() {
@@ -277,52 +248,13 @@ export function mountCreation(root, { onCancel, onCreate }) {
       form.append(
         h('h2', { class: 'w-create-title', text: 'Create your avatar' }),
         h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-        group('Starting look', startingLook ? STARTING_LOOKS : [{ id: 'edited', label: 'Edited in Avatar Studio' }, ...STARTING_LOOKS], startingLook || 'edited', applyStartingLook),
+        h('p', { class: 'w-label', text: 'Player model: textured 3D bomber jacket' }),
+        group('Outfit colourway', APPEARANCE.outfits, state.avatar.outfit, (id) => {
+          state.avatar.outfit = id;
+          state.avatar.accent = APPEARANCE.outfits.find(item => item.id === id)?.accent || state.avatar.accent;
+          updatePreview();
+        }),
       );
-      if (state.avatar.bodySource === 'procedural') {
-        const slider = (label, key) => h('label', { class: 'w-field' },
-          h('span', { class: 'w-label', text: label }),
-          h('input', { class: 'w-range', type: 'range', min: '0.88', max: '1.12', step: '0.01',
-            value: state.avatar[key], oninput: (event) => editLook(key, Number(event.target.value)) }),
-        );
-        const controls = [
-          ['shape', 'Body', [
-            group('Build preset', APPEARANCE.bodyTypes, state.avatar.bodyType, (id) => editLook('bodyType', id)),
-            group('Skin tone', APPEARANCE.skinTones, state.avatar.skin, (id) => editLook('skin', id)),
-            slider('Height', 'heightScale'), slider('Build', 'buildScale'),
-          ]],
-          ['hair', 'Hair', [
-            group('Hair style', APPEARANCE.hairStyles, state.avatar.hair, (id) => editLook('hair', id)),
-            group('Hair color', APPEARANCE.hairColors, state.avatar.hairColor, (id) => editLook('hairColor', id)),
-          ]],
-          ['wardrobe', 'Wardrobe', [
-            group('Outfit', APPEARANCE.outfits, state.avatar.outfit, (id) => {
-              state.avatar.accent = APPEARANCE.outfits.find((outfit) => outfit.id === id)?.accent || state.avatar.accent;
-              editLook('outfit', id);
-            }),
-            group('Accessory', APPEARANCE.accessories, state.avatar.accessory, (id) => editLook('accessory', id)),
-          ]],
-        ];
-        const selectCategory = (id) => {
-          activeControls = id;
-          form.querySelectorAll('[data-look-panel]').forEach((panel) => { panel.hidden = panel.dataset.lookPanel !== id; });
-          form.querySelectorAll('[data-look-control]').forEach((button) => {
-            button.setAttribute('aria-pressed', String(button.dataset.lookControl === id));
-          });
-        };
-        form.append(
-          h('div', { class: 'w-look-nav', role: 'group', 'aria-label': 'Appearance controls' },
-            controls.map(([id, label]) => h('button', {
-              type: 'button', class: 'w-look-tab', text: label,
-              'aria-pressed': String(activeControls === id), dataset: { lookControl: id },
-              onclick: () => selectCategory(id),
-            })),
-          ),
-          ...controls.map(([id, , fields]) => h('div', {
-            class: 'w-look-fields', hidden: activeControls !== id, dataset: { lookPanel: id },
-          }, fields)),
-        );
-      }
       form.append(
         h(
           'div',
@@ -334,39 +266,15 @@ export function mountCreation(root, { onCancel, onCreate }) {
             onclick: () =>
               openAvatarStudio({
                 avatar: state.avatar,
+                playableOnly: true,
                 // The studio edits the authored outfit, body and name; the
                 // creation flow keeps the palette choices it already owns.
                 onSave: (next) => {
-                  state.avatar = { ...state.avatar, ...next };
-                  startingLook = state.avatar.identityId === 'casual-man-cc0' ? 'casual' : null;
+                  state.avatar = selectPlayableAvatar({ ...state.avatar, ...next });
                   render();
                   updatePreview();
                 },
               }),
-          }),
-          h('button', {
-            class: 'w-btn',
-            type: 'button',
-            text: 'Randomise look',
-            onclick: () => {
-              const pick = (list) => list[Math.floor(Math.random() * list.length)].id;
-              const editable = STARTING_LOOKS.filter((look) => look.id !== 'casual');
-              const preset = editable[Math.floor(Math.random() * editable.length)];
-              startingLook = preset.id;
-              state.avatar = defaultAvatarConfig({
-                name: state.avatar.name,
-                identityId: 'studio-2026',
-                bodySource: 'procedural',
-                ...preset.config,
-                skin: pick(APPEARANCE.skinTones),
-                hair: pick(APPEARANCE.hairStyles),
-                outfit: pick(APPEARANCE.outfits),
-                accessory: pick(APPEARANCE.accessories),
-              });
-              state.avatar.accent = APPEARANCE.outfits.find((outfit) => outfit.id === state.avatar.outfit)?.accent || state.avatar.accent;
-              render();
-              updatePreview();
-            },
           }),
         ),
       );

@@ -1,0 +1,120 @@
+diff --git a/world/src/world/game/chester.js b/world/src/world/game/chester.js
+index 268d9fb..20e95ea 100644
+--- a/world/src/world/game/chester.js
++++ b/world/src/world/game/chester.js
+@@ -150,4 +305,93 @@ function playArea(root) {
+ }
+ 
++// Main Street furniture: kerbs, paint, lamps, hydrants, bins, a shelter and the
++// junction crossing. All visual: no new colliders, so the walk gate and the
++// vehicle solver see exactly the street they saw before.
++function streetDressing(root) {
++  const main = STREETS[0];
++  const halfWidth = main.width / 2;
++  const northEdge = main.from.z - halfWidth;
++  const southEdge = main.from.z + halfWidth;
++  const westEnd = -66;
++  const eastEnd = 78;
++  const midX = (westEnd + eastEnd) / 2;
++  const full = eastEnd - westEnd;
++
++  // Kerbs. The north kerb breaks around the Stackhouse porch, which the
++  // compressed block puts on the road line.
++  root.add(box(full, 0.2, 0.34, KERB_STONE, [midX, 0.1, southEdge + 0.17]));
++  root.add(box(56, 0.2, 0.34, KERB_STONE, [-38, 0.1, northEdge - 0.17]));
++  root.add(box(68, 0.2, 0.34, KERB_STONE, [44, 0.1, northEdge - 0.17]));
++  // Edge lines.
++  root.add(box(full, 0.02, 0.12, ROAD_PAINT, [midX, 0.075, southEdge - 0.42]));
++  root.add(box(56, 0.02, 0.12, ROAD_PAINT, [-38, 0.075, northEdge + 0.42]));
++  root.add(box(68, 0.02, 0.12, ROAD_PAINT, [44, 0.075, northEdge + 0.42]));
++
++  // Zebra crossing over Main at the East 7th junction.
++  const stripes = [];
++  for (let i = -3; i <= 3; i += 1) {
++    stripes.push({ x: i * 0.86, y: 0.075, z: main.from.z, w: 0.52, h: 0.02, d: main.width - 0.7 });
++  }
++  root.add(instancedBoxes(ROAD_PAINT, stripes, 'chester-crosswalk'));
++
++  // Street lamps: five posts on the north kerb, two on the south, each arm over
++  // the road with an emissive head. Two instanced meshes, six heads.
++  const posts = [];
++  const heads = [];
++  const lamps = [[-36, northEdge, 1], [-20, northEdge, 1], [14, northEdge, 1], [36, northEdge, 1], [-18, southEdge, -1], [22, southEdge, -1]];
++  for (const [x, z, dir] of lamps) {
++    posts.push({ x, y: 2.35, z, w: 0.14, h: 4.7, d: 0.14 });
++    posts.push({ x, y: 4.62, z: z + dir * 0.78, w: 0.12, h: 0.12, d: 1.6 });
++    heads.push({ x, y: 4.5, z: z + dir * 1.46, w: 0.48, h: 0.16, d: 0.66 });
++  }
++  root.add(instancedBoxes(LAMP_STEEL, posts, 'chester-street-lamps'));
++  root.add(instancedBoxes(LAMP_GLOW, heads, 'chester-street-lamp-heads'));
++
++  // Hydrants and bins.
++  const hydrants = [];
++  const bins = [];
++  for (const [x, z] of [[11.6, northEdge - 0.75], [-22, southEdge + 0.8]]) {
++    hydrants.push({ x, y: 0.34, z, w: 0.26, h: 0.62, d: 0.26 });
++    hydrants.push({ x, y: 0.68, z, w: 0.34, h: 0.1, d: 0.34 });
++    hydrants.push({ x: x + 0.2, y: 0.48, z, w: 0.14, h: 0.16, d: 0.16 });
++  }
++  for (const [x, z] of [[15.2, southEdge + 0.95], [-44.5, southEdge + 0.95]]) {
++    bins.push({ x, y: 0.46, z, w: 0.62, h: 0.92, d: 0.62 });
++    bins.push({ x, y: 0.95, z, w: 0.7, h: 0.08, d: 0.7 });
++  }
++  root.add(instancedBoxes(HYDRANT_RED, hydrants, 'chester-hydrants'));
++  root.add(instancedBoxes(BIN_GREEN, bins, 'chester-bins'));
++
++  // Bus shelter at the 77X stop: roof, back panel, two posts, a bench.
++  const shelterX = BUS_STOP.x + 2.9;
++  const shelterZ = BUS_STOP.z + 0.5;
++  root.add(box(3.6, 0.12, 1.8, pbrMaterial('steel-dark', { color: 0x3f464c, metalness: 0.5, roughness: 0.6 }), [shelterX, 2.42, shelterZ]));
++  root.add(box(3.4, 2.1, 0.08, STORE_GLASS, [shelterX, 1.2, shelterZ + 1.0]));
++  for (const side of [-1, 1]) {
++    root.add(box(0.1, 2.4, 0.1, BUS_STOP_POLE, [shelterX + side * 1.7, 1.2, shelterZ + 0.95]));
++    root.add(box(0.1, 2.4, 0.1, BUS_STOP_POLE, [shelterX + side * 1.7, 1.2, shelterZ - 0.85]));
++  }
++  root.add(box(2.6, 0.1, 0.5, HOUSE_PORCH, [shelterX, 0.5, shelterZ + 0.75]));
++  for (const side of [-1, 1]) {
++    root.add(box(0.1, 0.5, 0.42, BUS_STOP_POLE, [shelterX + side * 1.1, 0.25, shelterZ + 0.75]));
++  }
++
++  // Kerb inlet and grate at the junction.
++  root.add(box(0.96, 0.04, 0.58, KERB_STONE, [1.4, 0.065, southEdge - 0.6]));
++  root.add(box(0.8, 0.03, 0.44, pbrMaterial('steel-dark', { color: 0x2a2f33, metalness: 0.4, roughness: 0.7 }), [1.4, 0.085, southEdge - 0.6]));
++
++  // Front hedges for the neighbour houses: two low runs either side of a door.
++  const hedges = [];
++  for (const row of HOUSES) {
++    if (row.player) continue;
++    const hedgeZ = row.z + row.d / 2 + 1.5;
++    for (const side of [-1, 1]) {
++      hedges.push({ x: row.x + side * row.w * 0.3, y: 0.32, z: hedgeZ, w: row.w * 0.3, h: 0.64, d: 0.55 });
++      hedges.push({ x: row.x + side * row.w * 0.3, y: 0.7, z: hedgeZ, w: row.w * 0.24, h: 0.24, d: 0.44 });
++    }
++  }
++  root.add(instancedBoxes(HEDGE_LEAF, hedges, 'chester-hedges'));
++}
++
+ // Signs face west, toward eastbound traffic. MeshBasicMaterial stays readable
+ // at night; the pole is outside the road and does not obstruct the exit.
+@@ -214,4 +458,5 @@ export function buildNeighbourhood({ settings = {} } = {}) {
+   STORES.forEach((row) => store(root, colliders, row));
+   playArea(root);
++  streetDressing(root);
+ 
+   // --- SC-9: the road out of town -----------------------------------------
+@@ -259,13 +504,6 @@ export function buildNeighbourhood({ settings = {} } = {}) {
+   busSign.userData.tggSignText = 'BUS STOP\n77X CHARLOTTE';
+   root.add(busSign);
+-  root.add(box(2.0, 0.12, 0.5, HOUSE_PORCH, [BUS_STOP.x + 1.4, 0.45, BUS_STOP.z]));
+-  root.add(box(0.12, 1.4, 0.12, HOUSE_PORCH, [BUS_STOP.x + 0.5, 0.7, BUS_STOP.z + 0.2]));
+-
+-  // Streetlights and the odd tree on the verge.
+-  for (const x of [-48, -24, 0, 24, 48]) {
+-    root.add(box(0.12, 4.4, 0.12, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 2.2, 8.4]));
+-    root.add(box(0.5, 0.12, 1.4, pbrMaterial('steel-dark', { color: 0x5b6066, metalness: 0.6, roughness: 0.5 }), [x, 4.4, 8.9]));
+-    root.add(box(0.3, 0.16, 0.5, pbrMaterial('plaster', { color: 0xf0e0b0, roughness: 0.7 }), [x, 4.32, 9.5]));
+-  }
++  // The shelter and lamps live in streetDressing(); the pole, sign and odd tree
++  // stay here so the bus stop's own prompt still has a visual landmark.
+   for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
+ 

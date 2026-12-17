@@ -15,6 +15,44 @@ export const AMBIENCE_PROFILES = {
     humGain: 0.015,
     rainScale: 1,
   },
+  'stackhouse-interior': {
+    label: 'Stackhouse family home',
+    filter: 190,
+    gain: 0.09,
+    hum: 60,
+    humGain: 0.008,
+    rainScale: 0.24,
+    rainFilter: 780,
+  },
+  'chester-main-street': {
+    label: 'Chester Main Street',
+    filter: 620,
+    gain: 0.085,
+    hum: 46,
+    humGain: 0.008,
+    rainScale: 0.95,
+    rainFilter: 1850,
+    air: { frequency: 710, gain: 0.036, q: 0.55 },
+  },
+  'i77-open-road': {
+    label: 'I‑77 open road',
+    filter: 510,
+    gain: 0.12,
+    hum: 37,
+    humGain: 0.013,
+    rainScale: 1,
+    rainFilter: 2070,
+    air: { frequency: 910, gain: 0.052, q: 0.65 },
+  },
+  '721-east-residential': {
+    label: '721 East apartment complex',
+    filter: 285,
+    gain: 0.072,
+    hum: 86,
+    humGain: 0.005,
+    rainScale: 0.42,
+    rainFilter: 940,
+  },
   airport: {
     label: 'Meridian International',
     filter: 300,
@@ -101,11 +139,16 @@ const SCENE_KEYS = {
   'scene-district': 'city',
   'scene-studio': 'studio',
   'scene-airport': 'airport',
+  'scene-family-home': 'stackhouse-interior',
+  'scene-neighborhood': 'chester-main-street',
+  'scene-corridor': 'i77-open-road',
+  'scene-apartments': '721-east-residential',
 };
 
 /** Resolve a scene/venue pair to one profile, with the street as the fallback. */
 export function ambienceFor({ venueId = null, sceneId = null } = {}) {
-  const key = venueId && AMBIENCE_PROFILES[venueId] ? venueId : SCENE_KEYS[sceneId] || 'city';
+  const key = Object.hasOwn(AMBIENCE_PROFILES, venueId) ? venueId :
+    Object.hasOwn(SCENE_KEYS, sceneId) ? SCENE_KEYS[sceneId] : 'city';
   return { key, ...AMBIENCE_PROFILES[key] };
 }
 

@@ -21,16 +21,17 @@ export const NEIGHBORHOOD = Object.freeze({
 
 export const STREETS = Object.freeze([
   { id: 'main', name: 'Main Street', from: { x: -62, z: 12 }, to: { x: 62, z: 12 }, width: 9, kind: 'street', lanes: 2, speed: 25 },
-  { id: 'seventh', name: 'East 7th Street', from: { x: 0, z: -14 }, to: { x: 0, z: 34 }, width: 7, kind: 'street', lanes: 2, speed: 20 },
+  // East 7th branches south at Main; a north leg would cross the Stackhouse lot.
+  { id: 'seventh', name: 'East 7th Street', from: { x: 0, z: 12 }, to: { x: 0, z: 34 }, width: 7, kind: 'street', lanes: 2, speed: 20 },
   { id: 'pine', name: 'Pine Avenue', from: { x: -36, z: 12 }, to: { x: -36, z: 42 }, width: 6, kind: 'street', lanes: 1, speed: 15 },
   { id: 'school', name: 'School Road', from: { x: 36, z: 12 }, to: { x: 36, z: 42 }, width: 6, kind: 'street', lanes: 1, speed: 15 },
 ]);
 
 export const SIDEWALKS = Object.freeze([
-  { id: 'main-north', along: 'main', z: 6.9, width: 2.4 },
-  { id: 'main-south', along: 'main', z: 17.1, width: 2.4 },
-  { id: 'seventh-west', along: 'seventh', x: -4.8, width: 2.2 },
-  { id: 'seventh-east', along: 'seventh', x: 4.8, width: 2.2 },
+  { id: 'main-north', along: 'main', z: 6.3, width: 2.4 },
+  { id: 'main-south', along: 'main', z: 17.7, width: 2.4 },
+  { id: 'seventh-west', along: 'seventh', x: -4.7, width: 2.4 },
+  { id: 'seventh-east', along: 'seventh', x: 4.7, width: 2.4 },
 ]);
 
 export const HOUSES = Object.freeze([

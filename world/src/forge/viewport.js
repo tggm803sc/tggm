@@ -6,7 +6,7 @@
  * static decorative canvas.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 const GRID = 0x26313b;
 const FLOOR = 0x0d1218;

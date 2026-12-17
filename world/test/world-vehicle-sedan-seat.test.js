@@ -93,6 +93,18 @@ test('the licensed body parents to the sedan, seats, and exits to the kerb', asy
   assert.equal(session.debugState.mode, 'foot');
   assert.notEqual(session.debugState.bodyParent, 'performance-sedan');
 
+  session.enterScene('scene-apartments');
+  session.debugSetVan(5.5, 24, -Math.PI / 2);
+  session.debugSetVehicleType('family-sedan');
+  session.debugEnterVehicle();
+  for (let frame = 0; frame < 32; frame += 1) session.debugTick(1 / 60);
+  const parked = session.debugDriveState();
+  session.debugExitVehicle();
+  for (let frame = 0; frame < 30; frame += 1) session.debugTick(1 / 60);
+  const exit = session.debugPose();
+  assert.equal(exit.mode, 'foot');
+  assert.ok(exit.player.z < parked.z - 1.5, 'exits west-facing car onto the south side of the parking aisle');
+
   session.destroy();
   resetPlayerIdentityCache();
   assert.equal(namedCount(engine, 'performance-sedan') + namedCount(engine, 'cargo-van'), 0);

@@ -9,7 +9,7 @@
  * from a physical camera capture), which the UI states.
  */
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { view } from '../core/scene.js';
 import { recordDiagnostic } from '../core/diagnostics.js';
 import { applyEquirectEnvironment, environmentPanoramaScene } from './environment.js';

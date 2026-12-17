@@ -13,8 +13,9 @@
  * reflections.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { drawHorizonCluster, drawHorizonConsole } from './horizon-instruments.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function material(color, options = {}) {
   return new THREE.MeshStandardMaterial({
@@ -38,17 +39,17 @@ function speckle(ctx, width, height, count, alpha) {
   }
 }
 
-function leatherTexture() {
+function upholsteryTexture(horizon) {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#201d1b';
+  ctx.fillStyle = horizon ? '#7b7468' : '#201d1b';
   ctx.fillRect(0, 0, 128, 128);
-  speckle(ctx, 128, 128, 1200, 0.05);
-  ctx.strokeStyle = 'rgba(196, 158, 106, 0.28)';
+  speckle(ctx, 128, 128, 1200, horizon ? 0.19 : 0.05);
+  ctx.strokeStyle = horizon ? 'rgba(242, 226, 205, 0.24)' : 'rgba(196, 158, 106, 0.28)';
   ctx.lineWidth = 1;
-  ctx.setLineDash([5, 7]);
+  ctx.setLineDash(horizon ? [1, 2] : [5, 7]);
   for (let y = 12; y < 128; y += 28) {
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -270,18 +271,26 @@ export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, 
   const drive = direction === 'D' || direction === 'R' ? direction : 'N';
   const engineState = engine === 'running' ? 'running' : engine === 'stalled' ? 'stalled' : 'off';
   const brakeOn = Number(brake) > 0.05;
-  const key = `${kmh}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}`;
+  const mph = instruments.horizon ? Math.min(999, Math.round(Math.abs(Number(speed) || 0) * 2.236936)) : null;
+  const key = `${kmh}|${mph}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}`;
   if (key !== instruments.key) {
     instruments.key = key;
     const state = { speed: kmh, fuel: fuelAmount, direction: drive, engine: engineState, brake: brakeOn };
-    drawCluster(instruments.screen, state);
-    drawCentre(instruments.centre, state);
+    if (instruments.horizon) {
+      const horizonState = { ...state, mph, fuel: Math.round(fuelAmount) };
+      drawHorizonCluster(instruments.screen, horizonState);
+      drawHorizonConsole(instruments.centre, horizonState);
+    } else {
+      drawCluster(instruments.screen, state);
+      drawCentre(instruments.centre, state);
+    }
   }
   instruments.brakeLampMaterial.color.set(brakeOn ? '#ff5a4f' : '#3a1312');
   instruments.engineLampMaterial.color.set(
     engineState === 'running' ? '#5fe0a0' : engineState === 'stalled' ? '#ffb36b' : '#3a2a18',
   );
   instruments.speedKmh = kmh;
+  if (instruments.horizon) instruments.speedMph = mph;
   instruments.fuel = Math.round(fuelAmount);
   instruments.direction = drive;
   instruments.engine = engineState;
@@ -291,21 +300,23 @@ export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, 
 }
 
 /** Build the sedan cab and return the same contract the van cockpit uses. */
-export function buildSedanCockpit() {
+export function buildSedanCockpit({ horizon = false } = {}) {
   const group = new THREE.Group();
   group.name = 'sedan-cockpit';
 
-  const leather = leatherTexture();
-  const dash = material('#15181d', { roughness: 0.92, metalness: 0.04 });
-  const soft = new THREE.MeshBasicMaterial({ color: '#1a1e24' });
-  const aluminium = material('#9aa4ad', { roughness: 0.24, metalness: 0.95, envMapIntensity: 1.2 });
+  const upholstery = upholsteryTexture(horizon);
+  const dash = material(horizon ? '#26292b' : '#15181d', { roughness: 0.92, metalness: 0.04 });
+  const soft = new THREE.MeshBasicMaterial({ color: horizon ? '#51483c' : '#1a1e24' });
+  const aluminium = material(horizon ? '#b9a68b' : '#9aa4ad', horizon
+    ? { roughness: 0.56, metalness: 0.28 }
+    : { roughness: 0.24, metalness: 0.95, envMapIntensity: 1.2 });
   const piano = material('#06080b', { roughness: 0.18, metalness: 0.4 });
   const rubber = material('#0d0f12', { roughness: 0.98 });
-  const seatLeather = material('#26211e', { roughness: 0.9, map: leather });
-  const seatTrim = material('#3a322c', { roughness: 0.86 });
-  const headliner = material('#443f39', { roughness: 0.98 });
-  const doorMat = material('#1c2026', { roughness: 0.9 });
-  const accent = material('#b23a3a', { roughness: 0.55, metalness: 0.2 });
+  const seatCover = material(horizon ? '#c5b59f' : '#26211e', { roughness: 0.9, map: upholstery });
+  const seatTrim = material(horizon ? '#766857' : '#3a322c', { roughness: 0.86 });
+  const headliner = material(horizon ? '#8f8471' : '#443f39', { roughness: 0.98 });
+  const doorMat = material(horizon ? '#3c3833' : '#1c2026', { roughness: 0.9 });
+  const accent = material(horizon ? '#af916a' : '#b23a3a', { roughness: 0.55, metalness: 0.2 });
   const mirrorMaterial = new THREE.MeshStandardMaterial({
     color: '#dbeaf5',
     metalness: 1,
@@ -357,8 +368,9 @@ export function buildSedanCockpit() {
   // the wheel itself stays where the shared arm IK can reach its rim.
   addShell(0.42, 0.24, 0.2, 0.035, dash, [-0.38, 1.18, 0.86], [-0.06, 0, 0]);
   addShell(0.46, 0.03, 0.24, 0.012, dash, [-0.38, 1.3, 0.82], [-0.16, 0, 0]);
-  addShell(1.62, 0.02, 0.02, 0.005, aluminium, [0, 0.9, 0.79]);
-  addShell(0.34, 0.26, 0.16, 0.02, piano, [0.06, 0.9, 0.84]);
+  addShell(1.62, horizon ? 0.044 : 0.02, 0.02, 0.005, aluminium, [0, 0.9, horizon ? 0.737 : 0.79]);
+  addShell(horizon ? 0.41 : 0.34, horizon ? 0.17 : 0.26, 0.16, 0.02, piano,
+    horizon ? [0.035, 0.965, 0.81] : [0.06, 0.9, 0.84]);
   // Centre console between the front seats.
   addShell(0.28, 0.26, 0.9, 0.05, dash, [0, 0.5, 0.35]);
   addShell(0.24, 0.04, 0.92, 0.02, piano, [0, 0.64, 0.35]);
@@ -391,12 +403,17 @@ export function buildSedanCockpit() {
   dashboard.add(clusterBezel);
 
   // Portrait centre screen and its bezel.
-  const centre = makeScreen(256, 320, 0.24, 0.3, 'sedan-centre-screen');
-  centre.mesh.position.set(0.06, 0.94, 0.728);
+  const centre = horizon
+    ? makeScreen(320, 128, 0.34, 0.136, 'horizon-status-screen')
+    : makeScreen(256, 320, 0.24, 0.3, 'sedan-centre-screen');
+  if (horizon) centre.mesh.position.set(0.035, 0.991, 0.698);
+  else centre.mesh.position.set(0.06, 0.94, 0.728);
   centre.mesh.rotation.y = Math.PI;
   dashboard.add(centre.mesh);
-  const centreBezel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.02), piano);
-  centreBezel.position.set(0.06, 0.94, 0.743);
+  const centreBezel = new THREE.Mesh(horizon ? new THREE.BoxGeometry(0.38, 0.167, 0.02)
+    : new THREE.BoxGeometry(0.28, 0.34, 0.02), piano);
+  if (horizon) centreBezel.position.set(0.035, 0.991, 0.713);
+  else centreBezel.position.set(0.06, 0.94, 0.743);
   dashboard.add(centreBezel);
 
   const brakeLampMaterial = new THREE.MeshBasicMaterial({ color: '#3a1312', toneMapped: false });
@@ -496,13 +513,13 @@ export function buildSedanCockpit() {
     seat.name = name;
     const seated = z > -0.2;
     const width = seated ? 0.44 : 0.4;
-    const cushion = addShellTo(seat, width, 0.14, 0.5, 0.035, seatLeather, [0, 0.52, 0]);
+    const cushion = addShellTo(seat, width, 0.14, 0.5, 0.035, seatCover, [0, 0.52, 0]);
     seat.userData.cushion = cushion;
     seatCushions.push(cushion);
-    addShellTo(seat, width, 0.66, 0.13, 0.04, seatLeather, [0, 0.86, -0.2], [0.12, 0, 0]);
+    addShellTo(seat, width, 0.66, 0.13, 0.04, seatCover, [0, 0.86, -0.2], [0.12, 0, 0]);
     addShellTo(seat, 0.08, 0.5, 0.16, 0.025, seatTrim, [-(width / 2 - 0.04), 0.84, -0.18], [0.12, 0, 0]);
     addShellTo(seat, 0.08, 0.5, 0.16, 0.025, seatTrim, [width / 2 - 0.04, 0.84, -0.18], [0.12, 0, 0]);
-    addShellTo(seat, 0.24, 0.14, 0.1, 0.03, seatLeather, [0, 1.22, -0.26], [0.12, 0, 0]);
+    addShellTo(seat, 0.24, 0.14, 0.1, 0.03, seatCover, [0, 1.22, -0.26], [0.12, 0, 0]);
     // Aluminium rail and red stitch line make the four seats read as a set.
     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [-0.14, 0.62, 0.02]);
     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [0.14, 0.62, 0.02]);
@@ -725,6 +742,7 @@ export function buildSedanCockpit() {
       gearLever: selector,
     },
     instruments: {
+      horizon,
       screen: cluster,
       centre,
       brakeLamp,

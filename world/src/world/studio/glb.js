@@ -127,7 +127,7 @@ export async function exportAvatarGLB(avatar, { profile = 'pc', animations = [],
   const selected = EXPORT_PROFILES.find((entry) => entry.id === profile) || EXPORT_PROFILES[0];
   let character = null;
   try {
-    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
     const { buildStudioCharacter } = await import('../game/character-2026.js');
     character = buildStudioCharacter(avatar, { detail: selected.detail });
     const exporter = new GLTFExporter();

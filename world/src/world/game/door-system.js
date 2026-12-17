@@ -83,3 +83,30 @@ export function animateDoor(door, delta, open = true, speed = 1.0) {
   setDoorOpen(group, next);
   return next;
 }
+
+/** A passage leaf whose hinge, closed heading and sweep are shared by rendering and physics. */
+export function buildPassageDoor({
+  id, x, z, heading = 0, width, height = 2.1, thickness = 0.08,
+  open = 1, hingeSide = 1, color = '#6b4a30',
+}) {
+  const group = new THREE.Group();
+  group.name = `door-${id}`;
+  group.position.set(x, 0, z);
+  group.userData = { id, width, height, thickness, heading, open, hingeSide };
+  const leaf = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, thickness),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.72 }),
+  );
+  leaf.name = `door-leaf-${id}`;
+  leaf.position.set(width / 2, height / 2, 0);
+  leaf.castShadow = true;
+  leaf.receiveShadow = true;
+  group.add(leaf);
+  const swing = Math.PI * 0.55;
+  const setOpen = (amount) => {
+    group.rotation.y = -(heading + amount * swing * hingeSide);
+    group.userData.open = amount;
+  };
+  setOpen(open);
+  return { id, hingeX: x, hingeZ: z, heading, width, thickness, swing, open, hingeSide, group, setOpen };
+}

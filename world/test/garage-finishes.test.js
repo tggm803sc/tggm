@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ClampToEdgeWrapping, SRGBColorSpace } from 'three';
+import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../src/world/reality/garage-finishes.js';
+import { buildFamilyHome } from '../src/world/game/family-home.js';
+
+const room = {minX:9,maxX:14.65,minZ:-2.6,maxZ:5.6};
+const at = ({ image }, u, v) => {
+  const x=Math.min(image.width-1,Math.floor(u*image.width));
+  const y=Math.min(image.height-1,Math.floor(v*image.height));
+  return image.data[(y*image.width+x)*4];
+};
+
+test('garage finishes use small scene-owned PBR albedos with no texture requests', () => {
+  const floor=garageConcrete(room);
+  const walls=garagePlaster();
+  const worktop=garageWorkbenchTop();
+  for(const mat of [floor,walls,worktop]){
+    assert.ok(mat.isMeshStandardMaterial);
+    assert.equal(mat.map.colorSpace,SRGBColorSpace);
+    assert.ok(mat.normalMap===null);
+    assert.ok(mat.map.image.data.byteLength<=65536);
+    assert.ok(mat.map.generateMipmaps);
+  }
+  assert.equal(floor.map.wrapS,ClampToEdgeWrapping);
+  assert.deepEqual(floor.map.image.data,garageConcrete(room).map.image.data);
+  const cutU=(11.82-room.minX)/(room.maxX-room.minX);
+  assert.ok(at(floor.map,cutU,.72)<at(floor.map,cutU+.04,.72)-7,'the inlaid saw cut is narrower than a tile joint');
+  assert.ok(at(walls.map,.38,.1)<at(walls.map,.38,.62),'skirting is readable on low profiles');
+});
+
+test('the Mobile Low house keeps the garage surfaces and its original playable collision bounds', () => {
+  const home=buildFamilyHome({settings:{mobile:true,detail:'low',dynamicLights:0}});
+  const floor=home.root.getObjectByName('floor-garage');
+  assert.equal(floor.material.name,'Stackhouse / poured slab');
+  assert.equal(floor.position.y,0);
+  assert.equal(home.garage.lights,0,'visible practical fixtures do not allocate dynamic lights on low');
+  assert.deepEqual(home.garage.starterPark,{x:12.2,z:2.2,heading:0});
+  assert.deepEqual(home.colliders.find(box=>box.tag==='garage-workbench'),
+    {minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench'});
+});

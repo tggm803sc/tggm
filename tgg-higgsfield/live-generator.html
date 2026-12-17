@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TGG Live Generator</title>
+<style>
+*{box-sizing:border-box}body{background:#162329;color:#edf2ef;font:1rem system-ui;margin:0}main{max-width:50rem;margin:auto;padding:2rem 1.25rem}h1{font-size:clamp(2rem,6vw,3rem);margin:.25rem 0}p{line-height:1.55}form{padding:1.2rem;background:#203039;border-radius:1rem}label{display:block;margin-top:1rem;margin-bottom:.3rem}input,textarea,button{font:inherit;width:100%;padding:.75rem;border-radius:.5rem;border:1px solid #90aaa9}textarea{min-height:5rem}button{margin-top:1rem;color:#19292d;background:#ffc897;font-weight:700}button:disabled{opacity:.6}output{display:block;margin:1rem 0}progress,img{width:100%}img{margin:1rem 0}a{color:#ffcf9b}
+</style>
+<main>
+<p>TGG HIGGSFIELD / LOCAL</p>
+<h1>TGG Live Generator</h1>
+<p>Make a lighting concept board for a TGG project. The local preset responds to words such as <b>night, warm, street</b> and <b>rain</b>. It creates an original SVG, not a photoreal image or video.</p>
+<form id="generate">
+<label for="project">TGG Projects ID</label>
+<input id="project" required maxlength="64" minlength="2" pattern="[a-z][a-z0-9\-]{1,63}" placeholder="e.g. chester-courtyard">
+<label for="brief">Creative brief</label>
+<textarea id="brief" required minlength="12" maxlength="600" placeholder="A warm rainy street outside a small studio."></textarea>
+<button type="submit">Generate concept board</button>
+</form>
+<output id="status" aria-live="polite">Ready. No assets are published automatically.</output>
+<progress id="progress" max="100" value="0" hidden aria-label="Generation progress"></progress>
+<section id="result" hidden>
+<h2>Ready for manual review</h2>
+<img id="board" alt="Generated TGG lighting concept board">
+<a id="download" download="tgg-lighting-study.svg">Download SVG</a>
+</section>
+</main>
+<script type="module" src="/live-generator/client.js"></script>
+</html>

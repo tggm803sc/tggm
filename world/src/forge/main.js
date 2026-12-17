@@ -6,8 +6,8 @@
  * asset exported and reopened as GLB before it enters the library.
  */
 import '../forge.css';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import {
   CAPABILITY_MATRIX,

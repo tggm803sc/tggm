@@ -13,7 +13,7 @@
  * bound to bones or per-instance data, and merging would break them.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PROFILE_BUDGETS } from './presets.js';
 import { MAP_SLOTS, textureSize } from './inspect.js';
 

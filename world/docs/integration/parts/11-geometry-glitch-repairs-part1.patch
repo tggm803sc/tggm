@@ -1,0 +1,18 @@
+diff --git a/world/src/world/game/road-link-dressing.js b/world/src/world/game/road-link-dressing.js
+index 3cbf4c3..05d9ce0 100644
+--- a/world/src/world/game/road-link-dressing.js
++++ b/world/src/world/game/road-link-dressing.js
+@@ -7,8 +7,11 @@ function board(root, text, x,z,rotation) {
+   panel.userData.tggSignText=text;
+   panel.position.set(x,5.3,z);panel.rotation.y=rotation;panel.name='road-link-direction-sign-'+text.split('\n')[0].toLowerCase().replace(/[^a-z0-9]+/g,'-');root.add(panel);
+   // The support is off the carriageway; the panel clears every existing vehicle.
+-  const offset=4.8;
+-  root.add(box(0.15,6.4,0.15,material('#727a80'),[x+Math.cos(rotation)*offset,3.2,z-Math.sin(rotation)*offset]));
++  // It also has to touch the panel. The old post was offset 4.8 m along the
++  // panel's own width, past its 3.3 m half width, so every guide sign floated
++  // beside a pole. One post now stands behind the panel centre, on its normal.
++  const back=0.12;
++  root.add(box(0.15,6.4,0.15,material('#727a80'),[x-Math.sin(rotation)*back,3.2,z-Math.cos(rotation)*back]));
+ }
+ export function dressRoadLinks(sceneId, info) {
+   const links=roadLinksFor(sceneId);if(!links.length || !info?.root)return;

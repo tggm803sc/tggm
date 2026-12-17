@@ -6,7 +6,7 @@
  * arbitrary animation frame. These helpers snapshot the rest transforms as
  * plain JSON, apply them to a clone and leave the live scene and mixer alone.
  */
-import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export function authoredRoot(parsedScene) {
   if (!parsedScene) return parsedScene;

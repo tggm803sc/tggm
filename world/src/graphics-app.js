@@ -7,7 +7,7 @@
  * file, not from the in-memory scene.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { inspectObject, formatBytes, formatCount } from './graphics/inspect.js';
 import { exportLODChain, processGLB } from './graphics/pipeline.js';
 import { buildLODChain, createLODSwitcher, lodReduction } from './graphics/lod.js';

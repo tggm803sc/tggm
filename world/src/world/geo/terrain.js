@@ -45,6 +45,7 @@ export function buildTerrain(data, {
   // Circles in dataset coordinates; relief fades to zero inside `r` and back to
   // real elevation by `1.8 r`, so a house lot never floats over its own floor.
   flatten = [],
+  flattenWorld = [],
   y = 0,
 } = {}) {
   const preset = QUALITY[quality] || QUALITY.balanced;
@@ -62,8 +63,26 @@ export function buildTerrain(data, {
   const indices = [];
   const palette = grassPalette();
   const zones = Array.isArray(flatten) ? flatten : [flatten];
+  // A coarse DEM triangle can overlap the playable deck even if all of its
+  // vertices lie outside the actual lanes. Grade out to one full transformed
+  // cell before the terrain starts climbing again, then blend over one cell.
+  const cos = Math.cos(transform.rotation ?? 0);
+  const sin = Math.sin(transform.rotation ?? 0);
+  const cellPad = 2 * reach / segments * Math.abs(scale) * (Math.abs(cos) + Math.abs(sin));
   const mask = (x, z) => {
     let factor = 1;
+    if (flattenWorld.length) {
+      const wx = (transform.x ?? 0) + scale * (x * cos - z * sin);
+      const wz = (transform.z ?? 0) + scale * (x * sin + z * cos);
+      for (const zone of flattenWorld) {
+        const dx = Math.max(zone.minX - wx, 0, wx - zone.maxX);
+        const dz = Math.max(zone.minZ - wz, 0, wz - zone.maxZ);
+        const outer = Math.max(dx, dz) - cellPad - 1e-5;
+        if (outer <= 0) return 0;
+        const fade = Math.min(1, outer / Math.max(1, cellPad));
+        factor = Math.min(factor, fade * fade * (3 - 2 * fade));
+      }
+    }
     for (const zone of zones) {
       if (!zone) continue;
       const distance = Math.hypot(x - zone.x, z - zone.z) - zone.r;

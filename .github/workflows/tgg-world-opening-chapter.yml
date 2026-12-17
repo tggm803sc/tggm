@@ -1,0 +1,57 @@
+name: TGG World Opening Chapter QA
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/acceptance-continuous.mjs'
+      - 'world/src/world/game/apartment-scene.js'
+      - '.github/workflows/tgg-world-opening-chapter.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-opening-chapter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  opening-touch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Fresh save, furnish and resume by emulated touch
+        env:
+          TGG_OPENING_CHAPTER: '1'
+          TGG_INPUT: touch
+          # Require the paid-career path only on the official combined candidate.
+          TGG_FIRST_CAREER: ${{ ((github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'dot/moving-day-opening-production' || github.head_ref == 'dot/moving-day-opening-quality' || github.head_ref == 'dot/721-east-arrival-production')) || (github.event_name == 'workflow_dispatch' && github.repository == 'tggm803sc/tggm' && (github.ref_name == 'dot/moving-day-opening-production' || github.ref_name == 'dot/moving-day-opening-quality' || github.ref_name == 'dot/721-east-arrival-production'))) && '1' || '0' }}
+          TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-opening-chapter
+        run: |
+          mkdir -p "$TGG_EVIDENCE_DIR"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > "$TGG_EVIDENCE_DIR/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          set -o pipefail
+          node scripts/acceptance-continuous.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$TGG_EVIDENCE_DIR/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-opening-chapter-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-opening-chapter/
+          retention-days: 14
+          if-no-files-found: warn

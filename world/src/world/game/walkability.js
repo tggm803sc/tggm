@@ -52,6 +52,10 @@ export function edgeOpenings(edge, colliders, radius = FOOT.radius) {
   const to = edge.to;
   const spans = [];
   for (const box of colliders || []) {
+    // A wall that starts above head height is a storey above, not a doorway
+    // obstruction: the courtyard door is still 1.6 m wide under the new floor.
+    const bottom = box.y ?? box.minY ?? 0;
+    if (bottom >= 2.0) continue;
     if (vertical) {
       if (line < box.minX - 0.35 || line > box.maxX + 0.35) continue;
       spans.push([Math.max(from, box.minZ), Math.min(to, box.maxZ)]);

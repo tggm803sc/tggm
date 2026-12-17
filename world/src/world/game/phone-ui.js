@@ -338,6 +338,15 @@ function renderHome({ data, act, nav }) {
   );
 
   wrap.appendChild(homeNow({ data, act, nav }));
+  const firstGig = data.jobs?.firstGig;
+  if (firstGig && firstGig.state !== 'complete' && !data.missions?.active) {
+    wrap.append(h('div', { class: 'w-home-now' },
+      h('span', { class: 'w-home-now-kicker', text: 'FIRST CAREER GIG' }),
+      h('strong', { class: 'w-home-now-title', text: firstGig.title }),
+      h('span', { class: 'w-home-now-sub', text: firstGig.venueName }),
+      h('button', { class: 'w-home-now-btn', type: 'button', text: 'Gig details', onclick: () => act('openApp', { id: 'jobs' }) }),
+    ));
+  }
 
   const groups = ['People', 'World', 'Work', 'Life'];
   groups.forEach((group) => {
@@ -743,6 +752,9 @@ function renderMap({ data, nav, state }) {
         ),
       );
     });
+    if (journey.destination === 'chester' && !journey.arrived && !data.map.nav) {
+      rows.append(h('button', { class: 'w-btn', type: 'button', text: 'Clear route', onclick: () => nav('clear') }));
+    }
     wrap.append(h('h4', { text: 'Drive to' }), rows);
   }
   const list = h('div', { class: 'w-phone-nav-list' });
@@ -827,6 +839,21 @@ function renderMissions({ data, act }) {
 function renderJobs({ data, act, nav }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Jobs', `Day ${data.day} · ${clockLabel(data.hour)}`));
+  const firstGig = data.jobs?.firstGig;
+  if (firstGig) {
+    const complete = firstGig.state === 'complete';
+    const hours = Number.isFinite(firstGig.opens) && Number.isFinite(firstGig.closes)
+      ? ' · ' + clockLabel(firstGig.opens) + '–' + clockLabel(firstGig.closes) : '';
+    const status = { open: 'Open now', closed: 'Closed now', retry: 'Try again tomorrow', complete: 'First gig complete' }[firstGig.state];
+    wrap.append(h('div', { class: 'w-phone-card', 'aria-label': 'First career gig' },
+      h('h4', { text: complete ? 'First gig complete' : 'Your first career gig' }),
+      h('strong', { text: firstGig.title }),
+      h('p', { class: 'w-phone-sub', text: [firstGig.role, firstGig.venueName, firstGig.host].filter(Boolean).join(' · ') }),
+      h('p', { class: 'w-phone-sub', text: complete ? firstGig.receipt : firstGig.brief }),
+      h('p', { class: 'w-phone-sub', text: status + (complete ? '' : hours) }),
+      complete ? null : h('button', { class: 'w-btn primary', type: 'button', text: 'Route to ' + firstGig.venueName, onclick: () => nav(firstGig.navigation) }),
+    ));
+  }
 
   // The district board: work you go and find, next to the rooms that invite
   // you. Accepting here and walking in at the door are the same job.

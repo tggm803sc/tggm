@@ -5,7 +5,7 @@ export function createRenderCadence() {
 }
 
 export function advanceRenderCadence(state, tick, interval = 0) {
-  const dt = Number.isFinite(tick) ? Math.max(0, Math.min(0.05, tick)) : 0;
+  const dt = Number.isFinite(tick) ? Math.max(0, Math.min(0.1, tick)) : 0;
   const period = Number.isFinite(interval) && interval > 0 ? interval : 0;
   state.pending = Math.min(0.1, state.pending + dt);
   state.phase += dt;

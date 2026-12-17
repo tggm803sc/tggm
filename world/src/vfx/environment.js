@@ -4,7 +4,7 @@
  * can be dropped into the light it was shot in.
  */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { app, emit } from '../core/state.js';
 import { view } from '../core/scene.js';
 import { applyWeather } from './weather.js';

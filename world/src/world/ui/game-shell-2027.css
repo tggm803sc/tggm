@@ -130,3 +130,497 @@
 @media (max-width: 800px) {
   .w-menu.w-game-front .tgg-side { align-items: stretch; }
 }
+
+/* --------------------------------------------------------------------------
+   2027 surface system.
+
+   One token set for every floating panel. The world stays visible through each
+   surface, edges are a single hairline, and nothing here changes a box size,
+   so the 360-440 px phone layout is exactly where it was. No images, no fonts,
+   no markup: selectors that already exist.
+   -------------------------------------------------------------------------- */
+#world-root {
+  --shell-glass: linear-gradient(180deg, rgba(13,19,28,.90), rgba(8,13,20,.74));
+  --shell-hairline: rgba(236,232,221,.14);
+  --shell-hairline-gold: rgba(231,183,106,.42);
+  --shell-radius: 18px;
+  --shell-radius-sm: 10px;
+  --shell-shadow: 0 18px 44px rgba(0,0,0,.46), inset 0 0 0 1px var(--shell-hairline);
+  --shell-ease: cubic-bezier(.2,.7,.3,1);
+}
+
+/* Pause column: a real surface, not text floating on the frozen world. */
+.w-pause .tgg-pause-left {
+  margin: clamp(10px,2vw,22px);
+  border: 1px solid var(--shell-hairline);
+  border-radius: var(--shell-radius);
+  background: var(--shell-glass);
+  box-shadow: var(--shell-shadow);
+}
+.w-pause .tgg-pause-item {
+  min-height: 44px;
+  position: relative;
+  border-radius: var(--shell-radius-sm);
+  background: transparent;
+  transition: background 140ms var(--shell-ease), box-shadow 140ms var(--shell-ease), color 140ms var(--shell-ease);
+}
+/* Left accent bar on the active row. The bar is drawn, not laid out, so the
+   row does not move when it appears. */
+.w-pause .tgg-pause-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 0;
+  margin-top: 0;
+  border-radius: 0 2px 2px 0;
+  background: var(--game-accent);
+  transition: height 140ms var(--shell-ease), margin-top 140ms var(--shell-ease);
+}
+.w-pause .tgg-pause-item.is-primary::before,
+.w-pause .tgg-pause-item:hover:not(:disabled)::before,
+.w-pause .tgg-pause-item:focus-visible::before {
+  height: 62%;
+  margin-top: -31%;
+}
+.w-pause .tgg-pause-item:hover:not(:disabled),
+.w-pause .tgg-pause-item:focus-visible {
+  background: linear-gradient(90deg, rgba(231,183,106,.16), rgba(231,183,106,.02));
+  box-shadow: inset 0 0 0 1px var(--shell-hairline-gold);
+  color: var(--game-ink);
+}
+.w-pause .tgg-pause-item:focus-visible {
+  outline: 2px solid var(--game-accent);
+  outline-offset: 2px;
+}
+
+/* HUD chips: a scrim that holds text over a bright sky or wet asphalt. */
+.w-game .w-hud .w-objectives {
+  background:
+    linear-gradient(100deg, rgba(4,6,10,.90), rgba(4,6,10,.46) 62%, rgba(4,6,10,0) 94%),
+    linear-gradient(0deg, rgba(4,6,10,.30), transparent 70%);
+  border-radius: 0 var(--shell-radius) var(--shell-radius) 0;
+}
+.w-game .w-hud .w-stats {
+  border-radius: var(--shell-radius-sm);
+  background: linear-gradient(180deg, rgba(9,14,22,.74), rgba(9,14,22,.24));
+  box-shadow: inset 0 0 0 1px rgba(236,232,221,.08);
+}
+.w-game .w-hud .w-stat-value,
+.w-game .w-hud .w-stat-rank,
+.w-game .w-hud .w-objective-timer {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+.w-game .w-hud .w-prompt {
+  background: var(--shell-glass);
+  box-shadow: var(--shell-shadow);
+  border-radius: var(--shell-radius-sm);
+}
+
+/* The phone shell keeps its hardware edge; the paper inside gets the surface. */
+.w-game .w-phone .w-phone-shell {
+  box-shadow: 0 16px 50px #0009, inset 0 0 0 4px #090e16, inset 0 0 0 5px var(--shell-hairline);
+}
+.w-game .w-phone .w-phone-card {
+  background: linear-gradient(180deg, rgba(15,22,32,.92), rgba(11,17,25,.86));
+  box-shadow: inset 0 0 0 1px rgba(236,232,221,.08);
+}
+
+/* Touch controls: ring, soft glow, and a pressed state you can feel. */
+.w-game .w-hud .w-touch-btn {
+  box-shadow: inset 0 0 0 1px rgba(236,232,221,.12), 0 6px 18px rgba(0,0,0,.36);
+  transition: transform 120ms var(--shell-ease), box-shadow 120ms var(--shell-ease), background 120ms var(--shell-ease), border-color 120ms var(--shell-ease);
+}
+.w-game .w-hud .w-touch-btn.interact {
+  box-shadow: inset 0 0 0 1px rgba(231,183,106,.55), 0 0 22px rgba(231,183,106,.22), 0 6px 18px rgba(0,0,0,.36);
+}
+.w-game .w-hud .w-touch-btn:active,
+.w-game .w-hud .w-touch-btn.is-pressed {
+  transform: scale(.96);
+  background: rgba(231,183,106,.20);
+  box-shadow: inset 0 0 0 1px var(--shell-hairline-gold), 0 0 28px rgba(231,183,106,.30);
+}
+.w-game .w-hud .w-stick {
+  box-shadow: inset 0 0 0 1px rgba(236,232,221,.10), 0 10px 28px rgba(0,0,0,.40);
+}
+.w-game .w-hud .w-stick.engaged {
+  box-shadow: inset 0 0 0 1px rgba(231,183,106,.60), 0 0 26px rgba(231,183,106,.18);
+}
+.w-game .w-hud .w-stick-knob {
+  transition: transform 90ms linear, box-shadow 120ms var(--shell-ease);
+}
+.w-game .w-hud .w-round-btn {
+  box-shadow: inset 0 0 0 1px rgba(236,232,221,.10), 0 4px 14px rgba(0,0,0,.32);
+  transition: border-color 140ms var(--shell-ease), color 140ms var(--shell-ease), box-shadow 140ms var(--shell-ease);
+}
+
+/* --------------------------------------------------------------------------
+   2027 instrument system.
+
+   One type scale and one spacing scale, then the instruments that read the
+   world: stat bars with a real track and ticks, a framed minimap with a north
+   marker and a scale bar, prompts with an accent edge and a short entry, and
+   thumb-sized touch controls. Every rule is scoped under #world-root so it
+   wins over hud-2027.css, which loads later through hud.js. No selector is
+   renamed, no element is added, no box is moved on the desktop layout.
+   -------------------------------------------------------------------------- */
+#world-root {
+  --ui-micro: 9px;
+  --ui-xs: 10px;
+  --ui-sm: 11px;
+  --ui-md: 13px;
+  --ui-lg: 17px;
+  --ui-xl: 24px;
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 22px;
+  --ui-track: 4px;
+  --ui-line: rgba(236,232,221,.14);
+  --ui-line-strong: rgba(236,232,221,.26);
+  --ui-label: rgba(236,232,221,.52);
+}
+
+/* Stat readouts: a label, a value capsule and a track under it. The fill is
+   `--stat-fill` in 0..1, so data can drive the bar without new markup. The
+   ticks are painted on top of the fill and cost nothing. */
+#world-root .w-hud .w-stats { gap: var(--ui-space-5); }
+#world-root .w-hud .w-stat {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  min-width: 78px;
+  padding-bottom: calc(var(--ui-track) + 6px);
+}
+#world-root .w-hud .w-stat > span {
+  font-size: var(--ui-micro);
+  letter-spacing: .22em;
+  color: var(--ui-label);
+}
+#world-root .w-hud .w-stat::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--ui-track);
+  background:
+    repeating-linear-gradient(90deg, rgba(236,232,221,.34) 0 1px, transparent 1px 25%),
+    linear-gradient(90deg, var(--game-accent) 0 calc(var(--stat-fill, .58) * 100%), rgba(236,232,221,.12) calc(var(--stat-fill, .58) * 100%) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.45);
+}
+#world-root .w-hud .w-stat-value {
+  display: inline-block;
+  padding: 0 var(--ui-space-2);
+  border-radius: 999px;
+  font-size: var(--ui-lg);
+  line-height: 1.4;
+  color: var(--game-ink);
+  background: linear-gradient(180deg, rgba(231,183,106,.22), rgba(231,183,106,.05));
+  box-shadow: inset 0 0 0 1px rgba(231,183,106,.34);
+}
+#world-root .w-hud .w-stat:nth-child(3) .w-stat-value {
+  background: linear-gradient(180deg, rgba(166,199,224,.22), rgba(166,199,224,.05));
+  box-shadow: inset 0 0 0 1px rgba(166,199,224,.34);
+}
+#world-root .w-hud .w-stat-name { font-size: var(--ui-sm); letter-spacing: .12em; }
+#world-root .w-hud .w-stat-rank { font-size: var(--ui-micro); letter-spacing: .2em; }
+
+/* Minimap: a bezel with an inner hairline, a north marker and a scale bar in
+   the label strip. The canvas keeps its transform-free fill. */
+#world-root .w-hud .w-minimap-wrap {
+  padding: var(--ui-space-2);
+  border-radius: 3px;
+  border: 1px solid var(--shell-hairline-gold);
+  background: linear-gradient(180deg, rgba(9,14,22,.95), rgba(6,10,16,.9));
+  box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 14px 34px rgba(0,0,0,.5), inset 0 0 0 1px rgba(236,232,221,.1);
+}
+#world-root .w-hud .w-minimap { border-radius: 2px; transform: none; }
+#world-root .w-hud .w-minimap-wrap::before {
+  content: 'N';
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--game-display);
+  font-size: var(--ui-micro);
+  font-weight: 800;
+  letter-spacing: .18em;
+  color: var(--game-accent);
+  text-shadow: 0 1px 3px rgba(0,0,0,.85);
+  z-index: 2;
+  pointer-events: none;
+}
+#world-root .w-hud .w-minimap-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  bottom: 0;
+  padding: 4px var(--ui-space-2) 5px;
+  border-top: 1px solid var(--ui-line);
+  background: linear-gradient(180deg, rgba(6,10,16,.42), rgba(6,10,16,.94));
+  font-size: var(--ui-micro);
+  letter-spacing: .18em;
+}
+#world-root .w-hud .w-minimap-label::before {
+  content: '';
+  width: 32px;
+  height: 3px;
+  flex: 0 0 auto;
+  background: repeating-linear-gradient(90deg, rgba(236,232,221,.6) 0 2px, transparent 2px 8px);
+  box-shadow: inset 0 -1px 0 rgba(236,232,221,.4);
+}
+
+/* Objective rows: title, timer, a mark column and a chevron on the active
+   row. The grid keeps the text from shifting when the chevron appears. */
+#world-root .w-hud .w-objectives { padding: var(--ui-space-2) var(--ui-space-3); }
+#world-root .w-hud .w-objective-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding-bottom: var(--ui-space-1);
+}
+#world-root .w-hud .w-objective-title { font-size: var(--ui-md); letter-spacing: .1em; }
+#world-root .w-hud .w-objective-timer { font-size: var(--ui-sm); letter-spacing: .1em; }
+#world-root .w-hud .w-objective {
+  display: grid;
+  grid-template-columns: 14px minmax(0,1fr) 12px;
+  align-items: center;
+  gap: var(--ui-space-1);
+  padding: 3px 0;
+  font-size: var(--ui-xs);
+  letter-spacing: .06em;
+}
+#world-root .w-hud .w-objective::after {
+  content: '\203A';
+  color: transparent;
+  font-size: var(--ui-md);
+  line-height: 1;
+  text-align: right;
+}
+#world-root .w-hud .w-objective.active::after { color: var(--game-accent); }
+#world-root .w-hud .w-objective.done::after { content: '\2713'; color: rgba(166,199,224,.75); }
+
+/* Prompt, subtitle, toast and tutorial: one accent edge and one short entry. */
+#world-root .w-hud .w-prompt,
+#world-root .w-hud .w-toast,
+#world-root .w-hud .w-tutorial { position: relative; }
+#world-root .w-hud .w-prompt {
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: 1px solid var(--ui-line-strong);
+  border-left-width: 0;
+  font-size: var(--ui-sm);
+  letter-spacing: .06em;
+}
+#world-root .w-hud .w-prompt::before,
+#world-root .w-hud .w-toast::before,
+#world-root .w-hud .w-tutorial::before,
+#world-root .w-hud .w-subtitles::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--game-accent);
+}
+#world-root .w-hud .w-toast { padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-2) var(--ui-space-4); border-radius: 2px; }
+#world-root .w-hud .w-subtitles,
+#world-root .w-hud .w-tutorial { position: relative; padding-left: calc(var(--ui-space-3) + 2px); }
+#world-root .w-hud .w-prompt-hint {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: var(--ui-xs);
+}
+#world-root .w-hud .w-sub-speaker { font-size: var(--ui-xs); letter-spacing: .16em; }
+#world-root .w-hud .w-sub-line { font-size: var(--ui-md); line-height: 1.45; }
+@keyframes shell-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+#world-root .w-hud .w-prompt:not(.hidden),
+#world-root .w-hud .w-toast:not(.hidden),
+#world-root .w-hud .w-subtitles:not(.hidden),
+#world-root .w-hud .w-tutorial:not(.hidden) {
+  animation: shell-enter 170ms var(--shell-ease) both;
+}
+
+/* Touch controls: a 44 px floor, even spacing and a pressed state that reads
+   through a glove. The ring and the knob keep their existing geometry. */
+#world-root .w-hud .w-touch-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--ui-space-2);
+  font-size: var(--ui-xs);
+  letter-spacing: .12em;
+}
+#world-root .w-hud .w-touch-right { gap: var(--ui-space-3); }
+#world-root .w-hud .w-touch-btn:active {
+  transform: scale(.95);
+  background: rgba(231,183,106,.22);
+  border-color: var(--game-accent);
+  color: var(--game-ink);
+}
+#world-root .w-hud .w-touch-btn.interact {
+  border-color: var(--game-accent);
+  color: var(--game-ink);
+}
+
+/* Phone HUD: the pad owns the bottom corners, so the minimap sits above the
+   stick and the round buttons move under the stats. The stick is 148 px on a
+   margin of 104 px (138 px and 92 px in portrait), so 260 px clears it on
+   every touch layout. Nothing overlaps at 360 px wide. */
+#world-root .w-hud--touch .w-minimap-wrap {
+  bottom: calc(env(safe-area-inset-bottom) + 260px);
+  left: max(10px, env(safe-area-inset-left));
+}
+#world-root .w-hud--touch .w-hud-buttons {
+  /* The two stat capsules stack from 16 px with a 22 px gap and are 47 px
+     tall, so the block is 116 px high and ends at 132 px. The round buttons
+     start 8 px below that instead of lying across both capsules. */
+  top: calc(env(safe-area-inset-top) + 140px);
+  bottom: auto;
+  right: max(10px, env(safe-area-inset-right));
+}
+#world-root .w-hud--touch .w-center-stack {
+  bottom: calc(env(safe-area-inset-bottom) + 262px);
+}
+@media (max-width: 430px) {
+  #world-root .w-hud .w-stats { gap: var(--ui-space-3); }
+  #world-root .w-hud .w-stat { min-width: 62px; }
+  #world-root .w-hud .w-stat-value { font-size: 15px; }
+  #world-root .w-hud .w-objectives { padding: var(--ui-space-1) var(--ui-space-2); }
+  #world-root .w-hud .w-center-stack { width: calc(100vw - 24px); }
+  #world-root .w-hud .w-minimap-wrap { width: 96px; }
+  #world-root .w-hud--touch .w-minimap-wrap { width: clamp(86px, 24vw, 104px); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #world-root .w-hud--touch .w-minimap-wrap {
+    top: calc(env(safe-area-inset-top) + 72px);
+    bottom: auto;
+    width: 84px;
+  }
+  #world-root .w-hud--touch .w-center-stack { bottom: var(--ui-space-2); width: min(300px,44vw); }
+}
+
+/* Motion budget: 160 ms or less everywhere, and none when the player asks. */
+@media (prefers-reduced-motion: reduce) {
+  .w-pause .tgg-pause-item,
+  .w-pause .tgg-pause-item::before,
+  .w-game .w-hud .w-touch-btn,
+  .w-game .w-hud .w-stick-knob,
+  .w-game .w-hud .w-round-btn {
+    transition: none;
+  }
+  .w-game .w-hud .w-touch-btn:active,
+  .w-game .w-hud .w-touch-btn.is-pressed {
+    transform: none;
+  }
+  #world-root .w-hud .w-prompt,
+  #world-root .w-hud .w-toast,
+  #world-root .w-hud .w-subtitles,
+  #world-root .w-hud .w-tutorial {
+    animation: none;
+  }
+  #world-root .w-hud .w-touch-btn:active { transform: none; }
+}
+
+/* Compact field HUD. Input zones stay where players expect them; only the
+   visual rails move. A flat opaque base stays cheap over moving scenery. */
+#world-root .w-hud .w-stats {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 11px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #111917ea;
+  backdrop-filter: none;
+  text-shadow: none;
+}
+#world-root .w-hud .w-stat {
+  min-width: 0;
+  padding: 0;
+  gap: 2px;
+}
+#world-root .w-hud .w-stat::after { content: none; }
+#world-root .w-hud .w-stat > span {
+  font-size: 9px;
+  color: #c5d1c9;
+  letter-spacing: .1em;
+}
+#world-root .w-hud .w-stat .w-stat-value {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-family: var(--tgg-body);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: #f1f8f2;
+}
+#world-root .w-hud .w-objectives {
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+  border-left: 3px solid #8ad9af;
+  background: #111917ea;
+}
+#world-root .w-hud .w-objectives[data-roam="true"] { width: fit-content; }
+#world-root .w-hud .w-objectives[data-roam="true"] .w-objective-head { padding: 0; border: 0; }
+#world-root .w-hud .w-objectives[data-roam="true"] .w-objective-timer,
+#world-root .w-hud .w-objectives[data-roam="true"] .w-objective-list { display: none; }
+#world-root .w-hud .w-objective-title { font-family: var(--tgg-body); text-transform: none; letter-spacing: .02em; }
+#world-root .w-hud .w-round-btn {
+  border-radius: 12px;
+  background: #101a18df;
+  backdrop-filter: none;
+}
+#world-root .w-hud .w-minimap-wrap { border-radius: 12px; border-color: #ffffff30; box-shadow: 0 5px 18px #0005; }
+#world-root .w-hud .w-minimap-label::before { content: none; }
+#world-root .w-hud .w-prompt {
+  max-width: 100%;
+  padding: 7px 9px 7px 12px;
+  border: 1px solid #f3fff238;
+  border-radius: 10px;
+  background: #121d1af2;
+  backdrop-filter: none;
+  font-size: 13px;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#world-root .w-hud .w-prompt::before { content: none; }
+#world-root .w-hud .w-prompt[data-kind="guide"] { pointer-events: none; background: #142820ef; border-color: #8ad9af88; }
+#world-root .w-hud .w-prompt[data-kind="guide"] .w-prompt-hint { display: none; }
+#world-root .w-hud .w-prompt-hint { background: #a3e4bf; color: #101d16; flex: none; }
+#world-root .w-hud .w-prompt-label { min-width: 0; overflow-wrap: anywhere; }
+#world-root .w-hud .w-prompt-bar.show { position: absolute; bottom: 0; left: 8px; right: 8px; width: auto; }
+
+#world-root .w-hud--touch .w-hud-buttons { top: calc(env(safe-area-inset-top) + 61px); }
+#world-root .w-hud--touch .w-round-btn { min-width: 44px; min-height: 44px; }
+@media (max-width: 760px) {
+  #world-root .w-hud .w-objectives { max-width: calc(100vw - 155px); }
+  #world-root .w-hud .w-objectives:not([data-roam="true"]) .w-objective-list { display: grid; }
+  #world-root .w-hud .w-objective:not(.active) { display: none; }
+  #world-root .w-hud .w-objective.active { font-size: 11px; letter-spacing: 0; }
+  #world-root .w-hud .w-minimap-label { letter-spacing: .02em; }
+}
+@media (max-width: 580px) and (orientation: portrait) {
+  #world-root .w-hud--touch .w-center-stack {
+    bottom: calc(env(safe-area-inset-bottom) + 259px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    width: min(420px, calc(100vw - 132px));
+    transform: none;
+    align-items: flex-end;
+  }
+}

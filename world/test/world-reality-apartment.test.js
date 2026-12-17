@@ -7,10 +7,30 @@ import { validateRealisticDoors } from '../src/world/game/door-system.js';
 test('apartment scene builds with realistic doors and passes spatial audit', (t) => {
   const scene = buildApartments({ settings: { dynamicLights: 0 } });
 
-  // Collect meshes with tags/positions for the audit.
+  // Collect meshes with tags/positions for the audit. Named props that the
+  // static batch merged are audited through the world box their anchor records,
+  // so merging never removes a prop from the audit.
   const meshes = [];
   scene.root.traverse((node) => {
     if (node.isMesh && node.name) meshes.push(node);
+    const bounds = node.userData?.mergedBounds;
+    if (!bounds) return;
+    meshes.push({
+      name: node.name,
+      position: {
+        x: (bounds.minX + bounds.maxX) / 2,
+        y: (bounds.minY + bounds.maxY) / 2,
+        z: (bounds.minZ + bounds.maxZ) / 2,
+      },
+      geometry: {
+        parameters: {
+          width: bounds.maxX - bounds.minX,
+          height: bounds.maxY - bounds.minY,
+          depth: bounds.maxZ - bounds.minZ,
+        },
+      },
+      userData: { tag: node.name },
+    });
   });
 
   const bounds = scene.bounds || { minX: -32, maxX: 32, minZ: -24, maxZ: 30 };

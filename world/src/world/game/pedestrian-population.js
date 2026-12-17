@@ -24,6 +24,15 @@ export const POPULATION_PROFILES = {
   mobile: { cap: 8, spawnRadius: 45, despawnRadius: 60, nearRadius: 12, midRadius: 28, updateHz: 30 },
 };
 
+/** Map the renderer's effective quality, not the requested display preference. */
+export function crowdProfileForQuality(quality = '') {
+  if (/^(?:mobile|android|phone)(?:-|$)/i.test(quality)) return 'mobile';
+  if (quality === 'ultra' || quality === 'pc-ultra') return 'ultra';
+  if (quality === 'pc-low' || quality === 'low') return 'low';
+  if (quality === 'pc-medium' || quality === 'medium') return 'medium';
+  return 'pc';
+}
+
 /** The three representation tiers; the index is also the THREE.LOD level. */
 export const TIER = { AUTHORED: 0, PROXY: 1, HIDDEN: 2 };
 const TIER_LEVELS = ['authored', 'proxy', 'hidden'];

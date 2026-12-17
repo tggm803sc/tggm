@@ -36,7 +36,7 @@ test('the corridor has divided carriageways, traffic, a fuel stop and an arrival
 test('the milestones the HUD reads are the places this scene built', () => {
   assert.deepEqual(
     corridor.milestones.map((mark) => mark.label),
-    ['Exit 82 · Rock Hill', 'NC state line', 'Fort Mill', '721 East Apartments', 'Exit 84 · Chester · SC-9'],
+    ['Exit 82 · Rock Hill', 'NC state line', 'Fort Mill', '721 East Apartments', 'Exit 78 · Chester · SC-9'],
   );
   // The arrival milestone, the guidance arrival anchor, the map zone and the
   // home anchor are one place, not four copies of a z value that can drift.
@@ -52,9 +52,9 @@ test('the milestones the HUD reads are the places this scene built', () => {
 
 test('the southbound off-ramp is built, paved and published as a road', () => {
   const ramp = corridor.map.roads.find((road) => road.from?.x === 25 && road.from?.z === 150);
-  assert.ok(ramp, 'the ramp is a published road from Exit 84');
+  assert.ok(ramp, 'the ramp is a published road from Exit 78');
   assert.equal(ramp.to.z, 48, 'it lands on the SC-9 pavement');
-  assert.ok(corridor.milestones.some((mark) => mark.label.includes('Exit 84')), 'Exit 84 is a milestone');
+  assert.ok(corridor.milestones.some((mark) => mark.label.includes('Exit 78')), 'Exit 78 is a milestone');
   assert.ok(corridor.colliders.some((solid) => solid.tag === 'off-ramp-barrier'), 'the ramp has barriers');
 
   // The return path from the carriageway to the gate must be paved the whole

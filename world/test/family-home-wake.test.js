@@ -83,3 +83,35 @@ test('awakening owns the actor and plays the real bed-exit motion', () => {
     assert.equal(session.cinematicActive, false);
   } finally { session.destroy(); }
 });
+
+test('an idle player spawned against a wall follows the capsule out of collision', () => {
+  const { session } = homeSession();
+  try {
+    const spawn = { x: -3, z: -4.5, heading: Math.PI / 2 };
+    session.enterScene('scene-family-home', { spawn });
+    session.debugTick(1 / 60);
+    const { player } = session.debugPose();
+    assert.ok(Math.abs(player.x - spawn.x) > 0.3, 'the visible player moved sideways');
+    assert.equal(player.z, spawn.z);
+    assert.equal(player.speed, 0);
+    assert.equal(session.debugFoot().depenetrated, true);
+    assert.equal(session.debugBody().x.toFixed(2), player.x.toFixed(2));
+  } finally { session.destroy(); }
+});
+
+test('partial touch input approaches a doorway slower than full input', () => {
+  const { session, hud } = homeSession();
+  try {
+    const spawn = { x: -5.6, z: -3, heading: Math.PI / 2 };
+    session.enterScene('scene-family-home', { spawn });
+    hud.touchState.y = -0.25;
+    session.debugTick(0.05);
+    const slow = session.debugFoot().x - spawn.x;
+    session.enterScene('scene-family-home', { spawn });
+    hud.touchState.y = -1;
+    session.debugTick(0.05);
+    const full = session.debugFoot().x - spawn.x;
+    assert.ok(slow > 0.03 && slow < 0.06);
+    assert.ok(full > 0.16);
+  } finally { session.destroy(); }
+});

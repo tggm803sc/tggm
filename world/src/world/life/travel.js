@@ -3,8 +3,8 @@
  *
  * The real drive is about 74 miles up I-77. This build compresses the corridor
  * to a walkable/playable 26 "corridor miles" so the trip is a thing you do, not
- * a loading bar. Every distance the UI prints says corridor miles, and the scale
- * note travels with the trip — the geography is labelled, not pretended.
+ * a loading bar. Every distance the UI prints says corridor miles, and the
+ * scale note travels with the trip — the geography is labelled, not pretended.
  *
  * Three ways to make the trip: drive your own car (fuel matters), take the bus
  * and the light rail (no car, cash fare), or fast travel once you have arrived
@@ -13,6 +13,7 @@
 import { readSlice, writeSlice, setLifeStage } from './life-save.js';
 import { readEntry } from '../entry.js';
 import { activeVehicle } from '../entry.js';
+import { readApartment } from './apartments.js';
 
 export const CORRIDOR = Object.freeze({
   id: 'chester-charlotte',
@@ -163,7 +164,7 @@ export function tripStatus(trip) {
   return {
     ...trip,
     leg,
-    complete: !leg || leg.kind === 'arrival' && trip.legIndex >= trip.route.length - 1 && trip.milesDone >= CORRIDOR.corridorMiles,
+    complete: !leg || (leg.kind === 'arrival' && trip.legIndex >= trip.route.length - 1 && trip.milesDone >= CORRIDOR.corridorMiles),
     progress: Math.min(1, trip.milesDone / CORRIDOR.corridorMiles),
     milesLeft: Math.max(0, CORRIDOR.corridorMiles - trip.milesDone),
   };
@@ -324,21 +325,38 @@ export function completeTrip(save, trip, { at = Date.now() } = {}) {
   };
 }
 
-/** The return trip, so the corridor is not one-way. */
+/**
+ * The return trip, so the corridor is not one-way.
+ *
+ * The drive home lands the player in Chester, not in the city. `entry.stage`
+ * is what `continueDecision` and `adventureReturnScene` read, so 'chester'
+ * resumes Moving Day at the house instead of dropping the player downtown.
+ *
+ * A life that already signed a lease keeps it: visiting your family is not
+ * moving back in. The apartment, the keys and the studio are left untouched,
+ * and the life stage is not reset to the parents' house.
+ */
 export function returnToChester(save, { at = Date.now() } = {}) {
   const entry = readEntry(save);
+  const apartment = readApartment(save);
+  const leased = Boolean(apartment.lease);
+  const base = leased ? save : setLifeStage(save, 'family-home', at);
   const next = {
-    ...setLifeStage(save, 'family-home', at),
-    world: {
-      ...save.world,
-      entry: { ...entry, stage: 'city' },
-    },
+    ...base,
+    world: { ...save.world, entry: { ...entry, stage: 'chester' } },
   };
   const travel = readTravel(save);
   return {
     ok: true,
-    save: writeTravel(next, { ...travel, visits: [...new Set([...travel.visits, 'chester'])] }, 'returned-chester', at),
-    line: 'Back in Chester · the drive is two hours and one state line',
+    save: writeTravel(
+      next,
+      { ...travel, visits: [...new Set([...travel.visits, 'chester'])] },
+      'returned-chester',
+      at,
+    ),
+    line: leased
+      ? `Back in Chester for a visit · ${apartment.lease.number} is still yours`
+      : 'Back in Chester · the drive is two hours and one state line',
   };
 }
 

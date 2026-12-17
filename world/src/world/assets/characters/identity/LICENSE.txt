@@ -12,3 +12,8 @@ Base mesh and textures generated with an AI image-to-3D tool (Meshy), then clean
 checked in Blender.
 If your platform requires disclosure of AI-generated content (for example Steam), this asset counts as
 AI-assisted.
+
+The mobile GLB is derived from casual-man-rigged.glb under the same CC0 dedication.
+The rig and clips are unchanged. Geometry was simplified with glTF Transform 4.2.1
+(ratio 0.16, error 0.012), and textures were resized to 512 px and encoded as WebP
+(quality 86).

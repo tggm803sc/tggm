@@ -9,6 +9,8 @@
 import { ambienceFor, ambienceRain } from '../ambience.js';
 import { vehicleAudioState as describeVehicleAudio } from './vehicle-audio.js';
 
+const AMBIENCE_BLEND_SECONDS = 0.42;
+
 const BASS_NOTES = [55, 65.41, 73.42, 61.74, 55, 82.41, 73.42, 49];
 const CHORD_NOTES = [
   [220, 261.63, 329.63],
@@ -28,6 +30,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   let latestVehicleAudio = null;
   let ambience = null;
   let ambienceKey = null;
+  let retiringAmbience = null;
+  let ambienceBuffers = null;
   let rainLevel = 0;
   let latestWeather = null;
   let ambienceRequest = null;
@@ -78,6 +82,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     // A score requested before the first gesture (the opening ident) starts
     // here, inside the gesture that created the context.
     if (scoreMode && !score) startScore(scoreMode);
+    if (ambienceRequest && !ambience) startAmbience(ambienceRequest);
   }
 
   function blip(frequency = 660, duration = 0.08, type = 'sine', volume = 0.12) {
@@ -281,9 +286,37 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     return buffer;
   }
 
+  function releaseAmbience(bed) {
+    if (!bed) return;
+    for (const node of bed.sources) {
+      try { node.stop(); } catch { /* already stopped */ }
+    }
+    bed.bus.disconnect();
+    if (retiringAmbience === bed) retiringAmbience = null;
+  }
+
+  function fadeOutAmbience(bed, now) {
+    if (!bed) return;
+    releaseAmbience(retiringAmbience);
+    retiringAmbience = bed;
+    // On a rapid boundary reversal the current bed may still be fading in.
+    // Hold its interpolated gain instead of jumping to its eventual target.
+    const level = Math.min(1, Math.max(0, (now - bed.startedAt) / bed.fadeIn));
+    bed.bus.gain.cancelScheduledValues(now);
+    bed.bus.gain.setValueAtTime(level, now);
+    bed.bus.gain.linearRampToValueAtTime(0, now + AMBIENCE_BLEND_SECONDS);
+    bed.sources[0].onended = () => {
+      if (retiringAmbience === bed) {
+        bed.bus.disconnect();
+        retiringAmbience = null;
+      }
+    };
+    for (const node of bed.sources) node.stop(now + AMBIENCE_BLEND_SECONDS + 0.02);
+  }
+
   /**
-   * Start the room tone for a place. The key is the venue id, so walking from
-   * the diner into the live room rebuilds the bed instead of keeping the street.
+   * Scene loads already pass their real scene ID. Keep the score and vehicle
+   * mix untouched and crossfade only the place bed at the handoff.
    */
   function startAmbience(request = {}) {
     const { city = true, sceneId = null, venueId = null, weather = null } = request;
@@ -296,42 +329,71 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       return profile.key;
     }
     const context = ensure();
-    if (!context) return null;
-    stopAmbience();
+    if (!context) {
+      // A room can change while muted. Never restore the previous scene on
+      // unmute, and hold only the latest request while no audio can play.
+      clearAmbienceBeds();
+      return null;
+    }
+    if (!ambienceBuffers) {
+      ambienceBuffers = {
+        room: noiseBuffer(context),
+        texture: noiseBuffer(context, { brown: false, seconds: 2 }),
+      };
+    }
+    const startedAt = context.currentTime;
+    const fadeIn = ambience ? AMBIENCE_BLEND_SECONDS : 0.12;
+    const previous = ambience;
+    const bus = context.createGain();
+    bus.gain.setValueAtTime(0, startedAt);
+    bus.gain.linearRampToValueAtTime(1, startedAt + fadeIn);
+    bus.connect(master);
+
     const source = context.createBufferSource();
-    source.buffer = noiseBuffer(context);
+    source.buffer = ambienceBuffers.room;
     source.loop = true;
     const filter = context.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = profile.filter;
     const gain = context.createGain();
     gain.gain.value = profile.gain;
-    source.connect(filter).connect(gain).connect(master);
-    source.start();
+    source.connect(filter).connect(gain).connect(bus);
 
     const hum = context.createOscillator();
     hum.type = 'sine';
     hum.frequency.value = profile.hum;
     const humGain = context.createGain();
     humGain.gain.value = profile.humGain;
-    hum.connect(humGain).connect(master);
-    hum.start();
+    hum.connect(humGain).connect(bus);
 
     const rainSource = context.createBufferSource();
-    rainSource.buffer = noiseBuffer(context, { brown: false, seconds: 2 });
+    rainSource.buffer = ambienceBuffers.texture;
     rainSource.loop = true;
     const rainFilter = context.createBiquadFilter();
     rainFilter.type = 'bandpass';
-    rainFilter.frequency.value = 1600;
+    rainFilter.frequency.value = profile.rainFilter ?? 1600;
     rainFilter.Q.value = 0.7;
     const rainGain = context.createGain();
-    rainGain.gain.value = 0.0001;
-    rainSource.connect(rainFilter).connect(rainGain).connect(master);
-    rainSource.start();
+    rainGain.gain.value = 0;
+    rainSource.connect(rainFilter).connect(rainGain).connect(bus);
+    if (profile.air) {
+      // Reuse the rain source as a filtered dry-air texture. Outdoor beds get
+      // an extra branch but no extra samples or loop voices.
+      const airFilter = context.createBiquadFilter();
+      airFilter.type = 'bandpass';
+      airFilter.frequency.value = profile.air.frequency;
+      airFilter.Q.value = profile.air.q;
+      const airGain = context.createGain();
+      airGain.gain.value = profile.air.gain;
+      rainSource.connect(airFilter).connect(airGain).connect(bus);
+    }
 
-    ambience = { key: profile.key, profile, source, gain, hum, humGain, rainSource, rainGain };
+    const sources = [source, hum, rainSource];
+    for (const node of sources) node.start();
+    ambience = { profile, sources, bus, rainGain, startedAt, fadeIn };
     ambienceKey = profile.key;
-    setWeather(weather);
+    setWeather(latestWeather);
+    fadeOutAmbience(previous, startedAt);
     return profile.key;
   }
 
@@ -564,17 +626,17 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     blip(440, 0.08, 'sine', 0.06 * level);
   }
 
-  function stopAmbience() {
-    if (!ambience) return;
-    for (const node of [ambience.source, ambience.hum, ambience.rainSource]) {
-      try {
-        node.stop();
-      } catch {
-        // already stopped
-      }
-    }
+  function clearAmbienceBeds() {
+    releaseAmbience(ambience);
+    releaseAmbience(retiringAmbience);
     ambience = null;
     ambienceKey = null;
+    rainLevel = 0;
+  }
+
+  function stopAmbience() {
+    clearAmbienceBeds();
+    ambienceRequest = null;
   }
 
   function step(kind, index = 0, when = 0) {
@@ -705,6 +767,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       } catch {
         // ignore
       }
+      ambienceBuffers = null;
       ctx = null;
     },
   };

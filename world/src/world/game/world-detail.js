@@ -19,7 +19,7 @@
  * drive it with synthetic geometry.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Detail budget per render profile. `quality` is the session's profile id. */
 export const STREET_DETAIL_PROFILES = Object.freeze({

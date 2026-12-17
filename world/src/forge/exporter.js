@@ -5,8 +5,8 @@
  * GLTFLoader, inspected with the same validator used by the UI, and only then
  * returned to the caller as a successful export.
  */
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { inspectObject, validateGLBHeader, validateGLTFDocument } from './validate.js';
 
 function toHex(buffer) {

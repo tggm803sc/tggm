@@ -44,12 +44,17 @@ export async function loadGeoPlace(slug, { base = '', fetchImpl = globalThis.fet
   const place = geoPlace(slug);
   const key = `${base}${place.file}`;
   if (!cache.has(key)) {
-    cache.set(key, (async () => {
+    const pending = (async () => {
       if (typeof fetchImpl !== 'function') throw new Error('No fetch available for geographic data');
       const response = await fetchImpl(`${base}${place.file}`);
       if (!response.ok) throw new Error(`Geographic data ${place.file}: HTTP ${response.status}`);
       return validateGeoDataset(await response.json());
-    })());
+    })().catch(error => {
+      // Speculative prefetch is not allowed to poison a later scene load.
+      if (cache.get(key) === pending) cache.delete(key);
+      throw error;
+    });
+    cache.set(key, pending);
   }
   return cache.get(key);
 }

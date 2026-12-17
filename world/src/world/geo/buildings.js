@@ -8,7 +8,7 @@
  * thousands.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildingBounds, buildingCentre, buildingHeight, ringOf } from './dataset.js';
 
 const QUALITY = {
