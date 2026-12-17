@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TGG World · TV Watch</title>
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c0c0e;color:#f4ebdf;font:16px system-ui,sans-serif}
+main{position:absolute;inset:0}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0c0c0e}
+video.pending{opacity:0;pointer-events:none}
+header{position:absolute;z-index:3;top:2.5%;left:3%;right:3%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;padding:.65rem 1rem;border-radius:.4rem;background:rgba(9,9,12,.8)}
+strong{letter-spacing:.08em;color:#ffd494}#status{color:#e4d9c7}
+#play{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);z-index:4;background:#ffd494;color:#202018;border:0;border-radius:.4rem;padding:.75rem 1.1rem;font:inherit;font-weight:700}
+</style>
+<main id="screen" aria-label="TGG World video">
+  <video id="current" autoplay muted loop playsinline preload="auto" poster="./clips/e482dd2.jpg"><source src="./clips/e482dd2.mp4" type="video/mp4"><source src="./clips/e482dd2.webm" type="video/webm"></video>
+</main>
+<header><strong>TGG WORLD · TV WATCH</strong><span id="status" role="status">Build e482dd2</span></header>
+<button id="play" type="button" hidden>Play preview</button>
+<script>
+(function () {
+  'use strict';
+  var active = document.getElementById('current');
+  var screen = document.getElementById('screen');
+  var status = document.getElementById('status');
+  var play = document.getElementById('play');
+  var current = 'e482dd2', inFlight = false;
+  var buildLabel = 'Build ' + current;
+  function tryPlay(video) {
+    try { return Promise.resolve(video.play()); }
+    catch (error) { return Promise.reject(error); }
+  }
+  tryPlay(active).catch(function () { play.hidden = false; });
+  play.addEventListener('click', function () {
+    tryPlay(active).then(function () { play.hidden = true; }, function () { play.hidden = false; });
+  });
+  function valid(item) {
+    return item && item.ready === true && typeof item.id === 'string' && /^[a-f0-9]{7,40}$/.test(item.id) &&
+      item.clip === 'clips/' + item.id + '.mp4' && typeof item.sha256 === 'string' && /^[a-f0-9]{64}$/.test(item.sha256) &&
+      item.alternate === 'clips/' + item.id + '.webm' && typeof item.alternateSha256 === 'string' && /^[a-f0-9]{64}$/.test(item.alternateSha256) &&
+      typeof item.updatedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(item.updatedAt);
+  }
+  function label(item) {
+    return 'Build ' + item.id + ' · ' + item.updatedAt.slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+  function tryReplacement(item) {
+    return new Promise(function (resolve, reject) {
+      var pending = document.createElement('video');
+      var settled = false;
+      pending.className = 'pending';
+      pending.muted = true;
+      pending.loop = true;
+      pending.autoplay = true;
+      pending.playsInline = true;
+      pending.preload = 'auto';
+      pending.setAttribute('aria-hidden', 'true');
+      function cleanup() {
+        clearTimeout(timer);
+        pending.removeEventListener('playing', ready);
+        pending.removeEventListener('error', fail);
+      }
+      function fail() {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        pending.pause();
+        pending.removeAttribute('src');
+        pending.remove();
+        reject();
+      }
+      function ready() {
+        if (settled || pending.videoWidth < 1) return;
+        settled = true;
+        cleanup();
+        // The old clip is never paused or removed until its replacement
+        // reports playback with a real decoded video track.
+        pending.className = '';
+        pending.removeAttribute('aria-hidden');
+        var previous = active;
+        active = pending;
+        current = item.id;
+        buildLabel = label(item);
+        status.textContent = buildLabel;
+        play.hidden = true;
+        previous.pause();
+        previous.remove();
+        resolve();
+      }
+      var timer = setTimeout(fail, 10000);
+      pending.addEventListener('playing', ready);
+      pending.addEventListener('error', fail);
+      screen.appendChild(pending);
+      pending.src = './' + (pending.canPlayType('video/mp4; codecs="avc1.42E01E"') ? item.clip : item.alternate);
+      tryPlay(pending).catch(fail);
+    });
+  }
+  function poll() {
+    if (inFlight || typeof fetch !== 'function') return;
+    inFlight = true;
+    fetch('./watch.json?t=' + Date.now(), {cache:'no-store', credentials:'omit'})
+      .then(function (response) { if (!response.ok) throw Error('manifest unavailable'); return response.json(); })
+      .then(function (item) {
+        if (!valid(item)) throw Error('candidate not ready');
+        if (item.id === current) { buildLabel = label(item); status.textContent = buildLabel; return; }
+        return tryReplacement(item);
+      })
+      .then(function () { inFlight = false; }, function () {
+        inFlight = false;
+        status.textContent = buildLabel + ' · keeping this clip';
+      });
+  }
+  poll();
+  setInterval(poll, 12000);
+}());
+</script>
+</html>
