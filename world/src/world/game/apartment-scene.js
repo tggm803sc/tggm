@@ -73,8 +73,8 @@ function wall(root, colliders, x1, z1, x2, z2, color = '#c9bda8', height = CEILI
   });
 }
 
-function solid(root, colliders, { x, z, w, d, h = 1, color = '#41352c', y = 0, tag = 'prop' }) {
-  root.add(box(w, h, d, pbrMaterial('concrete-rough', { color: new THREE.Color(color), roughness: 0.85 }), [x, y + h / 2, z]));
+function solid(root, colliders, { x, z, w, d, h = 1, color = '#41352c', y = 0, tag = 'prop', draw = true }) {
+  if (draw) root.add(box(w, h, d, pbrMaterial('concrete-rough', { color: new THREE.Color(color), roughness: 0.85 }), [x, y + h / 2, z]));
   colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y, top: y + h, tag, maxY: y + h });
 }
 
@@ -480,7 +480,12 @@ function unitInterior(root, colliders) {
   detail('apartment-bath-tile-band', 3.3, 0.6, 0.03, tile, 8.5, 0.4, 1.42);
 
   // --- Recording corner: desk, chair, monitors, interface and treatment. -----
-  solid(root, colliders, { x: 14.8, z: -1.4, w: 2.2, d: 0.7, h: 0.76, color: '#2c2723', tag: 'studio-desk' });
+  // The playable desk envelope stays exactly the same. Visually replace the
+  // solid cuboid with four powder-coated legs using a single instanced draw.
+  solid(root, colliders, { x: 14.8, z: -1.4, w: 2.2, d: 0.7, h: 0.76, tag: 'studio-desk', draw: false });
+  root.add(repeatedBoxes(0.052, 0.76, 0.052, frame,
+    [13.79, 15.81].flatMap(x => [-1.70, -1.10].map(z => [x, 0.38, z])),
+    'apartment-studio-desk-legs'));
   detail('apartment-studio-worktop', 2.25, 0.06, 0.74, oak, 14.8, 0.79, -1.4);
   // The two separate displays have visible desk supports. A dark UI with a
   // small signal accent keeps the screen from turning into a glowing slab.
@@ -499,7 +504,13 @@ function unitInterior(root, colliders) {
   detail('apartment-studio-headphone-stand', 0.05, 0.19, 0.055, ink, 15.51, 0.915, -1.58);
   detail('apartment-studio-headphones', 0.17, 0.14, 0.08, acoustic, 15.51, 1.02, -1.58);
   detail('apartment-studio-keyboard', 0.72, 0.035, 0.21, ink, 14.39, 0.8375, -1.19);
-  for (const z of [-1.13, -1.19, -1.25]) detail('apartment-studio-key-strip-'+z, 0.60, 0.005, 0.023, satin, 14.39, 0.858, z);
+  // Two octaves, readable from the normal aisle. Two instanced draws replace
+  // the old three stripes; no texture, animation, light or interaction added.
+  const keyOrigin = 14.39 - (13 * 0.043) / 2;
+  const whiteKeys = Array.from({ length: 14 }, (_, i) => [keyOrigin + i * 0.043, 0.860, -1.161]);
+  const blackKeys = [0, 1, 3, 4, 5, 7, 8, 10, 11, 12].map(i => [keyOrigin + (i + 0.5) * 0.043, 0.869, -1.205]);
+  root.add(repeatedBoxes(0.040, 0.010, 0.118, satin, whiteKeys, 'apartment-studio-white-keys'));
+  root.add(repeatedBoxes(0.025, 0.020, 0.068, ink, blackKeys, 'apartment-studio-black-keys'));
   detail('apartment-studio-mic-foot', 0.16, 0.038, 0.13, ink, 13.77, 0.839, -1.40);
   detail('apartment-studio-mic-boom', 0.031, 0.52, 0.036, steel, 13.77, 1.10, -1.40);
   detail('apartment-studio-mic', 0.089, 0.15, 0.082, ink, 13.77, 1.368, -1.40);
