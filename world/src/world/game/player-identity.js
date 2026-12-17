@@ -21,6 +21,8 @@ import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
 import { applyStarterWardrobe } from './player-wardrobe.js';
+import { bindOpeningSurface } from './opening-character-pbr.js';
+import { sculptOpeningPlayer } from './opening-player-sculpt.js';
 
 export const PLAYER_IDENTITY = Object.freeze({
   id: 'casual-man-cc0',
@@ -308,6 +310,11 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   const palette = resolveCrowdPalette(avatar);
   const gear = avatar.streetballGear || {};
   const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit, gear);
+  const openingMaterials = wardrobeMaterials.map(material => bindOpeningSurface(material, 'bespoke', false));
+  const openingMeshes = [];
+  model.traverse(mesh => {
+    if (mesh.isSkinnedMesh && resource.id === PLAYER_IDENTITY.id) openingMeshes.push([mesh, mesh.geometry]);
+  });
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
@@ -344,6 +351,12 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
     source: 'licensed-asset',
     role,
     action,
+    setOpeningDetail(enabled) {
+      openingMaterials.forEach(look => look?.setEnabled(enabled));
+      openingMeshes.forEach(([mesh, source]) => {
+        mesh.geometry = enabled ? sculptOpeningPlayer(source) : source;
+      });
+    },
     setRole(nextRole, { fade = 0.28 } = {}) {
       const next = actionFor(nextRole);
       if (!next || next === figure.action) return false;

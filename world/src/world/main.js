@@ -1,3 +1,5 @@
+import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
+import { applySeatedActivity } from './life/seated-activities.js';
 import { settleResidencyShow } from './uptown-residency.js';
 import { applyMogulAction } from './mogul-empire.js';
 import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
@@ -141,6 +143,7 @@ import {
 import { playApartmentSound } from './life/apartment-sound.js';
 import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
 import { changeRoom } from './life/furniture-room.js';
+import { useBuiltObject } from './game/tgg-built-object-use.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
@@ -153,6 +156,8 @@ import { installGateHooks } from './gate-hooks.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
   chooseVehicle,
+  collectOpeningKit,
+  recordStarterPorchDeparture,
   completeMovingDay,
   enterCampaign,
   enterFreeRoam,
@@ -412,6 +417,21 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+  if (sceneId === 'scene-family-home' && (action === 'chapter-one-kit' || action === 'porch-departure')) {
+    const takingKit = action === 'chapter-one-kit';
+    const before = RUNTIME.save;
+    const result = takingKit ? collectOpeningKit(before) : recordStarterPorchDeparture(before);
+    if (!result.ok) return;
+    RUNTIME.save = result.save;
+    if (!persistSave({ positionOverride: takingKit ? undefined : context.position })?.ok) {
+      RUNTIME.save = before;
+      RUNTIME.hud?.showToast?.('Could not save. Try again before leaving.', 4);
+      return;
+    }
+    RUNTIME.hud?.setSave?.(RUNTIME.save);
+    if (takingKit) RUNTIME.hud?.showToast?.('Notebook and keys packed. Take the front porch to your car.', 4);
+    return;
+  }
   if (action === 'garage-departure') {
     const departed = recordStarterGarageDeparture(RUNTIME.save);
     if (!departed.ok) return;
@@ -484,11 +504,20 @@ function handleHomeAction(action, context = {}) {
   }
 
   // --- Chester neighbourhood -------------------------------------------------
+  if (action === 'porch-walk-checkpoint') {
+    // Persist the actual continuous pose. In particular do not respawn the
+    // starter on the other side of the wall while Jordan is on foot.
+    if (context.position?.mode==='foot' &&
+        ['scene-family-home','scene-neighborhood'].includes(context.position.sceneId)) {
+      persistSave({positionOverride:context.position});
+    }
+    return;
+  }
   if (sceneId === 'scene-neighborhood') {
     if (action === 'home-door') {
       // Back in through the front door, not into the bedroom: the door opens from
       // the living room, so that is where stepping inside puts you.
-      RUNTIME.session?.enterScene('scene-family-home', { spawn: { x: 0, z: 5.6, heading: Math.PI } });
+      RUNTIME.session?.enterScene('scene-family-home', { spawn: FAMILY_FOYER_ENTRY });
       return;
     }
     if (action === 'drive') {
@@ -736,7 +765,7 @@ function handleHomeAction(action, context = {}) {
     RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
     return;
   }
-  if (action === 'gear') {
+  if (action === 'gear' && RUNTIME.save.world?.entry?.movingDay?.done?.includes('gear')) {
     RUNTIME.hud?.showToast?.('Interface, monitors and headphones boxed. One car load.', 3.4);
   }
 }
@@ -947,10 +976,16 @@ function showLifeHub(initialTab = 'home') {
 
 function markMovingDay(id) {
   if (!RUNTIME.save || !isNewLife(RUNTIME.save)) return;
-  const result = completeMovingDay(RUNTIME.save, id);
+  const previous = RUNTIME.save;
+  const result = completeMovingDay(previous, id);
   if (!result.ok || result.already) return;
   RUNTIME.save = result.save;
-  persistSave();
+  const receipt=persistSave();
+  if (id==='gear' && !receipt?.ok) {
+    RUNTIME.save=previous;
+    RUNTIME.hud?.showToast?.('Could not save the studio gear pickup. Try again.',3.6);
+    return;
+  }
   RUNTIME.hud?.setSave?.(RUNTIME.save);
   RUNTIME.session?.syncSave?.(RUNTIME.save);
   RUNTIME.hud?.showToast?.(result.line, 3.6);
@@ -2463,14 +2498,36 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onFurnitureRoom: (draft, colliders, unit='2b',player) => {
-        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':storefrontIdFromUnit(unit)?unit:null;
-        if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene) return {ok:false,reason:'Visit the furnishing area first.'};
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':['family-living','family-yard'].includes(unit)?RUNTIME.session?.sceneName:storefrontIdFromUnit(unit)?unit:null;
+        if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene||(['family-living','family-yard'].includes(unit)&&!['family-home','neighborhood'].includes(scene))) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
         const result=changeRoom(previous,draft,{colliders,unit,player});
         if(!result.ok)return result;
         RUNTIME.save=result.save;
         const written=persistSave();
         if(!written?.ok){RUNTIME.save=previous;return {ok:false,reason:written?.message||'Save failed; no purchase made.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onSeatedActivity: kind => {
+        const old=RUNTIME.save;
+        const result=applySeatedActivity(old,kind);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=old;
+          return {ok:false,message:'Could not save the seated activity.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onBuiltObjectUse: selected => {
+        const old=RUNTIME.save;
+        const result=useBuiltObject(old,selected);
+        if(!result.ok||result.inspectOnly)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the furniture activity.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
@@ -2619,6 +2676,7 @@ function startGame(missionId, options = {}) {
     phoneNav: (pointId) => session.navigateTo(pointId),
     phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
     promptTap: () => session.tapInteract(),
+    decorateHouse: () => session.openDecorateHome(),
     camera: () => session.cycleVehicleCamera(),
     drivingView: (active) => session.setDrivingView(active),
     save: () => {

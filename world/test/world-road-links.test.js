@@ -4,13 +4,15 @@ import { ROAD_LINKS, crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPromp
 import { buildSceneNavigation } from '../src/world/world-navigation.js';
 import { continueDecision, newLifeState } from '../src/world/entry.js';
 
+import { TOWN_EXIT } from '../src/world/life/neighborhood.js';
+
 const drive={driving:true};
 test('Chester Main Street connects to I-77 in the actual eastbound road lane',()=>{
-  const link=crossedRoadLink('scene-neighborhood',{x:56,z:9.6},drive);
+  const link=crossedRoadLink('scene-neighborhood',{x:TOWN_EXIT.triggerX+1,z:9.6},drive);
   assert.equal(link?.to,'scene-corridor');
   assert.equal(link.spawn.z,9);
-  assert.equal(crossedRoadLink('scene-neighborhood',{x:56,z:30},drive),null);
-  assert.equal(crossedRoadLink('scene-neighborhood',{x:54,z:12},drive),null);
+  assert.equal(crossedRoadLink('scene-neighborhood',{x:TOWN_EXIT.triggerX+1,z:30},drive),null);
+  assert.equal(crossedRoadLink('scene-neighborhood',{x:TOWN_EXIT.triggerX-1,z:12},drive),null);
 });
 test('parking lot and north Meridian Avenue connect in both directions',()=>{
   const into=crossedRoadLink('scene-apartments',{x:28,z:24},drive);

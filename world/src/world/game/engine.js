@@ -18,6 +18,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
 import { resizePostChain, disposePostChain, inspectWebGlRenderer, createWebGlSupportProbe } from './render-resources.js';
 import { resolveSceneSky } from './sky-presentation.js';
+import { chesterVisibility } from './chester-visibility.js';
 import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './render-cadence.js';
 import { addCinematicPasses } from './cinematic-post.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
@@ -657,6 +658,16 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     renderer: softwareRenderer,
   });
 
+  function applyVisibility(far, ratio = .38, clip = settings.drawDistance * adaptiveScale + 80) {
+    const vis=chesterVisibility(activeSceneId, {near:far*ratio,far,clip});
+    scene.fog.far=vis.far;
+    scene.fog.near=vis.near;
+    if(camera.far!==vis.clip) {
+      camera.far=vis.clip;
+      camera.updateProjectionMatrix();
+    }
+  }
+
   function applyPreset(preset) {
     activePreset = preset;
     // The mobile lift used to be 1.55. On a cream interior under a 2.75 hemi
@@ -675,8 +686,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.background.set(preset.sky);
     scene.fog.color.set(preset.fog);
     const far = settings.drawDistance * adaptiveScale * preset.fogScale;
-    scene.fog.far = far;
-    scene.fog.near = far * 0.38;
+    applyVisibility(far);
     renderer.toneMappingExposure = tuneExposure(preset.exposure);
     if (weatherState) applyWeather(weatherState);
     else syncSky(preset);
@@ -720,8 +730,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     applyWeatherLighting({ sun: moon, hemisphere: hemi, preset: activePreset, weather: weatherState, mobile: settings.mobile });
     const fogFactor = weatherState.fog || 1;
     const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
-    scene.fog.far = far;
-    scene.fog.near = far * 0.38;
+    applyVisibility(far);
     weatherTint.set(weatherState.skyTint || activePreset.fog);
     weatherSky.set(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
     scene.background.copy(weatherSky);
@@ -816,13 +825,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       bloomPass.enabled = settings.bloom > 0;
     }
     applyTimeOfDay(activeTimeOfDay);
-    camera.far = settings.drawDistance + 80;
-    camera.updateProjectionMatrix();
-    // Draw distance is only honest if the air ends with it; otherwise a 90 m
-    // profile still renders the whole district through clear fog.
+    // Keep profile switches inside the active scene's visibility envelope.
     const fogFar = Math.min(scene.fog.far, settings.drawDistance * (weatherState?.fog || 1));
-    scene.fog.far = fogFar;
-    scene.fog.near = fogFar * 0.42;
+    applyVisibility(fogFar,.42,settings.drawDistance+80);
     resize();
     cadence = createRenderCadence();
     frameInterval = settings.frameRate >= 60 ? 0 : 1 / settings.frameRate;
@@ -884,10 +889,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     if (id === activeSceneId) return activeSceneId;
     activeSceneId = id;
     spentDrawCallLevers.length = 0;
-    if (farScale !== 1) {
-      farScale = 1;
-      applyAdaptiveScale();
-    }
+    farScale = 1;
+    updateAdaptiveVisibility();
     return activeSceneId;
   }
 
@@ -896,16 +899,17 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * far plane. Draw distance is the lever that removes draws; resolution only
    * makes them cheaper.
    */
+  function updateAdaptiveVisibility() {
+    const far = settings.drawDistance * adaptiveScale * farScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
+    applyVisibility(far,.42);
+  }
+
   function applyAdaptiveScale() {
     const scale = Math.min(pressureScale, ladderScale);
     if (scale === adaptiveScale) return;
     adaptiveScale = scale;
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
-    const far = settings.drawDistance * adaptiveScale * farScale * (activePreset?.fogScale || 1) * (weatherState?.fog || 1);
-    scene.fog.far = far;
-    scene.fog.near = far * 0.42;
-    camera.far = settings.drawDistance * adaptiveScale + 80;
-    camera.updateProjectionMatrix();
+    updateAdaptiveVisibility();
     renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1), false);
     resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
     return adaptiveScale;
@@ -1054,7 +1058,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
             teardownPost();
           } else if (callPolicy.lever === 'drawDistance') {
             farScale = callPolicy.distanceScale;
-            applyAdaptiveScale();
+            updateAdaptiveVisibility();
             stats.drawScale = farScale;
           } else if (callPolicy.lever === 'renderScale') {
             ladderScale = callPolicy.renderScale;

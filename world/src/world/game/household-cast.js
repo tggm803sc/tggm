@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAuthoredCharacter } from './characters.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
-import { createNiaCoiledHair, householdSmoothGeometry } from './household-visual-finish.js';
+import { bindOpeningSurface } from './opening-character-pbr.js';
+import { createNiaCoiledHair, householdSmoothGeometry, sculptHouseholdHead } from './household-visual-finish.js';
 
 // CC0 modular clothes already shipped with the district. Personalize each
 // household member without recoloring any cached district assets.
@@ -75,8 +76,8 @@ export function createHouseholdVisual(id, {
     model = cloneSkinned(resource.scene);
     mixer = new THREE.AnimationMixer(model);
     let skinned = 0;
-    const materialFor = (source, vertexColors=false) => {
-      const key=source.uuid+':'+vertexColors;
+    const materialFor = (source, vertexColors=false, finish='') => {
+      const key=source.uuid+':'+vertexColors+':'+finish;
       if (materials.has(key)) return materials.get(key);
       const material = source.clone();
       if (Object.hasOwn(spec.colors, source.name)) material.color.set(spec.colors[source.name]);
@@ -85,6 +86,7 @@ export function createHouseholdVisual(id, {
         material.roughness = Math.max(0.82, material.roughness);
       }
       if(vertexColors)material.vertexColors=true;
+      if(finish) bindOpeningSurface(material, finish);
       materials.set(key, material);
       return material;
     };
@@ -99,17 +101,24 @@ export function createHouseholdVisual(id, {
       const head=/_Head$/.test(object.parent?.name||'');
       if(head && source.name==='Pink')originalHair=object;
       const torso=/_Body$/.test(object.parent?.name||'');
+      const shoe=/_Feet$/.test(object.parent?.name||'');
+      const eye=head && /^(Eye|Brown)$/i.test(source.name);
+      const brow=head && /^(Eyebrows|Hair_Brown)$/.test(source.name);
       const tailoring=torso && /^(Black|Purple|White|Pink)$/.test(source.name);
       const style=head ? (source.name==='Skin'?'head-skin':'head')
         : tailoring ? 'tailoring' : torso && source.name==='Skin' ? 'hands' : '';
       if(style) object.geometry=householdSmoothGeometry(object.geometry,style);
-      object.material=materialFor(source,!!object.geometry.getAttribute('color'));
+      if(style==='head-skin' || eye || brow) object.geometry=sculptHouseholdHead(object.geometry);
+      const finish = source.name === 'Skin' ? 'skin' : eye ? 'eye'
+        : head ? 'hair' : shoe ? 'footwear' : 'fabric';
+      object.material=materialFor(source,!!object.geometry.getAttribute('color'),finish);
     });
     if (!skinned) throw new Error('Missing household skinned meshes');
     if(id==='nia-stackhouse' && originalHair){
       const head=model.getObjectByName('Head');
       if(head?.isBone){
         styledHair=createNiaCoiledHair();
+        bindOpeningSurface(styledHair.material, 'hair');
         head.add(styledHair);
         originalHair.visible=false;
       }

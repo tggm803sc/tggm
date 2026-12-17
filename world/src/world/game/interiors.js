@@ -79,6 +79,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   // Shell ------------------------------------------------------------------
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, DEPTH), material(palette.floor, { roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2;
+  if(venue.id==='studio-808')floor.userData.buildSurface='floor';
   root.add(floor);
 
   const wallMat = material(palette.wall, { roughness: 0.85 });
@@ -94,6 +95,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   panel(root, WIDTH, HEIGHT - 3.4, 0.6, wallMat, [0, 3.4 + (HEIGHT - 3.4) / 2, HALF_D]);
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [-HALF_W, HEIGHT / 2, 0], 'wall-west');
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [HALF_W, HEIGHT / 2, 0], 'wall-east');
+  if(venue.id==='studio-808')for(const mesh of root.children)if(mesh.material===wallMat)mesh.userData.buildSurface='wall';
 
   // Ceiling strips instead of a full roof, so the camera never clips inside.
   [-4, 0, 4].forEach((x) => {

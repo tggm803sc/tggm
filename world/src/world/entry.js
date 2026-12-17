@@ -171,6 +171,7 @@ export function readEntry(save) {
       missionId: raw.missionId || null,
       suspendedMission: raw.suspendedMission || null,
       ...(raw.starterGaragePending === true ? { starterGaragePending: true } : {}),
+      ...(raw.chapterOneKit === true ? { chapterOneKit: true } : {}),
       movingDay: {
         done: Array.isArray(raw.movingDay?.done) ? raw.movingDay.done : [],
         startedAt: Number(raw.movingDay?.startedAt) || 0,
@@ -312,9 +313,8 @@ export function enterCampaign(save, missionId = 'm1-01-deadline-gate-9', at = Da
 /**
  * Moving Day — the first chapter, and the smallest complete one.
  *
- * Every objective is wired to a real action. There is no "talk to your family"
- * row here because the family home is not built yet, and a checklist step that
- * cannot be completed is a bug wearing a feature's clothes.
+ * Every objective is wired to a real action. The optional porch departure
+ * shares the same checklist and never resets the established garage route.
  */
 export const MOVING_DAY = Object.freeze([
   { id: 'wake', label: 'Wake up', hint: 'Stand up in your bedroom.' },
@@ -424,6 +424,31 @@ export function skipMovingDay(save, at = Date.now()) {
 export function awaitingStarterGarageDeparture(save) {
   const entry = save?.world?.entry;
   return entry?.mode === 'new-life' && entry.stage === 'family-home' && entry.starterGaragePending === true;
+}
+
+/** The notebook and keys are on the entry shelf after the kitchen goodbye. */
+export const CHAPTER_ONE_KIT = Object.freeze({
+  id: 'chapter-one-kit', x: 1.8, z: 5.92, radius: 0.78,
+  label: 'Pick up your studio notebook and car keys',
+  prompt: 'Pick up your studio notebook and car keys',
+});
+
+export function openingKitStatus(save) {
+  if (!awaitingStarterGarageDeparture(save)) return 'unavailable';
+  if (save.world.entry.chapterOneKit === true) return 'collected';
+  const done = save.world.entry.movingDay?.done;
+  return done?.includes('wake') && done.includes('family') ? 'ready' : 'waiting';
+}
+
+export function collectOpeningKit(save, at = Date.now()) {
+  if (openingKitStatus(save) !== 'ready') return { ok: false, save };
+  return { ok: true, save: withEntry(save, { ...readEntry(save), chapterOneKit: true }, at) };
+}
+
+/** Both the walking and interact-door routes use this same saved transition. */
+export function recordStarterPorchDeparture(save, at = Date.now()) {
+  return openingKitStatus(save) === 'collected'
+    ? recordStarterGarageDeparture(save, at) : { ok: false, save };
 }
 
 export function recordStarterGarageDeparture(save, at = Date.now()) {
