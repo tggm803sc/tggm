@@ -1,0 +1,31 @@
+name: TGG Room Tone Library
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-room-tone-library.yml'
+      - 'world/game-studio/index.html'
+      - 'world/game-studio/src/room-tone-library*'
+      - 'world/game-studio/test/room-tone-library.test.js'
+      - 'world/scripts/test-room-tone-library.mjs'
+      - 'world/src/world/ambience.js'
+      - 'world/src/world/game/audio.js'
+permissions:
+  contents: read
+jobs:
+  room-tone-library:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test game-studio/test/room-tone-library.test.js
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node scripts/test-room-tone-library.mjs
