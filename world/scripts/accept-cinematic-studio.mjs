@@ -10,6 +10,7 @@
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { createCinematicCareer } from './browser/create-cinematic-career.mjs';
 import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
 const base = process.argv[2] || process.env.TGG_WORLD_URL || 'http://127.0.0.1:5185/world.html';
@@ -40,27 +41,6 @@ const check = (condition, label, detail = '') => {
 };
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
 
-async function createCareer() {
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => localStorage.clear());
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(1800);
-  await page.getByRole('button', { name: /^start a new life/i }).first().click();
-  await page.getByLabel('Character name').first().waitFor();
-  await page.getByLabel('Character name').first().fill('Studio QA');
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^start career$/i }).first().click();
-  await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.waitForTimeout(1600);
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click();
-  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 60000 });
-}
-
 const editor = page.locator('.tgg-timeline');
 const status = page.locator('.tgg-timeline-status');
 const headerClose = page.locator('.tgg-timeline-head .tgg-timeline-action.is-close');
@@ -72,7 +52,7 @@ async function openStudio() {
 
 async function run() {
   console.log('Opening the game and creating a career…');
-  await createCareer();
+  await createCinematicCareer(page, { url: base, name: 'Studio QA' });
 
   // 1. Open the Studio.
   console.log('Opening the Studio…');
@@ -167,15 +147,16 @@ try {
   await run();
 } catch (error) {
   await shot('99-failure').catch(() => {});
-  failures.push(`crashed: ${error.message.split('\n')[0]}`);
+  failures.push(`crashed: ${error.message}`);
 }
 
+const browserErrors = pageErrors.filter((line) => !/^console:.*(?:favicon|React DevTools)/i.test(line));
 const report = {
-  ok: failures.length === 0,
+  ok: failures.length === 0 && browserErrors.length === 0,
   url: base,
   steps,
   failures,
-  pageErrors: pageErrors.filter((line) => !/favicon|React DevTools|WebGL/i.test(line)).slice(0, 10),
+  pageErrors: browserErrors.slice(0, 10),
 };
 await browser.close();
 console.log(JSON.stringify(report, null, 2));

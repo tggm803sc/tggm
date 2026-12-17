@@ -670,10 +670,10 @@ async function driveToCharlotte() {
   await skipCinematic('interstate');
   record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
   await captureCheckpoint('interstate');
-  if (studio808Drive) {
+  if (chapterOne) {
     // The street transfer can retain a small post-handoff steering angle.
     // Holding W only amplifies that error for 900 m and can hit the verge.
-    await followRoad('sequence01:i77-northbound', STUDIO_I77_ROUTE.points, {
+    await followRoad(studio808Drive ? 'sequence01:i77-northbound' : 'opening:i77-northbound', STUDIO_I77_ROUTE.points, {
       expectedHandoff: STUDIO_I77_ROUTE.handoff, cruise: 15.5,
       maxError: STUDIO_I77_ROUTE.laneError, precision: true, timeout: 360000,
     });
@@ -686,7 +686,7 @@ async function driveToCharlotte() {
       await skipCinematic('interstate');
       const state = await drive();
       if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-      if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
+      if (state.z >= 888) break;
     }
     await controls.up('w');
   }
