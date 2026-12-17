@@ -41,3 +41,26 @@ TGG Deploy stores releases and rollback pointers independently per project. The 
 ## Production boundary
 
 The runtime, allowlisted build runner, multi-project routing, container topology, host bootstrap, verified backup/restore, scheduled backup templates and public-host preflight are source-controlled and CI-validated. CI success does not prove a production host is running. Public activation still requires a reachable Docker host, real DNS records and ports 80/443. TGG Source and TGG Projects also require an authenticated identity gateway before public exposure.
+
+## Isolated World preview and rollback rehearsal
+
+Use two trusted compiled World directories, each with its existing
+`tgg-preview-build.json` manifest containing the full source commit. Check
+the build provenance in GitHub first; the manifest is an exact-match marker,
+not a signature that can authenticate an unknown artifact.
+
+```sh
+node tgg-deploy/rehearse-world-preview.mjs \
+  --baseline /path/to/known-good/dist --baseline-commit "$BASELINE_SHA" \
+  --candidate /path/to/candidate/dist --candidate-commit "$CANDIDATE_SHA"
+```
+
+The command uses the existing immutable TGG Deploy store in a new temporary
+directory, ignoring the production store and binding to an ephemeral loopback
+port. It verifies and serves the baseline, verifies the candidate, then rolls
+back and verifies the baseline again, including when candidate HTTP smoke
+fails. Smoke checks the exact served commit, World HTML and its compiled
+entry JS. The command exits nonzero if the candidate fails; the JSON receipt
+records the restored revision. No production pointer, user save, GitHub
+deployment, or DNS configuration changes. This is not a gameplay, native
+Unreal, or Android check and does not automatically publish anything.
