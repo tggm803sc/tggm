@@ -56,7 +56,7 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
-import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
+import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageTune, paintVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
@@ -1871,6 +1871,22 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onPhone: (action, payload = {}) => {
+        if (action === 'exit78Trial') {
+          const session = RUNTIME.session;
+          const focus = document.activeElement;
+          import('./game/exit78-panel.js').then(({ openExit78Trial }) => {
+            if (session !== RUNTIME.session || !hud.phoneOpen || document.querySelector('.w-exit78')) return;
+            session.suspendForRace(true);
+            openExit78Trial({ onClose: () => {
+              session.suspendForRace(false);
+              focus?.focus?.();
+            } });
+          }).catch(() => {
+            session?.suspendForRace(false);
+            hud.showToast('Exit 78 could not open on this device. Your career is unchanged.', 4);
+          });
+          return RUNTIME.save;
+        }
         // Moving Day: using the phone is the second thing a new life does.
         markMovingDay('phone');
         const save = RUNTIME.save;
@@ -2018,6 +2034,19 @@ function startGame(missionId, options = {}) {
           } else {
             hud.showToast('That service is not available right now.', 3);
           }
+        } else if (action === 'installGarageTune') {
+          const result = installGarageTune(save, payload.id, payload.tune);
+          if (!result.ok) {
+            hud.showToast(result.reason, 3.4);
+            return RUNTIME.save;
+          }
+          RUNTIME.save = result.save;
+          const saved = persistSave();
+          if (!saved?.ok) RUNTIME.save = save;
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast(saved?.ok ? result.line : 'Tune was not saved; no cash was charged.', 4);
+          return RUNTIME.save;
         } else if (action === 'paintVehicle') {
           const result = paintVehicle(save, payload.id, payload.paint);
           if (result) {

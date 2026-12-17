@@ -946,10 +946,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     });
   }
 
+  let sceneSuspended = false;
   function loop(now) {
     if (!running) return;
     frame = requestAnimationFrame(loop);
     const tick = Math.min(clock.getDelta(), 0.1);
+    if (sceneSuspended) return;
     elapsed += tick;
     // The district finishes building a frame or two after the renderer starts,
     // so the texture pass runs once the scene actually has maps in it.
@@ -1245,6 +1247,14 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     applyHour,
     applyWeather,
     resize,
+    suspendScene(value) {
+      sceneSuspended = Boolean(value);
+      // Do not charge the overlay's time against the world's render budget.
+      previousRenderedAt = null;
+      frameSamples.length = 0;
+      sampleStart = 0;
+      sampleFrames = 0;
+    },
     stop() {
       if (!running) return;
       running = false;

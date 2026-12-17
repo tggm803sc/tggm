@@ -7,7 +7,7 @@
  * retrieved and settings are written to the save.
  */
 
-import { PAINTS } from '../garage.js';
+import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import '../ui/phone-2027.css';
@@ -1741,9 +1741,29 @@ function phoneStat(label, value) {
 
 // -------------------------------------------------------------- garage ---
 
+function garageTunePanel(vehicle, cash, act) {
+  const installed = isTouringTuned(vehicle);
+  return h('details', { class: 'w-phone-card' },
+    h('summary', { text: installed ? 'Touring ECU · installed' : 'Preview Touring ECU' }),
+    h('p', { class: 'w-phone-sub', text: 'Fuel use: stock 1.5% → tuned 1.2% per 100 m (20% less before gauge rounding). Top speed and handling stay unchanged.' }),
+    h('p', { class: 'w-phone-sub', text: installed ? 'Saved on this vehicle.' : `One-time installation · ${money(TOURING_TUNE.cost)}` }),
+    installed ? null : h('button', {
+      class: 'w-btn', type: 'button',
+      text: `Install Touring ECU · ${money(TOURING_TUNE.cost)}`,
+      disabled: cash < TOURING_TUNE.cost,
+      onclick: () => act('installGarageTune', { id: vehicle.id, tune: TOURING_TUNE.id }),
+    }),
+  );
+}
+
 function renderGarage({ data, act, nav }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Garage', 'Owned vehicles and retrieval'));
+  wrap.append(h('div', { class: 'w-phone-card' },
+    h('strong', { text: 'Exit 78 · Closed-course time trial' }),
+    h('p', { class: 'w-phone-sub', text: 'Three checkpoints. Compare stock and tuned loaners. No career stakes.' }),
+    h('button', { type: 'button', class: 'w-btn', text: 'Open Exit 78 time trial', onclick: () => act('exit78Trial', {}) }),
+  ));
   data.garage.forEach((vehicle) => {
     wrap.appendChild(
       h(
@@ -1770,6 +1790,7 @@ function renderGarage({ data, act, nav }) {
             }),
           ),
         ),
+        garageTunePanel(vehicle, data.profile?.cash || 0, act),
         h(
           'div',
           { class: 'w-phone-actions' },

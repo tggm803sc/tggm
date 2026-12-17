@@ -8433,6 +8433,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     characterPath: characterSnapshot,
     loading: () => loadingScreen.state,
     phoneAction,
+    suspendForRace(value) {
+      keys.clear();
+      engine.suspendScene(value);
+    },
     openStudioConsole,
     digitalMindsetContext: () => ({
       inMission: Boolean(currentMissionId),
