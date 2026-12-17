@@ -1,0 +1,31 @@
+name: TGG Browser Live View Fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-browser-live-view-fixture.yml'
+      - 'world/game-studio/**/browser-live-view*'
+      - 'world/game-studio/index.html'
+      - 'world/tools/tgg-browser/src/**'
+      - 'world/test/browser-live-view-fixture.test.js'
+      - 'world/scripts/accept-browser-live-view-fixture.mjs'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Check handoff, timeout, and replay guards
+        run: node --test test/browser-live-view-fixture.test.js
+      - name: Set up Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test existing Studio page via TGG Browser
+        run: node scripts/accept-browser-live-view-fixture.mjs

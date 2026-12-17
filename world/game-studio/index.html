@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0d14"><meta name="description" content="TGG Game Production Supervisor and Game Concept Designer — plan, design, build, test and ship original games."><title>TGG Game Production & Concept Design</title><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./visual-2027.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0d14"><meta name="description" content="TGG Game Production Supervisor and Game Concept Designer — plan, design, build, test and ship original games."><title>TGG Game Production & Concept Design</title><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./visual-2027.css"><link rel="stylesheet" href="./browser-live-view.css"></head>
 <body><div class="shell"><aside class="sidebar"><a class="brand" href="../index.html"><span class="brand-mark">T</span><span><strong>TGG</strong><small>GAME PRODUCTION SYSTEMS</small></span></a><div class="side-label">SUPERVISOR SUITE</div><nav><a href="#overview">◫ <span>Production overview</span></a><a href="#phases">▦ <span>Lifecycle & milestones</span></a><a href="#backlog">☷ <span>Production backlog</span></a><a href="#departments">✣ <span>Game departments</span></a><a href="#risks">⚑ <span>Risk register</span></a><a href="#budget">＄ <span>Budget plan</span></a><a href="#concepts">◇ <span>Concept designer</span></a><a href="#levels">⌖ <span>World / level design</span></a><a href="#quality">✓ <span>QA & release gates</span></a></nav><div class="sidebar-foot"><span class="dot"></span> Local-first workspace<small>Connected AI/runtime adapters pending</small></div></aside>
 <main class="main"><header class="topbar"><div><span class="eyebrow">TGG CREATIVE UNIVERSE / INTERACTIVE ENTERTAINMENT</span><h1>Game Production Supervisor</h1><p>From the first playable concept to launch, certification and live operations.</p></div><div class="top-actions"><span class="pill">MVP · LOCAL</span><button id="import" class="button secondary" type="button">Import production pack</button><input id="production-pack-file" type="file" accept="application/json,.json" hidden><button id="export" class="button secondary">Export production pack</button></div></header>
 <section class="panel" aria-labelledby="production-workspaces">
@@ -11,6 +11,69 @@
     <a class="button secondary" href="../animators-supervisor/index.html">Animation Supervisor</a>
     <a class="button secondary" href="../film-studio/digital-production.html">Film Production</a>
   </nav>
+</section>
+<section id="studio-browser-live-view" class="panel" aria-labelledby="browser-view-heading">
+  <div class="section-head"><h2 id="browser-view-heading">TGG Browser Live View</h2><span class="pill">Local demo</span></div>
+  <p>Both panels show the same disposable studio scene. Try handing control from the owner to a simulated guest and taking it back. No phones, live tabs, accounts, or desktop sharing are connected.</p>
+  <button id="browser-view-start" class="button primary" type="button">Open disposable preview</button>
+  <p id="browser-view-status" role="status">No preview opened.</p><p id="browser-view-timer" aria-hidden="true"></p>
+  <div id="browser-view-demo" hidden>
+    <div class="actions">
+      <button id="browser-view-offer" class="button primary" type="button">Handoff to guest</button>
+      <button id="browser-view-accept" class="button secondary" type="button">Accept as guest</button>
+      <button id="browser-view-take-back" class="button secondary" type="button">Take Back</button>
+      <button id="browser-view-stop" class="button secondary" type="button">Stop preview</button>
+    </div>
+    <div class="browser-view-grid"><section class="browser-view-card" aria-label="owner preview">
+  <h3>Owner view</h3>
+  <div id="browser-view-owner-page" class="browser-view-picture">
+    <svg viewBox="0 0 360 150" role="img" aria-label="Original TGG studio desk illustration" focusable="false">
+      <rect width="360" height="150" rx="12" fill="#101c30"/>
+      <rect x="24" y="23" width="104" height="80" rx="8" fill="#264967"/>
+      <path d="M26 80l24-26 22 15 24-29 29 41v17H26z" fill="#41688b"/>
+      <circle cx="98" cy="47" r="9" fill="#8dcad7"/>
+      <path d="M175 96h150v9H175zm11 9v26h8v-26zm120 0v26h8v-26z" fill="#7183a1"/>
+      <rect x="203" y="48" width="65" height="37" rx="5" fill="#263d5e" stroke="#9bd6d9" stroke-width="2"/>
+      <path d="M235 85v8m-11 0h22" stroke="#95b0cf" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="292" cy="66" r="19" class="browser-view-glow"/>
+      <path d="M282 67h20l-4-11h-12zm10 1v22m-10 0h20" stroke="#e5dbbf" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </svg>
+    <strong id="browser-view-owner-lamp">Lamp off</strong>
+  </div>
+  <div id="browser-view-owner-checks" class="browser-view-picture" hidden>
+    <strong>Fixture checks</strong><p>Preview: local only</p><p>Input: three fixed actions</p><p>Saved data: none</p>
+  </div>
+  <div class="actions">
+    <button class="button secondary" type="button" data-browser-view-role="owner" data-browser-view-action="desk">Desk</button>
+    <button class="button secondary" type="button" data-browser-view-role="owner" data-browser-view-action="checks">Checks</button>
+    <button class="button secondary" type="button" data-browser-view-role="owner" data-browser-view-action="lamp">Toggle lamp</button>
+  </div>
+</section><section class="browser-view-card" aria-label="guest preview">
+  <h3>Guest view (simulated phone)</h3>
+  <div id="browser-view-guest-page" class="browser-view-picture">
+    <svg viewBox="0 0 360 150" role="img" aria-label="Original TGG studio desk illustration" focusable="false">
+      <rect width="360" height="150" rx="12" fill="#101c30"/>
+      <rect x="24" y="23" width="104" height="80" rx="8" fill="#264967"/>
+      <path d="M26 80l24-26 22 15 24-29 29 41v17H26z" fill="#41688b"/>
+      <circle cx="98" cy="47" r="9" fill="#8dcad7"/>
+      <path d="M175 96h150v9H175zm11 9v26h8v-26zm120 0v26h8v-26z" fill="#7183a1"/>
+      <rect x="203" y="48" width="65" height="37" rx="5" fill="#263d5e" stroke="#9bd6d9" stroke-width="2"/>
+      <path d="M235 85v8m-11 0h22" stroke="#95b0cf" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="292" cy="66" r="19" class="browser-view-glow"/>
+      <path d="M282 67h20l-4-11h-12zm10 1v22m-10 0h20" stroke="#e5dbbf" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </svg>
+    <strong id="browser-view-guest-lamp">Lamp off</strong>
+  </div>
+  <div id="browser-view-guest-checks" class="browser-view-picture" hidden>
+    <strong>Fixture checks</strong><p>Preview: local only</p><p>Input: three fixed actions</p><p>Saved data: none</p>
+  </div>
+  <div class="actions">
+    <button class="button secondary" type="button" data-browser-view-role="guest" data-browser-view-action="desk">Desk</button>
+    <button class="button secondary" type="button" data-browser-view-role="guest" data-browser-view-action="checks">Checks</button>
+    <button class="button secondary" type="button" data-browser-view-role="guest" data-browser-view-action="lamp">Toggle lamp</button>
+  </div>
+</section></div>
+  </div>
 </section>
 <section id="overview" class="metrics"><article class="metric"><span>Production tasks</span><strong id="m-total">0</strong><small>Across all departments</small></article><article class="metric"><span>Milestones attested</span><strong id="m-phases">0 / 8</strong><small>Team attestations</small></article><article class="metric"><span>Concept briefs</span><strong id="m-concepts">0</strong><small>Original game designs</small></article><article class="metric"><span>Release readiness</span><strong id="m-ready">0%</strong><small>Required release gates</small></article></section>
 <section class="panel" id="project"><div class="section-head"><div><span class="eyebrow">PROJECT FOUNDATION</span><h2>Game project profile</h2><p>Set the production target before tasks and budgets are committed.</p></div><span class="pill">Project-scoped</span></div><form id="project-form" class="form-grid"><label>Project title<input name="title" value="TGG World" required maxlength="90"></label><label>Production scale<select name="scale"><option value="indie">Indie</option><option value="aa">AA</option><option value="aaa" selected>AAA / tentpole</option></select></label><label>Primary engine<select name="engine"><option>Unreal Engine</option><option>Three.js / Browser</option><option>Unity</option><option>Hybrid / multi-runtime</option></select></label><label>Target platforms<input name="platforms" value="PC, Android" maxlength="120"></label><label>Genre / experience<input name="genre" value="Open-world entertainment career simulator" maxlength="120"></label><label>Planned budget (USD)<input name="budgetUsd" type="number" min="0" step="1000" value="0"></label><label>Target rating<select name="rating"><option>Everyone</option><option>Teen</option><option selected>Mature</option><option>Pending review</option></select></label><button class="button primary" type="submit">Save project profile</button></form><p class="note">Unreal TGG World and browser/Three.js TGG World remain separate runtime targets. This supervisor coordinates plans; it does not change either game's source or saves.</p></section>
@@ -29,4 +92,5 @@
 <dialog id="concept-dialog"><form id="concept-form" method="dialog"><div class="dialog-head"><h2>New game concept brief</h2><button type="button" class="close" data-close="concept-dialog">×</button></div><div class="form-grid"><label>Concept title<input name="title" required maxlength="100"></label><label>Design category<select name="category"><option>World / district</option><option>Level / mission</option><option>Character</option><option>Vehicle</option><option>Prop / equipment</option><option>Creature</option><option>Gameplay system</option><option>UI / UX</option><option>Environment / biome</option><option>VFX / lighting</option><option>Audio identity</option></select></label><label>Target platform<input name="platform" value="PC + Android"></label><label>Art direction<input name="artDirection" placeholder="Original TGG visual language"></label><label class="wide">Player fantasy / design purpose<textarea name="purpose" required rows="2"></textarea></label><label class="wide">Visual and functional description<textarea name="description" required rows="4"></textarea></label><label class="wide">Gameplay / interaction notes<textarea name="interaction" rows="2"></textarea></label></div><div class="dialog-actions"><button type="button" class="button secondary" data-close="concept-dialog">Cancel</button><button class="button primary" type="submit">Save concept</button></div></form></dialog>
 <dialog id="risk-dialog"><form id="risk-form" method="dialog"><div class="dialog-head"><h2>Log production risk</h2><button type="button" class="close" data-close="risk-dialog">×</button></div><div class="form-grid"><label>Risk title<input name="title" required maxlength="120"></label><label>Category<select name="category"><option>Scope</option><option>Schedule</option><option>Technical</option><option>Content / rights</option><option>Performance</option><option>Security / privacy</option><option>Platform / certification</option><option>Live operations</option></select></label><label>Probability (1–5)<input name="probability" type="number" min="1" max="5" value="3"></label><label>Impact (1–5)<input name="impact" type="number" min="1" max="5" value="3"></label><label>Owner<input name="owner" placeholder="Unassigned"></label><label>Status<select name="status"><option>Open</option><option>Mitigating</option><option>Accepted</option><option>Closed</option></select></label><label class="wide">Mitigation plan<textarea name="mitigation" required rows="3"></textarea></label></div><div class="dialog-actions"><button type="button" class="button secondary" data-close="risk-dialog">Cancel</button><button class="button primary" type="submit">Save risk</button></div></form></dialog>
 <dialog id="level-dialog"><form id="level-form" method="dialog"><div class="dialog-head"><h2>New level / mission blueprint</h2><button type="button" class="close" data-close="level-dialog">×</button></div><div class="form-grid"><label>Sequence title<input name="title" required maxlength="100"></label><label>Experience type<select name="type"><option>Open-world activity</option><option>Story mission</option><option>Dungeon / interior</option><option>Traversal / vehicle</option><option>Social / venue</option><option>Boss / set piece</option><option>Tutorial</option></select></label><label>Player goal<input name="goal" required maxlength="180"></label><label>Primary location<input name="location" required maxlength="120"></label><label class="wide">Beat / encounter flow<textarea name="beats" required rows="4" placeholder="1. Establish goal&#10;2. Player discovers route&#10;3. Challenge / choice&#10;4. Payoff and reward"></textarea></label><label class="wide">Success and failure conditions<textarea name="validation" rows="2"></textarea></label></div><div class="dialog-actions"><button type="button" class="button secondary" data-close="level-dialog">Cancel</button><button class="button primary" type="submit">Save blueprint</button></div></form></dialog>
+<script type="module" src="./src/browser-live-view.js"></script>
 <script type="module" src="./src/app.js"></script></body></html>
