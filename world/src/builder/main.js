@@ -962,6 +962,20 @@ async function downloadReport() {
 }
 
 function wireStatic() {
+  const workshopButton = $('open-3d-workshop');
+  workshopButton.addEventListener('click', async () => {
+    workshopButton.disabled = true;
+    try {
+      const { openWorldBuilder } = await import('../world/ui/world-builder.js');
+      openWorldBuilder({ initialTab: 'workshop', onClose: () => {
+        workshopButton.disabled = false;
+        workshopButton.focus();
+      } });
+    } catch {
+      workshopButton.disabled = false;
+      toast('3D Workshop could not open.');
+    }
+  });
   $('create-form').addEventListener('submit', (event) => { event.preventDefault(); createProject(); });
   $('existing-button').addEventListener('click', () => {
     $('history-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
