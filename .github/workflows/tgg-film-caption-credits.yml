@@ -1,0 +1,33 @@
+name: TGG Film Caption and Credits
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/src/film/caption-credits.mjs'
+      - 'world/src/ui/caption-credits*'
+      - 'world/test/film-caption-credits.test.js'
+      - 'world/scripts/test-film-caption-credits-browser.mjs'
+      - '.github/workflows/tgg-film-caption-credits.yml'
+permissions:
+  contents: read
+jobs:
+  caption-credits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test test/film-caption-credits.test.js
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the existing Film workspace and real local exports
+        run: node scripts/test-film-caption-credits-browser.mjs

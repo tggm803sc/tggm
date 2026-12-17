@@ -110,6 +110,7 @@ import {
 } from '../film/storyboard.js';
 import { CINEMATIC_TEMPLATES } from '../film/templates.js';
 import { buildFilmManifest } from '../film/manifest.js';
+import { openCaptionCreditsStudio } from './caption-credits-ui.js';
 import { previewShot, previewShotTransition, scrubFilm, startFilm, stopFilm } from '../film/director.js';
 import { recordFilm, recordShot, recorderSupported, saveRecording } from '../film/recorder.js';
 import { buildGameGLB, exportGameHTML } from '../game/exporter.js';
@@ -2400,6 +2401,9 @@ function buildFilmPanel(panel) {
             toast(result.label, 'info', 2200);
             window.setTimeout(() => { transitionOverlay.style.opacity = '0'; transitionOverlay.style.transform = 'translateX(0)'; }, 900);
           }, { icon: '⧉' }),
+          btn('Caption and Credits', () => openCaptionCreditsStudio(film, {
+            commit, download: downloadBlob, filename: sanitizeFilename(film.title || 'tgg-film') || 'tgg-film',
+          }), { icon: '▤' }),
           btn('Export manifest', () => {
             const manifest = buildFilmManifest(film, { projectName: app.project?.name, clips: app.project?.clips || [], cameras: listCameras() });
             const name = `${sanitizeFilename(film.title || 'tgg-film')}-manifest.json`;
