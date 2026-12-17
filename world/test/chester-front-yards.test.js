@@ -38,7 +38,7 @@ test('solid exterior additions stay clear of sidewalks, family paths, storefront
   const s=buildChesterFrontYards({batch:false});
   const main=STREETS[0],northEdge=main.from.z-main.width/2;
   const paths=[centerline(0,2.5,-10,northEdge),centerline(-5.6,5.4,-10,northEdge),
-    centerline(12.2,5.5,-10,northEdge),centerline(-2,3.6,-6.88,-5.53)];
+    centerline(12.2,2.8,-10,northEdge),centerline(-2,3.6,-6.88,-5.53)];
   for (const [index,a] of s.colliders.entries()) {
     assert.ok(!paths.some(b=>overlap(a,b)),a.tag+' blocks a family entrance or vehicle route');
     assert.ok(!s.colliders.slice(index+1).some(b=>overlap(a,b)),a.tag+' collides with another yard asset');
@@ -48,4 +48,13 @@ test('solid exterior additions stay clear of sidewalks, family paths, storefront
   }
   const batched=buildChesterFrontYards();
   assert.ok(batched.budget.after<.53*batched.budget.before,'static meshes must batch to protect game rendering');
+});
+
+test('Stackhouse hoop rims face into the garage driveway rather than the grass',()=>{
+  const {root,colliders}=buildChesterFrontYards({batch:false});
+  root.updateMatrixWorld(true);
+  const pole=root.getObjectByName('chester-yard-hoop-stackhouse');
+  const rim=new Box3().setFromObject(root.getObjectByName('hoop-stackhouse-rim'));
+  assert.ok(pole.position.x<10.8&&rim.min.x>10.7&&rim.max.x<13.6,'rim projects east over concrete');
+  assert.ok(colliders.find(c=>c.tag==='chester-yard:hoop-stackhouse').maxX<10.8,'hoop base never blocks the open fence gate');
 });

@@ -18,7 +18,8 @@ import { buildMusicBedroomProps } from './music-bedroom-props.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
-import { buildFamilyPropertyApproach, familyGarageDoor } from './family-property-approach.js';
+import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
+import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
@@ -866,16 +867,18 @@ function garage(root, colliders, withPracticals) {
     [(opening.minX + opening.maxX) / 2, (opening.height + CEILING) / 2, opening.sillZ]));
   root.add(box(5.55, 0.16, 8.5, ceilingMat, [11.925, CEILING + 0.08, 1.5]));
   const overhead = familyGarageDoor();
-  root.add(overhead.group);
+  const doorHardware=buildFamilyGarageBayDetail().root;
+  doorHardware.traverse(mesh=>{ if(mesh.isMesh)mesh.material=steel; });
+  root.add(overhead.group,doorHardware);
   const exteriorDoors = [overhead];
   const approach = buildFamilyPropertyApproach();
   root.add(approach.root);
   colliders.push(...approach.colliders);
   // Marks are flat and add no obstacle to the bay or door approach.
   const b = HOME_GARAGE_BAY;
-  for (const x of [b.minX,b.maxX]) root.add(box(0.048,0.008,b.maxZ-b.minZ,marker,[x,0.006,(b.minZ+b.maxZ)/2]));
-  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.minZ]));
-  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.maxZ]));
+  for (const x of [b.minX,b.maxX]) root.add(box(0.048,0.008,b.maxZ-b.minZ,marker,[x,0.071,(b.minZ+b.maxZ)/2]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.071,b.minZ]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.071,b.maxZ]));
   colliders.push({ minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench' });
   root.add(box(2.25,0.085,0.74,garageWorkbenchTop(),[11.375,0.89,-2.03]));
   for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {
@@ -924,15 +927,14 @@ function garage(root, colliders, withPracticals) {
   }
   root.add(box(1.19,0.035,0.64,steel,[13.705,0.948,-2.069]));
 
-  // Real housings with two cool fluorescent diffusers overhead and a
-  // warmer, single strip over the bench. The fixtures read on Mobile Low
+  // Real housings with warm diffusers overhead and a
+  // single strip over the bench; all share the same material. The fixtures read on Mobile Low
   // without adding any dynamic lights there.
-  const fluorescent = new THREE.MeshBasicMaterial({ color:'#dceef3' });
   const warmDiffuser = new THREE.MeshBasicMaterial({ color:'#ffdbac' });
   const strip = (width,x,y,z,bench = false) => {
     root.add(box(width+0.13,0.054,bench?0.115:0.24,steel,[x,y,z]));
     for (const delta of bench?[0]:[-0.061,0.061]) {
-      root.add(box(width,0.024,0.057,bench?warmDiffuser:fluorescent,[x,y-0.036,z+delta]));
+      root.add(box(width,0.024,0.057,warmDiffuser,[x,y-0.036,z+delta]));
     }
     for (const sign of [-1,1]) root.add(box(0.083,0.049,bench?0.112:0.232,concrete,[x+sign*(width/2+0.026),y-0.005,z]));
   };
@@ -1372,7 +1374,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   // doors, player furniture and all other names available as their real meshes.
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!(?:dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway)$)/],
+    keepNames: [/^(?!(?:dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount))$)/],
   });
 
   root.traverse(mesh=>{
@@ -1455,7 +1457,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       ...HOME_ROOMS.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: 0, y: 0, tag: room.id,
       })),
-      { minX:9,maxX:14.65,minZ:5.6,maxZ:9.6,top:0,y:0,tag:'garage-apron' },
+      garageConcreteGround(),
       // Concrete drive from the porch driveway to the garage gate.
       ...garageFitout.grounds,
       { minX:-9,maxX:14.65,minZ:9.4,maxZ:FAMILY_DRIVEWAY.homeZ+1.15,top:0,y:0,tag:'front-lawn' },

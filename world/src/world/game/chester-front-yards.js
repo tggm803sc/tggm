@@ -21,7 +21,7 @@ export function chesterFrontYardPlan() {
     if(row.player) return [...porch,
       {id:'mailbox-stackhouse',kind:'mailbox',x:-9.22,z:roadEdge-4.35,toward},
       {id:'cart-stackhouse',kind:'cart',x:15.34,z:-3.88,toward},
-      {id:'hoop-stackhouse',kind:'hoop',x:8.38,z:-7.82,toward,face:-1}];
+      {id:'hoop-stackhouse',kind:'hoop',x:9.81,z:-7.82,toward,face:1,backset:.44}];
     const side=Math.sign(drive.x-row.x)||1;
     // Park deep into private paving, before any porch apron. The remaining
     // driveway is clear from the curb; fleet envelopes describe real tyres.
@@ -80,17 +80,18 @@ export function buildChesterFrontYards({batch=true}={}){
       colliders.push(solidBox(id,x,z,.40,.61,1.28));
     } else {
       g.rotation.y=item.face*Math.PI*.5;
+      const arm=item.backset??0;
       g.add(box(.40,.095,.39,steel,[0,.047,0]),box(.097,2.85,.097,dark,[0,1.44,0]),
-        box(.082,.082,.57,dark,[0,2.78,.23]),box(.97,.56,.058,board,[0,2.92,.47]),
-        box(.36,.025,.014,white,[0,2.91,.507]),box(.024,.19,.014,white,[-.18,2.81,.507]),
-        box(.024,.19,.014,white,[.18,2.81,.507]));
+        box(.082,.082,.57+arm,dark,[0,2.78,.23+arm*.5]),box(.97,.56,.058,board,[0,2.92,.47+arm]),
+        box(.36,.025,.014,white,[0,2.91,.507+arm]),box(.024,.19,.014,white,[-.18,2.81,.507+arm]),
+        box(.024,.19,.014,white,[.18,2.81,.507+arm]));
       const ring=new THREE.Mesh(new THREE.TorusGeometry(.213,.017,7,18),rim);
-      ring.rotation.x=Math.PI*.5;ring.position.set(0,2.75,.71);g.add(ring);
+      ring.name=id+'-rim';ring.rotation.x=Math.PI*.5;ring.position.set(0,2.75,.71+arm);g.add(ring);
       const net=[];
       for(let n=0;n<10;n++){
         const a=n*Math.PI*.2,b=a+Math.PI*.21;
-        net.push(Math.cos(a)*.211,2.74,.71+Math.sin(a)*.211,Math.cos(b)*.134,2.50,.71+Math.sin(b)*.134);
-        net.push(Math.cos(a)*.211,2.74,.71+Math.sin(a)*.211,Math.cos(b-.42)*.134,2.50,.71+Math.sin(b-.42)*.134);
+        net.push(Math.cos(a)*.211,2.74,.71+arm+Math.sin(a)*.211,Math.cos(b)*.134,2.50,.71+arm+Math.sin(b)*.134);
+        net.push(Math.cos(a)*.211,2.74,.71+arm+Math.sin(a)*.211,Math.cos(b-.42)*.134,2.50,.71+arm+Math.sin(b-.42)*.134);
       }
       g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(net,3)),
         new THREE.LineBasicMaterial({color:'#f0e6d0'})));

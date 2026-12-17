@@ -42,3 +42,19 @@ test('adaptive budget and weather cannot clip Chester behind the player',()=>{
   assert.deepEqual(chesterVisibility('scene-corridor',old),old,'other places keep their own visibility budget');
   assert.deepEqual(chesterVisibility('scene-family-home',old),old,'indoor shot and near clip do not change');
 });
+
+test('concrete render and ground cover every metre from the bay through the apron and onto the street',()=>{
+  const home=buildFamilyHome({settings:{mobile:true,detail:'low',dynamicLights:0}});
+  const town=buildNeighbourhood({settings:{mobile:true,detail:'low',dynamicLights:0}});
+  for(const [world,offset] of [[home,0],[town,-CHESTER_HOUSE_SETBACK]]){
+    world.root.updateMatrixWorld(true);
+    const apron=new Box3().setFromObject(world.root.getObjectByName('family-garage-apron'));
+    const mouth=new Box3().setFromObject(world.root.getObjectByName('chester-garage-driveway-mouth'));
+    assert.ok(apron.max.y>=.06&&mouth.max.y>=.06,'both slabs sit above the lawn');
+    for(let z=0;z<24.49;z+=.05){
+      const local=z+offset;
+      assert.ok([apron,mouth].some(b=>b.min.x<12.2&&b.max.x>12.2&&b.min.z<=local&&b.max.z>=local),'paving gap at '+local);
+      assert.ok(world.grounds.some(g=>g.top>=.06&&g.minX<=12.2&&g.maxX>=12.2&&g.minZ<=local&&g.maxZ>=local),'physics ground gap at '+local);
+    }
+  }
+});

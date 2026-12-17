@@ -1,7 +1,7 @@
 /**
  * The Stackhouse property is a fixed landmark, not a streamed prop.
  * Draw the same garage cladding, apron and boundary on both sides of the
- * scene handoff. The detailed garage furnishings remain in the home scene.
+ * scene handoff. The continuous concrete is authored here exactly once.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -12,11 +12,19 @@ import { GARAGE_OVERHEAD, buildOverheadPanels } from './garage-overhead.mjs';
 
 const EAVE = 2.91;
 const SHELL = { left: 9.15, right: 14.65, back: -2.6, front: 5.6 };
+// Keep the apron top above the lawn, .001 m below the overlapping road
+// extension. The same slab runs beneath the door and back into the bay.
+export const FAMILY_GARAGE_CONCRETE = Object.freeze({minX:9.05,maxX:14.67,minZ:-2.62,maxZ:9.61,top:.064});
+export const garageConcreteGround = (shift=0) => {
+  const {minX,maxX,minZ,maxZ,top}=FAMILY_GARAGE_CONCRETE;
+  return { minX,maxX,minZ:minZ+shift,maxZ:maxZ+shift,top,y:top,tag:'garage-apron' };
+};
+const garage=FAMILY_GARAGE_CONCRETE;
 export const FAMILY_PROPERTY_PAVING = Object.freeze([
   ['family-porch-landing',6,.12,2.4,0,.06,8.2],
   ['family-porch-step',6,.12,.5,0,-.02,9.6],
   ['chester-family-driveway',5.4,.06,6,-5.6,.038,9.6],
-  ['family-garage-apron',5.65,.06,4,11.825,-.031,7.6],
+  ['family-garage-apron',garage.maxX-garage.minX,.08,garage.maxZ-garage.minZ,(garage.minX+garage.maxX)/2,garage.top-.04,(garage.minZ+garage.maxZ)/2],
 ]);
 
 export function familyGarageDoor() {
@@ -35,6 +43,7 @@ export function buildFamilyPropertyApproach() {
   const materials = {
     cladding: new THREE.MeshStandardMaterial({map:chesterFinish('clapboard'),color:'#c0b095',roughness:.87}),
     shingle: new THREE.MeshStandardMaterial({map:chesterFinish('shingles'),color:'#e3dbcd',roughness:.95}),
+    garageConcrete:new THREE.MeshStandardMaterial({map:chesterFinish('concrete'),color:'#b2ac9e',roughness:.95}),
     paving: new THREE.MeshStandardMaterial({map:chesterFinish('concrete'),color:'#a59e91',roughness:.95}),
     wood: new THREE.MeshStandardMaterial({map:chesterFinish('wornPaint'),color:'#70604e',roughness:.93}),
   };
@@ -46,7 +55,7 @@ export function buildFamilyPropertyApproach() {
     return m;
   }
   for(const [name,w,h,d,x,y,z] of FAMILY_PROPERTY_PAVING) {
-    const m=part(w,h,d,x,y,z,'paving',[2.4]);
+    const m=part(w,h,d,x,y,z,name==='family-garage-apron'?'garageConcrete':'paving',[2.4]);
     m.name=name;
   }
 

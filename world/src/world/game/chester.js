@@ -19,7 +19,7 @@ import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
-import { CHESTER_COURT, buildStreetballCourt } from './streetball-venues.js';
+import { CHESTER_COURT, buildStreetballCourt, streetballCourtPerimeter } from './streetball-venues.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
@@ -35,7 +35,8 @@ import { buildChesterFrontYards } from './chester-front-yards.js';
 import { buildChesterResidentialBlock } from './chester-residential-block.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { buildFamilyFrontage, buildStackhouseRoof } from './family-frontage.js';
-import { buildFamilyPropertyApproach, familyGarageDoor } from './family-property-approach.js';
+import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
+import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { buildHomeGrounds } from './home-grounds.js';
 import {
   NEIGHBORHOOD,
@@ -154,20 +155,14 @@ function stackhouse(root, row, colliders) {
   group.add(box(.058,.058,.07,BRASS_POLISHED,[.64,1.03,7.325]));
   const approach=buildFamilyPropertyApproach();
   const overhead=familyGarageDoor();
-  group.add(approach.root,overhead.group);
-  // A real concrete bay continues behind the raised door after transfer.
-  const bayFloor=box(5.5,.05,8.2,new THREE.MeshStandardMaterial({
-    color:0x726b5e,map:chesterFinish('concrete'),roughness:.95,
-  }),[11.9,-.02,1.5]);
-  projectChesterUV(bayFloor.geometry,2.4);
-  bayFloor.name='chester-garage-visible-bay-floor';
-  group.add(bayFloor);
+  const bayDetail=buildFamilyGarageBayDetail({town:true});
+  group.add(approach.root,overhead.group,bayDetail.root);
   // Preserve the neighborhood route; the approach fence is solid only inside the property scene.
   const yard=new THREE.Group();
   yard.name='chester-stackhouse-yard';
   const propertyColliders=[];
   buildHomeGrounds({root:yard,colliders:propertyColliders,withLight:false});
-  colliders.push(...[...propertyColliders,...approach.colliders].map(c=>({...c,minZ:c.minZ+row.z,maxZ:c.maxZ+row.z})));
+  colliders.push(...[...propertyColliders,...approach.colliders,...bayDetail.colliders].map(c=>({...c,minZ:c.minZ+row.z,maxZ:c.maxZ+row.z})));
   batchStaticScene(yard);
   group.add(yard);
   root.add(group);
@@ -323,7 +318,7 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
 
 function playArea(root) {
   for (const offset of [-7, -4, 4, 7]) {
-    root.add(box(1.8, 0.5, 0.6, HOUSE_PORCH, [PARK.x + offset, 0.25, PARK.z + 6]));
+    root.add(box(1.8, 0.5, 0.6, HOUSE_PORCH, [PARK.x + offset, 0.25, PARK.z + 10.1]));
   }
 }
 
@@ -482,13 +477,32 @@ function plantPlacements() {
 const CHESTER_PLANTS=plantPlacements();
 const plantInstance=(x,z,h,i)=>({x,y:-.022,z,w:h*(.84+(i%3)*.086),h,d:h*(.79+(i%4)*.087),ry:i*1.77});
 
+const COURT_NO_GROWTH=streetballCourtPerimeter(CHESTER_COURT.id);
+function clearCourtVegetation(instances, geometry){
+  // Reject the whole rotated plant/canopy, not just its trunk center.
+  // In particular a tree a metre outside the margin can overhang it.
+  geometry.computeBoundingBox();
+  const bounds=new THREE.Box3(), axis=new THREE.Vector3(0,1,0);
+  const position=new THREE.Vector3(), scale=new THREE.Vector3(), quaternion=new THREE.Quaternion(), matrix=new THREE.Matrix4();
+  return instances.filter(({x,y,z,w,h,d,ry=0})=>{
+    position.set(x,y,z);scale.set(w,h,d);quaternion.setFromAxisAngle(axis,ry);
+    bounds.copy(geometry.boundingBox).applyMatrix4(matrix.compose(position,quaternion,scale));
+    return bounds.max.x<COURT_NO_GROWTH.minX||bounds.min.x>COURT_NO_GROWTH.maxX||
+      bounds.max.z<COURT_NO_GROWTH.minZ||bounds.min.z>COURT_NO_GROWTH.maxZ;
+  });
+}
+function courtSafeTreeBatch(instances,name,species,{distant=false}={}){
+  const geometry=chesterPlantGeometry(species,{distant});
+  return instancedBoxes(BOTANICAL,clearCourtVegetation(instances,geometry),name,geometry);
+}
+
 function buildGroundcover(shrubs,grass) {
   // Two prototypes, one opaque draw. Their small total triangle count is
   // cheaper to merge than spending another entire vegetation material pass.
   const parts=[];
   for(const [species,instances] of [['shrub',shrubs],['grass',grass]]) {
     const geom=chesterPlantGeometry(species);
-    for(const p of instances) parts.push(geom.clone().scale(p.w,p.h,p.d).rotateY(p.ry).translate(p.x,p.y,p.z));
+    for(const p of clearCourtVegetation(instances,geom)) parts.push(geom.clone().scale(p.w,p.h,p.d).rotateY(p.ry).translate(p.x,p.y,p.z));
     geom.dispose();
   }
   const object=new THREE.Mesh(mergeGeometries(parts),BOTANICAL);
@@ -564,8 +578,8 @@ function buildChesterPlantings(root) {
         w:a.distanceTo(b)+.031,h:.028,d:.027,ry:-Math.atan2(b.z-a.z,b.x-a.x),rz:Math.atan2(b.y-a.y,b.x-a.x)});
     }
   });
-  root.add(instancedBoxes(BOTANICAL,oaks,'chester-lot-canopies',chesterPlantGeometry('oak')),
-    instancedBoxes(BOTANICAL,pines,'chester-lot-pines',chesterPlantGeometry('pine')),
+  root.add(courtSafeTreeBatch(oaks,'chester-lot-canopies','oak'),
+    courtSafeTreeBatch(pines,'chester-lot-pines','pine'),
     buildGroundcover(shrubs,grass));
   const c=new THREE.Color();
   const wood=instancedBoxes(pbrMaterial('oak-dark',{color:0xe6ded1}),trunks,'chester-lot-utility-poles',
@@ -691,8 +705,8 @@ function buildStreetGround(root) {
   for(const {x,z,h,i,distant,isPine} of CHESTER_PLANTS) {
     if(distant) (isPine?pines:oaks).push(plantInstance(x,z,h,i));
   }
-  root.add(instancedBoxes(BOTANICAL,oaks,'chester-horizon-oaks',chesterPlantGeometry('oak',{distant:true})));
-  root.add(instancedBoxes(BOTANICAL,pines,'chester-horizon-pines',chesterPlantGeometry('pine',{distant:true})));
+  root.add(courtSafeTreeBatch(oaks,'chester-horizon-oaks','oak',{distant:true}));
+  root.add(courtSafeTreeBatch(pines,'chester-horizon-pines','pine',{distant:true}));
 }
 
 /** View from the Stackhouse porches and garage. No second traffic system,
@@ -939,7 +953,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   });
 
   const grounds = [
-    ...(!includeStackhouse?streetGrounds:[]),
+    ...(includeStackhouse?[garageConcreteGround(-CHESTER_HOUSE_SETBACK)]:streetGrounds),
     { minX: CHESTER_BLOCK.west-6, maxX: CHESTER_BLOCK.east+2, minZ: CHESTER_BLOCK.north-4, maxZ: CHESTER_BLOCK.south+2, top: 0, y: 0, tag: 'ground' },
     { minX: TOWN_EXIT.from.x, maxX: TOWN_EXIT.to.x, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
     ...(includeStackhouse?[
