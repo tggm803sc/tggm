@@ -1534,6 +1534,64 @@ index 4a92172fbe3ed15ef6a1ffce3e0373e1834b25b9..7978e0a488939259778d53f5334bc45f
    }));
    mesh.name='family-living-plant';
    mesh.position.set(x,0,z);
+diff --git a/world/src/world/game/household-cast.js b/world/src/world/game/household-cast.js
+index 54bbeb00aa8e83320c357cb749512fed724b0f6a..56e520d709408ef45c701ca8ad65c79c37b6a52e 100644
+--- a/world/src/world/game/household-cast.js
++++ b/world/src/world/game/household-cast.js
+@@ -33,6 +33,7 @@ export function createHouseholdVisual(id, {
+   let styledHair = null;
+   let idleAction = null;
+   let talkAction = null;
++  let motionTime = 0;
+   const materials = new Map();
+   let hasFallback = true;
+   function releaseFallback() {
+@@ -71,7 +72,6 @@ export function createHouseholdVisual(id, {
+     if (status === 'disposed') return false;
+     if (!resource?.scene) throw new Error('Missing household cast scene');
+     const idle = resource.roleClip?.('idle');
+-    if (!idle) throw new Error('Missing household idle clip');
+     model = cloneSkinned(resource.scene);
+     mixer = new THREE.AnimationMixer(model);
+     let skinned = 0;
+@@ -119,10 +119,10 @@ export function createHouseholdVisual(id, {
+     model.scale.setScalar(resource.scale || 1);
+     model.position.y = resource.groundOffset || 0;
+     holder.add(model);
+-    idleAction = mixer.clipAction(idle);
++    idleAction = idle ? mixer.clipAction(idle) : null;
+     const talk = resource.roleClip?.('talk');
+-    talkAction = talk && talk !== idle ? mixer.clipAction(talk) : idleAction;
+-    action = idleAction.play();
++    talkAction = talk && talk !== idle ? mixer.clipAction(talk) : null;
++    action = idleAction?.play() || null;
+     mixer.update(0);
+     root.add(holder);
+     releaseFallback();
+@@ -142,13 +142,20 @@ export function createHouseholdVisual(id, {
+     get outfit() { return spec.outfit; },
+     update(delta, talking) {
+       if (status !== 'authored') return false;
+-      const next = talking ? talkAction : idleAction;
++      const next = (talking && talkAction) || idleAction;
+       if (next !== action) {
+-        next.reset().setEffectiveWeight(1).play();
+-        action.crossFadeTo(next, 0.22, false);
++        next?.reset().setEffectiveWeight(1).play();
++        if (next && action) action.crossFadeTo(next, 0.22, false);
++        else action?.fadeOut(0.22);
+         action = next;
+       }
+       mixer.update(delta);
++      // A valid household rig is still preferable to a proxy when an idle
++      // or talk clip is absent. Shift its stance without moving its anchor.
++      motionTime += Math.max(0, Math.min(delta, 0.1));
++      const needsMotion = !next || (talking && !talkAction);
++      const targetYaw = needsMotion ? Math.sin(motionTime * (talking ? 3.2 : 1.4)) * (talking ? 0.07 : 0.035) : 0;
++      holder.rotation.y += (targetYaw - holder.rotation.y) * Math.min(1, delta * 8);
+       return true;
+     },
+     dispose() {
 diff --git a/world/src/world/game/music-bedroom-props.js b/world/src/world/game/music-bedroom-props.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..682e48e3e55d51e535b812679baab80e99bff908
@@ -2366,6 +2424,24 @@ index 0000000000000000000000000000000000000000..9713bb60a532bba9a2e3d4901cb3a18c
 +  const cue = Math.max(0, position);
 +  return loop ? cue % length : cue < length ? cue : null;
 +}
+diff --git a/world/src/world/game/venue-prompt.js b/world/src/world/game/venue-prompt.js
+index 287bf5243cf419e3129f7534b3763c2f38d644d7..a92c0b9884f2b4d5514190bbc878383237a1126e 100644
+--- a/world/src/world/game/venue-prompt.js
++++ b/world/src/world/game/venue-prompt.js
+@@ -36,9 +36,12 @@ export function ringPrompt({
+   if (ring !== 'shift') return { action: 'none', label: '' };
+   if (!open) return closed;
+   if (career?.available && career.venue?.id === venue.id) {
++    const pay = career.track.id === 'entrepreneur' && venue.id === 'the-vault'
++      ? `Earn $${career.pay} · No shift fee`
++      : `$${career.pay}`;
+     return {
+       action: 'career',
+-      label: `Press E to ${career.track.verb} · $${career.pay} · ${career.rank?.name || ''}`,
++      label: `Press E to ${career.track.verb} · ${pay} · ${career.rank?.name || ''}`,
+       career,
+     };
+   }
 diff --git a/world/src/world/geo/guidance.js b/world/src/world/geo/guidance.js
 index 1a2d682170c4b62bfbe0e104adf16c1379d04f24..a5c6e9675431a9d0b30edf4304a41f6be277b9e5 100644
 --- a/world/src/world/geo/guidance.js
@@ -3009,6 +3085,28 @@ index 0000000000000000000000000000000000000000..b011b5ccfdfafa377a5560a67d68a9a9
 +    assert.equal(advanceMindset(done, plan, desk), null);
 +  }
 +});
+diff --git a/world/test/household-cast.test.js b/world/test/household-cast.test.js
+index bd34d4dcb14e5b2a2e8c154390b98f23f119d102..1f08aca6ec333fd085439602f9fe861377e09e76 100644
+--- a/world/test/household-cast.test.js
++++ b/world/test/household-cast.test.js
+@@ -104,3 +104,17 @@ test('leaving the house during retry delay does not start another fetch', async
+   assert.equal(await visual.ready, false);
+   assert.equal(attempts, 1);
+ });
++
++test('a valid rig with no idle or talk clip retains its identity and shifts stance', async () => {
++  const resource = { ...source(), roleClip: () => null };
++  const nia = createHouseholdVisual('nia-stackhouse', { fallback: fallback(), load: async () => resource });
++  nia.root.position.set(1, 0, 2);
++  assert.equal(await nia.ready, true);
++  assert.equal(nia.status, 'authored');
++  assert.ok(nia.root.getObjectByProperty('isSkinnedMesh', true));
++  const holder = nia.root.children[0];
++  assert.equal(nia.update(0.1, true), true);
++  assert.notEqual(holder.rotation.y, 0);
++  assert.deepEqual(nia.root.position.toArray(), [1, 0, 2]);
++  nia.dispose();
++});
 diff --git a/world/test/i77-traffic-clearance.test.js b/world/test/i77-traffic-clearance.test.js
 index 9c2ea6cdd8e50cfe724ed91e31fc0cc7f6013c78..7da5005497ecf44048e7502ef8d67c688c5b8896 100644
 --- a/world/test/i77-traffic-clearance.test.js
@@ -3489,4 +3587,66 @@ index 0000000000000000000000000000000000000000..3be037c375f1140a5dda5d228f7b1279
 +  assert.equal(studioTrackOffset(7, 3), null);
 +  assert.equal(studioTrackOffset(7, 3, true), 1);
 +  assert.equal(studioTrackOffset(0, 0, true), null);
++});
+diff --git a/world/test/world-venue-prompt.test.js b/world/test/world-venue-prompt.test.js
+index f88062ef77f5b84a664b4be7cd36baf313945dc5..cd2ec44648631eec127b01f99e52874a0456d138 100644
+--- a/world/test/world-venue-prompt.test.js
++++ b/world/test/world-venue-prompt.test.js
+@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
+ 
+ import { ringPrompt } from '../src/world/game/venue-prompt.js';
+ import { venueById } from '../src/world/venues.js';
++import { applyCareerWork, careerWork } from '../src/world/careers.js';
++import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
+ 
+ const VAULT = venueById('the-vault');
+ const HOURS = '20:00 – 03:00';
+@@ -120,3 +122,48 @@ test('a support bill opens the ring outside ordinary hours, and nothing else', (
+     'the work station stays shut even when the bill is on',
+   );
+ });
++
++
++test('the Vault entrepreneur shift discloses pay and no fee before settling only once', () => {
++  const { save } = createCareerSave({
++    profile: { id: 'vault-cost-fixture', name: 'Disposable shift', careerId: 'entrepreneur', cash: 900, districtId: 'runway' },
++  });
++  const day = 1;
++  const hour = 21;
++  const action = { venueId: VAULT.id, day, hour };
++  const work = careerWork(save, { day, hour });
++  const offer = ringPrompt({ ring: 'shift', venue: VAULT, open: true, career: work, hoursLabel: HOURS });
++  assert.equal(offer.action, 'career');
++  assert.equal(offer.label, 'Press E to close the room deal · Earn $320 · No shift fee · Hustler');
++  assert.equal(offer.career.pay, 320);
++
++  const closed = ringPrompt({ ring: 'shift', venue: VAULT, open: false, career: careerWork(save, { day, hour: 12 }), hoursLabel: HOURS });
++  assert.equal(closed.label, 'The Vault is closed · doors 20:00 – 03:00');
++  assert.equal(applyCareerWork(save, { ...action, hour: 12 }), null);
++  assert.equal(applyCareerWork(save, { ...action, venueId: 'harborline' }), null);
++
++  const result = applyCareerWork(save, action);
++  assert.equal(result.cash, 320);
++  assert.equal(result.save.profile.cash, save.profile.cash + 320, 'no fee or extra award');
++  assert.equal(result.save.world.career.history.length, 1);
++  assert.equal(applyCareerWork(result.save, action), null, 'ordinary duplicate settlement is refused');
++
++  const values = new Map();
++  const storage = {
++    getItem: (key) => values.get(key) ?? null,
++    setItem: (key, value) => values.set(key, value),
++    removeItem: (key) => values.delete(key),
++  };
++  assert.ok(writeSave(result.save, storage).ok);
++  const restored = loadSave(result.save.slot, storage).save;
++  assert.equal(restored.profile.cash, 1220);
++  assert.equal(restored.world.career.history.length, 1);
++  assert.equal(applyCareerWork(restored, action), null, 'restored duplicate settlement is refused');
++
++  const worked = careerWork(restored, { day, hour });
++  const closedOut = ringPrompt({
++    ring: 'shift', venue: VAULT, open: true, career: worked,
++    shiftDone: worked.workedToday && worked.venue?.id === VAULT.id, hoursLabel: HOURS,
++  });
++  assert.deepEqual(closedOut, { action: 'shift-done', label: 'Shift done today · back tomorrow' });
 +});

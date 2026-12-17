@@ -19,15 +19,15 @@ concurrency:
 jobs:
   first-playable:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       EXPECTED_REPO: tggm803sc/tggm
       EXPECTED_REF: refs/heads/codex/full-repo-consolidation-20261216
       AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
       AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
       MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
-      EXPECTED_PATCH_SHA256: 0274cd94c8fdbbe2b201756c0d1e88b71d2cf23d1b85cd752b82c19600b868e3
-      EXPECTED_PATCHED_TREE: f9ca8d0f0b37c0262716a979771b0250698fbed9
+      EXPECTED_PATCH_SHA256: 041b83438d365fd5dde74cfc9cf679c85a866fe66d615e61f452e685067e2e58
+      EXPECTED_PATCHED_TREE: 6652ed1192e13dbf61d460c35d364451e1142ae7
       PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
       SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
@@ -36,6 +36,12 @@ jobs:
       PEDAL_FILE: docs/consolidation-20261216/verify-472-pedal-pixels.mjs
       OUTFIT_FILE: docs/consolidation-20261216/verify-687-licensed-outfits.cjs
       GATE_FILE: .github/workflows/pr-867-preview-gate.yml
+      PACK_FILE: docs/consolidation-20261216/pack-localhost-preview.py
+      PREVIEW_SMOKE_FILE: docs/consolidation-20261216/verify-localhost-preview.mjs
+      CUT_FILE: docs/consolidation-20261216/playable-cut-disposition.csv
+      BETA_SCRIPT: docs/consolidation-20261216/beta-watch/scripts/ai_beta_watch.mjs
+      BETA_PACKAGE: docs/consolidation-20261216/beta-watch/package.json
+      BETA_LOCK: docs/consolidation-20261216/beta-watch/package-lock.json
       VERIFIED_BROWSER_TREE: 4df3e811667637d0b42f63514c053ce6ef6a9176
       VERIFIED_BROWSER_RUN: '49920940521'
       VERIFIED_PEDAL_RUN: '49925531202'
@@ -86,7 +92,7 @@ jobs:
           git diff --no-renames --name-only -z "$before" "$GITHUB_SHA" > "$gate/carrier-push-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE"|\
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE"|"$PACK_FILE"|"$PREVIEW_SMOKE_FILE"|"$CUT_FILE"|"$BETA_SCRIPT"|"$BETA_PACKAGE"|"$BETA_LOCK"|\
               docs/consolidation-20261216/TGG-400-PR-SWEEP-CHECKPOINT.md|\
               docs/consolidation-20261216/disposition-manifest.csv) ;;
               *) printf 'Unexpected cumulative carrier path: %q\n' "$path" >&2; exit 1 ;;
@@ -94,11 +100,11 @@ jobs:
           done < "$gate/carrier-all-paths"
           while IFS= read -r -d '' path; do
             case "$path" in
-              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE") ;;
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE"|"$PACK_FILE"|"$PREVIEW_SMOKE_FILE"|"$CUT_FILE"|"$BETA_SCRIPT"|"$BETA_PACKAGE"|"$BETA_LOCK") ;;
               *) printf 'Unexpected path in triggering push: %q\n' "$path" >&2; exit 1 ;;
             esac
           done < "$gate/carrier-push-paths"
-          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$PEDAL_FILE" "$OUTFIT_FILE" "$GATE_FILE"; do
+          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$PEDAL_FILE" "$OUTFIT_FILE" "$GATE_FILE" "$PACK_FILE" "$PREVIEW_SMOKE_FILE" "$CUT_FILE" "$BETA_SCRIPT" "$BETA_PACKAGE" "$BETA_LOCK"; do
             mode="$(git ls-tree "$GITHUB_SHA" -- "$path" | cut -d ' ' -f 1)"
             [[ "$mode" == 100644 ]]
           done
@@ -109,6 +115,16 @@ jobs:
           git show "$GITHUB_SHA:$PEDAL_FILE" > "$gate/verify-472-pedal-pixels.mjs"
           git show "$GITHUB_SHA:$OUTFIT_FILE" > "$gate/verify-687-licensed-outfits.cjs"
           git show "$GITHUB_SHA:$WEST_FILE" > "$gate/verify-west-end-northbound.mjs"
+          git show "$GITHUB_SHA:$PACK_FILE" > "$gate/pack-localhost-preview.py"
+          git show "$GITHUB_SHA:$PREVIEW_SMOKE_FILE" > "$gate/verify-localhost-preview.mjs"
+          git show "$GITHUB_SHA:$CUT_FILE" > "$gate/playable-cut-disposition.csv"
+          mkdir -p "$gate/beta-watch/scripts"
+          git show "$GITHUB_SHA:$BETA_SCRIPT" > "$gate/beta-watch/scripts/ai_beta_watch.mjs"
+          git show "$GITHUB_SHA:$BETA_PACKAGE" > "$gate/beta-watch/package.json"
+          git show "$GITHUB_SHA:$BETA_LOCK" > "$gate/beta-watch/package-lock.json"
+          python3 -c 'import csv,sys; rows=list(csv.DictReader(open(sys.argv[1]))); assert len(rows)==len({r["pr"] for r in rows})==400' "$gate/playable-cut-disposition.csv"
+          [[ "$(sha256sum "$gate/pack-localhost-preview.py" | cut -d ' ' -f 1)" == "d9a04c9ef68d0acb676c06905023faf03364e1d33d91d884a94a9dd2d7374c6b" ]]
+          [[ "$(sha256sum "$gate/verify-localhost-preview.mjs" | cut -d ' ' -f 1)" == "803304488f6d51fcc0b38c5e29b92c4db28c7460d5782254c0a557cddd5e503c" ]]
       - name: Seal reviewed patch; apply only to a disposable detached checkout
         id: apply-lock
         shell: bash
@@ -192,6 +208,10 @@ jobs:
           world/test/world-horizon-shell-batching.test.js
           world/test/world-studio-take-review.test.js
           world/test/world-studio-transport.test.js
+          world/src/world/game/household-cast.js
+          world/src/world/game/venue-prompt.js
+          world/test/household-cast.test.js
+          world/test/world-venue-prompt.test.js
           PATHS
           git worktree add --detach "$work" "$AUDITED_BASE_SHA"
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
@@ -209,7 +229,7 @@ jobs:
                   raise SystemExit('patch includes binary, rename, or unexpected record')
               got.append(fields[2])
           if records[-1] or sorted(got) != expected:
-              raise SystemExit('patch does not target exactly the fifty-five approved source/test paths')
+              raise SystemExit('patch does not target exactly the fifty-nine approved source/test paths')
           PY
           git -C "$work" apply --check --index "$patch"
           git -C "$work" apply --index "$patch"
@@ -227,7 +247,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_PIN }}
-      - name: Syntax-check the fifty-five patched modules and carrier smoke
+      - name: Syntax-check the fifty-nine patched modules and carrier smoke
         id: syntax
         shell: bash
         run: |
@@ -245,6 +265,7 @@ jobs:
           node --check "$TGG_GATE_DIR/verify-472-pedal-pixels.mjs"
           node --check "$TGG_GATE_DIR/verify-687-licensed-outfits.cjs"
           node --check "$TGG_GATE_DIR/verify-west-end-northbound.mjs"
+          node --check "$TGG_GATE_DIR/beta-watch/scripts/ai_beta_watch.mjs"
       - name: Install only the pinned World lockfile dependencies
         id: install
         shell: bash
@@ -424,7 +445,51 @@ jobs:
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" &&
              "$(git -C "$work" write-tree)" == "$EXPECTED_PATCHED_TREE" ]]
           git -C "$work" diff --exit-code -- . ":(exclude)world/public/game-runtime.js"
-      - name: Record exact test-only receipt (no uploads)
+      - name: Build and prove the localhost-only ZIP
+        id: package-preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          gate="$TGG_GATE_DIR"
+          work="$gate/source"
+          preview="$gate/preview-overlay"
+          dest="$gate/localhost-preview"
+          package_path="$gate/tgg-world-867-localhost.zip"
+          mkdir "$preview"
+          git -C "$work" archive "$EXPECTED_PATCHED_TREE" world | tar -x -C "$preview"
+          ln -s "$work/world/node_modules" "$preview/world/node_modules"
+          python3 "$gate/pack-localhost-preview.py" prepare "$preview/world"
+          mapfile -t installed < "$gate/runner-browser.txt"
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            cd "$1"
+            exec runuser -u "$2" -- env -i HOME="$3" PATH="$4:/usr/bin:/bin" "$4/npm" run build
+          ' bash "$preview/world" "$(id -un)" "$HOME" "$(dirname "$(command -v node)")"
+          python3 "$gate/pack-localhost-preview.py" package "$preview/world/dist" --dest "$dest" \
+            --archive "$package_path" --kit "$gate/beta-watch" --tree "$EXPECTED_PATCHED_TREE" --carrier "$GITHUB_SHA" --run "$GITHUB_RUN_ID"
+          python3 -m zipfile -t "$package_path"
+          extracted="$gate/localhost-zip-proof"
+          mkdir "$extracted"
+          python3 -m zipfile -e "$package_path" "$extracted"
+          (cd "$extracted" && sha256sum --quiet -c SHA256SUMS)
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin "$3" "$4" "$5" "$6" "$7"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$gate/verify-localhost-preview.mjs" \
+            "$extracted" "$work/world/node_modules/playwright/index.mjs" "${installed[0]}"
+          bash "$gate/check-refs"
+          printf 'zip=%s\n' "$package_path" >> "$GITHUB_OUTPUT"
+      - name: Upload verified localhost ZIP only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tgg-world-867-localhost
+          path: ${{ steps.package-preview.outputs.zip }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Record exact source and checks receipt
         if: always()
         shell: bash
         env:
