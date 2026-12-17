@@ -1,4 +1,4 @@
-import { mountExit65Gantry } from './chester-sc9-rural.js';
+import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
 /**
@@ -69,8 +69,6 @@ const OFF_RAMP = Object.freeze({
   width: 7.6,
 });
 
-const NORTH = { minX: 0.4, maxX: 13.6 };
-const SOUTH = { minX: 18.4, maxX: 31.6 };
 // The northbound outside edge is x < 0. The old fuel lot was on the
 // far side of the opposite carriageway and behind the continuous median.
 // These points are shared by the asphalt, minimap and driveability tests.
@@ -104,8 +102,7 @@ function paintMaterial(color) {
   return paintMaterials.get(color);
 }
 
-const LANES_N = [2.6, 6.6, 10.6];
-const LANES_S = [21.4, 25.4, 29.4];
+const [LANES_N, LANES_S] = EXIT65_LANES;
 const RETURN_ROAD = { from: { x: 25, z: 130 }, to: { x: 2, z: 58 }, width: 7, label: 'Exit 78 · Chester' };
 
 /**
@@ -288,10 +285,13 @@ export function buildCorridor({ settings = {} } = {}) {
   grounds.push({ minX: SOUTH.minX - 1.6, maxX: SOUTH.maxX + 1.6, minZ: 74, maxZ: LENGTH, top: 0.07, y: 0.07, tag: 'i77-south' });
 
   const laneMarkings = corridorMarkings();
-  for (const mark of laneMarkings) paintSegment(root, mark);
+  for (const mark of laneMarkings) {
+    if (!/^(north-apron-outside-edge|north-taper-line|north-gore-chevron)$/.test(mark.kind)) paintSegment(root, mark);
+  }
+  addExit65Ramp(root,roadMat,grounds);
 
   // Open only the northbound outside shoulder where the access roads meet it.
-  guardRail(root, -0.9, 78, 217);
+  guardRail(root, -0.9, 120, 217);
   guardRail(root, -0.9, 266, 408);
   guardRail(root, -0.9, 510, 691);
   guardRail(root, -0.9, 760, LENGTH);
@@ -312,10 +312,10 @@ export function buildCorridor({ settings = {} } = {}) {
   studs.computeBoundingSphere();
   root.add(studs);
   for (const [from, to] of MEDIAN_SEGMENTS) {
-    guardRail(root, 15.9, from, to, '#b9bdc0');
+    addJerseyDivider(root,from,to);
     // The visible divider must also stop a vehicle. Both authored openings
     // remain clear; the collision interval is identical to the rail mesh.
-    colliders.push({ minX: 15.84, maxX: 15.96, minZ: from, maxZ: to, tag: 'median-guardrail', maxY: 0.76 });
+    colliders.push({ minX: 15.54, maxX: 16.46, minZ: from, maxZ: to, tag: 'median-guardrail', maxY: 0.93 });
   }
 
   // --- The road out of town -------------------------------------------------
@@ -326,7 +326,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const gravel = material('#6d675c', { roughness: 1 });
   const outbound=buildChesterOutboundApproach({roadMat});
   root.add(outbound.root);grounds.push(...outbound.grounds);colliders.push(...outbound.colliders);
-  mountExit65Gantry(root);
+  addExit65Structures(root,{colliders,roadMat});
   root.add(box(2.2, 0.05, 86, gravel, [-6.1, 0.03, 43]));
   root.add(box(2.2, 0.05, 86, gravel, [6.1, 0.03, 43]));
   guardRail(root, -8.4, 6, 80);
@@ -771,26 +771,28 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(0.5, 9.2, 0.5, material('#6b4f34'), [15, 4.6, 924]));
   root.add(box(17, 0.5, 0.6, material('#6b4f34'), [7, 9.2, 924]));
 
-  // Moving traffic: northbound and southbound, cars and two trucks.
+  // Moving traffic: northbound and southbound, sedans, SUVs and semis.
   const colors = ['#8c4a45', '#3f5f7a', '#6d7175', '#b8b3a3', '#2f4a3d', '#7a5c3e'];
-      for (let i = 0; i < 9; i += 1) {
+  for (let i = 0; i < 9; i += 1) {
     const northbound = i % 2 === 0;
-    const truck = i === 3 || i === 7;
-    const car = trafficCar(colors[i % colors.length], truck);
+    const truck = i === 2 || i === 5 || i === 7;
+    const kind=truck?'semi':i%3===1?'suv':'sedan';
+    const car = makeInterstateVehicle(kind,colors[i % colors.length]);
     root.add(car);
     let x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
-    let z = 60 + i * 88;
+    let z = [91,124,176,324,412,500,588,676,764][i];
     // Every car sits on its own carriageway, and nosing its way onto SC-9 it
     // shares the merge with the drive-home ramp: a car parked there blocks the
     // return trip before it has left the corridor. Each one keeps its own lane,
     // just further down the road, so a crowded merge never removes traffic.
     const halfWidth = truck ? 1.3 : 1.05;
-    const halfLength = truck ? 3.4 : 2.25;
+    const halfLength = truck ? 6.05 : kind==='suv'?2.29:2.16;
     const swath = { minX: x - halfWidth, maxX: x + halfWidth, minZ: z - halfLength, maxZ: z + halfLength };
     while (insideReturnLane(x, z, 4.5, { ...swath, minZ: z - halfLength, maxZ: z + halfLength })) {
       z = northbound ? z + 34 : z - 34;
     }
-    const collider = { minX: x - halfWidth, maxX: x + halfWidth, minZ: z - halfLength, maxZ: z + halfLength, tag: 'traffic', maxY: truck ? 2.8 : 1.5 };
+    car.position.set(x,.04,z);car.rotation.y=northbound?0:Math.PI;
+    const collider = { minX: x - halfWidth, maxX: x + halfWidth, minZ: z - halfLength, maxZ: z + halfLength, tag: 'traffic', maxY: truck ? 3.85 : kind==='suv'?1.72:1.5 };
     colliders.push(collider);
     traffic.push({
       mesh: car,
