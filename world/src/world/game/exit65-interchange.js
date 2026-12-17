@@ -147,7 +147,6 @@ export function addExit65Ramp(root,roadMat,grounds) {
 export function buildExit65Preview(roadMat,{mobile=false}={}) {
   const root=new THREE.Group();root.name='chester-exit65-visible-interchange';
   const anchor=exit65PreviewPosition(0,0);
-  root.position.set(anchor.x,0,anchor.z);root.rotation.y=Math.PI/2;
   const slab=(name,lo,hi,a,b,y=.036)=>{
     const m=box(hi-lo,.06,b-a,roadMat,[(lo+hi)/2,y,(a+b)/2]);m.name=name;root.add(m);
   };
@@ -188,7 +187,10 @@ export function buildExit65Preview(roadMat,{mobile=false}={}) {
     mesh.position.set(x,.076,z);
     return {mesh,z,direction,speed};
   });
+  // The batch bakes world matrices. Bake here in corridor-local coordinates
+  // and place the assembly afterwards, or static detail is transformed twice.
   batchStaticScene(root,{protectMaterials:[roadMat]});
+  root.position.set(anchor.x,0,anchor.z);root.rotation.y=Math.PI/2;
   let active=false;
   return {root,update(delta,{vehicle,player}={}){
     const x=(vehicle??player)?.x??-Infinity;

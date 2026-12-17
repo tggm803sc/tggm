@@ -26,6 +26,9 @@ test('Exit 65 is visible from SC-9 in the exact world frame used at handoff',()=
       assert.ok(new Raycaster(new Vector3(x,2,z),new Vector3(0,-1,0),0,3).intersectObject(road).length,'preview lane is paved');
     }
   }
+  const detailed=new Box3().setFromObject(overlay);
+  assert.ok(detailed.max.x<SC9_EXIT_X+280,'static batched interchange detail stays in the handoff frame');
+  assert.ok(detailed.max.z<SC9_Z+80,'batched guardrails and terrain stay within the preview margins');
   const traffic=overlay.children.filter(n=>n.name.startsWith('i77-traffic-'));
   const before=traffic.map(n=>n.position.z);
   town.update(.25,{vehicle:{x:SC9_EXIT_X-22}});
