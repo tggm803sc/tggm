@@ -880,9 +880,9 @@ function garage(root, colliders, withPracticals) {
   colliders.push(...approach.colliders);
   // Marks are flat and add no obstacle to the bay or door approach.
   const b = HOME_GARAGE_BAY;
-  for (const x of [b.minX,b.maxX]) root.add(box(0.048,0.008,b.maxZ-b.minZ,marker,[x,0.071,(b.minZ+b.maxZ)/2]));
-  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.071,b.minZ]));
-  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.071,b.maxZ]));
+  for (const x of [b.minX,b.maxX]) root.add(box(0.048,0.008,b.maxZ-b.minZ,marker,[x,0.006,(b.minZ+b.maxZ)/2]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.minZ]));
+  root.add(box(b.maxX-b.minX,0.008,0.048,marker,[12,0.006,b.maxZ]));
   colliders.push({ minX:10.25,maxX:12.5,minZ:-2.40,maxZ:-1.66,tag:'garage-workbench' });
   root.add(box(2.25,0.085,0.74,garageWorkbenchTop(),[11.375,0.89,-2.03]));
   for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {

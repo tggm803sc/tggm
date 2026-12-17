@@ -1,3 +1,4 @@
+import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
 /**
  * I-77 North, Chester → Charlotte: a manually drivable corridor.
@@ -322,6 +323,8 @@ export function buildCorridor({ settings = {} } = {}) {
   // the road that becomes I-77. Everything here is paint or gravel above the
   // existing pavement; no ground box moves and no collider is added.
   const gravel = material('#6d675c', { roughness: 1 });
+  const outbound=buildChesterOutboundApproach({roadMat});
+  root.add(outbound.root);grounds.push(...outbound.grounds);colliders.push(...outbound.colliders);
   root.add(box(2.2, 0.05, 86, gravel, [-6.1, 0.03, 43]));
   root.add(box(2.2, 0.05, 86, gravel, [6.1, 0.03, 43]));
   guardRail(root, -8.4, 6, 80);

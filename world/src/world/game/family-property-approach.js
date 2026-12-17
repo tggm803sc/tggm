@@ -17,7 +17,7 @@ const SHELL = { left: 9.15, right: 14.65, back: -2.6, front: 5.6 };
 export const FAMILY_GARAGE_CONCRETE = Object.freeze({minX:9.05,maxX:14.67,minZ:-2.62,maxZ:9.61,top:.064});
 export const garageConcreteGround = (shift=0) => {
   const {minX,maxX,minZ,maxZ,top}=FAMILY_GARAGE_CONCRETE;
-  return { minX,maxX,minZ:minZ+shift,maxZ:maxZ+shift,top,y:top,tag:'garage-apron' };
+  return { minX,maxX,minZ:GARAGE_OVERHEAD.sillZ+shift,maxZ:maxZ+shift,top,y:top,tag:'garage-apron' };
 };
 const garage=FAMILY_GARAGE_CONCRETE;
 export const FAMILY_PROPERTY_PAVING = Object.freeze([
@@ -55,7 +55,29 @@ export function buildFamilyPropertyApproach() {
     return m;
   }
   for(const [name,w,h,d,x,y,z] of FAMILY_PROPERTY_PAVING) {
-    const m=part(w,h,d,x,y,z,name==='family-garage-apron'?'garageConcrete':'paving',[2.4]);
+    if(name==='family-garage-apron'){
+      // The parking floor stays at its established zero ground height. A
+      // shallow bevel through the doorway joins the deck above the lawn.
+      const levels=[[garage.minZ,.002],[GARAGE_OVERHEAD.sillZ-.15,.002],
+        [GARAGE_OVERHEAD.sillZ+.15,garage.top],[garage.maxZ,garage.top]];
+      const portions=levels.slice(1).map(([end,high],i)=>{
+        const [begin,low]=levels[i],mid=(end+begin)*.5,len=end-begin;
+        const g=new THREE.BoxGeometry(w,h,len);
+        const a=g.attributes.position;
+        for(let n=0;n<a.count;n++){
+          const f=(a.getZ(n)+len*.5)/len;
+          a.setY(n,a.getY(n)-h*.5+THREE.MathUtils.lerp(low,high,f));
+        }
+        g.computeVertexNormals();
+        projectChesterUV(g,2.4);
+        return g.translate(x,0,mid);
+      });
+      const m=new THREE.Mesh(mergeGeometries(portions),materials.garageConcrete);
+      m.name=name;m.receiveShadow=true;root.add(m);
+      portions.forEach(g=>g.dispose());
+      continue;
+    }
+    const m=part(w,h,d,x,y,z,'paving',[2.4]);
     m.name=name;
   }
 

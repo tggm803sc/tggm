@@ -54,7 +54,9 @@ test('concrete render and ground cover every metre from the bay through the apro
     for(let z=0;z<24.49;z+=.05){
       const local=z+offset;
       assert.ok([apron,mouth].some(b=>b.min.x<12.2&&b.max.x>12.2&&b.min.z<=local&&b.max.z>=local),'paving gap at '+local);
-      assert.ok(world.grounds.some(g=>g.top>=.06&&g.minX<=12.2&&g.maxX>=12.2&&g.minZ<=local&&g.maxZ>=local),'physics ground gap at '+local);
+      const supports=world.grounds.filter(g=>g.minX<=12.2&&g.maxX>=12.2&&g.minZ<=local&&g.maxZ>=local);
+      if(z<5.6) assert.ok(supports.length && Math.max(...supports.map(g=>g.top))===0,'parking floor remains at its original grade');
+      else assert.ok(supports.some(g=>g.top>=.06),'physics ground gap at '+local);
     }
   }
 });

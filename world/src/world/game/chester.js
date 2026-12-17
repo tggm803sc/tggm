@@ -21,6 +21,8 @@ import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
 import { CHESTER_COURT, buildStreetballCourt, streetballCourtPerimeter } from './streetball-venues.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
+import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
+import { buildChesterStreetSigns } from './chester-street-signs.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
@@ -873,6 +875,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   );
   exitRoad.name = 'sc9-exit-road';
   root.add(exitRoad);
+  const outbound=buildChesterOutboundApproach({town:true,roadMat});
+  root.add(outbound.root);colliders.push(...outbound.colliders);
   const exitPaint = new THREE.MeshBasicMaterial({ color:'#deb456', toneMapped:false });
   for(const side of [-1,1]) {
     root.add(box(TOWN_EXIT.to.x - TOWN_EXIT.from.x,.012,.105,exitPaint,
@@ -904,12 +908,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   }
   plaque(root, 'market-parking', 'MARKET PARKING', { x:1.45, y:1.75, z:31.32, w:2.3, h:0.38, bg:'#234b36' });
 
-  // Bus stop: pole, sign, bench.
-  root.add(box(0.1, 2.6, 0.1, BUS_STOP_POLE, [BUS_STOP.x, 1.3, BUS_STOP.z]));
-  const busSign = box(1.65, 0.66, 0.06, readableSignMaterial('BUS STOP\n77X CHARLOTTE', { bg: '#243e58' }), [BUS_STOP.x, 2.3, BUS_STOP.z]);
-  busSign.name = 'chester-sign-bus-stop';
-  busSign.userData.tggSignText = 'BUS STOP\n77X CHARLOTTE';
-  root.add(busSign);
+  const streetSigns=buildChesterStreetSigns();
+  root.add(streetSigns.root);
 
   const localTraffic = buildChesterTraffic(root);
   const sidewalkLife = buildChesterSidewalkLife({settings});
@@ -921,11 +921,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     if(Number.isFinite(w)&&Number.isFinite(d))
       colliders.push({minX:x-w,maxX:x+w,minZ:z-d,maxZ:z+d,minY:0,maxY:1.94,tag:posed.id});
   }
-  const chartSupport = BUS_STOP_POLE;
-  root.add(box(5.06,1.96,.13,chartSupport,[7,4.15,19.38]));
-  root.add(box(.18,1.85,.18,chartSupport,[7,2.24,19.42]));
   const coverPanels = [
-    { parent: root, name:'chester-chart-cover-billboard', at:[7,4.15,19.3], yaw:Math.PI, width:4.8, height:1.8 },
+    streetSigns.chartCover,
     ...[-1,1].map(side => ({
       parent:localTraffic.bus, name:`chester-77x-chart-cover-${side}`,
       at:[side*1.187,1.30,-.80], yaw:side*Math.PI/2, width:3.25, height:.76,
@@ -996,7 +993,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     doors: overhead?[market.door,overhead]:[market.door],
     weatherExclusions: [market.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
-    grounds: [...grounds, ...downtown.grounds, ...streetballCourt.grounds],
+    grounds: [...grounds, ...outbound.grounds, ...downtown.grounds, ...streetballCourt.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,

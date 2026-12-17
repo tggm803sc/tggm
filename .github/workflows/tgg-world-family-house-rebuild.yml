@@ -75,6 +75,7 @@ jobs:
           node scripts/accept-chester-item-motion.mjs "$preview" "$TGG_EVIDENCE/item-motion"
           TGG_TEST_SHA=$(git rev-parse HEAD) node scripts/accept-chester-night-catalog.mjs "$preview" "$TGG_EVIDENCE/night"
           node scripts/capture-chester-garage-approach.mjs "$preview" "$TGG_EVIDENCE/garage-approach"
+          node scripts/capture-chester-outbound.mjs "$preview" "$TGG_EVIDENCE/outbound"
           TGG_EVIDENCE_DIR="$TGG_EVIDENCE/captures" node scripts/accept-family-house-rebuild.mjs "$preview" captures
       - uses: actions/upload-artifact@v4
         if: always()
