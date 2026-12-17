@@ -2496,7 +2496,7 @@ function startGame(missionId, options = {}) {
   });
   RUNTIME.session = session;
   if (typeof __TGG_COOP__ !== 'undefined' && __TGG_COOP__) {
-    disposeCoopPanel = mountCoopPanel(document.querySelector('.w-game') || root, session);
+    disposeCoopPanel = mountCoopPanel(hud.el.querySelector('.w-hud-buttons') || root, session);
   }
 
   hud.bind({
