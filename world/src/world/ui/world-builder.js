@@ -27,7 +27,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { h } from '../../ui/dom.js';
+import { h, selectField } from '../../ui/dom.js';
+import { STREET_PROP_FORMS, STREET_PROP_FINISHES, bakeStreetProp } from '../builder/prop-variant.js';
 import { buildStudioCharacter, setStudioFace } from '../game/character-2026.js';
 import {
   ACCEPTED_IMAGE_TYPES,
@@ -161,6 +162,8 @@ export function openWorldBuilder({
   let primitiveId = 'cube';
   let transform = { scale: 1, rotateY: 0, lift: 0 };
   let currentRecordId = null;
+  let streetForm = STREET_PROP_FORMS[0].id, streetFinish = STREET_PROP_FINISHES[0].id;
+  let streetRecipe = null, streetSurface = null;
   let sourceLabel = 'New scene';
   let sceneMode = 'primitive';
   let disposed = false;
@@ -351,6 +354,10 @@ export function openWorldBuilder({
     subject.traverse?.((node) => {
       if (node.isMesh) node.geometry?.dispose?.();
     });
+    streetSurface?.dispose();
+    if (streetRecipe) { currentRecordId = null; exportReport = null; }
+    streetSurface = null;
+    streetRecipe = null;
     subject = null;
     rigCharacter = null;
   }
@@ -366,6 +373,12 @@ export function openWorldBuilder({
       emissive: new THREE.Color(material.emissive || '#000000'),
       emissiveIntensity: material.emissiveIntensity || 0,
     });
+    if(sceneMode==='street-prop'){
+      streetSurface?.dispose();
+      streetSurface=material3;
+      currentRecordId=null;
+      exportReport=null;
+    }
     subject.traverse((node) => {
       if (node.isMesh) node.material = material3;
     });
@@ -376,7 +389,8 @@ export function openWorldBuilder({
     if (!subject) return;
     subject.scale.setScalar(transform.scale);
     subject.position.y = transform.lift;
-    if (sceneMode === 'primitive') subject.rotation.y = transform.rotateY;
+    if (sceneMode === 'primitive' || sceneMode === 'street-prop') subject.rotation.y = transform.rotateY;
+    if (sceneMode === 'street-prop') { currentRecordId = null; exportReport = null; }
   }
 
   function refreshStats() {
@@ -396,6 +410,30 @@ export function openWorldBuilder({
     sourceLabel = `${PRIMITIVES.find((entry) => entry.id === primitiveId)?.label || 'Primitive'} · procedural`;
     applyTransform();
     applyMaterialToSubject();
+  }
+
+  function buildStreetVariant() {
+    if (!turntable) return;
+    const baked = bakeStreetProp(streetForm, streetFinish);
+    if (!baked.ok) { status.textContent = baked.reason; return; }
+    disposeSubject();
+    sceneMode = 'street-prop';
+    streetRecipe = baked.recipe;
+    streetSurface = baked.surface;
+    transform = { scale: 1, rotateY: 0, lift: 0 };
+    currentRecordId = null;
+    exportReport = null;
+    material = normaliseMaterial({
+      ...materialFromPreset('metal-brushed'), id: 'custom',
+      baseColor: '#' + baked.surface.color.getHexString(),
+      roughness: baked.surface.roughness, metalness: baked.surface.metalness,
+    });
+    subject = baked.mesh;
+    sourceLabel = baked.label + ' · original TGG district mesh';
+    turntable.add(subject);
+    refreshStats();
+    status.textContent = baked.label + ' is ready to review. Export GLB for a local copy; nothing was delivered or published.';
+    render();
   }
 
   function buildRigPreview() {
@@ -677,6 +715,15 @@ export function openWorldBuilder({
   function renderWorkshop() {
     panel.innerHTML = '';
     panel.appendChild(
+      h('section', { class: 'w-builder-block', 'aria-label': 'Prop Variant Baker' },
+        h('span', { class: 'w-label', text: 'Prop Variant Baker' }),
+        h('p', { class: 'w-fineprint', text: 'Start with the exact bike rack or bollard from TGG World. Preview a finish, then export a local GLB from Export. The district is unchanged.' }),
+        selectField({label:'Street prop',options:STREET_PROP_FORMS,value:streetForm,onChange:value=>{streetForm=value;}}),
+        selectField({label:'Street finish',options:STREET_PROP_FINISHES,value:streetFinish,onChange:value=>{streetFinish=value;}}),
+        h('button', { class:'w-btn primary', type:'button', text:'Bake street prop preview', disabled:!turntable, onclick:buildStreetVariant }),
+      ),
+    );
+    panel.appendChild(
       h(
         'div',
         { class: 'w-builder-block' },
@@ -779,7 +826,7 @@ export function openWorldBuilder({
               onclick: () => {
                 material = materialFromPreset(preset.id);
                 applyMaterialToSubject();
-                if (onUseMaterial) onUseMaterial(material);
+                if (onUseMaterial && sceneMode !== 'street-prop') onUseMaterial(material);
                 render();
               },
             }),
@@ -940,6 +987,7 @@ export function openWorldBuilder({
                 payload: {
                   primitive: primitiveId,
                   mode: sceneMode,
+                  ...(streetRecipe ? { streetRecipe: { ...streetRecipe } } : {}),
                   transform: { ...transform },
                   material: { ...material },
                   stats: sceneStats(subject),
@@ -997,7 +1045,7 @@ export function openWorldBuilder({
                       type: 'button',
                       text: 'Version',
                       onclick: () => {
-                        library = saveVersion(library, asset.id, { primitive: primitiveId, mode: sceneMode, transform: { ...transform }, material: { ...material } }, 'from workshop');
+                        library = saveVersion(library, asset.id, { primitive: primitiveId, mode: sceneMode, ...(streetRecipe ? { streetRecipe: { ...streetRecipe } } : {}), transform: { ...transform }, material: { ...material } }, 'from workshop');
                         persistLibrary(storage, library);
                         // Read the bump back: the row's copy is the version before
                         // the save, so reporting it said "v1 saved" for a v2 record.
@@ -1176,6 +1224,7 @@ export function openWorldBuilder({
     if (disposed) return;
     disposed = true;
     window.removeEventListener('keydown', onKey);
+    if (sceneMode === 'street-prop') disposeSubject();
     if (renderer) {
       renderer.setAnimationLoop(null);
       renderer.dispose();
