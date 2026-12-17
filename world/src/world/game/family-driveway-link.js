@@ -1,29 +1,33 @@
 /**
  * The east garage apron meets Main Street, which shares the same metre
- * coordinates as the family property. Transfer only as a driver actually
+ * axes as the family property, with the setback separating the two origins.
+ * Transfer only as a driver actually
  * crosses the marked driveway mouth; never snap a car to a prefab spawn.
  */
 import { GARAGE_BAY, GARAGE_DRIVE } from './home-garage.js';
 
+import { CHESTER_HOUSE_SETBACK, familyToChester, chesterToFamily } from '../life/chester-property-layout.js';
+
 export const FAMILY_DRIVEWAY = Object.freeze({
-  x: GARAGE_DRIVE.entry.x, z: 11.85, width: GARAGE_DRIVE.gate.maxX-GARAGE_DRIVE.gate.minX, centreClearance: 0.82,
+  x: GARAGE_DRIVE.entry.x, z: 11.85, homeZ:11.85+CHESTER_HOUSE_SETBACK, width: GARAGE_DRIVE.gate.maxX-GARAGE_DRIVE.gate.minX, centreClearance: 0.82,
   home: 'scene-family-home', street: 'scene-neighborhood',
 });
 
 export function crossFamilyDriveway(scene, from, to) {
-  const {x,z,centreClearance,home,street} = FAMILY_DRIVEWAY;
+  const {x,z:streetZ,homeZ,centreClearance,home,street} = FAMILY_DRIVEWAY;
   if (scene !== home && scene !== street) return null;
   if (![from?.x,from?.z,to?.x,to?.z,to?.heading,to?.speed].every(Number.isFinite)) return null;
   const dz = to.z-from.z;
   const dx = to.x-from.x;
   const outward = scene === home;
+  const z=outward?homeZ:streetZ;
   if (outward ? !(from.z <= z && to.z > z) : !(from.z >= z && to.z < z)) return null;
   // Turning along Main Street or clipping the mouth at a steep angle does not
   // enter the property. Reversing through the opening is supported.
   if (Math.abs(dx) > Math.abs(dz)*1.08 || Math.abs(to.speed)<0.12) return null;
   const at = from.x + dx*((z-from.z)/dz);
   if (Math.abs(at-x)>centreClearance || Math.abs(to.x-x)>centreClearance) return null;
-  return { scene:outward ? street : home, vehicle:{x:to.x,z:to.z,heading:to.heading,speed:to.speed} };
+  return { scene:outward ? street : home, vehicle:(outward?familyToChester:chesterToFamily)({x:to.x,z:to.z,heading:to.heading,speed:to.speed}) };
 }
 
 /** A chase boom sweeps through the garage roof; use the vehicle-mounted lens
@@ -61,7 +65,7 @@ export function familyReturnStage({ scene, mode, position, vehicle, inside, fron
   };
   if (scene === FAMILY_DRIVEWAY.street) {
     if (mode !== 'vehicle') {
-      const door = frontDoor || mark(0,7.4);
+      const door = frontDoor || familyToChester(mark(0,7.4));
       return branch('street-foot','Family front door','Walk to the family front door; use the door when prompted.',[door]);
     }
     const onApproach = Math.abs(position.x-p.mouth.x)<13 && position.z>p.mouth.z;

@@ -18,6 +18,7 @@
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from '../src/world/life/chester-property-layout.js';
 import { CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
@@ -570,7 +571,7 @@ async function pullOutOfFamilyGarage() {
         record('garage:eastbound-turn',{vehicle:car});
         break;
       }
-      const turn=car.z>=9.35 || crossed;
+      const turn=crossed || car.z>=9.35+CHESTER_HOUSE_SETBACK;
       const steer=(phase===1||phase===3)?-1:turn?1:0;
       const throttle=phase===1 ? (car.speed>-1.65?-1:0) : (car.speed<2.55?1:0);
       if (touch) {
@@ -638,7 +639,8 @@ async function parkAfterOutboundArrival() {
 async function driveToCharlotte() {
   await page.waitForTimeout(1200);
   if ((await drive()).mode!=='vehicle') {
-    await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
+    const driveway=familyToChester(FAMILY_FALLBACK_CAR);
+    await walkTo(driveway.x,driveway.z, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
     await interact(/get in your car/i, 'load');
     await waitForSeatedDriver('legacy driveway car');
   }

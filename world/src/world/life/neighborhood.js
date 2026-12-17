@@ -7,8 +7,10 @@
  * street name in the UI and a street in the world cannot drift apart.
  *
  * Coordinates are metres in the scene: +x east, +z south. Main Street runs east
- * and west at z = 12; the family home sits on the north side at z = 0.
+ * and west at z = 12; the family home sits on the north side.
  */
+
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from './chester-property-layout.js';
 
 export const NEIGHBORHOOD = Object.freeze({
   id: 'chester-downtown',
@@ -23,7 +25,7 @@ export const NEIGHBORHOOD = Object.freeze({
 // footprints and door thresholds at normal physical size. The family plot
 // itself remains in the original frame shared by its interior and garage.
 export const CHESTER_BLOCK = Object.freeze({
-  west: -170, east: 170, mainZ: 12, north: -45, south: 94,
+  west: -170, east: 170, mainZ: 12, north: -64, south: 94,
   westJunction: -99, eastJunction: 99,
 });
 const B = CHESTER_BLOCK;
@@ -43,7 +45,7 @@ export const SIDEWALKS = Object.freeze([
   { id: 'seventh-east', along: 'seventh', x: 5.16, width: 2.4 },
 ]);
 
-export const HOUSES = Object.freeze([
+const ORIGINAL_HOUSES = [
   { id: 'stackhouse', label: 'Stackhouse family home', x: 0, z: 0, w: 18, d: 14, porch: true, color: '#7c6a58', driveway: { x: -5.6, z: 9.6 }, player: true },
   { id: 'rowan', label: 'The Rowan house', x: -49, z: -21, w: 13, d: 11, color: '#6d7f6a', driveway: { x: -54, z: 7.5 }, family: 'Rowan', kids: 2 },
   { id: 'pierre', label: 'The Pierre house', x: 48, z: -20, w: 14, d: 11, color: '#8a7a63', driveway: { x: 53.5, z: 7.5 }, family: 'Pierre', kids: 1 },
@@ -51,7 +53,11 @@ export const HOUSES = Object.freeze([
   { id: 'doyle', label: 'The Doyle house', x: 80, z: 46, w: 12, d: 10, color: '#6f6a7f', driveway: { x: 84.5, z: 16.5 }, family: 'Doyle', kids: 3 },
   { id: 'marsh', label: 'The Marsh house', x: -134, z: -19, w: 11, d: 9, color: '#7c6b52', driveway: { x: -138.5, z: 7.5 }, family: 'Marsh', kids: 1 },
   { id: 'bell', label: 'The Bell house', x: 135, z: -20, w: 11, d: 9, color: '#6b7c7c', driveway: { x: 139.5, z: 7.5 }, family: 'Bell', kids: 0 },
-]);
+];
+export const HOUSES = Object.freeze(ORIGINAL_HOUSES.map(row => Object.freeze({
+  ...row, z:row.z + (row.z>B.mainZ ? 1 : -1)*CHESTER_HOUSE_SETBACK,
+  driveway:row.player ? familyToChester(FAMILY_FALLBACK_CAR) : row.driveway,
+})));
 
 /** Each lot keeps its house-sized footprint and gains a driveway that
  * actually meets the paved road. Porch/drive profiles are authored in metres. */
@@ -147,8 +153,8 @@ export const LOCAL_ACTIVITIES = Object.freeze([
 
 /** Anchors the world turns into press-E prompts. */
 export const NEIGHBORHOOD_ANCHORS = Object.freeze([
-  { id: 'home-door', label: 'Go back inside', prompt: 'Go back into the house', x: 0, z: 7.4, radius: 1.7 },
-  { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', x: -5.6, z: 9.6, radius: 2.6, priority: 0 },
+  { id: 'home-door', label: 'Go back inside', prompt: 'Go back into the house', ...familyToChester({x:0,z:7.4}), radius: 1.7 },
+  { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', ...familyToChester(FAMILY_FALLBACK_CAR), radius: 2.6, priority: 0 },
   { id: 'bus-stop', label: 'Wait for the bus', prompt: 'Check the Charlotte bus', x: 7, z: 17.5, radius: 2.0 },
   { id: 'diner', label: 'The Chester Counter', prompt: 'Go to the diner', x: -18, z: 17.4, radius: 1.9 },
   { id: 'market', label: 'Chester Market', prompt: 'Go to the market', x: 18, z: 17.4, radius: 1.9 },

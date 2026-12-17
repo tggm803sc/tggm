@@ -117,7 +117,7 @@ export function buildChesterResidentialBlock() {
     bx('trim','#c39760',.045,.045,.05,doorX+.42,1.03,front+.134);
     bx('concrete','#dad5c3',2.15,.16,.73,doorX,.078,front+.31,concrete);
     // Walks face Main Street even where the houses sit south of the road.
-    const walkD=Math.max(1.2,Math.abs(drive.z-row.z)-foot);
+    const walkD=Math.abs(roadEdge-row.z)-foot-.72-2.4+.055;
     bx('concrete','#d2cdbb',1.12,.05,walkD,doorX,.02,foot+walkD*.5,concrete);
     for(const side of [-1,1]){
       bx('trim',trim,.13,h,.15,side*(w*.5+.015),h*.5,front);

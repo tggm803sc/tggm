@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
+import {CHESTER_HOUSE_SETBACK} from '../src/world/life/chester-property-layout.js';
 const base=process.argv[2]||'http://127.0.0.1:4299/world.html';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(base).hostname));
 const out=process.argv[3]||'artifacts/chester-property-continuity';
@@ -55,9 +56,12 @@ try{
     return {frame:s.debugVehicleCameraFrame(),door:s.debugDoorStates().find(q=>q.id==='chester-garage-overhead'), drive:s.debugDriveState()};
   });
   assert(after.drive.z>11.85&&after.drive.canDrive);
+  assert(after.drive.z<13,'handoff preserves the road-relative pose instead of snapping back to the lot');
   assert(after.frame.far>=300&&after.frame.fog.far>=260,JSON.stringify(after.frame));
   const setCam=async([x,y,z,tx,ty,tz])=>page.evaluate(([x,y,z,tx,ty,tz])=>window.__TGG_WORLD__.session.debugObserve({x,y,z,tx,ty,tz}),[x,y,z,tx,ty,tz]);
-  await setCam([20,2.44,14,3,1.6,4.7]);await shot('02-chester-side-boundary');
+  await setCam([20,2.44,14-CHESTER_HOUSE_SETBACK,3,1.6,4.7-CHESTER_HOUSE_SETBACK]);
+  await shot('02-chester-side-boundary');
+  await setCam([8,7.2,15.5,2,1.15,-8.7]);await shot('02a-chester-front-lawn-and-driveways');
   // Isolate the eastbound test from steering around parked traffic. QA stages
   // once in-lane; the car only advances using normal accelerator and braking.
   await page.evaluate(()=>{
@@ -73,9 +77,9 @@ try{
   await page.keyboard.up('Space');
   const away=await page.evaluate(()=>window.__TGG_WORLD__.session.debugDriveState());
   assert(away.x>=98 && away.x<162,'away from house but still in authored Chester');
-  await setCam([away.x,3.2,away.z,4,1.6,1.8]);await shot('03-after-real-driving-looking-back');
-  await setCam([145,10,22,5,2,2]);await shot('03-140m-look-back');
-  await setCam([177,10,29,6,2,3]);await shot('04-170m-look-back');
+  await setCam([away.x,3.2,away.z,4,1.6,1.8-CHESTER_HOUSE_SETBACK]);await shot('03-after-real-driving-looking-back');
+  await setCam([145,10,22,5,2,2-CHESTER_HOUSE_SETBACK]);await shot('03-140m-look-back');
+  await setCam([177,10,29,6,2,3-CHESTER_HOUSE_SETBACK]);await shot('04-170m-look-back');
   assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),'regular-save-sentinel');
   assert.deepEqual(errors,[]);
   await writeFile(out+'/receipt.json',JSON.stringify({before,after,away,checks:['actual accelerator crossed scene boundary from staged car','low profile camera distances','real eastbound drive from staged x19 past x98','staged 140m and 170m camera views','unchanged regular save'],errors},null,2));

@@ -35,6 +35,7 @@ import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tou
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { addChapterOneShelf } from './chapter-one-props.js';
+import { familyToChester } from '../life/chester-property-layout.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
@@ -3592,7 +3593,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         furnitureBuild || hud.paused || hud.dialogueOpen || hud.phoneOpen || photoMode ||
         cultureOpen() || streetballPanel || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen) return null;
     if ((currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood') &&
-        canReachYardBuild(player.x,player.z)) return FAMILY_YARD_UNIT;
+        canReachYardBuild(player.x,player.z-(sceneInfo?.familyPlotOffsetZ??0))) return FAMILY_YARD_UNIT;
     if (currentSceneId === 'scene-family-home' && homeRoomAt(player.x, player.z)) return FAMILY_BUILD_UNIT;
     if (currentSceneId === 'scene-apartments' && ownsBuildZone(save) && sceneInfo?.apartmentRooms?.some(room =>
         room.id === 'unit-2b' && player.x > room.minX && player.x < room.maxX && player.z > room.minZ && player.z < room.maxZ)) return '2b';
@@ -3605,14 +3606,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function openRoomBuild(unit) {
     interactPressed=false;
     keys.clear();
-    const scene=sceneInfo, position={x:player.x,z:player.z};
+    const scene=sceneInfo, dz=unit===FAMILY_YARD_UNIT?scene.familyPlotOffsetZ??0:0;
+    const position={x:player.x,z:player.z-dz};
     const zone=buildZone(unit);
     const center={x:(zone.minX+zone.maxX)/2,z:(zone.minZ+zone.maxZ)/2};
-    furnitureView={mode:'overhead',x:center.x,z:center.z,angle:Math.PI/4,zoom:1};
+    furnitureView={mode:'overhead',x:center.x,z:center.z+dz,angle:Math.PI/4,zoom:1};
     const ceilingMeshes=[];
     scene.root.traverse(mesh=>{if(mesh.visible && /^(family-build-ceiling|stackhouse-residential-roof|apartment-ceiling-unit-2b)$/.test(mesh.name)){mesh.visible=false;ceilingMeshes.push(mesh);}});
     const draftGroup=new THREE.Group();
     draftGroup.name='tgg-build-draft-room';
+    draftGroup.position.z=dz;
     scene.root.add(draftGroup);
     const hideCommitted=scene.playerFurnitureByUnit?.[unit]?.group;
     if(hideCommitted)hideCommitted.visible=false;
@@ -3639,22 +3642,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const {origin,direction}=furnitureRay.ray;
       if(direction.y>=-0.002)return null;
       const t=-origin.y/direction.y;
-      return {x:origin.x+t*direction.x,z:origin.z+t*direction.z};
+      return {x:origin.x+t*direction.x,z:origin.z+t*direction.z-dz};
     }
-    const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
+    const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:')).map(b=>({...b,minZ:b.minZ-dz,maxZ:b.maxZ-dz}));
     furnitureBuild=openFurnitureBuild({save,unit,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
       onCamera:action=>{
         const view=furnitureView;if(!view)return;
         if(action==='overhead'||action==='free') view.mode=action;
-        else if(action==='reset') Object.assign(view,{x:center.x,z:center.z,angle:Math.PI/4,zoom:1});
+        else if(action==='reset') Object.assign(view,{x:center.x,z:center.z+dz,angle:Math.PI/4,zoom:1});
         else if(action==='left')view.x=Math.max(zone.minX,view.x-.45);
         else if(action==='right')view.x=Math.min(zone.maxX,view.x+.45);
-        else if(action==='up')view.z=Math.max(zone.minZ,view.z-.45);
-        else if(action==='down')view.z=Math.min(zone.maxZ,view.z+.45);
+        else if(action==='up')view.z=Math.max(zone.minZ+dz,view.z-.45);
+        else if(action==='down')view.z=Math.min(zone.maxZ+dz,view.z+.45);
         else if(action==='orbit')view.angle+=Math.PI/6;
         else if(action==='in')view.zoom=Math.max(.62,view.zoom-.12);
         else if(action==='out')view.zoom=Math.min(1.25,view.zoom+.12);
-        else if(typeof action==='object'&&action){view.x=action.x;view.z=action.z;}
+        else if(typeof action==='object'&&action){view.x=action.x;view.z=action.z+dz;}
         updateCamera(1/60,true);
       },
       onPreview:preview=>{
@@ -3662,12 +3665,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if(!preview||sceneInfo!==scene)return;
         const node=createApartmentFurnitureGhost(preview.item,preview.valid,unit);
         if(!node)return;
+        node.position.z+=dz;
         scene.root.add(node);
         furnitureGhost={node,wide:preview.wide};
       },
       onApply:draft=>{
         if(sceneInfo!==scene||mode!=='foot'||(unit==='2b'&&!ownsBuildZone(save)))return {ok:false,reason:'Furnishing area is no longer available.'};
-        const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z});
+        const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z-dz});
         if(result?.ok&&result.save){
           save=result.save;
           refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),unit);
@@ -3693,12 +3697,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const unit=decorateHomeUnit();
     if (!unit) return false;
     const placed=sceneInfo?.playerFurnitureByUnit?.[unit]?.room;
-    const used=placed?.items.length?availableBuiltObjectUse(placed,player,solidColliders()):null;
+    const dz=unit===FAMILY_YARD_UNIT?sceneInfo?.familyPlotOffsetZ??0:0;
+    const colliders=solidColliders();
+    const used=placed?.items.length?availableBuiltObjectUse(placed,{...player,z:player.z-dz},
+      dz?colliders.map(b=>({...b,minZ:b.minZ-dz,maxZ:b.maxZ-dz})):colliders):null;
     if (!used) return false;
     setPrompt('Press E to '+used.label.toLowerCase());
     if (interactPressed) {
       interactPressed=false;
-      if (used.seat) startFurnitureSeat(used.seat);
+      if (used.seat) startFurnitureSeat({...used.seat,z:used.seat.z+dz,approachZ:used.seat.approachZ+dz});
       else {
         const result=callbacks.onBuiltObjectUse?.(used);
         if (result?.ok && result.save) {
@@ -4006,7 +4013,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, scene: currentSceneId, driving: true };
   }
 
-  /** Continue driving at the same coordinates, heading and signed speed. */
+  /** Keep the equivalent world pose, heading and signed speed through the scene change. */
   function crossGarageMouth(hop) {
     const from = currentSceneId;
     const firstGarageDeparture = from === 'scene-family-home' && awaitingStarterGarageDeparture(save);
@@ -4054,14 +4061,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // interior/garage pose after committing the porch departure.
     const position = porch ? normalizeWorldPosition({
       version: 1, mode: 'foot', sceneId: exit.to, player: { ...exit.spawn, y: 0 },
-      vehicle: { ...driveway, id: activeVehicleType }, seatId: null,
+      vehicle: { ...familyToChester(driveway), id: activeVehicleType }, seatId: null,
     }) : null;
     callbacks.onHomeAction?.(position ? 'porch-departure' : 'leave', { save, sceneId: currentSceneId, position });
     if (position && awaitingStarterGarageDeparture(save)) return { left: false };
     loadScene(exit?.to || 'scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
-      spawn: exit?.spawn || { x: 0, z: 10.8, heading: -Math.PI / 2 },
+      spawn: exit?.spawn || familyToChester({ x:0,z:10.8,heading:-Math.PI/2 }),
     });
     updateCamera(1 / 60, true);
     hud.showTutorial(awaitingStarterGarageDeparture(save)
@@ -4611,7 +4618,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return sceneInfo?.homeAnchors?.find(a => a.id === 'home-door') || null;
         }
         if (currentSceneId === 'scene-family-home') {
-          if (mode === 'vehicle') return {x:FAMILY_DRIVEWAY.x,z:FAMILY_DRIVEWAY.z,label:'Garage driveway · Main Street'};
+          if (mode === 'vehicle') return {x:FAMILY_DRIVEWAY.x,z:FAMILY_DRIVEWAY.homeZ,label:'Garage driveway · Main Street'};
           if (openingKitStatus(save) === 'collected' && homeRoomAt(player.x, player.z)?.id !== 'garage') {
             return { x: 0, z: 6.6, label: 'Front porch · your car' };
           }

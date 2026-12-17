@@ -4,6 +4,7 @@
  */
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import {CHESTER_HOUSE_SETBACK} from '../src/world/life/chester-property-layout.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -176,9 +177,9 @@ try {
     const drive = () => page.evaluate(() => window.__TGG_WORLD__.session.debugDriveState());
     const parked = await drive();
     assert.equal(parked.x, -5.6);
-    assert.equal(parked.z, 9.6);
+    assert.equal(parked.z, 9.6-CHESTER_HOUSE_SETBACK);
     assert.equal(await page.evaluate(() => window.__TGG_WORLD__.session.debugVehicle().id), 'family-sedan');
-    await walk(-3.75,10.7,'outside driveway',.45);
+    await walk(-3.75,10.7-CHESTER_HOUSE_SETBACK,'outside driveway',.45);
     await interact(/(?:get in your car|(?:load|drive).*(?:car|home))/, 'starter car');
     await page.waitForFunction(() => window.__TGG_WORLD__.session.debugDriveState().canDrive);
     assert((await entry()).movingDay.done.includes('leave'));
@@ -225,7 +226,7 @@ try {
       s.debugSetHour(9.5);
     });
     await capture('05-chester-street', [-1.55,1.65,13.0,-45,1.25,14.4]);
-    await capture('06-horizon-in-driveway', [-1.55,1.47,13.0,-5.37,.67,9.65]);
+    await capture('06-horizon-in-driveway', [-1.55,1.47,13.0-CHESTER_HOUSE_SETBACK,-5.37,.67,9.65-CHESTER_HOUSE_SETBACK]);
     await capture('09-horizon-cabin-through-glass', [-4.32,1.73,11.1,-5.6,.91,9.6]);
     await capture('10-west-junction-and-deep-lots', [-77,2.28,16.4,-108,1.1,17.0]);
     await capture('11-main-street-courthouse', [-181,4.5,-166,-208,5,-171]);

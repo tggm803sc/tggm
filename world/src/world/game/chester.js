@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
@@ -141,10 +142,11 @@ function plaque(root, id, label, { x, y, z, w, h, rotation = 0, bg = '#202d36' }
 function stackhouse(root, row, colliders) {
   const group = new THREE.Group();
   group.name = 'chester-stackhouse-exterior';
+  group.position.z=row.z;
   group.add(buildFamilyFrontage(), buildStackhouseRoof());
   const body = box(row.w + .28, 2.89, row.d + .28,
     pbrMaterial('plaster', { map:chesterFinish('clapboard'), color:0xac977d }),
-    [row.x,1.445,row.z]);
+    [0,1.445,0]);
   projectChesterUV(body.geometry,2.0,1.35);
   group.add(body);
   group.add(box(1.72,2.14,.18,HOUSE_DOOR,[0,1.07,7.20]));
@@ -162,11 +164,13 @@ function stackhouse(root, row, colliders) {
   // Preserve the neighborhood route; the approach fence is solid only inside the property scene.
   const yard=new THREE.Group();
   yard.name='chester-stackhouse-yard';
-  buildHomeGrounds({root:yard,colliders,withLight:false});
+  const propertyColliders=[];
+  buildHomeGrounds({root:yard,colliders:propertyColliders,withLight:false});
+  colliders.push(...[...propertyColliders,...approach.colliders].map(c=>({...c,minZ:c.minZ+row.z,maxZ:c.maxZ+row.z})));
   batchStaticScene(yard);
   group.add(yard);
   root.add(group);
-  return overhead;
+  return {...overhead,hingeZ:overhead.hingeZ+row.z};
 }
 
 function store(root, colliders, row) {
@@ -358,7 +362,7 @@ function streetSpans(street, acrossLo, acrossHi, clearance = 0.35, extra = []) {
 
 // Neither the old family driveway nor the garage mouth has raised kerbs.
 const FAMILY_APRON_GAPS = [
-  [-10, 10],
+  [FAMILY_FALLBACK_CAR.x-2.92,FAMILY_FALLBACK_CAR.x+2.92],
   [FAMILY_DRIVEWAY.x - FAMILY_DRIVEWAY.width / 2 - 0.35,
     FAMILY_DRIVEWAY.x + FAMILY_DRIVEWAY.width / 2 + 0.35],
 ];
@@ -371,7 +375,7 @@ function mainDrivewayGaps(side) {
     ]),
   ];
 }
-const HOME_DRIVE_MARK = Object.freeze({ x: -5.6, z: 9.6, heading: Math.PI / 2 });
+const HOME_DRIVE_MARK = Object.freeze(familyToChester(FAMILY_FALLBACK_CAR));
 
 // Main Street furniture: kerbs, paint, lamps, hydrants, bins, a shelter and the
 // junction crossing. All visual: no new colliders, so the walk gate and the
@@ -471,7 +475,8 @@ function plantPlacements() {
     trees.push([side*58,z,4.5]);
   }
   for (let i=0;i<6;i++) trees.push([-30+i*12,-40,4.2+(i%3)*0.42]);
-  return trees.map(([x,z,h],i)=>({x,z,h,i,distant:Math.abs(x)>65||z< -24||z>44,isPine:i%4===1||i%4===3}));
+  return trees.filter(([x,z])=>!HOUSES.some(row=>
+    Math.abs(x-row.x)<row.w/2+2 && Math.abs(z-row.z)<row.d/2+2)).map(([x,z,h],i)=>({x,z,h,i,distant:Math.abs(x)>65||z< -24||z>44,isPine:i%4===1||i%4===3}));
 }
 const CHESTER_PLANTS=plantPlacements();
 const plantInstance=(x,z,h,i)=>({x,y:-.022,z,w:h*(.84+(i%3)*.086),h,d:h*(.79+(i%4)*.087),ry:i*1.77});
@@ -515,11 +520,11 @@ function buildChesterPlantings(root) {
   }
   for(const row of HOUSES){
     if(row.player){
-      bed(-8.94,7.25,1.06,4);
-      bed(6.45,7.87,1.45,18);
+      bed(-8.94,7.25+row.z,1.06,4);
+      bed(6.45,7.87+row.z,1.45,18);
       for(const x of [-2.66,2.66]){
-        landscape.push({x,y:.24,z:9.45,w:.46,h:.53,d:.46,color:0xa96e52});
-        shrubs.push({x,y:.505,z:9.45,w:.68,h:.58,d:.65,ry:x});
+        landscape.push({x,y:.24,z:9.45+row.z,w:.46,h:.53,d:.46,color:0xa96e52});
+        shrubs.push({x,y:.505,z:9.45+row.z,w:.68,h:.58,d:.65,ry:x});
       }
       continue;
     }
@@ -698,28 +703,47 @@ export function buildChesterThresholdView({ settings = {} } = {}) {
   // Batch shared setbacks and hardware separately from named match points.
   batchStaticScene(root, { protectMaterials: [roadMat] });
   root.add(buildRegionalSky());
-  return { root, roads: [roadMat] };
+  root.position.z=CHESTER_HOUSE_SETBACK;
+  return {root,roads:[roadMat],propertyGrounds:[...FAMILY_FRONT_PAVING,FRONT_SIDE_PATH].map(({x,w,start,end,top,tag})=>({
+    minX:x-w/2,maxX:x+w/2,minZ:start+CHESTER_HOUSE_SETBACK,maxZ:end+CHESTER_HOUSE_SETBACK,top,y:top,tag,
+  }))};
 }
 
+const northCurb=STREETS[0].from.z-STREETS[0].width/2;
+const northWalkInside=northCurb-.72-2.4;
+const FRONT_SIDE_PATH = {x:-2,w:3.6,start:10.12-CHESTER_HOUSE_SETBACK,
+  end:11.47-CHESTER_HOUSE_SETBACK,top:.065,tag:'chester-family-private-path'};
+const FAMILY_FRONT_PAVING = Object.freeze([
+  {x:0,w:1.55,start:9.72-CHESTER_HOUSE_SETBACK,end:northWalkInside+.055,y:.025,top:.065,tag:'chester-family-front-walk'},
+  {x:FAMILY_FALLBACK_CAR.x,w:5.4,start:12.57-CHESTER_HOUSE_SETBACK,end:northCurb,y:.025,top:.065,tag:'chester-family-drive-extension'},
+  {x:FAMILY_DRIVEWAY.x,w:FAMILY_DRIVEWAY.width,start:9.55-CHESTER_HOUSE_SETBACK,end:northCurb,y:.025,top:.065,tag:'chester-garage-driveway-mouth'},
+]);
 function buildFamilyStreetMouth(root) {
   function apron(w,d,x,y,z,name) {
     const mesh=box(w,.08,d,STREET_SLAB,[x,y,z]);
     projectChesterUV(mesh.geometry,2.4);
     mesh.name=name;
     root.add(mesh);
+    return mesh;
   }
-  apron(5.2,1.35,-3,.048,8.1,'chester-home-to-drive');
+  // Cut the walk only at the two drives. The private footpath joins the
+  // sidewalk at its inside edge, and neither drive covers the asphalt.
+  for(const p of FAMILY_FRONT_PAVING) {
+    const mesh=apron(p.w,p.end-p.start,p.x,p.y,(p.start+p.end)/2,p.tag);
+    if(p.x===0) {
+      const c=FRONT_SIDE_PATH, original=mesh.geometry;
+      const joint=new THREE.BoxGeometry(c.w,.079,c.end-c.start);
+      projectChesterUV(joint,2.4);
+      joint.translate(c.x,0,(c.start+c.end)/2-mesh.position.z);
+      mesh.geometry=mergeGeometries([original,joint]);
+      original.dispose();joint.dispose();
+    }
+  }
   const garageMouth = FAMILY_DRIVEWAY;
-  // The logical scene transfer stays in its tested lane. The concrete cap
-  // ends at the asphalt edge instead of painting over the double yellow lines.
-  const northEdge=STREETS[0].from.z-STREETS[0].width/2;
-  const mouthStart=6.32;
-  apron(garageMouth.width,northEdge-mouthStart,garageMouth.x,.025,
-    (northEdge+mouthStart)/2,'chester-garage-driveway-mouth');
   plaque(root, 'stackhouse-garage', 'FAMILY GARAGE', {
-    x: garageMouth.x + 1.9, y:1.12, z:9.0, w:1.68, h:0.38, bg:'#29483c',
+    x: garageMouth.x + 1.9, y:1.12, z:northWalkInside-.55, w:1.68, h:0.38, bg:'#29483c',
   });
-  root.add(box(0.12,1.0,0.12, HOUSE_COLUMN, [garageMouth.x+1.9,0.5,9.02]));
+  root.add(box(0.12,1.0,0.12, HOUSE_COLUMN, [garageMouth.x+1.9,0.5,northWalkInside-.53]));
 }
 
 export function buildNeighbourhood({ settings = {} } = {}) {
@@ -888,8 +912,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const grounds = [
     { minX: CHESTER_BLOCK.west-6, maxX: CHESTER_BLOCK.east+2, minZ: CHESTER_BLOCK.north-4, maxZ: CHESTER_BLOCK.south+2, top: 0, y: 0, tag: 'ground' },
     { minX: TOWN_EXIT.from.x, maxX: TOWN_EXIT.to.x, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
-    { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.075, y: 0.075, tag: 'driveway' },
-    { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
+    { minX: -8.3, maxX: -2.9, minZ: 6.6-CHESTER_HOUSE_SETBACK, maxZ: 12.6-CHESTER_HOUSE_SETBACK, top: 0.075, y: 0.075, tag: 'driveway' },
+    { minX: -9.2, maxX: 9.2, minZ: 6.6-CHESTER_HOUSE_SETBACK, maxZ: 8.6-CHESTER_HOUSE_SETBACK, top: 0.08, y: 0.08, tag: 'porch' },
+    ...[...FAMILY_FRONT_PAVING,FRONT_SIDE_PATH].map(p=>({minX:p.x-p.w/2,maxX:p.x+p.w/2,minZ:p.start,maxZ:p.end,top:p.top,y:p.top,tag:p.tag})),
   ];
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
@@ -900,8 +925,9 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     colliders,
     npcs,
     geo,
-    spawn: { x: -1.4, z: 10.4, heading: Math.PI },
-    freeRoamSpawn: { x: -1.4, z: 10.4, heading: Math.PI },
+    spawn: familyToChester({...FAMILY_PORCH_EXIT,heading:Math.PI}),
+    freeRoamSpawn: familyToChester({...FAMILY_PORCH_EXIT,heading:Math.PI}),
+    familyPlotOffsetZ:-CHESTER_HOUSE_SETBACK,
     // The east bound reaches past the SC-9 crossing point, so the car and the
     // walker can leave the block instead of meeting a wall at the last house.
     bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.to.x-8, minZ: CHESTER_DOWNTOWN_BOUNDS.minZ, maxZ: CHESTER_BLOCK.south },

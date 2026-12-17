@@ -4,6 +4,7 @@ import { Box3 } from 'three';
 import { buildFamilyHome } from '../src/world/game/family-home.js';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { chesterVisibility } from '../src/world/game/chester-visibility.js';
+import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
 import { CHESTER_BLOCK, TOWN_EXIT, STREETS } from '../src/world/life/neighborhood.js';
 
 test('actual garage, house and complete apron surfaces match at the scene boundary',()=>{
@@ -15,13 +16,20 @@ test('actual garage, house and complete apron surfaces match at the scene bounda
     'family-garage-exterior-wood','chester-garage-driveway-mouth']){
     const a=home.root.getObjectByName(id), b=town.root.getObjectByName(id);
     assert.ok(a && b && a.visible && b.visible,id);
-    assert.ok(new Box3().setFromObject(a).equals(new Box3().setFromObject(b)),id+' changed position at garage crossing');
+    home.root.updateMatrixWorld(true);
+    town.root.updateMatrixWorld(true);
+    const original=new Box3().setFromObject(a).translate({x:0,y:0,z:-CHESTER_HOUSE_SETBACK});
+    const next=new Box3().setFromObject(b);
+    for(const k of ['min','max'])assert.ok(original[k].distanceTo(next[k])<1e-5,id+' changed position at garage crossing');
   }
   const mouth=new Box3().setFromObject(town.root.getObjectByName('chester-garage-driveway-mouth'));
   assert.ok(mouth.max.z<=STREETS[0].from.z-STREETS[0].width/2+.006,'the concrete mouth must stop before the lane');
   const apron=new Box3().setFromObject(town.root.getObjectByName('family-garage-apron'));
-  assert.ok(apron.max.z>mouth.min.z && apron.min.z<5.601,'driveway remains contiguous to the actual sill');
+  assert.ok(apron.max.z>mouth.min.z && apron.min.z<5.601-CHESTER_HOUSE_SETBACK,'driveway remains contiguous to the actual sill');
   assert.ok(home.root.getObjectByName('family-garage-apron'),'shared apron anchor survives static batching');
+  const lane = new Box3().setFromObject(town.root.getObjectByName('chester-pavement-main'));
+  const face = new Box3().setFromObject(town.root.getObjectByName('chester-stackhouse-exterior').children.find(node=>node.isMesh));
+  assert.ok(lane.min.z-face.max.z>14 && lane.min.z-face.max.z<18,'house façade has a real yard setback');
   assert.ok(!town.root.getObjectByName('garage-perforated-pegboard'),'do not duplicate the whole interactive interior');
 });
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
 import { Group } from 'three';
 import { TGG_NIGHT_CATALOG } from '../src/world/life/tgg-night-catalog.js';
 import { FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, FURNITURE_CATALOG, emptyRoom,
@@ -79,4 +80,18 @@ test('RGB light has a real reachable control and power survives Continue only fo
  assert.equal(readBuiltObjectPower(off.save,FAMILY_BUILD_UNIT,entry),false);
  assert.equal(off.save.profile.cash,a.save.profile.cash);
  assert.equal(FURNITURE_CATALOG.some(d=>d.id==='tgg-night-studio-safe'&&d.use==='store'),true);
+});
+
+test('a saved yard keeps house-local coordinates while town furniture, solids and seat approaches follow the setback',()=>{
+ const a=arrange(initial(),FAMILY_YARD_UNIT,item('garden-bench','bench',-5,-9));
+ const saved=JSON.parse(JSON.stringify(a.save));
+ const home={root:new Group(),colliders:[],furnitureSeats:[]};
+ const town={root:new Group(),colliders:[],furnitureSeats:[],familyPlotOffsetZ:-CHESTER_HOUSE_SETBACK};
+ for(const scene of [home,town])refreshApartmentFurniture(scene,saved,null,FAMILY_YARD_UNIT);
+ const group=scene=>scene.playerFurnitureByUnit[FAMILY_YARD_UNIT].group;
+ assert.equal(group(town).position.z, -CHESTER_HOUSE_SETBACK);
+ assert.equal(group(home).children[0].position.z,group(town).children[0].position.z);
+ assert.equal(town.colliders[0].minZ,home.colliders[0].minZ-CHESTER_HOUSE_SETBACK);
+ assert.equal(town.furnitureSeats[0].approachZ,home.furnitureSeats[0].approachZ-CHESTER_HOUSE_SETBACK);
+ assert.equal(readRoom(saved,FAMILY_YARD_UNIT).items[0].z,a.moved.z);
 });

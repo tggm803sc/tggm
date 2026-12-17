@@ -26,7 +26,8 @@ import { buildFamilyFrontage, buildStackhouseRoof } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
-import { FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
+import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, familyToChester } from '../life/chester-property-layout.js';
+import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 import { buildHomeFloorPalette } from './home-interior-finishes.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
@@ -1360,7 +1361,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
-    bounds: { minX: -9, maxX: 14.65, minZ: -12.25, maxZ: 13 },
+    bounds: { minX: -9, maxX: 14.65, minZ: -12.25, maxZ: FAMILY_DRIVEWAY.homeZ+1.15 },
     // The facade view is static. The front door hands off to the actual,
     // playable neighborhood, leaving the Moving Day checkpoint unchanged.
     doorExit: defineDoorExit({
@@ -1373,7 +1374,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       // The porch roof overhangs to z = 10.4. Standing beyond it puts the whole
       // chase boom in open air, so the exit establishes the street instead of
       // starting the lens inside the roof slab.
-      spawn: { x: 0, z: 10.8, heading: -Math.PI / 2 },
+      spawn: familyToChester(FAMILY_PORCH_EXIT),
       event: 'home-leave',
       label: 'Moving Day · your car is in the driveway · drive toward Charlotte',
     }),
@@ -1412,13 +1413,15 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX:9,maxX:14.65,minZ:5.6,maxZ:9.6,top:0,y:0,tag:'garage-apron' },
       // Concrete drive from the porch driveway to the garage gate.
       ...garageFitout.grounds,
+      { minX:-9,maxX:14.65,minZ:9.4,maxZ:FAMILY_DRIVEWAY.homeZ+1.15,top:0,y:0,tag:'front-lawn' },
+      ...streetView.propertyGrounds,
       // Porch and drive: you can stand outside the front door before leaving.
       { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, top: 0.12, y: 0.12, tag: 'porch' },
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },
     ],
-    driveway: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    driveway: FAMILY_FALLBACK_CAR,
     // Older saves keep the driveway fallback; fresh Moving Day uses the bay.
-    vanSpawn: { x: -5.6, z: 9.6, heading: Math.PI / 2 },
+    vanSpawn: FAMILY_FALLBACK_CAR,
     garage: {
       bay: GARAGE_BAY,
       starterPark: FAMILY_GARAGE_START,

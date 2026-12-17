@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Box3 } from 'three';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { CHESTER_HOUSE_SETBACK as dz } from '../src/world/life/chester-property-layout.js';
 import { chesterFinish } from '../src/world/game/chester-residential-materials.js';
 
 const options={settings:{mobile:true,detail:'low',dynamicLights:0}};
@@ -11,6 +12,7 @@ const street=buildNeighbourhood(options);
 const top=object=>new Box3().setFromObject(object).max.y;
 
 test('opening and neighborhood reuse the same authored 3D street composition and scale',()=>{
+  home.root.updateMatrixWorld(true);street.root.updateMatrixWorld(true);
   for(const name of [
     'chester-residential-siding','chester-residential-shingles','chester-residential-brick',
     'chester-residential-panes','chester-lot-canopies','chester-utility-lines','chester-porch-planters-and-mulch',
@@ -18,12 +20,14 @@ test('opening and neighborhood reuse the same authored 3D street composition and
     const pre=home.root.getObjectByName(name);
     const post=street.root.getObjectByName(name);
     assert.ok(pre?.isMesh && post?.isMesh,name);
-    assert.ok(new Box3().setFromObject(pre).equals(new Box3().setFromObject(post)),name+' shifts on leaving');
+    const bounds=new Box3().setFromObject(pre).translate({x:0,y:0,z:-dz});
+    const after=new Box3().setFromObject(post);
+    for(const k of ['min','max'])assert.ok(bounds[k].distanceTo(after[k])<1e-5,name+' shifts on leaving');
   }
   const entry=home.root.getObjectByName('stackhouse-residential-roof');
   const town=street.root.getObjectByName('stackhouse-residential-roof');
   assert.ok(top(entry)>5.2 && top(town)>5.2,'the family home gets a true pitched roof in both scenes');
-  assert.equal(home.doorExit.spawn.z,10.8);
+  assert.equal(home.doorExit.spawn.z,10.8-dz);
   assert.deepEqual(street.colliders.filter(c=>c.tag==='house').length,7);
 });
 

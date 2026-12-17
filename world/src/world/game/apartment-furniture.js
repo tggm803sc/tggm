@@ -195,7 +195,9 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  const old=byUnit[unit];
  const base=scene.colliders.filter(b=>!old?.colliders.includes(b));
  const room=readRoom(save,unit);
- const checked=validateRoom(room,{unit,colliders:base});
+ const dz=outdoors(unit)?scene.familyPlotOffsetZ??0:0;
+ const local=dz?base.map(b=>({...b,minZ:b.minZ-dz,maxZ:b.maxZ-dz})):base;
+ const checked=validateRoom(room,{unit,colliders:local});
  const storefront=storefrontIdFromUnit(unit);
  const permitted=storefront?ownsStorefront(save,storefront):
   unit===FAMILY_BUILD_UNIT||outdoors(unit)||unit==='808'||ownsBuildZone(save);
@@ -205,7 +207,7 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  const key=JSON.stringify(items);
  if(old?.key===key)return;
  if(old){scene.root.remove(old.group);dispose?.(old.group);}
- const group=new THREE.Group();group.name='player-furniture-'+unit;
+ const group=new THREE.Group();group.name='player-furniture-'+unit;group.position.z=dz;
  for(const item of items){
   const node=makeFurnitureVisual(item,unit);
   if(!node)continue;
@@ -214,10 +216,10 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
   group.add(node);
  }
  scene.root.add(group);
- const colliders=items.filter(furnitureIsSolid).map(footprint);
+ const colliders=items.filter(furnitureIsSolid).map(footprint).map(b=>({...b,minZ:b.minZ+dz,maxZ:b.maxZ+dz}));
  scene.colliders.splice(0,scene.colliders.length,...base,...colliders);
  const fixed=(scene.furnitureSeats||[]).filter(s=>!old?.seats.includes(s));
- const seats=furnitureSlots({items,unit});
+ const seats=furnitureSlots({items,unit}).map(s=>({...s,z:s.z+dz,approachZ:s.approachZ+dz}));
  scene.furnitureSeats=[...fixed,...seats];
  byUnit[unit]={key,group,colliders,seats,room:{...room,items}};
  if(!outdoors(unit)||!scene.playerFurniture)scene.playerFurniture=byUnit[unit];

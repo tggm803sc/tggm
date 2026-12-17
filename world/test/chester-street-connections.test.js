@@ -28,7 +28,7 @@ test('Chester street mouths are open without losing the opposite sidewalk at T-j
   const sidewalks = instanceBounds('chester-cut-sidewalks');
   const kerbs = instanceBounds('chester-main-kerbs');
   const junctions = [CHESTER_BLOCK.westJunction, CHESTER_BLOCK.eastJunction];
-  for (const [x, z] of [[0, 6.5], [0, 17.8], ...junctions.map(x=>[x,17.8]), [-4.7, 12], [4.7, 12]]) {
+  for (const [x, z] of [[-5.6, 6.5], [0, 17.8], ...junctions.map(x=>[x,17.8]), [-4.7, 12], [4.7, 12]]) {
     assert.equal(covers(sidewalks, x, z), false, 'a raised slab crosses ' + [x,z]);
   }
   for (const x of junctions) {
@@ -36,6 +36,7 @@ test('Chester street mouths are open without losing the opposite sidewalk at T-j
     assert.ok(covers(sidewalks, x, 6.3), 'opposite curb keeps its pedestrian route');
     assert.ok(covers(kerbs, x, 7.33), 'opposite side is not also cut');
   }
+  assert.ok(covers(sidewalks, 0, 6.5),'the front walkway meets an uninterrupted sidewalk');
   assert.ok(covers(sidewalks, -20, 17.3), 'a block away from the junction is still paved');
   assert.ok(covers(kerbs, -20, 16.67));
   assert.equal(covers(instanceBounds('chester-centre-lines'), 0, 12), false, 'no paint straight through the intersecting road');
@@ -44,7 +45,7 @@ test('Chester street mouths are open without losing the opposite sidewalk at T-j
 
 test('the parents-house driveway has a connected walk and a drivable approach to the signed SC-9 gate', () => {
   const drive = chester.root.getObjectByName('chester-family-driveway');
-  const walk = chester.root.getObjectByName('chester-home-to-drive');
+  const walk = chester.root.getObjectByName('chester-family-front-walk');
   const exit = chester.root.getObjectByName('sc9-exit-road');
   assert.ok(drive && walk && exit);
   const drivewayBounds = new Box3().setFromObject(drive);
@@ -56,7 +57,14 @@ test('the parents-house driveway has a connected walk and a drivable approach to
   assert.ok(main);
   assert.ok(Math.abs(sc9.min.x - main.to.x) < 1e-6, 'the physical seam is flush, not two coplanar road surfaces');
   assert.equal(sc9.max.x, TOWN_EXIT.to.x);
-  const z = chester.driveway.z;
+  const extension=new Box3().setFromObject(chester.root.getObjectByName('chester-family-drive-extension'));
+  assert.ok(extension.intersectsBox(drivewayBounds),'west drive is continuous from the car pad to Main');
+  for(let z=chester.driveway.z;z<8;z+=.25){
+    const start={x:chester.driveway.x,z,heading:0,speed:3};
+    const moved=resolveVehicleFootprint(start,chester.colliders,{radius:.92,halfLength:1.3});
+    assert.ok(Math.hypot(moved.x-start.x,moved.z-z)<1e-4,'west approach must stay clear at z='+z);
+  }
+  const z = 9.6;
   const start = chester.driveway.x;
   for (let x = start; x < TOWN_EXIT.triggerX + 2; x += 0.25) {
     const moved = resolveVehicleFootprint({ x, z, heading: chester.driveway.heading, speed: 8 },

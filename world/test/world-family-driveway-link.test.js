@@ -5,16 +5,19 @@ import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
 import { installDom } from './fixtures/headless-dom.js';
-const { home, street, x, z } = FAMILY_DRIVEWAY;
+import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
+const { home, street, x, z, homeZ } = FAMILY_DRIVEWAY;
 const trace = (scene,a,b) => crossFamilyDriveway(scene,a,b);
 
 test('driveway crossing uses the physical mouth and preserves heading and signed speed',()=>{
   const arrive={x,z:z-.08,heading:Math.PI,speed:3};
   const leave={x,z:z+.08,heading:Math.PI,speed:-3};
-  assert.deepEqual(trace(street,leave,arrive),{scene:home,vehicle:arrive});
-  assert.deepEqual(trace(home,arrive,leave),{scene:street,vehicle:leave});
+  assert.deepEqual(trace(street,leave,arrive),{scene:home,vehicle:{...arrive,z:arrive.z+CHESTER_HOUSE_SETBACK}});
+  const outgoing=trace(home,{...arrive,z:homeZ-.08},{...leave,z:homeZ+.08});
+  assert.equal(outgoing.scene,street);
+  assert.ok(Math.abs(outgoing.vehicle.z-leave.z)<1e-10);
   assert.equal(trace(street,arrive,arrive),null);
-  assert.equal(trace(home,{...arrive,x:-5.6},{...leave,x:-5.6}),null);
+  assert.equal(trace(home,{...arrive,x:-5.6,z:homeZ-.08},{...leave,x:-5.6,z:homeZ+.08}),null);
   assert.equal(trace(street,{...leave,x:x-.7},{...arrive,x:x+.7}),null);
   assert.equal(trace(street,leave,{...arrive,speed:0}),null);
   assert.equal(trace('scene-corridor',leave,arrive),null);
@@ -56,7 +59,7 @@ test('real session accepts a street-to-bay park, normal exit, reload, and revers
     session.debugDrive({x,z:13.8,heading:Math.PI});
     hold('w');
     until(()=>session.sceneName==='family-home');
-    assert.ok(ds().canDrive && ds().speed>0 && Math.abs(ds().x-x)<.04 && ds().z>11);
+    assert.ok(ds().canDrive && ds().speed>0 && Math.abs(ds().x-x)<.04 && ds().z>homeZ-1);
     until(()=>ds().z<4.6);
     release('w'); hold(' ');
     until(()=>Math.abs(ds().speed)<0.04);

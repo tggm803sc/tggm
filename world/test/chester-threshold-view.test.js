@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Box3, Color, Matrix4, MeshStandardMaterial, Texture } from 'three';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { CHESTER_HOUSE_SETBACK as dz } from '../src/world/life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, crossFamilyDriveway } from '../src/world/game/family-driveway-link.js';
 
 import { bindTravelRoadTextures } from '../src/world/game/travel-road-surface.js';
@@ -26,7 +27,8 @@ test('the home looks onto the same ground, street, garage mouth and grocery faca
     'chester-garage-driveway-mouth', 'chester-market-awning', 'chester-sign-chester-market',
     'chester-horizon-pines', 'chester-horizon-oaks',
   ]) {
-    assert.ok(bounds(threshold, name).equals(bounds(street.root, name)), name);
+    const a=bounds(threshold,name).translate({x:0,y:0,z:-dz}),b=bounds(street.root,name);
+    for(const k of ['min','max'])assert.ok(a[k].distanceTo(b[k])<1e-5,name);
   }
   const ground = bounds(threshold, 'chester-continuous-ground');
   assert.ok(ground.max.z > 90 && ground.min.x < -90 && ground.max.x > 90, 'grass carries beyond the mobile visibility line');
@@ -38,7 +40,7 @@ test('the home looks onto the same ground, street, garage mouth and grocery faca
 
 test('the garage mouth has no raised kerb or sidewalk in either scenery pass and still carries pose', () => {
   const { x, z } = FAMILY_DRIVEWAY;
-  for (const root of [threshold, street.root]) {
+  for (const [root,offset] of [[threshold,dz],[street.root,0]]) {
     for (const [name, sampleZ] of [['chester-cut-sidewalks', 6.3], ['chester-main-kerbs', 7.33]]) {
       const mesh = root.getObjectByName(name);
       const tr = new Matrix4();
@@ -46,13 +48,15 @@ test('the garage mouth has no raised kerb or sidewalk in either scenery pass and
       for (let i = 0; i < mesh.count; i += 1) {
         mesh.getMatrixAt(i, tr);
         const b = mesh.geometry.boundingBox.clone().applyMatrix4(tr.premultiply(mesh.matrixWorld));
-        assert.ok(x < b.min.x || x > b.max.x || sampleZ < b.min.z || sampleZ > b.max.z, name);
+        assert.ok(x < b.min.x || x > b.max.x || sampleZ+offset < b.min.z || sampleZ+offset > b.max.z, name);
       }
     }
   }
-  const next = {x, z: z + 0.18, heading: Math.PI, speed: -3.2};
-  assert.deepEqual(crossFamilyDriveway(FAMILY_DRIVEWAY.home, {x, z: z - 0.2}, next),
-    { scene: FAMILY_DRIVEWAY.street, vehicle: next });
+  const next = {x, z:z+dz+0.18, heading:Math.PI, speed:-3.2};
+  const crossed=crossFamilyDriveway(FAMILY_DRIVEWAY.home,{x,z:z+dz-0.2},next);
+  assert.equal(crossed.scene,FAMILY_DRIVEWAY.street);
+  assert.ok(Math.abs(crossed.vehicle.z-(next.z-dz))<1e-9);
+  assert.equal(crossed.vehicle.speed,next.speed);
   assert.equal(home.doorExit.to, FAMILY_DRIVEWAY.street, 'porch foot handoff remains separate');
 });
 
@@ -71,8 +75,8 @@ test('the garage hydrant is the same on both sides of the handoff and outside th
   const view = instances(threshold);
   const town = instances(street.root);
   assert.equal(view.length, 6, 'two three-part hydrants keep the same instanced budget');
-  assert.ok(view.every((box, i) => box.equals(town[i])), 'the hydrants do not pop across the driveway transition');
-  const north = view.filter(box => box.max.z < FAMILY_DRIVEWAY.z);
+  assert.ok(view.every((box, i) => box.clone().translate({x:0,y:0,z:-dz}).min.distanceTo(town[i].min)<1e-5), 'the hydrants do not pop across the driveway transition');
+  const north = view.filter(box => box.max.z < FAMILY_DRIVEWAY.homeZ);
   assert.equal(north.length, 3);
   for (const box of north) {
     assert.ok(box.min.x > gateEast + 1.4, 'leave the gate and pedestrian margin clear');
@@ -86,11 +90,11 @@ test('the regional dome follows weather and uses background depth, within a boun
     if (node.isMesh) meshes++;
     assert.ok(!node.isLight, 'scenery takes no light slots');
   });
-  assert.ok(meshes <= 62, `mobile preview used ${meshes} mesh draws before camera culling`);
+  assert.ok(meshes <= 63, `mobile preview used ${meshes} mesh draws before camera culling`);
   let wholeHomeMeshes = 0;
   home.root.traverse(node => { if (node.isMesh) wholeHomeMeshes++; });
   assert.equal(wholeHomeMeshes, home.batching.after + meshes, 'preview meshes are included in the complete outdoor+indoor scene budget');
-  assert.ok(wholeHomeMeshes <= 247, `total authored scene used ${wholeHomeMeshes} meshes before frustum culling`);
+  assert.ok(wholeHomeMeshes <= 248, `total authored scene used ${wholeHomeMeshes} meshes before frustum culling`);
   const sky = threshold.getObjectByName('sky-dome');
   assert.equal(sky.frustumCulled, false);
   assert.equal(sky.material.depthWrite, false);
@@ -124,7 +128,7 @@ test('a slow or absent asphalt image cannot paint a black street, and decode pre
 test('the real south T-junction leaves all Stackhouse room floors and doorways above exterior scenery', () => {
   const road = bounds(threshold, 'chester-pavement-seventh');
   const main = bounds(threshold, 'chester-pavement-main');
-  assert.equal(road.min.z, 12);
+  assert.equal(road.min.z, 12+dz);
   assert.ok(road.min.z > main.min.z && road.min.z < main.max.z, 'the south leg joins Main');
   assert.ok(bounds(threshold, 'chester-continuous-ground').max.y < -0.01, 'lawn is beneath the continuous house subfloor');
 

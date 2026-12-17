@@ -1,3 +1,4 @@
+import { FAMILY_FALLBACK_CAR, familyToChester } from '../src/world/life/chester-property-layout.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -46,7 +47,7 @@ test('real session input can take the kit, exit through the front door and reach
     if (action === 'porch-departure') {
       assert.equal(context.position.sceneId, 'scene-neighborhood');
       assert.equal(context.position.mode, 'foot');
-      assert.deepEqual(context.position.vehicle, { x: -5.6, z: 9.6, heading: Math.PI / 2, id: 'family-sedan' });
+      assert.deepEqual(context.position.vehicle, { ...familyToChester(FAMILY_FALLBACK_CAR), id:'family-sedan' });
       save = recordStarterPorchDeparture(save).save;
     }
     h.session.syncSave(save);
@@ -70,7 +71,7 @@ test('real session input can take the kit, exit through the front door and reach
     const car = session.debugDriveState();
     assert.equal(session.debugVehicle().id, vehicle);
     assert.equal(car.x, -5.6);
-    assert.equal(car.z, 9.6);
+    assert.equal(car.z,familyToChester(FAMILY_FALLBACK_CAR).z);
     assert.equal(session.worldPosition().vehicle.id, vehicle);
   } finally { session.destroy(); dom.restore(); }
 });

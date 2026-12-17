@@ -183,7 +183,7 @@ test('Map can route to the home from Chester; route ends inside, not in the gara
   session.debugSetVan(FAMILY_RETURN_POINTS.mouth.x,13.8,Math.PI);
   const frames=(n)=>{ for(let i=0;i<n;i++) session.debugTick(1/60); };
   frames(100);
-  for (let i=0; i<550 && session.debugDriveState().z>3.45; i++) {
+  for (let i=0; i<1050 && session.debugDriveState().z>3.45; i++) {
     hud.touchState.y=session.debugDriveState().speed<2.45?-1:0;
     frames(1);
   }
