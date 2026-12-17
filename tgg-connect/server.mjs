@@ -4,12 +4,16 @@ import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
+import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask,isCodeMutation} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
+import {requireMasterToken} from './master-token.mjs';
+import {loadOperationWorkflowPolicy,requireTaskWorkflowPolicy,attestGithubRun} from './workflow-policy.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
 const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'');
+const SAFE_RECOVERY_MODE=process.env.TGG_SAFE_RECOVERY_MODE!=='false';
+const ALLOW_REMOTE_BIND=process.env.TGG_CONNECT_ALLOW_NON_LOOPBACK==='1';
 const DATA=path.resolve(process.env.TGG_CONNECT_DATA||path.join(process.env.HOME||process.cwd(),'.tgg','connect'));
 const SOURCE_URL=String(process.env.TGG_SOURCE_URL||'http://127.0.0.1:10030').replace(/\/$/,'');
 const PROJECTS_URL=String(process.env.TGG_PROJECTS_URL||'http://127.0.0.1:10020').replace(/\/$/,'');
@@ -25,11 +29,21 @@ const TRANSFERS=path.join(DATA,'transfers');
 const OBJECTS=path.join(DATA,'objects');
 const transferLocks=new Map();
 
-if(!TOKEN||TOKEN.length<32)throw new Error('TGG_CONNECT_TOKEN_required_minimum_32_characters');
 if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error('invalid_TGG_CONNECT_PORT');
+const LOOPBACK_BINDS=new Set(['127.0.0.1','::1']);
+if(!LOOPBACK_BINDS.has(HOST)&&(SAFE_RECOVERY_MODE||!ALLOW_REMOTE_BIND)){
+  throw new Error('non_loopback_bind_forbidden');
+}
+const TOKEN_MODE=requireMasterToken(TOKEN,{allowLegacy:process.env.TGG_CONNECT_LEGACY_TOKEN_MIGRATION==='1'});
+if(TOKEN_MODE==='legacy-migration'){
+  process.stderr.write('TGG CONNECT WARNING: legacy master token migration is enabled; rotate privately to a generated tgm_ token.\n');
+}
+const ALLOWED_HOSTS=new Set(['127.0.0.1:'+PORT,'localhost:'+PORT,'[::1]:'+PORT]);
+if(!LOOPBACK_BINDS.has(HOST))ALLOWED_HOSTS.add(HOST.toLowerCase()+':'+PORT);
 await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
-await initCoreStore(DATA);
+const OPERATION_WORKFLOW_POLICY=await loadOperationWorkflowPolicy(process.env.TGG_CONNECT_WORKFLOW_POLICY_FILE);
+await initCoreStore(DATA,OPERATION_WORKFLOW_POLICY);
 await initCredentialStore(DATA);
 
 const json=(res,status,data,headers={})=>{
@@ -96,8 +110,49 @@ function withinRateLimit(req){
   if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
   return state.count<=RATE_LIMIT;
 }
+async function verifyGithubWorkflow(task,evidence,outputs){
+  const policy=requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
+  const commit=String(task.inputs?.commit_sha||'');
+  const run=String(task.inputs?.workflow_run_id||'');
+  const branch=String(task.inputs?.target_branch||task.inputs?.branch||'');
+  if(!/^[a-f0-9]{40}$/i.test(commit)||!/^[1-9][0-9]{0,17}$/.test(run)||!branch)
+    throw new Error('github_evidence_identifiers_required');
+  if(!Array.isArray(evidence)||!evidence.length)throw new Error('success_evidence_required');
+  // The local bundle-import worker reports the actual imported commit/branch.
+  // A successful workflow on the declared SHA must never attest a different
+  // commit imported by the worker on this same task.
+  if(task.operation==='git.bundle.import'){
+    if(outputs?.imported!==true||outputs?.commit!==commit||
+      outputs?.target_branch!==branch||
+      !evidence.some(item=>item?.type==='git.branch.imported'&&item.commit===commit))
+      throw new Error('github_evidence_output_mismatch');
+  }
+  // Fetch only from GitHub's fixed origin; expected workflow comes exclusively from relay policy.
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),5000);
+  try{
+    const headers={'accept':'application/vnd.github+json','user-agent':'tgg-connect-verifier'};
+    if(process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN)headers.authorization='Bearer '+process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
+    const response=await fetch('https://api.github.com/repos/tggm803sc/tggm/actions/runs/'+run,{headers,signal:controller.signal,redirect:'error'});
+    if(!response.ok)throw new Error('github_evidence_lookup_failed');
+    return attestGithubRun(task,policy,await response.json());
+  }finally{clearTimeout(timeout);}
+}
 function requireMaster(principal){
   if(principal?.kind!=='master')throw new Error('master_credential_required');
+}
+function validateHostAndOrigin(req){
+  const host=String(req.headers.host||'').toLowerCase();
+  if(!ALLOWED_HOSTS.has(host))throw new Error('host_header_forbidden');
+  // Browsers must identify the exact origin serving the console. Non-browser
+  // clients without an Origin header still require a scoped bearer token.
+  if(req.headers.origin!==undefined){
+    let parsed;
+    try{parsed=new URL(String(req.headers.origin));}catch{throw new Error('origin_header_forbidden');}
+    if(parsed.origin!==String(req.headers.origin)||parsed.origin!=='http://'+host){
+      throw new Error('origin_header_forbidden');
+    }
+  }
 }
 function expectedChunkBytes(meta,index){
   return Math.max(0,Math.min(meta.chunk_size,meta.size-index*meta.chunk_size));
@@ -114,6 +169,7 @@ async function readChunk(req,expected){
 }
 
 async function route(req,res){
+  validateHostAndOrigin(req);
   const url=new URL(req.url,'http://127.0.0.1');
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect',owner:'TGG',auth_required:true,host:HOST,port:PORT});
   if(req.method==='GET'&&url.pathname==='/console'){
@@ -197,14 +253,27 @@ async function route(req,res){
       return json(res,200,{ok:true,task:await heartbeatTask(taskId,adapterId,input.claim_id)});
     }
     if(req.method==='POST'&&action==='approve'){
-      requireScope(principal,'tasks:approve',task.project_id);
+      requireMaster(principal);
       const input=await readJson(req);
-      return json(res,200,{ok:true,task:await approveTask(taskId,input.actor||principal.adapter_id)});
+      return json(res,200,{ok:true,task:await approveTask(taskId,principal.id)});
     }
     if(req.method==='POST'&&action==='status'){
       requireScope(principal,'tasks:write',task.project_id);
       if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
+      const input=await readJson(req);
+      // Verification metadata is never accepted from an adapter or caller.
+      if(Array.isArray(input.evidence))input.evidence=input.evidence.filter(item=>item?.source!=='server-github-actions-api');
+      if(input.status==='succeeded'&&isCodeMutation(task.operation)){
+        try{
+          const attestation=await verifyGithubWorkflow(task,input.evidence,input.outputs);
+          input.evidence=[...(input.evidence||[]),attestation];
+        }catch(error){
+          // Failing closed releases the claim, but does not mark a code task successful.
+          const blocked=await transitionTask(taskId,{status:'blocked',claim_id:input.claim_id,error:'github_evidence_unverified'});
+          return json(res,409,{ok:false,error:'github_evidence_unverified',task:blocked});
+        }
+      }
+      return json(res,200,{ok:true,task:await transitionTask(taskId,input)});
     }
   }
 
@@ -301,7 +370,7 @@ const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
     if(!res.headersSent){
       const message=String(error.message||error);
-      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
+      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|host_header_forbidden|origin_header_forbidden|branch_ownership_violation|unclassified_repository_operation|workflow_policy_violation|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values|expected_github_workflow_policy_required|reserved_verification_field/.test(message)?400:500;
       json(res,status,{ok:false,error:message});
     }else res.destroy(error);
   });

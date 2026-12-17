@@ -7,6 +7,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {generateMasterToken} from '../master-token.mjs';
 import {uploadFile} from '../client.mjs';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -35,7 +36,7 @@ async function api(url,token,route,options={}){
 test('TGG CONNECT worker claims and completes an allowlisted artifact verification task',async()=>{
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-worker-test-'));
   const port=await freePort();
-  const master='tgg-connect-worker-master-secret-'.padEnd(48,'x');
+  const master=generateMasterToken();
   const url='http://127.0.0.1:'+port;
   const data=path.join(temp,'data');
   const server=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
