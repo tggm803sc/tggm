@@ -18,7 +18,7 @@ export async function exerciseBuildBuy({page,resume}) {
   return {cash:save.profile.cash,apartment:save.world.life?.apartment?.furnitureRoom,studio:save.world.life?.studioFurniture?.room};
  });
  const open=async name=>{
-  await act(/build \/ buy/);
+  await act(name.startsWith('Studio') ? /build \/ buy.*furnish Studio 808/ : /build \/ buy.*furnish your apartment/);
   const dialog=page.getByRole('dialog',{name});await dialog.waitFor();return dialog;
  };
  await stage('scene-apartments',5.2,-9.9);
@@ -55,6 +55,7 @@ export async function exerciseBuildBuy({page,resume}) {
  assert.notEqual(apartment.items[0].rotation%90,0);
  assert.notEqual(apartment.items[0].x*4,Math.round(apartment.items[0].x*4));
  assert.equal((await state()).cash,initial.cash-65);
+ console.log('Apartment 2B layout bought with persisted material and rotation; opening Studio 808.');
  await stage('scene-venue-studio-808',5,-2.1);
  dialog=await open('Studio 808 Build and Buy');
  await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('side-table');
@@ -62,6 +63,7 @@ export async function exerciseBuildBuy({page,resume}) {
  await press('Amber oak',dialog);await press('Place / move',dialog);await press('Apply layout',dialog);
  await dialog.waitFor({state:'hidden'});
  const booked=await state();
+ console.log('Both layouts saved; checking Continue hydration.');
  assert.equal(booked.studio.items[0].swatch,'amber-oak');
  assert.deepEqual(booked.apartment,apartment);
  assert.equal(booked.cash,initial.cash-130);

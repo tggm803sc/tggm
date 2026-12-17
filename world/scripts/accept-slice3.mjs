@@ -9,7 +9,7 @@ const browser = await chromium.launch({
 });
 const receipt = [];
 try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 1024, height: 680 }, serviceWorkers: 'block' });
   await context.route('**/*', route => {
     const target = new URL(route.request().url());
     return target.origin === url.origin || ['data:', 'blob:'].includes(target.protocol)
@@ -21,7 +21,12 @@ try {
   page.setDefaultTimeout(35000);
   page.on('pageerror', error => console.error('Browser page error:', error.message));
   const click = name => page.getByRole('button', { name }).first().click();
-  const waitSave = () => page.waitForFunction(() => Boolean(window.__TGG_WORLD__?.save?.profile), null, { timeout: 90000 });
+  async function waitSave() {
+    await page.waitForFunction(() => Boolean(window.__TGG_WORLD__?.save?.profile), null, { timeout: 90000 });
+    // Hardware is software-rendered in CI; test the real game without high-end
+    // shadow passes. This preference is scoped to the disposable browser.
+    await page.evaluate(() => window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low', { silent: true }));
+  }
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.setItem('tgg-world:saves:v1', 'fake-regular-sentinel'));
   await click(/^start a new life/i);
