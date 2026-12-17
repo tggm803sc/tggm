@@ -28,7 +28,7 @@ import { buildFamilyFrontage, buildStackhouseRoof } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
-import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, familyToChester } from '../life/chester-property-layout.js';
+import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 import { buildFamilyWindowLight } from './family-window-light.js';
@@ -117,9 +117,13 @@ function solid(root, colliders, { x, z, w, d, h = 1, color = '#3a2f2a', tag = 'p
   return mesh;
 }
 
+function roomFloorY(id) {
+  return id === 'garage' || id === 'parents-ensuite' ? 0 : FAMILY_FINISHED_FLOOR_Y;
+}
+
 function rug(root, x, z, w, d, color) {
   const variant = color === '#5b3a3a' ? 'merlot' : (color === '#6c7a84' || color === '#4b4b52') ? 'slate' : 'tobacco';
-  const mesh = dressResidentialMesh(root, box(w, 0.02, d, null, [x, 0.02, z]), 'textile', variant);
+  const mesh = dressResidentialMesh(root, box(w, 0.03, d, null, [x, FAMILY_FINISHED_FLOOR_Y + 0.015, z]), 'textile', variant);
   root.add(mesh);
   return mesh;
 }
@@ -1221,9 +1225,9 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
 
   // The shell has to be invisible from inside, so it is built as a floor plan
   // first: individual room floors, then walls with real doorways.
-  root.add(floorSlab({ id: 'continuous-home', minX: -9, maxX: 9, minZ: -7, maxZ: 7, floor: '#3f322c' }, -0.01));
+  root.add(floorSlab({ id: 'continuous-home', ...FAMILY_LIVING_SLAB, floor: '#3f322c' }, -0.01));
   const finishFloor = buildHomeFloorPalette();
-  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, 0, finishFloor)));
+  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, roomFloorY(room.id), finishFloor)));
 
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
@@ -1455,7 +1459,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },
       { minX:-1.40,maxX:4.20,minZ:-10.67,maxZ:-7.95,top:0.12,y:0.12,tag:'backyard-patio' },
       ...HOME_ROOMS.map((room) => ({
-        minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: 0, y: 0, tag: room.id,
+        minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: roomFloorY(room.id), y: roomFloorY(room.id), tag: room.id,
       })),
       garageConcreteGround(),
       // Concrete drive from the porch driveway to the garage gate.

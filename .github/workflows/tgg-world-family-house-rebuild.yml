@@ -10,6 +10,7 @@ on:
       - world/scripts/accept-chester-build-buy.mjs
       - world/scripts/accept-chester-property-continuity.mjs
       - world/scripts/accept-chester-walk-seam.mjs
+      - world/scripts/accept-chester-floor-depth.mjs
       - world/src/world/game/connected-chester.js
       - world/scripts/accept-chester-item-motion.mjs
       - world/src/world/game/chester*.js
@@ -66,6 +67,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           preview=http://127.0.0.1:4173/world.html
           curl -fsS --retry 12 --retry-connrefused "$preview" -o /dev/null
+          node scripts/accept-chester-floor-depth.mjs "$preview" "$TGG_EVIDENCE/floor-depth"
           TGG_EVIDENCE_DIR="$TGG_EVIDENCE/play" node scripts/accept-family-house-rebuild.mjs "$preview" play
           node scripts/accept-chester-build-buy.mjs "$preview" "$TGG_EVIDENCE/build-buy"
           node scripts/accept-chester-property-continuity.mjs "$preview" "$TGG_EVIDENCE/property"

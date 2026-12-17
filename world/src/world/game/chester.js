@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
-import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_LIVING_SLAB, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
@@ -684,9 +684,19 @@ function buildStreetSurfaces(root, roadMat) {
 }
 
 function buildStreetGround(root) {
-  // Keep lawn under Stackhouse room planes and its continuous doorway subfloor.
-  const ground = box(480, 0.1, 330, pbrMaterial('grass', { map: chesterFinish('grass'), color: 0xdfedcf, roughness: 1, metalness: 0.0 }), [7, -0.075, 37]);
-  projectChesterUV(ground.geometry, 5.8);
+  // Leave an actual hole under the living slab. Merely stacking another
+  // plane over the grass still lets shallow camera angles fight at depth.
+  // These four nonoverlapping strips share world-space UVs and one draw call.
+  const {minX,maxX,minZ,maxZ}=FAMILY_LIVING_SLAB;
+  const back=minZ-CHESTER_HOUSE_SETBACK, front=maxZ-CHESTER_HOUSE_SETBACK;
+  const tiles=[[-233,247,-128,back],[-233,247,front,202],[-233,minX,back,front],[maxX,247,back,front]]
+    .map(([x0,x1,z0,z1])=>new THREE.PlaneGeometry(x1-x0,z1-z0)
+      .rotateX(-Math.PI/2).translate((x0+x1)/2,-.025,(z0+z1)/2));
+  const geometry=mergeGeometries(tiles);
+  for(const tile of tiles) tile.dispose();
+  projectChesterUV(geometry,5.8);
+  const ground = new THREE.Mesh(geometry,pbrMaterial('grass', { map: chesterFinish('grass'), color: 0xdfedcf, roughness: 1, metalness: 0.0 }));
+  ground.receiveShadow=true;
   ground.name = 'chester-continuous-ground';
   root.add(ground);
   // Continuous native silhouettes at the skyline. The reduced prototypes
