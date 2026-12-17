@@ -7,6 +7,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {generateMasterToken} from '../master-token.mjs';
 import {uploadFile} from '../client.mjs';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -35,7 +36,7 @@ async function api(url,token,route,options={}){
 test('TGG CONNECT worker claims and completes an allowlisted artifact verification task',async()=>{
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-worker-test-'));
   const port=await freePort();
-  const master='tgg-connect-worker-master-secret-'.padEnd(48,'x');
+  const master=generateMasterToken();
   const url='http://127.0.0.1:'+port;
   const data=path.join(temp,'data');
   const server=spawn(process.execPath,[path.join(ROOT,'server.mjs')],{
@@ -55,18 +56,45 @@ test('TGG CONNECT worker claims and completes an allowlisted artifact verificati
     await fs.writeFile(artifact,Buffer.from('worker verifies this exact TGG artifact'));
     const transfer=await uploadFile({baseUrl:url,token:master,filePath:artifact,projectId:'tgg-connect-test',source:'test',destination:'worker'});
     const taskId=crypto.randomUUID();
+    const taskInput={
+      schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),
+      requested_by:'worker-test',project_id:'tgg-connect-test',operation:'artifact.verify',
+      target_adapter:'tgg-relay',inputs:{transfer_id:transfer.id},
+      approval:{required:false,policy:'non-mutating-verification'},idempotency_key:'worker-verify-'+transfer.id
+    };
     const created=await api(url,master,'/v1/tasks',{
-      method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({
-        schema:'tgg.connect.task.v1',task_id:taskId,created_at:new Date().toISOString(),
-        requested_by:'worker-test',project_id:'tgg-connect-test',operation:'artifact.verify',
-        target_adapter:'tgg-relay',inputs:{transfer_id:transfer.id},
-        approval:{required:false,policy:'non-mutating-verification'},idempotency_key:'worker-verify-'+transfer.id
-      })
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(taskInput)
     });
     assert.equal(created.task.status,'queued');
+    // Fill the worker's entire polling window with newer, ineligible tasks.
+    for(let index=0;index<100;index++){
+      const otherProject=index%3===0;
+      const otherAdapter=index%3===1;
+      await api(url,master,'/v1/tasks',{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({
+          ...taskInput,
+          task_id:crypto.randomUUID(),
+          created_at:new Date(Date.parse(created.task.created_at)+index+1).toISOString(),
+          project_id:otherProject?'other-project':created.task.project_id,
+          target_adapter:otherAdapter?'freebuff':'tgg-relay',
+          operation:otherProject?'artifact.verify':'artifact.download',
+          idempotency_key:'ineligible-'+index
+        })
+      });
+    }
+
+    const scopedList=await api(url,adapterToken,'/v1/tasks?status=queued&operation=artifact.verify&limit=1');
+    assert.deepEqual(scopedList.tasks.map(task=>task.task_id),[taskId]);
+
+    const masterList=await api(url,master,'/v1/tasks?target_adapter=freebuff&operation=artifact.download&limit=1');
+    assert.equal(masterList.tasks.length,1);
+    assert.equal(masterList.tasks[0].target_adapter,'freebuff');
+
+    const mismatchedAdapter=await api(url,adapterToken,'/v1/tasks?target_adapter=freebuff');
+    assert.deepEqual(mismatchedAdapter.tasks,[]);
     worker=spawn(process.execPath,[path.join(ROOT,'worker.mjs')],{
-      env:{...process.env,TGG_CONNECT_URL:url,TGG_CONNECT_TOKEN:adapterToken,TGG_CONNECT_WORKER_ADAPTER:'tgg-relay',TGG_CONNECT_POLL_MS:'500',TGG_CONNECT_WORKER_ONCE:'1'},
+      env:{...process.env,TGG_CONNECT_URL:url,TGG_CONNECT_TOKEN:adapterToken,TGG_CONNECT_WORKER_ADAPTER:'tgg-relay',TGG_CONNECT_WORKER_OPERATIONS:'artifact.verify',TGG_CONNECT_POLL_MS:'500',TGG_CONNECT_WORKER_ONCE:'1'},
       stdio:['ignore','pipe','pipe']
     });
     let workerError='';worker.stderr.on('data',chunk=>workerError+=chunk);

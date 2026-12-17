@@ -14,7 +14,7 @@ TGG CONNECT is the integration and transfer layer for the TGG ecosystem. It exte
 Node.js 20 or newer is recommended. The relay intentionally binds to loopback by default and refuses to start without a secret.
 
 ```bash
-export TGG_CONNECT_TOKEN="$(openssl rand -hex 32)"
+export TGG_CONNECT_TOKEN="$(node tgg-connect/master-token.mjs)"
 export TGG_CONNECT_DATA="$HOME/.tgg/connect"
 node tgg-connect/server.mjs
 ```
@@ -27,6 +27,72 @@ Defaults:
 - maximum chunk request: 8 MiB
 
 Set `TGG_CONNECT_HOST=127.0.0.1` explicitly for local use. The launcher-generated token is the local master credential. Create separate scoped adapter credentials for FreeBuff, Kilo and other workers; the relay stores only token hashes and checks project scope on every task and artifact operation. Do not expose the relay publicly until TGG Edge TLS, rate limits and the public identity gateway are enabled.
+
+## Server-owned GitHub workflow success policy (issue #591)
+
+Repository-mutating CONNECT tasks are **disabled by default**. To authorize a specific
+operation on a private relay, an operator must supply an absolute path via
+`TGG_CONNECT_WORKFLOW_POLICY_FILE` to a relay-owned, regular JSON file (0600 on
+Linux). No policy file means no code mutation task can be created; malformed or
+insecure policy files fail relay startup. No GitHub verification token is required
+for the hosted regression fixtures.
+
+The immutable in-memory `OPERATION_WORKFLOW_POLICY` is loaded at startup,
+never from an adapter or task. A policy document can contain only known mutating
+operation names, with pinned GitHub workflow **ID**, workflow file **path**, and
+`pull_request` event. Only exact draft PR creation has an independent outcome
+verifier. Other repository mutations cannot report success from GitHub CI metadata;
+a local bundle import, push, older PR update, or general PR operation is not a
+verified creation. The optional verifier uses read-only fixed GitHub API routes,
+no archive download or credentials in task payloads, and no repository writes.
+
+Before approving the draft-creation task, review the exact repository, target
+branch, commit, requested one-file path and file SHA-256, and archived artifact
+SHA-256. The task's immutable inputs contain `commit_sha`, `target_branch`,
+`changed_file: {path, sha256}`, and `reviewed_artifact_sha256`. The archive digest
+must come from independently reviewed bytes, not a worker assertion. The
+private `git.pull-request.create` policy additionally pins `base_branch` and
+`draft_author`. Tasks created with the old policy snapshot cannot gain success
+under the new policy.
+
+The server verifies a new open draft created by the configured author in the
+canonical repository, its exact head and base, and a standalone
+`TGG-CONNECT-TASK: <task UUID>` line in the PR body. The run from the configured
+workflow must link to that PR, pass on the exact branch and commit, and start
+after approval. The PR and run must be created in a later UTC second than
+approval because GitHub timestamps have only second precision. The worker's
+run ID and PR number are lookup hints, not evidence.
+
+### Optional isolated private sandbox
+
+Without `sandbox_target` the verifier continues to read `tggm803sc/tggm`.
+For an explicitly approved private proof only, the relay operator may add a
+single top-level `sandbox_target: {repository, repository_id}` alongside the
+operation entries in the same protected workflow policy JSON. Use the exact
+GitHub owner/repository name and independently verified positive numeric
+repository ID. No fallback to the public repository is allowed in that relay
+configuration. Repository choice is not accepted from task input. The target
+is part of the task's policy snapshot, so an existing public task must not be
+reused as a sandbox task (or vice versa).
+
+The verifier reads the repository resource first and requires the pinned ID
+and GitHub's explicit private visibility. Run, head repository, both PR sides,
+run-to-PR link, artifact repository IDs, and commit-pinned file routes stay in
+that same repository. API reads are pinned to GitHub's origin and do not follow
+redirects. An unavailable, renamed, recreated, nonprivate, or mismatched sandbox
+blocks proof. Configuration by itself does not activate a worker, create a
+repository, or establish a real private acceptance pass.
+
+The exact run must publish one unexpired artifact named
+`tgg-connect-<task UUID>-<commit SHA>`, no larger than 1 MiB, with the independently
+reviewed archive SHA-256. The relay also checks GitHub's PR file list contains
+exactly the approved added or modified file and hashes the immutable GitHub
+file bytes (up to 256 KiB) at the approved commit. Archive member contents are
+not parsed by the relay: this verifies the pre-reviewed archive byte identity
+and independently verifies the requested one-file source result. Without that
+prior review, private identity, and a deliberately approved rollout, this
+check must not enable a live worker or task. The hosted suite uses disposable
+relay storage and synthetic GitHub fixtures only.
 
 ## Transfer flow
 
@@ -143,3 +209,9 @@ It is deliberately verification-only: it does not edit files, merge pull
 requests, deploy a site, access repository secrets, or start a production
 worker. GitHub Actions availability and usage remain subject to the
 repository/account plan and current usage limits.
+
+### Master token migration and Safe Recovery hardening
+
+Generate a new operator token in a trusted local terminal using `node tgg-connect/master-token.mjs`. Do not log, paste into GitHub, or commit real tokens. TGG CONNECT now requires the generated `tgm_` canonical form. A previously installed 32+-character token may be used only during an explicitly approved migration session by setting `TGG_CONNECT_LEGACY_TOKEN_MIGRATION=1`. That setting emits a startup warning and must be removed after rotation. A valid-looking format alone cannot prove randomness; generate the token with the provided cryptographic helper. During Safe Recovery Mode the listener is loopback-only. Outside Safe Recovery, the Compose relay uses the container bridge on its isolated network and keeps the published host port on loopback. Compose defaults to recovery and **does not** allow the container bridge to bind a wildcard address by default. Only after an authorized security review in an isolated sandbox may an operator explicitly set **both** `TGG_SAFE_RECOVERY_MODE=false` and `TGG_CONNECT_ALLOW_NON_LOOPBACK=1` for that container. The bridge flag alone is never proof of isolation; verify the published host port remains `127.0.0.1` and no remote interfaces are reachable. The bridge accepts the internal `tgg-connect` Host and loopback Hosts. Other non-loopback listeners require the separate operator opt-in and security review. Browser Origin must equal its local request origin. Task approval is master-only, and GitHub-mutating tasks require assigned branches plus independent GitHub workflow verification before success.
+
+On Windows, the GitHub policy file **and its immediate containing directory** must be owned by the running relay identity and have protected ACLs granting access only to that identity. The ancestor directory chain must not permit untrusted identities to modify or delete the policy's path components; Windows SYSTEM and Administrators are trusted for ancestor-directory maintenance. Reparse-point paths and changes to the file's stable identity or metadata during verification fail closed. Read the policy through its already-checked file handle. Inherited or shared allowances, untrusted writable ancestors, and unreadable ACLs fail closed. Prepare a dedicated private policy directory and verify its ACLs under the actual service account before any approved startup; do not use a shared or reparse-mounted path.

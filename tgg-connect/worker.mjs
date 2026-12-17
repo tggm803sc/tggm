@@ -102,11 +102,14 @@ async function execute(task){
   }
 }
 async function poll(){
-  const result=await api('/v1/tasks?status=queued&limit=100');
+  if(!ALLOWED_OPERATIONS.size)return;
+  const filters=new URLSearchParams({status:'queued',limit:'100',target_adapter:ADAPTER});
+  for(const operation of ALLOWED_OPERATIONS)filters.append('operation',operation);
+  const result=await api('/v1/tasks?'+filters);
   let processed=0;
   for(const task of result.tasks||[]){
     if(stopped||processed>=MAX_PER_CYCLE)break;
-    if(!ALLOWED_OPERATIONS.has(task.operation))continue;
+    if(task.target_adapter!==ADAPTER||!ALLOWED_OPERATIONS.has(task.operation))continue;
     let claimed;
     try{
       const response=await api('/v1/tasks/'+task.task_id+'/claim',{

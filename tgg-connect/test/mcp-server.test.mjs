@@ -80,7 +80,7 @@ test('task creation marks sensitive operations as blocked pending approval',asyn
   const {url,calls}=await fixture(t);
   const response=await rpc(url,'tools/call',{name:'tgg_create_task',arguments:{
     project_id:'tgg-world',operation:'git.bundle.import',target_adapter:'freebuff',
-    inputs:{transfer_id:'transfer-1'},idempotency_key:'test-import-1'
+    inputs:{transfer_id:'transfer-1',target_branch:'freebuff/test-import'},idempotency_key:'test-import-1'
   }});
   const data=await response.json();
   assert.equal(data.result.structuredContent.task.approval.required,true);
