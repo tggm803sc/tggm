@@ -97,3 +97,47 @@ export function fillHorizonAlloy(spin, side, material) {
     spin.add(lug);
   }
 }
+
+/** Four sheet-metal quarters with rolled arch lips, merging into the
+ * shoulder. Each panel winds outwards on both sides of the same car. */
+export function horizonFender(material, side, front) {
+  const wheelZ = front ? 1.55 : -1.50;
+  return panel(26, 7, (u, t) => {
+    const along = side * u;
+    const z = wheelZ + along * (front ? 0.51 : 0.56);
+    const arch = 0.34 + 0.407 * Math.sqrt(Math.max(0, 1 - ((z - wheelZ) / 0.425) ** 2));
+    const upper = (front ? 0.885 : 0.957) - (front ? 0.025 * (along + 1) : 0.012 * along * along);
+    const flare = Math.exp(-((z - wheelZ) ** 2) / 0.14);
+    return [side * (0.915 + 0.055 * flare * (1 - t * t) - 0.027 * t * t), THREE.MathUtils.lerp(arch, upper, t), z];
+  }, material, `horizon-fender-${front ? 'front' : 'rear'}-${side > 0 ? 'right' : 'left'}`);
+}
+
+/** Swage a door's steel skin below transparent glass, leaving the independent
+ * cockpit-side card and the original outer hinge as they are. */
+export function horizonDoorSkin(material, side, depth, centerZ) {
+  return panel(12, 7, (u, t) => {
+    const shoulder = 0.015 * Math.exp(-((t - 0.81) ** 2) / 0.010);
+    const lowerRoll = 0.036 * (1 - t) ** 5;
+    const shutLine = 0.010 * u ** 8;
+    return [side * (0.027 + shoulder - lowerRoll - shutLine), 0.469 + 0.501 * t, centerZ + side * u * depth / 2];
+  }, material, 'horizon-sculpted-door-skin');
+}
+
+// Bend a rounded panel along two axes without replacing its smoothed normals.
+// For y'=y+f(x,z), the inverse transpose gives (nx-fx*ny, ny, nz-fz*ny).
+export function horizonCrown(geometry, halfWidth, halfDepth, crown, fall) {
+  const p = geometry.getAttribute('position');
+  const n = geometry.getAttribute('normal');
+  const unit = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 1) {
+    const x = p.getX(i) / halfWidth;
+    const z = p.getZ(i) / halfDepth;
+    p.setY(i, p.getY(i) + crown * (1 - x * x) - fall * z ** 4);
+    const ny = n.getY(i);
+    unit.set(n.getX(i) + 2 * crown * x / halfWidth * ny, ny, n.getZ(i) + 4 * fall * z ** 3 / halfDepth * ny).normalize();
+    n.setXYZ(i, unit.x, unit.y, unit.z);
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}

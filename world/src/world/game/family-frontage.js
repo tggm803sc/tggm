@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { batchStaticScene } from './static-batch.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 
@@ -164,5 +165,7 @@ export function buildStackhouseRoof() {
   }
   add(projectChesterUV(new THREE.BoxGeometry(.74,2.0,.79),.85,.52),brick,5.85,4.75,-2.0);
   add(new THREE.BoxGeometry(.92,.12,.98),fascia,5.85,5.78,-2.0);
+  // Keep local roof batches together through the larger room batching pass.
+  batchStaticScene(root);
   return root;
 }

@@ -10,6 +10,7 @@
  * sedans and the local 77X coach yield to the player and other traffic.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
@@ -21,15 +22,21 @@ import { CHESTER_COURT, buildStreetballCourt } from './streetball-venues.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { attachRealPlace } from '../geo/district.js';
+import { buildChesterDowntown, CHESTER_DOWNTOWN_BOUNDS } from '../geo/chester-downtown.js';
+import { buildChesterHistoricSet } from './chester-historic-set.js';
 import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { architecturalSurface } from '../reality/architectural-surface.js';
-import { createTree, createGrassClump } from './vegetation.js';
+import { chesterPlantGeometry } from './chester-vegetation.js';
 import { buildChesterResidentialBlock } from './chester-residential-block.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { buildFamilyFrontage, buildStackhouseRoof } from './family-frontage.js';
+import { buildFamilyPropertyApproach, familyGarageDoor } from './family-property-approach.js';
+import { buildHomeGrounds } from './home-grounds.js';
 import {
   NEIGHBORHOOD,
+  CHESTER_BLOCK,
+  chesterResidentialLot,
   STREETS,
   HOUSES,
   STORES,
@@ -60,15 +67,14 @@ STREET_SLAB.onBeforeCompile = shader => {
       vMapUv = (modelMatrix * streetPosition).xz / 2.4;
     #endif`);
 };
-const TREE_TRUNK = pbrMaterial('concrete-rough', { color: 0x3d2c22, roughness: 0.95, metalness: 0.0 });
-const TREE_LEAF = pbrMaterial('grass', { roughness: 1.0, metalness: 0.0 });
+const BOTANICAL = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.96 });
 const BUS_STOP_POLE = pbrMaterial('steel-dark', { roughness: 0.6, metalness: 0.7 });
 const BUS_STOP_SIGN = pbrMaterial('steel', { roughness: 0.3, metalness: 0.72 });
 // Exterior dressing shared by every house and the street. One material each, so
 // seven houses and the kerbs stay inside a handful of programs.
 const KERB_STONE = pbrMaterial('curb', { roughness: 0.94, metalness: 0.0 });
 const ROAD_PAINT = new THREE.MeshBasicMaterial({ color: '#ded5bb', toneMapped: false });
-const HEDGE_LEAF = pbrMaterial('grass', { color: 0x39522f, roughness: 1.0, metalness: 0.0 });
+const CENTRE_PAINT = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 const HYDRANT_RED = pbrMaterial('brick-painted', { color: 0x9d2f28, roughness: 0.7, metalness: 0.1 });
 const BIN_GREEN = pbrMaterial('steel-dark', { color: 0x2f4038, roughness: 0.75, metalness: 0.2 });
 const LAMP_STEEL = pbrMaterial('steel-dark', { color: 0x4d5359, roughness: 0.55, metalness: 0.6 });
@@ -130,7 +136,7 @@ function plaque(root, id, label, { x, y, z, w, h, rotation = 0, bg = '#202d36' }
 
 // The external counterpart of the same Stackhouse facade. Its collider and
 // front-door anchor are unchanged; no interior furnishings mount in Chester.
-function stackhouse(root, row) {
+function stackhouse(root, row, colliders) {
   const group = new THREE.Group();
   group.name = 'chester-stackhouse-exterior';
   group.add(buildFamilyFrontage(), buildStackhouseRoof());
@@ -141,28 +147,24 @@ function stackhouse(root, row) {
   group.add(body);
   group.add(box(1.72,2.14,.18,HOUSE_DOOR,[0,1.07,7.20]));
   group.add(box(.058,.058,.07,BRASS_POLISHED,[.64,1.03,7.325]));
-  const concrete = pbrMaterial('concrete', { map:chesterFinish('concrete'), color:0xbdb5a5 });
-  for (const [w,h,d,coords] of [[6,.12,2.4,[0,.06,8.2]],[6,.12,.5,[0,-.02,9.6]]]) {
-    const paving=box(w,h,d,concrete,coords);
-    projectChesterUV(paving.geometry,2.4);
-    group.add(paving);
-  }
-  const garage=box(5.55,2.9,8.25,pbrMaterial('plaster',{ map:chesterFinish('clapboard'),color:0xbeb099 }),
-    [11.925,1.45,1.475]);
-  projectChesterUV(garage.geometry,2.0,1.35);
-  group.add(garage);
-  const door=pbrMaterial('oak-dark',{color:0x644c39,map:chesterFinish('wornPaint')});
-  for(let i=0;i<5;i++){
-    const panel=box(3.64,.37,.08,door,[FAMILY_DRIVEWAY.x,.31 + i*.385,5.64]);
-    projectChesterUV(panel.geometry,1.35,.94);
-    group.add(panel);
-  }
-  // This is the apparent apron above Main Street, not a physics height change.
-  const driveway=box(5.4,.06,6,pbrMaterial('concrete',{ color:0xa29b8d,map:chesterFinish('concrete') }),[-5.6,.039,9.6]);
-  projectChesterUV(driveway.geometry,2.4);
-  driveway.name='chester-family-driveway';
-  group.add(driveway);
+  const approach=buildFamilyPropertyApproach();
+  const overhead=familyGarageDoor();
+  group.add(approach.root,overhead.group);
+  // A real concrete bay continues behind the raised door after transfer.
+  const bayFloor=box(5.5,.05,8.2,new THREE.MeshStandardMaterial({
+    color:0x726b5e,map:chesterFinish('concrete'),roughness:.95,
+  }),[11.9,-.02,1.5]);
+  projectChesterUV(bayFloor.geometry,2.4);
+  bayFloor.name='chester-garage-visible-bay-floor';
+  group.add(bayFloor);
+  // Preserve the neighborhood route; the approach fence is solid only inside the property scene.
+  const yard=new THREE.Group();
+  yard.name='chester-stackhouse-yard';
+  buildHomeGrounds({root:yard,colliders,withLight:false});
+  batchStaticScene(yard);
+  group.add(yard);
   root.add(group);
+  return overhead;
 }
 
 function store(root, colliders, row) {
@@ -180,7 +182,12 @@ function store(root, colliders, row) {
   awning.material.color.setHex(awningColor);
   awning.rotation.x = -0.12;
   root.add(awning);
-  plaque(root, row.id, row.label, { x: row.x, y: 2.94, z: row.z - row.d / 2 - 0.09, w: row.w - 1.1, h: 0.47, rotation: Math.PI });
+  // Mount this board to the canopy's leading fascia. A sign left on the
+  // wall is hidden behind that canopy from a normal standing viewpoint.
+  const fasciaZ = row.z - row.d/2 - 1.587;
+  root.add(box(row.w - 2.2, 0.431, 0.16, STORE_TRIM, [row.x, 2.726, fasciaZ + 0.067]));
+  plaque(root, row.id, row.label, { x: row.x, y: 2.726, z: fasciaZ - 0.019, w: row.w - 2.30, h: 0.364, rotation: Math.PI,
+    bg: row.id === 'chester-counter' ? '#71412f' : '#202d36' });
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: row.kind });
 }
 
@@ -238,12 +245,12 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
   }
   const mullions = [11.22, 12.85, 14.39, 15.86, left - 0.03, right + 0.03, 20.02]
     .map(x => ({ x, y: 1.48, z: minZ + 0.09, w: 0.074, h: 1.65, d: 0.12 }));
-  root.add(instancedBoxes(darkSteel, mullions, 'chester-market-window-frames'));
   prop('door-header', 1.80, 0.85, 0.23, green, doorX, 2.675, minZ + 0.115);
   prop('awning', w + 0.12, 0.22, 1.65, STORE_AWNING, cx, 2.58, minZ - 0.64).rotation.x = -0.10;
-  plaque(root, row.id, row.label.toUpperCase(), { x:cx, y:2.91, z:minZ - 0.08, w:w - 0.56, h:0.47, rotation:Math.PI, bg:'#234b36' });
+  plaque(root, row.id, row.label.toUpperCase(), { x:cx, y:2.772, z:minZ - 1.534,
+    w:w - 0.88, h:0.352, rotation:Math.PI, bg:'#234b36' });
   plaque(root, 'market-hours', 'OPEN 7 AM – 9 PM', { x:17.45, y:1.60, z:minZ - 0.02, w:0.61, h:0.17, rotation:Math.PI, bg:'#234b36' });
-  const trim = [];
+  const trim = [...mullions, { x:cx, y:2.772, z:minZ-1.428, w:w-.78, h:.422, d:.193 }];
   for (const [x, width] of [[(minX + left) / 2, left - minX - 0.46], [(right + maxX) / 2, maxX - right - 0.35]]) {
     for (const y of [0.76, 2.23]) trim.push({ x, y, z: minZ - 0.02, w: width, h: 0.075, d: 0.09 });
   }
@@ -307,23 +314,10 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
   };
 }
 
-function tree(root, x, z, scale = 1) {
-  root.add(box(0.3 * scale, 2.4 * scale, 0.3 * scale, TREE_TRUNK, [x, 1.2 * scale, z]));
-  // Three overlapping low-poly crowns, no alpha blending or extra lights.
-  for (const [dx, dy, dz, s] of [[0, 2.9, 0, 1.05], [-0.65, 2.55, 0.1, 0.8], [0.55, 2.65, -0.25, 0.85]]) {
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(scale * s, 1), TREE_LEAF);
-    crown.position.set(x + dx * scale, dy * scale, z + dz * scale);
-    crown.scale.set(1, 0.88, 1);
-    root.add(crown);
-  }
-}
-
 function playArea(root) {
   for (const offset of [-7, -4, 4, 7]) {
     root.add(box(1.8, 0.5, 0.6, HOUSE_PORCH, [PARK.x + offset, 0.25, PARK.z + 6]));
   }
-  tree(root, PARK.x - 8, PARK.z + 5, 1.2);
-  tree(root, PARK.x + 8, PARK.z + 5, 1.1);
 }
 
 // The asphalt is the source of truth: a crossing street cuts only the
@@ -366,6 +360,15 @@ const FAMILY_APRON_GAPS = [
   [FAMILY_DRIVEWAY.x - FAMILY_DRIVEWAY.width / 2 - 0.35,
     FAMILY_DRIVEWAY.x + FAMILY_DRIVEWAY.width / 2 + 0.35],
 ];
+const LOT_DRIVEWAYS = HOUSES.filter(row=>!row.player).map(chesterResidentialLot);
+function mainDrivewayGaps(side) {
+  return [
+    ...(side < 0 ? FAMILY_APRON_GAPS : []),
+    ...LOT_DRIVEWAYS.filter(lot => lot.facesNorth === (side > 0)).map(({drive})=>[
+      drive.x-drive.width/2-.12,drive.x+drive.width/2+.12,
+    ]),
+  ];
+}
 const HOME_DRIVE_MARK = Object.freeze({ x: -5.6, z: 9.6, heading: Math.PI / 2 });
 
 // Main Street furniture: kerbs, paint, lamps, hydrants, bins, a shelter and the
@@ -379,7 +382,7 @@ function streetDressing(root) {
   const kerbs = [];
   const edges = [];
   for (const [side, edge] of [[-1, northEdge], [1, southEdge]]) {
-    const extra = side < 0 ? FAMILY_APRON_GAPS : [];
+    const extra = mainDrivewayGaps(side);
     const spans = streetSpans(main, Math.min(edge, edge + side * 0.36),
       Math.max(edge, edge + side * 0.36), 0.35, extra);
     for (const [from, to] of spans) {
@@ -401,7 +404,10 @@ function streetDressing(root) {
   // the road with an emissive head. Two instanced meshes, six heads.
   const posts = [];
   const heads = [];
-  const lamps = [[-36, northEdge, 1], [-20, northEdge, 1], [14, northEdge, 1], [36, northEdge, 1], [-18, southEdge, -1], [22, southEdge, -1]];
+  const lamps = [
+    ...[-154,-117,-97,-71,-34,-20,17,39,69,97,118,157].map(x=>[x,northEdge,1]),
+    ...[-150,-119,-94,-72,-40,-18,22,49,72,94,120,151].map(x=>[x,southEdge,-1]),
+  ];
   for (const [x, z, dir] of lamps) {
     posts.push({ x, y: 2.35, z, w: 0.14, h: 4.7, d: 0.14 });
     posts.push({ x, y: 4.62, z: z + dir * 0.78, w: 0.12, h: 0.12, d: 1.6 });
@@ -449,41 +455,69 @@ function streetDressing(root) {
   buildChesterPlantings(root);
 }
 
-// A single borough planting kit, not anonymous hedge boxes. Canopies use
-// tinted overlapping lobes; foliage and poles stay outside through traffic.
+function plantPlacements() {
+  const trees=[[-12.4,4.4,6.8],[17.3,4.3,7.5],[-22.5,4.5,5.5],[31.9,20.7,5.8],
+    [-38.3,5.0,6.5],[-19.8,30.2,9.1],[15.9,38.4,8.5],[38.3,35.4,8.7],
+    [PARK.x-8,PARK.z+7,7.3],[PARK.x+8,PARK.z+7,8.4],
+    [-121,3.6,8.2],[-105,4.8,7.1],[-94,3.2,9.2],[-76,1.4,7.9],[-44,-1.4,9.1],[-65,-3.2,7.9],
+    [46,-2.4,7.7],[67,2.1,9.1],[87,5.1,8.7],[115,3.1,9.5],[130,-4.8,7.5],[154,-3.7,9.1],
+    [-137,25,9.1],[-110,26,7.8],[-81,27,7.6],[-69,47,8.1],[-31,40,7.7],
+    [61,54,8.9],[78,58,7.6],[117,34,6.1],[147,43,10.2]];
+  // Back-of-lot green belt also uses native silhouettes, not generic proxy
+  // trees from the wider district scene.
+  for (const z of [-60,-45,-30,-15,0,30]) for (const side of [-1,1]) {
+    trees.push([side*58,z,4.5]);
+  }
+  for (let i=0;i<6;i++) trees.push([-30+i*12,-40,4.2+(i%3)*0.42]);
+  return trees.map(([x,z,h],i)=>({x,z,h,i,distant:Math.abs(x)>65||z< -24||z>44,isPine:i%4===1||i%4===3}));
+}
+const CHESTER_PLANTS=plantPlacements();
+const plantInstance=(x,z,h,i)=>({x,y:-.022,z,w:h*(.84+(i%3)*.086),h,d:h*(.79+(i%4)*.087),ry:i*1.77});
+
+function buildGroundcover(shrubs,grass) {
+  // Two prototypes, one opaque draw. Their small total triangle count is
+  // cheaper to merge than spending another entire vegetation material pass.
+  const parts=[];
+  for(const [species,instances] of [['shrub',shrubs],['grass',grass]]) {
+    const geom=chesterPlantGeometry(species);
+    for(const p of instances) parts.push(geom.clone().scale(p.w,p.h,p.d).rotateY(p.ry).translate(p.x,p.y,p.z));
+    geom.dispose();
+  }
+  const object=new THREE.Mesh(mergeGeometries(parts),BOTANICAL);
+  parts.forEach(part=>part.dispose());
+  object.name='chester-lot-groundcover';
+  object.receiveShadow=true;
+  return object;
+}
+
+// Placements in town and the family-house threshold share the exact same
+// geometry and coordinates. Species remain separate instancing batches.
 function buildChesterPlantings(root) {
-  const trunks=[], crowns=[], crossbars=[], landscape=[];
-  const leafGeometry = new THREE.SphereGeometry(.5,10,7);
-  const barkGeometry = new THREE.CylinderGeometry(.40,.53,1,8);
-  const colors=[0x627647,0x81915a,0x567347,0x687d40,0x80904b];
-  const leafMaterial=new THREE.MeshStandardMaterial({color:0xf2f0df,roughness:.98});
-  function leaves(x,y,z,w,h,d,k) { crowns.push({x,y,z,w,h,d,k,ry:k*1.91}); }
-  const trees=[[-12.4,4.4,6.8],[17.3,4.3,7.5],[-22.5,4.5,5.5],[31.9,17.7,5.8],
-    [-38.3,5.0,6.5],[-19.8,30.2,9.1],[15.9,28.4,8.5],[38.3,29.4,8.7]];
-  trees.forEach(([x,z,h],i)=>{
-    trunks.push({x,y:h*.28,z,w:.49,h:h*.56,d:.47});
-    for(let k=0;k<11;k++){
-      const theta=k*2.399963+i;
-      const push=Math.min(k*.17,1.26)* h*.21;
-      const w=h*(.32+(k%4)*.039);
-      leaves(x+Math.cos(theta)*push,h*(.62+(k%5)*.075),z+Math.sin(theta)*push,w,w*(.7+(k%3)*.12),w*.99,i+k);
+  const trunks=[], crossbars=[], landscape=[];
+  const oaks=[], pines=[], shrubs=[], grass=[];
+  CHESTER_PLANTS.forEach(({x,z,h,i,distant,isPine})=>{
+    if(distant) return;
+    (isPine?pines:oaks).push(plantInstance(x,z,h,i));
+    if (!distant) for(let k=0;k<4;k++){
+      const a=i+k*2.3999;
+      grass.push({x:x+Math.cos(a)*(.42+k*.15),y:-.023,z:z+Math.sin(a)*(.42+k*.15),
+        w:.62+.08*k,h:.92+.10*k,d:.67+.06*k,ry:a});
     }
-    for(const k of [-1,1]) trunks.push({x:x+k*.50,y:h*.42,z:z+.12,w:.23,h:h*.40,d:.26,rz:-k*.41,rx:.13*k});
   });
   function bed(x,z,size,seed) {
-    landscape.push({x,y:.006,z,w:size*1.8,h:.045,d:size*.74, color:0x6d4f37});
-    for(let n=-3;n<=3;n++){
-      leaves(x+n*size*.195,.26+Math.abs(Math.sin(n*14.5+seed))*.19,
-        z+Math.sin(n)*.15,size*.44,size*.53,size*.49,n+seed+9);
+    landscape.push({x,y:.006,z,w:size*1.39,h:.052,d:size*.84,color:0x6d4f37});
+    for(let n=-1;n<=1;n++){
+      const w=size*(.47+.065*Math.sin(n+seed));
+      shrubs.push({x:x+n*size*.395,y:.027,z:z+Math.sin(n)*.117,w,h:size*(.63+.06*n),d:size*.54,ry:seed+n*1.4});
     }
   }
   for(const row of HOUSES){
     if(row.player){
-      bed(-7.06,7.80,1.3,4);
+      bed(-8.94,7.25,1.06,4);
       bed(6.45,7.87,1.45,18);
       for(const x of [-2.66,2.66]){
         landscape.push({x,y:.24,z:9.45,w:.46,h:.53,d:.46,color:0xa96e52});
-        leaves(x,.58,9.45,.64,.52,.62,3);
+        shrubs.push({x,y:.505,z:9.45,w:.68,h:.58,d:.65,ry:x});
       }
       continue;
     }
@@ -492,9 +526,20 @@ function buildChesterPlantings(root) {
     bed(row.x - row.w*.32,z,1.6,4);
     bed(row.x + row.w*.31,z,1.75,8);
   }
-  // Sawn posts, capped insulators and sagging cable. Pole positions never
-  // overlap the front step or either family driveway's swept area.
-  const poles=[-47,-24,1.95,20.4,46];
+  // Grass reads as actual blades stepping out of the lots, not a sheet over
+  // pavement. Stay behind the north sidewalk and keep driveways clear.
+  for (let i=0;i<57;i++){
+    const x=-70+i*2.53+Math.sin(i*15.3)*.36;
+    if ((x>=-10&&x<=16)||[...HOUSES.filter(row=>row.driveway&&!row.player)].some(row=>{
+      const {drive}=chesterResidentialLot(row);
+      return drive.minZ<4.16&&Math.abs(drive.x-x)<3.3;
+    })) continue;
+    const scale=.51+(Math.sin(i*8.71)+1)*.14;
+    grass.push({x,y:-.023,z:3.77+Math.sin(i*7.87)*.43,w:scale,h:scale*.88,d:scale,ry:i*2.56});
+  }
+
+  // Original visible pole and cable coordinates remain intact.
+  const poles=[-162,-122,-82,-47,-24,1.95,20.4,46,71,115,154];
   poles.forEach((x,i)=>{
     const z=5.34-(i%2)*.25;
     trunks.push({x,y:3.4,z,w:.39,h:6.8,d:.39,color:0xa58e70});
@@ -511,15 +556,16 @@ function buildChesterPlantings(root) {
         w:a.distanceTo(b)+.031,h:.028,d:.027,ry:-Math.atan2(b.z-a.z,b.x-a.x),rz:Math.atan2(b.y-a.y,b.x-a.x)});
     }
   });
-  const canopy=instancedBoxes(leafMaterial,crowns,'chester-lot-canopies',leafGeometry);
+  root.add(instancedBoxes(BOTANICAL,oaks,'chester-lot-canopies',chesterPlantGeometry('oak')),
+    instancedBoxes(BOTANICAL,pines,'chester-lot-pines',chesterPlantGeometry('pine')),
+    buildGroundcover(shrubs,grass));
   const c=new THREE.Color();
-  crowns.forEach((q,i)=>canopy.setColorAt(i,c.setHex(colors[q.k%colors.length])));
-  canopy.instanceColor.needsUpdate=true;
-  root.add(canopy);
-  const wood=instancedBoxes(pbrMaterial('oak-dark',{color:0xe6ded1}),trunks,'chester-lot-trunks-and-utility-poles',barkGeometry);
-  trunks.forEach((q,i)=>wood.setColorAt(i,c.setHex(q.color ?? 0x655141)));
+  const wood=instancedBoxes(pbrMaterial('oak-dark',{color:0xe6ded1}),trunks,'chester-lot-utility-poles',
+    new THREE.CylinderGeometry(.40,.53,1,8));
+  trunks.forEach((q,i)=>wood.setColorAt(i,c.setHex(q.color)));
   wood.instanceColor.needsUpdate=true;
-  const pots=instancedBoxes(leafMaterial,landscape,'chester-porch-planters-and-mulch',new THREE.CylinderGeometry(.5,.34,1,12));
+  const pots=instancedBoxes(pbrMaterial('terracotta',{color:0xecccb3}),landscape,
+    'chester-porch-planters-and-mulch',new THREE.CylinderGeometry(.5,.34,1,12));
   landscape.forEach((q,i)=>pots.setColorAt(i,c.setHex(q.color)));
   pots.instanceColor.needsUpdate=true;
   root.add(wood,pots,instancedBoxes(BUS_STOP_POLE,crossbars,'chester-utility-lines'));
@@ -564,7 +610,12 @@ function buildStreetSurfaces(root, roadMat) {
     // Keep centre paint out of the perpendicular road and the zebra.
     const markingSpans = streetSpans(street, axis - 0.08, axis + 0.08, 1,
       street.id === 'main' ? [[4.3, 9.7]] : []);
-    const lineCount = Math.max(2, Math.floor(length / 8));
+    if (street.id === 'main') {
+      for(const [from,to] of markingSpans) for(const side of [-1,1]){
+        centreMarks.push({x:(from+to)*.5,y:.071,z:axis+side*.145,w:to-from,h:.012,d:.105,yellow:true});
+      }
+    }
+    const lineCount = !horizontal && street.lanes === 2 ? Math.max(2,Math.floor(length / 8)) : 0;
     for (let i = 0; i < lineCount; i += 1) {
       const t = (i + 0.5) / lineCount;
       const x = street.from.x + (street.to.x - street.from.x) * t;
@@ -574,9 +625,12 @@ function buildStreetSurfaces(root, roadMat) {
       centreMarks.push({ x, y: 0.075, z, w: horizontal ? 2.4 : 0.14, h: 0.02, d: horizontal ? 0.14 : 2.4 });
     }
     for (const side of [-1, 1]) {
-      const across = axis + side * (street.width / 2 + 1.2);
+      // Leave a planted strip between curb and walk, except at the actual
+      // curb cuts. Existing Main entrances still meet the sidewalk edge.
+      const verge = street.id === 'main' ? .72 : .46;
+      const across = axis + side * (street.width / 2 + verge + 1.2);
       const spans = streetSpans(street, across - 1.2, across + 1.2, 0.35,
-        street.id === 'main' && side < 0 ? FAMILY_APRON_GAPS : []);
+        street.id === 'main' ? mainDrivewayGaps(side) : []);
       for (const [from, to] of spans) {
         const along = (from + to) / 2;
         sidewalkPieces.push({ x: horizontal ? along : across, y: 0.06, z: horizontal ? across : along,
@@ -585,50 +639,40 @@ function buildStreetSurfaces(root, roadMat) {
     }
   }
   root.add(instancedBoxes(STREET_SLAB, sidewalkPieces, 'chester-cut-sidewalks'));
-  root.add(instancedBoxes(ROAD_PAINT, centreMarks, 'chester-centre-lines'));
+  const centre = instancedBoxes(CENTRE_PAINT, centreMarks, 'chester-centre-lines');
+  const line = new THREE.Color();
+  centreMarks.forEach((mark,i)=>centre.setColorAt(i,line.set(mark.yellow ? '#deb456' : '#ded5bb')));
+  centre.instanceColor.needsUpdate=true;
+  root.add(centre);
 }
 
 function buildStreetGround(root) {
   // Keep lawn under Stackhouse room planes and its continuous doorway subfloor.
-  const ground = box(360, 0.1, 360, pbrMaterial('grass', { map: chesterFinish('grass'), color: 0xdfedcf, roughness: 1, metalness: 0.0 }), [9, -0.075, 14]);
+  const ground = box(480, 0.1, 330, pbrMaterial('grass', { map: chesterFinish('grass'), color: 0xdfedcf, roughness: 1, metalness: 0.0 }), [7, -0.075, 37]);
   projectChesterUV(ground.geometry, 5.8);
   ground.name = 'chester-continuous-ground';
   root.add(ground);
-  // Staggered mixed pine and oak belt behind the lots. No alpha foliage or
-  // lights, and three draws regardless of tree count. The closest line is
-  // visible even on Mobile Low; the rest recedes into the existing scene fog.
-  const trunks = [], canopies = [], firs = [];
-  function horizonTree(x, z, seed) {
-    const h = 4.6 + (1 + Math.sin(seed * 6.17)) * 2.3;
-    trunks.push({ x, y: h * 0.33, z, w: h * 0.055, h: h * 0.66, d: h * 0.055 });
-    if (seed % 3 === 0) {
-      canopies.push({ x, y: h * 0.72, z, w: h * 0.56, h: h * 0.57, d: h * 0.48, ry: seed * 0.7 });
-      canopies.push({ x: x - 0.95, y: h * 0.59, z: z + 0.7, w: h * 0.44, h: h * 0.44, d: h * 0.43, ry: seed });
-    } else {
-      for (let tier = 0; tier < 3; tier += 1) {
-        const width = h * (0.57 - tier * 0.1);
-        firs.push({ x, y: h * (0.47 + tier * 0.14), z, w: width, h: h * 0.47, d: width, ry: seed * 0.4 });
-      }
-    }
+  // Continuous native silhouettes at the skyline. The reduced prototypes
+  // omit close leaf geometry, keeping the horizon in two instanced draws.
+  const oaks=[], pines=[];
+  function horizonTree(x,z,seed) {
+    const h=4.6+(1+Math.sin(seed*6.17))*2.3;
+    (seed%3===0?oaks:pines).push({x,y:-.025,z,w:h*.94,h,d:h,ry:seed*.77});
   }
-  for (let row = 0; row < 2; row += 1) {
-    for (let i = 0; i < 21; i += 1) {
-      horizonTree(-69 + i * 7.6 + row * 3.8 + Math.sin(i * 3.42) * 1.6,
-        44 + row * 15 + Math.cos(i * 2.19) * 3.4 + Math.sin(i * 0.47) * 2.2, i + row * 8);
-    }
+  for(let row=0;row<2;row++) for(let i=0;i<30;i++){
+    horizonTree(-181+i*12.3+row*3.8+Math.sin(i*3.42)*1.6,
+      105+row*15+Math.cos(i*2.19)*3.4+Math.sin(i*.47)*2.2,i+row*8);
   }
-  // The player's first foot camera faces down Main, not necessarily across
-  // it. Bracket both sightlines while leaving the two SC-9 road shoulders open.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 10; i += 1) {
-      const z = -32 + i * 7.4;
-      if (z > 2 && z < 25) continue;
-      horizonTree(side * (66 + Math.sin(i * 3.4) * 4 + (i % 3) * 2.7), z, i + 23 * side);
-    }
+  for(const side of [-1,1]) for(let i=0;i<10;i++){
+    const z=-32+i*7.4;
+    if(z>2&&z<25) continue;
+    horizonTree(side*(171+Math.sin(i*3.4)*4+(i%3)*2.7),z,i+23*side);
   }
-  root.add(instancedBoxes(TREE_TRUNK, trunks, 'chester-horizon-trunks'));
-  root.add(instancedBoxes(HEDGE_LEAF, canopies, 'chester-horizon-oaks', new THREE.IcosahedronGeometry(0.6, 1)));
-  root.add(instancedBoxes(TREE_LEAF, firs, 'chester-horizon-pines', new THREE.ConeGeometry(0.57, 1, 7)));
+  for(const {x,z,h,i,distant,isPine} of CHESTER_PLANTS) {
+    if(distant) (isPine?pines:oaks).push(plantInstance(x,z,h,i));
+  }
+  root.add(instancedBoxes(BOTANICAL,oaks,'chester-horizon-oaks',chesterPlantGeometry('oak',{distant:true})));
+  root.add(instancedBoxes(BOTANICAL,pines,'chester-horizon-pines',chesterPlantGeometry('pine',{distant:true})));
 }
 
 /** View from the Stackhouse porches and garage. No second traffic system,
@@ -664,7 +708,12 @@ function buildFamilyStreetMouth(root) {
   }
   apron(5.2,1.35,-3,.048,8.1,'chester-home-to-drive');
   const garageMouth = FAMILY_DRIVEWAY;
-  apron(garageMouth.width,3.9,garageMouth.x,.025,10.7,'chester-garage-driveway-mouth');
+  // The logical scene transfer stays in its tested lane. The concrete cap
+  // ends at the asphalt edge instead of painting over the double yellow lines.
+  const northEdge=STREETS[0].from.z-STREETS[0].width/2;
+  const mouthStart=6.32;
+  apron(garageMouth.width,northEdge-mouthStart,garageMouth.x,.025,
+    (northEdge+mouthStart)/2,'chester-garage-driveway-mouth');
   plaque(root, 'stackhouse-garage', 'FAMILY GARAGE', {
     x: garageMouth.x + 1.9, y:1.12, z:9.0, w:1.68, h:0.38, bg:'#29483c',
   });
@@ -681,12 +730,27 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   buildStreetSurfaces(root, roadMat);
   root.add(buildRegionalSky());
   buildFamilyStreetMouth(root);
+  const downtown = buildChesterDowntown(roadMat);
+  root.add(downtown.root);
+  const historic=buildChesterHistoricSet({
+    courthouse:{x:-208,z:-171,heading:1.78},
+    row:{x:-86,z:-161,heading:0},
+  });
+  root.add(historic.group);
+  colliders.push(...historic.colliders);
+  const plaza = new THREE.MeshStandardMaterial({map:chesterFinish('brick'),color:'#b5a092',roughness:.94});
+  for(const [x,z,w,length,heading] of [[-199,-172,4.0,13,1.78],[-86,-150.7,27,3.2,0]]){
+    const connection=box(w,.025,length,plaza,[x,.021,z]);
+    projectChesterUV(connection.geometry,2.1);
+    connection.rotation.y=heading;
+    root.add(connection);
+  }
 
-  highwaySign(root, 35, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
-  highwaySign(root, 57, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
+  highwaySign(root, TOWN_EXIT.signX-28, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
+  highwaySign(root, TOWN_EXIT.triggerX+2, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
 
   root.add(buildChesterResidentialBlock());
-  stackhouse(root, HOUSES.find(row=>row.player));
+  const overhead=stackhouse(root, HOUSES.find(row=>row.player), colliders);
   // Preserve the existing neighborhood wayfinding as porch nameplates.
   HOUSES.forEach(row => {
     const side = row.z > 12 ? -1 : 1;
@@ -720,8 +784,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   );
   exitRoad.name = 'sc9-exit-road';
   root.add(exitRoad);
-  for (let x = TOWN_EXIT.from.x + 4; x < TOWN_EXIT.to.x; x += 8) {
-    root.add(box(2.4, 0.02, 0.14, ROAD_PAINT, [x, 0.077, TOWN_EXIT.from.z]));
+  const exitPaint = new THREE.MeshBasicMaterial({ color:'#deb456', toneMapped:false });
+  for(const side of [-1,1]) {
+    root.add(box(TOWN_EXIT.to.x - TOWN_EXIT.from.x,.012,.105,exitPaint,
+      [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2,.071,TOWN_EXIT.from.z + side*.145]));
   }
   // Highway gantry: the sign a driver actually sees before the on-ramp.
   for (const postZ of [TOWN_EXIT.from.z - 7.2, TOWN_EXIT.from.z + 7.2]) {
@@ -730,7 +796,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.add(box(0.32, 0.32, 15.2, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
   // One readable sign, on the approach, not a blank panel and not a second set:
   // the return leg is already signed by the corridor's own Exit 78 board.
-  const exitLabel = 'SC-9 EAST / I-77 N\nCHARLOTTE ↑';
+  const exitLabel = 'SC-9 EAST • I-77 EXIT 65\nCHARLOTTE ↑';
   const exitFace = readableSignMaterial(exitLabel, { width: 768, height: 256 });
   const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
   exitSign.rotation.y = -Math.PI / 2;
@@ -755,9 +821,6 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   busSign.name = 'chester-sign-bus-stop';
   busSign.userData.tggSignText = 'BUS STOP\n77X CHARLOTTE';
   root.add(busSign);
-  // The shelter and lamps live in streetDressing(); the pole, sign and odd tree
-  // stay here so the bus stop's own prompt still has a visual landmark.
-  for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
 
   const localTraffic = buildChesterTraffic(root);
   const chartSupport = BUS_STOP_POLE;
@@ -797,39 +860,19 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     transform: { x: 0, z: -70 },
     layers: {
       // Grade intersecting geo triangles below the painted playable roads.
-      flattenWorld: [{ minX: -66, maxX: 88, minZ: -14, maxZ: 43 }],
+      clearStreetBounds: true,
+      flattenWorld: [CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
-      clearings: [{ minX: -90, maxX: 110, minZ: -35, maxZ: 65 }],
+      clearings: [CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
     },
   });
 
   const grounds = [
-    { minX: -70, maxX: 70, minZ: -16, maxZ: 44, top: 0, y: 0, tag: 'ground' },
-    { minX: 62, maxX: 88, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
+    { minX: CHESTER_BLOCK.west-6, maxX: CHESTER_BLOCK.east+2, minZ: CHESTER_BLOCK.north-4, maxZ: CHESTER_BLOCK.south+2, top: 0, y: 0, tag: 'ground' },
+    { minX: TOWN_EXIT.from.x, maxX: TOWN_EXIT.to.x, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
     { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.075, y: 0.075, tag: 'driveway' },
     { minX: -9.2, maxX: 9.2, minZ: 6.6, maxZ: 8.6, top: 0.08, y: 0.08, tag: 'porch' },
   ];
-
-  // Street trees line Main Street and the park, so Chester reads as a real
-  // neighborhood with shade and leaf cover, not bare geometry. Placed clear of
-  // driveways, doors and the SC-9 crossing.
-  const treeZs = [-60, -45, -30, -15, 0, 30];
-  for (const z of treeZs) {
-    for (const side of [-1, 1]) {
-      const x = side * 58;
-      const kind = z % 2 === 0 ? 'oak' : 'pine';
-      const season = z % 3 === 0 ? 'autumn' : 'summer';
-      root.add(createTree({ x, z, kind, season, height: 4.5, trunkRadius: 0.26 }));
-      root.add(createGrassClump({ x: x + side * 2.5, z, radius: 0.7 }));
-    }
-  }
-  // A small copse in the park block.
-  for (let i = 0; i < 6; i += 1) {
-    const px = -30 + i * 12;
-    const pz = -40;
-    root.add(createTree({ x: px, z: pz, kind: 'oak', season: 'summer', height: 4, trunkRadius: 0.24 }));
-    root.add(createGrassClump({ x: px, z: pz, radius: 0.8 }));
-  }
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
 
@@ -843,14 +886,14 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     freeRoamSpawn: { x: -1.4, z: 10.4, heading: Math.PI },
     // The east bound reaches past the SC-9 crossing point, so the car and the
     // walker can leave the block instead of meeting a wall at the last house.
-    bounds: { minX: -66, maxX: 78, minZ: -12, maxZ: 42 },
+    bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.to.x-8, minZ: CHESTER_DOWNTOWN_BOUNDS.minZ, maxZ: CHESTER_BLOCK.south },
     exitRoute: TOWN_EXIT,
     homeAnchors: anchors,
     streetballVenues: [CHESTER_COURT],
-    doors: [market.door],
+    doors: [market.door,overhead],
     weatherExclusions: [market.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
-    grounds: [...grounds, ...streetballCourt.grounds],
+    grounds: [...grounds, ...downtown.grounds, ...streetballCourt.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -859,6 +902,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     map: {
       roads: [
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
+        ...downtown.roads,
         MARKET.access,
         { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
       ],

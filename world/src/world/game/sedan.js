@@ -22,7 +22,7 @@ import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-f
 import { updateVehicleMotion } from './vehicle-motion.js';
 import { buildHorizonRear } from './horizon-rear.js';
 import { buildHorizonFront } from './horizon-front.js';
-import { horizonBonnet, horizonWindshield, horizonTyre, fillHorizonAlloy } from './horizon-bodywork.js';
+import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonCrown, horizonTyre, fillHorizonAlloy } from './horizon-bodywork.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -85,15 +85,15 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
 
   // Two-layer finish: a coloured metallic base under a clear coat, so the GT's
   // flanks carry a moving highlight instead of a flat metallic sheen.
-  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: 0.22, metalness: 0.66, envMapIntensity: 1.5 });
+  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: horizon ? 0.26 : 0.22, metalness: 0.66, envMapIntensity: horizon ? 1.24 : 1.5, ...(horizon && { clearcoat: 1, clearcoatRoughness: 0.09 }) });
   const roofPaint = horizon ? null : vehiclePaint('#12151a', { roughness: 0.3, metalness: 0.4, clearcoatRoughness: 0.08 });
   const dark = material('#0c0e12', { roughness: 0.72, metalness: 0.18 });
   const trim = vehicleChrome({ color: '#8e979f' });
   const interior = material('#181b20', { roughness: 0.94, metalness: 0.02 });
-  const glass = vehicleGlass({ color: '#0a1219', opacity: horizon ? 0.69 : 0.56, metalness: 0.5, envMapIntensity: 2.4 });
+  const glass = vehicleGlass({ color: '#0a1219', opacity: horizon ? 0.43 : 0.56, metalness: horizon ? 0.21 : 0.5, envMapIntensity: horizon ? 1.55 : 2.4 });
   const windshieldGlass = vehicleGlass({
     color: '#0c1720',
-    opacity: 0.3,
+    opacity: horizon ? 0.22 : 0.3,
     metalness: 0.18,
     roughness: 0.05,
     envMapIntensity: 2,
@@ -151,7 +151,10 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   group.add(bonnet);
 
   // ---------------------------------------------------------------- greenhouse
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(horizon ? 1.78 : 1.84, horizon ? 0.085 : 0.06, 1.56, 3, horizon ? 0.039 : 0.045), paint);
+  const roofShape = new RoundedBoxGeometry(horizon ? 1.78 : 1.84, horizon ? 0.085 : 0.06, 1.56, horizon ? 7 : 3, horizon ? 0.039 : 0.045);
+  if (horizon) horizonCrown(roofShape, 0.89, 0.78, 0.050, 0.017);
+  const roof = new THREE.Mesh(roofShape, paint);
+  if (horizon) roof.name = 'horizon-crowned-roof';
   roof.position.set(0, 1.4, -0.18);
   group.add(roof);
   // Roof rails close the gap between the side glass and the roof. Without
@@ -189,7 +192,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     group.add(box(0.012, 0.5, 0.02, dark, [x * 1.043, 0.72, 0.98]));
     group.add(box(0.03, 0.035, 1.94, trim, [x * 1.035, 0.965, 0.16]));
     // Mirror mounts sit outside the glass, ahead of the A-pillar.
-    group.add(box(0.1, 0.025, 0.03, trim, [x * 1.0, 0.98, 0.78]));
+    if (!horizon) group.add(box(0.1, 0.025, 0.03, trim, [x * 1.0, 0.98, 0.78]));
     // Side skirt.
     group.add(box(0.1, 0.1, 2.2, dark, [x * 1.02, 0.3, 0.2]));
 
@@ -227,7 +230,9 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
       // Hinge on the door's leading edge (front doors) or trailing edge (rear
       // doors); the free edge is what swings away from the body.
       door.position.set(sideSign * 0.91, 0, spec.hingeZ);
-      door.add(box(0.05, 0.5, spec.skinDepth, paint, [sideSign * 0.0053, 0.72, spec.skinZ - spec.hingeZ]));
+      door.add(horizon
+        ? horizonDoorSkin(paint, sideSign, spec.skinDepth, spec.skinZ - spec.hingeZ)
+        : box(0.05, 0.5, spec.skinDepth, paint, [sideSign * 0.0053, 0.72, spec.skinZ - spec.hingeZ]));
       const sideGlass = box(0.025, spec.glassHeight, spec.glassDepth, glass, [
         sideSign * (horizon ? -0.024 : -0.01), spec.glassY, spec.glassZ - spec.hingeZ,
       ]);
@@ -235,6 +240,25 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
       door.add(sideGlass);
       const handle = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.035, 0.16, 2, 0.012), trim);
       handle.position.set(sideSign * 0.035, 0.86, spec.handleZ - spec.hingeZ);
+      if (horizon) {
+        handle.name = `horizon-handle-${spec.id}`;
+        const cup = new THREE.Mesh(new RoundedBoxGeometry(0.023, 0.052, 0.188, 2, 0.01), dark);
+        cup.position.copy(handle.position);
+        cup.position.x -= sideSign * 0.011;
+        cup.position.y -= 0.011;
+        door.add(cup);
+        if (spec.id.startsWith('front')) {
+          const mount = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.048, 0.075, 2, 0.019), dark);
+          mount.position.set(sideSign * 0.045, 1.037, -0.055);
+          const cap = new THREE.Mesh(new RoundedBoxGeometry(0.228, 0.091, 0.154, 2, 0.041), paint);
+          cap.name = `horizon-mirror-${side}`;
+          cap.position.set(sideSign * 0.155, 1.057, -0.085);
+          const view = new THREE.Mesh(new RoundedBoxGeometry(0.190, 0.062, 0.022, 2, 0.009), trim);
+          view.position.set(0, 0.003, -0.072);
+          cap.add(view);
+          door.add(mount, cap);
+        }
+      }
       door.add(handle);
       // The interior card is hinge-local already, so it joins the same group
       // without a second transform or a per-door animation branch.
@@ -289,7 +313,10 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
       const arch = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.035, 8, 28, Math.PI), paint);
       arch.rotation.y = Math.PI / 2;
       arch.position.set(side * 0.95, 0.34, z);
-      group.add(arch);
+      if (horizon) {
+        arch.geometry.dispose();
+        group.add(horizonFender(paint, side, z > 0));
+      } else group.add(arch);
       const well = new THREE.Mesh(new THREE.CircleGeometry(0.37, 28), dark);
       well.rotation.y = (side * Math.PI) / 2;
       well.position.set(side * 0.947, 0.34, z);
@@ -357,7 +384,9 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   // sunken lid between two 20 cm shoulders, and that is the shallow tray the
   // rear quarter showed from a chase camera.
   const bootLength = Math.abs(BOOT_FRONT_Z - BOOT_BACK_Z);
-  const bootLid = new THREE.Mesh(new RoundedBoxGeometry(1.82, 0.06, bootLength - 0.04, 3, horizon ? 0.028 : 0.022), paint);
+  const deckShape = new RoundedBoxGeometry(1.82, 0.06, bootLength - 0.04, horizon ? 5 : 3, horizon ? 0.028 : 0.022);
+  if (horizon) horizonCrown(deckShape, 0.91, (bootLength - 0.04) * 0.5, 0.026, 0.012);
+  const bootLid = new THREE.Mesh(deckShape, paint);
   bootLid.name = 'sedan-boot-lid';
   bootLid.position.set(0, DECK_Y, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2);
   bootLid.rotation.x = 0.014;

@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { box, material, mergeGroupByMaterial, readableSignMaterial } from './meshes.js';
-import { BUS_STOP } from '../life/neighborhood.js';
+import { BUS_STOP, CHESTER_BLOCK, TOWN_EXIT } from '../life/neighborhood.js';
 
-const START = -77, END = 100, PAD = 0.45;
+const START = CHESTER_BLOCK.west - 10, END = TOWN_EXIT.to.x + 12, PAD = 0.45;
 const WEST_LANE = 14.35, EAST_LANE = 9.55;
 const ROUTE = [
   { id: 'chester-eastbound-estate', x: 33, z: EAST_LANE, dir: 1, cruise: 13.5, kind: 'estate', color: '#7f3e31', halfLength: 2.14, halfWidth: 0.94, height: 1.46 },
@@ -145,7 +145,7 @@ function trafficMesh(spec) {
 export function buildChesterTraffic(root) {
   const actors = createChesterTrafficState().map(actor => ({ ...actor, mesh: trafficMesh(actor) }));
   for (const actor of actors) root.add(actor.mesh);
-  const active = actor => actor.x >= -64 && actor.x <= 88;
+  const active = actor => actor.x >= CHESTER_BLOCK.west && actor.x <= TOWN_EXIT.to.x;
   function sync() {
     for (const actor of actors) {
       actor.mesh.visible = active(actor);

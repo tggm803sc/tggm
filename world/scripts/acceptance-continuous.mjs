@@ -18,6 +18,7 @@
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
+import { TOWN_EXIT } from '../src/world/life/neighborhood.js';
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -953,7 +954,7 @@ async function richburgAndChesterReturn() {
   await followRoad('chester:exit-78-ramp', [[29.4, 227], [25, 190], [25, 130], [2, 58], [0, 22]], { cruise: 8 });
   await followRoad('chester:return-handoff', [[0, 22], [0, 5]], { expectedHandoff: 'scene-neighborhood', cruise: 5.5 });
   const returned = await drive();
-  if ((await scene()) !== 'scene-neighborhood' || returned.x > 52 || Math.abs(returned.z - 12) > 4.6) {
+  if ((await scene()) !== 'scene-neighborhood' || Math.abs(returned.x-TOWN_EXIT.returnSpawn.x)>8 || Math.abs(returned.z-TOWN_EXIT.returnSpawn.z)>4.6) {
     throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
   }
   await captureCheckpoint('chester-return');

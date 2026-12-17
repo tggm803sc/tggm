@@ -16,33 +16,59 @@ export const NEIGHBORHOOD = Object.freeze({
   city: 'Chester',
   state: 'South Carolina',
   blurb: 'Six houses, three shops, one park, and the road out of town.',
-  scaleNote: 'Compressed residential block · about 220 m of Main Street',
+  scaleNote: '340 m along Main Street · 99 m between residential junctions',
 });
 
+// World metres, not a scene-object scale: keep the established lanes, turn
+// footprints and door thresholds at normal physical size. The family plot
+// itself remains in the original frame shared by its interior and garage.
+export const CHESTER_BLOCK = Object.freeze({
+  west: -170, east: 170, mainZ: 12, north: -45, south: 94,
+  westJunction: -99, eastJunction: 99,
+});
+const B = CHESTER_BLOCK;
+
 export const STREETS = Object.freeze([
-  { id: 'main', name: 'Main Street', from: { x: -62, z: 12 }, to: { x: 62, z: 12 }, width: 9, kind: 'street', lanes: 2, speed: 25 },
+  { id: 'main', name: 'Main Street', from: { x: B.west, z: B.mainZ }, to: { x: B.east, z: B.mainZ }, width: 9, kind: 'street', lanes: 2, speed: 25 },
   // East 7th branches south at Main; a north leg would cross the Stackhouse lot.
-  { id: 'seventh', name: 'East 7th Street', from: { x: 0, z: 12 }, to: { x: 0, z: 34 }, width: 7, kind: 'street', lanes: 2, speed: 20 },
-  { id: 'pine', name: 'Pine Avenue', from: { x: -36, z: 12 }, to: { x: -36, z: 42 }, width: 6, kind: 'street', lanes: 1, speed: 15 },
-  { id: 'school', name: 'School Road', from: { x: 36, z: 12 }, to: { x: 36, z: 42 }, width: 6, kind: 'street', lanes: 1, speed: 15 },
+  { id: 'seventh', name: 'East 7th Street', from: { x: 0, z: 12 }, to: { x: 0, z: 70 }, width: 7, kind: 'street', lanes: 2, speed: 20 },
+  { id: 'pine', name: 'Pine Avenue', from: { x: B.westJunction, z: B.mainZ }, to: { x: B.westJunction, z: B.south }, width: 6, kind: 'street', lanes: 1, speed: 15 },
+  { id: 'school', name: 'School Road', from: { x: B.eastJunction, z: B.mainZ }, to: { x: B.eastJunction, z: B.south }, width: 6, kind: 'street', lanes: 1, speed: 15 },
 ]);
 
 export const SIDEWALKS = Object.freeze([
-  { id: 'main-north', along: 'main', z: 6.3, width: 2.4 },
-  { id: 'main-south', along: 'main', z: 17.7, width: 2.4 },
-  { id: 'seventh-west', along: 'seventh', x: -4.7, width: 2.4 },
-  { id: 'seventh-east', along: 'seventh', x: 4.7, width: 2.4 },
+  { id: 'main-north', along: 'main', z: 5.58, width: 2.4 },
+  { id: 'main-south', along: 'main', z: 18.42, width: 2.4 },
+  { id: 'seventh-west', along: 'seventh', x: -5.16, width: 2.4 },
+  { id: 'seventh-east', along: 'seventh', x: 5.16, width: 2.4 },
 ]);
 
 export const HOUSES = Object.freeze([
   { id: 'stackhouse', label: 'Stackhouse family home', x: 0, z: 0, w: 18, d: 14, porch: true, color: '#7c6a58', driveway: { x: -5.6, z: 9.6 }, player: true },
-  { id: 'rowan', label: 'The Rowan house', x: -28, z: -2, w: 13, d: 11, color: '#6d7f6a', driveway: { x: -33, z: 7 }, family: 'Rowan', kids: 2 },
-  { id: 'pierre', label: 'The Pierre house', x: 27, z: -2, w: 14, d: 11, color: '#8a7a63', driveway: { x: 32, z: 7 }, family: 'Pierre', kids: 1 },
-  { id: 'okafor', label: 'The Okafor house', x: -28, z: 24, w: 12, d: 10, color: '#8c6f5a', driveway: { x: -33, z: 18 }, family: 'Okafor', kids: 0 },
-  { id: 'doyle', label: 'The Doyle house', x: 27, z: 24, w: 12, d: 10, color: '#6f6a7f', driveway: { x: 32, z: 18 }, family: 'Doyle', kids: 3 },
-  { id: 'marsh', label: 'The Marsh house', x: -52, z: 2, w: 11, d: 9, color: '#7c6b52', driveway: { x: -57, z: 7 }, family: 'Marsh', kids: 1 },
-  { id: 'bell', label: 'The Bell house', x: 52, z: 2, w: 11, d: 9, color: '#6b7c7c', driveway: { x: 57, z: 7 }, family: 'Bell', kids: 0 },
+  { id: 'rowan', label: 'The Rowan house', x: -49, z: -21, w: 13, d: 11, color: '#6d7f6a', driveway: { x: -54, z: 7.5 }, family: 'Rowan', kids: 2 },
+  { id: 'pierre', label: 'The Pierre house', x: 48, z: -20, w: 14, d: 11, color: '#8a7a63', driveway: { x: 53.5, z: 7.5 }, family: 'Pierre', kids: 1 },
+  { id: 'okafor', label: 'The Okafor house', x: -62, z: 46, w: 12, d: 10, color: '#8c6f5a', driveway: { x: -67, z: 16.5 }, family: 'Okafor', kids: 0 },
+  { id: 'doyle', label: 'The Doyle house', x: 80, z: 46, w: 12, d: 10, color: '#6f6a7f', driveway: { x: 84.5, z: 16.5 }, family: 'Doyle', kids: 3 },
+  { id: 'marsh', label: 'The Marsh house', x: -134, z: -19, w: 11, d: 9, color: '#7c6b52', driveway: { x: -138.5, z: 7.5 }, family: 'Marsh', kids: 1 },
+  { id: 'bell', label: 'The Bell house', x: 135, z: -20, w: 11, d: 9, color: '#6b7c7c', driveway: { x: 139.5, z: 7.5 }, family: 'Bell', kids: 0 },
 ]);
+
+/** Each lot keeps its house-sized footprint and gains a driveway that
+ * actually meets the paved road. Porch/drive profiles are authored in metres. */
+export function chesterResidentialLot(row) {
+  const facesNorth = row.z > B.mainZ;
+  const front = row.z + (facesNorth ? -1 : 1) * row.d / 2;
+  const roadEdge = B.mainZ + (facesNorth ? 1 : -1) * STREETS[0].width / 2;
+  const driveEnd = front + (facesNorth ? -3.05 : 3.05);
+  return {
+    facesNorth, front, roadEdge,
+    drive: { x:row.driveway.x, z:(roadEdge+driveEnd)/2, minZ:Math.min(roadEdge,driveEnd),
+      maxZ:Math.max(roadEdge,driveEnd), width:4.6, length:Math.abs(roadEdge-driveEnd) },
+    lot: { minX:row.x-row.w*.5-6.5, maxX:row.x+row.w*.5+6.5,
+      minZ:facesNorth ? roadEdge + 2.55 : row.z-row.d*.5-13,
+      maxZ:facesNorth ? row.z+row.d*.5+13 : roadEdge-2.55 },
+  };
+}
 
 /**
  * The three shops on Main, plus the garage and the church. Each has a door
@@ -74,9 +100,9 @@ export const PARKING = Object.freeze([
 ]);
 
 export const NEIGHBOURS = Object.freeze([
-  { id: 'rowan-parent', name: 'Ms. Rowan', castId: 'nia-bellamy', x: -24, z: 8, heading: 1.6, role: 'Neighbour, two doors down', lines: { idle: 'Your mother said you were leaving today. Chester gets smaller every year.', near: 'Drive safe. Everybody drives too fast on Main.' } },
-  { id: 'doyle-kid', name: 'Theo Doyle', castId: 'zara-kade', x: 24, z: 18, heading: -1.2, role: 'Neighbour’s kid, basketball, opinions', lines: { idle: 'You going to Charlotte? My cousin says the buses there run all night.', near: 'Bring back a record.' } },
-  { id: 'marsh-man', name: 'Mr. Marsh', castId: 'harlan-voss', x: -48, z: 8, heading: 0.6, role: 'Neighbour, porch, newspaper', lines: { idle: 'Car sounds alright. Sounds like it needs oil.', near: 'Take the interstate, not the back road. Trust me.' } },
+  { id: 'rowan-parent', name: 'Ms. Rowan', castId: 'nia-bellamy', x: -48.4, z: 4.3, heading: 1.6, role: 'Neighbour, two doors down', lines: { idle: 'Your mother said you were leaving today. Chester gets smaller every year.', near: 'Drive safe. Everybody drives too fast on Main.' } },
+  { id: 'doyle-kid', name: 'Theo Doyle', castId: 'zara-kade', x: 79.4, z: 21, heading: -1.2, role: 'Neighbour’s kid, basketball, opinions', lines: { idle: 'You going to Charlotte? My cousin says the buses there run all night.', near: 'Bring back a record.' } },
+  { id: 'marsh-man', name: 'Mr. Marsh', castId: 'harlan-voss', x: -133.2, z: 4.0, heading: 0.6, role: 'Neighbour, porch, newspaper', lines: { idle: 'Car sounds alright. Sounds like it needs oil.', near: 'Take the interstate, not the back road. Trust me.' } },
 ]);
 
 /**
@@ -90,17 +116,17 @@ export const NEIGHBOURS = Object.freeze([
  */
 export const TOWN_EXIT = Object.freeze({
   road: 'SC-9',
-  from: { x: 62, z: 12 },
-  to: { x: 86, z: 12 },
+  from: { x: B.east, z: B.mainZ },
+  to: { x: B.east + 24, z: B.mainZ },
   width: 9,
   // Must equal SCENE_GATES['scene-neighborhood'].outbound.at: the gate is the
   // crossing point, and the painted road beyond it is the continuation the
   // corridor scene actually plays.
-  triggerX: 55,
-  signX: 39,
+  triggerX: B.east - 8,
+  signX: B.east - 30,
   // West of the outbound gate, so coming home does not immediately re-cross it
   // and bounce the car back onto the interstate.
-  returnSpawn: { x: 44, z: 12, heading: -Math.PI / 2 },
+  returnSpawn: { x: B.east - 23, z: B.mainZ, heading: -Math.PI / 2 },
 });
 
 export const TRAFFIC = Object.freeze([

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
+import { createTggCatalogVisual } from './tgg-build-objects.js';
+import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { generateTggFridge } from './tgg-appliance-generator.js';
-import { BUILD_SWATCHES, FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
+import { FAMILY_BUILD_UNIT, BUILD_SWATCHES, FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
-function makeFurnitureVisual(item){
+export function makeFurnitureVisual(item){
   const c=FURNITURE_CATALOG.find(x=>x.id===item.catalogId);
   if(!c)return null;
   const node=new THREE.Group();node.name='bought:'+item.id;
@@ -15,6 +17,8 @@ function makeFurnitureVisual(item){
   const legs=material('#30363c',{roughness:0.55,metalness:0.28});
   const wood=material(finish,{roughness:swatch?.roughness??0.62,metalness:swatch?.metalness??0.03});
   const linen=material('#e2ddd4',{roughness:0.95});
+  const authored=createTggCatalogVisual(c,{fabric,legs,wood,linen});
+  if(authored){node.add(authored);return node;}
   const shape=c.shape||({'two-seat-sofa':'sofa','lounge-chair':'chair','studio-stool':'stool','side-table':'table'}[c.id]);
   const part=(w,h,d,mat,x,y,z)=>node.add(box(w,h,d,mat,[x,y,z]));
   const supports=(height,depth=c.d)=>{
@@ -29,6 +33,24 @@ function makeFurnitureVisual(item){
     if(shell){shell.roughness=swatch.roughness;shell.metalness=swatch.metalness;}
    }
    node.add(fridge);
+  }else if(shape==='rug'){
+   part(c.w,c.h,c.d,fabric,0,c.h/2,0);
+   for(const z of [-c.d*.40,c.d*.40])part(c.w*.93,.005,.035,linen,0,c.h,z);
+  }else if(shape==='lamp'){
+   part(c.w,.04,c.d,legs,0,.02,0);
+   part(.047,c.h-.27,.047,legs,0,(c.h-.27)/2,0);
+   const shade=new THREE.Mesh(new THREE.CylinderGeometry(.13,.19,.27,12),fabric);
+   shade.position.y=c.h-.135;node.add(shade);
+  }else if(shape==='tv'||shape==='monitor'||shape==='art'){
+   const width=c.w*.94, height=shape==='tv'?.46:shape==='monitor'?.32:.60;
+   const y=c.h-height/2;
+   part(c.w,.065,c.d,wood,0,.0325,0);
+   part(c.w*.12,y,.065,legs,0,y/2,0);
+   part(width,height,.08,wood,0,y,-.02);
+   const face=shape==='art'?material('#637e80',{roughness:.88}):material('#1b3040',{roughness:.25});
+   part(width*.86,height*.83,.018,face,0,y,.025);
+   if(shape==='art')part(width*.20,height*.20,.025,linen,width*.17,y+height*.17,.041);
+   if(shape==='monitor')part(width*.18,height*.18,.02,legs,0,y-height*.27,.043);
   }else if(shape==='bed'){
    part(c.w,.24,c.d,wood,0,.19,0);
    part(c.w*.96,.20,c.d*.92,linen,0,.41,0);
@@ -107,7 +129,10 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  const room=readRoom(save,unit);
  const checked=validateRoom(room,{unit,colliders:base});
  const storefront=storefrontIdFromUnit(unit);
- const items=checked.ok&&(storefront?ownsStorefront(save,storefront):unit==='808'||ownsBuildZone(save))?checked.room.items:[];
+ const items=checked.ok&&(storefront?ownsStorefront(save,storefront):unit===FAMILY_BUILD_UNIT||unit==='808'||ownsBuildZone(save))?checked.room.items:[];
+ const permitted=storefront?ownsStorefront(save,storefront):unit===FAMILY_BUILD_UNIT||unit==='808'||ownsBuildZone(save);
+ const finishes=checked.ok&&permitted?checked.room.finishes:undefined;
+ finishBuildRoom(scene,finishes);
  const key=JSON.stringify(items);
  if(old?.key===key)return;
  if(old){scene.root.remove(old.group);dispose?.(old.group);}
@@ -117,8 +142,8 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
   if(node)group.add(node);
  }
  scene.root.add(group);
- scene.colliders.splice(0,scene.colliders.length,...base,...items.map(footprint));
+ scene.colliders.splice(0,scene.colliders.length,...base,...items.filter(i=>i.catalogId!=='woven-area-rug').map(footprint));
  const fixed=(scene.furnitureSeats||[]).filter(s=>!s.id.startsWith('bought:'));
  scene.furnitureSeats=[...fixed,...furnitureSlots({items})];
- scene.playerFurniture={key,group};
+ scene.playerFurniture={key,group,room:{...room,items}};
 }

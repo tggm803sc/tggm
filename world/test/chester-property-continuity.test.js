@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Box3 } from 'three';
+import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { buildNeighbourhood } from '../src/world/game/chester.js';
+import { chesterVisibility } from '../src/world/game/chester-visibility.js';
+import { CHESTER_BLOCK, TOWN_EXIT, STREETS } from '../src/world/life/neighborhood.js';
+
+test('actual garage, house and complete apron surfaces match at the scene boundary',()=>{
+  const opts={settings:{mobile:true,detail:'low',dynamicLights:0}};
+  const town=buildNeighbourhood(opts);
+  const home=buildFamilyHome(opts);
+  for(const id of ['family-frontage-batched','stackhouse-residential-roof',
+    'family-garage-exterior-cladding','family-garage-exterior-shingle',
+    'family-garage-exterior-wood','chester-garage-driveway-mouth']){
+    const a=home.root.getObjectByName(id), b=town.root.getObjectByName(id);
+    assert.ok(a && b && a.visible && b.visible,id);
+    assert.ok(new Box3().setFromObject(a).equals(new Box3().setFromObject(b)),id+' changed position at garage crossing');
+  }
+  const mouth=new Box3().setFromObject(town.root.getObjectByName('chester-garage-driveway-mouth'));
+  assert.ok(mouth.max.z<=STREETS[0].from.z-STREETS[0].width/2+.006,'the concrete mouth must stop before the lane');
+  const apron=new Box3().setFromObject(town.root.getObjectByName('family-garage-apron'));
+  assert.ok(apron.max.z>mouth.min.z && apron.min.z<5.601,'driveway remains contiguous to the actual sill');
+  assert.ok(home.root.getObjectByName('family-garage-apron'),'shared apron anchor survives static batching');
+  assert.ok(!town.root.getObjectByName('garage-perforated-pegboard'),'do not duplicate the whole interactive interior');
+});
+
+test('adaptive budget and weather cannot clip Chester behind the player',()=>{
+  const old={near:19,far:51,clip:147.5};
+  const reach=Math.hypot(TOWN_EXIT.to.x,CHESTER_BLOCK.south);
+  const visible=chesterVisibility('scene-neighborhood',old);
+  assert.ok(visible.clip>reach+30 && visible.far>reach+30);
+  assert.ok(visible.near>reach*.60,'far-end view has recognisable roofs, not solid fog');
+  assert.deepEqual(chesterVisibility('scene-corridor',old),old,'other places keep their own visibility budget');
+  assert.deepEqual(chesterVisibility('scene-family-home',old),old,'indoor shot and near clip do not change');
+});

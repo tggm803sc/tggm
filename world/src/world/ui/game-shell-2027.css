@@ -607,6 +607,16 @@
 
 #world-root .w-hud--touch .w-hud-buttons { top: calc(env(safe-area-inset-top) + 61px); }
 #world-root .w-hud--touch .w-round-btn { min-width: 44px; min-height: 44px; }
+#world-root .w-hud .w-decorate-house {
+  position:absolute; z-index:2; top:calc(env(safe-area-inset-top) + 62px);
+  right:max(105px, calc(env(safe-area-inset-right) + 105px)); pointer-events:auto;
+  min-height:44px; padding:0 12px; border:1px solid #bdf0d0; border-radius:10px;
+  color:#102018; background:#a3e4bf; font:700 13px system-ui,sans-serif;
+}
+#world-root .w-hud:not(.w-hud--touch) .w-decorate-house { right: max(18px, env(safe-area-inset-right)); }
+#world-root .w-hud .w-decorate-house::before { content:'⚒'; margin-right:5px; }
+#world-root .w-hud .w-decorate-house:focus-visible { outline:2px solid white; outline-offset:3px; }
+#world-root .w-hud .w-decorate-house.hidden { display:none; }
 @media (max-width: 760px) {
   #world-root .w-hud .w-objectives { max-width: calc(100vw - 155px); }
   #world-root .w-hud .w-objectives:not([data-roam="true"]) .w-objective-list { display: grid; }
@@ -623,4 +633,31 @@
     transform: none;
     align-items: flex-end;
   }
+}
+
+/* The live canvas stays visible above Build/Buy's bottom shelf. */
+.w-build-buy-dock {
+  position:fixed; inset:auto 0 0; margin:0; width:100vw; max-width:none;
+  box-sizing:border-box; max-height:51dvh; overflow:auto;
+  color:#f2f4f7; background:#141d29; border:1px solid #65748b;
+  border-radius:16px 16px 0 0; padding:12px 16px max(14px,env(safe-area-inset-bottom));
+}
+.w-build-buy-dock::backdrop { background:linear-gradient(transparent 45%,#060b1455); }
+.w-build-buy-dock h2 { margin:0 0 8px; font-size:1.05rem; }
+.w-build-preview-surface {
+  position:fixed; inset:0 0 51dvh; touch-action:none; cursor:crosshair;
+}
+.w-build-mode-bar { position:fixed; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); }
+.w-build-mode-return {
+  color:#102018; background:#a3e4bf; border:1px solid #bdf0d0; border-radius:10px;
+  min-height:44px; padding:0 12px; font:700 13px system-ui,sans-serif;
+}
+.w-build-categories, .w-build-camera-controls { display:flex; gap:4px; overflow-x:auto; width:100%; }
+.w-build-categories { position:sticky; top:62px; z-index:1; background:#141d29; border-bottom:1px solid #34475e; }
+.w-build-categories button, .w-build-camera-controls button { white-space:nowrap; flex:0 0 auto; }
+.w-build-categories button[aria-pressed=true] { outline:2px solid #a3e4bf; outline-offset:-2px; }
+
+#world-root .w-hud--touch .w-decorate-house {
+  top:calc(env(safe-area-inset-top) + 111px);
+  right:max(10px,env(safe-area-inset-right));
 }

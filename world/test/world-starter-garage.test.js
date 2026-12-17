@@ -42,7 +42,7 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     if(action==='garage-departure') save=recordStarterGarageDeparture(save,45).save;
     h.session.syncSave(save);
   }}});
-  const {session,hud,prompts}=h;
+  const {session,hud,prompts,engine}=h;
   const step=(n=1)=>{for(let i=0;i<n;i++)session.debugTick(1/60);};
   const act=()=>{hud.touchState.interact=true;step();hud.touchState.interact=false;step();};
   try {
@@ -82,6 +82,12 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     }
     hud.touchState.y=0;
     assert.equal(session.sceneName,'neighborhood');
+    const property = engine.scene.getObjectByName('chester-stackhouse-exterior');
+    assert.ok(property?.getObjectByName('family-frontage-batched')?.visible, 'the exterior stays mounted after physical handoff');
+    assert.ok(property.getObjectByName('family-garage-apron')?.visible, 'the inside part of the driveway stays mounted');
+    assert.ok(property.getObjectByName('garage-overhead-sectional-panels')?.visible);
+    assert.ok(session.debugDoorStates().find(door=>door.id==='chester-garage-overhead').clearance>1.5,
+      'visible garage door keeps its live raised pose through the boundary');
     const street=session.debugDriveState();
     assert.ok(street.z>FAMILY_DRIVEWAY.z && street.speed>0 && street.canDrive);
     assert.ok(Math.abs(street.x-car.x)<0.08 && Math.abs(street.heading)<0.08);

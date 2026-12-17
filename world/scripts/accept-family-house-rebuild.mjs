@@ -32,6 +32,9 @@ await page.emulateMedia({ reducedMotion: 'reduce' });
 page.setDefaultTimeout(90000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
+page.on('console', line => {
+  if (/THREE.WebGLProgram|shader error|VALIDATE_STATUS/i.test(line.text())) errors.push(line.text());
+});
 const prompt = page.locator('.w-prompt-label');
 const pose = () => page.evaluate(() => window.__TGG_WORLD__.session.debugPose());
 const entry = () => page.evaluate(() => window.__TGG_WORLD__.save.world.entry);
@@ -118,8 +121,12 @@ async function capture(name, cam) {
   await paint();
   const info = await page.evaluate(() => window.__TGG_WORLD__.session.debugState);
   assert(info.perf.drawCalls > 10, 'No rendered scene');
-  await page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' });
-  await record(name, { scene: info.sceneId, draws: info.perf.drawCalls, camera: cam, viewport: page.viewportSize() });
+  const image = await page.evaluate(() => window.__TGG_WORLD__.session.captureFrame());
+  assert(image?.startsWith('data:image/png;base64,'), 'No engine PNG');
+  const png=Buffer.from(image.split(',')[1],'base64');
+  await writeFile(join(out, name + '.png'),png);
+  await record(name, { scene:info.sceneId,draws:info.perf.drawCalls,camera:cam,
+    viewport:page.viewportSize(),width:png.readUInt32BE(16),height:png.readUInt32BE(20),inEngine:true });
 }
 try {
   await newLife();
@@ -187,6 +194,10 @@ try {
     // Camera-only reference captures. Hide overlays without hiding the actual
     // canvas or changing gameplay/lighting geometry.
     await page.addStyleTag({ content: '.w-hud,.w-overlay-host,.w-cinema,.w-touch,.w-radar,.w-map,.w-photo-overlay,.tgg-scene-card{visibility:hidden!important}' });
+    await page.waitForFunction(() => {
+      const s = window.__TGG_WORLD__.session;
+      return s.debugBody()?.visibleSkinnedMeshes > 0 && s.debugNpcs().filter(n => n.bodyStatus === 'authored').length >= 3;
+    });
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.evaluate(() => window.__TGG_WORLD__.session.debugSetHour(9.5));
     for (const [name, shot] of [
@@ -196,7 +207,13 @@ try {
       ['04-front-porch',[10.2,2.32,20.2,-1.14,1.61,7.62]],
     ]) await capture(name, shot);
     await page.evaluate(() => window.__TGG_WORLD__.session.debugSetDoor('chester-player-bedroom', 1));
-    await capture('07-bedroom-door-fully-open', [-4.38,1.72,-.99,-4.05,1.12,-5.38]);
+    await capture('07-bedroom-door-fully-open', [-5.6,1.59,-3,2.70,1.50,-3.05]);
+    // Portrait camera only. Positive side angle shows layered hair and face
+    // form rather than evaluating the rig under an unlit front-on pin.
+    const head = await page.evaluate(() => window.__TGG_WORLD__.session.debugHead('denise-stackhouse'));
+    assert.ok(head, 'Denise is present in the loaded kitchen');
+    await capture('08-denise-kitchen-portrait', [head.x+head.fx*1.18+head.fz*.24,head.y+.05,
+      head.z+head.fz*1.18-head.fx*.24,head.x,head.y-.07,head.z]);
     await page.evaluate(() => {
       const w=window.__TGG_WORLD__, s=w.session;
       // Keep baseline and candidate street angles identical; this is not the playthrough.
@@ -207,8 +224,13 @@ try {
       s.enterScene('scene-neighborhood');
       s.debugSetHour(9.5);
     });
-    await capture('05-chester-street', [15.4,2.55,19.4,-8.0,1.65,13.7]);
+    await capture('05-chester-street', [-1.55,1.65,13.0,-45,1.25,14.4]);
     await capture('06-horizon-in-driveway', [-1.55,1.47,13.0,-5.37,.67,9.65]);
+    await capture('09-horizon-cabin-through-glass', [-4.32,1.73,11.1,-5.6,.91,9.6]);
+    await capture('10-west-junction-and-deep-lots', [-77,2.28,16.4,-108,1.1,17.0]);
+    await capture('11-main-street-courthouse', [-181,4.5,-166,-208,5,-171]);
+    await capture('12-gadsden-storefronts-and-parking', [-103,3.3,-139,-84,3.2,-163]);
+    await capture('13-east-commercial-corridor', [104,2.7,14,137,2.5,36]);
   }
   assert.deepEqual(errors, [], 'Uncaught browser errors');
 } catch (error) {

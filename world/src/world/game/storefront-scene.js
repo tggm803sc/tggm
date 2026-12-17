@@ -26,7 +26,10 @@ export function buildStorefront(id, type) {
   function block(x, y, z, w, h, d, color, solid = false, glow = .16) {
     const key = color + ':' + glow;
     if (!paint.has(key)) paint.set(key, material(color, { roughness: .8, emissive: color, emissiveIntensity: glow }));
-    root.add(box(w, h, d, paint.get(key), [x, y, z]));
+    const mesh=box(w, h, d, paint.get(key), [x, y, z]);
+    if(y===-.1)mesh.userData.buildSurface='floor';
+    else if(h===3.4 && solid)mesh.userData.buildSurface='wall';
+    root.add(mesh);
     if (solid) colliders.push({ minX:x-w/2, maxX:x+w/2, minZ:z-d/2, maxZ:z+d/2,
       minY:y-h/2, maxY:y+h/2, tag:'storefront-fixture' });
   }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Box3, Matrix4 } from 'three';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { resolveVehicleFootprint } from '../src/world/driving.js';
-import { TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { CHESTER_BLOCK, HOUSES, STREETS, TOWN_EXIT, chesterResidentialLot } from '../src/world/life/neighborhood.js';
 import { crossedRoadLink } from '../src/world/world-road-links.js';
 
 const chester = buildNeighbourhood({ settings: { mobile: true, quality: 'low' } });
@@ -27,10 +27,11 @@ const covers = (bounds, x, z) => bounds.some(({ min, max }) => (
 test('Chester street mouths are open without losing the opposite sidewalk at T-junctions', () => {
   const sidewalks = instanceBounds('chester-cut-sidewalks');
   const kerbs = instanceBounds('chester-main-kerbs');
-  for (const [x, z] of [[0, 6.5], [0, 17.8], [-36, 17.8], [36, 17.8], [-4.7, 12], [4.7, 12]]) {
+  const junctions = [CHESTER_BLOCK.westJunction, CHESTER_BLOCK.eastJunction];
+  for (const [x, z] of [[0, 6.5], [0, 17.8], ...junctions.map(x=>[x,17.8]), [-4.7, 12], [4.7, 12]]) {
     assert.equal(covers(sidewalks, x, z), false, 'a raised slab crosses ' + [x,z]);
   }
-  for (const x of [-36, 36]) {
+  for (const x of junctions) {
     assert.equal(covers(kerbs, x, 16.67), false, 'T-junction mouth stays clear');
     assert.ok(covers(sidewalks, x, 6.3), 'opposite curb keeps its pedestrian route');
     assert.ok(covers(kerbs, x, 7.33), 'opposite side is not also cut');
@@ -67,3 +68,46 @@ test('the parents-house driveway has a connected walk and a drivable approach to
   assert.equal(crossedRoadLink('scene-neighborhood', { x: TOWN_EXIT.triggerX + 1, z: -3 }, { driving: true }), null);
 });
 
+
+
+test('Main Street and the outer side streets are truly longer, not scaled facades',()=>{
+  const main=STREETS.find(s=>s.id==='main');
+  assert.equal((main.to.x-main.from.x)/124,340/124);
+  assert.ok(main.width>=8.8 && main.width<10);
+  for(const side of ['pine','school']){
+    const road=STREETS.find(s=>s.id===side);
+    const target=Math.abs(road.from.x)/36;
+    assert.ok(target>=2.5 && target<=3);
+    assert.ok((road.to.z-road.from.z)/30>=2.5);
+  }
+  const road=chester.root.getObjectByName('chester-pavement-main');
+  const {min,max}=new Box3().setFromObject(road);
+  assert.ok(Math.abs(min.x-main.from.x)<.01 && Math.abs(max.x-main.to.x)<.01);
+  const lanes=instanceBounds('chester-centre-lines');
+  assert.ok(covers(lanes,52,11.855) && covers(lanes,52,12.145),'paint separates two through-lanes');
+  assert.ok(!covers(lanes,CHESTER_BLOCK.eastJunction,12.145),'no center stripe crosses the junction');
+  assert.ok(!crossedRoadLink('scene-neighborhood',{x:55,z:12},{driving:true}),'the legacy boundary is not an invisible exit');
+  assert.ok(crossedRoadLink('scene-neighborhood',{x:TOWN_EXIT.triggerX+1,z:12},{driving:true}));
+});
+
+test('full depth home lots have grounded drives and remain out of traffic lanes',()=>{
+  const kerbs=instanceBounds('chester-main-kerbs');
+  const sidewalks=instanceBounds('chester-cut-sidewalks');
+  for(const row of HOUSES.filter(r=>!r.player)){
+    const {drive,lot,roadEdge,facesNorth}=chesterResidentialLot(row);
+    const side=facesNorth?1:-1;
+    assert.ok(drive.length>=16 && drive.length<=40);
+    assert.ok(lot.maxZ-lot.minZ>=35);
+    assert.ok(!covers(kerbs,drive.x,roadEdge+side*.17),'driveway curb cut for '+row.id);
+    assert.ok(!covers(sidewalks,drive.x,roadEdge+side*1.9));
+    assert.ok(!covers(sidewalks,drive.x+4,roadEdge+side*.60),'grass verge between curb and walk');
+    assert.ok(covers(sidewalks,drive.x+4,roadEdge+side*1.9),'continuous walk beside the grass verge');
+    assert.ok(covers(kerbs,drive.x+4,roadEdge+side*.17),'uninterrupted curb beyond apron for '+row.id);
+    for(let t=.05;t<1;t+=.10){
+      const z=roadEdge + side*drive.length*t;
+      const drivePose={x:drive.x,z,heading:0,speed:0};
+      const stepped=resolveVehicleFootprint(drivePose,chester.colliders,{radius:.95,halfLength:1.3});
+      assert.ok(Math.hypot(stepped.x-drive.x,stepped.z-z)<1e-4,'lot remains reachable '+row.id);
+    }
+  }
+});

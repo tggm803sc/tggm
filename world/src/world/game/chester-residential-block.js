@@ -3,7 +3,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HOUSES } from '../life/neighborhood.js';
+import { HOUSES, chesterResidentialLot } from '../life/neighborhood.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 
 const swatches = [
@@ -49,7 +49,7 @@ export function buildChesterResidentialBlock() {
     const w=row.w, d=row.d;
     const h = [2.93,3.30,2.84,3.16,2.95,3.25][i];
     const gableFront = i%2===0;
-    const southLot = row.z > 12;
+    const {facesNorth:southLot,drive,lot,roadEdge}=chesterResidentialLot(row);
     const angle = southLot ? Math.PI : 0;
     const foot = d*.5;
     const front = foot + .034;
@@ -117,7 +117,7 @@ export function buildChesterResidentialBlock() {
     bx('trim','#c39760',.045,.045,.05,doorX+.42,1.03,front+.134);
     bx('concrete','#dad5c3',2.15,.16,.73,doorX,.078,front+.31,concrete);
     // Walks face Main Street even where the houses sit south of the road.
-    const walkD=Math.max(1.2,Math.abs(row.z-12)-foot-4.5);
+    const walkD=Math.max(1.2,Math.abs(drive.z-row.z)-foot);
     bx('concrete','#d2cdbb',1.12,.05,walkD,doorX,.02,foot+walkD*.5,concrete);
     for(const side of [-1,1]){
       bx('trim',trim,.13,h,.15,side*(w*.5+.015),h*.5,front);
@@ -127,9 +127,23 @@ export function buildChesterResidentialBlock() {
       bx('trim',trim,.23,.10,1.72,side*(w*.5+.08),1.17,-1.08);
     }
     if(row.driveway){
-      // Drive remains tied to its published world/map coordinates.
-      const dgeo = new THREE.BoxGeometry(4.6,.08,6.2);
-      add('concrete',dgeo,'#b8b8ac',g=>g.translate(row.driveway.x,.025,row.driveway.z),concrete);
+      // Long private drive, side apron and concrete connection to Main.
+      const dgeo = new THREE.BoxGeometry(drive.width,.065,drive.length+.05);
+      add('concrete',dgeo,'#b8b8ac',g=>g.translate(drive.x,.031,drive.z),concrete);
+      const end=southLot ? drive.maxZ-1.8 : drive.minZ+1.8;
+      const apron=new THREE.BoxGeometry(5.4,.062,3.6);
+      add('concrete',apron,'#a9a79c',g=>g.translate(drive.x,.03,end),concrete);
+      const mailboxZ=roadEdge+(southLot ? 2.75 : -2.75);
+      const mailboxX=drive.x+drive.width*.5+.52;
+      const worldBox=(color,w,h,d,x,y,z)=>add('trim',new THREE.BoxGeometry(w,h,d),color,g=>g.translate(x,y,z));
+      worldBox('#736851',.13,1.01,.13,mailboxX,.505,mailboxZ);
+      worldBox(paint,.31,.25,.47,mailboxX,1.08,mailboxZ);
+      worldBox('#b85349',.03,.19,.06,mailboxX+.16,1.16,mailboxZ);
+      const fenceZ=southLot ? lot.maxZ : lot.minZ;
+      for(let x=lot.minX;x<lot.maxX;x+=3.6) {
+        worldBox('#ad9d81',.12,1.03,.12,x,.515,fenceZ);
+        for(const y of [.33,.76]) worldBox('#c0b097',3.46,.08,.056,x+1.8,y,fenceZ);
+      }
     }
   });
   for(const [kind, parts] of Object.entries(bins)) {

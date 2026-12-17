@@ -141,6 +141,7 @@ import {
 import { playApartmentSound } from './life/apartment-sound.js';
 import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
 import { changeRoom } from './life/furniture-room.js';
+import { useBuiltObject } from './game/tgg-built-object-use.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
@@ -2480,7 +2481,7 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onFurnitureRoom: (draft, colliders, unit='2b',player) => {
-        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':storefrontIdFromUnit(unit)?unit:null;
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':unit==='family-living'?'family-home':storefrontIdFromUnit(unit)?unit:null;
         if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
         const result=changeRoom(previous,draft,{colliders,unit,player});
@@ -2488,6 +2489,16 @@ function startGame(missionId, options = {}) {
         RUNTIME.save=result.save;
         const written=persistSave();
         if(!written?.ok){RUNTIME.save=previous;return {ok:false,reason:written?.message||'Save failed; no purchase made.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onBuiltObjectUse: selected => {
+        const old=RUNTIME.save;
+        const result=useBuiltObject(old,selected);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the furniture activity.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
@@ -2636,6 +2647,7 @@ function startGame(missionId, options = {}) {
     phoneNav: (pointId) => session.navigateTo(pointId),
     phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
     promptTap: () => session.tapInteract(),
+    decorateHouse: () => session.openDecorateHome(),
     camera: () => session.cycleVehicleCamera(),
     drivingView: (active) => session.setDrivingView(active),
     save: () => {
