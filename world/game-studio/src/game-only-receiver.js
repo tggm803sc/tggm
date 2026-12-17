@@ -3,17 +3,22 @@
  * host is registered by this module. The isolated host supplies the port and
  * the game callbacks, and must clear the grant on room/transport teardown.
  */
+import { normalizeGameOnlyCommand } from './game-only-commands.js';
+
 const TICKET_MS = 5000;
 const FEED_MS = 1800;
 const NAME = /^[A-Za-z0-9_-]{1,48}$/;
 const SCOPE = 'tgg-disposable-game-control-v1';
 
 export function createGameReceiver({ disposable = false, clientId, port, game,
-  now = () => performance.now(), random = () => crypto.randomUUID() } = {}) {
+  now = () => performance.now(), random = () => crypto.randomUUID(), leaseMs = TICKET_MS } = {}) {
   if (disposable !== true || !NAME.test(clientId ?? '') ||
       !port || !['postMessage','addEventListener','removeEventListener','start'].every(k => typeof port[k] === 'function') ||
       !game || !['offer','stepForward','revoke'].every(k => typeof game[k] === 'function')) {
     throw new TypeError('A named receiver and a disposable game are required.');
+  }
+  if (typeof leaseMs !== 'number' || !(leaseMs > 0)) {
+    throw new TypeError('A positive lease time is required.');
   }
 
   let room = null, beat = -Infinity, grant = null, closed = false;
@@ -50,13 +55,14 @@ export function createGameReceiver({ disposable = false, clientId, port, game,
   function offer() {
     if (closed || !live()) return false;
     takeBack('replaced');
-    grant = { id:random(), room, expires:now() + TICKET_MS,
-      receiver:false, game:false, stepped:false };
+    grant = { id:random(), room, expires:now() + leaseMs,
+      receiver:false, game:false, stepped:false, commandSequence:0 };
     const current = grant;
     send('offered', { grantId:current.id, roomId:current.room });
     if (grant !== current) return false;
-    try { game.offer(current.id, current.room); }
-    catch { takeBack('game-unavailable'); return false; }
+    try {
+      if (game.offer(current.id, current.room) === false) throw new Error('Offer not confirmed.');
+    } catch { takeBack('game-unavailable'); return false; }
     return true;
   }
   function maybeReady() {
@@ -79,9 +85,19 @@ export function createGameReceiver({ disposable = false, clientId, port, game,
     } else if (data.kind === 'step-forward' && data.sequence === 1 && connected() && !grant.stepped) {
       grant.stepped = true; // Consume before crossing the game boundary.
       const id = grant.id;
-      try { game.stepForward(id); }
-      catch { takeBack('step-not-confirmed'); return; }
+      try {
+        if (game.stepForward(id) === false) throw new Error('Step not confirmed.');
+      } catch { takeBack('step-not-confirmed'); return; }
       send('step-forwarded', { grantId:id, sequence:1 });
+    } else if (data.kind === 'command' && connected()) {
+      if (!Number.isSafeInteger(data.sequence) || data.sequence !== grant.commandSequence + 1) return;
+      const command = normalizeGameOnlyCommand(data.command);
+      if (!command || typeof game.command !== 'function') return;
+      grant.commandSequence = data.sequence; // Consume before crossing the game boundary.
+      const id = grant.id;
+      try {
+        if (game.command(id, command) === false) throw new Error('Command not confirmed.');
+      } catch { takeBack('command-not-confirmed'); return; }
     }
   }
   const portClosed = () => close();

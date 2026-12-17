@@ -5,6 +5,8 @@
  * network route, endpoint, native host or installed-UI import. The transport
  * must provide send(message), onMessage(callback) and close().
  */
+import { normalizeGameOnlyCommand } from './game-only-commands.js';
+
 const SCOPE = 'tgg-game-only-room-v1';
 const NAME = /^[A-Za-z0-9_-]{1,48}$/;
 
@@ -24,6 +26,7 @@ export function createDisposableRoomAdapter({
   let closed = false;
   let offeredGrant = null;
   let stepped = false;
+  let commandSequence = 0;
   const ackListeners = new Set();
   const feedListeners = new Set();
   const disconnectListeners = new Set();
@@ -63,13 +66,25 @@ export function createDisposableRoomAdapter({
     if (!send('offer', { grantId })) return false;
     offeredGrant = grantId;
     stepped = false;
+    commandSequence = 0;
     return true;
   }
 
   function stepForward(grantId) {
     if (closed || !offeredGrant || grantId !== offeredGrant || stepped) return false;
+    if (!send('step-forward', { grantId, sequence: 1 })) return false;
     stepped = true;
-    return send('step-forward', { grantId, sequence: 1 });
+    return true;
+  }
+
+  function command(grantId, value) {
+    if (closed || !offeredGrant || grantId !== offeredGrant) return false;
+    const normalized = normalizeGameOnlyCommand(value);
+    if (!normalized) return false;
+    const sequence = commandSequence + 1;
+    if (!send('command', { grantId, sequence, command: normalized })) return false;
+    commandSequence = sequence;
+    return true;
   }
 
   function revoke(grantId) {
@@ -79,6 +94,7 @@ export function createDisposableRoomAdapter({
     if (target === offeredGrant) {
       offeredGrant = null;
       stepped = false;
+      commandSequence = 0;
     }
     return send('revoke', { grantId: target });
   }
@@ -108,6 +124,7 @@ export function createDisposableRoomAdapter({
     roomId,
     offer,
     stepForward,
+    command,
     revoke,
     onAck,
     onFeed,

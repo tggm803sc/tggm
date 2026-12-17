@@ -38,6 +38,7 @@ const roomMessage = (kind, details = {}) => ({
 const gameMessage = (kind, details = {}) => ({
   scope: STUDIO_SCOPE, token: TOKEN, kind, ...details,
 });
+const state = (grantId, armed, sequence) => gameMessage('state', { grantId, armed, sequence });
 
 test('transport requires a named room, room token and Studio sender', () => {
   assert.throws(() => createGameOnlyRoomTransport({ roomId: '', token: TOKEN, sendToGame() {} }), /named room/);
@@ -49,14 +50,14 @@ test('offer and one forward step map to the existing Studio iframe handshake', (
   const { transport, sent, messages } = fixture();
 
   assert.equal(transport.send(roomMessage('offer', { grantId: 'grant-1' })), true);
-  assert.deepEqual(sent, [{ kind: 'grant' }]);
+  assert.deepEqual(sent, [{ kind: 'grant', key: 'grant-1' }]);
   assert.throws(() => transport.send(roomMessage('step-forward', { grantId: 'grant-1', sequence: 1 })),
     /not confirmed/);
-  assert.equal(transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 0 })), false);
+  assert.equal(transport.receiveGameMessage(state('grant-1', true, 0)), false);
   assert.equal(messages.length, 0);
 
-  const state = gameMessage('state', { armed: true, sequence: 7 });
-  assert.equal(transport.receiveGameMessage(state), true);
+  const sync = state('grant-1', true, 7);
+  assert.equal(transport.receiveGameMessage(sync), true);
   assert.equal(messages.length, 1);
   assert.equal(messages[0].kind, 'ack');
   assert.equal(messages[0].scope, ROOM_SCOPE);
@@ -66,11 +67,11 @@ test('offer and one forward step map to the existing Studio iframe handshake', (
   assert.equal(transport.verifyAck({ grantId: 'grant-1', roomId: ROOM_ID, proof: messages[0].proof }), true);
   assert.equal(transport.verifyAck({ grantId: 'grant-1', roomId: ROOM_ID, proof: 'wrong' }), false);
 
-  transport.receiveGameMessage(state);
+  transport.receiveGameMessage(sync);
   assert.equal(messages.filter(message => message.kind === 'ack').length, 1);
 
   assert.equal(transport.send(roomMessage('step-forward', { grantId: 'grant-1', sequence: 1 })), true);
-  assert.deepEqual(sent, [{ kind: 'grant' }, { kind: 'pulse', key: 'w' }]);
+  assert.deepEqual(sent, [{ kind: 'grant', key: 'grant-1' }, { kind: 'pulse', key: 'w' }]);
   assert.throws(() => transport.send(roomMessage('step-forward', { grantId: 'grant-1', sequence: 2 })),
     /one forward step/);
   assert.throws(() => transport.send(roomMessage('step-forward', { grantId: 'other', sequence: 1 })),
@@ -99,17 +100,18 @@ test('wrong room envelope and stale revoke cannot reach the game', () => {
   assert.equal(sent.length, 0);
 
   transport.send(roomMessage('offer', { grantId: 'grant-1' }));
-  transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 1 }));
+  transport.receiveGameMessage(state('grant-1', true, 1));
   assert.equal(transport.send(roomMessage('revoke', { grantId: 'grant-1' })), true);
-  assert.deepEqual(sent, [{ kind: 'grant' }, { kind: 'revoke' }]);
+  assert.deepEqual(sent, [{ kind: 'grant', key: 'grant-1' }, { kind: 'revoke', key: 'grant-1' }]);
 
   transport.send(roomMessage('offer', { grantId: 'grant-2' }));
-  transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 2 }));
+  transport.receiveGameMessage(state('grant-2', true, 2));
   assert.throws(() => transport.send(roomMessage('revoke', { grantId: 'grant-1' })),
     /no longer current/);
   assert.equal(transport.send(roomMessage('step-forward', { grantId: 'grant-2', sequence: 1 })), true);
   assert.deepEqual(sent, [
-    { kind: 'grant' }, { kind: 'revoke' }, { kind: 'grant' }, { kind: 'pulse', key: 'w' },
+    { kind: 'grant', key: 'grant-1' }, { kind: 'revoke', key: 'grant-1' },
+    { kind: 'grant', key: 'grant-2' }, { kind: 'pulse', key: 'w' },
   ]);
   assert.equal(messages.filter(message => message.kind === 'ack').length, 2);
 });
@@ -117,14 +119,28 @@ test('wrong room envelope and stale revoke cannot reach the game', () => {
 test('a stale game disarm after a new offer does not disconnect the new grant', () => {
   const { transport, sent, messages } = fixture();
   transport.send(roomMessage('offer', { grantId: 'grant-1' }));
-  transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 1 }));
+  transport.receiveGameMessage(state('grant-1', true, 1));
   transport.send(roomMessage('offer', { grantId: 'grant-2' }));
-  transport.receiveGameMessage(gameMessage('state', { armed: false, sequence: 2 }));
+  transport.receiveGameMessage(state('grant-1', false, 2));
   assert.equal(messages.some(message => message.kind === 'disconnected'), false);
-  transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 3 }));
+  transport.receiveGameMessage(state('grant-2', true, 3));
   assert.equal(transport.send(roomMessage('step-forward', { grantId: 'grant-2', sequence: 1 })), true);
   assert.equal(sent.filter(command => command.kind === 'pulse' && command.key === 'w').length, 1);
   assert.equal(messages.filter(message => message.kind === 'ack').length, 2);
+});
+
+test('a stale armed state cannot acknowledge or close a newer grant', () => {
+  const { transport, messages } = fixture();
+  transport.send(roomMessage('offer', { grantId: 'grant-1' }));
+  transport.send(roomMessage('offer', { grantId: 'grant-2' }));
+  assert.equal(transport.receiveGameMessage(state('grant-1', true, 1)), true);
+  assert.equal(messages.filter(message => message.kind === 'ack').length, 0);
+  assert.equal(transport.receiveGameMessage(state('grant-2', true, 2)), true);
+  assert.equal(messages.filter(message => message.kind === 'ack').length, 1);
+  assert.equal(messages.at(-1).grantId, 'grant-2');
+  assert.equal(transport.receiveGameMessage(state('grant-1', false, 3)), true);
+  assert.equal(messages.some(message => message.kind === 'disconnected'), false);
+  assert.equal(transport.send(roomMessage('step-forward', { grantId: 'grant-2', sequence: 1 })), true);
 });
 
 test('a failed Studio send refuses the message', () => {
@@ -141,14 +157,16 @@ test('a failed Studio send refuses the message', () => {
   assert.throws(() => transport.send(roomMessage('offer', { grantId: 'grant-1' })), /did not send/);
   allow = true;
   assert.equal(transport.send(roomMessage('offer', { grantId: 'grant-1' })), true);
-  assert.deepEqual(sent, [{ kind: 'grant' }, { kind: 'grant' }]);
+  assert.deepEqual(sent, [
+    { kind: 'grant', key: 'grant-1' }, { kind: 'grant', key: 'grant-1' },
+  ]);
 });
 
 test('game disarm and explicit disconnect emit one disconnected event and close', () => {
   const { transport, sent, messages } = fixture();
   transport.send(roomMessage('offer', { grantId: 'grant-1' }));
-  transport.receiveGameMessage(gameMessage('state', { armed: true, sequence: 1 }));
-  transport.receiveGameMessage(gameMessage('state', { armed: false, sequence: 2 }));
+  transport.receiveGameMessage(state('grant-1', true, 1));
+  transport.receiveGameMessage(state('grant-1', false, 2));
   assert.deepEqual(messages.map(message => message.kind), ['ack', 'disconnected']);
   assert.equal(transport.receiveGameMessage(gameMessage('scene', { armed: false, sequence: 3 })), false);
   assert.throws(() => transport.send(roomMessage('revoke', { grantId: 'grant-1' })), /closed/);
@@ -166,6 +184,56 @@ test('game disarm and explicit disconnect emit one disconnected event and close'
   assert.equal(closed.messages.length, 0);
 });
 
+test('only allowed local and live-editor commands cross an acknowledged grant in order', () => {
+  const { transport, sent } = fixture();
+  assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 1,
+    command: { kind: 'pulse', key: 'w' } })), /not confirmed/);
+  transport.send(roomMessage('offer', { grantId: 'grant-1' }));
+  assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 1,
+    command: { kind: 'pulse', key: 'w' } })), /not confirmed/);
+  transport.receiveGameMessage(state('grant-1', true, 1));
+
+  const layout = { building: { x: -76, z: 600, finish: 'brick' },
+    road: { x1: -32, z1: 532, x2: -58, z2: 584 } };
+  const commands = [
+    [{ kind: 'pulse', key: 'w' }, { kind: 'pulse', key: 'w' }],
+    [{ kind: 'pulse', key: 'e' }, { kind: 'pulse', key: 'e' }],
+    [{ kind: 'drive', key: 'wa' }, { kind: 'drive', key: 'wa' }],
+    [{ kind: 'exit-guide-contrast', key: true }, { kind: 'exit-guide-contrast', key: true }],
+    [{ kind: 'corridor-look', key: { target: 'trees', variant: 'tall' } },
+      { kind: 'corridor-look', key: { target: 'trees', variant: 'tall' } }],
+    [{ kind: 'corridor-layout', key: layout }, { kind: 'corridor-layout', key: layout }],
+  ];
+  commands.forEach(([command], index) => {
+    assert.equal(transport.send(roomMessage('command', {
+      grantId: 'grant-1', sequence: index + 1, command,
+    })), true);
+  });
+  assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 6,
+    command: { kind: 'pulse', key: 'w' } })), /not next/);
+  for (const bad of [
+    { kind: 'pulse', key: 'Enter' },
+    { kind: 'drive', key: 'asd' },
+    { kind: 'corridor-look', key: { target: 'roads', variant: 'move' } },
+    { kind: 'corridor-layout', key: { building: null } },
+    { kind: 'update-checkpoint', key: 'a'.repeat(32) },
+  ]) {
+    assert.throws(() => transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 7,
+      command: bad })), /Unsupported game command/);
+  }
+  assert.deepEqual(sent, [{ kind: 'grant', key: 'grant-1' }, ...commands.map(([, expected]) => expected)]);
+
+  const next = fixture();
+  next.transport.send(roomMessage('offer', { grantId: 'grant-1' }));
+  next.transport.receiveGameMessage(state('grant-1', true, 1));
+  next.transport.send(roomMessage('command', { grantId: 'grant-1', sequence: 1,
+    command: { kind: 'pulse', key: 'w' } }));
+  next.transport.send(roomMessage('offer', { grantId: 'grant-2' }));
+  next.transport.receiveGameMessage(state('grant-2', true, 2));
+  assert.equal(next.transport.send(roomMessage('command', { grantId: 'grant-2', sequence: 1,
+    command: { kind: 'pulse', key: 'a' } })), true);
+});
+
 test('PR #821 room wiring runs offer, ack, one forward step and Take Back through the transport', async t => {
   const sent = [];
   let sequence = 0;
@@ -177,10 +245,10 @@ test('PR #821 room wiring runs offer, ack, one forward step and Take Back throug
     sendToGame: (kind, key) => {
       sent.push(key === undefined ? { kind } : { kind, key });
       if (kind === 'grant') {
-        queueMicrotask(() => deliver({ kind: 'state', armed: true, sequence: ++sequence }));
+        queueMicrotask(() => deliver({ kind: 'state', armed: true, grantId: key, sequence: ++sequence }));
       }
       if (kind === 'revoke') {
-        queueMicrotask(() => deliver({ kind: 'state', armed: false, sequence: ++sequence }));
+        queueMicrotask(() => deliver({ kind: 'state', armed: false, grantId: key, sequence: ++sequence }));
       }
       return true;
     },
