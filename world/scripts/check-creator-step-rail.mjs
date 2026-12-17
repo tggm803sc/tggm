@@ -67,20 +67,15 @@ try {
       near(row.insetX,measure.rows[0].insetX,`${id} marker ${rowIndex+1} horizontal inset`);
       near(row.insetY,measure.rows[0].insetY,`${id} marker ${rowIndex+1} vertical inset`);
       near(row.width,measure.rows[0].width,`${id} marker ${rowIndex+1} reserved width`);
-      near(touch?row.y:row.x,touch?measure.rows[0].y:measure.rows[0].x,
-        `${id} marker ${rowIndex+1} ${touch?'baseline':'column'}`);
+      near(row.x,measure.rows[0].x,`${id} marker ${rowIndex+1} column`);
+      if (rowIndex) assert.ok(row.y>measure.rows[rowIndex-1].y,`${id}: progress markers must stack vertically`);
     }
     const look=measures[0];
     if (look) {
       if (!touch) near(measure.left,look.left,`${id} active marker did not stay in the right column`);
       near(measure.digitWidth,look.digitWidth,`${id} reserved width wandered across steps`);
     }
-    if (touch&&measure.railScroll>measure.railWidth) {
-      assert.equal(measure.overflowX,'auto',`${id}: horizontal steps require an independently scrollable rail`);
-      const scrolled=await rail.evaluate(r=>{ r.scrollLeft=r.scrollWidth;return r.scrollLeft; });
-      assert.ok(scrolled>0,`${id}: late steps can’t be reached by scrolling`);
-      await rail.evaluate(r=>{ r.scrollLeft=0; });
-    }
+    assert.ok(measure.railScroll<=measure.railWidth+1,`${id}: steps should not require sideways scrolling`);
     measures.push(measure);
     if (id==='confirm') break;
     if (id==='look') await creator.getByLabel('Character name').fill('Jordan Rail QA');

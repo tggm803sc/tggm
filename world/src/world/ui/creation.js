@@ -519,15 +519,6 @@ export function mountCreation(root, { onCancel, onCreate }) {
     screen.append(header, body, footer);
     screen.dataset.step = step.id;
 
-    // The portrait rail can scroll independently. Keep its new current step
-    // visible on Continue/Back without scrolling the page or moving focus.
-    if (stepsEl.scrollWidth > stepsEl.clientWidth) {
-      const railBox = stepsEl.getBoundingClientRect();
-      const activeBox = stepsEl.querySelector('[aria-current="step"]').getBoundingClientRect();
-      if (activeBox.right > railBox.right) stepsEl.scrollLeft += Math.ceil(activeBox.right - railBox.right);
-      else if (activeBox.left < railBox.left) stepsEl.scrollLeft -= Math.ceil(railBox.left - activeBox.left);
-    }
-
     // The whole screen is rebuilt on every selection, so focus has to be put
     // back explicitly. Without this a keyboard player is dropped to the
     // document body after each pick.

@@ -1,4 +1,6 @@
 import { applyMogulAction } from './mogul-empire.js';
+import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
+import { completeBatchBConvoy } from './batch-b-convoy.js';
 import { settleStreetballGame, tickStreetballCarryover } from './streetball.js';
 import { equipStreetballGear, unequipStreetballGear } from './streetball-merch.js';
 import './ui/streetball-court.css';
@@ -34,6 +36,7 @@ import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
   ensurePhone,
@@ -1933,6 +1936,18 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
+      onBatchBConvoy: (runReceipt) => {
+        const previous = RUNTIME.save;
+        const result = completeBatchBConvoy(previous, runReceipt);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok: false, reason: receipt.message || 'The convoy result could not be saved.' };
+        }
+        return { ...result, save: RUNTIME.save };
+      },
       onWorldTour: (action,payload,context) => {
         const previous=RUNTIME.save;
         const result=applyWorldTour(previous,action,payload,context);
@@ -1952,10 +1967,44 @@ function startGame(missionId, options = {}) {
           import('./game/exit78-panel.js').then(({ openExit78Trial }) => {
             if (session !== RUNTIME.session || !hud.phoneOpen || document.querySelector('.w-exit78')) return;
             session.suspendForRace(true);
-            openExit78Trial({ onClose: () => {
-              session.suspendForRace(false);
-              focus?.focus?.();
-            } });
+            const raceStorage = () => {
+              try { return window.localStorage; } catch { return null; }
+            };
+            openExit78Trial({
+              getRivalOffers: () => rivalRaceOffers(RUNTIME.save),
+              getRivalBackup: () => readRivalBackup(RUNTIME.save, raceStorage()),
+              onRivalBegin: (request) => {
+                if (session !== RUNTIME.session || !globalThis.crypto?.randomUUID)
+                  return { ok: false, reason: 'A protected career session is required for this wager.' };
+                return beginRivalRace(RUNTIME.save, request, {
+                  storage: raceStorage(), id: globalThis.crypto.randomUUID(),
+                });
+              },
+              onRivalSettle: (ticket, race) => {
+                if (session !== RUNTIME.session)
+                  return { ok: false, reason: 'The career session changed. No transfer was made.' };
+                const previous = RUNTIME.save;
+                const result = settleRivalRace(previous, ticket, race);
+                if (!result.ok || result.already) return result;
+                RUNTIME.save = result.save;
+                const receipt = persistSave();
+                if (!receipt.ok) {
+                  RUNTIME.save = previous;
+                  return { ok: false, reason: receipt.message || 'Race result was not saved; no stake was transferred.' };
+                }
+                // The suspended play session still references the old object.
+                // Adopt the verified save without swapping that object out under it.
+                Object.assign(previous, RUNTIME.save);
+                RUNTIME.save = previous;
+                hud.setSave(previous);
+                return { ...result, save: previous };
+              },
+              onClose: () => {
+                session.suspendForRace(false);
+                session.syncPhone?.();
+                if (focus?.isConnected) focus.focus();
+              },
+            });
           }).catch(() => {
             session?.suspendForRace(false);
             hud.showToast('Exit 78 could not open on this device. Your career is unchanged.', 4);
@@ -2382,7 +2431,7 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onFurnitureRoom: (draft, colliders, unit='2b',player) => {
-        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':null;
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':storefrontIdFromUnit(unit)?unit:null;
         if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
         const result=changeRoom(previous,draft,{colliders,unit,player});
@@ -2442,6 +2491,18 @@ function startGame(missionId, options = {}) {
           hud.setSave(RUNTIME.save);
           hud.refreshPhone();
         }
+      },
+      onStorefrontAction: (action, options, context) => {
+        const previous = RUNTIME.save;
+        const result = applyStorefrontAction(previous, action, options, context);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok: false, reason: receipt.message || 'The storefront action could not be saved.' };
+        }
+        return { ...result, save: RUNTIME.save };
       },
       onMogulAction: (action, options, context) => {
         const previous = RUNTIME.save;

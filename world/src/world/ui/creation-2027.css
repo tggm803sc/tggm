@@ -371,8 +371,9 @@
 /* Steps become a vertical chapter list. */
 .w-create-2027 .w-steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
   gap: 2px;
-  flex-wrap: nowrap;
 }
 
 .w-create-2027 .w-step {
@@ -927,29 +928,8 @@
     overflow: visible;
   }
 
-  .w-create-2027 .w-steps {
-    display: flex;
-    gap: 4px;
-    min-inline-size: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-inline: contain;
-    padding-bottom: 2px;
-    scrollbar-width: thin;
-  }
-
   .w-create-2027 .w-step {
-    grid-template-columns: 18px max-content;
-    flex: none;
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-    padding: 6px 10px;
-  }
-
-  .w-create-2027 .w-step.active {
-    border-left-color: transparent;
-    border-bottom-color: var(--tgg-gold);
-    background: linear-gradient(0deg, rgba(216, 168, 80, 0.14), transparent 80%);
+    padding-block: 5px;
   }
 
   .w-create-2027 .w-choice-grid {

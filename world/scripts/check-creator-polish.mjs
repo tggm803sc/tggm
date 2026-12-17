@@ -124,8 +124,9 @@ async function verify({ id, width, height, mobile }) {
         return [n.x, n.y, n.width, n.x-r.x];
       }));
       assert.equal(metrics.length, 5);
-      const indices = mobile ? [1,2,3] : [0,2,3];
+      const indices = [0,2,3];
       for (const ix of indices) assert.ok(Math.max(...metrics.map(row=>row[ix])) - Math.min(...metrics.map(row=>row[ix])) <= 1.5, JSON.stringify(metrics));
+      assert.ok(metrics.every((row, i) => !i || row[1] > metrics[i - 1][1]));
       assert.ok(await noPageOverflow());
       if (mobile) {
         assert.equal(await selected.evaluate(el => {
