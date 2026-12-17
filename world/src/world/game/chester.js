@@ -18,6 +18,7 @@ import { buildRegionalSky } from './sky-presentation.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
 import { CHESTER_COURT, buildStreetballCourt } from './streetball-venues.js';
+import { createCoverArtLayer } from './act2-cover-art.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { attachRealPlace } from '../geo/district.js';
 import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
@@ -781,6 +782,17 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   for (const [x, z] of [[-12, 7.4], [12, 7.4], [-30, 17.4], [30, 17.4], [60, 18]]) tree(root, x, z, 0.9);
 
   const localTraffic = buildChesterTraffic(root);
+  const chartSupport = BUS_STOP_POLE;
+  root.add(box(5.06,1.96,.13,chartSupport,[7,4.15,19.38]));
+  root.add(box(.18,1.85,.18,chartSupport,[7,2.24,19.42]));
+  const coverPanels = [
+    { parent: root, name:'chester-chart-cover-billboard', at:[7,4.15,19.3], yaw:Math.PI, width:4.8, height:1.8 },
+    ...[-1,1].map(side => ({
+      parent:localTraffic.bus, name:`chester-77x-chart-cover-${side}`,
+      at:[side*1.187,1.30,-.80], yaw:side*Math.PI/2, width:3.25, height:.76,
+    })),
+  ];
+  const setChartCover = createCoverArtLayer(coverPanels);
 
   const npcs = NEIGHBOURS.map((person) => ({
     id: person.id,
@@ -865,6 +877,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
     localTraffic,
+    setChartCover,
     map: {
       roads: [
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),

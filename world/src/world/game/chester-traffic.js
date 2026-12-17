@@ -155,6 +155,7 @@ export function buildChesterTraffic(root) {
   }
   sync();
   return {
+    bus: actors.find(actor => actor.kind === 'bus')?.mesh,
     obstacleBoxes: () => actors.filter(active).map(actor => volume(actor)),
     snapshot: () => actors.filter(active).map(({ id, kind, x, z, speed, reason, served }) => ({ id, kind, x, z, speed, reason, served })),
     update(delta, context) {

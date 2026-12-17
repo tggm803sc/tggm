@@ -1,7 +1,9 @@
 
 import * as THREE from 'three';
 import { box, material, objectiveRing, roadMarking, signBoard } from './meshes.js';
+import { createCoverArtLayer } from './act2-cover-art.js';
 import { CLT_SCENE, HUB_SCENE, TOUR_HUBS, TOUR_SPOTS } from '../world-tour.js';
+import { STADIUM_LIGHTS, stadiumVisualPolicy } from '../stadium-tour.js';
 
 /**
  * Authored TGG district slices, not airport wayfinding or third-party map tiles.
@@ -83,7 +85,21 @@ export function buildCltTerminal() {
   for (const x of [-15,-10,10,15]) stripe(x,13,.15,1.9);
   block(8.3,.72,13.2,2.4,1.2,1.1,colors.taxi,{solid:true});
   block(8.3,1.39,13.2,1.4,.35,.92,colors.glass);
-  return result(TOUR_SPOTS.cltCurb,[{x:0,z:-4,w:25,d:21,label:'CLT · Terminal'}],'Charlotte Douglas · CLT');
+  // Parked local transit coach stays outside the tour path and curb approach.
+  block(-11,.95,14.7,6.4,1.75,1.95,'#d0d9db',{solid:true});
+  block(-11,1.65,13.70,5.96,.47,.06,colors.glass);
+  block(-11,1.65,15.70,5.96,.47,.06,colors.glass);
+  for (const x of [-13,-9]) for (const z of [13.78,15.62]) block(x,.29,z,.58,.56,.30,colors.wall);
+  board('Charlotte transit','TGG airport shuttle',-10,2.14,13.78,3.4);
+  block(-9,4,16.38,5.32,2.05,.13,colors.railing);
+  block(-9,1.58,16.43,.23,3.16,.23,colors.railing);
+  const scene = result(TOUR_SPOTS.cltCurb,[{x:0,z:-4,w:25,d:21,label:'CLT · Terminal'}],'Charlotte Douglas · CLT');
+  scene.setChartCover = createCoverArtLayer([
+    { parent:scene.root, name:'clt-chart-cover-billboard', at:[-9,4,16.3], yaw:Math.PI, width:5.1, height:1.9 },
+    { parent:scene.root, name:'clt-transit-chart-cover-north', at:[-11,1.03,13.692], yaw:Math.PI, width:3.65, height:.76 },
+    { parent:scene.root, name:'clt-transit-chart-cover-south', at:[-11,1.03,15.708], yaw:0, width:3.65, height:.76 },
+  ]);
+  return scene;
 }
 export function buildTourHub(hubId) {
   const hub=TOUR_HUBS.find(h=>h.id===hubId)||TOUR_HUBS[0];
@@ -101,10 +117,70 @@ export function buildTourHub(hubId) {
   block(0,.12,-9.6,10,.24,.84,hub.color,{lit:true});
   block(0,3.85,-7.7,12,.17,.28,hub.color,{lit:true});
   seat(-5.1,-6);seat(5.1,-6);seat(-5.1,-2.0);seat(5.1,-2.0);
-  board(hub.venue,'TGG World Tour · Soundcheck',0,2.8,-10.8,8);
+  board(hub.venue,'TGG Stadium Stage · Soundcheck',0,2.8,-10.8,8);
   board(hub.city,`Local arrivals · ${hub.code}`,0,3.1,13.2,7.5);
   board('Venue check-in','Continue on your TGG Phone',0,2.65,-2.85,6.3);
   board('Return gate','Board for CLT',8,2.15,1.2,4.7);
   for (const x of [-5,-2,1,4]) stripe(x,9.4,.11,2.0);
-  return result(TOUR_SPOTS.hubCurb,[{x:0,z:-6,w:15,d:10,label:hub.venue}],`${hub.city} · ${hub.venue}`);
+  const scene=result(TOUR_SPOTS.hubCurb,[{x:0,z:-6,w:15,d:10,label:hub.venue}],`${hub.city} · ${hub.venue}`);
+  attachStadiumStage(scene);
+  return scene;
+}
+
+/**
+ * A stage kit in the existing scene: no additional renderer, lights, textures or
+ * particle loop. Keep the audience behind the edge of the walkable stage lane.
+ */
+function attachStadiumStage(scene) {
+  const wash=new THREE.MeshStandardMaterial({color:'#70ccff',emissive:'#70ccff',emissiveIntensity:.19,roughness:.74});
+  const rig=new THREE.MeshStandardMaterial({color:'#273952',roughness:.79,metalness:.14});
+  const rail=box(13.1,.14,.25,rig,[0,3.53,-9.4]);
+  const trim=box(10.2,.095,.21,wash,[0,.14,-9.18]);
+  const screens=new THREE.InstancedMesh(new THREE.BoxGeometry(1.85,.89,.1),wash,4);
+  screens.name='stadium-stage-wash';
+  const pose=new THREE.Object3D();
+  const place=(mesh,index,x,y,z,sx=1,sy=1,sz=1,rot=0)=>{
+    pose.position.set(x,y,z);pose.scale.set(sx,sy,sz);pose.rotation.set(0,0,rot);
+    pose.updateMatrix();mesh.setMatrixAt(index,pose.matrix);
+  };
+  for(let i=0;i<4;i++) place(screens,i,(i-1.5)*2.65,3.15,-10.76);
+  const seating=new THREE.InstancedMesh(new THREE.BoxGeometry(1.2,.32,1),rig,4);
+  for(let i=0;i<4;i++) place(seating,i,i%2===0?-6.1:6.1,.09,-4.45+Math.floor(i/2)*2.3,1.15,1,1.35);
+
+  const peopleMat=new THREE.MeshStandardMaterial({color:'#99accc',emissive:'#244566',emissiveIntensity:.12,roughness:1});
+  const crowd=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.105,.21,2,5),peopleMat,40);
+  crowd.name='stadium-audience';
+  for(let i=0;i<40;i++) {
+    const column=Math.floor(i/2)%4;
+    const row=Math.floor(i/8);
+    const side=i%2===0?-1:1;
+    const strength=1+((i*7)%5)*.07;
+    place(crowd,i,side*(5.47+column*.37),.31+(row%2)*.13,-5.22+row*.76,1,strength,1);
+    crowd.setColorAt(i,new THREE.Color(i%3===0?'#ae8fb4':i%3===1?'#6a96b4':'#c3c6dc'));
+  }
+  crowd.count=16;
+  const effects=new THREE.InstancedMesh(new THREE.BoxGeometry(.04,.8,.045),
+    new THREE.MeshBasicMaterial({color:'#ffce8f',transparent:true,opacity:.60,depthWrite:false}),8);
+  effects.name='stadium-simulated-effects';
+  for(let i=0;i<8;i++) {
+    const side=i<4?-1:1;
+    const spread=(i%4-1.5)*.18;
+    place(effects,i,side*4.7+spread,.66+((i%4)%2)*.24,-9.35,1,1.2+Math.abs(spread),1,spread);
+  }
+  effects.visible=false;
+  scene.root.add(rail,trim,screens,seating,crowd,effects);
+
+  scene.setStadiumVisual=(state,profile,settings)=>{
+    const policy=stadiumVisualPolicy(profile,settings,
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    const color=STADIUM_LIGHTS.find(row=>row.id===state?.config?.light)?.color || STADIUM_LIGHTS[0].color;
+    wash.color.set(color);
+    wash.emissive.set(color);
+    wash.emissiveIntensity=policy.simulatedPyro && state?.cue==='lights' ? .30 : .19;
+    crowd.count=policy.audience;
+    peopleMat.emissiveIntensity=policy.simulatedPyro && state?.cue==='crowd' ? .22 : .12;
+    const effect=state?.config?.pyro;
+    effects.visible=Boolean(policy.simulatedPyro && state?.cue==='finale' && ['fountain','comet'].includes(effect));
+    if (effects.visible) effects.material.color.set(effect==='comet'?'#d8afff':'#ffce8f');
+  };
 }
