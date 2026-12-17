@@ -1,0 +1,87 @@
+name: TGG Reef Cloud Browser
+on:
+  pull_request:
+    paths:
+      - 'world/tools/tgg-browser/reef/**'
+      - '.github/workflows/tgg-reef-browser.yml'
+  workflow_dispatch:
+    inputs:
+      mission:
+        description: 'Reviewed public browser mission'
+        required: true
+        default: example
+        type: choice
+        options:
+          - example
+          - tgg-world
+
+# No write permissions, pull_request_target, deployments or persistent session tokens.
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-reef-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guardrails:
+    name: Validate TGG Reef security gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - name: Checkout without persistent token
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Validate syntax and negative regressions
+        run: |
+          node --check tools/tgg-browser/reef/policy.mjs
+          node --check tools/tgg-browser/reef/run.mjs
+          node --test tools/tgg-browser/reef/policy.test.mjs
+
+  public-browser-smoke:
+    name: TGG Reef disposable Chromium public evidence
+    needs: guardrails
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    env:
+      # Only reviewed names. Pull requests always test the public example mission.
+      TGG_REEF_MISSION: ${{ github.event_name == 'workflow_dispatch' && inputs.mission || 'example' }}
+      TGG_REEF_EVIDENCE_DIR: artifacts/tgg-reef
+    steps:
+      - name: Checkout without persistent token
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node with existing World lockfile
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install existing World dependencies
+        run: npm ci
+      - name: Install open-source Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Print reviewed no-write mission plan
+        run: node tools/tgg-browser/reef/run.mjs plan "$TGG_REEF_MISSION"
+      - name: Run disposable public browser and capture evidence
+        run: node tools/tgg-browser/reef/run.mjs run "$TGG_REEF_MISSION"
+      - name: Upload public-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-reef-public-browser-evidence
+          path: world/artifacts/tgg-reef/
+          if-no-files-found: ignore
+          retention-days: 7
