@@ -1,0 +1,49 @@
+name: TGG Q047 reverse lamps and wheel model browser proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/accept-q047-reverse-wheel-model.mjs'
+      - '.github/workflows/tgg-q047-reverse-wheel-model.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Vehicle mesh, light and suspension source guards
+        working-directory: world
+        run: node --test test/vehicle-mechanics-phase4.test.js test/world-vehicle-interior.test.js test/vehicle-reality.test.js
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Capture disposable game vehicle model and pixels
+        working-directory: world
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/q047"
+          printf 'base=%s\nhead=%s\ncomparison=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/q047/revision.txt"
+          npx vite --host 127.0.0.1 --port 4172 --strictPort > "$RUNNER_TEMP/q047/vite.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
+          node scripts/accept-q047-reverse-wheel-model.mjs http://127.0.0.1:4172/world.html "$RUNNER_TEMP/q047"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-q047-browser-proof
+          path: ${{ runner.temp }}/q047/
+          if-no-files-found: warn
+          retention-days: 7
