@@ -83,6 +83,15 @@ export class RuntimeManager {
     return this.cache;
   }
 
+  async resourceDescriptors(force = false): Promise<RuntimeDescriptor[]> {
+    const descriptors = await this.descriptors(force);
+    if (!descriptors.some((entry) => entry.id === "ollama" && entry.status === "available")) return descriptors;
+    const loadedModels = await this.ollama.probeResources();
+    return descriptors.map((entry) => entry.id === "ollama"
+      ? { ...entry, detail: { ...entry.detail, loadedModels } }
+      : entry);
+  }
+
   async descriptor(id: string): Promise<RuntimeDescriptor | null> {
     return (await this.descriptors()).find((entry) => entry.id === id) ?? null;
   }

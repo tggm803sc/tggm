@@ -14,6 +14,7 @@
   --tgg-obsidian: #05070c;
   --tgg-obsidian-2: #0a0e16;
   --tgg-gold: #d8a850;
+  --creator-contrast-gold: #d4af37;
   --tgg-gold-hi: #f4d391;
   --tgg-gold-dim: rgba(216, 168, 80, 0.42);
   --tgg-platinum: #ece8dd;
@@ -24,6 +25,8 @@
   --tgg-display: 'Bahnschrift', 'DIN Alternate', 'Franklin Gothic Medium', 'Arial Narrow', system-ui, sans-serif;
   --tgg-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --tgg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* The chapter list uses this same right rail on every desktop step. */
+  --creator-rail-width: max(370px, 31.72vw);
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -166,7 +169,7 @@
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(370px, 0.72fr);
+  grid-template-columns: minmax(0, 1fr) var(--creator-rail-width);
   gap: 0;
   width: 100%;
   max-width: none;
@@ -366,11 +369,16 @@
   color: var(--tgg-gold);
 }
 
+.w-create-2027[data-step='background'] .w-create-rail-kicker {
+  text-transform: none;
+}
+
 /* Steps become a vertical chapter list. */
 .w-create-2027 .w-steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
   gap: 2px;
-  flex-wrap: nowrap;
 }
 
 .w-create-2027 .w-step {
@@ -378,6 +386,7 @@
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr);
   align-items: center;
+  justify-content: start;
   gap: 10px;
   padding: 8px 10px;
   border: 0;
@@ -396,6 +405,8 @@
   display: block;
   background: none;
   font: 600 10px/1 var(--tgg-body);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
   letter-spacing: 0.12em;
   color: rgba(236, 232, 221, 0.32);
 }
@@ -649,6 +660,21 @@
   text-transform: uppercase;
 }
 
+/* Selection is already keyboard-accessible via aria-pressed. Keep the
+   chosen Origin/Background visible even after focus moves to Continue. */
+.w-create-2027:is([data-step='background'], [data-step='origin']) .w-card-choice[aria-pressed='true'] {
+  border: 1px solid var(--creator-contrast-gold);
+}
+
+.w-create-2027:is([data-step='background'], [data-step='origin']) .w-card-choice[aria-pressed='true'] > strong {
+  font-weight: 700;
+}
+
+.w-create-2027:is([data-step='background'], [data-step='origin'])
+  .w-choice-grid:has(.w-card-choice[aria-pressed='true']) .w-card-choice[aria-pressed='false'] {
+  opacity: 0.72;
+}
+
 .w-create-2027 .w-card-choice p {
   grid-column: 1 / -1;
   margin: 2px 0 0;
@@ -842,6 +868,24 @@
   color: rgba(236, 232, 221, 0.5);
 }
 
+.w-create-2027 .w-create-foot .w-create-settings-note {
+  display: block;
+  box-sizing: border-box;
+  align-self: flex-start;
+  margin: 0;
+  max-inline-size: min(100%, 47ch);
+  padding: 5px 9px;
+  border: 1px solid var(--creator-contrast-gold);
+  border-radius: 2px;
+  color: var(--tgg-platinum);
+  background: rgba(212, 175, 55, 0.045);
+  font-size: max(14px, 0.875rem);
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-align: start;
+  text-transform: uppercase;
+}
+
 .w-create-2027 .w-create-actions {
   display: flex;
   align-items: center;
@@ -892,8 +936,8 @@
 /* --------------------------------------------------------------- responsive */
 
 @media (max-width: 1080px) {
-  .w-create-2027 .w-create-body {
-    grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+  .w-creation.w-create-2027 {
+    --creator-rail-width: max(340px, 42.5vw);
   }
 
   .w-create-2027 .w-look-fields {
@@ -922,30 +966,8 @@
     overflow: visible;
   }
 
-  .w-create-2027 .w-steps {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .w-create-2027 .w-steps::-webkit-scrollbar {
-    display: none;
-  }
-
   .w-create-2027 .w-step {
-    grid-template-columns: auto minmax(0, 1fr);
-    flex: none;
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-    padding: 6px 10px;
-  }
-
-  .w-create-2027 .w-step.active {
-    border-left-color: transparent;
-    border-bottom-color: var(--tgg-gold);
-    background: linear-gradient(0deg, rgba(216, 168, 80, 0.14), transparent 80%);
+    padding-block: 5px;
   }
 
   .w-create-2027 .w-choice-grid {
@@ -1137,6 +1159,13 @@
 .w-creation.w-create-2027[data-step]:not([data-step="look"]) .w-create-form {
   width: 100%;
   max-width: none;
+}
+@media (width > 900px) {
+  /* Choices can use the full middle panel after Appearance without dragging
+     the chapter numbers away from the right-side studio rail. */
+  .w-creation.w-create-2027[data-step]:not([data-step="look"]) .w-create-rail-head {
+    margin-inline-start: calc(100vw - var(--creator-rail-width));
+  }
 }
 .w-creation.w-create-2027[data-step="career"] .w-choice-grid.careers {
   display: grid;

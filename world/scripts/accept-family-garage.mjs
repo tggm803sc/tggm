@@ -11,7 +11,8 @@ const out=process.env.TGG_EVIDENCE_DIR || 'artifacts/garage-driving';
 const touch=process.env.TGG_INPUT==='touch';
 const baseline=process.env.TGG_GARAGE_BASELINE==='1';
 const familyVisit=process.env.TGG_FAMILY_VISIT==='1';
-const familyStop=process.env.TGG_FAMILY_VISIT_STOP==='shallow' ? 4.05 : 3.2;
+const markedFamilyVisit=familyVisit && process.env.TGG_FAMILY_VISIT_STOP!=='shallow';
+const familyStop=markedFamilyVisit ? 3.2 : 4.05;
 assert(!familyVisit || (touch && !baseline), 'Family-visit check requires TGG_INPUT=touch and the normal garage build.');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -107,6 +108,7 @@ try {
     await write((touch?'touch':'keyboard')+'-street-approach');
     let heldForward=false;
     let entered=false;
+    let brakeAt=null;
     const until=Date.now()+90000;
     try {
       while (Date.now()<until) {
@@ -115,23 +117,37 @@ try {
           assert(d.canDrive && d.speed>0 && d.x>12 && d.x<12.5);
           entered=true;
         }
-        if (entered && d.z<=(familyVisit?familyStop:4.05)) break;
+        if (entered && d.z<=familyStop) { brakeAt=d; break; }
         // Feather accelerator through the two narrow doors; a wide-open
         // analog stick coasts too deep before a rendered brake frame.
-        const want=d.speed<3.1;
+        // Crawl into the deeper, marked stop like a driver approaching a bay.
+        // At full approach pace the touch release -> brake/input round trips
+        // can cross the end of the acceptance window on slower hosted frames.
+        const maxSpeed=markedFamilyVisit && entered && d.z<=7.5 ? 1.5 : 3.1;
+        const want=d.speed<maxSpeed;
         if (want!==heldForward) {
           await controls[want?'down':'up']('w');
           heldForward=want;
         }
         await page.waitForTimeout(50);
       }
-    } finally {if (heldForward) await controls.up('w');}
+    } finally {
+      if (markedFamilyVisit && brakeAt) {
+        // One real touchscreen move swaps accelerator for brake; don't insert
+        // an uncommanded coasting frame between two CDP events.
+        held.delete('w');
+        held.add('Space');
+        await updateTouch();
+      } else if (heldForward) await controls.up('w');
+    }
     assert(entered,'the real driveway crossing never fired');
-    await controls.down('Space');
+    assert(brakeAt,'the driver never reached the parking brake marker');
+    if (!markedFamilyVisit) await controls.down('Space');
     try {await worldWhen(()=>Math.abs(window.__TGG_WORLD__.session.debugDriveState().speed)<0.08);}
     finally {await controls.up('Space');}
     assert.equal((await pose()).scene,'scene-family-home');
     const parked=await drive();
+    if (markedFamilyVisit) console.log('Marked garage brake',JSON.stringify({requestedAt:brakeAt,stoppedAt:parked}));
     assert(parked.z>=1.65 && parked.z<=4.5,'car must stop in the garage: '+JSON.stringify(parked));
     if (familyVisit) {
       assert.equal((await guidance()).phase,'parked');

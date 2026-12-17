@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAuthoredCharacter } from './characters.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
-import { createNiaCoiledHair, householdSmoothGeometry } from './household-visual-finish.js';
+import { bindOpeningSurface } from './opening-character-pbr.js';
+import { createNiaCoiledHair, householdSmoothGeometry, sculptHouseholdHead } from './household-visual-finish.js';
 
 // CC0 modular clothes already shipped with the district. Personalize each
 // household member without recoloring any cached district assets.
@@ -33,6 +34,7 @@ export function createHouseholdVisual(id, {
   let styledHair = null;
   let idleAction = null;
   let talkAction = null;
+  let motionTime = 0;
   const materials = new Map();
   let hasFallback = true;
   function releaseFallback() {
@@ -71,12 +73,11 @@ export function createHouseholdVisual(id, {
     if (status === 'disposed') return false;
     if (!resource?.scene) throw new Error('Missing household cast scene');
     const idle = resource.roleClip?.('idle');
-    if (!idle) throw new Error('Missing household idle clip');
     model = cloneSkinned(resource.scene);
     mixer = new THREE.AnimationMixer(model);
     let skinned = 0;
-    const materialFor = (source, vertexColors=false) => {
-      const key=source.uuid+':'+vertexColors;
+    const materialFor = (source, vertexColors=false, finish='') => {
+      const key=source.uuid+':'+vertexColors+':'+finish;
       if (materials.has(key)) return materials.get(key);
       const material = source.clone();
       if (Object.hasOwn(spec.colors, source.name)) material.color.set(spec.colors[source.name]);
@@ -85,6 +86,7 @@ export function createHouseholdVisual(id, {
         material.roughness = Math.max(0.82, material.roughness);
       }
       if(vertexColors)material.vertexColors=true;
+      if(finish) bindOpeningSurface(material, finish);
       materials.set(key, material);
       return material;
     };
@@ -99,17 +101,24 @@ export function createHouseholdVisual(id, {
       const head=/_Head$/.test(object.parent?.name||'');
       if(head && source.name==='Pink')originalHair=object;
       const torso=/_Body$/.test(object.parent?.name||'');
+      const shoe=/_Feet$/.test(object.parent?.name||'');
+      const eye=head && /^(Eye|Brown)$/i.test(source.name);
+      const brow=head && /^(Eyebrows|Hair_Brown)$/.test(source.name);
       const tailoring=torso && /^(Black|Purple|White|Pink)$/.test(source.name);
       const style=head ? (source.name==='Skin'?'head-skin':'head')
         : tailoring ? 'tailoring' : torso && source.name==='Skin' ? 'hands' : '';
       if(style) object.geometry=householdSmoothGeometry(object.geometry,style);
-      object.material=materialFor(source,!!object.geometry.getAttribute('color'));
+      if(style==='head-skin' || eye || brow) object.geometry=sculptHouseholdHead(object.geometry);
+      const finish = source.name === 'Skin' ? 'skin' : eye ? 'eye'
+        : head ? 'hair' : shoe ? 'footwear' : 'fabric';
+      object.material=materialFor(source,!!object.geometry.getAttribute('color'),finish);
     });
     if (!skinned) throw new Error('Missing household skinned meshes');
     if(id==='nia-stackhouse' && originalHair){
       const head=model.getObjectByName('Head');
       if(head?.isBone){
         styledHair=createNiaCoiledHair();
+        bindOpeningSurface(styledHair.material, 'hair');
         head.add(styledHair);
         originalHair.visible=false;
       }
@@ -119,10 +128,10 @@ export function createHouseholdVisual(id, {
     model.scale.setScalar(resource.scale || 1);
     model.position.y = resource.groundOffset || 0;
     holder.add(model);
-    idleAction = mixer.clipAction(idle);
+    idleAction = idle ? mixer.clipAction(idle) : null;
     const talk = resource.roleClip?.('talk');
-    talkAction = talk && talk !== idle ? mixer.clipAction(talk) : idleAction;
-    action = idleAction.play();
+    talkAction = talk && talk !== idle ? mixer.clipAction(talk) : null;
+    action = idleAction?.play() || null;
     mixer.update(0);
     root.add(holder);
     releaseFallback();
@@ -142,13 +151,20 @@ export function createHouseholdVisual(id, {
     get outfit() { return spec.outfit; },
     update(delta, talking) {
       if (status !== 'authored') return false;
-      const next = talking ? talkAction : idleAction;
+      const next = (talking && talkAction) || idleAction;
       if (next !== action) {
-        next.reset().setEffectiveWeight(1).play();
-        action.crossFadeTo(next, 0.22, false);
+        next?.reset().setEffectiveWeight(1).play();
+        if (next && action) action.crossFadeTo(next, 0.22, false);
+        else action?.fadeOut(0.22);
         action = next;
       }
       mixer.update(delta);
+      // A valid household rig is still preferable to a proxy when an idle
+      // or talk clip is absent. Shift its stance without moving its anchor.
+      motionTime += Math.max(0, Math.min(delta, 0.1));
+      const needsMotion = !next || (talking && !talkAction);
+      const targetYaw = needsMotion ? Math.sin(motionTime * (talking ? 3.2 : 1.4)) * (talking ? 0.07 : 0.035) : 0;
+      holder.rotation.y += (targetYaw - holder.rotation.y) * Math.min(1, delta * 8);
       return true;
     },
     dispose() {

@@ -34,11 +34,59 @@ function textile(x, y, u, v, variant) {
   return color;
 }
 
+const ellipse = (u, v, x, y, rx, ry) => ((u-x)/rx)**2 + ((v-y)/ry)**2;
+
+function familyPortrait(u, v) {
+  // Original stylized print of the four household figures. The foliage blur,
+  // figure tones and window light are painted into pixels, not four flat
+  // colored wall panels or pictured real people.
+  let color = rgb([107,112,84], [203,187,146], v);
+  color = scale(color, 0.91 + 0.13 * Math.cos(u * 12 + v * 9));
+  const cast = [
+    [0.35,0.62,0.105,[102,66,53],[128,163,172],[29,25,26]],
+    [0.63,0.65,0.107,[150,96,72],[109,96,78],[42,30,26]],
+    [0.47,0.44,0.086,[146,100,78],[205,161,94],[45,32,28]],
+    [0.69,0.39,0.078,[139,89,66],[144,112,117],[37,25,25]],
+  ];
+  for (const [x,y,r,skin,shirt,hair] of cast) {
+    const body = ellipse(u,v,x,y-0.22,r*1.60,0.165);
+    if (body < 1) color = scale(shirt, 0.75 + 0.30*(1-body) + 0.14*Math.cos(u*49));
+    if (ellipse(u,v,x-r*0.01,y-0.109,r*0.34,0.061) < 1) color = scale(skin,0.82);
+    const hid = ellipse(u,v,x-0.009,y+0.024,r*0.80,r*0.98);
+    if (hid < 1.04) color = scale(hair, 0.90 + (1-hid)*0.35);
+    const face = ellipse(u,v,x+0.010,y-0.012,r*0.60,r*0.80);
+    if (face < 1) {
+      color = scale(skin, 0.78 + (1-face)*0.31 + (x-u)*1.2);
+      if (Math.min(ellipse(u,v,x-r*.23,y,r*.12,r*.054), ellipse(u,v,x+r*.23,y,r*.12,r*.054)) < 1) color = hair;
+      const smile = Math.abs(v - (y - r*.39 + 5*(u-x)**2));
+      if (Math.abs(u-x) < r*.25 && smile < 0.006) color = scale(skin,0.49);
+    }
+  }
+  return color;
+}
+
+function studioPrint(u, v) {
+  // Stylized original concert print: converging light beams, crowd silhouettes
+  // and a gold record, with a foil line above the date-block shapes.
+  const r = Math.sqrt(ellipse(u,v,0.5,0.61,0.32,0.32));
+  let color = rgb([40,33,47], [17,41,52], u);
+  if (v > 0.30 && Math.abs((u-0.5)/(v+0.20)) < 0.08) color = [72,105,106];
+  if (r < 0.93 && r > 0.61) color = scale([192,151,91], 0.76 + 0.18*Math.sin(r*240+u*9));
+  if (r < 0.22) color = [201,165,103];
+  if (r < 0.040) color = [32,37,46];
+  if (v < 0.20 && v > 0.13 && u > 0.22 && u < 0.78 && Math.floor(u * 86) % 6 !== 0) {
+    color = [210,170,113];
+  }
+  return color;
+}
+
 function picture(x, y, u, v, variant) {
   const margin = Math.min(u,v,1-u,1-v);
   const paper = [223, 211, 184];
   if (margin < 0.095) return scale(paper, 0.96 + rand(x,y,3) * 0.08);
   if (margin < 0.105) return [152, 133, 111];
+  if (variant === 'family') return scale(familyPortrait(u,v), 0.94 + rand(x,y,9)*0.12);
+  if (variant === 'studio') return scale(studioPrint(u,v), 0.96 + rand(x,y,9)*0.09);
   const evening = variant === 'hall';
   const cx = evening ? 0.74 : 0.29;
   const sun = (u-cx)**2 + (v-0.69)**2 < 0.048**2;
@@ -85,7 +133,7 @@ export function residentialAppearance(kind, variant) {
 const atlasByRoot = new WeakMap();
 const variants = {
   textile: ['merlot','slate','tobacco'],
-  picture: ['bedroom','hall'],
+  picture: ['bedroom','hall','family','studio'],
   display: ['arrangement','mix'],
 };
 const TILE = RESIDENTIAL_FINISH_SIZE;

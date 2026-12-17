@@ -92,7 +92,7 @@ export class AppContext {
 
   async snapshot(): Promise<Record<string, unknown>> {
     const registryStats = this.registry.stats();
-    const [runtimes, integrations] = await Promise.all([this.runtimes.descriptors(), this.integrations.list()]);
+    const [runtimes, integrations] = await Promise.all([this.runtimes.resourceDescriptors(), this.integrations.list()]);
     const providerConfig = await loadProviderConfig(this.config.providerConfigPath);
     const models = await this.gateway.inventory();
     return {

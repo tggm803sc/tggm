@@ -180,7 +180,7 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
   if (!group) return null;
 
   const decal = new THREE.Mesh(
-    new THREE.PlaneGeometry(width + 1.0, length + 1.1).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(width*1.035,length*1.015).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({
       map: contactShadowTexture(),
       transparent: true,
@@ -189,7 +189,9 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
     }),
   );
   decal.name = 'vehicle-contact-shadow';
-  decal.position.set(0, 0.045, 0);
+  decal.userData.vehicleGroundEffect=true;
+  decal.castShadow=false;
+  decal.position.set(0,.073,0);
   decal.renderOrder = 1;
 
   // A tight red pool on the asphalt behind the bumper. Normal blending, not
@@ -205,7 +207,9 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
     }),
   );
   spill.name = 'brake-spill';
-  spill.position.set(0, 0.055, -(length / 2 + 1.25));
+  spill.userData.vehicleGroundEffect=true;
+  spill.castShadow=false;
+  spill.position.set(0,.081,-(length/2+1.25));
   spill.renderOrder = 2;
 
   group.add(decal, spill);
@@ -222,6 +226,29 @@ export function attachVehicleLighting(group, { width = 2.3, length = 4.9, lampY 
     brake: 0,
   };
   return group.userData.lighting;
+}
+
+/** Transparent blended vehicle effects have an opaque depth silhouette unless
+ * alpha-tested. Never let a contact or lamp decal cast a rectangular shadow. */
+export function applyVehicleShadowPolicy(root,enabled){
+  root?.traverse(node=>{
+    if(!node.isMesh)return;
+    const materials=Array.isArray(node.material)?node.material:[node.material];
+    node.castShadow=!!enabled&&!node.userData.vehicleGroundEffect&&
+      materials.every(material=>!material?.transparent||material.alphaTest>0);
+  });
+}
+
+/** Track the ground receiver's elevation, not a model-local height that
+ * sinks below asphalt and appears only off to the side on the lower verge. */
+export function syncVehicleContactSurface(mesh,surfaceY=.06){
+  const lighting=mesh?.userData?.lighting;
+  if(!lighting)return false;
+  const y=Number.isFinite(surfaceY)?surfaceY:.06;
+  const scale=Math.max(.01,Math.abs(mesh.scale?.y||1));
+  lighting.decal.position.y=(y+.013-mesh.position.y)/scale;
+  lighting.spill.position.y=(y+.021-mesh.position.y)/scale;
+  return true;
 }
 
 /**

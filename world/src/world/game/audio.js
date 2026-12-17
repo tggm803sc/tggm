@@ -319,10 +319,10 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
    * mix untouched and crossfade only the place bed at the handoff.
    */
   function startAmbience(request = {}) {
-    const { city = true, sceneId = null, venueId = null, weather = null } = request;
+    const { city = true, sceneId = null, venueId = null, roomId = null, weather = null } = request;
     ambienceRequest = { ...request };
     const resolvedScene = sceneId || (city ? 'scene-district' : 'scene-studio');
-    const profile = ambienceFor({ venueId, sceneId: resolvedScene });
+    const profile = ambienceFor({ venueId, sceneId: resolvedScene, roomId });
     if (weather) latestWeather = weather;
     if (ambience && ambienceKey === profile.key) {
       setWeather(latestWeather);
@@ -605,6 +605,16 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
         osc.start(context.currentTime + offset);
         osc.stop(context.currentTime + offset + 0.16);
       });
+      return;
+    }
+    if (kind === 'apartment-box') {
+      noise(0.16, 0.15 * level, 230);
+      blip(83, 0.13, 'triangle', 0.1 * level);
+      return;
+    }
+    if (kind === 'apartment-studio-ready') {
+      noise(0.07, 0.08 * level, 740);
+      blip(440, 0.07, 'sine', 0.06 * level);
       return;
     }
     if (kind === 'door') {

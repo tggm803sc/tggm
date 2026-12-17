@@ -464,12 +464,12 @@ async function registryStats(context: RequestContext): Promise<unknown> {
 
 async function listRuntimes(context: RequestContext): Promise<unknown> {
   const force = context.query("probe") === "1";
-  return { runtimes: await context.app.runtimes.descriptors(force) };
+  return { runtimes: await context.app.runtimes.resourceDescriptors(force) };
 }
 
 async function probeRuntime(context: RequestContext): Promise<unknown> {
   const id = context.params.id ?? "";
-  const descriptors = await context.app.runtimes.descriptors(true);
+  const descriptors = await context.app.runtimes.resourceDescriptors(true);
   const descriptor = descriptors.find((entry) => entry.id === id);
   if (!descriptor) throw notFound(`Runtime ${id} is not registered`);
   await context.app.audit.append({

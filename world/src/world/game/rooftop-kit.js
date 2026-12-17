@@ -48,7 +48,7 @@ export function rooftopBudget(profile = 'pc') {
 }
 
 function isRoof(building) {
-  return building && building.style !== 'lot' && !building.custom && building.height > 0;
+  return building && building.roofPlant !== false && building.style !== 'lot' && !building.custom && building.height > 0;
 }
 
 /**

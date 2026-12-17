@@ -89,7 +89,7 @@ export function buildGarageFitout({ root, colliders, withLight = true }) {
 
   // --- lighting -----------------------------------------------------------
   if (withLight) {
-    const bayLight = new THREE.PointLight('#e8f1ff', 2.4, 8, 2);
+    const bayLight = new THREE.PointLight('#ffe1b5', 2.4, 8, 2);
     bayLight.position.set(12.0, 2.2, 2.0);
     root.add(bayLight);
     const benchLight = new THREE.PointLight('#ffe2b8', 1.8, 4.5, 2);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { buildCorridor, corridorMarkings } from '../src/world/game/corridor-scene.js';
-import { CORRIDOR_WHITE, CORRIDOR_YELLOW } from '../src/world/game/corridor-markings.js';
+import { clipCorridorPaintOutsideX, CORRIDOR_WHITE, CORRIDOR_YELLOW } from '../src/world/game/corridor-markings.js';
 
 const stripes = corridorMarkings();
 const laneXs = kind => [...new Set(stripes.filter(mark => mark.kind===kind).map(p=>p.from.x))].map(n=>Number(n.toFixed(2)));
@@ -50,4 +50,48 @@ test('exit paint stays out of live lane axes and leaves the signed service openi
     assert.ok(!stripes.some(s=>s.kind===name && s.from.z<sample && s.to.z>sample),'continuous shoulder line must open for access roads');
     assert.ok(stripes.some(s=>s.kind===name+'-opening'&&Math.abs(s.from.z-sample)<4));
   }
+});
+
+// Both approaches point into/out of the carriageway. The same corner boundary
+// applies when the authored direction of an edge is reversed.
+test('offset service paint clips its complete rectangle in both directions', () => {
+  const mouth = { x: 31.6, z: 454, w: 0.22, d: 12, rotation: -Math.PI / 4 };
+  const forward = clipCorridorPaintOutsideX(mouth, 31.6);
+  const reverse = clipCorridorPaintOutsideX({ ...mouth, rotation: mouth.rotation + Math.PI }, 31.6);
+  assert.ok(forward.d > 0 && forward.d < mouth.d);
+  assert.ok(Math.abs(forward.d - reverse.d) < 1e-9);
+  assert.ok(Math.abs(forward.x - reverse.x) < 1e-9);
+  assert.ok(Math.abs(forward.z - reverse.z) < 1e-9);
+  const leftCorner = forward.x - Math.abs(Math.sin(forward.rotation)) * forward.d / 2
+    - Math.abs(Math.cos(forward.rotation)) * forward.w / 2;
+  assert.ok(Math.abs(leftCorner - 31.6) < 1e-9);
+
+  assert.equal(clipCorridorPaintOutsideX({ ...mouth, x: 31.65, rotation: 0 }, 31.6), null);
+  assert.equal(clipCorridorPaintOutsideX({ ...mouth, x: 22 }, 31.6), null);
+  const offRoad = { ...mouth, x: 40 };
+  assert.equal(clipCorridorPaintOutsideX(offRoad, 31.6), offRoad);
+});
+
+test('rendered Richburg southbound entry and return stripes stop outside the carriageway', () => {
+  const { root } = buildCorridor();
+  root.updateMatrixWorld(true);
+  const vertex = new Vector3();
+  const vertices = { entry: 0, rejoin: 0 };
+  root.traverse(mesh => {
+    if (!mesh.isMesh || !['f1ecdd', 'eab952'].includes(mesh.material?.color?.getHexString())) return;
+    const points = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < points.count; i += 1) {
+      vertex.fromBufferAttribute(points, i).applyMatrix4(mesh.matrixWorld);
+      // This is the top face of the authored 15 mm service stripe (y=.092),
+      // not the lower parking paint, nor the higher main lane markings.
+      if (Math.abs(vertex.y - 0.0995) > 0.00002 || vertex.x < 18.4) continue;
+      const mouth = vertex.z >= 415 && vertex.z <= 456 ? 'entry'
+        : vertex.z >= 225 && vertex.z <= 267 ? 'rejoin' : null;
+      if (!mouth) continue;
+      vertices[mouth] += 1;
+      assert.ok(vertex.x >= 31.6 - 0.0001,
+        `Richburg ${mouth} stripe enters the southbound carriageway at ${vertex.x}, ${vertex.z}`);
+    }
+  });
+  assert.ok(vertices.entry > 0 && vertices.rejoin > 0, 'both approaches retain visible service stripes');
 });
