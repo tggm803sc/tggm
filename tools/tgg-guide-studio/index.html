@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>TGG Guide Studio</title><style>
+:root{color-scheme:dark;font:16px/1.55 system-ui;color:#f2f0ed;background:#14151b}body{max-width:48rem;margin:auto;padding:1.2rem}h1{font-size:clamp(2rem,8vw,3.4rem);letter-spacing:-.045em;margin:.1em 0}.kicker{color:#f2c785;font-weight:700}p{margin:.3rem 0 1rem}label{display:block;margin:.65rem 0}input:not([type=checkbox]),textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;background:#15161c;color:#fff;border:1px solid #6e687e;border-radius:.5rem;padding:.65rem;font:inherit}button{background:#f2c785;color:#211b17;border:0;border-radius:.5rem;padding:.65rem .8rem;font:600 .95rem system-ui;min-height:44px}button:disabled{opacity:.5}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #b8caff;outline-offset:3px}.actions{display:flex;gap:.45rem;flex-wrap:wrap;margin:1rem 0}.step{background:#22232d;border:1px solid #474457;border-radius:.85rem;margin:1rem 0;padding:1rem}.step h2{font-size:1.2rem;margin:0}canvas{display:block;max-width:100%;height:auto;touch-action:none;background:#101116}#status{min-height:1.5em;color:#f2c785}
+</style></head>
+<body><main><header><span class="kicker">TGG OS / OFFLINE TOOLS</span><h1>Guide Studio</h1><p>Turn your steps and screenshots into a walkthrough. Nothing uploads. Drafts reset when you close the page; export before leaving.</p></header>
+<label>Guide title<input id="name" maxlength="160" placeholder="Name your walkthrough"></label>
+<div class="actions"><button id="add" type="button">Add a step</button><button id="sample" type="button">Load Moving Day example</button></div>
+<div id="steps"></div>
+<div class="actions"><button id="html" type="button">Download HTML guide</button><button id="md" type="button">Download text (Markdown)</button></div>
+<p id="status" role="status"></p></main>
+<script>
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function markdownText(s){return escapeHtml(String(s).replace(/\s+/g,' ').trim()).replace(/[\\\x60*_\[\]{}()#+.!|~\-]/g,'\\$&')}
+function rect(a,b,w,h){const clamp=(v,m)=>Math.min(m,Math.max(0,v));const x=clamp(Math.floor(Math.min(a.x,b.x)),w),y=clamp(Math.floor(Math.min(a.y,b.y)),h);return [x,y,clamp(Math.ceil(Math.max(a.x,b.x)),w)-x,clamp(Math.ceil(Math.max(a.y,b.y)),h)-y]}
+function imageUrl(step){return step.reviewed && /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(step.image||'')?step.image:''}
+function exportGuide(title,steps,format){title=title.trim()||'Untitled walkthrough';if(format==='md')return '# '+markdownText(title)+'\n\n'+steps.map((s,i)=>(i+1)+'. **'+markdownText(s.title||'Untitled step')+'**'+(s.body?': '+markdownText(s.body):'')).join('\n')+'\n';return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(title)+'</title><style>body{font:1rem/1.6 system-ui;max-width:48rem;margin:auto;padding:1rem}img{display:block;max-width:100%;height:auto;margin-block:1rem}li{padding:.5rem}p{white-space:pre-wrap}</style><h1>'+escapeHtml(title)+'</h1><ol>'+steps.map(s=>'<li><strong>'+escapeHtml(s.title||'Untitled step')+'</strong><p>'+escapeHtml(s.body)+'</p>'+(imageUrl(s)?'<img src="'+imageUrl(s)+'" alt="Approved screenshot for '+escapeHtml(s.title)+'">':'')+'</li>').join('')+'</ol></html>'}
+
+const $=id=>document.getElementById(id), root=$('steps'), entries=[];
+const make=(tag,props={},txt='')=>{const el=document.createElement(tag);Object.assign(el,props);el.textContent=txt;return el};
+const say=s=>$('status').textContent=s;
+function label(c,t){const l=make('label',{},t);l.append(c);return l}
+function button(t,f){const b=make('button',{type:'button'},t);b.onclick=f;return b}
+function add(title='',body=''){const s={title,body,image:'',reviewed:false,revision:0};entries.push(s);render();root.lastElementChild.querySelector('input').focus()}
+function move(i,j){if(j<0||j>=entries.length)return;[entries[i],entries[j]]=[entries[j],entries[i]];render();root.children[j].querySelector('input').focus()}
+function render(){
+root.replaceChildren();
+entries.forEach((s,i)=>{
+ const card=make('section',{className:'step'});card.append(make('h2',{},'Step '+(i+1)));
+ const title=make('input',{value:s.title,maxLength:160}), body=make('textarea',{value:s.body,maxLength:1800,rows:3});
+ title.oninput=()=>s.title=title.value;body.oninput=()=>s.body=body.value;
+ const actions=make('div',{className:'actions'});
+ const up=button('Move up',()=>move(i,i-1)),down=button('Move down',()=>move(i,i+1));up.disabled=i===0;down.disabled=i===entries.length-1;
+ actions.append(up,down,button('Remove step',()=>{s.revision++;entries.splice(i,1);render();$('add').focus()}));
+ const file=make('input',{type:'file',accept:'image/png,image/jpeg,image/webp'});
+ file.onchange=async()=>{const f=file.files[0];if(!f)return;if(f.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(f.type)){say('Choose a PNG, JPEG or WebP under 8 MB.');return} const rev=++s.revision;try{const b=await createImageBitmap(f);if(!b.width||!b.height||b.width*b.height>20000000){b.close();throw Error('size')}if(rev!==s.revision||!entries.includes(s)){b.close();return}const c=make('canvas'),scale=Math.min(1,1600/Math.max(b.width,b.height));c.width=Math.max(1,Math.round(b.width*scale));c.height=Math.max(1,Math.round(b.height*scale));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(b,0,0,c.width,c.height);b.close();s.image=c.toDataURL('image/png');s.reviewed=false;render();say('Screenshot added. Review it before exporting.')}catch{if(rev===s.revision)say('Could not read that image. Use a supported image under 20 megapixels.')}};
+ card.append(label(title,'Step title'),label(body,'Instructions'),actions,label(file,'Add a screenshot (optional)'));
+ if(s.image){
+   const c=make('canvas'); c.setAttribute('role','img');c.setAttribute('aria-label','Screenshot preview. Drag a box over anything private to black it out.');
+   const g=c.getContext('2d'), im=new Image();let start=null,pointer=null;
+   const paint=()=>g.drawImage(im,0,0);
+   im.onload=()=>{c.width=im.width;c.height=im.height;paint()};im.src=s.image;
+   const mark=e=>{const b=c.getBoundingClientRect();return {x:(e.clientX-b.left)*c.width/b.width,y:(e.clientY-b.top)*c.height/b.height}};
+   const check=make('input',{type:'checkbox',checked:s.reviewed});check.onchange=()=>s.reviewed=check.checked;
+   c.onpointerdown=e=>{if(!im.naturalWidth||start||e.button!==0)return;pointer=e.pointerId;start=mark(e);c.setPointerCapture(pointer)};
+   c.onpointermove=e=>{if(!start||e.pointerId!==pointer)return;paint();g.fillStyle='#000a';g.fillRect(...rect(start,mark(e),c.width,c.height))};
+   c.onpointerup=e=>{if(!start||e.pointerId!==pointer)return;const q=rect(start,mark(e),c.width,c.height);start=null;pointer=null;paint();if(q[2]<2||q[3]<2)return;g.fillStyle='#000';g.fillRect(...q);s.image=c.toDataURL('image/png');s.reviewed=false;render();say('Blackout applied. Reapprove the screenshot before exporting.')};
+   c.onpointercancel=()=>{start=null;pointer=null;if(im.naturalWidth)paint()};
+   c.onlostpointercapture=()=>{if(start){start=null;pointer=null;if(im.naturalWidth)paint()}};
+   card.append(make('p',{},'Drag across private details to black them out permanently.'),c,label(check,'Include this reviewed screenshot in HTML exports'),button('Remove screenshot',()=>{s.revision++;s.image='';s.reviewed=false;render();say('Screenshot removed.')}));
+ }
+ root.append(card);
+});
+}
+function download(format){if(!entries.length){say('Add a step before exporting.');return}const data=exportGuide($('name').value,entries,format);
+const url=URL.createObjectURL(new Blob([data],{type:format==='md'?'text/markdown;charset=utf-8':'text/html;charset=utf-8'}));const a=make('a',{href:url,download:'tgg-walkthrough.'+format});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);say(format==='md'?'Text guide downloaded.':'HTML guide downloaded with reviewed screenshots only.')}
+$('add').onclick=()=>add();$('sample').onclick=()=>{if(entries.length){say('Start with an empty guide to load the example.');return}$('name').value='Save and Continue in TGG World';add('Save your career','Use a disposable test career. Save outside the family house.');add('Reload and choose Continue','Check that you are back in the same outdoor spot.');add('Walk through the front door','Use normal movement. Check that the porch is still visible when you walk back outside.');say('Sample loaded. No game or save was opened.')};
+$('html').onclick=()=>download('html');$('md').onclick=()=>download('md');
+
+</script></body></html>
