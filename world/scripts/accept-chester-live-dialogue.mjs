@@ -49,25 +49,37 @@ async function open(x,z,{reducedMotion='no-preference',mobile=false}={}) {
 }
 const camera=()=>page.evaluate(()=>window.__TGG_WORLD__.session.cameraPose());
 const pose=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugPose().player);
-const watch=()=>page.evaluate(()=>{
+const watch=(id,kind,minAge)=>page.evaluate(({id,kind,minAge})=>{
   const session=window.__TGG_WORLD__.session;
-  window.__dialogueFrames=[];
+  const frames=window.__dialogueFrames=[];
+  window.__dialogueStill=null;
   const start=performance.now();
   const step=()=>{
+    if(window.__dialogueFrames!==frames)return;
     const shot=session.debugLiveDialogue();
     if(shot?.kind) {
-      window.__dialogueFrames.push({...shot, camera:session.cameraPose(),
-        player:session.debugPose().player,
-        card:document.querySelector('.w-subtitles--cinematic:not(.hidden) .w-sub-speaker')?.textContent});
+      const frame={...shot,camera:session.cameraPose(),player:session.debugPose().player,
+        card:document.querySelector('.w-subtitles--cinematic:not(.hidden) .w-sub-speaker')?.textContent};
+      frames.push(frame);
+      // The renderer must read its canvas in the frame being tested; using a
+      // screenshot later could silently capture normal follow after timeout.
+      if(!window.__dialogueStill&&shot.npcId===id&&shot.kind===kind&&shot.age>=minAge&&frame.card)
+        window.__dialogueStill={frame,url:session.captureFrame()};
     }
-    if(performance.now()-start<30000)requestAnimationFrame(step);
+    if(performance.now()-start<95000)requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
-});
+},{id,kind,minAge});
+const saveStill=async(name)=>{
+  const still=await page.evaluate(()=>window.__dialogueStill);
+  if(!still?.url?.startsWith('data:image/png;base64,'))return null;
+  await writeFile(out+'/'+name+'.png',Buffer.from(still.url.split(',')[1],'base64'));
+  return still.frame;
+};
 const shot=(id,kind='over-the-shoulder')=>page.waitForFunction(([id,kind])=>
   window.__dialogueFrames?.find(frame=>frame.npcId===id&&frame.kind===kind),[id,kind],
   {timeout:75000,polling:100}).then(handle=>handle.jsonValue());
-const approved=[];
+const approved=[], evidence={};
 try {
   console.log('Opening Chester, keyboard');
   await open(4.4,3.6);
@@ -75,7 +87,7 @@ try {
   await page.getByRole('button',{name:/talk to your mother/i}).waitFor({state:'visible'});
   const before=await camera();
   const playerBefore=await pose();
-  await watch();
+  await watch('denise-stackhouse','two-shot',2.15);
   await page.keyboard.press('e');
   console.log('Pressed E for Denise');
   const over=await shot('denise-stackhouse');
@@ -87,7 +99,7 @@ try {
   assert(Math.hypot(...framed.pos.map((v,i)=>v-before.pos[i]))>.38);
   const playerAfter=both.player;
   assert(Math.hypot(playerAfter.x-playerBefore.x,playerAfter.z-playerBefore.z)<.05,'No teleport or forced foot movement');
-  await page.screenshot({path:out+'/denise-two-shot.png'});
+  evidence.denise={over,both,still:await saveStill('denise-two-shot')};
   await page.keyboard.down('w');
   try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugLiveDialogue()===null);}
   finally{await page.keyboard.up('w');}
@@ -96,10 +108,11 @@ try {
   console.log('Opening Chester, touch');
   await open(-2.45,5.25,{mobile:true});
   await page.getByRole('button',{name:/talk to Dad/i}).waitFor({state:'visible'});
-  await watch();
+  await watch('ray-stackhouse','over-the-shoulder',.4);
   await page.getByRole('button',{name:/talk to Dad/i}).tap();
-  assert.equal((await shot('ray-stackhouse')).card,'Dad');
-  await page.screenshot({path:out+'/ray-touch-dialogue.png'});
+  const ray=await shot('ray-stackhouse');
+  assert.equal(ray.card,'Dad');
+  evidence.ray={over:ray,still:await saveStill('ray-touch-dialogue')};
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
   approved.push('Ray actual ACT from portrait HUD and subtitle card');
 
@@ -110,9 +123,11 @@ try {
     session.debugTeleport(-.4,-23.4,0);
   });
   await page.getByRole('button',{name:/talk to Tariq/i}).waitFor({state:'visible'});
-  await watch();
+  await watch('tariq-vaughn','over-the-shoulder',.4);
   await page.getByRole('button',{name:/talk to Tariq/i}).tap();
-  assert.equal((await shot('tariq-vaughn')).card,'Tariq');
+  const tariq=await shot('tariq-vaughn');
+  assert.equal(tariq.card,'Tariq');
+  evidence.tariq={over:tariq,still:await saveStill('tariq-free-roam')};
   approved.push('Tariq’s ambient ACT in airport free roam uses the same camera and caption');
 
   console.log('Opening Chester, reduced motion');
@@ -123,7 +138,7 @@ try {
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
   approved.push('Reduced Motion kept the gameplay camera and dialogue text');
   assert.deepEqual(errors,[]);
-  await writeFile(out+'/live-dialogue.json',JSON.stringify({passed:approved,unchangedRegularSave:true},null,2));
+  await writeFile(out+'/live-dialogue.json',JSON.stringify({passed:approved,evidence,unchangedRegularSave:true},null,2));
   console.log('PASS:',approved.join('; '));
 } catch(error) {
   console.error(error);
