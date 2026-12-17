@@ -606,7 +606,7 @@ function living(root, colliders, withLight) {
   livingFan(root, withLight);
 }
 
-function kitchen(root, colliders, withLight) {
+function kitchen(root, colliders, withLight, movableDiningChairs) {
   // Separate cabinet panels and a recessed sink, with the original walk envelope.
   const cabinetMat = pbrMaterial('walnut', { color: '#526357' });
   const rail = pbrMaterial('walnut', { color: '#728477' });
@@ -719,6 +719,9 @@ function kitchen(root, colliders, withLight) {
     }
     for (const lx of [-0.17, 0.17]) chair.add(box(0.045, 0.48, 0.045, diningWood, [lx, 0.67, -0.18]));
     roundedProp(chair, 'dining-chair-back', [0.37, 0.20, 0.055], 0.02, diningWood, [0, 0.82, -0.18]);
+    // Low-power profiles retain the existing room-wide static batch. Jordan
+    // still moves into the seat and animates; chair translation is PC-only.
+    if(!movableDiningChairs)return;
     // Keep each movable chair at one draw instead of preserving every leg
     // and spindle as a separate draw when transacting a meal.
     const parts=chair.children.map(part=>{
@@ -734,7 +737,8 @@ function kitchen(root, colliders, withLight) {
       model.castShadow=true;model.receiveShadow=true;
       model.userData.dynamic=true;
       chair.clear();chair.add(model);
-    }else chair.children.forEach(part=>{part.userData.dynamic=true;});
+      chair.userData.mealMovable=true;
+    }
 
   });
   const ceramic = material('#eee2c8', { roughness: 0.51, metalness: 0 });
@@ -1320,7 +1324,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   bathroom(root, colliders);
   hall(root, colliders, withPracticals);
   living(root, colliders, withPracticals);
-  kitchen(root, colliders, withPracticals);
+  kitchen(root, colliders, withPracticals, withPracticals&&!settings.mobile&&settings.detail!=='low'&&settings.quality!=='low');
   parentsBedroom(root, colliders);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);

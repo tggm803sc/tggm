@@ -97,7 +97,8 @@ export function createFamilyMealVisual() {
     // Seat x/z are scene-world coordinates even when the home root is translated.
     const forward=seat.heading < -1 ? .325 : .456;
     props.plate.position.copy(root.worldToLocal(new Vector3(seat.x+facingX*forward,.76,seat.z+facingZ*forward)));
-    const chair=root.getObjectByName(seat.id);
+    const model=root.getObjectByName(seat.id);
+    const chair=model?.userData?.mealMovable?model:null;
     take={actor,root,rig,props,seat,chair,chairRest:chair?.position.clone(),seconds:0};
     last={active:true,cleared:false,bite:0,chew:0,hand:null};
     return true;
