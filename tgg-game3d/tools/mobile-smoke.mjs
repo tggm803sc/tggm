@@ -351,6 +351,40 @@ async function main() {
     await context.close();
   }
 
+  // Digest the real route and a reload, not just the in-memory gate helper.
+  // These fixtures test gate behavior, not a fresh driving playthrough.
+  heading('canonical gate · partial, misordered, and older complete journals');
+  {
+    const [collect, load, deliver, returnVan, marker] = CARGO_UNLOCKED_JOURNAL;
+    const cases = [
+      ['drop-off without van return', [collect, load, deliver], 'locked'],
+      ['unlock marker before the van return', [collect, load, deliver, marker, returnVan], 'unreadable'],
+      ['older complete journal without the marker', [collect, load, deliver, returnVan], 'open'],
+    ];
+    for (const [label, completed, expected] of cases) {
+      const { context, page } = await openPage({ version: 2, journal: { completed } });
+      try {
+        await page.goto(`${origin}/the-room.html`);
+        for (const navigation of ['direct', 'reload']) {
+          if (navigation === 'reload') await page.reload();
+          if (expected === 'open') {
+            await beatStage(page, '0 / 6');
+            record(!(await page.locator('#gate').isVisible()), `${label} · ${navigation}: opens The Room`);
+          } else {
+            await page.waitForSelector('#gate:not(.hidden)');
+            const title = (await page.textContent('#gateTitle')).trim();
+            const inputBlocked = await page.locator('#beatAction').isDisabled()
+              && await page.locator('#btnRecord').isDisabled();
+            record(title.toLowerCase().includes(expected) && inputBlocked,
+              `${label} · ${navigation}: gate stays closed and input is blocked`, title);
+          }
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+
   // --- a save that has cleared the gate: play The Room with a thumb ---------
   heading('a cleared save (MEET MAYA → RELEASE at 390px)');
   {
@@ -699,7 +733,19 @@ async function main() {
       (await page.textContent('#storyStep')).trim(),
     );
 
-    await page.click('#storySkip');
+    // Verify the non-skip route as well. The narrow-phone pass below keeps
+    // exercising the original, explicit Skip Intro option.
+    for (let beat = 1; beat <= 5; beat += 1) {
+      const step = (await page.textContent('#storyStep')).trim();
+      const startHidden = !(await page.locator('#start').isVisible());
+      record(step.endsWith(`${beat} / 5`) && startHidden,
+        `cargo: opening beat ${beat} precedes the cargo job card`, step);
+      if (beat === 5) {
+        const offer = await page.textContent('#storyBeatTitle');
+        record(/Tariq/.test(offer), 'cargo: Tariq presents the fifth opening beat', offer.trim());
+      }
+      await page.click('#storyNext');
+    }
     await page.waitForSelector('#start:not(.hidden)');
     await assertPhoneLayout(page, 'cargo start');
 
