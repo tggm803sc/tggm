@@ -48,6 +48,7 @@ export async function buildRealPlace(slug, {
   dataset = null,
   name = 'geo-fabric',
   buildingResidency = null,
+  onBuildingsAdded = null,
 } = {}) {
   const data = dataset ? validateGeoDataset(dataset) : await loadGeoPlace(slug, { base });
   // Area kept clear of real footprints because authored geometry stands there.
@@ -131,9 +132,10 @@ export async function buildRealPlace(slug, {
       },
     };
     const buildings = buildingResidency
-      ? (buildingStream = buildFootprintStream(data, { ...footprintOptions, ...buildingResidency }))
+      ? (buildingStream = buildFootprintStream(data, { ...footprintOptions, ...buildingResidency, onBuildingsAdded }))
       : buildFootprints(data, footprintOptions);
     root.add(buildings.group);
+    if (!buildingStream) onBuildingsAdded?.(buildings.group);
     parts.push({ name: 'buildings', stats: buildings.stats });
     disposers.push(() => buildings.dispose());
     root.userData.colliders = buildings.colliders;
@@ -239,7 +241,14 @@ export function attachRealPlace(root, slug, { residency = null, ...options } = {
   function mount() {
     const request = ++generation;
     loading = true;
-    handle.promise = buildRealPlace(slug, options).then((place) => {
+    handle.promise = buildRealPlace(slug, {
+      ...options,
+      // The class stays lightweight by default. A renderer can decorate just
+      // the new buildings after an async load or a streaming tile arrival.
+      onBuildingsAdded(node) {
+        if (!disposed && request === generation) root.userData.refreshNextgenMaterials?.(node);
+      },
+    }).then((place) => {
       if (disposed || request !== generation) {
         place.dispose();
         return null;

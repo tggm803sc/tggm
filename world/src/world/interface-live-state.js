@@ -6,6 +6,7 @@ export function applyLiveSetting({ session, audio, hud } = {}, key, value) {
     case 'displayProfile': session?.applyDisplayProfile?.(value); break;
     case 'timeOfDay': session?.setTimeOfDay?.(value); break;
     case 'weatherFx': session?.setWeatherFx?.(value); break;
+    case 'realisticLighting': session?.setRealisticLighting?.(value === true); break;
     case 'touchControls': hud?.setTouchVisible?.(value); break;
     case 'reducedMotion':
       if (session) hud?.showToast?.('Reduced motion applies to the next launch.', 3);

@@ -13,7 +13,7 @@ const distanceTo = ({ x, z }, b) => Math.hypot(
  */
 export function buildFootprintStream(data, {
   transform = {}, quality = 'low', radius = 720, heightAt, skip,
-  cellSize = 160, loadWithin = 218, releaseBeyond = 280, maxTiles = 4,
+  cellSize = 160, loadWithin = 218, releaseBeyond = 280, maxTiles = 4, onBuildingsAdded = null,
 } = {}) {
   const group = new THREE.Group();
   group.name = 'geo-buildings';
@@ -88,6 +88,7 @@ export function buildFootprintStream(data, {
         { transform, quality, radius, heightAt });
       part.group.name = 'geo-building-tile:' + tile.key;
       group.add(part.group);
+      onBuildingsAdded?.(part.group);
       residents.set(tile.key, part);
       stats.draws += part.stats.draws;
       stats.triangles += part.stats.triangles;

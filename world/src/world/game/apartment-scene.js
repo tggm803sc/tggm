@@ -18,6 +18,7 @@ import { FIRST_NIGHT_CLOSE_ANCHOR } from '../life/apartment-first-night.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { markNextgenMaterial } from '../reality/nextgen-materials.js';
 import { batchStaticScene } from './static-batch.js';
 import { fitLaundryRoom } from './apartment-laundry-scene.js';
 import { buildComplexEdge } from './apartment-edge.js';
@@ -42,7 +43,10 @@ function repeatedBoxes(width, height, depth, finish, positions, name) {
 }
 
 function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null, finish = 'concrete', roughness = 0.94 }) {
-  const mesh = box(w, 0.08, d, pbrMaterial(finish, { color: new THREE.Color(color), roughness }), [x, y, z]);
+  const surface = pbrMaterial(finish, { color: new THREE.Color(color), roughness });
+  if (name === 'unit-2b') markNextgenMaterial(surface, 'oak-planks');
+  if (name === 'lobby') markNextgenMaterial(surface, 'marble-slabs');
+  const mesh = box(w, 0.08, d, surface, [x, y, z]);
   if (name) mesh.name = name;
   root.add(mesh);
   return mesh;
@@ -128,7 +132,7 @@ function windowPane(root, x, y, z, width = 1.5, height = 1.2, name = null, face 
  * `wall`, so a face that lands on an existing interior wall is not a defect.
  */
 function brickFace(root, colliders, { axis, at, from, to, height = 4.3, windows = [], glazing = null, name = 'apartment-exterior-wall' }) {
-  const brick = pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 });
+  const brick = markNextgenMaterial(pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 }), 'brick-facade');
   const cap = pbrMaterial('concrete', { color: new THREE.Color('#c6bfb2'), roughness: 0.9 });
   const thickness = 0.28;
   const length = to - from;
@@ -200,7 +204,7 @@ function buildGlazing(root, windows) {
  */
 function exteriorEnvironment(root, colliders) {
   const glazing = [];
-  const brick = pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 });
+  const brick = markNextgenMaterial(pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 }), 'brick-facade');
   const cap = pbrMaterial('concrete', { color: new THREE.Color('#c6bfb2'), roughness: 0.9 });
   const trim = pbrMaterial('plaster-rough', { color: new THREE.Color('#e7dfd0'), roughness: 0.9 });
   const metal = pbrMaterial('steel-dark', { color: new THREE.Color('#4b5359'), metalness: 0.65, roughness: 0.42 });

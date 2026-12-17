@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { markNextgenMaterial } from '../reality/nextgen-materials.js';
 
 /**
  * Automotive paint. The clear coat is a second dielectric layer over the base
@@ -24,14 +25,14 @@ export function vehiclePaint(color, {
   clearcoatRoughness = 0.08,
   envMapIntensity = 1.4,
 } = {}) {
-  return new THREE.MeshPhysicalMaterial({
+  return markNextgenMaterial(new THREE.MeshPhysicalMaterial({
     color,
     roughness,
     metalness,
     clearcoat,
     clearcoatRoughness,
     envMapIntensity,
-  });
+  }), 'metallic-coat');
 }
 
 /** Tinted glazing: dark, sharp and env-lit, never a hole in the body. */

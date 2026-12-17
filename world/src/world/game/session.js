@@ -22,6 +22,7 @@ import { createHouseholdVisual } from './household-cast.js';
  * so the runtime cannot skip an objective.
  */
 import * as THREE from 'three';
+import { nextgenDesktop } from './nextgen-reflections.js';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
 import { apartmentListeningRoom, apartmentStudioPrompt, firstNightClosureStatus } from '../life/apartment-first-night.js';
@@ -361,6 +362,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     profile: engineProfileFor(display, save?.settings?.profile),
     timeOfDay: save?.settings?.timeOfDay || 'night',
     realisticLighting: save?.settings?.realisticLighting === true,
+    nextgenPreferences: save?.settings,
     onFrame: (frame) => tick(frame),
   });
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
@@ -690,6 +692,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (sceneInfo?.root) {
       for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
+      sceneInfo.nextgenDressing?.setState({ enabled:false });
+      engine.setNextgenScene?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -1261,6 +1265,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { distance: cinematic ? 7.6 : 5.8, pitch: cinematic ? 0.08 : 0.16, yaw: cinematic ? 0.24 : 0 };
   }
 
+  function updateNextgenScene() {
+    const enabled = nextgenDesktop(engine.settings);
+    const wetness = weatherFxEnabled ? weather?.wetness || 0 : 0;
+    sceneInfo?.nextgenDressing?.setState({ enabled, wetness, hour:cityHour, camera:engine.camera });
+    const source = sceneInfo?.nextgenReflectors;
+    const reflectors = !enabled ? [] : typeof source === 'function' ? source(engine.camera) : source;
+    const studio = ['scene-studio','scene-venue-studio-808'].includes(currentSceneId);
+    const venue = sceneInfo?.venue?.id;
+    const stage = ['the-crown','neon-room','afterline','violet-switch'].includes(venue) || currentSceneId === HUB_SCENE;
+    const hint = studio ? 'studio' : stage ? 'stage' : mode === 'vehicle' || currentSceneId === 'scene-corridor' ? 'vehicle' : 'default';
+    engine.setNextgenScene?.({ reflectors, wetness, indoor:studio, hint });
+  }
+
   /** Wet asphalt is darker, smoother and more reflective. */
   function applyRoadWetness(wetness) {
     applyRoadPbr(roadMaterials, wetness);
@@ -1277,6 +1294,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     weather = next;
     engine.applyWeather?.(next);
     applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
+    updateNextgenScene();
     const audioWeather = weatherFxEnabled ? next : { ...next, rain: 0 };
     const room = apartmentListeningRoom({
       save, sceneId: currentSceneId, mode, position: player, rooms: sceneInfo?.apartmentRooms, previous: listeningRoom,
@@ -1996,6 +2014,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
     if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
     engine.scene.add(sceneInfo.root);
+    sceneInfo.root.userData.refreshNextgenMaterials = group => {
+      if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(group);
+    };
+    if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(sceneInfo.root);
     // Walkable surfaces belong to the scene that was just attached, so the solver
     // is rebuilt with it: a footway, a venue floor and the airport apron are
     // three different sets of tops.
@@ -2084,6 +2106,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (node.isMesh) node.castShadow = !!engine.settings.shadows;
     });
     engine.scene.add(vanMesh);
+    if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(vanMesh);
     vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
     applyVehiclePaint();
   }
@@ -2212,6 +2235,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (sceneInfo?.root) {
       for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
+      sceneInfo.nextgenDressing?.setState({ enabled:false });
+      engine.setNextgenScene?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -5461,6 +5486,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (updated) {
       save = updated;
       hud.setSave(save);
+      if (action === 'setting') {
+        engine.setNextgenPreferences?.(save.settings);
+        updateNextgenScene();
+      }
     }
     // A "call Maya" objective advances when the player actually calls her.
     if (action === 'call' && run?.status === 'active' && isDay4Mission(currentMissionId)) {
@@ -6738,6 +6767,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function updateNextgenFocus() {
+    if (save?.settings?.nextgenDepth !== true || !nextgenDesktop(engine.settings)) return;
+    const inFocus = sceneInfo?.nextgenDressing || cinematicPlayer?.active || stadiumDirector;
+    engine.setNextgenFocusDistance?.(inFocus ? engine.camera.position.distanceTo(cameraTarget) : null);
+  }
+
   function applyCinematicCamera(delta) {
     if (!cinematicFrame) return;
     const frame = cinematicFrame;
@@ -6756,6 +6791,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     easeCameraFov(delta, snap);
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
+    updateNextgenFocus();
     // A driver stays seated and hidden; on foot the player is in the frame.
     if (playerMesh) playerMesh.visible = mode !== 'vehicle';
     if (vanMesh?.userData?.cockpitHands) vanMesh.userData.cockpitHands.visible = false;
@@ -6811,6 +6847,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     easeCameraFov(delta, true);
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
+    updateNextgenFocus();
     if (playerMesh) playerMesh.visible = mode !== 'vehicle';
   }
 
@@ -7238,6 +7275,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       engine.camera.position.copy(cameraPosition);
       engine.camera.lookAt(cameraTarget);
+    updateNextgenFocus();
       // lookAt writes the full orientation, so the horizon tilt has to be added
       // after it. A parked van reports no motion and this stays exactly 0.
       if (resolved.roll) engine.camera.rotation.z += resolved.roll;
@@ -7319,6 +7357,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
+    updateNextgenFocus();
   }
 
   // ------------------------------------------------------------- triggers ---
@@ -9093,7 +9132,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tapInteract,
     syncPhone,
     canStartAirportHustle,
-    setRealisticLighting: (enabled) => engine.setRealisticLighting?.(enabled),
+    setRealisticLighting: (enabled) => { engine.setRealisticLighting?.(enabled); updateNextgenScene(); },
     /** Register the one listener the host uses to score a scene transition. */
     onSceneChange(listener) {
       sceneChangeListener = typeof listener === 'function' ? listener : null;
@@ -9132,6 +9171,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
+      updateNextgenScene();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       const g = engine.graphics;
       hud.showToast(
@@ -9142,7 +9182,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     /** Measured renderer state, used by the graphics acceptance run. */
     graphics() {
-      return { ...engine.graphics, render: engine.renderInfo };
+      const current = engine.graphics;
+      return { ...current, nextgen:{ ...current?.nextgen, dressing:sceneInfo?.nextgenDressing?.isMounted?.() === true },
+        render: engine.renderInfo };
     },
     applyDisplayProfile(profileId, { silent = false } = {}) {
       const next = normalizeDisplayProfile(profileId);
@@ -9152,6 +9194,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      updateNextgenScene();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
@@ -9473,7 +9516,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Re-seat the session's copy after a gameplay action replaced the save. */
     syncSave(next) {
       if (!next) return save;
+      const visualSettingsChanged = save?.settings !== next.settings;
       save = next;
+      if (visualSettingsChanged) engine.setNextgenPreferences?.(save.settings);
       if(['scene-apartments','scene-venue-studio-808'].includes(currentSceneId)&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),currentSceneId==='scene-venue-studio-808'?'808':'2b');
       hud.setSave?.(save);
       return save;

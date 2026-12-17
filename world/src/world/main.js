@@ -2003,6 +2003,12 @@ function startGame(missionId, options = {}) {
               try { return window.localStorage; } catch { return null; }
             };
             openExit78Trial({
+              graphics: {
+                profile:session.graphics?.().profile,
+                realisticLighting:RUNTIME.save.settings?.realisticLighting === true,
+                bloom:RUNTIME.save.settings?.nextgenBloom !== false,
+                reducedMotion:RUNTIME.save.settings?.reducedMotion === true,
+              },
               getRivalOffers: () => rivalRaceOffers(RUNTIME.save),
               getRivalBackup: () => readRivalBackup(RUNTIME.save, raceStorage()),
               onRivalBegin: (request) => {

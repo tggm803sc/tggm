@@ -192,7 +192,8 @@ export function loadAuthoredCharacter(id = 'male-suit', { retryFailed = false, p
       throw new Error(`${id}: invalid rig — ${structural.slice(0, 3).join('; ')}`);
     }
     if (verdict.errors.length) {
-      console.warn(`[TGG cast] ${id}: ${verdict.errors.join('; ')} — mounted on measurements`);
+      // This optional naming mismatch does not block the measured fallback.
+      console.info(`[TGG cast] ${id}: ${verdict.errors.join('; ')} — mounted on measurements`);
     }
     const shared = CLIP_LIBRARIES[entry.clipSource]
       ? earlyClips || await clipLibrary(entry.clipSource, { retryFailed })
