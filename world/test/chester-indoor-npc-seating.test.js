@@ -99,3 +99,57 @@ test('pathfinding uses swept real colliders and returns no route through a close
  const closed={...blocker,tag:'door',minZ:-3,maxZ:3};
  assert.equal(resolveIndoorSeatRoute(origin,goal,rooms,[closed]),null);
 });
+
+test('morning Denise goes to the real cooktop, works her arms, then takes an actual dining seat',()=>{
+ const scene=buildFamilyHome({settings:{mobile:true}}),npcs=cast(scene),c=createIndoorSeatingController();
+ const mom=npcs.find(n=>n.data.id==='denise-stackhouse');
+ let cooked=false,mentioned=false,ate=false,elbowA=null,elbowMin=Infinity,elbowMax=-Infinity;
+ const options={hour:8.4,televisionAvailable:true};
+ run(c,'scene-family-home',scene,npcs,45,options,()=>{
+  const state=c.snapshot().find(s=>s.id===mom.data.id);
+  if(state?.state==='cook'){
+   cooked=true;
+   assert.ok(Math.hypot(mom.mesh.position.x-7.44,mom.mesh.position.z-5.80)<.015);
+   const elbow=mom.mesh.userData.rig.elbows[1].rotation.x;
+   elbowA??=elbow;elbowMin=Math.min(elbowMin,elbow);elbowMax=Math.max(elbowMax,elbow);
+   mentioned=scene.root.getObjectByName('chester-family-cooking-steam')?.visible===true;
+   assert.equal(state.seat,null,'counter routine is not furniture seating');
+  }
+  if(cooked&&state?.state==='seated'&&state.seat.startsWith('home-dining-'))ate=true;
+ });
+ assert.ok(cooked&&mentioned&&ate,JSON.stringify(c.snapshot()));
+ assert.ok(elbowA!==null&&elbowMax-elbowMin>.30,'real forearm motion plays at the range');
+ c.reset();
+ assert.ok(!scene.root.getObjectByName('chester-family-cooking-steam'),'scene reset removes the presentation effect');
+});
+
+test('sofa TV routine lights the actual screen, acknowledges a nearby player and gives manual TV priority',()=>{
+ const scene=buildFamilyHome({settings:{mobile:true}}),npcs=cast(scene),c=createIndoorSeatingController();
+ const ray=npcs.find(n=>n.data.id==='ray-stackhouse');
+ const screen=scene.root.getObjectByName('family-television-screen');
+ const target=screen.material.emissive??screen.material.color;
+ const color=target.clone(),strength=screen.material.emissiveIntensity;
+ run(c,'scene-family-home',scene,npcs,9,{hour:13,televisionAvailable:true});
+ const state=c.snapshot().find(s=>s.id===ray.data.id);
+ assert.equal(state.routine,'watch-tv');assert.equal(state.state,'seated');
+ const seat=scene.furnitureSeats.find(s=>s.id===state.seat);
+ assert.ok(!target.equals(color));
+ const aged=ray.mesh.userData.rig.headGroup.rotation.y;
+ run(c,'scene-family-home',scene,npcs,1,{hour:13,televisionAvailable:true,player:{x:seat.x+.95,z:seat.z+.95}});
+ assert.ok(c.snapshot().find(s=>s.id===ray.data.id).reacting);
+ assert.ok(Math.abs(ray.mesh.userData.rig.headGroup.rotation.y-aged)>.22,'Ray turns his head without rotating off the sofa');
+ const further={x:seat.x+2.34,z:seat.z+.64};
+ run(c,'scene-family-home',scene,npcs,.3,{hour:13,televisionAvailable:true,player:further});
+ assert.equal(c.snapshot().find(s=>s.id===ray.data.id).reacting,false);
+ run(c,'scene-family-home',scene,npcs,.3,{hour:13,televisionAvailable:true,player:further,furnitureActivity:true});
+ assert.equal(c.snapshot().find(s=>s.id===ray.data.id).reacting,true,'a recent activated furnishing earns a brief same-room glance');
+
+ run(c,'scene-family-home',scene,npcs,1,{hour:13,televisionAvailable:true,manualTv:true});
+ assert.ok(target.equals(color));assert.equal(screen.material.emissiveIntensity,strength);
+ run(c,'scene-family-home',scene,npcs,.3,{hour:13,televisionAvailable:true});
+ const userTint=new THREE.Color('#6383ac');
+ target.copy(userTint);
+ run(c,'scene-family-home',scene,npcs,.3,{hour:13,televisionAvailable:true,manualTv:true});
+ assert.ok(target.equals(userTint),'a manual television input owns the resulting color');
+
+});

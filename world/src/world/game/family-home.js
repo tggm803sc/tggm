@@ -30,6 +30,7 @@ import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/ga
 import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
+import { buildFamilyWindowLight } from './family-window-light.js';
 import { buildHomeFloorPalette } from './home-interior-finishes.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
 
@@ -1135,6 +1136,8 @@ function finishings(root, withPracticals, walls) {
   // Mount frames to the solid west/south room shell, not the x=3 kitchen opening.
   wallPrint(root, -8.97, 1.72, 5.67, 0.96, 0.71, Math.PI / 2, 'family');
   wallPrint(root, -8.97, 1.58, 6.40, 0.40, 0.44, Math.PI / 2, 'hall');
+  wallPrint(root, -8.97, 1.88, 4.87, 0.40, 0.37, Math.PI / 2, 'family');
+  wallPrint(root, -8.97, 1.41, 4.93, 0.32, 0.30, Math.PI / 2, 'family');
   const frame = SOUTH_FAMILY_FRAME;
   add(frame.width, frame.height, frame.depth, darkTrim, frame.x, frame.y, frame.z).name = 'family-dining-wall-frame';
   const picture = add(frame.width - 0.08, frame.height - 0.08, 0.014,
@@ -1356,6 +1359,13 @@ export function buildFamilyHome({ settings = {} } = {}) {
     },
   ];
 
+  const daylight = buildFamilyWindowLight([
+    {...BEDROOM_WINDOW,direction:1,depth:2.88,power:.10},
+    {...SOUTH_LIVING_WINDOW,direction:-1,depth:2.42,power:.22},
+    {...KITCHEN_WINDOW,direction:-1,depth:2.92,power:.19},
+  ]);
+  root.add(daylight.mesh);
+
   // Merge the loose static decoration: a house of 405 single-box props costs
   // a draw call each, and most of them only exist to be looked at.
   // Fixed dining-chair panels and the picture atlas can share draws. Keep
@@ -1378,6 +1388,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   return {
     root,
     roads: streetView.roads,
+    setStreetLife: daylight.setDaylight,
     openingStudioGear,
     colliders,
     batching,

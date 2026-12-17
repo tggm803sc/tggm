@@ -62,6 +62,19 @@ for(const [id,spec] of Object.entries(HOUSEHOLD_CAST)){
         if(i<before.count&&Math.hypot(x-before.getX(i),y-before.getY(i),z-before.getZ(i))>.015)changed++;
       }
       assert.ok(changed>before.count*.08,`shape shading only changed on ${changed} vertices`);
+      const aroundEyes = [];
+      visual.root.traverse(o=>{
+        if(o.isSkinnedMesh&&/_Head$/.test(o.parent.name)&&/^(Eye|Brown|Eyebrows|Hair_Brown)$/.test(o.material.name))aroundEyes.push(o);
+      });
+      assert.equal(aroundEyes.length,2,'use the separately-authored eyes and brows');
+      for(const part of aroundEyes){
+        const originalPart=r.scene.getObjectByName(part.name).geometry;
+        assert.equal(part.geometry.index.count,originalPart.index.count*4);
+        const weights=part.geometry.getAttribute('skinWeight');
+        for(let i=0;i<weights.count;i++)assert.ok(Math.abs(
+          weights.getX(i)+weights.getY(i)+weights.getZ(i)+weights.getW(i)-1
+        )<.002);
+      }
       let hands;
       visual.root.traverse(o=>{
         if(o.isSkinnedMesh&&o.material.name==='Skin'&&/_Body$/.test(o.parent.name))hands=o;

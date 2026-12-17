@@ -101,13 +101,16 @@ export function createHouseholdVisual(id, {
       const head=/_Head$/.test(object.parent?.name||'');
       if(head && source.name==='Pink')originalHair=object;
       const torso=/_Body$/.test(object.parent?.name||'');
+      const shoe=/_Feet$/.test(object.parent?.name||'');
+      const eye=head && /^(Eye|Brown)$/i.test(source.name);
+      const brow=head && /^(Eyebrows|Hair_Brown)$/.test(source.name);
       const tailoring=torso && /^(Black|Purple|White|Pink)$/.test(source.name);
       const style=head ? (source.name==='Skin'?'head-skin':'head')
         : tailoring ? 'tailoring' : torso && source.name==='Skin' ? 'hands' : '';
       if(style) object.geometry=householdSmoothGeometry(object.geometry,style);
-      if(style==='head-skin') object.geometry=sculptHouseholdHead(object.geometry);
-      const finish = source.name === 'Skin' ? 'skin' : /^(Eye|Brown)$/i.test(source.name) ? 'eye'
-        : head ? 'hair' : 'fabric';
+      if(style==='head-skin' || eye || brow) object.geometry=sculptHouseholdHead(object.geometry);
+      const finish = source.name === 'Skin' ? 'skin' : eye ? 'eye'
+        : head ? 'hair' : shoe ? 'footwear' : 'fabric';
       object.material=materialFor(source,!!object.geometry.getAttribute('color'),finish);
     });
     if (!skinned) throw new Error('Missing household skinned meshes');

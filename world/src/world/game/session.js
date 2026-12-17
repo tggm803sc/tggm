@@ -403,6 +403,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let furnitureApproach=null;
   let pendingBuildFromSeat=null;
   let familyTv = null;
+  let familyTvManual = false;
+  let familyFurnitureAttentionUntil = -Infinity;
   // Only unblocked, simulated free-roam time contributes to life needs.
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
@@ -1977,6 +1979,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function attachScene(sceneId) {
     if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
+    familyTvManual = false;
+    familyFurnitureAttentionUntil = -Infinity;
     currentSceneId = sceneId;
     playerFigure?.setOpeningDetail?.(sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood');
     uptownSet=null;
@@ -3817,7 +3821,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const result=callbacks.onBuiltObjectUse?.(used);
         if (result?.ok && result.save) {
           save=result.save;
-          if (!result.inspectOnly) noteBuiltObjectUse(sceneInfo,used,{power:result.power,now:elapsed});
+          if (!result.inspectOnly) {
+            noteBuiltObjectUse(sceneInfo,used,{power:result.power,now:elapsed});
+            if(currentSceneId==='scene-family-home')familyFurnitureAttentionUntil=elapsed+2.4;
+          }
         }
         if (result?.message) hud.showToast(result.message,3);
       }
@@ -3890,6 +3897,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         setPrompt(familyTv ? 'Press E to switch off the TV' : 'Press E to switch on the TV');
         if (interactPressed) {
           interactPressed = false;
+          familyTvManual = true;
           familyTv = familyTv ? null : { remaining: FAMILY_TV.watchSeconds, done: false };
           screen.material.color.set(familyTv ? '#6383ac' : '#20323c');
           if (familyTv) hud.showToast('Chester Community TV · stay in the living room to watch', 3);
@@ -6428,6 +6436,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       : hips[0].position.y;
     if (!Number.isFinite(standingHipY) || standingHipY <= 0) return false;
     furnitureSeat = beginFurnitureSeat(seat, player);
+    if(currentSceneId==='scene-family-home'&&seat.id.startsWith('bought:'))familyFurnitureAttentionUntil=elapsed+2.4;
     seatedChoices={done:new Set(),actions:[],after:-Infinity};
     // Capture the arms too: the seated pose rests forearms on the thighs, and
     // standing must put the hanging arms back, not leave them folded.
@@ -8898,6 +8907,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       enabled:!currentMissionId&&!cinematicPlayer?.active,
       hold:blocked||photoMode||!!livePickup.active,player,colliders:solidColliders(),
       reservedSeatId:furnitureSeat?.seat.id||furnitureApproach?.seat.id,reduced:reduceItemMotion(),
+      hour:cityHour,televisionAvailable:currentSceneId==='scene-family-home',manualTv:familyTvManual,
+      furnitureActivity:elapsed<familyFurnitureAttentionUntil,
     });
     npcs.forEach((npc, index) => {
       const near = distance(player, npc.mesh.position);
