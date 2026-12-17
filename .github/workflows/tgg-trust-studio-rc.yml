@@ -1,0 +1,69 @@
+name: TGG Trust Studio RC — review and security evidence
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tgg-trust/**'
+      - 'tgg-review/**'
+      - '.github/workflows/tgg-trust-studio-rc.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-trust-rc-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  static-trust-review:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'codex/tgg-trust-studio-release-candidate-v1-20261214'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TGG_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      TGG_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact isolated release-candidate commit (no persisted credential)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node 22 (no npm install, providers or runtime startup)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact-head syntax and security regression suite
+        run: |
+          set -euo pipefail
+          node --check tgg-trust/engine.mjs
+          node --check tgg-trust/fix-and-triage.mjs
+          node --check tgg-trust/dashboard.mjs
+          node --check tgg-trust/cli.mjs
+          node --check tgg-review/engine.mjs
+          node --check tgg-review/cli.mjs
+          node --test tgg-review/engine.test.mjs tgg-trust/engine.test.mjs tgg-intelligence/patch-preview.test.mjs
+      - name: Reuse existing TGG Review Suite exact PR-diff evidence
+        run: |
+          set -euo pipefail
+          node tgg-review/cli.mjs --base "$TGG_BASE_SHA" --head "$TGG_HEAD_SHA" --out "$RUNNER_TEMP/tgg-trust-diff"
+      - name: Scan tracked source without executing project code and create offline security dashboard
+        env:
+          TGG_TRUST_OUTPUT_ROOT: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node tgg-trust/cli.mjs --head "$TGG_HEAD_SHA" \
+            --review "$RUNNER_TEMP/tgg-trust-diff/review.json" \
+            --out "$RUNNER_TEMP/tgg-trust-studio-rc"
+      - name: Upload redacted report, package inventory and offline dashboard even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-trust-studio-rc-${{ github.event.pull_request.head.sha }}
+          path: |
+            ${{ runner.temp }}/tgg-trust-studio-rc/
+            ${{ runner.temp }}/tgg-trust-diff/review.json
+            ${{ runner.temp }}/tgg-trust-diff/review.md
+          retention-days: 7
+          if-no-files-found: warn
