@@ -140,3 +140,20 @@ test('actual bedroom desk and rear storage stop a standing capsule, while gear a
   const continued=moveCapsule({x:-1.5,z:-3,y:0},0,2,solids);
   assert.ok(!continued.blocked && continued.z>-1.1,'open leaf never blocks the existing turn down the hall');
 });
+
+test('the real follow lens stays below the bedroom threshold header on both sides', () => {
+  const profile = createPlayerProfile({ avatar: defaultAvatarConfig({ name: 'Camera QA' }), backgroundId: 'graft', careerId: 'producer', now: 10 }).profile;
+  const save = createCareerSave({ profile, now: 20 }).save;
+  const { session } = createHeadlessSession({ dom, save });
+  try {
+    session.start('free-roam');
+    session.enterScene('scene-family-home');
+    for (const [x, heading] of [[-4.85, Math.PI/2],[-1.08, Math.PI/2],[-1.08, -Math.PI/2]]) {
+      session.debugTeleport(x,-3,heading);
+      session.debugCamera({ yaw:0, pitch:.38, distance:5.6 });
+      session.debugTick(1/60);
+      const pose=session.debugPose();
+      assert.ok(pose.camera.y <= 2.03, 'threshold camera must look below the casing with a high orbit');
+    }
+  } finally { session.destroy(); }
+});

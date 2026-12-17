@@ -135,8 +135,10 @@ try {
       const leaf = window.__TGG_WORLD__.session.debugDoorStates().find(door => door.id === 'chester-player-bedroom');
       return leaf?.solid && leaf.open >= .95 && Math.abs(leaf.z + 2.12) < .02;
     });
+    const crossing = await pose();
+    assert(crossing.camera.y <= 2.03, 'The follow camera must stay below the bedroom header when crossing');
     await page.screenshot({ path: join(out, 'bedroom-door-crossing.png') });
-    await record('Bedroom leaf swung clear of the hall with collision still enabled');
+    await record('Bedroom leaf swung clear, and the follow camera stayed below the header', { camera: crossing.camera });
     for (const [x,z,name,radius] of [
       [-1.5,-1,'north hall',.55],
       [-1.6,1.5,'south hall',.55], [-1.6,2.8,'living opening',.48],

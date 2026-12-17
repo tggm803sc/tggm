@@ -7282,8 +7282,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.x >= room.minX && player.x <= room.maxX &&
       player.z >= room.minZ && player.z <= room.maxZ &&
       (player.y || 0) < room.ceiling - 0.6);
-    // The market is an interior in the outdoor Chester scene. Keep the camera
-    // below its roof before solving occlusion, not after the boom left the shop.
+    // Chester's market and bedroom threshold have lower eye clearances.
+    // Apply them before solving occlusion, not after a high boom crossed a header.
     if (localCameraRoom) targetPoint.y = Math.min(targetPoint.y, localCameraRoom.ceiling - 0.7);
     const distance = localCameraRoom ? Math.min(2.7, cameraDistance) : cameraDistance;
     const height = 2.1 + orbitPitch * 4.4;
@@ -7331,6 +7331,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (snap) {
       cameraPosition.copy(solved);
       cameraTarget.copy(aim);
+    }
+    if (localCameraRoom?.capFollow) {
+      // An interpolated lens from the previous room can't rise into this
+      // low header before catching up to the freshly solved camera.
+      cameraPosition.y = Math.min(cameraPosition.y, localCameraRoom.ceiling - 0.35);
+      cameraTarget.y = Math.min(cameraTarget.y, localCameraRoom.ceiling - 0.7);
     }
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking

@@ -1274,6 +1274,12 @@ export function buildFamilyHome({ settings = {} } = {}) {
     cameraBlockers: [
       { minX: -9.6, maxX: 9.6, minZ: 8.0, maxZ: 10.4, minY: 2.32, maxY: 2.48, top: 2.48, tag: 'porch-roof' },
     ],
+    // Around Jordan's doorway keep the follow lens below the header on both
+    // sides. A high boom can cross the gap visually at head height but end up
+    // on the far side of the opaque casing as the player crosses.
+    cameraRooms: [
+      { minX:-5.6, maxX:-0.35, minZ:-4.18, maxZ:-1.78, ceiling:2.35, capFollow:true },
+    ],
     homeAnchors: HOME_ANCHORS,
     furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_YARD_SEATS],
     rooms: HOME_ROOMS,
