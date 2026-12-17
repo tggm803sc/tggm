@@ -7,7 +7,8 @@
  * evidence, not the test: every step asserts a DOM/state result.
  */
 import { chromium } from 'playwright';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { captureRequiredScreenshot } from './lib/required-screenshot.mjs';
 import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
 const base = process.env.TGG_WORLD_URL || 'http://127.0.0.1:5181/world.html?v=cinematic2027';
@@ -268,8 +269,16 @@ check(final.scene === 'family-home', 'continuous journey stays in the family hom
 check(final.vehicles > 0, `the chosen car survives the cinematics (${final.vehicles})`);
 
 await page.setViewportSize({ width: 1440, height: 900 });
-await page.waitForTimeout(300);
-await shot('08-after-acceptance');
+const finalEvidence = await captureRequiredScreenshot({
+  width: 1440, height: 900,
+  settle: () => page.waitForFunction(() =>
+    innerWidth === 1440 && innerHeight === 900 && document.querySelector('canvas')?.width > 0,
+    null,{timeout:5000}),
+  capture: timeout => page.screenshot({type:'png', timeout}),
+  log: console.warn,
+});
+await writeFile(`${out}/08-after-acceptance.png`, finalEvidence);
+console.log('Required final evidence saved at 1440×900 after gameplay checks.');
 console.log('CINEMATIC ACCEPTANCE PASSED');
 if (failures.length) {
   console.error('Browser errors:', failures.slice(0, 10));
