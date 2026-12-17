@@ -667,3 +667,22 @@
  border-radius:3px; border:1px solid #ffffff42;
 }
 .w-build-buy-dock nav.w-build-categories {overscroll-behavior-x:contain;}
+
+.w-build-mode-bar { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; max-width:calc(100vw - 20px); }
+.w-build-mode-export {
+  color:#fff3d5; background:#453612; border:1px solid #d4af37; border-radius:10px;
+  min-height:44px; padding:0 12px; font:700 13px system-ui,sans-serif;
+}
+.w-unreal-export {
+  box-sizing:border-box; width:min(32rem, calc(100vw - 24px)); max-height:90dvh; overflow:auto;
+  margin:auto; padding:18px; border:1px solid #d4af37; border-radius:14px; background:#141d29; color:#f2f4f7;
+}
+section.w-unreal-export { margin-top:max(24px,env(safe-area-inset-top)); }
+.w-unreal-export h2 { font-size:1.2rem; margin:0 0 .65rem; }
+.w-unreal-export p { margin:.65rem 0; line-height:1.45; }
+.w-unreal-export::backdrop { background:#050a0ed9; }
+.w-unreal-export-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.w-unreal-export .w-btn { min-height:44px; }
+.w-unreal-export [role="status"] { min-height:1.45em; color:#f7dc90; }
+.w-unreal-export-back { display:block; width:max-content; margin:1rem auto; color:#f7dc90; }
+.w-unreal-export [hidden] { display:none; }
