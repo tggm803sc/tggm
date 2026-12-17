@@ -23,7 +23,7 @@ import {
   glow as kitGlow,
   groundPool as kitGroundPool,
 } from './street-kit.js';
-import { buildStudioRowFrontage } from './studio-row.js';
+import { buildStudioRowFrontage, STUDIO_ROW_FRONTAGE } from './studio-row.js';
 import { chainForQuality } from './asset-loader.js';
 import { createCrowd } from './crowd-figures.js';
 import { planEventDressing } from './district-events.js';
@@ -35,6 +35,8 @@ import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
 import { applyReality, pbrMaterial } from '../reality/index.js';
+import { mountNextgenSceneDressing, studioRowDressing } from './nextgen-scene-dressing.js';
+import { UPTOWN_CLUBS } from '../uptown-club-catalog.js';
 /**
  * Shared surface materials.
  *
@@ -2167,7 +2169,8 @@ export function buildDistrict({
   groundPlane.name = 'ground-plane';
   groundPlane.receiveShadow = true;
   root.add(groundPlane);
-  root.add(mergedSlab(carriagewayRects(), ROAD_Y, ROAD_TILE, carriagewaySurfaceInstance, 'carriageways'));
+  const carriageways = mergedSlab(carriagewayRects(), ROAD_Y, ROAD_TILE, carriagewaySurfaceInstance, 'carriageways');
+  root.add(carriageways);
   const roads = [groundSurfaceInstance, carriagewaySurfaceInstance];
 
   // Building aprons sit 30 mm above the public footway (a real step up to a
@@ -2949,8 +2952,16 @@ export function buildDistrict({
     },
   });
 
+  // Both clubs and 808 already sit on this street. Only Midtown receives the
+  // optional lamps and wet-asphalt receiver; no other district gets copied props.
+  const nextgenDressing = plan.features.studioRow && plan.id === MIDTOWN_DISTRICT.id
+    ? mountNextgenSceneDressing(root, studioRowDressing({
+      studio:STUDIO_ROW_FRONTAGE.studio, clubs:UPTOWN_CLUBS, roadY:ROAD_Y+.021,
+    }), [carriageways]) : null;
   return {
     root,
+    nextgenDressing,
+    nextgenReflectors:nextgenDressing?.getReflectors,
     detailLod,
     grounds: [...grounds, ...(streetballCourt?.grounds ?? [])],
     streetballVenues,

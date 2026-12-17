@@ -2371,6 +2371,10 @@ function renderSettings({ data, act }) {
     h('h4', { text: 'Graphics' }),
     row('Realistic lighting (desktop preview)', toggle(settings.realisticLighting === true,
       (value) => act('setting', { key:'realisticLighting', value }), 'Realistic lighting (desktop preview)')),
+    row('Subtle bloom (desktop)', toggle(settings.nextgenBloom !== false,
+      (value) => act('setting', { key:'nextgenBloom', value }), 'Subtle bloom (desktop)')),
+    row('Cinematic depth of field (desktop)', toggle(settings.nextgenDepth === true,
+      (value) => act('setting', { key:'nextgenDepth', value }), 'Cinematic depth of field (desktop)')),
     row(
       'Display',
       h(

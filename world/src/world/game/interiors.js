@@ -12,6 +12,7 @@ import { buildCrownInterior } from './crown-venue.js';
 import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
+import { musicRoomDressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 import { defineDoorExit } from './door-exits.js';
 import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
 
@@ -79,6 +80,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   // Shell ------------------------------------------------------------------
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, DEPTH), material(palette.floor, { roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2;
+  if (club || buildBuy) floor.name=venue.id+'-polished-floor';
   if(venue.id==='studio-808')floor.userData.buildSurface='floor';
   root.add(floor);
 
@@ -693,8 +695,14 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     barks: extra.barks || [],
   }));
 
+  const nextgenDressing=club || buildBuy ? mountNextgenSceneDressing(root,musicRoomDressing({
+    kind:venue.id, ceiling:HEIGHT, north:-HALF_D+.74,
+    span:6.6, trim:palette.trim,accent:palette.accent,
+  }),[floor]) : null;
   return {
     root,
+    nextgenDressing,
+    nextgenReflectors:nextgenDressing?.getReflectors,
     colliders,
     cameraBlockers,
     doors,

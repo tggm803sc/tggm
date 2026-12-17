@@ -99,33 +99,44 @@ const TEXTURE_CACHE = new Map();
 /** One decoded image (and one GPU upload) per file, however many tilings use it. */
 const SOURCE_CACHE = new Map();
 
-export function loadTexture(file, { srgb = false, repeat = [1, 1], anisotropy = 4 } = {}) {
-  if (!canLoadTextures()) return null;
-  const key = `${file}:${srgb}:${repeat.join('x')}:${anisotropy}`;
-  if (TEXTURE_CACHE.has(key)) return TEXTURE_CACHE.get(key);
-  const sourceKey = `${file}:${srgb}`;
-  let base = SOURCE_CACHE.get(sourceKey);
-  if (!base) {
-    base = new THREE.TextureLoader().load(ASSET(file));
-    base.wrapS = THREE.RepeatWrapping;
-    base.wrapT = THREE.RepeatWrapping;
-    // AO uses the base-colour UV set; without this three would look for uv2
-    // and silently shade everything flat.
-    base.channel = 0;
-    if (srgb) base.colorSpace = THREE.SRGBColorSpace;
-    SOURCE_CACHE.set(sourceKey, base);
-  }
-  // A tiling variant only differs in the UV transform, so it clones the
-  // texture and shares the source: the JPEG is decoded once and uploaded once
-  // instead of once per surface size (that was ~140 decodes for 24 files).
-  const texture = base.clone();
+/** A UV variant borrows the same source but must not request a GPU upload
+ * while the TextureLoader is still decoding it. Texture.clone() sets
+ * needsUpdate unconditionally, warning every frame it draws an empty source. */
+export function tiledTextureVariant(base, { repeat = [1, 1], anisotropy = 4 } = {}) {
+  const texture = new THREE.Texture();
+  texture.source = base.source;
+  texture.name = base.name;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeat[0], repeat[1]);
   texture.anisotropy = anisotropy;
   texture.channel = 0;
   texture.colorSpace = base.colorSpace;
-  texture.needsUpdate = true;
+  if (texture.image && texture.image.complete !== false) texture.needsUpdate = true;
+  return texture;
+}
+
+export function loadTexture(file, { srgb = false, repeat = [1, 1], anisotropy = 4 } = {}) {
+  if (!canLoadTextures()) return null;
+  const key = `${file}:${srgb}:${repeat.join('x')}:${anisotropy}`;
+  if (TEXTURE_CACHE.has(key)) return TEXTURE_CACHE.get(key);
+  const sourceKey = `${file}:${srgb}`;
+  let entry = SOURCE_CACHE.get(sourceKey);
+  if (!entry) {
+    const variants = new Set();
+    const base = new THREE.TextureLoader().load(ASSET(file), () => {
+      // The decoder updated the shared Source; each existing variant needs
+      // a new version as well so the renderer sees the ready pixel payload.
+      for (const variant of variants) variant.needsUpdate = true;
+    });
+    base.name = file;
+    base.channel = 0;
+    if (srgb) base.colorSpace = THREE.SRGBColorSpace;
+    entry = { base, variants };
+    SOURCE_CACHE.set(sourceKey, entry);
+  }
+  const texture = tiledTextureVariant(entry.base,{ repeat, anisotropy });
+  entry.variants.add(texture);
   TEXTURE_CACHE.set(key, texture);
   return texture;
 }
