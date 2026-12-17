@@ -6667,7 +6667,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateFoot(delta, mealDelta=delta) {
     updateDoors(delta);
     const input = inputVector(delta);
-    if (liveDialogue && (Math.hypot(input.x,input.y)>.12 || interactPressed)) endLiveDialogue();
+    if (liveDialogue && (Math.hypot(input.x,input.y)>.12 || interactPressed)) {
+      // Acknowledge the conversation first. The same ACT/E press must not
+      // also run a nearby interaction once the subtitle is dismissed.
+      interactPressed = false;
+      endLiveDialogue();
+    }
     if (livePickup.active) {
       if (Math.abs(input.x) + Math.abs(input.y) > .20 || reduceItemMotion()) livePickup.cancel();
       else livePickup.restorePose();

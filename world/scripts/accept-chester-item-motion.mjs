@@ -92,6 +92,11 @@ try {
  await page.keyboard.press('e');
  await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('family'));
  assert.equal((await slot()).world.entry.movingDay.done.includes('breakfast'),false);
+ // Move away naturally so input leaves the conversation before staging the
+ // original overlapping chair/plate QA point in the same career.
+ await page.keyboard.down('d');
+ try{await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugLiveDialogue?.());}
+ finally{await page.keyboard.up('d');}
  await page.evaluate(()=>window.__TGG_WORLD__.session.debugTeleport(5.30,3.27,0));
  await page.getByText(/Press E to eat something/i).first().waitFor({state:'visible'});
  await page.keyboard.press('e');
