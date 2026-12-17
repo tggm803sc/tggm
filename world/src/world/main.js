@@ -123,6 +123,7 @@ import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
+import { cookApartmentMeal } from './life/apartment-kitchen.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import {
@@ -623,6 +624,24 @@ function handleHomeAction(action, context = {}) {
       RUNTIME.hud?.setSave?.(RUNTIME.save);
       syncInterfaceSave(RUNTIME.session, RUNTIME.save);
       RUNTIME.hud?.showToast?.(result.line, 6);
+      return;
+    }
+    if (action === 'kitchen' && readApartment(RUNTIME.save).movedIn.includes('kitchen')) {
+      const previous = RUNTIME.save;
+      const meal = cookApartmentMeal(previous);
+      if (!meal.ok) {
+        RUNTIME.hud?.showToast?.(meal.reason, 4);
+        return;
+      }
+      RUNTIME.save = meal.save;
+      if (!persistSave()?.ok) {
+        RUNTIME.save = previous;
+        RUNTIME.hud?.showToast?.('Could not save the meal. Your groceries are still yours.', 4);
+        return;
+      }
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+      RUNTIME.hud?.showToast?.(meal.line, 4);
       return;
     }
     if (['boxes', 'bed', 'kitchen'].includes(action)) {
