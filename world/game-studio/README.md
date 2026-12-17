@@ -36,3 +36,35 @@ Open `index.html` from the Vite-served world app at `/game-studio/index.html`. R
 node --test game-studio/test/*.test.mjs
 npm run build
 ```
+
+
+### Optional private Workshop revision repository (Node 24)
+
+`world/src/builder/private-workshop-store.mjs` is a private service module, not
+an HTTP listener or default Builder dependency. It opens only with an explicit
+private `.sqlite` location and two configured callbacks: a trusted host session
+authorizer, and a live approval broker for opaque handles bound to that session.
+Use a pre-provisioned non-shared local directory; verify ACLs on Windows.
+An unrelated or unrecognized database is never migrated in place. No checkout,
+game save, browser storage, or deployment state is used for authority.
+
+A distinct operator-only scope provisions an owner and initial typed primitive
+revision. No first-use owner binding exists. Scene lookup/history are scoped to
+the authenticated owner. An authorized write rechecks the live session and
+unique approval, requires the exact expected revision and approved before
+values, and appends the next revision and receipt atomically. Undo is separately
+authorized, only reverses the latest exact apply, and appends a new revision
+rather than rewinding the version. Only the six bounded Workshop fields approved
+by AI Studio can be changed through the apply method.
+
+The legacy Builder has no authenticated principal or durable store configuration.
+Keep the #502/#506 routes closed until the operator chooses and verifies an
+existing identity source. A future trusted host may call this module's
+`resolveOwnedScene({credential,id})` for #506 using its private server credential;
+it must not treat the browser subject or localStorage record as authentication.
+It must redeem the actual #506 review grant in a session-bound broker before
+calling `applyApproved`; a browser receipt or reviewer JSON is not that broker.
+The module is not activated, attached to a route, or a storage safety clearance.
+
+Dedicated test: `node --test world/test/private-workshop-store.test.mjs` on
+Node 24. It uses only fresh disposable SQLite state and mock host identity/broker.
