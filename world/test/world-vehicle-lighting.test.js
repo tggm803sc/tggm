@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { buildVehicle } from '../src/world/game/vehicle-factory.js';
+import { updateVehicleLighting } from '../src/world/game/vehicle-lighting.js';
+import { installDom } from './fixtures/headless-dom.js';
 
 import {
   CONTACT_SHADOW_OPACITY,
@@ -51,4 +54,30 @@ test('every shipped profile has a contact shadow and the cheapest one is lightes
   }
   assert.ok(contactShadowOpacity({ detail: 'low' }) < contactShadowOpacity({ detail: 'ultra' }));
   assert.equal(contactShadowOpacity({ detail: 'nope' }), CONTACT_SHADOW_OPACITY.high);
+});
+
+test('the actual sedan spotlight uses the shared budget and ignition contract',()=>{
+  const dom=installDom();
+  try{
+    for(const id of ['family-sedan','performance-sedan','compact-sedan','cargo-van']){
+      const body=buildVehicle(id);
+      const channel=body.userData.lights;
+      assert.equal(body.userData.headlight,channel.headlight,id+' alias');
+      const spot=[];
+      body.traverse(node=>{if(node.isSpotLight)spot.push(node);});
+      assert.deepEqual(spot,[channel.headlight],id+' must not add an emitter');
+      const pose=channel.headlight.position.toArray();
+      const target=channel.headlight.target.position.toArray();
+      updateVehicleLighting(body,{engineOn:true,shadows:false,dynamicLights:2});
+      assert.equal(channel.headlight.intensity,HEADLIGHT_CANDELA.unshadowed,id+' budgeted running lamp');
+      updateVehicleLighting(body,{engineOn:true,shadows:true,dynamicLights:5});
+      assert.equal(channel.headlight.intensity,HEADLIGHT_CANDELA.shadowed,id+' full profile');
+      updateVehicleLighting(body,{engineOn:true,shadows:false,dynamicLights:0});
+      assert.equal(channel.headlight.intensity,0,id+' low profile');
+      updateVehicleLighting(body,{engineOn:false,shadows:true,dynamicLights:5});
+      assert.equal(channel.headlight.intensity,0,id+' ignition off');
+      assert.deepEqual(channel.headlight.position.toArray(),pose);
+      assert.deepEqual(channel.headlight.target.position.toArray(),target);
+    }
+  }finally{dom.restore();}
 });
