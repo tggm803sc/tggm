@@ -178,6 +178,7 @@ import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './c
 import { createCinematicPlayer } from './cinematics.js';
 import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
+import { createSkinnedBedWake } from './skinned-bed-wake.js';
 import {
   createClipPlayer,
   createExpressionDriver,
@@ -6984,6 +6985,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // Run once per staged model, not once per rendered frame on Android.
   function releaseSleepingRig() {
     if (!sleepingRig) return;
+    sleepingRig.wake?.restore();
     for (const [bone, rotation] of sleepingRig.rotations) bone.quaternion.copy(rotation);
     sleepingRig.mesh.updateMatrixWorld(true);
     sleepingRig = null;
@@ -7217,21 +7219,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           fitSleepingRig();
         }
         if (entry.motion === 'bed-exit' && currentSceneId === 'scene-family-home' && playerMesh) {
-          // The procedural body has its own articulated sit/rise path. Keep
-          // authored GLTF behavior unchanged until its real clip is accepted.
-          if (!playerFigure) fitSleepingRig();
-          const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
-          const pose = rig
-            ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
-            : bedExitPose(progress, reduced);
-          if (rig) {
-            rig.hips.forEach(joint => { joint.rotation.x = pose.hip; });
-            rig.knees.forEach(joint => { joint.rotation.x = pose.knee; });
+          // The production skinned avatar needs a posed pelvis and articulated
+          // joints, not the historical interpolation of a standing root.
+          // Capture the laid contact pose once per model; the renderer-only
+          // solver does not move the collision body or replace input/save state.
+          if (playerFigure && sleepingRig?.mesh !== playerMesh) {
+            // If the approved model just streamed in mid-shot, its inherited
+            // transform can be halfway upright. Calibrate from the authored
+            // rest transform, then render this frame at its real elapsed time.
+            const stage = entry.stage;
+            playerMesh.position.set(stage.x, stage.y, stage.z);
+            playerMesh.rotation.set(-Math.PI / 2, stage.heading, 0, 'YXZ');
           }
-          // Presentation only: keep collision state and saved progress outside
-          // the animated bed. Restore the ordinary player state at cinematic end.
-          playerMesh.position.set(pose.x, pose.y, pose.z);
-          playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+          fitSleepingRig();
+          if (playerFigure && sleepingRig && !Object.hasOwn(sleepingRig, 'wake')) {
+            sleepingRig.wake = createSkinnedBedWake(playerMesh, playerFigure.model, sleepingRig.rotations);
+          }
+          if (sleepingRig?.wake) {
+            sleepingRig.wake.pose(progress, reduced);
+          } else {
+            const rig = sleepingRig?.mesh === playerMesh ? sleepingRig.procedural : null;
+            const pose = rig
+              ? proceduralBedExitPose(progress, rig, sleepingRig.start, reduced)
+              : bedExitPose(progress, reduced);
+            if (rig) {
+              rig.hips.forEach(joint => { joint.rotation.x = pose.hip; });
+              rig.knees.forEach(joint => { joint.rotation.x = pose.knee; });
+            }
+            playerMesh.position.set(pose.x, pose.y, pose.z);
+            playerMesh.rotation.set(pose.pitch, pose.heading, 0, 'YXZ');
+          }
         }
         // Two authoring shapes are accepted: `{ relative: { pos, target } }`
         // nested in the camera, and a flat `{ pos, target }` absolute shot.
