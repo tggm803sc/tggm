@@ -21,7 +21,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
 import { addCinematicPasses } from './cinematic-post.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
-import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy } from './android-performance.js';
+import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy, isWeakGpu } from './android-performance.js';
 
 const HDR_ASSET = (file) => new URL(`../assets/2026/${file}`, import.meta.url).href;
 const MOBILE_NIGHT_HDR = HDR_ASSET('sky_night_512.hdr');
@@ -226,7 +226,14 @@ export function detectProfile() {
   return coarse || small ? 'mobile' : 'pc';
 }
 
-export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night' }) {
+export function realisticLightingExposure(value, { optedIn = false, constrained = false, renderer = null } = {}) {
+  return optedIn && !constrained && !isWeakGpu(renderer) ? value * 0.94 : value;
+}
+
+export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false }) {
+  // No extra passes, lights, shadows or texture cost. Keep the mobile contract intact.
+  const mobileDevice = detectProfile() === 'mobile';
+  let realisticLightingEnabled = realisticLighting === true;
   const requestedProfile = profile === 'auto' ? detectProfile() : profile;
   let settings = {
     ...(QUALITY_PROFILES[requestedProfile] || PERFORMANCE_PROFILES[requestedProfile] || QUALITY_PROFILES['pc-high']),
@@ -632,6 +639,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   resize();
   setupPost();
 
+  const tuneExposure = (value) => realisticLightingExposure(value, {
+    optedIn:realisticLightingEnabled,
+    constrained:mobileDevice || settings.mobile || !!androidContract,
+    renderer: softwareRenderer,
+  });
+
   function applyPreset(preset) {
     activePreset = preset;
     // The mobile lift used to be 1.55. On a cream interior under a 2.75 hemi
@@ -652,7 +665,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     const far = settings.drawDistance * adaptiveScale * preset.fogScale;
     scene.fog.far = far;
     scene.fog.near = far * 0.38;
-    renderer.toneMappingExposure = preset.exposure;
+    renderer.toneMappingExposure = tuneExposure(preset.exposure);
     if (weatherState) applyWeather(weatherState);
     else syncSky(preset);
     applyEnvironment(preset.mode || activeTimeOfDay);
@@ -702,7 +715,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     scene.background.copy(weatherSky);
     weatherSky.set(activePreset.fog).lerp(weatherTint, Math.min(1, (weatherState.skyMix || 0) * 1.25));
     scene.fog.color.copy(weatherSky);
-    renderer.toneMappingExposure = activePreset.exposure * (weatherState.exposure || 1);
+    renderer.toneMappingExposure = tuneExposure(activePreset.exposure * (weatherState.exposure || 1));
     // Rain greys the dome too, otherwise a storm sits under a clear sky.
     const rainSky = new THREE.Color(activePreset.sky).lerp(weatherTint, weatherState.skyMix || 0);
     syncSky({
@@ -1112,6 +1125,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       webgpu: typeof navigator !== 'undefined' && navigator.gpu ? 'API present (WebGL 2 renderer in use)' : 'unavailable',
       // The device string decides whether a measurement means anything at all.
       renderer: softwareRenderer,
+      lightingPreview: { optedIn: realisticLightingEnabled, applied: tuneExposure(1) !== 1, exposure: renderer.toneMappingExposure },
       qualityStep: ladder.step,
       qualityLever: ladder.lever,
       stats: { ...stats },
@@ -1242,6 +1256,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     lodDistances: () => lodDistancesFor(settings.drawDistance),
     applyProfile,
     applyTimeOfDay,
+    setRealisticLighting(enabled) {
+      realisticLightingEnabled = enabled === true;
+      if (activePreset) applyPreset(activePreset);
+    },
     applyHour,
     applyWeather,
     resize,

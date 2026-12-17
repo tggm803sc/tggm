@@ -60,6 +60,8 @@ import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWea
 import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
+  startAirportHustle,
+  readRide,
   arrivePickup,
   bookPassengerRide,
   cancelActive as cancelActiveRide,
@@ -2039,6 +2041,13 @@ function startGame(missionId, options = {}) {
           } else {
             hud.showToast(result.reason, 3);
           }
+        } else if (action === 'airportHustleStart') {
+          const result = startAirportHustle(save, {
+            ready: session.canStartAirportHustle?.() === true && !readRush(save).active,
+            day: save.world?.day ?? 1, hour: save.world?.hour ?? 12,
+          });
+          if (result.ok) next = result.save;
+          hud.showToast(result.line || result.reason, 4);
         } else if (action === 'rideAccept') {
           const result = acceptRideRequest(save, payload.id, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
           if (result.ok) {
@@ -2102,7 +2111,9 @@ function startGame(missionId, options = {}) {
             hud.showToast(result.reason, 3.6);
           }
         } else if (action === 'rushStart') {
-          const result = startRush(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          const result = readRide(save).active?.request?.airportHustle
+            ? { ok: false, reason: 'Complete the Airport Hustle fare before starting City Rush.' }
+            : startRush(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
           if (result.ok) {
             next = result.save;
             hud.showToast('City Rush live · five fares on the clock.', 3.4);
@@ -2209,6 +2220,7 @@ function startGame(missionId, options = {}) {
             hud.showToast(`UI scale: ${Math.round(uiScaleFor(next.settings.displayProfile, next.settings.uiScale) * 100)}%.`, 2.6);
           }
           if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
+          if (payload.key === 'realisticLighting') session.setRealisticLighting?.(payload.value === true);
           if (payload.key === 'weatherFx') session.setWeatherFx(payload.value);
           if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
         } else if (action === 'openAssetLibrary') {

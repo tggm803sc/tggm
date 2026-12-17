@@ -192,7 +192,7 @@ import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../tra
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
 import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
-import { rushSummary } from '../city-rush.js';
+import { readRush, rushSummary } from '../city-rush.js';
 import { availableContracts, empireSummary } from '../transport-empire.js';
 import {
   advancePassenger,
@@ -337,6 +337,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     container,
     profile: engineProfileFor(display, save?.settings?.profile),
     timeOfDay: save?.settings?.timeOfDay || 'night',
+    realisticLighting: save?.settings?.realisticLighting === true,
     onFrame: (frame) => tick(frame),
   });
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
@@ -4471,6 +4472,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    if (typeof pointId === 'string' && pointId.startsWith('airport-hustle:')) {
+      const active = readRide(save).active;
+      if (!active?.request?.airportHustle || currentSceneId !== 'scene-airport') return false;
+      const id = active.phase === 'pickup' ? active.request.fromId : active.request.toId;
+      if (pointId !== `airport-hustle:${id}`) return false;
+      const stop = stopById(id);
+      if (!stop) return false;
+      navTarget = { id:pointId, x:stop.x, z:stop.z, label:stop.name, radius:4 };
+      drawMap();
+      syncPhone();
+      return true;
+    }
     if (typeof pointId === 'string' && pointId.startsWith('opening-gig:')) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       if (!gig || gig.navigation !== pointId || gig.state === 'complete') return false;
@@ -4615,6 +4628,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return best;
   }
 
+  function canStartAirportHustle() {
+    return currentSceneId === 'scene-airport' && !currentMissionId && mode === 'vehicle' && playerSeatId === 'driver';
+  }
+
   /** Everything the TGG RIDE app renders, read from the save in one place. */
   function transportPhoneView(current) {
     const here = nearestTransportStop();
@@ -4631,6 +4648,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           .slice(0, 3)
       : [];
     return {
+      airportHustleReady: canStartAirportHustle() && !readRush(current).active,
       career: transportSummary(current),
       driver: rideSummary(current),
       here,
@@ -4664,6 +4682,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
+    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
     // A fare belongs to the street: an interior scene has no road to drive.
     if (sceneInfo?.venue || mode !== 'vehicle') return;
     if (ridePassenger && ridePassenger.fareId === active.request.id) return;
@@ -4676,6 +4699,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x: stand.x,
       z: stand.z,
     });
+    // Continue resumes the approved flight transfer with the same passenger aboard.
+    if (active.request.airportHustle && active.phase === 'dropoff') {
+      ridePassenger = { ...ridePassenger, phase:'seated' };
+    }
   }
 
   /**
@@ -4694,6 +4721,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const active = readRide(save).active;
     if (!active) {
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
+    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
@@ -8446,6 +8478,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     navigateTo,
     tapInteract,
     syncPhone,
+    canStartAirportHustle,
+    setRealisticLighting: (enabled) => engine.setRealisticLighting?.(enabled),
     /** Register the one listener the host uses to score a scene transition. */
     onSceneChange(listener) {
       sceneChangeListener = typeof listener === 'function' ? listener : null;

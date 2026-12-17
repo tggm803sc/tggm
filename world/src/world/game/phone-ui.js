@@ -306,7 +306,7 @@ function renderHome({ data, act, nav }) {
     h(
       'div',
       { class: 'w-home-statusline' },
-      h('span', { class: 'w-home-os', text: 'TGG OS 27' }),
+      h('span', { class: 'w-home-os', text: 'TGG SMARTPHONE OS 27' }),
       h('span', { class: 'w-home-daytime', text: `NIGHT ${day} · ${clockLabel(hour)}` }),
     ),
   );
@@ -338,6 +338,13 @@ function renderHome({ data, act, nav }) {
   );
 
   wrap.appendChild(homeNow({ data, act, nav }));
+  if (data.ride?.airportHustleReady || data.ride?.driver?.active?.request?.airportHustle) {
+    wrap.append(h('div', { class:'w-home-now' },
+      h('span', { class:'w-home-now-kicker', text:'MERIDIAN INTERNATIONAL' }),
+      h('strong', { class:'w-home-now-title', text:'VIP Airport Hustle' }),
+      h('button', { type:'button', class:'w-home-now-btn', text:'Open airport dispatch',
+        onclick:()=>act('openApp',{id:'ride'}) })));
+  }
   const firstGig = data.jobs?.firstGig;
   if (firstGig && firstGig.state !== 'complete' && !data.missions?.active) {
     wrap.append(h('div', { class: 'w-home-now' },
@@ -1894,6 +1901,14 @@ function renderRide({ data, act, nav }) {
     ),
   );
 
+  if (!driver.active) {
+    wrap.appendChild(h('div', { class:'w-phone-card' },
+      h('strong', { text:'VIP Airport Hustle' }),
+      h('p', { class:'w-phone-sub', text:'Meridian International · pick up a VIP and drive them to ground transport. Time and safe driving affect the fare rating.' }),
+      h('button', { type:'button', class:'w-btn primary', text:'Start Airport Hustle',
+        disabled:!app.airportHustleReady, onclick:()=>act('airportHustleStart',{}) })));
+  }
+
   // ------------------------------------------------------------- live fare
   if (driver.active) {
     const request = driver.active.request;
@@ -1923,7 +1938,7 @@ function renderRide({ data, act, nav }) {
             class: 'w-btn primary',
             type: 'button',
             text: pickingUp ? 'Route to pick-up' : 'Route to destination',
-            onclick: () => nav(`venue:${pickingUp ? request.fromId : request.toId}`),
+            onclick: () => nav(`${request.airportHustle ? 'airport-hustle' : 'venue'}:${pickingUp ? request.fromId : request.toId}`),
           }),
           h('button', {
             class: 'w-btn',
@@ -2167,12 +2182,13 @@ function renderSettings({ data, act }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Settings', 'Audio, graphics, controls and access'));
   const row = (label, control) => h('div', { class: 'w-setting-row' }, h('span', { text: label }), control);
-  const toggle = (checked, onchange) =>
+  const toggle = (checked, onchange, label) =>
     h('button', {
       class: `w-switch ${checked ? 'on' : ''}`,
       type: 'button',
       role: 'switch',
       'aria-checked': checked ? 'true' : 'false',
+      'aria-label': label,
       onclick: (event) => {
         const next = !event.currentTarget.classList.contains('on');
         event.currentTarget.classList.toggle('on', next);
@@ -2185,6 +2201,8 @@ function renderSettings({ data, act }) {
     row('Sound', toggle(settings.sound !== false, (value) => act('setting', { key: 'sound', value }))),
     row('Subtitles', toggle(settings.subtitles !== false, (value) => act('setting', { key: 'subtitles', value }))),
     h('h4', { text: 'Graphics' }),
+    row('Realistic lighting (desktop preview)', toggle(settings.realisticLighting === true,
+      (value) => act('setting', { key:'realisticLighting', value }), 'Realistic lighting (desktop preview)')),
     row(
       'Display',
       h(
