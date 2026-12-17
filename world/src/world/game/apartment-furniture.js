@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
+import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
 import { generateTggFridge } from './tgg-appliance-generator.js';
 import { BUILD_SWATCHES, FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
@@ -105,7 +106,8 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  const base=scene.colliders.filter(b=>!b.tag?.startsWith('bought:'));
  const room=readRoom(save,unit);
  const checked=validateRoom(room,{unit,colliders:base});
- const items=checked.ok&&(unit==='808'||ownsBuildZone(save))?checked.room.items:[];
+ const storefront=storefrontIdFromUnit(unit);
+ const items=checked.ok&&(storefront?ownsStorefront(save,storefront):unit==='808'||ownsBuildZone(save))?checked.room.items:[];
  const key=JSON.stringify(items);
  if(old?.key===key)return;
  if(old){scene.root.remove(old.group);dispose?.(old.group);}

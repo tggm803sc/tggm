@@ -3,6 +3,7 @@ import { readNeeds } from '../life/needs.js';
 import { BUILD_SWATCHES, PRO_ROOM_FORMAT, buildZone, FURNITURE_CATALOG, footprint, readRoom, changeRoom, validateRoom } from '../life/furniture-room.js';
 
 import { buildBuyHistory } from './build-buy-history.js';
+import { storefrontDefinition, storefrontIdFromUnit } from '../storefront-empire.js';
 import { createFurnitureIcon } from './furniture-catalog-icon.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES, filterBuildItems } from '../life/build-kits.js';
@@ -30,11 +31,12 @@ export function nearestPreviewTile(room,item,colliders){
  * the world; Apply calls the existing career save owner once. */
 export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,unit='2b',player}){
  const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808';
- const roomName=studio?'Studio 808':'Apartment 2B';
+ const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
+ const roomName=storefront?.name || (studio?'Studio 808':'Apartment 2B');
  const cols=(zone.maxX-zone.minX)*4+1, rows=(zone.maxZ-zone.minZ)*4+1;
  const options={colliders,unit,player};
  let draft={...original,format:PRO_ROOM_FORMAT}, serial=0, selected=null, showCandidate=false;
- let x=studio?5:12.25,z=studio?-3.5:7,rotation=180,swatch='original',snap=true;
+ let x=storefront?3.25:studio?5:12.25,z=storefront?-1:studio?-3.5:7,rotation=180,swatch='original',snap=true;
  const history=buildBuyHistory(draft);
  function clearCandidate(){selected=null;showCandidate=false;}
  function stage(next){draft=history.stage({...next,format:PRO_ROOM_FORMAT});clearCandidate();render();}
@@ -264,11 +266,11 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,uni
  const browse=btn('Browse prebuilt furniture',()=>{
   catalogHeading.focus({preventScroll:true});catalogHeading.scrollIntoView({block:'start',inline:'nearest'});
  });
- dialog.append(heading,checkout,note,browse,...(studio?[]:[starterPanel]),planHeading,planHint,select,coords,grid,snapControl,angle,swatches,undo,redo,eyedropper,
+ dialog.append(heading,checkout,note,browse,...(studio||storefront?[]:[starterPanel]),planHeading,planHint,select,coords,grid,snapControl,angle,swatches,undo,redo,eyedropper,
   btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),
   btn('Place / move',placeDraft),
   btn('New item',()=>{selected=null;showCandidate=true;snapCandidate();render();}),catalogPanel,list,usePanel,
-  ...(studio?[]:[make('h3','TGG Room Designer · offline'),
+  ...(studio||storefront?[]:[make('h3','TGG Room Designer · offline'),
   make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
   description,btn('Generate layout preview',()=>{
     const quote=changeRoom(save,draft,options);
