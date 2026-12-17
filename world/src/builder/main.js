@@ -1,4 +1,5 @@
 import './builder.css';
+import { gameMakerHandoff, gameMakerTarget } from './android-game-maker.js';
 import {
   AUTO_MODES,
   DEVICE_TARGETS,
@@ -1038,10 +1039,74 @@ function wireStatic() {
   $('preview-frame').addEventListener('load', () => setTimeout(inspectPreview, 2800));
 }
 
+function wireGameMaker() {
+  const controls = $('game-maker-targets');
+  const download = $('game-maker-export');
+  const summary = $('game-maker-summary');
+  let preset = null;
+
+  const syncPreset = () => {
+    const match = preset && state.type === preset.projectTypeId &&
+      state.dimension === preset.dimension && state.device === preset.deviceId &&
+      state.quality === preset.qualityId && state.mode === preset.mode;
+    controls.querySelectorAll('button').forEach(button => {
+      const selected = Boolean(match && button.dataset.makerTarget === preset.target);
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    download.disabled = !match;
+    summary.textContent = match
+      ? preset.label + ' target · ' + preset.input + ' · ' +
+        (qualityById(preset.qualityId)?.label || preset.qualityId) + '. Press Build Project when the executor is connected, or save this brief.'
+      : 'Pick a target to load a 3D game preset. Custom controls remain available below.';
+    return Boolean(match);
+  };
+
+  const select = (target) => {
+    const p = gameMakerTarget(target);
+    if (!p) return;
+    preset = p;
+    $('type-grid').querySelector('[data-type="game-3d"]').click();
+    $('dimension-segments').querySelector('[data-dimension="3d"]').click();
+    $('mode-segments').querySelector('[data-mode="new"]').click();
+    // Detecting the current browser may help suggest a profile, but an explicit
+    // target always wins. Reuse the existing form's state and build pipeline.
+    $('device-select').value = p.deviceId;
+    $('device-select').dispatchEvent(new Event('change'));
+    $('quality-select').value = p.qualityId;
+    $('quality-select').dispatchEvent(new Event('change'));
+    syncPreset();
+  };
+
+  controls.addEventListener('click', event => {
+    const button = event.target.closest('[data-maker-target]');
+    if (button) select(button.dataset.makerTarget);
+  });
+  for (const id of ['type-grid', 'dimension-segments', 'mode-segments'])
+    $(id).addEventListener('click', syncPreset);
+  for (const id of ['device-select', 'quality-select'])
+    $(id).addEventListener('change', syncPreset);
+  download.addEventListener('click', () => {
+    const draft = syncPreset() ? gameMakerHandoff(preset.target, $('brief').value) : null;
+    if (!draft) { toast('Enter a short project brief and choose a preset.'); return; }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }));
+    const link = Object.assign(document.createElement('a'), {
+      href: url, download: 'tgg-game-maker-' + preset.target + '-brief.json',
+    });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Brief saved. No build or publish was run.');
+  });
+
+  const requested = new URLSearchParams(location.search).get('maker');
+  if (requested) select(requested);
+}
+
 async function boot() {
   detectProfile();
   populateSelectors();
   wireStatic();
+  wireGameMaker();
   renderHistory();
   renderControls();
   try {
