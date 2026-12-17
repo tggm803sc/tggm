@@ -9,6 +9,31 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {uploadFile,downloadTransfer,getTransfer} from '../client.mjs';
 
+import {initCoreStore,createTask} from '../core-store.mjs';
+
+test('CONNECT returns a retry receipt only within its original project and adapter',async()=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-receipt-owner-test-'));
+  try{
+    await initCoreStore(temp);
+    const task={
+      schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),
+      requested_by:'test-request',project_id:'tgg-receipt-test',operation:'artifact.upload',
+      target_adapter:'tgg-relay',inputs:{description:'disposable fixture'},
+      approval:{required:false,policy:'test'},idempotency_key:'test-receipt-owner'
+    };
+    const receipt=await createTask(task);
+    const retry=await createTask({...task,task_id:crypto.randomUUID()});
+    assert.equal(retry.task_id,receipt.task_id);
+    await assert.rejects(createTask({...task,task_id:crypto.randomUUID(),target_adapter:'freebuff'}),
+      {message:'task_idempotency_owner_conflict'});
+    const otherProject=await createTask({...task,task_id:crypto.randomUUID(),project_id:'other-project'});
+    assert.notEqual(otherProject.task_id,receipt.task_id);
+    assert.equal((await createTask({...task,task_id:crypto.randomUUID()})).task_id,receipt.task_id);
+  }finally{
+    await fs.rm(temp,{recursive:true,force:true});
+  }
+});
+
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 async function freePort(){
   const server=net.createServer();
