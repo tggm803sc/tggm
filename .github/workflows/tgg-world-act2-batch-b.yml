@@ -30,8 +30,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
-      - name: Install the pinned Chromium headless shell
-        run: npx playwright install --with-deps --only-shell chromium
+      - name: Select the runner-installed Chromium
+        run: |
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome"
+          "$chrome" --version
+          echo "TGG_CHROMIUM=$chrome" >> "$GITHUB_ENV"
       - name: Run the real game with fresh disposable careers
         run: |
           node_modules/.bin/vite preview --host 127.0.0.1 --port 48742 --strictPort >/tmp/tgg-act2-preview.log 2>&1 &
