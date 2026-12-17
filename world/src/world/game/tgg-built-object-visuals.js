@@ -44,6 +44,7 @@ export function bindBuiltObjectVisual(model,def){
  if(!model||!def)return null;
  if(entries.has(model))return entries.get(model);
  const outputs=[],patterns=[],rotors=[],cones=[],seen=new Set();
+ const fiber=def.id==='tgg-build-spectrum-fiber-router';
  const screen=activeDisplay(def.id,def),neon=glowWave(def),speaker=audio(def.id,def)||def.shape==='tgg-ported-sub';
  model.traverse(mesh=>{
   if(mesh.name==='build-power-rotor'&&mesh.isGroup)rotors.push(mesh);
@@ -59,7 +60,7 @@ export function bindBuiltObjectVisual(model,def){
   }
  });
  if(!outputs.length&&!rotors.length&&!cones.length){entries.set(model,null);return null;}
- const entry={model,outputs,patterns,rotors,cones,speaker,neon,on:false,level:0,clock:0,seconds:0,remaining:0};
+ const entry={model,outputs,patterns,rotors,cones,speaker,neon,fiber,on:false,level:0,clock:0,seconds:0,remaining:0};
  entries.set(model,entry);
  return entry;
 }
@@ -103,7 +104,8 @@ export function stepBuiltObjectVisuals(scene,dt,lowMotion=false){
   const brightness=(1.60+wave*.14+beat*.25)*e.level;
   for(let j=0;j<e.outputs.length;j++){
    const channel=e.outputs[j];
-   channel.material.emissiveIntensity=channel.idle+brightness;
+   const pulse=e.fiber&&!lowMotion ? .64+.36*Math.sin(e.clock*4-j*1.05) : 1;
+   channel.material.emissiveIntensity=channel.idle+brightness*pulse;
   }
   for(let j=0;j<e.patterns.length;j++){
    const p=e.patterns[j];p.power.value=e.level;p.clock.value=lowMotion?0:e.seconds;

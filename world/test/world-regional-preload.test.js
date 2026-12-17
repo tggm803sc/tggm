@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nextRegionalPreload, createRegionalPreloader } from '../src/world/geo/regional-preload.js';
+import { TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { gateForScene } from '../src/world/geo/guidance.js';
 import { loadGeoPlace } from '../src/world/geo/dataset.js';
 
 const east = { x: 12, z: 24, heading: Math.PI / 2, speed: 12 };
@@ -11,7 +13,16 @@ test('predicts the physical road ahead, not the nearest road behind or across to
   assert.equal(nextRegionalPreload('scene-apartments', west), 'i77');
   assert.equal(nextRegionalPreload('scene-apartments', { ...east, z: 0 }), null);
   assert.equal(nextRegionalPreload('scene-apartments', { ...east, speed: -6 }), null);
-  assert.equal(nextRegionalPreload('scene-corridor', { x: 25, z: 64, heading: Math.PI, speed: 21 }, {destination:'chester'}), 'chester');
+  const returnGate=gateForScene('scene-corridor',{destination:'chester'});
+  const chesterApproach={x:0,z:returnGate.at+52,heading:Math.PI,speed:21};
+  assert.equal(nextRegionalPreload('scene-corridor',chesterApproach,{destination:'chester'}),'chester');
+  assert.equal(nextRegionalPreload('scene-corridor',{...chesterApproach,heading:0},{destination:'chester'}),null);
+  // The old town edge is no longer the interchange: don't preload from Main
+  // Street by the Fiber props, only from the actual eastbound handoff mouth.
+  const exit={x:TOWN_EXIT.triggerX-42,z:TOWN_EXIT.from.z-2.45,heading:Math.PI/2,speed:21};
+  assert.equal(nextRegionalPreload('scene-neighborhood',exit),'i77');
+  assert.equal(nextRegionalPreload('scene-neighborhood',{...exit,x:TOWN_EXIT.from.x}),null);
+  assert.equal(nextRegionalPreload('scene-neighborhood',{...exit,z:exit.z+16}),null);
   assert.equal(nextRegionalPreload('scene-corridor', { x: 4, z: 862, heading: 0, speed: 21 }), '721-east');
 });
 

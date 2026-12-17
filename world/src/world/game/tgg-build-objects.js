@@ -203,6 +203,21 @@ export function createTggCatalogVisual(def, materials = {}) {
       box(.058,.009,.019,.25,.997,.23,bright).name='build-power-indicator';
       break;
     }
+    case 'spectrum-fiber-router': {
+      // A small router and ONT on a floor stand; nothing rests on another purchase.
+      legs(.68,.31,.32,.10);
+      box(.94,.07,.91,0,.71,0,feet);
+      box(.67,.095,.64,0,.78,-.07,dark);
+      box(.82,.094,.66,0,.876,.01);
+      box(.77,.025,.034,0,.897,.35,silver);
+      for (const x of [-.33,.33]) rail([x,.89,-.24],[x*1.16,.975,-.28],.008,dark);
+      for (let i=0;i<4;i++) {
+        const led=mat(0x194462,.30,0,{emissive:0x168fff,emissiveIntensity:0});
+        const dot=box(.055,.018,.024,-.22+i*.146,.869,.353,led);
+        dot.name='build-power-indicator';
+      }
+      break;
+    }
     case 'speakers': {
       for (const x of [-.272,.272]) {
         box(.432,.97,.94,x,.485,0,surface);
@@ -363,5 +378,5 @@ export function createTggCatalogVisual(def, materials = {}) {
 const known = new Set([
   'sectional','recliner','bed','dining-chair','patio-chair','coffee-table','dining-table','counter',
   'island','desk','shelves','console','pads','booth','turntable','speakers','fridge','stove','microwave',
-  'sink','shower','toilet','plaque','neon','fan','plant','curtains','door','window',
+  'sink','shower','toilet','plaque','neon','fan','plant','curtains','door','window','spectrum-fiber-router',
 ].map(x=>'tgg-'+x));
