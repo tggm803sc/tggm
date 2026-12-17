@@ -1,0 +1,63 @@
+name: TGG Higgsfield Keyless V1 offline storyboard proof
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tgg-higgsfield/keyless-v1/**'
+      - 'world/scripts/verify-tgg-higgsfield-keyless.mjs'
+      - '.github/workflows/tgg-higgsfield-keyless-v1.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-higgsfield-keyless-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  keyless-storyboard-acceptance:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'codex/tgg-higgsfield-keyless-storyboard-v1-20261214' || github.head_ref == 'codex/tgg-os-tools-studio-release-candidate-20261214')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check keyless adapter and offline browser acceptance
+        run: |
+          node --check tgg-higgsfield/keyless-v1/storyboard.mjs
+          node --check tgg-higgsfield/keyless-v1/preview.mjs
+          node --check tgg-higgsfield/keyless-v1/export.mjs
+          node --check tgg-higgsfield/keyless-v1/keyless.test.mjs
+          node --check world/scripts/verify-tgg-higgsfield-keyless.mjs
+      - name: Install existing TGG World authored-storyboard dependency
+        run: npm ci --prefix world
+      - name: Run authored-storyboard and anti-unsafe-input tests
+        run: node --test tgg-higgsfield/keyless-v1/keyless.test.mjs
+      - name: Export keyless storyboard, camera paths, SVG stills and offline HTML
+        env:
+          TGG_HIGGSFIELD_ALLOWED_ROOT: ${{ runner.temp }}
+          TGG_HIGGSFIELD_PREVIEW_OUTPUT: ${{ runner.temp }}/tgg-higgsfield-keyless-v1
+          TGG_HIGGSFIELD_SCENE_ID: sc-air-01
+          TGG_BUILD_REF: ${{ github.event.pull_request.head.sha }}
+        run: node tgg-higgsfield/keyless-v1/export.mjs
+      - name: Install disposable Chromium on hosted runner
+        working-directory: world
+        run: npx playwright install --with-deps chromium
+      - name: Verify real offline Canvas play and scrub with network blocked
+        env:
+          TGG_HIGGSFIELD_PREVIEW_OUTPUT: ${{ runner.temp }}/tgg-higgsfield-keyless-v1
+        run: node world/scripts/verify-tgg-higgsfield-keyless.mjs
+      - name: Always upload keyless production-review artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-higgsfield-keyless-v1-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/tgg-higgsfield-keyless-v1/
+          retention-days: 7
+          if-no-files-found: warn

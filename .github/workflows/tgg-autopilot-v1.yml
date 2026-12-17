@@ -1,0 +1,52 @@
+name: TGG AUTOPILOT V1 read-only control tower
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tgg-autopilot-v1.yml'
+      - 'tgg-autopilot/**'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: tgg-autopilot-v1-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  read-only-control-tower:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && (github.head_ref == 'codex/tgg-autopilot-v1-control-tower-20261214' || github.head_ref == 'codex/tgg-os-tools-studio-release-candidate-20261214')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify Autopilot source is syntax-safe
+        run: |
+          node --check tgg-autopilot/v1/policy.mjs
+          node --check tgg-autopilot/v1/chester-ab.mjs
+          node --check tgg-autopilot/v1/github-readonly.mjs
+          node --check tgg-autopilot/v1/dashboard.mjs
+          node --check tgg-autopilot/v1/run.mjs
+      - name: Run deterministic safety, evidence and A/B regression suite
+        run: node --test tgg-autopilot/v1/control-tower.test.mjs
+      - name: Read exact-head GitHub CI/artifact evidence and build offline dashboard
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TGG_AUTOPILOT_OUTPUT: ${{ runner.temp }}/tgg-autopilot-v1-evidence
+        run: node tgg-autopilot/v1/run.mjs
+      - name: Upload review-only dashboard, evidence and repair plan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-autopilot-v1-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/tgg-autopilot-v1-evidence/
+          retention-days: 7
+          if-no-files-found: warn
