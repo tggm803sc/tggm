@@ -3,9 +3,11 @@ import {
   createRisk, createTask, createConcept, createLevelBlueprint, buildConceptPrompt, buildLevelPrompt,
   createInitialState, readGameProductionPack, summarizeGameProduction, validateProject, validateState,
 } from './domain.js';
+import { mountBuildIdentity } from './build-identity.js';
 import { mountBuildDesk } from './build-desk.js';
 
 mountBuildDesk();
+mountBuildIdentity();
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-game-production-supervisor-v1';
