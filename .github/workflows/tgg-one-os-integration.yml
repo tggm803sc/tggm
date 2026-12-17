@@ -1,0 +1,66 @@
+name: ONE TGG OS Integration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tgg-one-os/**'
+      - '.github/workflows/tgg-one-os-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: tgg-one-os-integration-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  integration-tests:
+    name: Verify five TGG integration gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax, invariants and negative regression checks
+        run: |
+          set -euo pipefail
+          node --check tgg-one-os/registry.mjs
+          node --check tgg-one-os/bridge.mjs
+          node --check tgg-one-os/collect.mjs
+          node --test tgg-one-os/bridge.test.mjs
+  evidence-dashboard:
+    name: Collect current five-PR evidence and safe handoffs
+    needs: integration-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read GitHub PRs, matching SHA workflow runs, and source contracts
+        env:
+          TGG_OUTPUT: ${{ runner.temp }}/one-tgg-os
+        run: |
+          set -euo pipefail
+          node tgg-one-os/collect.mjs --out "$TGG_OUTPUT"
+      - name: Archive dashboard, immutable CI snapshot, and preview-only handoffs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-tgg-os-integration-evidence
+          path: ${{ runner.temp }}/one-tgg-os/
+          retention-days: 7
+          if-no-files-found: warn
