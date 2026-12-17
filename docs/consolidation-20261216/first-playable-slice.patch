@@ -1664,6 +1664,80 @@ index 60015a4f9a920cb24685dfe9810886b70a24a37e..5ef31ca96debaf795109273c418fd1bd
    const circuit = data.liveCircuit;
    if (circuit?.venues?.length) {
      wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Live circuit' }));
+diff --git a/world/src/world/game/sedan-cockpit.js b/world/src/world/game/sedan-cockpit.js
+index 1e59e3241d75a18d9074863c8328854396aa8c3f..d8f1aba828881ba63f102aa1ae746704d499a9c7 100644
+--- a/world/src/world/game/sedan-cockpit.js
++++ b/world/src/world/game/sedan-cockpit.js
+@@ -300,7 +300,7 @@ export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0,
+ }
+ 
+ /** Build the sedan cab and return the same contract the van cockpit uses. */
+-export function buildSedanCockpit({ horizon = false } = {}) {
++export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = {}) {
+   const group = new THREE.Group();
+   group.name = 'sedan-cockpit';
+ 
+@@ -388,6 +388,7 @@ export function buildSedanCockpit({ horizon = false } = {}) {
+       bar.position.set(0, blade * 0.018, 0.014);
+       vent.add(bar);
+     }
++    batchFixedCabin?.(vent, new Set([aluminium]));
+     dashboard.add(vent);
+   });
+ 
+@@ -524,6 +525,9 @@ export function buildSedanCockpit({ horizon = false } = {}) {
+     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [-0.14, 0.62, 0.02]);
+     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [0.14, 0.62, 0.02]);
+     addShellTo(seat, 0.012, 0.36, 0.01, 0.004, accent, [0, 0.86, -0.135]);
++    // Keep the named seat group and the live cushion used by seat/fit checks.
++    // All other inputs here are freshly built, fixed surfaces of this seat.
++    batchFixedCabin?.(seat, new Set([seatCover, seatTrim, aluminium]), cushion);
+     seat.position.set(x, 0, z);
+     seats.add(seat);
+     return seat;
+@@ -574,6 +578,8 @@ export function buildSedanCockpit({ horizon = false } = {}) {
+     footwell.add(kick);
+   });
+ 
++  batchFixedCabin?.(footwell, new Set([footwellMat]));
++
+   // ---------------------------------------------------------------- pedals
+   const pedals = new THREE.Group();
+   pedals.name = 'sedan-pedals';
+diff --git a/world/src/world/game/sedan.js b/world/src/world/game/sedan.js
+index a1cfbde49e508c7b724f627bbea6517c8015c28d..280966d7da11e13868406d3837fc6cbccd3cebeb 100644
+--- a/world/src/world/game/sedan.js
++++ b/world/src/world/game/sedan.js
+@@ -40,7 +40,7 @@ const ROOF_BACK_Z = body.roofBackZ ?? -1.0;
+ // mesh through another transform owner: body uses the sprung pivot; spokes
+ // use each independent spin pivot. Glass, lenses, hands, controls, doors
+ // and authored name/fit anchors remain individually addressable.
+-function batchFixedSiblings(parent, materials, keep = null) {
++function batchFixedSiblings(parent, materials, keep = null, { ownsGeometry = false } = {}) {
+   const buckets = new Map();
+   for (const mesh of parent.children) {
+     if (!mesh.isMesh || !mesh.visible || mesh.name || mesh === keep || mesh.children.length ||
+@@ -71,6 +71,7 @@ function batchFixedSiblings(parent, materials, keep = null) {
+     batch.frustumCulled = first.frustumCulled;
+     batch.layers.mask = first.layers.mask;
+     parent.remove(...sources);
++    if (ownsGeometry) for (const source of sources) source.geometry.dispose();
+     parent.add(batch);
+   }
+ }
+@@ -100,7 +101,11 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
+ 
+   // The cabin is built before the side panels so each interior door card can
+   // be attached to its exterior hinge as one assembly.
+-  const cockpit = buildSedanCockpit({ horizon });
++  const cockpit = buildSedanCockpit({
++    horizon,
++    batchFixedCabin: batch ? (parent, materials, keep) =>
++      batchFixedSiblings(parent, materials, keep, { ownsGeometry: true }) : undefined,
++  });
+   const doors = {};
+ 
+   // --------------------------------------------------------------- lower body
 diff --git a/world/src/world/game/session.js b/world/src/world/game/session.js
 index 9af3513d091462d6f28b989ddc11f5441665d990..cc061da4c40cbba82fca2f582bbbdccb39edcc4d 100644
 --- a/world/src/world/game/session.js
@@ -1911,6 +1985,387 @@ index 0ddda9029c2dbcf4b1fa499569e4b09d1db83d4d..58bb42fbe57525b7613239a6ea60b3a7
    ];
  
    return {
+diff --git a/world/src/world/game/studio-2027.css b/world/src/world/game/studio-2027.css
+index 6ef39d9ad893e0a49ff9823a38b011bfc4f21402..5d1ab8f169c6aba3c0276e569e15172c1ede5205 100644
+--- a/world/src/world/game/studio-2027.css
++++ b/world/src/world/game/studio-2027.css
+@@ -789,3 +789,30 @@
+     flex: 1 1 100%;
+   }
+ }
++
++.w-console-timeline-row {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  min-width: 0;
++  font-size: 11px;
++  letter-spacing: .08em;
++  color: #ddd7ca;
++}
++.w-console-timeline-row .w-console-timeline {
++  flex: 1;
++  min-width: 0;
++  height: 44px;
++  margin: 0;
++  accent-color: #e8c078;
++  touch-action: pan-y;
++  cursor: pointer;
++}
++.w-console-timeline-row .w-console-timeline:disabled {
++  opacity: .5;
++  cursor: default;
++}
++.w-console-timeline-row .w-console-timeline:focus-visible {
++  outline: 2px solid #e8c078;
++  outline-offset: -2px;
++}
+diff --git a/world/src/world/game/studio-console-ui.js b/world/src/world/game/studio-console-ui.js
+index 99efbc43114456878e254bb3a5bb35407dca9295..9faee82fa2718f8790daed1124146dd080be03bd 100644
+--- a/world/src/world/game/studio-console-ui.js
++++ b/world/src/world/game/studio-console-ui.js
+@@ -12,6 +12,7 @@
+  * the take you keep.
+  */
+ import { h } from '../../ui/dom.js';
++import { studioSourcePosition, studioTrackOffset } from './studio-transport.js';
+ import {
+   AUDIO_ACCEPT,
+   CHAIN_PRESETS,
+@@ -182,6 +183,19 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+     });
+ 
+     // ------------------------------------------------------------- lanes ---
++    const timeline = h('input', {
++      class: 'w-console-timeline', type: 'range', min: '0', max: '1000', step: '1', value: '0',
++      disabled: true, 'aria-label': 'Playback position', 'aria-valuetext': 'No audio loaded',
++      oninput: () => {
++        state.seekPreview = Number(timeline.value) / 1000 * duration();
++        paintPosition(state.seekPreview);
++      },
++      onchange: () => seekTransport(Number(timeline.value) / 1000 * duration()),
++      onpointercancel: () => {
++        state.seekPreview = null;
++        paintPosition(state.offset);
++      },
++    });
+     const beatCanvas = h('canvas', { class: 'w-console-lane-canvas', 'aria-label': 'Beat waveform' });
+     const vocalCanvas = h('canvas', { class: 'w-console-lane-canvas', 'aria-label': 'Vocal waveform' });
+     const beatLine = h('span', { class: 'w-console-lane-sub', text: 'No beat loaded' });
+@@ -255,7 +269,10 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+       loop: false,
+       recording: false,
+       startedAt: 0,
++      startOffset: 0,
++      startRate: 1,
+       offset: 0,
++      seekPreview: null,
+       raf: 0,
+       meterRaf: 0,
+       saving: false,
+@@ -376,29 +393,61 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+       if (!ensureAudio()) return;
+       stopTransport(true);
+       const startAt = ctx.currentTime + 0.06;
+-      const offset = Math.min(state.offset, Math.max(0, duration() - 0.01));
+-      state.startedAt = startAt - offset;
+-      if (state.beat) {
+-        beatSource = ctx.createBufferSource();
+-        beatSource.buffer = state.beat.buffer;
+-        beatSource.loop = state.loop;
+-        beatSource.playbackRate.value = tuningRatio(state.tuningId);
+-        beatSource.connect(graph.beatBus);
+-        beatSource.start(startAt, offset);
+-      }
+-      if (state.vocal) {
+-        vocalSource = ctx.createBufferSource();
+-        vocalSource.buffer = state.vocal.buffer;
+-        vocalSource.loop = state.loop;
+-        vocalSource.playbackRate.value = tuningRatio(state.tuningId);
+-        vocalSource.connect(graph.bus);
+-        vocalSource.start(startAt, Math.min(offset, Math.max(0, state.vocal.buffer.duration - 0.01)));
++      const offset = state.offset >= duration() ? 0 : state.offset;
++      const rate = tuningRatio(state.tuningId);
++      state.startedAt = startAt;
++      state.startOffset = offset;
++      state.startRate = rate;
++
++      function startLane(lane, bus) {
++        if (!lane) return null;
++        const cue = studioTrackOffset(offset, lane.buffer.duration, state.loop);
++        if (cue === null) return null;
++        const source = ctx.createBufferSource();
++        source.buffer = lane.buffer;
++        source.loop = state.loop;
++        source.playbackRate.value = rate;
++        source.connect(bus);
++        source.start(startAt, cue);
++        return source;
+       }
++
++      beatSource = startLane(state.beat, graph.beatBus);
++      vocalSource = startLane(state.vocal, graph.bus);
+       state.playing = true;
+       playBtn.textContent = '■ Stop';
+       tick();
+     }
+ 
++    function paintPosition(seconds) {
++      const total = duration();
++      timeline.disabled = !total;
++      const ratio = total ? Math.max(0, Math.min(1, seconds / total)) : 0;
++      if (state.seekPreview === null) timeline.value = String(Math.round(ratio * 1000));
++      const position = formatClock(seconds);
++      const label = total ? position + ' of ' + formatClock(total) : 'No audio loaded';
++      if (clock.textContent !== position) clock.textContent = position;
++      if (timeline.getAttribute('aria-valuetext') !== label) timeline.setAttribute('aria-valuetext', label);
++      paintAll(ratio);
++    }
++
++    function readPosition(loop = state.loop) {
++      return studioSourcePosition({
++        now: ctx.currentTime, startAt: state.startedAt, offset: state.startOffset,
++        rate: state.startRate, length: duration(), loop,
++      });
++    }
++
++    function seekTransport(seconds) {
++      state.seekPreview = null;
++      state.offset = seconds;
++      if (state.playing && seconds < duration()) playTransport();
++      else {
++        if (state.playing) stopTransport(true);
++        paintPosition(seconds);
++      }
++    }
++
+     function stopTransport(keepOffset = false) {
+       if (beatSource) {
+         try {
+@@ -418,41 +467,37 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+         vocalSource.disconnect();
+         vocalSource = null;
+       }
+-      if (state.playing) {
+-        state.offset = keepOffset ? state.offset : 0;
+-      }
++      if (!keepOffset) state.offset = 0;
++      state.seekPreview = null;
+       state.playing = false;
+       playBtn.textContent = '▶ Play';
+       if (state.raf) cancelAnimationFrame(state.raf);
+       state.raf = 0;
+-      if (!keepOffset) {
+-        clock.textContent = formatClock(0);
+-        paintAll(0);
+-      }
++      if (!keepOffset) paintPosition(0);
+     }
+ 
+     function tick() {
+       if (!state.playing) return;
+-      const elapsed = Math.max(0, ctx.currentTime - state.startedAt);
+-      const total = duration() || 1;
+-      const played = state.loop ? (elapsed % total) / total : Math.min(1, elapsed / total);
+-      state.offset = state.loop ? elapsed % total : Math.min(elapsed, total);
+-      clock.textContent = formatClock(state.offset);
+-      paintAll(played);
+-      if (!state.loop && elapsed >= total) {
+-        stopTransport();
+-        state.offset = 0;
++      state.offset = readPosition();
++      if (!state.loop && state.offset >= duration()) {
++        const preview = state.seekPreview;
++        stopTransport(true);
++        state.seekPreview = preview;
++        paintPosition(preview ?? state.offset);
+         return;
+       }
++      if (state.seekPreview === null) paintPosition(state.offset);
+       state.raf = requestAnimationFrame(tick);
+     }
+ 
+     function toggleLoop() {
++      if (state.playing) state.offset = readPosition();
+       state.loop = !state.loop;
+       loopBtn.textContent = state.loop ? 'Loop on' : 'Loop off';
+       loopBtn.setAttribute('aria-pressed', String(state.loop));
+-      if (beatSource) beatSource.loop = state.loop;
+-      if (vocalSource) vocalSource.loop = state.loop;
++      // Re-cue both sources at the currently audible position; simply
++      // toggling .loop on an ended source cannot bring that lane back.
++      if (state.playing) playTransport();
+     }
+ 
+     function paintAll(playedRatio) {
+@@ -479,6 +524,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+           const data = buffer.getChannelData(channel);
+           for (let index = 0; index < data.length; index += 1) mono[index] += data[index] / buffer.numberOfChannels;
+         }
++        stopTransport();
+         state.beat = {
+           name: file.name,
+           buffer,
+@@ -491,7 +537,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+           sampleRate: buffer.sampleRate,
+           channels: buffer.numberOfChannels,
+         });
+-        paintAll(0);
++        paintPosition(0);
+         status.textContent = 'Beat loaded. Press play, or record over it.';
+         bounceBtn.disabled = false;
+         // A beat-only session is still a session: it can be named and kept.
+@@ -746,9 +792,10 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+ 
+     /** Put a decoded take in the lane and let it be bounced and kept. */
+     function applyTake(take) {
++      stopTransport();
+       state.vocal = take;
+       vocalLine.textContent = `Vocal take · ${formatClock(take.buffer.duration)} · ${state.presetId} chain`;
+-      paintAll(0);
++      paintPosition(0);
+       bounceBtn.disabled = false;
+       releaseBtn.disabled = false;
+     }
+@@ -821,6 +868,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+     function setTuning(id) {
+       const next = tuningById(id);
+       if (state.tuningId === next.id) return;
++      if (state.playing) state.offset = readPosition();
+       state.tuningId = next.id;
+       paintTuning();
+       // A running transport keeps its offset and adopts the new pitch, so the
+@@ -1241,6 +1289,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+             h('div', { class: 'w-console-title' }, titleInput, closeBtn),
+           ),
+           h('div', { class: 'w-console-transport' }, playBtn, clock, loopBtn, h('label', { class: 'w-console-bpm-label' }, h('span', { text: 'BPM' }), bpmInput), tuningRow),
++          h('label', { class: 'w-console-timeline-row' }, h('span', { text: 'Timeline' }), timeline),
+         ),
+         h(
+           'div',
+@@ -1319,7 +1368,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
+ 
+     bounceBtn.disabled = true;
+     releaseBtn.disabled = true;
+-    paintAll(0);
++    paintPosition(0);
+     paintTuning();
+     paintSessionSelect();
+     // The console is a modal in its own layer: a cutscene, the Atlas or the
+diff --git a/world/src/world/game/studio-take-ui.js b/world/src/world/game/studio-take-ui.js
+index eb00b974d43be322bdfd907af3c2a95c8e92cc7c..3c1b31f6bb773b62e04411966cdf763ed9bda5b2 100644
+--- a/world/src/world/game/studio-take-ui.js
++++ b/world/src/world/game/studio-take-ui.js
+@@ -1,10 +1,9 @@
+ /**
+  * Studio 808 — the take lane.
+  *
+- * Three stages, one overlay, no new persistence: choose the beat, hold the
+- * twelve-marker pass with Space or the tap button, then decide how the record
+- * should sound. The overlay resolves with the scored take; the session settles
+- * it through the booked-rate path that already exists.
++ * One overlay, no new persistence: choose the beat, hold the twelve-marker
++ * pass with Space or the tap button, pick the mix, and review the result.
++ * Only keeping the take sends a score to the existing booked-rate settlement.
+  *
+  * The lane judges on timestamps, not frames, so a slow device or a throttled
+  * tab costs the player the picture, never the hit.
+@@ -50,6 +49,12 @@ export function mountStudioTake({ root, audio = null } = {}) {
+       stageHost.appendChild(node);
+     }
+ 
++    function releaseLaneInput() {
++      if (!state.keyHandler) return;
++      window.removeEventListener('keydown', state.keyHandler, true);
++      state.keyHandler = null;
++    }
++
+     // ------------------------------------------------------------- stage 1 --
+     function beatStage() {
+       heading.textContent = 'Pick the beat';
+@@ -201,7 +206,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
+       );
+ 
+       function finishPass() {
+-        clearStage();
++        releaseLaneInput();
+         mixStage();
+       }
+ 
+@@ -250,7 +255,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
+         h(
+           'div',
+           { class: 'w-take-step' },
+-          h('p', { class: 'w-take-hint', text: 'The mix moves weight against consistency. One decision, no undo.' }),
++          h('p', { class: 'w-take-hint', text: 'The mix moves weight against consistency. You can review the score before keeping the take.' }),
+           cards,
+           h('div', { class: 'w-take-actions' }, finishBtn),
+         ),
+@@ -259,7 +264,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
+ 
+     // ------------------------------------------------------------- result ---
+     function resultStage() {
+-      heading.textContent = 'The take';
++      heading.textContent = 'Review the take';
+       const score = scoreTake({ beatId: state.beat.id, mixId: state.mixId, hits: state.hits });
+       const stats = h(
+         'div',
+@@ -273,9 +278,15 @@ export function mountStudioTake({ root, audio = null } = {}) {
+       const finishBtn = h('button', {
+         type: 'button',
+         class: 'w-btn primary',
+-        text: 'Cut it and step out',
++        text: 'Keep this take',
+         onclick: () => finish(score),
+       });
++      const discardBtn = h('button', {
++        type: 'button',
++        class: 'w-btn ghost',
++        text: 'Discard this take',
++        onclick: () => finish(null),
++      });
+       setStage(
+         h(
+           'div',
+@@ -283,7 +294,8 @@ export function mountStudioTake({ root, audio = null } = {}) {
+           h('div', { class: `w-take-grade grade-${score.grade}` }, h('strong', { text: score.grade }), h('span', { text: score.gradeLabel })),
+           stats,
+           notes,
+-          h('div', { class: 'w-take-actions' }, finishBtn),
++          h('p', { class: 'w-take-hint', text: 'Keep this score as an in-game take, or discard it and keep your booking. Nothing is uploaded or released here.' }),
++          h('div', { class: 'w-take-actions' }, finishBtn, discardBtn),
+         ),
+       );
+       if (audio) (score.grade === 'S' || score.grade === 'A' ? audio.success : audio.fail)?.();
+@@ -293,7 +305,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
+       if (state.done) return;
+       state.done = true;
+       clearStage();
+-      if (state.keyHandler) window.removeEventListener('keydown', state.keyHandler, true);
++      releaseLaneInput();
+       overlay.remove();
+       resolve(score);
+     }
+diff --git a/world/src/world/game/studio-transport.js b/world/src/world/game/studio-transport.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9713bb60a532bba9a2e3d4901cb3a18c6650ba75
+--- /dev/null
++++ b/world/src/world/game/studio-transport.js
+@@ -0,0 +1,14 @@
++/** Source (waveform) seconds, not wall-clock seconds. Web Audio schedules
++ * against its own clock so dropped drawing frames cannot drift the playhead. */
++export function studioSourcePosition({ now, startAt, offset = 0, rate = 1, length, loop = false }) {
++  if (!Number.isFinite(length) || length <= 0) return 0;
++  const position = Math.max(0, offset + Math.max(0, now - startAt) * rate);
++  return loop ? position % length : Math.min(position, length);
++}
++
++/** A short lane is silent after it ends unless its per-source loop is on. */
++export function studioTrackOffset(position, length, loop = false) {
++  if (!Number.isFinite(position) || !Number.isFinite(length) || length <= 0) return null;
++  const cue = Math.max(0, position);
++  return loop ? cue % length : cue < length ? cue : null;
++}
 diff --git a/world/src/world/geo/guidance.js b/world/src/world/geo/guidance.js
 index 1a2d682170c4b62bfbe0e104adf16c1379d04f24..a5c6e9675431a9d0b30edf4304a41f6be277b9e5 100644
 --- a/world/src/world/geo/guidance.js
@@ -2793,6 +3248,44 @@ index 0000000000000000000000000000000000000000..11b1f5025e7774e817576fc1dab8341a
 +  plant.geometry.computeBoundingBox();
 +  assert.ok(plant.geometry.boundingBox.max.y<1.4 && plant.geometry.boundingBox.min.y> -1e-5);
 +});
+diff --git a/world/test/world-horizon-shell-batching.test.js b/world/test/world-horizon-shell-batching.test.js
+index c5718e33885b8d7ea9dcc0e308e1281dc83030d1..8544e02cbddfea059bd24c03b982432dc2d1b169 100644
+--- a/world/test/world-horizon-shell-batching.test.js
++++ b/world/test/world-horizon-shell-batching.test.js
+@@ -88,3 +88,33 @@ test('Door, paint, glazing, lighting, named mount and rotating wheels stay indep
+   updateVehicleLighting(vehicle,{brake:1,reverse:true});
+   assert.ok(reverseMaterial.color.toArray().every(n=>n>1));
+ });
++
++
++test('Horizon batches only fixed cabin surfaces and preserves every seat cushion and control mount', () => {
++  const before = makeSedan(horizon, { batchHorizon: false });
++  const after = makeSedan(horizon);
++  const beforeCabin = before.getObjectByName('sedan-cockpit');
++  const afterCabin = after.getObjectByName('sedan-cockpit');
++  assert.equal(draws(beforeCabin) - draws(afterCabin), 19);
++  assertSameVertexMultiset(submittedVertices(beforeCabin), submittedVertices(afterCabin));
++  const seatNames = ['front-left', 'front-right', 'rear-left', 'rear-right'].map(id => 'sedan-seat-' + id);
++  for (const name of seatNames) {
++    const reference = before.getObjectByName(name);
++    const seat = after.getObjectByName(name);
++    assert.equal(seat.userData.cushion.parent, seat);
++    assert.ok(after.userData.seatCushions.includes(seat.userData.cushion));
++    assert.deepEqual(seat.userData.cushion.position.toArray(), reference.userData.cushion.position.toArray());
++    assert.equal(seat.children.length, reference.children.length - 3);
++  }
++  const mountNames = ['sedan-steering-wheel', 'sedan-wheel-grip-left', 'sedan-wheel-grip-right',
++    'sedan-brake-pedal', 'sedan-accelerator-pedal', 'sedan-toe-contact-brake', 'sedan-toe-contact-accelerator',
++    'sedan-dome-light', 'sedan-rearview-mirror', 'sedan-gear-selector', 'horizon-status-screen'];
++  for (const name of mountNames) {
++    const reference = before.getObjectByName(name);
++    const mount = after.getObjectByName(name);
++    assert.ok(reference && mount, name);
++    assert.equal(draws(mount), draws(reference), name);
++    assert.deepEqual(mount.position.toArray(), reference.position.toArray(), name);
++  }
++  assert.ok(!makeSedan().getObjectByName('horizon-fixed-surface-batch'));
++});
 diff --git a/world/test/world-journey-phone.test.js b/world/test/world-journey-phone.test.js
 index f70470537b929e81f708754594fd8a3b43d6e67a..48e2d9889b9a11cb51be78e597482b1fbd33c4f0 100644
 --- a/world/test/world-journey-phone.test.js
@@ -2878,3 +3371,122 @@ index 800ae11dbedb50d75ec10849e9114b6fbde88cf5..a6fbb955f0cd1896e3df0bb75c82f822
    assert.equal(find(hub.root, /Review full balance/).disabled, true);
    find(hub.root, /Review \$860 payment/).events.click();
    assert.equal(writes, 0);
+diff --git a/world/test/world-studio-take-review.test.js b/world/test/world-studio-take-review.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..e047bb7d2bf1e84cf7672fe826601b17db0a6e5d
+--- /dev/null
++++ b/world/test/world-studio-take-review.test.js
+@@ -0,0 +1,86 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mountStudioTake } from '../src/world/game/studio-take-ui.js';
++import { installDom } from './fixtures/headless-dom.js';
++
++function reviewFixture(t) {
++  const dom = installDom();
++  t.after(() => dom.restore());
++  const root = dom.createElement('div');
++  const keys = new Set();
++  window.addEventListener = (type, handler) => { if (type === 'keydown') keys.add(handler); };
++  window.removeEventListener = (type, handler) => { if (type === 'keydown') keys.delete(handler); };
++
++  let now = 700;
++  let frame = null;
++  let nextFrame = 0;
++  t.mock.method(globalThis.performance, 'now', () => now);
++  function setTimer(name, ready) {
++    const prior = Object.getOwnPropertyDescriptor(globalThis, name);
++    Object.defineProperty(globalThis, name, { configurable: true, value: ready });
++    t.after(() => prior ? Object.defineProperty(globalThis, name, prior) : delete globalThis[name]);
++  }
++  setTimer('requestAnimationFrame', (callback) => {
++    frame = { id: ++nextFrame, callback };
++    return frame.id;
++  });
++  setTimer('cancelAnimationFrame', (id) => { if (frame?.id === id) frame = null; });
++
++  function button(label) {
++    const match = root.querySelectorAll('button').find((node) => node.textContent === label);
++    assert.ok(match, `missing button “${label}”`);
++    return match;
++  }
++
++  function runToReview() {
++    button('Start the take ▸').click();
++    assert.equal(keys.size, 1, 'Space is captured only to play the lane');
++    const lane = root.querySelector('.w-take-lane');
++    const start = Number(lane.dataset.startAt);
++    const step = Number(lane.dataset.stepMs);
++    let consumed = 0;
++    for (let hit = 0; hit < 12; hit += 1) {
++      now = start + hit * step;
++      for (const handler of keys) {
++        handler({ code: 'Space', preventDefault() { consumed += 1; }, stopPropagation() {} });
++      }
++    }
++    assert.equal(consumed, 12);
++    now = start + step * 12 + 2000;
++    const { callback } = frame;
++    frame = null;
++    callback();
++    assert.equal(keys.size, 0, 'the timing pass must not steal keyboard Space from Mix or Review');
++    button('Print the mix ▸').click();
++    assert.equal(root.querySelector('.w-take-heading').textContent, 'Review the take');
++    assert.match(root.textContent, /Nothing is uploaded or released here/);
++    assert.equal(keys.size, 0);
++  }
++  return { root, runToReview, button };
++}
++
++test('the scored take waits for an explicit Keep decision and reports one result', async (t) => {
++  const { root, runToReview, button } = reviewFixture(t);
++  const results = [];
++  const task = mountStudioTake({ root }).then((take) => results.push(take));
++  runToReview();
++  await Promise.resolve();
++  assert.deepEqual(results, [], 'scoring and opening Review must not submit a take');
++  const keep = button('Keep this take');
++  keep.click();
++  keep.click();
++  await task;
++  assert.equal(results.length, 1);
++  assert.equal(results[0].perfect, 12);
++  assert.equal(results[0].grade, 'S');
++  assert.equal(root.querySelector('.w-take'), null);
++});
++
++test('discarding a reviewed take returns no settlement payload', async (t) => {
++  const { root, runToReview, button } = reviewFixture(t);
++  const task = mountStudioTake({ root });
++  runToReview();
++  button('Discard this take').click();
++  assert.equal(await task, null);
++  assert.equal(root.querySelector('.w-take'), null);
++});
+diff --git a/world/test/world-studio-transport.test.js b/world/test/world-studio-transport.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..3be037c375f1140a5dda5d228f7b1279cc9070fc
+--- /dev/null
++++ b/world/test/world-studio-transport.test.js
+@@ -0,0 +1,21 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { studioSourcePosition, studioTrackOffset } from '../src/world/game/studio-transport.js';
++
++test('varispeed follows the sample clock, holds the cue before the Web Audio start, and wraps at source length', () => {
++  const cue = { startAt: 10, offset: 3, rate: 1.2, length: 8 };
++  assert.equal(studioSourcePosition({ ...cue, now: 9.99 }), 3);
++  assert.equal(studioSourcePosition({ ...cue, now: 12.5 }), 6);
++  assert.equal(studioSourcePosition({ ...cue, now: 15 }), 8);
++  assert.equal(studioSourcePosition({ ...cue, now: 15, loop: true }), 1);
++  assert.equal(studioSourcePosition({ ...cue, now: 12.5, rate: 0.8 }), 5);
++  assert.equal(studioSourcePosition({ ...cue, now: 12.5, length: 0 }), 0);
++});
++
++test('seeking never replays the last syllable of a short take, and per-source loop wraps safely', () => {
++  assert.equal(studioTrackOffset(1.25, 3), 1.25);
++  assert.equal(studioTrackOffset(3, 3), null);
++  assert.equal(studioTrackOffset(7, 3), null);
++  assert.equal(studioTrackOffset(7, 3, true), 1);
++  assert.equal(studioTrackOffset(0, 0, true), null);
++});

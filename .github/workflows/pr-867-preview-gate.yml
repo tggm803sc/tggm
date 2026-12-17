@@ -26,8 +26,8 @@ jobs:
       AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
       AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
       MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
-      EXPECTED_PATCH_SHA256: f83c3e390ce9d9e9006a5ff9a3d5f3295a61be2634f2cc3354b61536f6a5f09f
-      EXPECTED_PATCHED_TREE: 17a98b6d4cb41bdc413a8b5384c78b7d23b1dd2f
+      EXPECTED_PATCH_SHA256: 0274cd94c8fdbbe2b201756c0d1e88b71d2cf23d1b85cd752b82c19600b868e3
+      EXPECTED_PATCHED_TREE: f9ca8d0f0b37c0262716a979771b0250698fbed9
       PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
       SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
       LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
@@ -183,6 +183,15 @@ jobs:
           world/test/world-bookings.test.js
           world/test/world-family-living-plant-finish.test.js
           world/test/world-rent-office.test.js
+          world/src/world/game/sedan-cockpit.js
+          world/src/world/game/sedan.js
+          world/src/world/game/studio-2027.css
+          world/src/world/game/studio-console-ui.js
+          world/src/world/game/studio-take-ui.js
+          world/src/world/game/studio-transport.js
+          world/test/world-horizon-shell-batching.test.js
+          world/test/world-studio-take-review.test.js
+          world/test/world-studio-transport.test.js
           PATHS
           git worktree add --detach "$work" "$AUDITED_BASE_SHA"
           [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
@@ -200,7 +209,7 @@ jobs:
                   raise SystemExit('patch includes binary, rename, or unexpected record')
               got.append(fields[2])
           if records[-1] or sorted(got) != expected:
-              raise SystemExit('patch does not target exactly the forty-six approved source/test paths')
+              raise SystemExit('patch does not target exactly the fifty-five approved source/test paths')
           PY
           git -C "$work" apply --check --index "$patch"
           git -C "$work" apply --index "$patch"
@@ -218,14 +227,18 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_PIN }}
-      - name: Syntax-check the forty-six patched modules and carrier smoke
+      - name: Syntax-check the fifty-five patched modules and carrier smoke
         id: syntax
         shell: bash
         run: |
           set -euo pipefail
           [[ "$(node --version)" == "v$NODE_PIN" ]]
           while IFS= read -r path; do
-            node --check "$TGG_GATE_DIR/source/$path"
+            case "$path" in
+              *.js|*.mjs|*.cjs) node --check "$TGG_GATE_DIR/source/$path" ;;
+              world/src/world/game/studio-2027.css) ;; # Parsed by the required Vite build below.
+              *) echo "no syntax gate defined for $path" >&2; exit 1 ;;
+            esac
           done < "$TGG_GATE_DIR/allowed-playable-paths"
           node --check "$TGG_GATE_DIR/first-playable-smoke.mjs"
           node --check "$TGG_GATE_DIR/chester-road-smoke.mjs"

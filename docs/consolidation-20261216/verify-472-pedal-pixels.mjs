@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const TREE='17a98b6d4cb41bdc413a8b5384c78b7d23b1dd2f';
+const TREE='f9ca8d0f0b37c0262716a979771b0250698fbed9';
 const hashes={
   'body-preview.html':'ac6e98f7a4b47908994049c156cb468be036b97e07594b64596db6fbad800a18',
   'src/world/game/body-preview.js':'6530136c8ff80f341b42a306e86f941a8c07fbc70349f6afaa6d5feae5c8cb56',
