@@ -44,6 +44,33 @@ async function createLife(page, intercept) {
   await page.waitForFunction(() => window.__TGG_WORLD__?.session?.debugPose().scene === 'scene-family-home', null, { timeout: 90000 });
 }
 
+async function checkGameAssets(page) {
+  const saved=()=>page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1'));
+  await page.keyboard.press('p');
+  const phone=page.locator('.w-phone');
+  await phone.getByRole('button',{name:'Phone home',exact:true}).tap();
+  await phone.getByRole('button',{name:/^Profile( |$)/i}).first().tap();
+  await phone.getByRole('button',{name:'Change look',exact:true}).tap();
+  await page.getByRole('button',{name:'3D Builder',exact:true}).tap();
+  const builder=page.getByRole('dialog',{name:'TGG 3D World Builder'});
+  const before=await saved();
+  const stats=builder.locator('.w-builder-stat').first();
+  const workshop=await stats.innerText();
+  await builder.getByRole('tab',{name:/Game Assets/}).tap();
+  await builder.getByRole('button',{name:'Preview Meridian Horizon',exact:true}).tap();
+  await builder.locator('[data-game-preview="world-horizon"]').waitFor();
+  await builder.locator('.w-builder-viewport canvas').waitFor({state:'visible'});
+  const measured=await stats.innerText();
+  assert.match(measured,/^[1-9][\d,]* meshes · [1-9][\d,]* triangles · [1-9][\d,]* materials$/);
+  assert.notEqual(measured,workshop,'preview must replace the Workshop mesh counts');
+  assert.equal(await builder.getByRole('button',{name:/save current scene|approve for world|export glb/i}).count(),0);
+  await page.screenshot({path:path.join(evidenceDir,'builder-meridian-horizon.png'),timeout:15000});
+  await builder.getByRole('tab',{name:/Workshop/}).tap();
+  assert.equal(await stats.innerText(),workshop,'leaving restores the editable Workshop subject');
+  assert.equal(await saved(),before,'asset review must not write the career save');
+  return {asset:'Meridian Horizon',stats:measured,workshopRestored:true,careerUnchanged:true};
+}
+
 async function readState(page) {
   return page.evaluate(() => {
     const session = window.__TGG_WORLD__?.session;
@@ -199,6 +226,7 @@ async function runCase(name, mode) {
     await wake(page);
     entry.walk = await walk(page, path.join(evidenceDir, `${name}.png`));
     assertVisibleLicensed(entry.walk);
+    if(mode==='normal') entry.builderGameAssets=await checkGameAssets(page);
     assert.deepEqual(entry.errors, [], 'uncaught browser exceptions');
     entry.ok = true;
     console.log(`PASS ${name}: ${entry.loaded.identity.variant} Casual Man, touchscreen walk, ${entry.walk.body.visibleTriangles} visible skinned triangles`);

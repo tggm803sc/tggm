@@ -58,11 +58,13 @@ import {
   worldHandoff,
 } from '../builder/library.js';
 import { MATERIAL_PRESETS, describeMaterial, materialFromPreset, normaliseMaterial, validateMaterial } from '../builder/materials.js';
+import { GAME_ASSETS } from '../builder/game-assets.js';
 import { checkGlb } from '../builder/gltf.js';
 import { buildApprovedBuilderPackage } from '../builder/world-package.js';
 
 const TABS = [
   { id: 'capture', label: 'Capture', icon: '📷' },
+  { id: 'game-assets', label: 'Game Assets', icon: '▦' },
   { id: 'workshop', label: 'Workshop', icon: '🧱' },
   { id: 'materials', label: 'Material Lab', icon: '🎨' },
   { id: 'rig', label: 'Rig & Motion', icon: '🦴' },
@@ -162,6 +164,7 @@ export function openWorldBuilder({
   let transform = { scale: 1, rotateY: 0, lift: 0 };
   let currentRecordId = null;
   let sourceLabel = 'New scene';
+  let gameAsset=null, gameAssetLoading=null, gameAssetMessage='', gameAssetRequest=0;
   let sceneMode = 'primitive';
   let disposed = false;
   let rigCharacter = null;
@@ -329,7 +332,7 @@ export function openWorldBuilder({
             : 'paused at rest · jaw 0.00';
         }
       }
-      const target = new THREE.Vector3(0, sceneMode === 'rig' ? 1.5 : 0.55, 0);
+      const target = new THREE.Vector3(0, activeTab !== 'game-assets' && sceneMode === 'rig' ? 1.5 : 0.55, 0);
       camera.position.set(
         target.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.distance,
         target.y + Math.sin(orbit.pitch) * orbit.distance,
@@ -380,7 +383,7 @@ export function openWorldBuilder({
   }
 
   function refreshStats() {
-    const stats = sceneStats(subject);
+    const stats = sceneStats(activeTab==='game-assets'?gameAsset?.object:subject);
     statsLine.textContent = `${stats.meshes} meshes · ${stats.triangles.toLocaleString()} triangles · ${stats.materials} materials`;
   }
 
@@ -1134,13 +1137,76 @@ export function openWorldBuilder({
     );
   }
 
+  function releaseGameAsset(preview) {
+    if(!preview)return;
+    preview.frame?.removeFromParent();
+    const geometries=new Set(), materials=new Set();
+    preview.object.traverse(node=>{
+      if(!node.isMesh)return;
+      if(node.geometry)geometries.add(node.geometry);
+      for(const mat of Array.isArray(node.material)?node.material:[node.material]){
+        if(mat)materials.add(mat);
+      }
+    });
+    for(const geometry of geometries)geometry.dispose();
+    // District rack finishes are shared by the real world and must not be disposed here.
+    if(!preview.sharedMaterials)for(const mat of materials)mat.dispose();
+  }
+
+  async function previewGameAsset(entry) {
+    if(!turntable)return;
+    const request=++gameAssetRequest;
+    gameAssetLoading=entry.id;gameAssetMessage='';render();
+    try {
+      const result=await entry.create();
+      if(disposed||activeTab!=='game-assets'||request!==gameAssetRequest){releaseGameAsset(result);return;}
+      const bounds=new THREE.Box3().setFromObject(result.object);
+      const size=bounds.getSize(new THREE.Vector3());
+      const centre=bounds.getCenter(new THREE.Vector3());
+      if(bounds.isEmpty()||!Number.isFinite(size.length())||size.length()===0){
+        releaseGameAsset(result);
+        throw Error('The source returned no viewable geometry.');
+      }
+      const frame=new THREE.Group();
+      frame.scale.setScalar(2.1/Math.max(size.x,size.y,size.z));
+      result.object.position.sub(new THREE.Vector3(centre.x,bounds.min.y,centre.z));
+      frame.add(result.object);
+      releaseGameAsset(gameAsset);
+      gameAsset={...result,frame,entry};turntable.add(frame);
+    } catch(error) {
+      if(request!==gameAssetRequest||disposed)return;
+      gameAssetMessage='Preview unavailable: '+String(error?.message||error);
+    } finally {
+      if(request===gameAssetRequest&&!disposed&&activeTab==='game-assets'){
+        gameAssetLoading=null;render();
+      }
+    }
+  }
+
+  function renderGameAssets() {
+    panel.innerHTML='';
+    panel.append(h('section',{class:'w-builder-block','aria-label':'Shipped game assets'},
+      h('span',{class:'w-label',text:'Shipped game assets'}),
+      h('p',{class:'w-fineprint',text:'Read-only. Preview meshes already used in TGG World without importing, editing or saving them.'}),
+      ...GAME_ASSETS.map(entry=>h('div',{class:'w-builder-block'},
+        h('strong',{text:entry.title}),
+        h('p',{class:'w-fineprint',text:entry.kind+' · '+entry.source}),
+        h('button',{class:'w-btn',type:'button',text:'Preview '+entry.title,disabled:!turntable||gameAssetLoading===entry.id,onclick:()=>previewGameAsset(entry)}))),
+      !turntable?h('p',{class:'w-fineprint',text:'Asset information is available, but this device cannot open the 3D viewport.'}):null,
+      h('p',{role:'status',text:gameAssetLoading?'Loading game geometry…':gameAssetMessage}),
+      gameAsset?h('p',{class:'w-fineprint','data-game-preview':gameAsset.entry.id,text:'Viewing '+gameAsset.entry.title+' · sizes fitted to viewport; counts are measured from its mesh.'}):null
+    ));
+  }
+
   function render() {
     tabStrip.querySelectorAll('.w-builder-tab').forEach((button) => {
       const active = button.dataset.tab === activeTab;
       button.classList.toggle('active', active);
       button.setAttribute('aria-selected', active ? 'true' : 'false');
     });
-    if (activeTab === 'capture') renderCapture();
+    if(subject)subject.visible=activeTab!=='game-assets';
+    if (activeTab === 'game-assets') renderGameAssets();
+    else if (activeTab === 'capture') renderCapture();
     else if (activeTab === 'workshop') renderWorkshop();
     else if (activeTab === 'materials') renderMaterials();
     else if (activeTab === 'rig') renderRig();
@@ -1162,6 +1228,10 @@ export function openWorldBuilder({
           role: 'tab',
           'data-tab': tab.id,
           onclick: () => {
+            if(activeTab==='game-assets'&&tab.id!==activeTab){
+              gameAssetRequest++;gameAssetLoading=null;gameAssetMessage='';
+              releaseGameAsset(gameAsset);gameAsset=null;
+            }
             activeTab = tab.id;
             render();
           },
@@ -1176,6 +1246,7 @@ export function openWorldBuilder({
     if (disposed) return;
     disposed = true;
     window.removeEventListener('keydown', onKey);
+    gameAssetRequest++;releaseGameAsset(gameAsset);gameAsset=null;
     if (renderer) {
       renderer.setAnimationLoop(null);
       renderer.dispose();
