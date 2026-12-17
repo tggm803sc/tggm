@@ -7,6 +7,7 @@
  * retrieved and settings are written to the save.
  */
 
+import { renderMogulPanel } from './mogul-panel.js';
 import { PAINTS } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
@@ -26,6 +27,7 @@ const ICONS = {
   bookings: '✦',
   records: '♪',
   profile: '◍',
+  mogul: '♫',
   garage: '⛭',
   settings: '⚙',
   alerts: '!',
@@ -40,6 +42,7 @@ export const PHONE_TABS = [
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
+  { id: 'mogul', label: 'Label' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
@@ -63,6 +66,7 @@ export const PHONE_HOME_APPS = [
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
+  { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
   { id: 'garage', label: 'Garage', icon: '⛭', tone: 'mint', group: 'Life' },
   { id: 'settings', label: 'Settings', icon: '⚙', tone: 'muted', group: 'Life' },
@@ -166,6 +170,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderBookings({ data, act, nav }));
   } else if (section === 'records') {
     body.appendChild(renderRecords({ data, act }));
+  } else if (section === 'mogul') {
+    body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {

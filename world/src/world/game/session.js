@@ -1,3 +1,5 @@
+import { labelStudioConflict, mogulChart, mogulView } from '../mogul-empire.js';
+import { stopMogulAudio } from './mogul-panel.js';
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
@@ -1875,6 +1877,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
+      if(sceneInfo.buildBuy) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),'808');
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
@@ -1895,6 +1898,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildDistrict({
         settings: engine.settings,
         events: districtEvents(save, { day: cityDay, hour: cityHour }),
+        mogul: mogulChart(save),
         hour: cityHour,
         day: cityDay,
         weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
@@ -3336,6 +3340,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
+  function openRoomBuild(unit) {
+    interactPressed=false;
+    keys.clear();
+    const scene=sceneInfo, position={x:player.x,z:player.z};
+    const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
+    furnitureBuild=openFurnitureBuild({save,unit,player:position,colliders:obstacles(),
+      onPreview:preview=>{
+        clearFurnitureGhost();
+        if(!preview||sceneInfo!==scene)return;
+        const node=createApartmentFurnitureGhost(preview.item,preview.valid);
+        if(!node)return;
+        scene.root.add(node);
+        furnitureGhost={node,wide:preview.wide};
+      },
+      onApply:draft=>{
+        if(sceneInfo!==scene||mode!=='foot'||(unit==='2b'&&!ownsBuildZone(save)))return {ok:false,reason:'Furnishing area is no longer available.'};
+        const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z});
+        if(result?.ok&&result.save){
+          save=result.save;
+          refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),unit);
+          hud.setSave?.(save);
+        }
+        return result;
+      },
+      onClose:()=>{clearFurnitureGhost();furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
+    });
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
@@ -3352,39 +3384,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : sleeping ? 'Press E to get out of bed · move to get up' : 'Press E to stand up · move to stand');
       return;
     }
-    // Build/Buy is local to the tenant's reserved furnishing area. The
-    // player remains outside the footprint during preview and commitment.
-    if (currentSceneId === 'scene-apartments' && !currentMissionId &&
-        ownsBuildZone(save) && Math.hypot(player.x-12.5,player.z-5.2)<0.65 &&
-        player.x < BUILD_ZONE.maxX && player.z < BUILD_ZONE.minZ-0.42) {
+    if (currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&
+        Math.hypot(player.x-12.5,player.z-5.2)<0.65&&
+        player.x<BUILD_ZONE.maxX&&player.z<BUILD_ZONE.minZ-.42) {
       setPrompt('Press E for Build / Buy · furnish your apartment');
-      if (interactPressed) {
-        interactPressed = false;
-        keys.clear();
-        const scene=sceneInfo;
-        const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
-        furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
-          onPreview:preview=>{
-            clearFurnitureGhost();
-            if(!preview || sceneInfo!==scene)return;
-            const node=createApartmentFurnitureGhost(preview.item,preview.valid);
-            if(!node)return;
-            scene.root.add(node);
-            furnitureGhost={node,wide:preview.wide};
-          },
-          onApply:draft=>{
-            if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
-            const result=callbacks.onFurnitureRoom?.(draft,obstacles());
-            if(result?.ok && result.save){
-              save=result.save;
-              refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
-              hud.setSave?.(save);
-            }
-            return result;
-          },
-          onClose:()=>{clearFurnitureGhost();furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
-        });
-      }
+      if(interactPressed) openRoomBuild('2b');
       return;
     }
     const bed = currentSceneId === 'scene-apartments' ? apartmentBedRest(save) : null;
@@ -4071,6 +4075,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       runChapterVenueObjectives(venue);
       return;
     }
+    if(!currentMissionId&&sceneInfo.buildBuy){
+      if(furnitureSeat){setPrompt('Press E to stand up · move to stand');return;}
+      if(distance(player,sceneInfo.buildBuy)<=sceneInfo.buildBuy.radius){
+        setPrompt('Press E for Build / Buy · furnish Studio 808');
+        if(interactPressed)openRoomBuild('808');
+        return;
+      }
+      const seat=footState.grounded&&availableFurnitureSeat(sceneInfo.furnitureSeats||[],player,solidColliders());
+      if(seat&&playerIdentityStatus!=='loading'){
+        setPrompt('Press E to sit on the '+seat.label);
+        if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
+        return;
+      }
+    }
     if (distance(player, venue.activity) <= venue.activity.radius) {
       // An unnamed second single is finished but not closed: the console is
       // where the name belongs, and it asks every time the player comes back.
@@ -4078,6 +4096,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         setPrompt('Press E to name the new master');
         if (interactPressed) void runSecondSingleNaming();
         return;
+      }
+      if (!currentMissionId && venue.id === STUDIO_BOOKING_VENUE) {
+        const block = labelStudioConflict(save, { day: cityDay, hour: cityHour, hours: 0.001 });
+        if (block?.status === 'booked' && mogulContext().atStudioDesk && (cityDay - 1) * 24 + cityHour >= block.start) {
+          setPrompt('Press E to open your TGG label session');
+          if (interactPressed) {
+            interactPressed = false;
+            hud.togglePhone(true, 'mogul');
+          }
+          return;
+        }
       }
       // The room's own activity is locked to the night it ran, not the clock
       // day: a support bill still owns the ring after an earlier activity.
@@ -4335,6 +4364,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return [...contacts, ...extra];
   }
 
+  function mogulContext() {
+    const studioDesk = sceneInfo?.venue?.id === 'studio-808' ? sceneInfo.venue.activity :
+      currentSceneId === 'scene-studio' ? sceneInfo?.console : null;
+    return { day: cityDay, hour: cityHour,
+      atStudioDesk: !currentMissionId && mode === 'foot' && Boolean(studioDesk && distance(player, studioDesk) <= studioDesk.radius),
+    };
+  }
+
   function syncPhone() {
     if (!save || destroyed) return;
     // The board refreshes with the city day. Keeping the refresh in the save
@@ -4357,6 +4394,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (currentSceneId === 'scene-district') {
       const street = districtEvents(save, { day: cityDay, hour: cityHour });
       sceneInfo?.setEvents?.(street);
+      sceneInfo?.setMogulSigns?.(mogulChart(save));
       districtCast?.setBooked?.(street.map((event) => event.venueId));
     }
     const phone = readPhone(save);
@@ -4393,6 +4431,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // note never shows up as “Contact”.
       contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
+      mogul: mogulView(save, mogulContext()),
       jobs: {
         shifts: venueJobs(view, cityHour),
         career: careerCard(save, { hour: cityHour, day: cityDay }),
@@ -4839,6 +4878,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if (action === 'mogul') {
+      const result = callbacks.onMogulAction?.(payload.kind, payload, mogulContext());
+      if (result?.ok) {
+        save = result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      hud.showToast(result?.line || result?.reason || 'The label desk is unavailable.', 4);
+      return result;
+    }
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
       const next = storyOffer(save);
@@ -6595,11 +6644,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCinematicCamera(delta);
       return;
     }
-    if (furnitureBuild && furnitureGhost?.wide && currentSceneId==='scene-apartments' && mode==='foot') {
+    if (furnitureBuild && furnitureGhost?.wide && ['scene-apartments','scene-venue-studio-808'].includes(currentSceneId) && mode==='foot') {
       const {x,z}=furnitureGhost.node.position;
-      engine.camera.position.set(10.7,1.72,4.08);
-      // Looking toward +Z puts smaller world X at screen-right.
-      engine.camera.lookAt(x+.92,.55,z);
+      if(currentSceneId==='scene-venue-studio-808'){
+        engine.camera.position.set(3.55,1.95,-.6);
+        engine.camera.lookAt(x-.78,.55,z);
+      }else{
+        engine.camera.position.set(10.7,1.72,4.08);
+        // Looking toward +Z puts smaller world X at screen-right.
+        engine.camera.lookAt(x+.92,.55,z);
+      }
       return;
     }
     if (collisionOverlay) {
@@ -8381,6 +8435,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    stopMogulAudio();
     guests.clear();
     regionalPreloader.destroy();
     unbind();
@@ -8826,7 +8881,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncSave(next) {
       if (!next) return save;
       save = next;
-      if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
+      if(['scene-apartments','scene-venue-studio-808'].includes(currentSceneId)&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),currentSceneId==='scene-venue-studio-808'?'808':'2b');
       hud.setSave?.(save);
       return save;
     },

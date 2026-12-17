@@ -1,3 +1,4 @@
+import { applyMogulAction } from './mogul-empire.js';
 import { mountMindset } from './game/digital-mindset-panel.js';
 import { advanceMindset } from './digital-mindset.js';
 const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
@@ -22,6 +23,7 @@ import './ui/game-shell-2027.css';
 import './ui/cinematics-2027.css';
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
+import './game/mogul-panel.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
@@ -1864,7 +1866,7 @@ function startGame(missionId, options = {}) {
         return result;
       },
       onWorldClock: ({ hour, day, activeMinutes, seatedMinutes }) => {
-        RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes });
+        RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes, hour, day });
         RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
         persistSave();
         hud.setSave(RUNTIME.save);
@@ -2267,10 +2269,11 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
-      onFurnitureRoom: (draft, colliders) => {
-        if (!RUNTIME.save || RUNTIME.session?.sceneName !== 'apartments') return { ok: false, reason: 'Visit your apartment first.' };
+      onFurnitureRoom: (draft, colliders, unit='2b',player) => {
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':null;
+        if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
-        const result=changeRoom(previous,draft,{colliders});
+        const result=changeRoom(previous,draft,{colliders,unit,player});
         if(!result.ok)return result;
         RUNTIME.save=result.save;
         const written=persistSave();
@@ -2328,6 +2331,18 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
         }
       },
+      onMogulAction: (action, options, context) => {
+        const previous = RUNTIME.save;
+        const result = applyMogulAction(previous, action, options, context);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok: false, reason: receipt.message || 'Could not save the label action.' };
+        }
+        return { ...result, save: RUNTIME.save };
+      },
       onStudioSession: (record) => {
         // The desk keeps its own book: title, tempo, tuning and chain, so the
         // console reopens onto the same session. No audio and no payout.
@@ -2336,6 +2351,7 @@ function startGame(missionId, options = {}) {
         RUNTIME.save = result.save;
         persistSave();
         hud.setSave?.(RUNTIME.save);
+        if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP', 3);
         return { ok: true, session: result.session };
       },
       onStudioRelease: (payload) => {

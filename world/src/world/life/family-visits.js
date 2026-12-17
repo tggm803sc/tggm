@@ -1,4 +1,5 @@
 import { readLife, readSlice, writeLife, writeSlice } from './life-save.js';
+import { grantMoodlet } from './moodlets.js';
 import { needEffects } from './needs.js';
 
 export const FAMILY_MOTHER = 'denise-stackhouse';
@@ -104,10 +105,11 @@ export function eatFamilyMeal(save, { day, at = Date.now() } = {}) {
   if (family.mealDay === currentDay) {
     return { save, speaker: 'Mom', line: 'You already had a plate today. Come back tomorrow.', already: true };
   }
-  return settleVisit(save, { ...family, mealDay: currentDay }, currentDay, at, 'family-meal',
+  const meal = settleVisit(save, { ...family, mealDay: currentDay }, currentDay, at, 'family-meal',
     { hunger: 24 }, hasMoved(save), {
       speaker: 'Mom', line: 'Eat while it is warm. You have time.', already: false,
     });
+  return { ...meal, save: grantMoodlet(meal.save, 'energized', { day: currentDay }, at) };
 }
 
 export const FAMILY_TV = Object.freeze({ x: -4.58, z: 6.10, radius: 0.30, watchSeconds: 12 });

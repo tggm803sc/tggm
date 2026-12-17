@@ -5,6 +5,7 @@
  * skyline, all built from primitives and canvas textures. Every solid object
  * also contributes a collider, so what the player sees is what stops the van.
  */
+import { createMogulSignLayer } from './mogul-signs.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
@@ -2109,6 +2110,7 @@ function steamPlumes(points) {
 export function buildDistrict({
   settings = { propDensity: 1 },
   events = [],
+  mogul = null,
   hour = 22,
   day = 1,
   weather = null,
@@ -2828,6 +2830,18 @@ export function buildDistrict({
   }
   setEvents(events);
 
+  const chartBuilding = buildings.find((building) => building.id === 'the-current');
+  const musicShop = buildings.find((building) => building.landmarkId === 'crown-records');
+  const roofFace = chartBuilding && ROOF_BILLBOARDS[chartBuilding.id];
+  const setMogulSigns = plan.features.signage ? createMogulSignLayer({
+    root,
+    roof: roofFace && { x: chartBuilding.x, y: chartBuilding.height + BILLBOARD_LIFT,
+      z: chartBuilding.z - chartBuilding.d / 2 - BILLBOARD_SETBACK - 0.04, width: roofFace.width, height: roofFace.height },
+    storefront: musicShop && { x: musicShop.x + 3.2, y: 2.2,
+      z: musicShop.z - musicShop.d / 2 - 0.28, width: 2.6, height: 1.25 },
+  }) : null;
+  setMogulSigns?.(mogul);
+
   // Street life: who is on the pavement at this hour, in this weather, at this
   // profile's budget. Rebuilt only when the hour, weather or profile changes.
   const streetLife = plan.features.streetLife
@@ -2971,6 +2985,7 @@ export function buildDistrict({
     // QA reads the plan, not the merged meshes: the static batch owns geometry.
     rooftops: rooftops.stats,
     setEvents,
+    setMogulSigns,
     setStreetLife,
     streetLife,
     animate,
