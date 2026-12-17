@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "purpose": "Chester, South Carolina / Main Street and The Hill: review-only road source inventory, not a routing graph or runtime input",
+  "scope": {
+    "countyFips": "45023",
+    "state": "SC",
+    "phase": "Main Street and The Hill",
+    "geometryStatus": "not verified",
+    "laneDirections": "not surveyed"
+  },
+  "sources": {
+    "historic": {
+      "publisher": "South Carolina Department of Archives and History",
+      "url": "https://www.nationalregister.sc.gov/chester/S10817712006/index.htm",
+      "use": "Historic setting and landmark relationships only"
+    },
+    "inventory": {
+      "publisher": "National Register of Historic Places; hosted by SCDAH",
+      "url": "https://www.nationalregister.sc.gov/chester/S10817712006/S10817712006BI.pdf",
+      "use": "Historical street contacts only, not geometry or current traffic"
+    },
+    "city": {
+      "publisher": "City of Chester",
+      "url": "https://www.chestersc.org/219/Downtown",
+      "use": "Downtown project context; rerouting makes current traffic verification necessary"
+    },
+    "centerlineIndex": {
+      "publisher": "U.S. Census Bureau",
+      "url": "https://tigerweb.geo.census.gov/tigerwebmain/Files/acs26/tigerweb_acs26_roads_loc_sc_023.html",
+      "vintage": "2026-01-01",
+      "use": "Candidate countywide Local Road names and printed identifiers; no point coordinates or candidate clipping"
+    },
+    "geometryLicense": {
+      "publisher": "U.S. Department of Transportation, metadata for U.S. Census Bureau roads",
+      "url": "https://catalog.data.gov/dataset/census-tiger-line-roads",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "use": "Census roads acquisition source; verify vintage/export metadata before adding geometry"
+    },
+    "currentRouting": {
+      "publisher": "SCDOT",
+      "url": "https://www.scdot.org/travel/travel-mappinggis.html",
+      "use": "Verification only; confirm reuse rights of specific layer before ingest"
+    }
+  },
+  "candidateRoadRows": [
+    {
+      "street": "Main St",
+      "printedIds": [
+        "110229648334",
+        "110229648336"
+      ],
+      "nearHillConfirmed": false
+    },
+    {
+      "street": "Wylie St",
+      "printedIds": [
+        "110229649064"
+      ],
+      "nearHillConfirmed": false
+    },
+    {
+      "street": "E Lancaster St",
+      "printedIds": [
+        "110229652635"
+      ],
+      "nearHillConfirmed": false
+    }
+  ],
+  "historicalContacts": [
+    {
+      "roads": [
+        "Main Street",
+        "Gadsden Street"
+      ],
+      "evidence": "National Register inventory item 193: angled shared frontage of Walker and Henry’s Building",
+      "modernGeometryVerified": false
+    },
+    {
+      "roads": [
+        "Gadsden Street",
+        "Wylie Street"
+      ],
+      "evidence": "National Register inventory item 90: Commercial Bank Building fronts Gadsden and has a Wylie elevation",
+      "modernGeometryVerified": false
+    }
+  ],
+  "landmarks": [
+    {
+      "name": "The Hill",
+      "shape": "triangular civic plaza",
+      "role": "survey anchor; not a road node",
+      "source": "historic"
+    }
+  ],
+  "existingGame": {
+    "pinnedCommit": "2176ce6dd1cc34446cc9890584844d47666be630",
+    "source": "world/src/world/game/chester.js",
+    "gameGeometry": "authored east–west Main Street plus authored SC-9 East / I-77 transition",
+    "crosswalkStatus": "no geographic-to-game transform established",
+    "protected": [
+      "existing SC-9/I-77 exit",
+      "colliders",
+      "traffic",
+      "saves",
+      "return routes"
+    ]
+  },
+  "importGates": [
+    "Retrieve explicitly reusable county all-roads line geometry including possible secondary road matches; disambiguate printed IDs to city segments.",
+    "Verify the two candidate contacts on current mapped centerline endpoints and date the evidence. Crossings alone do not establish connectivity or direction.",
+    "Review a north-up visual overlay separately from the authored game network. Do not source textures, geometry, imagery, screenshots or tracings from Google Maps or Street View."
+  ],
+  "geometry": null
+}
