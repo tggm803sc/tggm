@@ -1,0 +1,423 @@
+#include "TGGRebootCharacter.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Kismet/GameplayStatics.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Styling/CoreStyle.h"
+
+ATGGRebootCharacter::ATGGRebootCharacter()
+{
+    PrimaryActorTick.bCanEverTick = true;
+
+    bUseControllerRotationPitch = false;
+    bUseControllerRotationYaw = false;
+    bUseControllerRotationRoll = false;
+
+    GetCharacterMovement()->bOrientRotationToMovement = true;
+    GetCharacterMovement()->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
+    GetCharacterMovement()->MaxWalkSpeed = 620.0f;
+    GetCharacterMovement()->JumpZVelocity = 650.0f;
+    GetCharacterMovement()->AirControl = 0.38f;
+
+    CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+    CameraBoom->SetupAttachment(RootComponent);
+    CameraBoom->TargetArmLength = 780.0f;
+    CameraBoom->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
+    CameraBoom->SocketOffset = FVector(0.0f, 55.0f, 70.0f);
+    CameraBoom->bUsePawnControlRotation = true;
+    CameraBoom->bDoCollisionTest = true;
+    CameraBoom->ProbeSize = 18.0f;
+    CameraBoom->ProbeChannel = ECC_Camera;
+    CameraBoom->CameraLagSpeed = 10.0f;
+    CameraBoom->bEnableCameraLag = true;
+
+    FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+    FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+    FollowCamera->bUsePawnControlRotation = false;
+    FollowCamera->FieldOfView = 84.0f;
+
+    BodyVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyVisual"));
+    BodyVisual->SetupAttachment(GetCapsuleComponent());
+    BodyVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    BodyVisual->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+    BodyVisual->SetRelativeScale3D(FVector(0.34f, 0.30f, 0.68f));
+
+    HeadVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeadVisual"));
+    HeadVisual->SetupAttachment(GetCapsuleComponent());
+    HeadVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    HeadVisual->SetRelativeLocation(FVector(0.0f, 0.0f, 63.0f));
+    HeadVisual->SetRelativeScale3D(FVector(0.27f));
+
+    LeftArmVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftArmVisual"));
+    LeftArmVisual->SetupAttachment(GetCapsuleComponent());
+    LeftArmVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    LeftArmVisual->SetRelativeLocation(FVector(0.0f, -34.0f, 2.0f));
+    LeftArmVisual->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.55f));
+
+    RightArmVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightArmVisual"));
+    RightArmVisual->SetupAttachment(GetCapsuleComponent());
+    RightArmVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RightArmVisual->SetRelativeLocation(FVector(0.0f, 34.0f, 2.0f));
+    RightArmVisual->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.55f));
+
+    LeftLegVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftLegVisual"));
+    LeftLegVisual->SetupAttachment(GetCapsuleComponent());
+    LeftLegVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    LeftLegVisual->SetRelativeLocation(FVector(0.0f, -15.0f, -55.0f));
+    LeftLegVisual->SetRelativeScale3D(FVector(0.14f, 0.14f, 0.55f));
+
+    RightLegVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightLegVisual"));
+    RightLegVisual->SetupAttachment(GetCapsuleComponent());
+    RightLegVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RightLegVisual->SetRelativeLocation(FVector(0.0f, 15.0f, -55.0f));
+    RightLegVisual->SetRelativeScale3D(FVector(0.14f, 0.14f, 0.55f));
+
+    HoodieShell = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HoodieShell"));
+    HoodieShell->SetupAttachment(GetCapsuleComponent());
+    HoodieShell->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    HoodieShell->SetRelativeLocation(FVector(0.0f, 0.0f, 8.0f));
+    HoodieShell->SetRelativeScale3D(FVector(0.40f, 0.36f, 0.58f));
+
+    WaistBand = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WaistBand"));
+    WaistBand->SetupAttachment(GetCapsuleComponent());
+    WaistBand->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    WaistBand->SetRelativeLocation(FVector(0.0f, 0.0f, -30.0f));
+    WaistBand->SetRelativeScale3D(FVector(0.32f, 0.34f, 0.07f));
+
+    ChainAccent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ChainAccent"));
+    ChainAccent->SetupAttachment(GetCapsuleComponent());
+    ChainAccent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ChainAccent->SetRelativeLocation(FVector(21.0f, 0.0f, 29.0f));
+    ChainAccent->SetRelativeScale3D(FVector(0.035f, 0.22f, 0.18f));
+
+    ShoulderLayer = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ShoulderLayer"));
+    ShoulderLayer->SetupAttachment(GetCapsuleComponent());
+    ShoulderLayer->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ShoulderLayer->SetRelativeLocation(FVector(0.0f, 0.0f, 27.0f));
+    ShoulderLayer->SetRelativeScale3D(FVector(0.39f, 0.43f, 0.10f));
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+    if (CylinderMesh.Succeeded())
+    {
+        BodyVisual->SetStaticMesh(CylinderMesh.Object);
+        LeftArmVisual->SetStaticMesh(CylinderMesh.Object);
+        RightArmVisual->SetStaticMesh(CylinderMesh.Object);
+        LeftLegVisual->SetStaticMesh(CylinderMesh.Object);
+        RightLegVisual->SetStaticMesh(CylinderMesh.Object);
+        HoodieShell->SetStaticMesh(CylinderMesh.Object);
+    }
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    if (SphereMesh.Succeeded())
+    {
+        HeadVisual->SetStaticMesh(SphereMesh.Object);
+    }
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (CubeMesh.Succeeded())
+    {
+        WaistBand->SetStaticMesh(CubeMesh.Object);
+        ChainAccent->SetStaticMesh(CubeMesh.Object);
+        ShoulderLayer->SetStaticMesh(CubeMesh.Object);
+    }
+}
+
+void ATGGRebootCharacter::BeginPlay()
+{
+    Super::BeginPlay();
+
+    // Opt-in only: never actuate input or write test data during ordinary gameplay.
+    bTGGMovementQAEnabled = FParse::Param(FCommandLine::Get(), TEXT("TGGMovementQA"));
+    if (bTGGMovementQAEnabled)
+    {
+        UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: ARMED (SIMULATED, NOT PHYSICAL KEYBOARD)"));
+    }
+
+    UMaterialInterface* BasicMaterial = LoadObject<UMaterialInterface>(
+        nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+
+    if (!BasicMaterial)
+    {
+        return;
+    }
+
+    UMaterialInstanceDynamic* CharcoalMaterial = UMaterialInstanceDynamic::Create(BasicMaterial, this);
+    UMaterialInstanceDynamic* BlackMaterial = UMaterialInstanceDynamic::Create(BasicMaterial, this);
+    UMaterialInstanceDynamic* GoldMaterial = UMaterialInstanceDynamic::Create(BasicMaterial, this);
+    UMaterialInstanceDynamic* SkinMaterial = UMaterialInstanceDynamic::Create(BasicMaterial, this);
+    UMaterialInstanceDynamic* AccentMaterial = UMaterialInstanceDynamic::Create(BasicMaterial, this);
+
+    if (CharcoalMaterial)
+    {
+        CharcoalMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.035f, 0.040f, 0.055f, 1.0f));
+        HoodieShell->SetMaterial(0, CharcoalMaterial);
+        ShoulderLayer->SetMaterial(0, CharcoalMaterial);
+    }
+    if (BlackMaterial)
+    {
+        BlackMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.010f, 0.012f, 0.018f, 1.0f));
+        BodyVisual->SetMaterial(0, BlackMaterial);
+        LeftLegVisual->SetMaterial(0, BlackMaterial);
+        RightLegVisual->SetMaterial(0, BlackMaterial);
+        WaistBand->SetMaterial(0, BlackMaterial);
+    }
+    if (GoldMaterial)
+    {
+        GoldMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.92f, 0.62f, 0.08f, 1.0f));
+        ChainAccent->SetMaterial(0, GoldMaterial);
+    }
+    if (SkinMaterial)
+    {
+        SkinMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.42f, 0.30f, 0.23f, 1.0f));
+        HeadVisual->SetMaterial(0, SkinMaterial);
+    }
+    if (AccentMaterial)
+    {
+        AccentMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.58f, 0.82f, 1.0f));
+        LeftArmVisual->SetMaterial(0, AccentMaterial);
+        RightArmVisual->SetMaterial(0, AccentMaterial);
+    }
+}
+
+void ATGGRebootCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+    Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+    PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &ATGGRebootCharacter::MoveForward);
+    PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &ATGGRebootCharacter::MoveRight);
+    PlayerInputComponent->BindAxis(TEXT("Turn"), this, &ATGGRebootCharacter::Turn);
+    PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &ATGGRebootCharacter::LookUp);
+    PlayerInputComponent->BindAction(TEXT("Jump"), IE_Pressed, this, &ACharacter::Jump);
+    PlayerInputComponent->BindAction(TEXT("Jump"), IE_Released, this, &ACharacter::StopJumping);
+    PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Pressed, this, &ATGGRebootCharacter::SprintPressed);
+    PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Released, this, &ATGGRebootCharacter::SprintReleased);
+    // Match original TGG WORLD controls: Escape pauses/resumes; F10 remains emergency exit.
+    FInputKeyBinding& PauseBinding = PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATGGRebootCharacter::TogglePause);
+    PauseBinding.bExecuteWhenPaused = true;
+    FInputKeyBinding& QuitBinding = PlayerInputComponent->BindKey(EKeys::F10, IE_Pressed, this, &ATGGRebootCharacter::QuitToDesktop);
+    QuitBinding.bExecuteWhenPaused = true;
+}
+
+void ATGGRebootCharacter::MoveForward(float Value)
+{
+    if (!Controller || FMath::IsNearlyZero(Value))
+    {
+        return;
+    }
+
+    const FRotator ControlRotation = Controller->GetControlRotation();
+    const FRotator YawRotation(0.0f, ControlRotation.Yaw, 0.0f);
+    AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X), Value);
+}
+
+void ATGGRebootCharacter::MoveRight(float Value)
+{
+    if (!Controller || FMath::IsNearlyZero(Value))
+    {
+        return;
+    }
+
+    const FRotator ControlRotation = Controller->GetControlRotation();
+    const FRotator YawRotation(0.0f, ControlRotation.Yaw, 0.0f);
+    AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y), Value);
+}
+
+void ATGGRebootCharacter::Turn(float Value)
+{
+    AddControllerYawInput(Value * 0.78f);
+}
+
+void ATGGRebootCharacter::LookUp(float Value)
+{
+    AddControllerPitchInput(Value * 0.72f);
+}
+
+void ATGGRebootCharacter::SprintPressed()
+{
+    GetCharacterMovement()->MaxWalkSpeed = 900.0f;
+}
+
+void ATGGRebootCharacter::SprintReleased()
+{
+    GetCharacterMovement()->MaxWalkSpeed = 620.0f;
+}
+
+void ATGGRebootCharacter::ShowPauseOverlay()
+{
+    if (PauseOverlayWidget.IsValid() || !GEngine || !GEngine->GameViewport)
+    {
+        return;
+    }
+
+    SAssignNew(PauseOverlayWidget, SOverlay)
+        + SOverlay::Slot()
+        .HAlign(HAlign_Center)
+        .VAlign(VAlign_Center)
+        [
+            SNew(SBorder)
+            .Padding(FMargin(28.0f, 20.0f))
+            .BorderBackgroundColor(FLinearColor(0.012f, 0.020f, 0.040f, 0.94f))
+            [
+                SNew(SVerticalBox)
+                + SVerticalBox::Slot()
+                .AutoHeight()
+                .HAlign(HAlign_Center)
+                [
+                    SNew(STextBlock)
+                    .Text(FText::FromString(TEXT("TGG WORLD")))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Bold", 34))
+                    .ColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.73f, 0.25f, 1.0f)))
+                ]
+                + SVerticalBox::Slot()
+                .AutoHeight()
+                .HAlign(HAlign_Center)
+                .Padding(0.0f, 12.0f, 0.0f, 7.0f)
+                [
+                    SNew(STextBlock)
+                    .Text(FText::FromString(TEXT("GAME PAUSED")))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
+                ]
+                + SVerticalBox::Slot()
+                .AutoHeight()
+                .HAlign(HAlign_Center)
+                [
+                    SNew(STextBlock)
+                    .Text(FText::FromString(TEXT("ESC  RESUME     |     F10  EXIT")))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
+                ]
+            ]
+        ];
+
+    PauseOverlayWidget->SetVisibility(EVisibility::HitTestInvisible);
+    GEngine->GameViewport->AddViewportWidgetContent(PauseOverlayWidget.ToSharedRef(), 1000);
+}
+
+void ATGGRebootCharacter::HidePauseOverlay()
+{
+    if (!PauseOverlayWidget.IsValid())
+    {
+        return;
+    }
+
+    if (GEngine && GEngine->GameViewport)
+    {
+        GEngine->GameViewport->RemoveViewportWidgetContent(PauseOverlayWidget.ToSharedRef());
+    }
+
+    PauseOverlayWidget.Reset();
+}
+
+void ATGGRebootCharacter::TogglePause()
+{
+    if (!IsLocallyControlled())
+    {
+        return;
+    }
+
+    const bool bCurrentlyPaused = UGameplayStatics::IsGamePaused(this);
+    if (UGameplayStatics::SetGamePaused(this, !bCurrentlyPaused))
+    {
+        if (bCurrentlyPaused)
+        {
+            HidePauseOverlay();
+        }
+        else
+        {
+            ShowPauseOverlay();
+        }
+    }
+}
+
+void ATGGRebootCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    HidePauseOverlay();
+    Super::EndPlay(EndPlayReason);
+}
+
+void ATGGRebootCharacter::QuitToDesktop()
+{
+    if (IsLocallyControlled())
+    {
+        UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
+    }
+}
+
+
+void ATGGRebootCharacter::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!bTGGMovementQAEnabled || bTGGMovementQAFinished)
+    {
+        return;
+    }
+
+    TGGMovementQAElapsed += DeltaSeconds;
+    if (!Controller)
+    {
+        if (TGGMovementQAElapsed >= 8.0f)
+        {
+            WriteMovementQAReceipt(TEXT("BLOCKED_NO_CONTROLLER"), 0.0f);
+        }
+        return;
+    }
+    if (!bTGGMovementQAStarted)
+    {
+        // Wait for controller possession and scene initialization.
+        if (TGGMovementQAElapsed < 1.0f)
+        {
+            return;
+        }
+        TGGMovementQAStart = GetActorLocation();
+        bTGGMovementQAStarted = true;
+        TGGMovementQAMoveSeconds = 0.0f;
+        UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: START"));
+    }
+
+    if (TGGMovementQAMoveSeconds < 2.0f)
+    {
+        // Reuse the actual character movement handler; not keyboard injection.
+        MoveForward(1.0f);
+        TGGMovementQAMoveSeconds += DeltaSeconds;
+        return;
+    }
+
+    const float MovedCentimeters = FVector::Dist2D(GetActorLocation(), TGGMovementQAStart);
+    WriteMovementQAReceipt(MovedCentimeters >= 35.0f ? TEXT("PASS") : TEXT("FAIL_NO_DISPLACEMENT"),
+                           MovedCentimeters);
+}
+
+void ATGGRebootCharacter::WriteMovementQAReceipt(const TCHAR* Status, float DistanceCm)
+{
+    bTGGMovementQAFinished = true;
+    const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TGGQA"));
+    IFileManager::Get().MakeDirectory(*Dir, true);
+    const FString Path = FPaths::Combine(Dir, TEXT("movement_qa_latest.json"));
+    const FString Json = FString::Printf(
+        TEXT("{\n  \"schema\": \"tgg.world.movement.qa.v1\",\n  \"status\": \"%s\",\n  \"mode\": \"opt_in_simulated_character_movement\",\n  \"physical_keyboard_verified\": false,\n  \"distance_cm\": %.3f,\n  \"test_duration_seconds\": %.3f\n}\n"),
+        Status, DistanceCm, TGGMovementQAMoveSeconds);
+    const bool bSaved = FFileHelper::SaveStringToFile(Json, *Path);
+    UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: %s distance_cm=%.1f receipt=%s saved=%d"),
+           Status, DistanceCm, *Path, bSaved ? 1 : 0);
+}

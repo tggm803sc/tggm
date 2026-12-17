@@ -1,5 +1,6 @@
 /** Live-mode interactions for actual purchased instances, not catalog entries.
  * Uses the active room and world collider set; never moves the foot capsule. */
+import { SPECTRUM_ROUTER } from '../life/tgg-build-catalog.js';
 import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
 import { ownsBuildZone, catalogFurniture, footprint, readRoom, furnitureBaseHeight, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT } from '../life/furniture-room.js';
 import { readSlice, writeSlice } from '../life/life-save.js';
@@ -8,12 +9,14 @@ import { FOOT, blockedByCapsule } from './foot-physics.js';
 import { availableFurnitureSeat } from './furniture-seating.js';
 
 const TYPES = Object.freeze({
+  [SPECTRUM_ROUTER]: 'fiber',
   'tgg-build-bed': 'bed', 'tgg-build-fridge': 'drink', 'tgg-compact-fridge': 'drink',
   'tgg-build-sink': 'wash', 'tgg-build-shower': 'wash',
   'tgg-build-turntable': 'listen', 'tgg-build-speakers': 'listen', 'studio-monitor-stand': 'listen',
   'flat-screen-tv': 'watch', 'warm-floor-lamp':'lights','tgg-build-fan':'lights','tgg-build-neon':'lights',
 });
 const USES = Object.freeze({
+  fiber: { label: 'Toggle TGG Spectrum Wi-Fi', effects: {} },
   drink: { label: 'Get a cold drink', receipt: 'Had a cold drink.', effects: { hunger: 2, comfort: 2 } },
   wash: { label: 'Wash up', receipt: 'Washed up.', effects: { comfort: 4, stress: -2 } },
   listen: { label: 'Listen to the mix', receipt: 'Took a moment to listen to the mix.', effects: { mood: 2, inspiration: 4 } },
@@ -32,7 +35,7 @@ const USES = Object.freeze({
 });
 export const BUILT_USE_COOLDOWN_MS = 120_000;
 const definitions={get:catalogFurniture};
-const toggles=new Set(['lights','store']);
+const toggles=new Set(['lights','store','fiber']);
 export function builtObjectUseKind(id){
  const c=definitions.get(id);
  if(!c)return null;
@@ -44,6 +47,12 @@ export function readBuiltObjectPower(save,unit,item){
  const state=readSlice(save,'activities',()=>({})).builtObjectPower;
  return state?.[itemKey(unit,item.id,item.catalogId)]===true;
 }
+export const isSpectrumUnit=unit=>unit===FAMILY_BUILD_UNIT||unit==='2b'||unit==='808';
+export function spectrumOnline(save,unit,placed){
+ return isSpectrumUnit(unit)&&Array.isArray(placed)&&placed.some(item=>
+  item.catalogId===SPECTRUM_ROUTER&&readBuiltObjectPower(save,unit,item));
+}
+export const studioUploadDelayMs=(connected)=>connected?600:1800;
 export function ownsBuiltObjectUnit(save,unit){
  if(unit==='2b')return ownsBuildZone(save);
  const storefront=storefrontIdFromUnit(unit);
@@ -64,7 +73,7 @@ export function availableBuiltObjectUse(room, player, colliders = [], radius = 0
     const heading = item.rotation * Math.PI / 180;
     const box = footprint(item);
     const forward=[Math.sin(heading),Math.cos(heading)], side=[Math.cos(heading),-Math.sin(heading)];
-    const dirs=kind==='bed'?[side,side.map(v=>-v)]:['inspect','lights','play','shoot'].includes(kind)?
+    const dirs=kind==='bed'?[side,side.map(v=>-v)]:['inspect','lights','play','shoot','fiber'].includes(kind)?
       [forward,side,side.map(v=>-v),forward.map(v=>-v)]:[forward];
     for (const [dx, dz] of dirs) {
       const pad = FOOT.radius + 0.055;
@@ -108,14 +117,14 @@ export function useBuiltObject(save, selected, { at = Date.now() } = {}) {
     item.id===selected.itemId&&item.catalogId===selected.catalogId)))return {ok:false,save};
   const activity = readSlice(save, 'activities', () => ({ stats: DEFAULT_NEEDS }));
   if(toggles.has(selected.kind)){
-    if(!selected.unit)return {ok:false,save};
+    if(!selected.unit || (selected.kind==='fiber'&&!isSpectrumUnit(selected.unit)))return {ok:false,save};
     const unit=selected.unit;
     const key=itemKey(unit,selected.itemId,selected.catalogId);
     const old=activity.builtObjectPower??{};
     const power=old[key]!==true;
     const kept=Object.entries(old).filter(([k,v])=>k!==key&&v===true).slice(-95);
     const builtObjectPower=Object.fromEntries(power?[...kept,[key,true]]:kept);
-    return {ok:true,power,message:selected.kind==='lights'?(power?'Light on.':'Light off.'):(power?'Opened storage.':'Closed storage.'),
+    return {ok:true,power,message:selected.kind==='lights'?(power?'Light on.':'Light off.'):selected.kind==='fiber'?(power?'TGG Spectrum Wi-Fi connected · faster studio uploads here.':'TGG Spectrum Wi-Fi disconnected.'):(power?'Opened storage.':'Closed storage.'),
       save:writeSlice(save,'activities',{...activity,builtObjectPower},'life-needs:built-'+selected.kind,at)};
   }
   const prior = activity.builtUseAt?.[selected.kind];

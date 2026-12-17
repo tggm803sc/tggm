@@ -45,7 +45,7 @@ import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects, setApartmentFurnitureGhostValidity } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReachYardBuild, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
-import { availableBuiltObjectUse } from './tgg-built-object-use.js';
+import { availableBuiltObjectUse, spectrumOnline } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
 import { createLivePickup } from './live-pickup.js';
 import { createFamilyMealVisual, isChesterDiningChair, mealPresentationDelta } from './live-family-meal.js';
@@ -3644,6 +3644,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
+  function activeSpectrumConnection(unit) {
+    return !!unit && spectrumOnline(save,unit,sceneInfo?.playerFurnitureByUnit?.[unit]?.room?.items);
+  }
+
   function decorateHomeUnit(allowSeated=false) {
     if (mode !== 'foot' || !footState.grounded || currentMissionId || (furnitureSeat&&!allowSeated) || cinematicPlayer?.active ||
         furnitureBuild || hud.paused || hud.dialogueOpen || hud.phoneOpen || photoMode ||
@@ -5191,6 +5195,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   async function openStudioConsole({ selfTest = false } = {}) {
     if (studioConsoleOpen || recordingOpen) return;
+    const fiberConnected = activeSpectrumConnection(decorateHomeUnit(true));
     studioConsoleOpen = true;
     try {
       const label = readLabelDeal(save);
@@ -5217,6 +5222,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         root: hud.overlayRoot || container,
         initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
         selfTest,
+        fiberConnected,
         release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
         onRelease: (payload) => {
           const published = callbacks.onStudioRelease?.({ ...payload, day:cityDay, hour:cityHour }) || { ok: false, reason: 'No catalog is open.' };
@@ -9146,7 +9152,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         distance(player,liveDialogue.npc.mesh.position)>4.4)endLiveDialogue();
     }
     const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
-    hud.setDecorateHouse?.(!blocked&&!!decorateHomeUnit(true));
+    const buildUnit=blocked?null:decorateHomeUnit(true);
+    hud.setDecorateHouse?.(!!buildUnit);
+    hud.setSpectrumOnline?.(activeSpectrumConnection(buildUnit));
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;

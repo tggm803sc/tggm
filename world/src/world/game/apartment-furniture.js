@@ -147,7 +147,7 @@ export function createApartmentFurnitureGhost(item,valid,unit){
  setApartmentFurnitureGhostValidity(node,valid);
  return node;
 }
-const permanentActions=new Set(['lights','store']);
+const permanentActions=new Set(['lights','store','fiber']);
 const outdoors=unit=>unit===FAMILY_YARD_UNIT;
 function storedOrPowered(c){
  return permanentActions.has(builtObjectUseKind(c?.id));

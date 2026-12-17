@@ -5,7 +5,7 @@
 import { readApartment, writeApartment } from './apartments.js';
 import { availableFurnitureSeat, furnitureSeatApproaches } from '../game/furniture-seating.js';
 import { FOOT } from '../game/foot-physics.js';
-import { TGG_BUILD_CATALOG } from './tgg-build-catalog.js';
+import { TGG_BUILD_CATALOG, SPECTRUM_ROUTER } from './tgg-build-catalog.js';
 import { TGG_NIGHT_CATALOG } from './tgg-night-catalog.js';
 import { TGG_PROCEDURAL_ITEMS, proceduralFinish } from './tgg-procedural-catalog.js';
 import { KIT_FURNITURE } from './build-kits.js';
@@ -97,7 +97,8 @@ export const furnitureSwatches=id=>catalogFurniture(id)?.finishOptions??BUILD_SW
 export const furnitureFinish=(def,id='original')=>proceduralFinish(def,id)??BUILD_SWATCHES.find(s=>s.id===id);
 
 const outdoor=item=>item.placement==='outdoor';
-export const availableInBuildUnit=(item,unit)=>item&&(unit===FAMILY_YARD_UNIT?outdoor(item)||/patio-chair|planter|plant/.test(item.id):!outdoor(item));
+export const availableInBuildUnit=(item,unit)=>item&&(item.id===SPECTRUM_ROUTER?
+ [FAMILY_BUILD_UNIT,'2b','808'].includes(unit):unit===FAMILY_YARD_UNIT?outdoor(item)||/patio-chair|planter|plant/.test(item.id):!outdoor(item));
 export const furnitureIsSolid=item=>item.catalogId!=='woven-area-rug'&&catalog(item.catalogId)?.placement!=='floor-cover';
 const exactKeys=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const grid=n=>Number.isFinite(n)&&Number.isInteger(n*4);

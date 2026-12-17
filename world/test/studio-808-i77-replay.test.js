@@ -11,13 +11,13 @@ test('the Studio 808 replay stays on a clear physical northbound lane from SC-9 
   const spawn=ROAD_LINKS.find(link=>link.id==='chester-i77').spawn;
   const gate=SCENE_GATES['scene-corridor'].outbound;
   assert.deepEqual(points[0],[spawn.x,spawn.z]);
-  assert.equal(points[1][0],spawn.x);
+  assert.ok(points.every(([x],i)=>x===spawn.x&&(!i||points[i][1]>points[i-1][1])));
   assert.equal(handoff,gate.scene);
-  assert.ok(points[1][1]>gate.at);
+  assert.ok(points.at(-1)[1]>gate.at);
   assert.ok(laneError<2);
   const world=buildCorridor({settings:{mobile:true}});
   const statics=world.colliders.filter(box=>box.tag!=='traffic');
-  for(let z=points[0][1];z<=points[1][1];z+=2){
+  for(let z=points[0][1];z<=points.at(-1)[1];z+=2){
     const p={x:spawn.x,z,heading:0,speed:9};
     const moved=resolveVehicleFootprint(p,statics,{radius:1.05,halfLength:1.35});
     assert.ok(Math.hypot(p.x-moved.x,p.z-moved.z)<.005,'lane blocked near z='+z);

@@ -3,6 +3,7 @@
 export const TGG_BUILD_CATEGORIES = Object.freeze([
   'Comfort', 'Surfaces', 'Electronics & Studio 808', 'Appliances', 'Decor & Plants', 'Walls & Floors',
 ]);
+export const SPECTRUM_ROUTER = 'tgg-build-spectrum-fiber-router';
 const C = TGG_BUILD_CATEGORIES;
 const item = (key, label, group, w, d, h, price, color, seatY) => Object.freeze({
   id: 'tgg-build-' + key, shape: 'tgg-' + key, label, category: C[group], w, d, h, price, color,
@@ -24,6 +25,7 @@ export const TGG_BUILD_CATALOG = Object.freeze([
   item('pads', 'MPC-style sampler station', 2, .58, .46, .86, 175, 0x69706e),
   item('booth', 'Two-panel vocal booth', 2, .93, .72, 1.97, 410, 0x4b566d),
   item('turntable', 'Vinyl player console', 2, .74, .50, .87, 180, 0x7f5641),
+  item('spectrum-fiber-router', 'TGG Spectrum Fiber Router & Modem', 2, .42, .35, .89, 128, 0x263d55),
   item('speakers', 'Pair of floor speakers', 2, .83, .35, .87, 170, 0x444951),
   item('fridge', 'Full-size brushed fridge', 3, .67, .67, 1.72, 310, 0xb8bdc2),
   item('stove', 'Four-burner oven range', 3, .61, .63, .94, 230, 0x535b61),
