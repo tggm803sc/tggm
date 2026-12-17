@@ -5,6 +5,9 @@ import { COOP_OUTFITS, DEFAULT_COOP_PROFILE, sanitizeCoopProfile } from './coop-
 const KEY = /^[a-f0-9]{32}$/;
 const PATH = '/__tgg/coop/';
 const POLL = 240;
+const CUE_LABELS = { 'count-in':'Count-in', ready:'Ready', encore:'Encore',
+  'pad-low':'Low pad', 'pad-mid':'Mid pad', 'pad-high':'High pad' };
+const PAD_HZ = { 'pad-low':130.81, 'pad-mid':196, 'pad-high':261.63 };
 
 /** Render-only guests. No colliders, no save/profile writes, no inventory. */
 const GUEST_RANGE_METRES = 26;
@@ -105,7 +108,43 @@ export function createCoopGuests({ mount, loadFigure = loadGuestFigure }) {
 export function mountCoopPanel(container, session) {
   const panel = document.createElement('details');
   panel.className = 'w-coop-panel';
-  panel.innerHTML = '<summary>Private co-op</summary><div><p>Walk together at the family home or in Chester. Your saves stay separate.</p><label>Room nickname (optional)<input data-room-alias maxlength="24" placeholder="Guest" autocomplete="off" spellcheck="false"></label><label>Room outfit<select data-room-outfit></select></label><small>Only room peers see this nickname and outfit. Neither is copied from or saved to your career.</small><button type="button" data-action="create">Create room</button><label>Invite code <input data-room-code autocomplete="off" spellcheck="false" maxlength="32"></label><button type="button" data-action="join">Join room</button><button type="button" data-action="leave" hidden>Leave room</button><output role="status">Not connected</output><div data-room-occupants hidden><small>Other players here</small><ul aria-label="Players here"></ul></div></div>';
+  panel.innerHTML = `<summary>Private co-op</summary><div>
+    <p>Staged lobby: invite friends to a city hangout or a studio jam. Your career stays separate.</p>
+    <label>Room nickname (optional)<input data-room-alias maxlength="24" placeholder="Guest" autocomplete="off" spellcheck="false"></label>
+    <label>Room outfit<select data-room-outfit></select></label>
+    <label>Room type<select data-room-kind><option value="city">City hangout</option><option value="jam">Studio jam</option></select></label>
+    <label>Room seats<select data-room-capacity><option value="4">4 players</option><option value="2">2 players</option></select></label>
+    <small>Room profile and scores are temporary. Nothing is written to either career.</small>
+    <button type="button" data-action="create">Create room</button>
+    <label>Invite code <input data-room-code autocomplete="off" spellcheck="false" maxlength="32"></label>
+    <button type="button" data-action="join">Join room</button>
+    <button type="button" data-action="leave" hidden>Leave room</button>
+    <output role="status">Not connected</output>
+    <div data-room-occupants hidden><small>Other players here</small><ul aria-label="Players here"></ul></div>
+    <div data-room-tools hidden>
+      <small>Room moderation</small><ul aria-label="Room moderation"></ul>
+      <div data-jam-cues hidden><small>Jam cues</small>
+        <button type="button" data-cue="count-in">Count-in</button>
+        <button type="button" data-cue="ready">Ready</button>
+        <button type="button" data-cue="encore">Encore</button>
+        <small>Jam pads use short synth tones. No microphone or voice chat.</small>
+        <button type="button" data-action="sound" aria-pressed="false">Enable jam sound</button>
+        <div aria-label="Jam pads">
+          <button type="button" data-cue="pad-low">Low pad</button>
+          <button type="button" data-cue="pad-mid">Mid pad</button>
+          <button type="button" data-cue="pad-high">High pad</button>
+        </div>
+        <p data-cue-feed aria-live="polite"></p>
+      </div>
+      <div data-round-tools>
+        <button type="button" data-action="round" hidden>Start race round</button>
+        <button type="button" data-action="play" hidden>Checkpoint</button>
+        <p data-round-readout aria-live="polite"></p>
+        <ol aria-label="Room results"></ol>
+      </div>
+      <p data-room-feedback aria-live="polite"></p>
+    </div>
+  </div>`;
   container.append(panel);
   const field = panel.querySelector('[data-room-code]');
   const aliasField = panel.querySelector('[data-room-alias]');
@@ -116,6 +155,102 @@ export function mountCoopPanel(container, session) {
     option.textContent = label;
     outfitField.append(option);
   }
+  const kindField = panel.querySelector('[data-room-kind]');
+  const capacityField = panel.querySelector('[data-room-capacity]');
+  const tools = panel.querySelector('[data-room-tools]');
+  const moderation = tools.querySelector('ul');
+  const jam = tools.querySelector('[data-jam-cues]');
+  const cueFeed = jam.querySelector('[data-cue-feed]');
+  const readout = tools.querySelector('[data-round-readout]');
+  const feedback = tools.querySelector('[data-room-feedback]');
+  const results = tools.querySelector('ol');
+  let rosterKey = '';
+  let round = null;
+  let actionPending = false;
+  let padAudio = null;
+  const sounded = new Map();
+  function muteJamSound() {
+    const old = padAudio;
+    padAudio = null;
+    sounded.clear();
+    if (old) void old.close().catch(() => {});
+    button('sound').textContent = 'Enable jam sound';
+    button('sound').setAttribute('aria-pressed','false');
+  }
+  function playPad(cue) {
+    const hz = cue && PAD_HZ[cue.type];
+    if (!hz || cue.ageMs > 650 || sounded.has(cue.id)) return;
+    const now = performance.now();
+    for (const [id, at] of sounded) if (now-at > 1300) sounded.delete(id);
+    sounded.set(cue.id, now);
+    if (!padAudio || padAudio.state !== 'running') return;
+    const note = padAudio.createOscillator();
+    const volume = padAudio.createGain();
+    const t = padAudio.currentTime;
+    note.type = 'sine';
+    note.frequency.value = hz;
+    volume.gain.setValueAtTime(0,t);
+    volume.gain.linearRampToValueAtTime(.045,t+.018);
+    volume.gain.exponentialRampToValueAtTime(.001,t+.20);
+    note.connect(volume).connect(padAudio.destination);
+    note.start(t);
+    note.stop(t+.22);
+  }
+  function showTools(answer) {
+    const { roster = [], cues = [] } = answer ?? {};
+    const key = JSON.stringify(roster);
+    if (key !== rosterKey) {
+      rosterKey = key;
+      moderation.replaceChildren(...roster.map(peer => {
+        const row = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = peer.profile.alias;
+        row.append(label);
+        for (const mode of ['mute','block']) {
+          const active = mode === 'mute' ? peer.muted : peer.blocked;
+          const control = document.createElement('button');
+          control.type = 'button';
+          control.textContent = active ? 'Un' + mode : mode[0].toUpperCase() + mode.slice(1);
+          control.setAttribute('aria-label', control.textContent + ' ' + peer.profile.alias);
+          control.setAttribute('aria-pressed', String(active));
+          control.onclick = () => command('moderate',{ peer:peer.id, mode, enabled:!active });
+          row.append(control);
+        }
+        return row;
+      }));
+    }
+    tools.hidden = !answer;
+    jam.hidden = answer?.kind !== 'jam';
+    for (const cue of cues) playPad(cue);
+    const cueText = cues.map(cue => cue.alias + ': ' + CUE_LABELS[cue.type]).join(' · ');
+    if (cueFeed.textContent !== cueText) cueFeed.textContent = cueText;
+    const start = button('round');
+    start.hidden = !answer?.host;
+    start.disabled = actionPending || answer?.count < 2 || Boolean(answer?.round && !answer.round.receipt);
+    start.textContent = answer?.kind === 'jam' ? 'Start show round' : 'Start race round';
+    round = answer?.round ?? null;
+    const play = button('play');
+    play.hidden = !round?.joined || Boolean(round?.receipt);
+    play.disabled = actionPending || !round?.active || (round?.kind==='race' ? round.progress>=3 : round?.beatStep===null);
+    play.textContent = round?.kind === 'show' ? 'Tap beat' : 'Checkpoint';
+    const label = !round ? '' : round.receipt ? 'Round settled by the room server.' :
+      round.untilStartMs > 0 ? 'Round about to start' : round.kind === 'show' ?
+        (round.beatStep === null ? 'Show finishing · score ' + round.score :
+          'Beat ' + round.beatStep + ' · ' + (round.nextBeatMs > 120 ? 'wait' : 'tap now') + ' · score ' + round.score) :
+        'Checkpoint ' + round.progress + ' / 3';
+    if (readout.textContent !== label) readout.textContent = label;
+    const verdicts = (round?.receipt ?? []).map(row => row.place + '. ' + row.alias + ' · ' + row.score +
+      (row.elapsedMs === null ? ' · incomplete' : ' · ' + (row.elapsedMs/1000).toFixed(2) + ' s')).join('\n');
+    if (results.dataset.rows !== verdicts) {
+      results.dataset.rows = verdicts;
+      results.replaceChildren(...(verdicts ? verdicts.split('\n').map(line => {
+        const row = document.createElement('li');
+        row.textContent = line;
+        return row;
+      }) : []));
+    }
+  }
+
   const occupants = panel.querySelector('[data-room-occupants]');
   const occupantsList = occupants.querySelector('ul');
   let shown = '';
@@ -139,6 +274,8 @@ export function mountCoopPanel(container, session) {
   function lockProfile(locked) {
     aliasField.disabled = locked;
     outfitField.disabled = locked;
+    kindField.disabled = locked;
+    capacityField.disabled = locked;
   }
   const out = panel.querySelector('output');
   const button = name => panel.querySelector('[data-action="' + name + '"]');
@@ -155,7 +292,7 @@ export function mountCoopPanel(container, session) {
     });
     if (!res.headers.get('content-type')?.includes('application/json')) throw Error('This build has no room server.');
     const answer = await res.json();
-    if (!res.ok) throw Error(answer.error || 'Room unavailable.');
+    if (!res.ok) throw Object.assign(Error(answer.error || 'Room unavailable.'), { status: res.status });
     return answer;
   }
 
@@ -166,28 +303,62 @@ export function mountCoopPanel(container, session) {
     entered = null;
     session.coopGuests([]);
     showPeers([]);
-    if (old) void call('leave', old).catch(() => {});
+    showTools(null);
+    muteJamSound();
+    feedback.textContent = '';
+    actionPending = false;
+    if (old) void call('leave', { room:old.room, member:old.member }).catch(() => {});
     for (const name of ['create','join']) button(name).disabled = false;
     button('leave').hidden = true;
     lockProfile(false);
     if (notify) out.textContent = 'Not connected';
   }
 
+  async function command(operation, payload = {}) {
+    if (!entered || destroyed || actionPending) return;
+    const g = generation;
+    actionPending = true;
+    feedback.textContent = '';
+    try {
+      const result = await call(operation,{ room:entered.room, member:entered.member, ...payload });
+      if (g === generation && !destroyed) return result;
+    } catch (e) {
+      if (g === generation && !destroyed) feedback.textContent = e.message;
+    } finally {
+      if (g === generation) actionPending = false;
+    }
+  }
+
   async function pulse(g) {
     if (!entered || g !== generation || destroyed) return;
     try {
-      const answer = await call('pulse', { ...entered, pose: session.coopPose() });
+      const answer = await call('pulse', { room:entered.room, member:entered.member, pose: session.coopPose() });
       if (g !== generation || destroyed) return;
       lastGood = performance.now();
       session.coopGuests(answer.peers);
       showPeers(answer.peers);
-      out.textContent = 'In room · ' + answer.count + ' / 4';
+      showTools(answer);
+      out.textContent = 'In room · ' + answer.count + ' / ' + answer.capacity;
     } catch (e) {
       if (g !== generation || destroyed) return;
       session.coopGuests([]);
       showPeers([]);
-      if (performance.now() - lastGood > 5000) { leave(false); out.textContent = e.message; return; }
+      showTools(null);
+      if (e.status === 404 || performance.now() - lastGood > 12000) { leave(false); out.textContent = e.message; return; }
       out.textContent = 'Reconnecting…';
+      if (!e.status) {
+        try {
+          const renewed = await call('resume', { room:entered.room, resume:entered.resume });
+          if (g !== generation || destroyed) {
+            void call('leave',{ room:renewed.room, member:renewed.member }).catch(() => {});
+            return;
+          }
+          entered = renewed;
+        } catch (retry) {
+          if (g !== generation || destroyed) return;
+          if (retry.status === 404) { leave(false); out.textContent = retry.message; return; }
+        }
+      }
     }
     if (g === generation && !destroyed) timer = setTimeout(() => pulse(g), POLL);
   }
@@ -203,8 +374,8 @@ export function mountCoopPanel(container, session) {
     const g = ++generation;
     out.textContent = 'Connecting…';
     try {
-      const result = await call(operation, { room: value, profile });
-      if (destroyed || g !== generation) { void call('leave', result).catch(() => {}); return; }
+      const result = await call(operation, { room: value, profile, kind:kindField.value, capacity:Number(capacityField.value) });
+      if (destroyed || g !== generation) { void call('leave', { room:result.room, member:result.member }).catch(() => {}); return; }
       entered = result;
       field.value = result.room;
       button('leave').hidden = false;
@@ -219,5 +390,33 @@ export function mountCoopPanel(container, session) {
   button('create').onclick = () => activate('create');
   button('join').onclick = () => activate('join');
   button('leave').onclick = () => leave();
+  button('round').onclick = () => command('round');
+  button('play').onclick = () => {
+    if (!round?.active) return;
+    if (round.kind === 'show') void command('action',{ round:round.id, input:'beat', step:round.beatStep });
+    else void command('action',{ round:round.id, input:'checkpoint', step:round.progress+1 });
+  };
+  button('sound').onclick = async () => {
+    if (padAudio) { muteJamSound(); return; }
+    const g = generation;
+    try {
+      const context = new AudioContext();
+      padAudio = context;
+      await context.resume();
+      if (g !== generation || destroyed || context !== padAudio) return;
+      button('sound').textContent = 'Mute jam sound';
+      button('sound').setAttribute('aria-pressed','true');
+    } catch {
+      if (g === generation && !destroyed) {
+        muteJamSound();
+        feedback.textContent = 'Jam sound is not available in this browser.';
+      }
+    }
+  };
+  for (const cue of jam.querySelectorAll('[data-cue]')) cue.onclick = async () => {
+    const answer = await command('jam',{ cue:cue.dataset.cue });
+    playPad(answer?.cue);
+  };
+
   return () => { destroyed = true; leave(false); panel.remove(); };
 }

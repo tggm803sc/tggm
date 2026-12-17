@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { generateTggFridge } from './tgg-appliance-generator.js';
-import { FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
+import { BUILD_SWATCHES, FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
 function makeFurnitureVisual(item){
   const c=FURNITURE_CATALOG.find(x=>x.id===item.catalogId);
   if(!c)return null;
   const node=new THREE.Group();node.name='bought:'+item.id;
   node.position.set(item.x,0,item.z);node.rotation.y=item.rotation*Math.PI/180;
-  const fabric=material(c.color,{roughness:0.78});
+  const swatch=BUILD_SWATCHES.find(v=>v.id===item.swatch);
+  const finish=swatch?.color||c.color;
+  const fabric=material(finish,{roughness:swatch?.roughness??0.78,metalness:swatch?.metalness??0});
   const legs=material('#30363c',{roughness:0.55,metalness:0.28});
-  const wood=material(c.color,{roughness:0.62,metalness:0.03});
+  const wood=material(finish,{roughness:swatch?.roughness??0.62,metalness:swatch?.metalness??0.03});
   const linen=material('#e2ddd4',{roughness:0.95});
   const shape=c.shape||({'two-seat-sofa':'sofa','lounge-chair':'chair','studio-stool':'stool','side-table':'table'}[c.id]);
   const part=(w,h,d,mat,x,y,z)=>node.add(box(w,h,d,mat,[x,y,z]));
@@ -19,7 +21,13 @@ function makeFurnitureVisual(item){
     part(0.065,height,0.065,legs,x,height/2,z);
   };
   if(shape==='fridge'){
-   node.add(generateTggFridge({w:c.w,d:c.d,h:c.h}));
+   const fridge=generateTggFridge({w:c.w,d:c.d,h:c.h});
+   if(swatch?.color){
+    const shell=fridge.getObjectByName('cabinet')?.material;
+    shell?.color.set(swatch.color);
+    if(shell){shell.roughness=swatch.roughness;shell.metalness=swatch.metalness;}
+   }
+   node.add(fridge);
   }else if(shape==='bed'){
    part(c.w,.24,c.d,wood,0,.19,0);
    part(c.w*.96,.20,c.d*.92,linen,0,.41,0);
@@ -65,7 +73,7 @@ function makeFurnitureVisual(item){
 }
 
 export function createApartmentFurnitureGhost(item,valid){
- if(!item||!Number.isFinite(item.x)||!Number.isFinite(item.z)||![0,90,180,270].includes(item.rotation))return null;
+ if(!item||!Number.isFinite(item.x)||!Number.isFinite(item.z)||!Number.isFinite(item.rotation)||item.rotation<0||item.rotation>=360)return null;
  const node=makeFurnitureVisual(item);
  if(!node)return null;
  node.name='2b-furniture-preview';node.userData.placementValid=!!valid;
@@ -79,21 +87,29 @@ export function createApartmentFurnitureGhost(item,valid){
    m.transparent=true;m.opacity=.55;m.depthWrite=false;m.needsUpdate=true;
   }
  });
+ const bounds=footprint(item);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ),
+  new THREE.MeshBasicMaterial({color:tint,transparent:true,opacity:.55,depthWrite:false,side:THREE.DoubleSide}));
+ floor.name='doorway-clearance-footprint';floor.position.y=.022;
+ floor.rotation.x=-Math.PI/2;
+ const levelFootprint=new THREE.Group();
+ levelFootprint.rotation.y=-node.rotation.y;
+ levelFootprint.add(floor);node.add(levelFootprint);
  return node;
 }
 /** Mount only owned, validated catalog furniture. The scene owns the mesh
  * lifetime and the walking solver reads the same generated footprints. */
-export function refreshApartmentFurniture(scene,save,dispose){
+export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  if(!scene?.root)return;
  const old=scene.playerFurniture;
  const base=scene.colliders.filter(b=>!b.tag?.startsWith('bought:'));
- const room=ownsBuildZone(save)?readRoom(save):{items:[]};
- const checked=validateRoom({format:'tgg.room-blueprint.v1',unit:'2b',items:room.items},{colliders:base});
- const items=checked.ok?checked.room.items:[];
+ const room=readRoom(save,unit);
+ const checked=validateRoom(room,{unit,colliders:base});
+ const items=checked.ok&&(unit==='808'||ownsBuildZone(save))?checked.room.items:[];
  const key=JSON.stringify(items);
  if(old?.key===key)return;
  if(old){scene.root.remove(old.group);dispose?.(old.group);}
- const group=new THREE.Group();group.name='player-furniture-2b';
+ const group=new THREE.Group();group.name='player-furniture-'+unit;
  for(const item of items){
   const node=makeFurnitureVisual(item);
   if(node)group.add(node);

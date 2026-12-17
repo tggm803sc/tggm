@@ -1,5 +1,5 @@
 /** An explicitly enabled, direct-loopback route for the existing private co-op relay. */
-const pathPattern = /^\/__tgg\/coop\/(?:create|join|pulse|leave)$/;
+import { COOP_ROUTE } from './coop-rooms.mjs';
 const proxyHeader = /^(?:forwarded|via|x-real-ip|x-forwarded-.*)$/i;
 
 function reject(res, status, error) {
@@ -23,7 +23,7 @@ export function createLocalCoopBoundary({ bind, port, controlOrigin, appOrigin, 
 
   return async function route(req, res, pathname) {
     if (!pathname.startsWith('/__tgg/coop/')) return false;
-    if (!pathPattern.test(pathname) || req.url !== pathname) {
+    if (!COOP_ROUTE.test(pathname) || req.url !== pathname) {
       reject(res, 404, 'Room route not found.');
       return true;
     }

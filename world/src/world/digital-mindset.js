@@ -1,3 +1,4 @@
+import { advanceGotTime } from './got-the-time.js';
 import { receiveMessage, threadFor, readPhone } from './phone.js';
 
 export const MISSION = 'digital-mindset';
@@ -26,6 +27,7 @@ export function studioInviteDoorActive(save, { venueId, onFoot, inMission } = {}
 }
 
 export function advanceMindset(save, { action, choice, mix, heard = false } = {}, place = {}, at = Date.now()) {
+  if (action === 'time-plan' || action === 'time-finish') return advanceGotTime(save, { action, choice }, place);
   const state = missionState(save);
   if (!save?.profile?.id || place.inMission) return null;
   let next = null, note = null;

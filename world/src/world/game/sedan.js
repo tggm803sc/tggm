@@ -40,7 +40,7 @@ const ROOF_BACK_Z = body.roofBackZ ?? -1.0;
 // mesh through another transform owner: body uses the sprung pivot; spokes
 // use each independent spin pivot. Glass, lenses, hands, controls, doors
 // and authored name/fit anchors remain individually addressable.
-function batchFixedSiblings(parent, materials, keep = null) {
+function batchFixedSiblings(parent, materials, keep = null, { ownsGeometry = false } = {}) {
   const buckets = new Map();
   for (const mesh of parent.children) {
     if (!mesh.isMesh || !mesh.visible || mesh.name || mesh === keep || mesh.children.length ||
@@ -71,6 +71,7 @@ function batchFixedSiblings(parent, materials, keep = null) {
     batch.frustumCulled = first.frustumCulled;
     batch.layers.mask = first.layers.mask;
     parent.remove(...sources);
+    if (ownsGeometry) for (const source of sources) source.geometry.dispose();
     parent.add(batch);
   }
 }
@@ -100,7 +101,11 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
 
   // The cabin is built before the side panels so each interior door card can
   // be attached to its exterior hinge as one assembly.
-  const cockpit = buildSedanCockpit({ horizon });
+  const cockpit = buildSedanCockpit({
+    horizon,
+    batchFixedCabin: batch ? (parent, materials, keep) =>
+      batchFixedSiblings(parent, materials, keep, { ownsGeometry: true }) : undefined,
+  });
   const doors = {};
 
   // --------------------------------------------------------------- lower body

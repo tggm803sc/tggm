@@ -24,3 +24,33 @@ These settings are selected on room entry and retained for that temporary
 membership during a short reconnect. They are not copied from, or written back to,
 your career or account. To change them mid-room, leave and rejoin. No player profiles
 are kept by the relay after the membership expires or ends.
+
+### Slice 5 staged lobby (no public listener)
+
+Open **Private co-op** in a consenting local preview. Choose **City hangout** or
+**Studio jam**, choose a 2- or 4-seat room, and share its 32-character invite
+out of band. There is no discoverable public room directory. The server has a
+32-session ceiling across rooms and retains no state after the process exits.
+Other players are guest rigs in the same supported on-foot scene (the family
+home, Chester, the district, or Studio 808), never copies of career avatars.
+
+Jam rooms have preset Count-in, Ready and Encore cues and three short synth
+pads. Sound starts muted in each tab and never uses a microphone. There is no
+text or voice chat; pad cues are polled and are not sample-synchronized.
+Mute hides that player's cues for you; Block hides mutual
+presence and each other's results. Moderation is attached to the temporary
+membership. This is not an account-level ban across reinvites.
+
+A room host can start a short practice race (three ordered checkpoints) or
+studio show (four timed taps). The relay decides timing, accepted inputs,
+score and results; this is not an overworld driving race or an actual venue
+payout. It never reads, transmits or credits a career save. Score, nickname
+and moderation remain scoped to that room. Reconnecting in the same tab within
+15 seconds rotates the seat's credentials; old credentials and expired seats
+are refused. Reloading a tab starts outside the room.
+
+The opt-in launcher is loopback only. Two players are demonstrated with
+independent browser profiles on one machine; joining from another device,
+production authorization, account moderation, WAN latency and service rollout
+are separate acceptance work. Test staged capacity with
+`node --test test/slice5-lobby.test.js` from the World directory.

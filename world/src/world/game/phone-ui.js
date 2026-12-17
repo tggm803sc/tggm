@@ -7,10 +7,14 @@
  * retrieved and settings are written to the save.
  */
 
-import { PAINTS } from '../garage.js';
+import { renderMogulPanel } from './mogul-panel.js';
+import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
+import { localBookingDistance } from '../booking-compare.js';
 import '../ui/phone-2027.css';
+import '../ui/world-tour.css';
+import { TOUR_HUBS, TOUR_FLIGHTS, TOUR_SOUNDCHECKS } from '../world-tour.js';
 import crownArt from '../assets/bookings/the-crown.jpg';
 import neonArt from '../assets/bookings/neon-room.jpg';
 import meridianArt from '../assets/bookings/meridian-festival.jpg';
@@ -22,10 +26,12 @@ const ICONS = {
   map: '◎',
   ride: '⇄',
   missions: '▣',
+  tours: '✈',
   jobs: '⌂',
   bookings: '✦',
   records: '♪',
   profile: '◍',
+  mogul: '♫',
   garage: '⛭',
   settings: '⚙',
   alerts: '!',
@@ -37,9 +43,11 @@ export const PHONE_TABS = [
   { id: 'map', label: 'Map' },
   { id: 'ride', label: 'TGG RIDE' },
   { id: 'missions', label: 'Missions' },
+  { id: 'tours', label: 'Tours' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
+  { id: 'mogul', label: 'Label' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
@@ -60,9 +68,11 @@ export const PHONE_HOME_APPS = [
   { id: 'map', label: 'Map', icon: '◎', tone: 'blue', group: 'World' },
   { id: 'ride', label: 'RIDE', icon: '⇄', tone: 'mint', group: 'World' },
   { id: 'missions', label: 'Missions', icon: '▣', tone: 'gold', group: 'World' },
+  { id: 'tours', label: 'Tours', icon: '✈', tone: 'blue', group: 'World' },
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
+  { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
   { id: 'garage', label: 'Garage', icon: '⛭', tone: 'mint', group: 'Life' },
   { id: 'settings', label: 'Settings', icon: '⚙', tone: 'muted', group: 'Life' },
@@ -158,6 +168,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMap({ data, nav, state }));
   } else if (section === 'ride') {
     body.appendChild(renderRide({ data, act, nav }));
+  } else if (section === 'tours') {
+    body.appendChild(renderTours({ data, act, state }));
   } else if (section === 'missions') {
     body.appendChild(renderMissions({ data, act }));
   } else if (section === 'jobs') {
@@ -166,6 +178,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderBookings({ data, act, nav }));
   } else if (section === 'records') {
     body.appendChild(renderRecords({ data, act }));
+  } else if (section === 'mogul') {
+    body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
@@ -182,6 +196,57 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
 
 function sectionHead(title, sub) {
   return h('div', { class: 'w-phone-heading' }, h('h3', { text: title }), sub ? h('p', { class: 'w-phone-sub', text: sub }) : null);
+}
+
+
+function renderTours({ data, act, state }) {
+  const wrap = h('section', { class: 'w-phone-section w-tour-app', 'aria-label':'TGG World Tours' });
+  const view = data.tour;
+  wrap.append(sectionHead('World Tours', 'Charlotte Douglas · CLT'));
+  if (!view) { wrap.append(emptyNote('Tours are unavailable in this session.')); return wrap; }
+  wrap.append(h('div', { class:'w-tour-banner' },
+    h('span',{class:'w-tour-tag',text:'OFFLINE ITINERARY'}),
+    h('strong',{text:view.status}),
+    h('small',{text:'Fictional flights and venue bookings · no external services or payments'})
+  ));
+  const submit = (operation, payload={}) => act('worldTour', {operation,...payload});
+  const button = (text, action, attrs={}) => h('button',{
+    class:'w-btn primary', type:'button', disabled:!view.available, onclick:action,...attrs,text
+  });
+  if (view.tour) {
+    const rows = [
+      ['Itinerary', `CLT ⇄ ${view.destination.code} · ${view.destination.city}`],
+      ['Flight', `${view.flight.label} · ${view.minutes} fictional flight minutes each way`],
+      ['Venue', view.destination.venue],
+      ['Soundcheck', view.soundcheck?.label || 'Schedule after venue check-in'],
+      ['Tours completed', view.tour.completedCount],
+    ];
+    wrap.append(h('dl',{ class:'w-tour-receipt', 'aria-label':'Tour itinerary' },
+      ...rows.flatMap(([label,value])=>[h('dt',{text:label}),h('dd',{text:value})])));
+  }
+  if (!view.tour || view.tour.stage==='complete') {
+    // Keep a draft choice while the phone repaints for the World clock, not in the save.
+    const draft = state.tourDraft || (state.tourDraft={});
+    const destination = h('select',{id:'w-tour-destination',onchange:e=>{draft.hub=e.currentTarget.value;}},...TOUR_HUBS.map(row=>
+      h('option',{ value:row.id, selected:draft.hub===row.id, text:`${row.city} (${row.code})` })));
+    const service = h('select',{id:'w-tour-flight',onchange:e=>{draft.flight=e.currentTarget.value;}},...TOUR_FLIGHTS.map(row=>
+      h('option',{ value:row.id, selected:draft.flight===row.id, text:row.label })));
+    wrap.append(h('div',{ class:'w-tour-fields' },
+      h('label',{for:'w-tour-destination',text:'Tour destination'}),destination,
+      h('label',{for:'w-tour-flight',text:'Flight type'}),service,
+      button('Reserve round trip',()=>submit('book',{hub:destination.value,flight:service.value}))));
+  } else if (view.ride) {
+    wrap.append(button(view.ride,()=>submit('ride-clt')));
+  } else if (view.resume) {
+    wrap.append(button('Resume your tour',()=>submit('resume')));
+  } else if (view.scheduling) {
+    wrap.append(h('p',{text:'Choose a local call time at the venue.'}),
+      ...TOUR_SOUNDCHECKS.map(slot=>button(`Schedule soundcheck · ${slot.label}`,()=>submit('schedule',{slot:slot.id}))));
+  } else if (view.step) {
+    wrap.append(h('p',{class:'w-phone-sub',text:`Close the phone and follow the amber floor marker to ${view.step.text}.`}));
+  }
+  if (!view.available) wrap.append(emptyNote('Travel actions are available on foot between active missions.'));
+  return wrap;
 }
 
 function emptyNote(text) {
@@ -306,7 +371,7 @@ function renderHome({ data, act, nav }) {
     h(
       'div',
       { class: 'w-home-statusline' },
-      h('span', { class: 'w-home-os', text: 'TGG OS 27' }),
+      h('span', { class: 'w-home-os', text: 'TGG SMARTPHONE OS 27' }),
       h('span', { class: 'w-home-daytime', text: `NIGHT ${day} · ${clockLabel(hour)}` }),
     ),
   );
@@ -338,6 +403,13 @@ function renderHome({ data, act, nav }) {
   );
 
   wrap.appendChild(homeNow({ data, act, nav }));
+  if (data.ride?.airportHustleReady || data.ride?.driver?.active?.request?.airportHustle) {
+    wrap.append(h('div', { class:'w-home-now' },
+      h('span', { class:'w-home-now-kicker', text:'MERIDIAN INTERNATIONAL' }),
+      h('strong', { class:'w-home-now-title', text:'VIP Airport Hustle' }),
+      h('button', { type:'button', class:'w-home-now-btn', text:'Open airport dispatch',
+        onclick:()=>act('openApp',{id:'ride'}) })));
+  }
   const firstGig = data.jobs?.firstGig;
   if (firstGig && firstGig.state !== 'complete' && !data.missions?.active) {
     wrap.append(h('div', { class: 'w-home-now' },
@@ -1347,6 +1419,28 @@ function bookingReportCard(report) {
   );
 }
 
+function bookingCompare(rows,map) {
+  if(!rows?.length)return null;
+  const section=h('details',{class:'w-booking-card','aria-label':'Compare tonight',open:true},
+    h('summary',{class:'w-booking-section',text:'Compare tonight'}),
+    h('p',{class:'w-phone-sub',text:'Read only. Use the booking cards below or Studio 808 desk to commit.'}));
+  for(const row of rows){
+    const distance=localBookingDistance(row.venueId,map);
+    section.appendChild(h('article',{class:'w-booking-body','aria-label':row.venueName+' comparison'},
+      h('strong',{text:row.venueName+' · '+row.title}),
+      h('span',{class:'w-phone-sub',text:row.status+' · '+(row.open?'Open now':'Closed now')}),
+      h('div',{class:'w-contract'},
+        contractRow('Hours',row.hours),
+        row.capacity==null?null:contractRow('Room cap',row.capacity.toLocaleString('en-US')),
+        row.audience==null?null:contractRow('Expected crowd',row.audience.toLocaleString('en-US')),
+        contractRow('Travel',distance==null?'Distance unavailable on this map':distance.toLocaleString('en-US')+' m straight line'),
+        row.setup?contractRow('Setup',row.setup):null,
+        row.payout?contractRow('Payout terms',row.payout):null,
+        row.guarantee==null?null:contractRow('Listed guarantee',money(row.guarantee)))));
+  }
+  return section;
+}
+
 function renderBookings({ data, act, nav }) {
   // `data.liveCircuit` is the promoter standing attached by the session.
   const board = data.bookings;
@@ -1375,6 +1469,8 @@ function renderBookings({ data, act, nav }) {
   if (board.reliability) {
     wrap.appendChild(h('p', { class: 'w-phone-sub w-career-blocked', text: board.reliability }));
   }
+  const compare=bookingCompare(board.compare,data.map);
+  if(compare)wrap.appendChild(compare);
   const circuit = data.liveCircuit;
   if (circuit?.venues?.length) {
     wrap.appendChild(h('h4', { class: 'w-booking-section', text: 'Live circuit' }));
@@ -1741,9 +1837,29 @@ function phoneStat(label, value) {
 
 // -------------------------------------------------------------- garage ---
 
+function garageTunePanel(vehicle, cash, act) {
+  const installed = isTouringTuned(vehicle);
+  return h('details', { class: 'w-phone-card' },
+    h('summary', { text: installed ? 'Touring ECU · installed' : 'Preview Touring ECU' }),
+    h('p', { class: 'w-phone-sub', text: 'Fuel use: stock 1.5% → tuned 1.2% per 100 m (20% less before gauge rounding). Top speed and handling stay unchanged.' }),
+    h('p', { class: 'w-phone-sub', text: installed ? 'Saved on this vehicle.' : `One-time installation · ${money(TOURING_TUNE.cost)}` }),
+    installed ? null : h('button', {
+      class: 'w-btn', type: 'button',
+      text: `Install Touring ECU · ${money(TOURING_TUNE.cost)}`,
+      disabled: cash < TOURING_TUNE.cost,
+      onclick: () => act('installGarageTune', { id: vehicle.id, tune: TOURING_TUNE.id }),
+    }),
+  );
+}
+
 function renderGarage({ data, act, nav }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Garage', 'Owned vehicles and retrieval'));
+  wrap.append(h('div', { class: 'w-phone-card' },
+    h('strong', { text: 'Exit 78 · Closed-course time trial' }),
+    h('p', { class: 'w-phone-sub', text: 'Three checkpoints. Compare stock and tuned loaners. No career stakes.' }),
+    h('button', { type: 'button', class: 'w-btn', text: 'Open Exit 78 time trial', onclick: () => act('exit78Trial', {}) }),
+  ));
   data.garage.forEach((vehicle) => {
     wrap.appendChild(
       h(
@@ -1770,6 +1886,7 @@ function renderGarage({ data, act, nav }) {
             }),
           ),
         ),
+        garageTunePanel(vehicle, data.profile?.cash || 0, act),
         h(
           'div',
           { class: 'w-phone-actions' },
@@ -1894,6 +2011,14 @@ function renderRide({ data, act, nav }) {
     ),
   );
 
+  if (!driver.active) {
+    wrap.appendChild(h('div', { class:'w-phone-card' },
+      h('strong', { text:'VIP Airport Hustle' }),
+      h('p', { class:'w-phone-sub', text:'Meridian International · pick up a VIP and drive them to ground transport. Time and safe driving affect the fare rating.' }),
+      h('button', { type:'button', class:'w-btn primary', text:'Start Airport Hustle',
+        disabled:!app.airportHustleReady, onclick:()=>act('airportHustleStart',{}) })));
+  }
+
   // ------------------------------------------------------------- live fare
   if (driver.active) {
     const request = driver.active.request;
@@ -1923,7 +2048,7 @@ function renderRide({ data, act, nav }) {
             class: 'w-btn primary',
             type: 'button',
             text: pickingUp ? 'Route to pick-up' : 'Route to destination',
-            onclick: () => nav(`venue:${pickingUp ? request.fromId : request.toId}`),
+            onclick: () => nav(`${request.airportHustle ? 'airport-hustle' : 'venue'}:${pickingUp ? request.fromId : request.toId}`),
           }),
           h('button', {
             class: 'w-btn',
@@ -2167,12 +2292,13 @@ function renderSettings({ data, act }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Settings', 'Audio, graphics, controls and access'));
   const row = (label, control) => h('div', { class: 'w-setting-row' }, h('span', { text: label }), control);
-  const toggle = (checked, onchange) =>
+  const toggle = (checked, onchange, label) =>
     h('button', {
       class: `w-switch ${checked ? 'on' : ''}`,
       type: 'button',
       role: 'switch',
       'aria-checked': checked ? 'true' : 'false',
+      'aria-label': label,
       onclick: (event) => {
         const next = !event.currentTarget.classList.contains('on');
         event.currentTarget.classList.toggle('on', next);
@@ -2185,6 +2311,8 @@ function renderSettings({ data, act }) {
     row('Sound', toggle(settings.sound !== false, (value) => act('setting', { key: 'sound', value }))),
     row('Subtitles', toggle(settings.subtitles !== false, (value) => act('setting', { key: 'subtitles', value }))),
     h('h4', { text: 'Graphics' }),
+    row('Realistic lighting (desktop preview)', toggle(settings.realisticLighting === true,
+      (value) => act('setting', { key:'realisticLighting', value }), 'Realistic lighting (desktop preview)')),
     row(
       'Display',
       h(

@@ -2,7 +2,7 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const [base, output='private-coop.png']=process.argv.slice(2);
 assert.ok(base, 'Provide the game entry URL, e.g. http://127.0.0.1:4299/world.html');
-const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({executablePath: process.env.TGG_CHROMIUM || undefined, args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const opt={viewport:{width:460,height:320}};
 const host = await browser.newPage(opt);
 const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -149,6 +149,37 @@ try {
   assert.ok(!(await host.getByRole('list', {name:'Players here'}).innerText()).includes(before[1].name));
   assert.ok(!(await guest.getByRole('list', {name:'Players here'}).innerText()).includes(before[0].name));
   assert.deepEqual(await Promise.all([host,guest].map(isolatedSave)), before);
+  if (process.env.TGG_VERIFY_SLICE5 === '1') {
+    // Reuse these real careers to exercise the second room kind, without
+    // replaying the intro or sacrificing the keyboard/touch proof above.
+    const reveal = async page => {
+      const details = page.locator('.w-coop-panel');
+      if (!(await details.evaluate(el => el.open))) await tapOrClick(page, details.locator('summary'));
+    };
+    for (const page of [guest, host]) {
+      await reveal(page);
+      await tapOrClick(page, page.getByRole('button', {name:'Leave room'}));
+    }
+    await host.getByLabel('Room type').selectOption('jam');
+    await host.getByLabel('Room seats').selectOption('2');
+    await host.getByRole('button', {name:'Create room'}).click();
+    await host.waitForFunction(() => document.querySelector('[data-room-code]').value.length === 32 &&
+      /In room/.test(document.querySelector('.w-coop-panel output').textContent));
+    await guest.getByRole('textbox', {name:'Invite code'}).fill(
+      await host.getByRole('textbox', {name:'Invite code'}).inputValue());
+    await guest.getByRole('button', {name:'Join room'}).tap();
+    await host.getByRole('button', {name:'Start show round'}).waitFor();
+    await guest.getByRole('button', {name:'Ready', exact:true}).waitFor();
+    await host.getByRole('button', {name:'Count-in', exact:true}).click();
+    await guest.getByText('Night Shift: Count-in', {exact:true}).waitFor();
+    await guest.getByRole('button', {name:'Mute Night Shift'}).tap();
+    await guest.getByRole('button', {name:'Unmute Night Shift'}).waitFor();
+    await guest.getByRole('button', {name:'Block Night Shift'}).tap();
+    await guest.getByRole('button', {name:'Unblock Night Shift'}).waitFor();
+    await guest.waitForFunction(() => window.__TGG_WORLD__.session.debugCoopGuests().length === 0);
+    assert.deepEqual(await Promise.all([host,guest].map(isolatedSave)), before);
+    record('SLICE 5 STUDIO JAM PASS', {stage:'2 seats', cue:true, mute:true, block:true, savesSeparate:true});
+  }
   assert.deepEqual(errors, []);
   record('TWO CLIENTS PASS', {
     keyboardHost: true, emulatedTouchGuest: true, approvedRig: 'casual-man-cc0',

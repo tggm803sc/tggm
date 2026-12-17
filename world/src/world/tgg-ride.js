@@ -9,8 +9,8 @@
  * `completeRide` in `transportation.js`, so one fare is paid exactly once no
  * matter which surface completed it.
  */
-import { stopById } from './transport-data.js';
-import { completeRide, cancelRide, readTransport } from './transportation.js';
+import { AIRPORT_HUSTLE_STOPS, stopById } from './transport-data.js';
+import { completeRide, cancelRide, readTransport, quoteFare } from './transportation.js';
 import { generateRequests, passengerRequest, routePlan } from './transport-ai.js';
 
 export const RIDE_BOARD_LIMIT = 3;
@@ -122,6 +122,27 @@ export function acceptRequest(save, requestId, { at = Date.now(), day = null, ho
   };
 }
 
+/** Local arcade pilot. Use the same passenger actor, routing, rating and payout as a city fare. */
+export function startAirportHustle(save, { ready = false, at = Date.now(), day = 1, hour = 12 } = {}) {
+  if (!ready) return { ok: false, reason: 'Drive to Meridian International in free roam to start Airport Hustle.' };
+  const ride = readRide(save);
+  if (ride.active) return { ok: false, reason: 'Finish or cancel the current ride first.' };
+  const request = {
+    ...quoteFare({ fromId:'airport-vip-curb', toId:'airport-vip-drop', classId:'city-taxi', hour, surge:1.2 }),
+    id:`airport-hustle-${day}-${at}`, day, hour, airportHustle:true, matched:true,
+    passengerId:'festival-promoter', passengerLabel:'VIP · festival promoter',
+    line:'Straight to ground transport. A smooth ride gets a better tip.',
+    story:'meridian-festival',
+  };
+  if (!request.ok) return request;
+  const active = {
+    request, phase:'pickup', acceptedAt:at, elapsed:0, collisions:0, satisfaction:null,
+    route:routePlan({ fromId:request.fromId, toId:request.toId, hour, classId:request.classId }),
+  };
+  return { ok:true, active, save:withRide(save,{ ...ride, active, mode:'driver' },at),
+    line:'Airport Hustle started · collect the VIP at Meridian arrivals.' };
+}
+
 /**
  * The vehicle reached the pick-up point. The passenger is aboard and the meter
  * for the destination starts.
@@ -161,6 +182,12 @@ export function completeActiveRide(
   const ride = readRide(save);
   if (!ride.active) return { ok: false, reason: 'No ride in progress.' };
   const { request } = ride.active;
+  if (request.airportHustle && ride.active.phase !== 'dropoff') {
+    return { ok:false, reason:'Pick up the VIP before finishing the fare.' };
+  }
+  if (request.airportHustle && Number.isFinite(ride.active.pickedUpAt)) {
+    elapsedSeconds = Math.max(elapsedSeconds, Math.max(0, (at - ride.active.pickedUpAt) / 1000));
+  }
   const estimateSeconds = Math.max(30, (Number(request.minutes) || 1) * 60);
   const satisfaction = satisfactionFor({
     elapsedSeconds,
@@ -188,6 +215,7 @@ export function completeActiveRide(
     ...paid.row,
     passenger: request.passengerLabel,
     story: request.story,
+    ...(request.airportHustle ? { airportHustle:true } : {}),
   };
   const history = [rideRow, ...ride.history].slice(0, 40);
   const next = {
@@ -224,7 +252,7 @@ export function cancelActive(save, { reason = 'Cancelled', at = Date.now(), day 
 
 /** The fare quote the player sees before booking a ride as a passenger. */
 function quoteAsPassenger(save, { fromId, toId, classId = 'city-taxi', hour = 12, day = 1 } = {}) {
-  if (!stopById(fromId) || !stopById(toId)) return { ok: false, reason: 'That address is not on the map.' };
+  if (!stopById(fromId) || !stopById(toId) || Object.hasOwn(AIRPORT_HUSTLE_STOPS, fromId) || Object.hasOwn(AIRPORT_HUSTLE_STOPS, toId)) return { ok: false, reason: 'That address is not on the passenger map.' };
   return passengerRequest({ fromId, toId, classId, hour, day });
 }
 

@@ -9,10 +9,13 @@ import { ORIGIN_DEFAULT, newLifeState } from './entry.js';
 
 export const SAVE_FORMAT = 'tgg-world-save';
 export const SAVE_VERSION = 1;
-export const SAVE_KEY = typeof location !== 'undefined' &&
-  new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset'
-  ? 'tgg-world:qa:digital-mindset:saves:v1'
-  : 'tgg-world:saves:v1';
+const buildFlags = import.meta.env || {};
+const qaScope = buildFlags.VITE_TGG_MASTER_LOCALHOST === '1' ? 'master-all-slices'
+  : buildFlags.VITE_TGG_SLICE4_PORTABLE === '1' ? 'slice-4'
+  : buildFlags.VITE_TGG_SLICE3_PORTABLE === '1' ? 'slice-3'
+  : typeof location !== 'undefined' && new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset'
+    ? 'digital-mindset' : null;
+export const SAVE_KEY = qaScope ? `tgg-world:qa:${qaScope}:saves:v1` : 'tgg-world:saves:v1';
 export const SLOT_LIMIT = 3;
 
 function memoryStore() {
@@ -27,7 +30,7 @@ function memoryStore() {
 export function defaultStorage() {
   try {
     if (typeof localStorage !== 'undefined' && localStorage) {
-      const probe = 'tgg-world:probe';
+      const probe = qaScope ? `tgg-world:qa:${qaScope}:probe` : 'tgg-world:probe';
       localStorage.setItem(probe, '1');
       localStorage.removeItem(probe);
       return localStorage;

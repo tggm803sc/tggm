@@ -306,15 +306,16 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   // inherits the saved avatar palette so the player does not change clothing
   // colours when the camera pulls back. The 42 m level is intentionally empty.
   const palette = resolveCrowdPalette(avatar);
-  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit);
+  const gear = avatar.streetballGear || {};
+  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit, gear);
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
-    coats: [palette.outfit.top],
+    coats: [gear.jacketColor || palette.outfit.top],
     trousers: [palette.outfit.bottom],
     skins: [palette.skin.color],
     hairs: [palette.hairColor.color],
-    shoes: [palette.outfit.shoes],
+    shoes: [gear.sneakerColor || palette.outfit.shoes],
   });
   const proxyGroup = new THREE.Group();
   proxyGroup.name = 'player-identity-proxy';

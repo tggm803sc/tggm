@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import { ringPrompt } from '../src/world/game/venue-prompt.js';
 import { venueById } from '../src/world/venues.js';
+import { applyCareerWork, careerWork } from '../src/world/careers.js';
+import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
 
 const VAULT = venueById('the-vault');
 const HOURS = '20:00 – 03:00';
@@ -119,4 +121,49 @@ test('a support bill opens the ring outside ordinary hours, and nothing else', (
     'closed',
     'the work station stays shut even when the bill is on',
   );
+});
+
+
+test('the Vault entrepreneur shift discloses pay and no fee before settling only once', () => {
+  const { save } = createCareerSave({
+    profile: { id: 'vault-cost-fixture', name: 'Disposable shift', careerId: 'entrepreneur', cash: 900, districtId: 'runway' },
+  });
+  const day = 1;
+  const hour = 21;
+  const action = { venueId: VAULT.id, day, hour };
+  const work = careerWork(save, { day, hour });
+  const offer = ringPrompt({ ring: 'shift', venue: VAULT, open: true, career: work, hoursLabel: HOURS });
+  assert.equal(offer.action, 'career');
+  assert.equal(offer.label, 'Press E to close the room deal · Earn $320 · No shift fee · Hustler');
+  assert.equal(offer.career.pay, 320);
+
+  const closed = ringPrompt({ ring: 'shift', venue: VAULT, open: false, career: careerWork(save, { day, hour: 12 }), hoursLabel: HOURS });
+  assert.equal(closed.label, 'The Vault is closed · doors 20:00 – 03:00');
+  assert.equal(applyCareerWork(save, { ...action, hour: 12 }), null);
+  assert.equal(applyCareerWork(save, { ...action, venueId: 'harborline' }), null);
+
+  const result = applyCareerWork(save, action);
+  assert.equal(result.cash, 320);
+  assert.equal(result.save.profile.cash, save.profile.cash + 320, 'no fee or extra award');
+  assert.equal(result.save.world.career.history.length, 1);
+  assert.equal(applyCareerWork(result.save, action), null, 'ordinary duplicate settlement is refused');
+
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  assert.ok(writeSave(result.save, storage).ok);
+  const restored = loadSave(result.save.slot, storage).save;
+  assert.equal(restored.profile.cash, 1220);
+  assert.equal(restored.world.career.history.length, 1);
+  assert.equal(applyCareerWork(restored, action), null, 'restored duplicate settlement is refused');
+
+  const worked = careerWork(restored, { day, hour });
+  const closedOut = ringPrompt({
+    ring: 'shift', venue: VAULT, open: true, career: worked,
+    shiftDone: worked.workedToday && worked.venue?.id === VAULT.id, hoursLabel: HOURS,
+  });
+  assert.deepEqual(closedOut, { action: 'shift-done', label: 'Shift done today · back tomorrow' });
 });
