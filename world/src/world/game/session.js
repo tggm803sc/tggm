@@ -48,7 +48,7 @@ import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReac
 import { availableBuiltObjectUse } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
 import { createLivePickup } from './live-pickup.js';
-import { createFamilyMealVisual, isChesterDiningChair } from './live-family-meal.js';
+import { createFamilyMealVisual, isChesterDiningChair, mealPresentationDelta } from './live-family-meal.js';
 import { openFurnitureBuild, prepareFurnitureCatalog } from '../ui/furniture-build.js';
 import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
 import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
@@ -6603,7 +6603,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(result?.message)hud.showToast(result.message,3.2);
   }
 
-  function updateFurnitureSeat(delta, input) {
+  function updateFurnitureSeat(delta, input, mealDelta=delta) {
     if (!furnitureSeat) return false;
     if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
     const moving=Math.hypot(input.x,input.y)>.20;
@@ -6655,7 +6655,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y = pose.pelvisY-standingHipY;
       updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
     }
-    familyMeal.update(delta,playerMesh,reduceItemMotion());
+    familyMeal.update(mealDelta,playerMesh,reduceItemMotion());
     player.speed = 0;
     return true;
   }
@@ -6664,7 +6664,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return sceneInfo?.localTraffic?.obstacleBoxes() || traffic?.obstacleBoxes?.() || [];
   }
 
-  function updateFoot(delta) {
+  function updateFoot(delta, mealDelta=delta) {
     updateDoors(delta);
     const input = inputVector(delta);
     if (liveDialogue && (Math.hypot(input.x,input.y)>.12 || interactPressed)) endLiveDialogue();
@@ -6672,7 +6672,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (Math.abs(input.x) + Math.abs(input.y) > .20 || reduceItemMotion()) livePickup.cancel();
       else livePickup.restorePose();
     }
-    if (updateFurnitureSeat(delta,input)) return;
+    if (updateFurnitureSeat(delta,input,mealDelta)) return;
     if (furnitureApproach&&(interactPressed||Math.abs(input.x)+Math.abs(input.y)>.20||
         !footState.grounded||furnitureApproach.scene!==sceneInfo)){
       furnitureApproach=null;
@@ -9101,6 +9101,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
+    const mealDelta=mealPresentationDelta(delta,synthetic?null:frameMs);
     // `debugTick` advances the simulation on demand; those deltas are test input,
     // not frame times, so they must not pollute the pacing evidence.
     if (!synthetic && Number.isFinite(frameMs) && frameMs > 0) {
@@ -9155,7 +9156,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const time = engineElapsed + index * 1.7;
       const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor ||
         (npc===liveDialogue?.npc&&!liveDialogue.playerSpeaking&&liveDialogue.age<liveDialogue.duration-.32);
-      if(ambientSeating&&indoorSeating.present(npc,delta,time,talking))return;
+      if(ambientSeating&&indoorSeating.present(npc,delta,time,talking,mealDelta))return;
       if (near < 7) {
         const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
         const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -9274,7 +9275,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
-    if (mode === 'foot') updateFoot(delta);
+    if (mode === 'foot') updateFoot(delta,mealDelta);
     else updateVehicle(delta);
     if (currentSceneId !== movementScene) return;
     if(vanMesh?.userData.lighting){

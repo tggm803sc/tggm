@@ -97,10 +97,10 @@ try {
  await page.keyboard.press('e');
  await page.waitForFunction(()=>Number.isInteger(window.__TGG_WORLD__.save.world.life?.family?.mealDay));
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
- await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.bite>=1);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.bite>=1,null,{timeout:90000});
  const seated=await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player);
  assert.match(seated.seat,/home-dining-/);
- await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true,null,{timeout:90000});
  assert.equal((await slot()).world.entry.movingDay.done.filter(action=>action==='breakfast').length,1);
  await page.keyboard.down('w');
  try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player===null);}
@@ -119,7 +119,7 @@ try {
     session.debugSeating().player?.phase==='seated';
  });
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.active===true);
- await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true,null,{timeout:90000});
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
 
  await open(base,-1,4.55);

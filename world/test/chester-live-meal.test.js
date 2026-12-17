@@ -1,6 +1,6 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import test from 'node:test';
-import { familyMealFrame, isChesterDiningChair } from '../src/world/game/live-family-meal.js';
+import { familyMealFrame, isChesterDiningChair, mealPresentationDelta } from '../src/world/game/live-family-meal.js';
 import { HOME_DINING_SEATS } from '../src/world/game/furniture-seating.js';
 
 test('sit-down meal lifts three distinct bites, chews, and clears a plate',()=>{
@@ -16,4 +16,11 @@ test('sit-down meal lifts three distinct bites, chews, and clears a plate',()=>{
   ok(familyMealFrame(3.91).plateScale<1);
   equal(familyMealFrame(4.2).done,true);
   equal(familyMealFrame(0,true).done,true);
+});
+
+test('meal presentation uses render time but bounds slow frames and suspended gaps',()=>{
+ equal(mealPresentationDelta(.016,16),.016);
+ equal(mealPresentationDelta(.06,190),.19);
+ equal(mealPresentationDelta(.06,950),.25);
+ equal(mealPresentationDelta(.06,3300),.06);
 });

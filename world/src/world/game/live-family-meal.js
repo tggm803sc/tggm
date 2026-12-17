@@ -9,6 +9,14 @@ const TOTAL_SECONDS = BITES * BITE_SECONDS + .38;
 const clamp = n => Math.max(0, Math.min(1, n));
 const ease = n => { const t = clamp(n); return t*t*(3-2*t); };
 
+// Physics is capped separately. Use measured render time for this short
+// performance so a low render rate doesn't strand Jordan at the table.
+// Bound one step to keep the phases visible and ignore suspended-tab gaps.
+export function mealPresentationDelta(simDelta, frameMs) {
+  const dt = Number.isFinite(frameMs) && frameMs > 0 && frameMs < 3000 ? frameMs / 1000 : simDelta;
+  return Math.max(0,Math.min(.25,Number(dt)||0));
+}
+
 export const isChesterDiningChair = seat => seat?.id?.startsWith('home-dining-') === true;
 
 export function familyMealFrame(elapsed, reduced = false) {

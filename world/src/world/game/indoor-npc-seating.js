@@ -432,7 +432,7 @@ export function createIndoorSeatingController(){
    screenState.last.copy(target);
   }
  }
- function present(npc,dt,time,talking){
+ function present(npc,dt,time,talking,mealDelta=dt){
   const s=states.get(npc);
   if(!s||s.phase==='idle')return false;
   const m=npc.mesh;
@@ -482,7 +482,7 @@ export function createIndoorSeatingController(){
    s.meal??=createFamilyMealVisual();
    s.meal.start({actor,authored:rig.kind==='authored'?rig.source:null,root:current?.root,seat:s.seat,reduced});
   }
-  if(s.phase==='seated')s.meal?.update(mealHeld?0:dt,actor,reduced,voice);
+  if(s.phase==='seated')s.meal?.update(mealHeld?0:mealDelta,actor,reduced,voice);
   else s.meal?.stop();
   return true;
  }
