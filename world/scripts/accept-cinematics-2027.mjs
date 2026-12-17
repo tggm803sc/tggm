@@ -8,6 +8,7 @@
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { createCinematicCareer } from './browser/create-cinematic-career.mjs';
 import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
 const base = process.env.TGG_WORLD_URL || 'http://127.0.0.1:5181/world.html?v=cinematic2027';
@@ -45,28 +46,7 @@ const check = (condition, label) => {
   console.log(`ok ${label}`);
 };
 
-async function createCareer() {
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => localStorage.clear());
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(1800);
-  await page.getByRole('button', { name: /^start a new life/i }).first().click();
-  await page.getByLabel('Character name').first().waitFor();
-  await page.getByLabel('Character name').first().fill('Cinematic QA');
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.locator('.w-card-choice').filter({ hasText: 'Music Producer' }).click();
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
-  await page.getByRole('button', { name: /^start career$/i }).first().click();
-  await page.getByRole('heading', { name: 'Pick a car', exact: true }).waitFor();
-  await page.waitForTimeout(1600);
-  await page.locator('.w-menu-entry:not(.is-disabled)').first().click();
-  await page.waitForFunction(() => Boolean(window.__TGG_WORLD__), null, { timeout: 60000 });
-}
-
-await createCareer();
+await createCinematicCareer(page, { url: base, name: 'Cinematic QA' });
 await page.waitForTimeout(900);
 
 // Normal gameplay must never start a film. Wait longer than the previous

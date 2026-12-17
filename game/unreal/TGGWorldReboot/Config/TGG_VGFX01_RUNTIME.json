@@ -1,0 +1,15 @@
+{
+  "schema":"TGG_VGFX01_AUTO_RUNTIME_V1",
+  "observed_at_utc":"2026-10-08T04:03:25.775Z",
+  "event":"RUNTIME_HEARTBEAT",
+  "scene_initialized":true,
+  "beacon_count":3,
+  "mission_stage":0,
+  "mission_completed":false,
+  "isolated_save_roundtrip_pass":false,
+  "prior_save_loaded_on_boot":false,
+  "screenshot_file_exists":true,
+  "screenshot_pixels_reviewed":false,
+  "production_save_mutated":false,
+  "game_complete":false
+}

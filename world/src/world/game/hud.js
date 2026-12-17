@@ -133,6 +133,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     'aria-pressed': 'false',
     onclick: () => setDrivingView(!drivingView),
   });
+  const decorateBtn = h('button', {
+    class: 'w-decorate-house hidden', type: 'button', text: 'Build / Buy',
+    'aria-label': 'Decorate House: Build / Buy', title: 'TGG Build / Buy (B)',
+    onclick: () => state.handlers.decorateHouse?.(),
+  });
   const hudButtons = h('div', { class: 'w-hud-buttons' }, drivingViewBtn, phoneBtn, pauseBtn);
   const horizonSpeed = h('strong', { class: 'w-portrait-horizon-speed' });
   const horizonGear = h('strong', { class: 'w-portrait-horizon-gear' });
@@ -177,7 +182,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
   );
 
-  hud.append(objectives, stats, minimap, center, hudButtons, portraitHorizon);
+  const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
+    text: 'TGG Spectrum Wi-Fi · 3× uploads' });
+  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon, fiberBadge);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -1292,6 +1299,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   return {
     el: hud,
     state,
+    setSpectrumOnline(online) { if (fiberBadge.hidden === online) fiberBadge.hidden = !online; },
+    setDecorateHouse(visible) { decorateBtn.classList.toggle('hidden', !visible); },
     setStats,
     setMission,
     setTimer,

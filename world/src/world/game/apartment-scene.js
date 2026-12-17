@@ -48,6 +48,7 @@ function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null, finish
   if (name === 'lobby') markNextgenMaterial(surface, 'marble-slabs');
   const mesh = box(w, 0.08, d, surface, [x, y, z]);
   if (name) mesh.name = name;
+  if(name==='unit-2b')Object.assign(mesh.userData,{buildSurface:'floor',keep:true});
   root.add(mesh);
   return mesh;
 }
@@ -65,6 +66,7 @@ function wall(root, colliders, x1, z1, x2, z2, color = '#c9bda8', height = CEILI
     [(x1 + x2) / 2, height / 2, (z1 + z2) / 2],
   );
   root.add(mesh);
+  if(Math.min(x1,x2)>=6&&Math.max(x1,x2)<=18&&Math.min(z1,z2)>=-4&&Math.max(z1,z2)<=8)Object.assign(mesh.userData,{buildSurface:'wall',keep:true});
   colliders.push({
     minX: Math.min(x1, x2) - (horizontal ? 0 : thickness / 2),
     maxX: Math.max(x1, x2) + (horizontal ? 0 : thickness / 2),

@@ -1,3 +1,4 @@
+import { studioUploadDelayMs } from './tgg-built-object-use.js';
 import { qualifiesForVideo } from '../surreal-video.js';
 /**
  * TGG Studio — the console.
@@ -113,7 +114,7 @@ function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
   ctx.stroke();
 }
 
-export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null, offerVideo = false } = {}) {
+export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null, offerVideo = false, fiberConnected = false } = {}) {
   return new Promise((resolve) => {
     const overlay = h('div', {
       class: 'w-overlay w-console',
@@ -1092,8 +1093,9 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       releaseLine.textContent = [picked?.line, path?.line].filter(Boolean).join(' ');
     }
 
+    let uploadTimer = null;
     function confirmRelease() {
-      if (releaseState.done) return;
+      if (releaseState.done || uploadTimer !== null) return;
       if (!state.beat && !state.vocal) {
         releaseLine.textContent = 'Nothing is loaded to release.';
         return;
@@ -1118,8 +1120,23 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         chain: record.chain,
         notes: record.notes,
       };
+      releaseConfirm.disabled = true;
+      releaseConfirm.textContent = 'Uploading…';
+      releaseLine.textContent = fiberConnected
+        ? 'TGG Spectrum Wi-Fi · uploading 3× faster in game…'
+        : 'Uploading to your in-game catalog…';
+      uploadTimer = setTimeout(() => {
+        uploadTimer = null;
+        if (!overlay.isConnected || !root.isConnected) return;
+        finishRelease(payload);
+      }, studioUploadDelayMs(fiberConnected));
+    }
+
+    function finishRelease(payload) {
       const result = onRelease ? onRelease(payload) : null;
       if (!result || result.ok === false) {
+        releaseConfirm.disabled = false;
+        releaseConfirm.textContent = 'Release it';
         releaseLine.textContent = result?.reason || 'The release could not be written to the save.';
         return;
       }
@@ -1340,7 +1357,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         h('div', { class: 'w-console-foot' }, status, downloadHost, h('span', { class: 'w-console-spacer' }), selfTestBtn, bounceBtn, releaseBtn),
         h('p', {
           class: 'w-console-hint',
-          text: 'Your files stay in this tab. Import a beat, record a take, shape it, bounce a WAV — nothing is uploaded. Release it and it joins your catalog, with royalties settled each night.',
+          text: 'Your files stay in this tab. Import a beat, record a take, shape it, bounce a WAV — nothing leaves your device. Release it in game and it joins your catalog, with royalties settled each night.',
         }),
       ),
     );
@@ -1360,6 +1377,8 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     window.addEventListener('keydown', onKey, true);
 
     function teardown() {
+      if (uploadTimer !== null) clearTimeout(uploadTimer);
+      uploadTimer = null;
       window.removeEventListener('keydown', onKey, true);
       if (typeof window !== 'undefined' && window.__STUDIO_CONSOLE__ === consoleHandle) delete window.__STUDIO_CONSOLE__;
       stopTransport();

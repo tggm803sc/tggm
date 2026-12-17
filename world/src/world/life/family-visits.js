@@ -6,7 +6,7 @@ export const FAMILY_MOTHER = 'denise-stackhouse';
 const FAMILY = Object.freeze({
   [FAMILY_MOTHER]: {
     name: 'Mom',
-    opening: 'Charlotte is two hours. Call when you get there.',
+    opening: 'Eat if you have time. Your notebook and car keys are on the shelf by the front door. Call us when you get to Charlotte.',
     morning: 'I put some breakfast out. Sit down before it gets cold.',
     day: 'I just put the laundry on. Tell me how the apartment is coming along.',
     evening: 'There is a plate for you in the kitchen, same as always.',

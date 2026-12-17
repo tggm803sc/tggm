@@ -42,7 +42,7 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     if(action==='garage-departure') save=recordStarterGarageDeparture(save,45).save;
     h.session.syncSave(save);
   }}});
-  const {session,hud,prompts}=h;
+  const {session,hud,prompts,engine}=h;
   const step=(n=1)=>{for(let i=0;i<n;i++)session.debugTick(1/60);};
   const act=()=>{hud.touchState.interact=true;step();hud.touchState.interact=false;step();};
   try {
@@ -74,14 +74,21 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     act();
     step(95);
     assert.equal(session.debugDriveState().canDrive,true);
-    for(let i=0;i<520 && session.sceneName==='family-home';i++){
+    let garageClearance=0;
+    for(let i=0;i<850 && session.sceneName==='family-home';i++){
       const p=session.debugDriveState();
+      garageClearance=Math.max(garageClearance,session.debugDoorStates().find(door=>door.id==='chester-garage-overhead').clearance);
       hud.touchState.y=p.speed<3?-1:0;
-      if(p.z<FAMILY_DRIVEWAY.z && save.world.entry.movingDay.done.includes('leave')) assert.fail('early departure');
+      if(p.z<FAMILY_DRIVEWAY.homeZ && save.world.entry.movingDay.done.includes('leave')) assert.fail('early departure');
       step();
     }
     hud.touchState.y=0;
     assert.equal(session.sceneName,'neighborhood');
+    const property = engine.scene.getObjectByName('chester-connected-world');
+    assert.ok(property?.getObjectByName('family-frontage-batched')?.visible, 'the exterior stays mounted after physical handoff');
+    assert.ok(property.getObjectByName('family-garage-apron')?.visible, 'the inside part of the driveway stays mounted');
+    assert.ok(property.getObjectByName('garage-overhead-sectional-panels')?.visible);
+    assert.ok(garageClearance>1.5,'the live garage door raised enough to clear the car before the longer drive');
     const street=session.debugDriveState();
     assert.ok(street.z>FAMILY_DRIVEWAY.z && street.speed>0 && street.canDrive);
     assert.ok(Math.abs(street.x-car.x)<0.08 && Math.abs(street.heading)<0.08);

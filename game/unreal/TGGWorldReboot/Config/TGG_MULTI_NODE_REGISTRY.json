@@ -1,0 +1,38 @@
+{
+	"schema": "TGG_MULTI_NODE_REGISTRY_V1",
+	"observed_at_unix": 1791419404,
+	"heartbeat_port": 8891,
+	"stale_after_seconds": 15,
+	"all_three_connected": false,
+	"nodes":
+	{
+		"the-studio":
+		{
+			"node": "the-studio",
+			"role": "MASTER_ORCHESTRATOR",
+			"status": "CONNECTED",
+			"isolated": false,
+			"hostname": "THE-STUDIO",
+			"source_ip": "local",
+			"age_seconds": 3.986060619354248e-07
+		},
+		"laptop-deck":
+		{
+			"node": "laptop-deck",
+			"role": "DOWNSTREAM_CONTROL_DECK",
+			"status": "UNSEEN",
+			"isolated": false,
+			"hostname": "",
+			"source_ip": ""
+		},
+		"c9":
+		{
+			"node": "c9",
+			"role": "ISOLATED_CREATIVE_NODE",
+			"status": "UNSEEN",
+			"isolated": true,
+			"hostname": "",
+			"source_ip": ""
+		}
+	}
+}

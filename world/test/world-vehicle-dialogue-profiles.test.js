@@ -1,3 +1,4 @@
+import { TOWN_EXIT } from '../src/world/life/neighborhood.js';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -153,7 +154,7 @@ test('normal accelerator input leaves Chester even with the home destination sel
     session.enterScene('scene-neighborhood');
     // Arrange a car on the signed approach, then use the real simulation input
     // and collision/transition loop. No debug scene jump during the drive.
-    session.debugSetVan(45, 12, Math.PI / 2);
+    session.debugSetVan(TOWN_EXIT.triggerX-12, TOWN_EXIT.from.z, Math.PI / 2);
     session.setJourney('chester');
     session.debugEnterVehicle();
     for (let frame = 0; frame < 120; frame++) session.debugTick(1 / 60);

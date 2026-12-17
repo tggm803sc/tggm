@@ -85,7 +85,27 @@ async function run(mobile) {
     await page.goto(url.href,{waitUntil:'domcontentloaded'});
     await click(page.getByRole('button',{name:/^Continue\b/i}).first());
     await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session?.debugPose()));
+    await page.locator("#world-loading").waitFor({state:"detached"});
     await page.evaluate(id=>window.__TGG_WORLD__.session.applyDisplayProfile(id,{silent:true}),mobile?'mobile-low':'pc-high');
+    if (!mobile) {
+      await page.evaluate(() => {
+        const session=window.__TGG_WORLD__.session;
+        session.enterScene('scene-family-home',{spawn:{x:0,z:4.8,heading:Math.PI}});
+        session.debugSetHour(12);
+      });
+      await page.waitForFunction(() => window.__TGG_WORLD__?.session.graphics()?.familyWindowLight === true);
+      if(out) await page.screenshot({path:`${out}/desktop-chester-living-day.png`});
+      const opening=await page.evaluate(() => window.__TGG_WORLD__.playCinematic('awakening'));
+      assert.ok(opening?.ok,'the authored opening cutscene starts in Chester');
+      await page.locator('.w-cinema:not([hidden])').waitFor();
+      if(out) await page.screenshot({path:`${out}/desktop-chester-cutscene.png`});
+      await page.evaluate(() => {
+        window.__TGG_WORLD__.skipCinematic();
+        window.__TGG_WORLD__.session.debugSetHour(22.6);
+      });
+      await page.waitForFunction(() => window.__TGG_WORLD__?.session.graphics()?.familyWindowLight === false);
+      console.log('NEXTGEN_CHESTER_PROOF Chester daylight shaft, authored cutscene and night fade');
+    }
     await checkAt('scene-district',{x:-124,z:-102,heading:Math.PI},'uptown');
     await checkAt('scene-venue-studio-808',{x:0,z:-2.2,heading:Math.PI},'studio');
     await checkAt('scene-corridor',{x:25,z:179,heading:Math.PI},'exit78');

@@ -18,6 +18,10 @@
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
+import { sc9LanePoints } from '../src/world/life/chester-sc9-route.js';
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from '../src/world/life/chester-property-layout.js';
+import { CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { STUDIO_I77_ROUTE, studioTouchSteer } from './lib/studio-808-i77-route.mjs';
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -487,6 +491,9 @@ async function movingDay() {
   await interact(/talk to your mother/i, 'family');
   await walkTo(7.2, 3.0, { tolerance: 0.85, timeout: 30000, label: 'breakfast' });
   await interact(/eat something/i, 'breakfast');
+  const breakfastCount = (await moving()).filter(step => step === 'breakfast').length;
+  if (breakfastCount !== 1) throw new Error('The kitchen interaction did not record breakfast exactly once.');
+
   const pending = await page.evaluate(() => window.__TGG_WORLD__.save.world.entry.starterGaragePending === true);
   if (pending) {
     for (const [x,z,label,tolerance] of [
@@ -569,7 +576,7 @@ async function pullOutOfFamilyGarage() {
         record('garage:eastbound-turn',{vehicle:car});
         break;
       }
-      const turn=car.z>=9.35 || crossed;
+      const turn=crossed || car.z>=9.35+CHESTER_HOUSE_SETBACK;
       const steer=(phase===1||phase===3)?-1:turn?1:0;
       const throttle=phase===1 ? (car.speed>-1.65?-1:0) : (car.speed<2.55?1:0);
       if (touch) {
@@ -637,12 +644,10 @@ async function parkAfterOutboundArrival() {
 async function driveToCharlotte() {
   await page.waitForTimeout(1200);
   if ((await drive()).mode!=='vehicle') {
-    await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
+    const driveway=familyToChester(FAMILY_FALLBACK_CAR);
+    await walkTo(driveway.x,driveway.z, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
     await interact(/get in your car/i, 'load');
     await waitForSeatedDriver('legacy driveway car');
-  } else {
-    const outbound=await drive();
-    await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,10.7],[47,11.95]],{cruise:4.8,tolerance:2.1});
   }
   const seated = await drive();
   const loadedDone = await moving();
@@ -650,33 +655,30 @@ async function driveToCharlotte() {
   if (seated.mode !== 'vehicle') fail('vehicle:enter', 'E did not put the player in the car');
   if (loadedDone.length !== 10) fail('moving-day:load', `expected 10 steps after loading the car, got ${loadedDone.length}: ${loadedDone.join(',')}`);
 
-  await controls.down('w');
-  let entered = false;
-  for (let second = 1; second <= 120; second += 1) {
-    await page.waitForTimeout(1000);
-    if (second % 10 === 0) console.log('CHESTER', second, JSON.stringify(await drive()));
-    if ((await scene()) === 'scene-corridor') {
-      entered = true;
-      await skipCinematic('interstate');
-      record('i77:entered', { second, speed: (await drive()).speed, position: await pose().then((p) => p.player) });
-      await captureCheckpoint('interstate');
-      break;
-    }
+  // A fixed W-only heading from the garage drifted over the double yellow
+  // into westbound traffic. Steer the real eastbound lane through the gate;
+  // leave all traffic braking, speed limits and collision response enabled.
+  const eastboundZ=CHESTER_BLOCK.mainZ-2.45;
+  if ((await scene()) === 'scene-family-home') {
+    await driveUntil('w', currentScene => currentScene === 'scene-neighborhood', 'garage:legacy-town-handoff');
   }
-  if (!entered) {
-    await controls.up('w');
-    throw new Error(`Main Street did not hand over to the corridor: ${JSON.stringify(await drive())}`);
-  }
-
-  for (let second = 1; second <= 240; second += 1) {
-    await page.waitForTimeout(1000);
-    if ((await scene()) === 'scene-apartments') break;
-    await skipCinematic('interstate');
-    const state = await drive();
-    if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
-  }
-  await controls.up('w');
+  const outbound=await drive();
+  await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,eastboundZ],[47,eastboundZ]],{cruise:4.8,tolerance:1.75});
+  const aligned=await drive();
+  await followRoad('chester:i77-lane-follow',[[aligned.x,aligned.z],[62,eastboundZ],...sc9LanePoints(-2.45).map(p=>[p.x,p.z])],
+    {expectedHandoff:'scene-corridor',cruise:14,tolerance:1.75,maxError:3.5,precision:true,timeout:400000});
+  await skipCinematic('interstate');
+  record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
+  await captureCheckpoint('interstate');
+  // Continue steering after the SC-9 scene handoff; even a small stick
+  // angle over the longer trip would drift out of the outside lane. The same
+  // real touch controller follows the authored ramp and northbound lane.
+  const ramp = await drive();
+  await followRoad(studio808Drive ? 'sequence01:i77-northbound' : 'opening:i77-northbound',
+    [[ramp.x,ramp.z], ...STUDIO_I77_ROUTE.points.filter(([,z]) => z > ramp.z + 1)], {
+      expectedHandoff: STUDIO_I77_ROUTE.handoff, cruise: 15.5,
+      maxError: STUDIO_I77_ROUTE.laneError, precision: true, timeout: 360000,
+    });
   if ((await scene()) !== 'scene-apartments') {
     await controls.down('Space');
     await page.waitForTimeout(2200);
@@ -776,11 +778,12 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5,
+  maxError = tolerance + 2.5, precision = false, timeout = 210000 } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
-  const deadline = Date.now() + 210000;
+  const deadline = Date.now() + timeout;
   let nextLog = Date.now() + 15000;
   try {
     while (Date.now() < deadline) {
@@ -799,7 +802,7 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const lateral = Math.abs((state.x - x0) * dz - (state.z - z0) * dx) / length;
       const remaining = length - along;
       maxCenterlineError = Math.max(maxCenterlineError, lateral);
-      if (lateral > tolerance + 2.5) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
+      if (lateral > maxError) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
       if (!expectedHandoff && segment === points.length - 2 && remaining <= 1.4 && lateral <= tolerance) {
         record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
         return;
@@ -808,7 +811,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         segment += 1;
         continue;
       }
-      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const lookAhead = precision ? Math.max(7,Math.min(18,Math.abs(state.speed)*.95)) :
+        Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
       const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
       let targetX = x0 + dx * t;
       let targetZ = z0 + dz * t;
@@ -825,13 +829,22 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
       const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
       const keys = new Set();
-      if (Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
+      const proportional = touch && precision;
+      if (!proportional && Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
       const turnSpeed = Math.abs(error) > 0.22 ? 5.5 : cruise;
       const nearPoint = remaining <= 9 && !expectedHandoff;
       const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
       if (state.speed < speedCap - 0.65) keys.add('w');
       if (state.speed > speedCap + 1.7) keys.add('Space');
-      await applyRoadKeys(keys);
+      if(proportional) {
+        // Active joystick input is still delivered as normal Chromium touch.
+        walkStick = { x:studioTouchSteer(error),y:keys.has('w')?-1:0 };
+        // Update even when throttle/brake held state is unchanged.
+        for(const key of roadKeys)if(!keys.has(key))held.delete(key);
+        roadKeys.clear();
+        for(const key of keys){held.add(key);roadKeys.add(key);}
+        await updateTouch();
+      } else await applyRoadKeys(keys);
       await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
@@ -839,7 +852,9 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
     }
   } finally {
+    if(touch&&precision) walkStick=null;
     await applyRoadKeys(new Set());
+    if(touch&&precision) await updateTouch();
   }
   throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
 }
@@ -953,7 +968,7 @@ async function richburgAndChesterReturn() {
   await followRoad('chester:exit-78-ramp', [[29.4, 227], [25, 190], [25, 130], [2, 58], [0, 22]], { cruise: 8 });
   await followRoad('chester:return-handoff', [[0, 22], [0, 5]], { expectedHandoff: 'scene-neighborhood', cruise: 5.5 });
   const returned = await drive();
-  if ((await scene()) !== 'scene-neighborhood' || returned.x > 52 || Math.abs(returned.z - 12) > 4.6) {
+  if ((await scene()) !== 'scene-neighborhood' || Math.abs(returned.x-TOWN_EXIT.returnSpawn.x)>8 || Math.abs(returned.z-TOWN_EXIT.returnSpawn.z)>4.6) {
     throw new Error('Unexpected scene or position after physical Chester handoff: ' + JSON.stringify(returned));
   }
   await captureCheckpoint('chester-return');

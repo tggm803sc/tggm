@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { BUILD_KITS, KIT_FURNITURE, BUILD_CATEGORIES, BUILD_THEMES, filterBuildItems } from '../src/world/life/build-kits.js';
+import { TGG_PROCEDURAL_ITEMS } from '../src/world/life/tgg-procedural-catalog.js';
+import { TGG_NIGHT_CATALOG } from '../src/world/life/tgg-night-catalog.js';
 import { FURNITURE_CATALOG, BUILD_ZONE, emptyRoom, validateRoom, changeRoom, furnitureSlots } from '../src/world/life/furniture-room.js';
+import { TGG_BUILD_CATALOG, TGG_BUILD_CATEGORIES } from '../src/world/life/tgg-build-catalog.js';
 import { refreshApartmentFurniture } from '../src/world/game/apartment-furniture.js';
 
 function fittingItem(c){
@@ -18,7 +21,11 @@ function fittingItem(c){
 test('120 built-in data kits provide 240 stable variants across 12 collections and 10 forms',()=>{
  assert.equal(BUILD_KITS.length,120);
  assert.equal(KIT_FURNITURE.length,240);
- const authoredIds=['lounge-chair','studio-stool','side-table','two-seat-sofa','tgg-compact-fridge'];
+ const authoredIds=['lounge-chair','studio-stool','side-table','two-seat-sofa','tgg-dining-booth-seat','tgg-compact-fridge',
+  'flat-screen-tv','woven-area-rug','warm-floor-lamp','studio-monitor-stand','framed-floor-art',
+  ...[...TGG_BUILD_CATALOG,...TGG_NIGHT_CATALOG,...TGG_PROCEDURAL_ITEMS].map(item=>item.id)];
+ assert.equal(TGG_BUILD_CATALOG.length,30);
+ assert.deepEqual(new Set(TGG_BUILD_CATALOG.map(item=>item.category)),new Set(TGG_BUILD_CATEGORIES));
  const kitIds=KIT_FURNITURE.map(i=>i.id);
  assert.equal(FURNITURE_CATALOG.length,kitIds.length+authoredIds.length);
  assert.deepEqual(FURNITURE_CATALOG.map(i=>i.id).sort(),[...kitIds,...authoredIds].sort());
@@ -62,7 +69,7 @@ test('every furniture form has actual scene geometry and purchase/save/collision
   assert.ok(meshes>=1&&meshes<=12,c.id+' mesh count '+meshes);
   assert.equal(scene.colliders.length,1);
   const slots=furnitureSlots(bought.room);
-  assert.equal(slots.length,c.shape==='sofa'?2:c.seatY?1:0);
+  assert.equal(slots.length,c.shape==='sofa'?2:c.seatY||c.shape==='bed'?1:0);
   assert.equal(scene.furnitureSeats.length,slots.length);
   scene.root.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});
  }

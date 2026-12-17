@@ -13,6 +13,17 @@ const COURTS = {
   [WEST_END_COURT.id]: { x: -69.5, z: 23, turn: Math.PI / 2, length: 24, width: 16, y: 0.22, surface: 0x303c59, keys: 0x68475f, lane: 0xb9ae98, path: { x: -78.55, z: 23, w: 2.5, d: 3.0 }, sign: { x: -78.4, z: 20.4, turn: -Math.PI / 2 } },
 };
 
+// Derived from the very slab the venue builds; changing the court's size
+// or orientation moves the vegetation exclusion with it.
+export function streetballCourtPerimeter(venueId, margin=3) {
+  const plan=COURTS[venueId];
+  if(!plan)return null;
+  const c=Math.abs(Math.cos(plan.turn)),s=Math.abs(Math.sin(plan.turn));
+  const x=(plan.length*c+plan.width*s)*.5+margin;
+  const z=(plan.length*s+plan.width*c)*.5+margin;
+  return {minX:plan.x-x,maxX:plan.x+x,minZ:plan.z-z,maxZ:plan.z+z};
+}
+
 const colors = new Map();
 function material(color, marker = false) {
   const key = String(color) + marker;
