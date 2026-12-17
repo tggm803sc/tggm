@@ -37,6 +37,8 @@ jobs:
           chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           echo "TGG_CHROMIUM=$chrome" >> "$GITHUB_ENV"
           echo "CHROMIUM_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Verify studio pad opt-in and reconnect in Chromium
+        run: node scripts/check-slice5-lobby-ui.mjs
       - name: Package and test the extracted artifact
         run: |
           bash scripts/package-slice5-localhost.sh

@@ -70,7 +70,7 @@ export function buildCltTerminal() {
   for (const x of [-9.7,9.7,-4.5,4.5]) {
     block(x,3.52,-2.75,.19,.15,17.3,'#ecf7ff',{lit:true});
   }
-  board('Charlotte Douglas','CLT · TGG terminal',0,4.15,7.55,11);
+  board('Charlotte Douglas','CLT · TGG terminal',0,5.10,7.55,11);
   board('Check-in','Round trip desk',-5,2.45,-.65,4.0);
   board('Arrivals','Baggage & landside pickup',5,2.45,-.65,4.0);
   board('Gate A1','Commercial departures',-5,2.85,-10.1,5.3);
@@ -83,7 +83,9 @@ export function buildCltTerminal() {
   for (const x of [-15,-10,10,15]) stripe(x,13,.15,1.9);
   block(8.3,.72,13.2,2.4,1.2,1.1,colors.taxi,{solid:true});
   block(8.3,1.39,13.2,1.4,.35,.92,colors.glass);
-  return result(TOUR_SPOTS.cltCurb,[{x:0,z:-4,w:25,d:21,label:'CLT · Terminal'}],'Charlotte Douglas · CLT');
+  const scene=result(TOUR_SPOTS.cltCurb,[{x:0,z:-4,w:25,d:21,label:'CLT · Terminal'}],'Charlotte Douglas · CLT');
+  scene.cameraRooms=[{minX:-12.3,maxX:12.3,minZ:-14.1,maxZ:7.0,ceiling:3.62}];
+  return scene;
 }
 export function buildTourHub(hubId) {
   const hub=TOUR_HUBS.find(h=>h.id===hubId)||TOUR_HUBS[0];

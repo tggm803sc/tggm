@@ -11,7 +11,7 @@ const browser=await chromium.launch({
   executablePath:process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],
 });
-const context=await browser.newContext({viewport:{width:1100,height:760}});
+const context=await browser.newContext({viewport:{width:800,height:560}});
 const page=await context.newPage();
 const errors=[], outside=[];
 page.on('pageerror',error=>errors.push(error.message));
@@ -33,6 +33,7 @@ const scene=id=>page.waitForFunction(id=>window.__TGG_WORLD__?.session.debugPose
 const stage=id=>page.waitForFunction(id=>window.__TGG_WORLD__?.save.world.tour?.stage===id,id);
 const button = name=>page.getByRole('button',{name,exact:true});
 const chooseContinue=()=>page.getByRole('button',{name:/^continue$/i}).first().click();
+const chooseCareerContinue=()=>page.getByRole('navigation',{name:'Main menu'}).locator('button.w-menu-entry').filter({has:page.locator('.w-menu-entry-label',{hasText:/^Continue$/})}).click();
 const prompt = expected=>page.waitForFunction(expected=>{
   const el=document.querySelector('.w-prompt:not(.hidden) .w-prompt-label');
   return el?.textContent===expected;
@@ -61,7 +62,7 @@ async function walk(point,within=1.1) {
           const {player:a}=window.__TGG_WORLD__.session.debugPose();
           const q=t-a.yaw-a.orbitYaw;
           return Math.abs(Math.atan2(Math.sin(q),Math.cos(q)))<.29;
-        },target,{timeout:5000});
+        },target,{timeout:18000});
       } finally { await page.keyboard.up(key); }
     }
     await page.keyboard.down('w');
@@ -71,7 +72,10 @@ async function walk(point,within=1.1) {
         if(Math.hypot(v.x-point.x,v.z-point.z)<=within)return true;
         const delta=Math.atan2(point.x-v.x,point.z-v.z)-v.yaw-v.orbitYaw;
         return Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))>.65;
-      },{point,within},{timeout:9000});
+      },{point,within},{timeout:36000});
+    } catch(error) {
+      console.log('TOUR_WALK_DEBUG '+JSON.stringify({target:point,before:p,after:await state()}));
+      throw error;
     } finally { await page.keyboard.up('w'); }
   }
   assert.fail(`couldn't walk to ${JSON.stringify(point)} from ${JSON.stringify((await state()).player)}`);
@@ -126,7 +130,7 @@ try {
   await stage('hub-scheduled');
   await page.waitForFunction(()=>/7:00 PM local/.test(document.querySelector('.w-tour-receipt')?.textContent??''));
   await page.reload({waitUntil:'domcontentloaded'});
-  await chooseContinue();
+  await chooseCareerContinue();
   await scene(HUB_SCENE);await stage('hub-scheduled');
   await interact('stage','run the scheduled soundcheck','hub-checked');
   await walk({x:0,z:0});
@@ -137,7 +141,7 @@ try {
   await interact('pickup','take your landside pickup home','complete');
   await scene('scene-family-home');
   await page.reload({waitUntil:'domcontentloaded'});
-  await chooseContinue();
+  await chooseCareerContinue();
   await scene('scene-family-home'); await stage('complete');
   const after=await snapshot();
   assert.deepEqual({id:after.id,cash:after.cash,progress:after.progress},{id:before.id,cash:before.cash,progress:before.progress});

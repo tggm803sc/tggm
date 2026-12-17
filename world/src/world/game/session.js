@@ -4848,14 +4848,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
 
-  function tourContext() {
+  function tourContext(includePosition=false) {
     return {scene:currentSceneId,mode,player,
       busy:Boolean((currentMissionId && !completed) || seatEntry || seatExit || cinematicPlayer?.active || furnitureSeat || photoMode),
-      position:worldPosition()};
+      position:includePosition ? worldPosition() : null};
   }
 
   function tourAction(operation, payload={}) {
-    const before = tourContext();
+    const before = tourContext(operation==='book');
     const result = callbacks.onWorldTour?.(operation,payload,before);
     if (!result?.ok) {
       hud.showToast(result?.reason || 'Tour progress could not be saved.',4);
