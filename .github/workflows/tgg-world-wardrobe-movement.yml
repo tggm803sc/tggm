@@ -1,0 +1,44 @@
+name: TGG World wardrobe across movement
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/accept-wardrobe-movement.mjs'
+      - '.github/workflows/tgg-world-wardrobe-movement.yml'
+permissions:
+  contents: read
+jobs:
+  wardrobe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Check real wardrobe shader in a disposable game
+        run: |
+          mkdir -p "$RUNNER_TEMP/wardrobe"
+          git rev-parse HEAD > "$RUNNER_TEMP/wardrobe/revision.txt"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/accept-wardrobe-movement.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/wardrobe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-wardrobe-movement-proof
+          path: ${{ runner.temp }}/wardrobe/
+          if-no-files-found: warn
+          retention-days: 7
