@@ -84,7 +84,7 @@ export const STORES = Object.freeze([
   { id: 'chester-counter', label: 'The Chester Counter', kind: 'diner', x: -18, z: 22, w: 12, d: 9, open: [6, 14], color: '#9a5f45', door: { x: -18, z: 17.2 } },
   { id: 'chester-market', label: 'Chester Market', kind: 'grocery', x: 18, z: 22, w: 14, d: 9, open: [7, 21], color: '#4f6b52', door: { x: 18, z: 17.2 } },
   { id: 'eastside-hardware', label: 'Eastside Hardware', kind: 'hardware', x: -42, z: 22, w: 11, d: 8, open: [7, 19], color: '#6b5f4a', door: { x: -42, z: 17.6 } },
-  { id: 'second-spin', label: 'Second Spin Records', kind: 'records', x: 42, z: 23, w: 10, d: 8, open: [11, 20], color: '#5a4a6b', door: { x: 42, z: 18.4 } },
+  { id: 'second-spin', label: 'Second Spin Records', kind: 'records', x: 34, z: 23, w: 10, d: 8, open: [11, 20], color: '#5a4a6b', door: { x: 37.8, z: 18.4 } },
   { id: 'main-street-garage', label: 'Main Street Garage', kind: 'fuel', x: -56, z: 22, w: 12, d: 8, open: [6, 22], color: '#4a4f55', door: { x: -56, z: 17.6 }, fuel: true },
 ]);
 
@@ -152,6 +152,7 @@ export const LOCAL_ACTIVITIES = Object.freeze([
 ]);
 
 /** Anchors the world turns into press-E prompts. */
+const recordStoreDoor=STORES.find(row=>row.id==='second-spin').door;
 export const NEIGHBORHOOD_ANCHORS = Object.freeze([
   { id: 'home-door', label: 'Enter Family House', prompt: 'Enter Family House', ...familyToChester({x:0,z:7.4}), radius: 1.7 },
   { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', ...familyToChester(FAMILY_FALLBACK_CAR), radius: 2.6, priority: 0 },
@@ -159,7 +160,7 @@ export const NEIGHBORHOOD_ANCHORS = Object.freeze([
   { id: 'diner', label: 'The Chester Counter', prompt: 'Go to the diner', x: -18, z: 17.4, radius: 1.9 },
   { id: 'market', label: 'Chester Market', prompt: 'Go to the market', x: 18, z: 17.4, radius: 1.9 },
   { id: 'hardware', label: 'Eastside Hardware', prompt: 'Go to the hardware store', x: -42, z: 17.8, radius: 1.9 },
-  { id: 'records', label: 'Second Spin Records', prompt: 'Dig through the records', x: 42, z: 18.6, radius: 1.9 },
+  { id: 'records', label: 'Second Spin Records', prompt: 'Dig through the records', x: recordStoreDoor.x, z: 18.6, radius: 1.9 },
   { id: 'park', label: 'Chester Park', prompt: 'Walk into the park', x: 54, z: 22.4, radius: 2.2 },
   { id: 'fuel', label: 'Main Street Garage', prompt: 'Fuel up the car', x: -56, z: 17.8, radius: 2.0 },
 ]);

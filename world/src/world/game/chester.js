@@ -458,7 +458,7 @@ function streetDressing(root) {
 }
 
 function plantPlacements() {
-  const trees=[[-12.4,4.4,6.8],[17.3,4.3,7.5],[-22.5,4.5,5.5],[31.9,20.7,5.8],
+  const trees=[[-12.4,4.4,6.8],[17.3,4.3,7.5],[-22.5,4.5,5.5],[32.1,32.1,5.8],
     [-37.8,-21.1,6.2],[39.6,-19.4,7.0],[-60.8,-26.3,7.5],[31.2,-20.8,6.4],[-20.8,-9.8,6.0],[20.8,-12.4,6.8],[-38.3,5.0,6.5],[-19.8,30.2,9.1],[15.9,38.4,8.5],[38.3,35.4,8.7],
     [PARK.x-8,PARK.z+7,7.3],[PARK.x+8,PARK.z+7,8.4],
     [-121,3.6,8.2],[-105,4.8,7.1],[-94,3.2,9.2],[-76,1.4,7.9],[-44,-1.4,9.1],[-65,-3.2,7.9],
@@ -478,6 +478,9 @@ const CHESTER_PLANTS=plantPlacements();
 const plantInstance=(x,z,h,i)=>({x,y:-.022,z,w:h*(.84+(i%3)*.086),h,d:h*(.79+(i%4)*.087),ry:i*1.77});
 
 const COURT_NO_GROWTH=streetballCourtPerimeter(CHESTER_COURT.id);
+const recordShop=STORES.find(row=>row.id==='second-spin');
+const SHOP_NO_GROWTH={minX:recordShop.x-recordShop.w*.5-.55,maxX:recordShop.x+recordShop.w*.5+.55,
+  minZ:recordShop.z-recordShop.d*.5-1.7,maxZ:recordShop.z+recordShop.d*.5+.45};
 function clearCourtVegetation(instances, geometry){
   // Reject the whole rotated plant/canopy, not just its trunk center.
   // In particular a tree a metre outside the margin can overhang it.
@@ -487,8 +490,8 @@ function clearCourtVegetation(instances, geometry){
   return instances.filter(({x,y,z,w,h,d,ry=0})=>{
     position.set(x,y,z);scale.set(w,h,d);quaternion.setFromAxisAngle(axis,ry);
     bounds.copy(geometry.boundingBox).applyMatrix4(matrix.compose(position,quaternion,scale));
-    return bounds.max.x<COURT_NO_GROWTH.minX||bounds.min.x>COURT_NO_GROWTH.maxX||
-      bounds.max.z<COURT_NO_GROWTH.minZ||bounds.min.z>COURT_NO_GROWTH.maxZ;
+    return [COURT_NO_GROWTH,SHOP_NO_GROWTH].every(zone=>bounds.max.x<zone.minX||bounds.min.x>zone.maxX||
+      bounds.max.z<zone.minZ||bounds.min.z>zone.maxZ);
   });
 }
 function courtSafeTreeBatch(instances,name,species,{distant=false}={}){

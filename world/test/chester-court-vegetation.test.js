@@ -4,6 +4,7 @@ import { Box3, Matrix4, Vector3 } from 'three';
 import { buildChesterThresholdView, buildNeighbourhood } from '../src/world/game/chester.js';
 import { buildConnectedChester } from '../src/world/game/connected-chester.js';
 import { CHESTER_COURT, streetballCourtPerimeter } from '../src/world/game/streetball-venues.js';
+import { NEIGHBORHOOD_ANCHORS, STORES } from '../src/world/life/neighborhood.js';
 import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
 
 const opts={settings:{quality:'low',dynamicLights:0}};
@@ -43,4 +44,15 @@ test('court slab retains a three-meter margin free of actual plant geometry in t
   expectClear(buildConnectedChester({...opts,streetFrame:true}),0);
   expectClear(buildConnectedChester({...opts,streetFrame:false}),CHESTER_HOUSE_SETBACK);
   expectClear(buildChesterThresholdView(opts),CHESTER_HOUSE_SETBACK);
+});
+
+test('the neighboring record shop and its real collision footprint no longer intrude into the court apron',()=>{
+  const shop=STORES.find(row=>row.id==='second-spin');
+  const door=NEIGHBORHOOD_ANCHORS.find(row=>row.id==='records');
+  assert.equal(door.x,shop.door.x);
+  assert.ok(shop.x+shop.w/2+.30<exclusion.minX,'the eave clears the 3 m margin');
+  const scene=buildNeighbourhood(opts);
+  const c=scene.colliders.find(box=>box.tag==='records');
+  assert.ok(c.maxX<exclusion.minX);
+  assert.ok(door.x>c.minX&&door.x<c.maxX&&door.z<c.minZ,'the linked prompt stays on the sidewalk');
 });
