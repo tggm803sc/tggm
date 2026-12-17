@@ -1,0 +1,79 @@
+name: TGG Phone Bot verification
+on:
+  pull_request:
+    paths:
+      - 'world/public/game-studio-tools/phone-verifier.*'
+      - 'world/game-studio/index.html'
+      - '.github/workflows/tgg-phone-bot.yml'
+permissions:
+  contents: read
+jobs:
+  phone-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test/tgg-phone-verifier.test.mjs
+      - run: npm ci
+      - run: npm run build
+      - name: Confirm the existing Studio entry and the offline verifier build
+        run: |
+          test -s dist/game-studio-tools/phone-verifier.html
+          test -s dist/game-studio-tools/phone-verifier.mjs
+          grep -F 'TGG Phone Bot' dist/game-studio/index.html
+          grep -F 'TGG Higgs Field' dist/game-studio/index.html
+          grep -F 'TGG Creative Universe' dist/game-studio/index.html
+      - run: npx playwright install chromium
+      - name: Verify phone controls and fail closed on Windows-only builds
+        run: |
+          node --input-type=module <<'TEST'
+          import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          import { chromium } from 'playwright';
+          const build='b'.repeat(40);
+          const base='https://fixture.example.ts.net';
+          const browser=await chromium.launch();
+          const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,
+            userAgent:'Mozilla/5.0 (Linux; Android 15; TGG QA Fixture) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',acceptDownloads:true,serviceWorkers:'block'});
+          let target='windows-local',unexpected=0;
+          const assets={
+            '/game-studio-tools/phone-verifier.html':['text/html','dist/game-studio-tools/phone-verifier.html'],
+            '/game-studio-tools/phone-verifier.mjs':['text/javascript','dist/game-studio-tools/phone-verifier.mjs'],
+          };
+          await ctx.route('**/*',async route=>{
+            const url=new URL(route.request().url());
+            if(url.origin===base&&url.pathname==='/build-receipt.json'){
+              return route.fulfill({contentType:'application/json',body:JSON.stringify({target,commit:build})});
+            }
+            if(url.origin===base&&assets[url.pathname]){
+              const [contentType,file]=assets[url.pathname];
+              return route.fulfill({contentType,body:await readFile(file,'utf8')});
+            }
+            unexpected++;return route.abort();
+          });
+          try {
+            const page=await ctx.newPage();
+            const open=()=>page.goto(base+'/game-studio-tools/phone-verifier.html?build='+build);
+            await open();
+            await page.locator('[data-state="windows-only"]').waitFor();
+            assert.equal(await page.getByRole('button',{name:'Tap to check touch'}).isDisabled(),true);
+            target='phone-private';
+            await open();
+            await page.locator('[data-state="touch-required"]').waitFor();
+            await page.getByRole('button',{name:'Tap to check touch'}).tap();
+            await page.locator('[data-state="touch-observed"]').waitFor();
+            const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Save receipt locally'}).tap()]);
+            const receipt=JSON.parse(await readFile(await download.path(),'utf8'));
+            assert.equal(receipt.build,build);assert.equal(receipt.touchObserved,true);
+            assert.equal(receipt.physicalDeviceVerified,false);assert.equal(receipt.privateNetworkVerified,false);
+            assert.equal(unexpected,0);
+          }finally{await browser.close();}
+          TEST
