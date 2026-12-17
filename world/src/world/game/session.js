@@ -8066,10 +8066,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         player: mode === 'foot' ? player : null,
       });
     }
+    // A marked attraction owns Interact inside its physical radius. Chester's
+    // district-wide east-side walking handoff must not consume the same press.
+    const atStreetball = streetballObjectives();
     // Gate handoff: driving through the edge of a built place continues the
-    // journey in the next one, carrying the speed across. No menu, no E press,
-    // and the same rule works southbound for the drive home.
-    if (mode === 'vehicle') {
+    // journey in the next one, carrying the speed across.
+    if (atStreetball) { /* the attraction handles this frame's prompt */ }
+    else if (mode === 'vehicle') {
       followDirectionOfTravel();
       if (!synthetic && !currentMissionId && playerSeatId === 'driver' && !seatEntry && !seatExit &&
           typeof window !== 'undefined' && window.__TGG_GEO__ !== false) {
@@ -8132,8 +8135,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
       }
     }
-    if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
-    else if (streetballObjectives()) { /* the court or boutique owns this interaction */ }
+    if (atStreetball) { /* keep the attraction prompt above */ }
+    else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);

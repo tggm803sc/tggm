@@ -24,14 +24,18 @@ try {
     await page.waitForFunction(()=>!!window.__TGG_WORLD__?.save?.profile,null,{timeout:90000});
     await page.evaluate(()=>window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low',{silent:true}));
   }
-  async function approach(scene, x, z, heading, prompt, dialogName) {
+  async function approach(scene, x, z, heading, targetX, targetZ, prompt, dialogName) {
     await stage(scene,x,z,heading);
     // Start on the sidewalk, outside interaction range; use game's own walk.
     await page.keyboard.down('w');
     try {
-      await page.waitForFunction(text=>document.querySelector('.w-prompt-label')?.textContent.includes(text),prompt,{timeout:30000,polling:75});
+      await page.waitForFunction(({prompt,targetX,targetZ})=>{
+        const actor=window.__TGG_WORLD__.session.debugPose().player;
+        return Math.hypot(actor.x-targetX,actor.z-targetZ)<1.12 && document.querySelector('.w-prompt-label')?.textContent.includes(prompt);
+      },{prompt,targetX,targetZ},{timeout:30000,polling:75});
     } finally { await page.keyboard.up('w'); }
-    await page.keyboard.press('e');
+    console.log('Walked into ' + dialogName + ' approach', await page.evaluate(()=>window.__TGG_WORLD__.session.debugPose().player));
+    await page.keyboard.press('e',{delay:100});
     const dialog=page.getByRole('dialog',{name:dialogName});
     await dialog.waitFor();
     return dialog;
@@ -49,7 +53,7 @@ try {
   await settleLoad();
   console.log('New Life booted in isolated Chromium');
 
-  const chester = await approach('scene-neighborhood',54,17.9,0,'Play Chester Park Pickup','Chester Park Pickup');
+  const chester = await approach('scene-neighborhood',54,17.9,0,54,25.2,'Play Chester Park Pickup','Chester Park Pickup');
   await page.evaluate(()=>{
     const real=crypto.getRandomValues;
     crypto.getRandomValues=function once(values){crypto.getRandomValues=real;values[0]=2027;return values;};
@@ -57,6 +61,7 @@ try {
   await chester.getByRole('button',{name:'Play 1v1'}).click();
   await chester.locator('[data-actor="jordan"]').waitFor();
   assert.equal(await chester.locator('[data-actor]').count(),2);
+  console.log('Chester 1v1 tipoff');
 
   // Run a deterministic player input strategy against the rendered positions.
   // Only DOM keyboard input is sent; no score, wallet or save is patched.
@@ -104,16 +109,16 @@ try {
   await chester.getByRole('button',{name:'Leave court'}).click();
   console.log('Chester walk-up and scored AI match passed; badge and carryover saved');
 
-  const west=await approach('scene-district',-82.1,23,Math.PI/2,'Play West End Pickup','West End Pickup');
+  const west=await approach('scene-district',-82.1,23,Math.PI/2,-79,23,'Play West End Pickup','West End Pickup');
   await west.getByRole('button',{name:'Play 3v3'}).click();
   await west.locator('[data-actor="jordan"]').waitFor();
   assert.equal(await west.locator('[data-actor]').count(),6);
   await page.keyboard.press('k');
-  await west.getByText(/Pass underway|Pass to teammate|Pass intercepted|caught the pass|passes to|Ball swung|Good ball movement/i).waitFor({timeout:14000});
+  await west.getByText(/Pass underway|Pass to teammate|Pass intercepted|caught the pass|passes to|Ball swung|Good ball movement|Clean catch/i).waitFor({timeout:14000});
   await west.getByRole('button',{name:'Leave court'}).click();
   console.log('West End walk-up, six-player formation and team pass passed');
 
-  const boutique=await approach('scene-district',-103,31.7,0,'Enter TGG Boutique','TGG Boutique');
+  const boutique=await approach('scene-district',-103,31.7,0,-103,34,'Enter TGG Boutique','TGG Boutique');
   await boutique.getByRole('button',{name:'Equip Chester Court Lows'}).click();
   await boutique.getByRole('button',{name:'Unequip Chester Court Lows'}).waitFor();
   await boutique.getByRole('button',{name:'Close',exact:true}).click();
