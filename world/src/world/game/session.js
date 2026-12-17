@@ -1,3 +1,8 @@
+import { createAct2Director } from '../../act2-director.js';
+import { normalizeDirectorTake } from '../../act2-director-take.js';
+import { createAct2Gram } from '../../act2-gram.js';
+import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
+import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
 import { chartCoverCampaign } from '../act2-cover-campaign.js';
 import { labelStudioConflict, mogulChart, mogulView } from '../mogul-empire.js';
 import { stopMogulAudio } from './mogul-panel.js';
@@ -391,6 +396,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let furnitureBuild = null;
   let storefrontReturn = null;
   let streetballPanel = null;
+  let act2Director;
+  let act2Gram;
+  let act2Radio;
   let streetballActiveSeconds = 0;
   let furnitureGhost = null;
   function clearFurnitureGhost(){
@@ -1285,6 +1293,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     streetballPanel?.close();
+    closeCulture();
     clearScene();
     frameSamples.length = 0;
     completed = false;
@@ -1984,6 +1993,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildAirport({ settings: engine.settings });
     }
     dressRoadLinks(sceneId, sceneInfo);
+    const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
+    if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
     engine.scene.add(sceneInfo.root);
     // Walkable surfaces belong to the scene that was just attached, so the solver
     // is rebuilt with it: a footway, a venue floor and the airport apron are
@@ -5214,6 +5225,88 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else setPrompt('Open the TGG Phone · Tours');
   }
 
+  function writeCulture(key, value) {
+    const result = callbacks.onAct2CultureSave?.(key, value);
+    if (!result?.ok) {
+      hud.showToast('Could not save culture progress. Your career was not changed.', 4);
+      return false;
+    }
+    save = result.save;
+    hud.setSave(save);
+    return true;
+  }
+
+  function clearCultureInput() {
+    keys.clear();
+    keyInteractHeld = false;
+    interactPressed = false;
+    interactHeld = false;
+    hud.consumeTouchAction?.();
+  }
+
+  function cultureOpen() {
+    return act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio);
+  }
+
+  function closeCulture() {
+    act2Director?.close();
+    act2Gram?.close();
+    act2Radio?.close();
+  }
+
+  function showCulture(app, spot = null) {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || seatEntry || seatExit || cinematicPlayer?.active ||
+        cultureOpen() || furnitureBuild || streetballPanel || studioConsoleOpen || sequencerOpen || hud.dialogueOpen || hud.paused) {
+      hud.showToast('Open this in free roam while standing on foot.', 3);
+      return false;
+    }
+    hud.togglePhone(false);
+    clearCultureInput();
+    if (app === 'director') {
+      act2Director ||= createAct2Director({
+        root: hud.overlayRoot || container,
+        engine,
+        getSubject: () => playerMesh || player,
+        getCameraBounds: () => ({
+          colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
+          ceiling: sceneInfo?.venue?.id === 'studio-808' ? 5.4 : undefined,
+        }),
+        onClip: clip => getGram().addDirectorClip(clip),
+      });
+      act2Director.open();
+      return true;
+    }
+    if (app === 'radio' || app === 'cypher') {
+      const cityId = spot?.id || save?.world?.act2Radio?.station ||
+        (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
+      const releases = readMusic(save).tracks.filter(track => track.status === 'released')
+        .map(track => ({ id: track.id, title: track.title, genre: track.genre }));
+      act2Radio = openAct2Radio({
+        cityId,
+        mode: app,
+        state: save?.world?.act2Radio,
+        releases,
+        onSave: state => writeCulture('act2Radio', state),
+        onClose: () => { act2Radio = null; clearCultureInput(); },
+      });
+      return true;
+    }
+    if (app === 'gram') {
+      getGram().open();
+      return true;
+    }
+    return false;
+  }
+
+  function getGram() {
+    act2Gram ||= createAct2Gram({
+      normalizeDirectorTake,
+      onSave: state => writeCulture('act2Gram', state),
+    });
+    act2Gram.setState(save?.world?.act2Gram);
+    return act2Gram;
+  }
+
   function canVisitStorefront() {
     return currentSceneId === 'scene-district' && !currentMissionId && mode === 'foot' &&
       !seatEntry && !seatExit && !furnitureSeat && !cinematicPlayer?.active && !photoMode;
@@ -5269,6 +5362,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if (action === 'act2Culture') return showCulture(payload.app);
     if (action === 'storefront') return storefrontAction(payload.kind, payload);
     if (action === 'mogul') {
       const result = callbacks.onMogulAction?.(payload.kind, payload, mogulContext());
@@ -5852,6 +5946,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!down) {
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
+    }
+    if (cultureOpen()) {
+      if (down && !event.defaultPrevented && ['Escape', 'Esc'].includes(code)) {
+        event.preventDefault();
+        closeCulture();
+      }
+      return;
     }
     if (furnitureBuild || streetballPanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
@@ -7041,6 +7142,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (act2Director?.isOpen() && act2Director.update(delta)) return;
     if (mode !== 'vehicle' || photoMode || cinematicFrame || observePose) hud.setPortraitHorizon?.(null);
     if (photoMode) {
       applyPhotoCamera(delta);
@@ -7741,6 +7843,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
   }
 
+  function cultureObjectives() {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel || cultureOpen()) return false;
+    const spot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === currentSceneId && distance(player, spot) <= spot.radius);
+    if (!spot) return false;
+    setPrompt(`Press E · ${spot.label}`);
+    if (interactPressed) showCulture('cypher', spot);
+    return true;
+  }
+
   function streetballObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
     const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
@@ -8385,7 +8496,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -8530,10 +8641,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atStreetball = streetballObjectives();
+    const atAttraction = cultureObjectives() || streetballObjectives();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
-    if (atStreetball) { /* the attraction handles this frame's prompt */ }
+    if (atAttraction) { /* the attraction handles this frame's prompt */ }
     else if (mode === 'vehicle') {
       followDirectionOfTravel();
       if (!synthetic && !currentMissionId && playerSeatId === 'driver' && !seatEntry && !seatExit &&
@@ -8597,7 +8708,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
       }
     }
-    if (atStreetball) { /* keep the attraction prompt above */ }
+    if (atAttraction) { /* keep the attraction prompt above */ }
     else if (sceneInfo?.tourMarker) tourObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
@@ -8908,6 +9019,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
     stopMogulAudio();
+    closeCulture();
+    act2Director?.dispose();
+    act2Gram?.dispose();
     streetballPanel?.close();
     guests.clear();
     regionalPreloader.destroy();

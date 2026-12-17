@@ -35,6 +35,7 @@ const ICONS = {
   records: '♪',
   profile: '◍',
   mogul: '♫',
+  culture: '✺',
   storefronts: '▤',
   garage: '⛭',
   settings: '⚙',
@@ -53,6 +54,7 @@ export const PHONE_TABS = [
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
   { id: 'mogul', label: 'Label' },
+  { id: 'culture', label: 'Culture' },
   { id: 'storefronts', label: 'Storefronts' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
@@ -69,6 +71,7 @@ export const PHONE_TABS = [
  */
 export const PHONE_HOME_APPS = [
   { id: 'messages', label: 'Messages', icon: '✉', tone: 'gold', group: 'People' },
+  { id: 'culture', label: 'Culture', icon: '✺', tone: 'violet', group: 'People' },
   { id: 'contacts', label: 'Contacts', icon: '☰', tone: 'mint', group: 'People' },
   { id: 'alerts', label: 'Alerts', icon: '!', tone: 'pink', group: 'People' },
   { id: 'map', label: 'Map', icon: '◎', tone: 'blue', group: 'World' },
@@ -190,6 +193,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderRecords({ data, act }));
   } else if (section === 'mogul') {
     body.appendChild(renderMogulPanel({ data, act, nav }));
+  } else if (section === 'culture') {
+    body.appendChild(renderCultureApp(act));
   } else if (section === 'storefronts') {
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
@@ -208,6 +213,23 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
 
 function sectionHead(title, sub) {
   return h('div', { class: 'w-phone-heading' }, h('h3', { text: title }), sub ? h('p', { class: 'w-phone-sub', text: sub }) : null);
+}
+
+function renderCultureApp(act) {
+  const wrap = h('section', { class: 'w-phone-section', 'aria-label': 'TGG Culture' },
+    sectionHead('Culture', 'Shoot a take, see what fans are posting, or tune in across the Carolinas.'));
+  const tiles = [
+    ['director', 'Film Director', 'Frame your current location with a dolly or crane. Light, record and export your take.', 'Open Film Director'],
+    ['gram', 'TGG Gram', 'Watch fictional fan clips, tap a hype reaction, and replay the takes you share.', 'Open TGG Gram'],
+    ['radio', 'TGG Live Radio', 'Tune Chester and Charlotte. Look for the cypher markers in free roam to battle in person.', 'Open TGG Live Radio'],
+  ];
+  for (const [app, title, description, label] of tiles) {
+    wrap.append(h('article', { class: 'w-home-now' },
+      h('strong', { class: 'w-home-now-title', text: title }),
+      h('p', { class: 'w-home-now-sub', text: description }),
+      h('button', { type: 'button', class: 'w-home-now-btn', text: label, onclick: () => act('act2Culture', { app }) })));
+  }
+  return wrap;
 }
 
 
