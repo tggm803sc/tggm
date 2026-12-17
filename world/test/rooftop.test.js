@@ -64,6 +64,15 @@ test('plant stands on its own roof and clear of the parapet', () => {
   });
 });
 
+test('Uptown storefronts do not expand the optional roof plant footprint', () => {
+  const ids = new Set(['afterline', 'violet-switch']);
+  for (const profile of ['mobile-low', 'pc-ultra']) {
+    const { items } = planRooftops(DISTRICT_BUILDINGS, { profile });
+    assert.ok(items.length > 0, 'existing buildings keep their roof plant');
+    assert.ok(items.every(item => !ids.has(item.buildingId)));
+  }
+});
+
 test('no two units on one roof intersect', () => {
   ['pc', 'ultra', 'mobile'].forEach((profile) => {
     const { items } = planRooftops(DISTRICT_BUILDINGS, { profile });

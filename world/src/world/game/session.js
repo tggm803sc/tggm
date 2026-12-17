@@ -50,6 +50,8 @@ import { regionalRoadRoute } from '../geo/regional-road-route.js';
 import { createRegionalPreloader } from '../geo/regional-preload.js';
 import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js';
 import { buildInterior } from './interiors.js';
+import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
+import { residencyBoard, residencyPlan, residencySetlist } from '../uptown-residency.js';
 import { lawViolation } from '../traffic-ai.js';
 import { studioInviteDoorActive } from '../digital-mindset.js';
 import {
@@ -532,6 +534,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let surrealVideoAbort = null;
   let stadiumDirector = null;
   let circuitShow = null;
+  let uptownSet=null;
+  let uptownOfferOpen=false;
   let crownShow = null;
   let crownShowMission = null;
   let crownShowRun = null;
@@ -1901,6 +1905,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
     currentSceneId = sceneId;
+    uptownSet=null;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
       if(sceneInfo.buildBuy) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),'808');
@@ -2229,6 +2234,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function enterVenue(venueId) {
     const venue = venueById(venueId);
     if (!venue || sceneInfo?.venue || mode !== 'foot' || hud.dialogueOpen) return;
+    if (uptownClub(venueId) && !isVenueOpen(venue, cityHour)) return;
     outside = {
       sceneId: currentSceneId,
       player: { ...player },
@@ -2306,7 +2312,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveVenue() {
     if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
-    if (crownShow || circuitShow) {
+    if (crownShow || circuitShow || uptownSet) {
+      uptownSet=null;
       resetCrownShow();
       resetCircuitShow();
       hud.setMission(mission, run);
@@ -2318,7 +2325,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const exit = { x: venue.entrance.x, z: venue.entrance.z + 2.2, heading: Math.PI }; // face the street
     swapScene(back.sceneId, { player: exit, vanState: back.vanState, mode: 'foot', orbitYaw: back.orbitYaw });
     missionElapsed = back.missionElapsed;
-    cityHour = back.cityHour;
+    if (!uptownClub(venue.id)) cityHour = back.cityHour;
     audio.door();
     hud.showToast(`Left ${venue.name}.`, 2.4);
   }
@@ -3350,6 +3357,134 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return result;
   }
 
+  async function talkUptownPromoter(venue,plan) {
+    if (uptownOfferOpen || hud.dialogueOpen) return;
+    uptownOfferOpen=true;
+    const boundScene=sceneInfo;
+    const club=plan.club;
+    try {
+      const ready=plan.status==='ready';
+      const label=plan.resident?'Plan tonight’s residency':'Audition for a residency';
+      const brief=ready
+        ? (plan.resident ? 'Your name is still on the artist list. Give the regulars a set to remember.' : club.invite)
+        : plan.status==='need-releases' ? 'I need at least two released singles before I can give you a set.'
+          : plan.status==='played' ? 'You are already on tonight’s sheet. The next late-night slot opens tomorrow.'
+            : 'Come back when the club is open.';
+      const choice=await hud.choose({
+        speaker:club.promoter,line:brief,
+        detail:ready ? `${plan.threshold}+ crowd score · $${plan.pay} if you hold the floor · two or three songs` : club.greenRoom,
+        options:[...(ready?[{id:'prepare',label}]:[]),{id:'leave',label:'Step away'}],
+      });
+      if (choice!=='prepare' || destroyed || sceneInfo!==boundScene || currentMissionId) return;
+      const setlist=await pickPerformanceSetlist({
+        heading:venue.name,formatTitle:plan.title,speakerId:club.promoterId,minSongs:plan.minSongs,
+        maxSongs:plan.maxSongs,check:ids=>residencySetlist(save,ids),
+      });
+      if (!setlist || destroyed || sceneInfo!==boundScene || currentMissionId) return;
+      const timeline=crownPerformanceTimeline(setlist);
+      uptownSet={timeline,trackIds:setlist.map(t=>t.id),cueElapsed:setlist.map(()=>null),
+        phase:'stage',elapsed:0,lastSong:-1,energy:34};
+      hud.showToast(`Setlist ready · ${setlist.length} tracks · head to the stage.`,3.5);
+    } finally {
+      uptownOfferOpen=false;
+    }
+  }
+
+  function uptownClubObjectives(venue,delta) {
+    const club=uptownClub(venue.id);
+    if (!club) return;
+    const open=isVenueOpen(venue,cityHour);
+    const ledger=save.world?.venues?.[venue.id]?.residency;
+    const night=bookingNight(cityDay,cityHour);
+    const vip=Number.isSafeInteger(ledger?.joinedOn)&&ledger.joinedOn>0&&ledger.joinedOn<=night;
+    const show=uptownSet;
+    if (show?.phase==='playing') {
+      show.elapsed+=delta;
+      const song=crownSongAt(show.timeline.songs,show.elapsed);
+      if (song && song.index!==show.lastSong) {
+        show.lastSong=song.index;
+        hud.showSubtitle(venue.name,`“${song.title}” · one drop per song`,2.5);
+      }
+      const cue=crownCueAt(show.timeline.songs,show.elapsed);
+      const near=distance(player,venue.activity)<=venue.activity.radius;
+      const ready=near && cue && show.cueElapsed[cue.songIndex]===null;
+      setPrompt(!near ? 'Return to the stage to hit the drops' : ready ? `Press E — drop · “${cue.song.title}”` :
+        (song ? `“${song.title}” · hold the floor · ${Math.max(0,Math.ceil(show.timeline.seconds-show.elapsed))}s` : `Finish the set · ${venue.name}`));
+      if (ready && interactPressed) {
+        interactPressed=false;
+        show.cueElapsed[cue.songIndex]=show.elapsed;
+        show.energy=Math.min(95,show.energy+18+Math.round(cue.accuracy*8));
+        sceneInfo.uptown.setPerformance('playing',show.energy);
+        audio.blip(465,.11,'triangle',.10);
+        hud.showToast(`Drop hit · “${cue.song.title}”`,1.2);
+      }
+      if (show.elapsed>=show.timeline.seconds) {
+        const settled=callbacks.onUptownShow?.({
+          venueId:venue.id,startedDay:show.startedDay,startedHour:show.startedHour,
+          trackIds:show.trackIds,cueElapsed:show.cueElapsed,
+        });
+        uptownSet=null;
+        if (!settled?.ok) {
+          sceneInfo.uptown.setPerformance('idle');
+          hud.showToast(settled?.reason || 'Set could not be saved. Nothing was paid.',4.5);
+          return;
+        }
+        save=settled.save;
+        hud.setSave(save);
+        sceneInfo.uptown.setPerformance('afterglow',settled.result.score);
+        const result=settled.result;
+        const perk=result.earnedVIP?' · residency earned · VIP backstage unlocked':'';
+        hud.showToast(`${venue.name} · ${result.score}/100 · ${result.success ? '$'+result.cash+' paid' : 'No payout'}${perk}`,5.5);
+        hud.showSubtitle(club.promoter,result.earnedVIP?`You’re on the list now. ${club.greenRoom} is yours to visit.` :
+          result.success?'The crowd stayed. Same slot next night.':'Bring it back tomorrow and land the drops.',4.2);
+        syncPhone();
+      }
+      return;
+    }
+    if (distance(player,UPTOWN_VIP_LOUNGE)<=UPTOWN_VIP_LOUNGE.radius && vip) {
+      setPrompt(`Press E · ${club.greenRoom}`);
+      if (interactPressed) {
+        interactPressed=false;
+        hud.showSubtitle(club.promoter,`Welcome backstage, resident. Tonight’s room belongs to the artists.`,4.2);
+      }
+      return;
+    }
+    if (distance(player,UPTOWN_VIP_DOOR)<=UPTOWN_VIP_DOOR.radius) {
+      setPrompt(!vip ? 'VIP backstage · earn a residency to get on the list' :
+        player.x>7.45 ? 'Press E to open the door to the dance floor' : 'Press E to unlock VIP backstage');
+      if (vip && interactPressed) {
+        interactPressed=false;
+        sceneInfo.uptown.setVipDoor(true);
+        audio.door();
+        hud.showToast(`VIP cleared · ${club.greenRoom}`,3);
+      }
+      return;
+    }
+    if (distance(player,venue.activity)<=venue.activity.radius) {
+      const ready=show?.phase==='stage' && open && !(ledger?.lastNight>=night);
+      setPrompt(ready ? 'Press E to play your Uptown set' : `Visit ${club.promoter} at the residency desk first`);
+      if (ready && interactPressed) {
+        interactPressed=false;
+        show.phase='playing';
+        show.elapsed=0;
+        show.startedDay=cityDay;
+        show.startedHour=cityHour;
+        sceneInfo.uptown.setPerformance('playing',show.energy);
+        hud.showToast('One drop per song. Follow the cue on screen.',3.2);
+      }
+      return;
+    }
+    if (distance(player,UPTOWN_PROMOTER_DESK)<=UPTOWN_PROMOTER_DESK.radius && open) {
+      setPrompt(`Press E to talk residency with ${club.promoter}`);
+      if (interactPressed) {
+        interactPressed=false;
+        void talkUptownPromoter(venue,residencyPlan(save,{venueId:venue.id,day:cityDay,hour:cityHour}));
+      }
+      return;
+    }
+    setPrompt(open ? null : `Show floor closed · doors ${venueHoursLabel(venue)}`);
+  }
+
   function runCircuitObjectives(delta) {
     const show = circuitShow;
     if (!show) return false;
@@ -3644,6 +3779,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
+    // These venues preserve the outdoor checkpoint captured on entry: Continue
+    // never restores a half-played show or leaves the parked car inside the club.
+    if (!currentMissionId && sceneInfo.uptown && outside?.sceneId==='scene-district') return undefined;
     if (currentMissionId && !completed || !POSITION_SCENES.includes(currentSceneId)) return null;
     if (seatEntry || seatExit || cinematicPlayer?.active || photoMode || furnitureSeat ||
         (mode === 'foot' && !footState.grounded)) return undefined;
@@ -4158,6 +4296,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       runChapterVenueObjectives(venue);
       return;
     }
+    if (!currentMissionId && sceneInfo.uptown) { uptownClubObjectives(venue,delta); return; }
     if(!currentMissionId&&sceneInfo.buildBuy){
       if(furnitureSeat){setPrompt('Press E to stand up · move to stand');return;}
       if(distance(player,sceneInfo.buildBuy)<=sceneInfo.buildBuy.radius){
@@ -4532,7 +4671,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
-      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav: navTarget, journey: journeyPhoneView() },
+      map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
+        journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
@@ -7609,6 +7749,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && !nearestNpc(3.4)) {
       const venue = nearestVenueDoor();
       if (venue) {
+        if (!currentMissionId && uptownClub(venue.id)) {
+          const open=isVenueOpen(venue,cityHour);
+          setPrompt(open ? `Press E to enter ${venue.name} · Uptown residency` :
+            `${venue.name} is closed · doors ${venueHoursLabel(venue)}`);
+          if (open && interactPressed) { interactPressed=false; enterVenue(venue.id); }
+          return;
+        }
         // An accepted support bill is tonight's show: the door says whose it is.
         const bill = circuitBookingFor(save, { venueId: venue.id, day: cityDay, hour: cityHour });
         if (bill?.support) {

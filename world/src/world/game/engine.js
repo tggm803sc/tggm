@@ -8,6 +8,7 @@ import { applyWeatherLighting, shadowRefreshInterval } from '../upgrade-2027/thr
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { SCENE_PMREM_SIGMA } from '../../core/environment-lighting.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -487,7 +488,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     try {
       const room = new RoomEnvironment();
       try {
-        proceduralEnvironmentTarget = pmrem.fromScene(room, 0.04);
+        proceduralEnvironmentTarget = pmrem.fromScene(room, SCENE_PMREM_SIGMA);
         proceduralEnvironment = proceduralEnvironmentTarget.texture;
       } finally { room.dispose?.(); }
     } catch (error) {
