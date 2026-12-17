@@ -30,6 +30,7 @@ import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
+import { readBatchBConvoy } from '../batch-b-convoy.js';
 import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
@@ -41,6 +42,8 @@ import { buildApartments } from './apartment-scene.js';
 import { createApartmentFurnitureGhost, refreshApartmentFurniture } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
+import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
+import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
@@ -389,6 +392,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let furnitureBuild = null;
+  let storefrontReturn = null;
   let streetballPanel = null;
   let act2Director;
   let act2Gram;
@@ -1238,6 +1242,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function defaultFraming(sceneId) {
     const cinematic = engine.profile === 'pc';
+    if (storefrontIdFromScene(sceneId)) return { distance: cinematic ? 2.9 : 2.5, pitch: 0.17, yaw: 0 };
     if (sceneId === 'scene-studio') return { distance: 5, pitch: 0.22, yaw: 0 };
     if (sceneId === 'scene-district') {
       return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
@@ -1910,7 +1915,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
     currentSceneId = sceneId;
-    if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
+    const storefrontId = storefrontIdFromScene(sceneId);
+    if (storefrontId && ownsStorefront(save, storefrontId)) {
+      sceneInfo = buildStorefront(storefrontId, readStorefronts(save)[storefrontId].business);
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),storefrontUnit(storefrontId));
+    } else if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
       if(sceneInfo.buildBuy) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),'808');
     } else if (sceneId === CLT_SCENE) {
@@ -3655,6 +3664,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
+    if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
     if (currentMissionId && !completed || !POSITION_SCENES.includes(currentSceneId)) return null;
     if (seatEntry || seatExit || cinematicPlayer?.active || photoMode || furnitureSeat ||
         (mode === 'foot' && !footState.grounded)) return undefined;
@@ -4532,6 +4542,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
+      storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
         career: careerCard(save, { hour: cityHour, day: cityDay }),
@@ -4548,6 +4559,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
       tour: worldTourView(save,tourContext()),
+      batchBConvoy: readBatchBConvoy(save),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
@@ -5155,8 +5167,63 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return act2Gram;
   }
 
+  function canVisitStorefront() {
+    return currentSceneId === 'scene-district' && !currentMissionId && mode === 'foot' &&
+      !seatEntry && !seatExit && !furnitureSeat && !cinematicPlayer?.active && !photoMode;
+  }
+
+  function storefrontAction(kind, payload = {}, { quiet = false } = {}) {
+    const fail = reason => {
+      if (!quiet) hud.showToast(reason, 4);
+      return { ok:false, reason };
+    };
+    const inside = storefrontIdFromScene(currentSceneId);
+    if (kind === 'visit') {
+      if (!canVisitStorefront() || !ownsStorefront(save, payload.id)) return fail('Visit an owned storefront from Meridian on foot.');
+      const origin = worldPosition();
+      if (!origin) return fail('Stand clear of traffic and furniture before visiting.');
+      storefrontReturn = origin;
+      hud.togglePhone(false);
+      hud.setPaused?.(false);
+      return enterScene(storefrontSceneId(payload.id));
+    }
+    if (kind === 'build') {
+      if (inside !== payload.id || !ownsStorefront(save, inside)) return fail('Open Build / Buy Pro from your storefront.');
+      hud.togglePhone(false);
+      openRoomBuild(storefrontUnit(inside));
+      return { ok:true };
+    }
+    if (currentMissionId && kind !== 'collect') return fail('Finish the active mission before making a purchase.');
+    const result = callbacks.onStorefrontAction?.(kind, payload, { day:cityDay });
+    if (result?.ok) {
+      save = result.save;
+      hud.setSave(save);
+      if (!quiet) syncPhone();
+    }
+    if (!quiet || result?.ok) hud.showToast(result?.line || result?.reason || 'Storefront transaction unavailable.', 4);
+    return result;
+  }
+
+  function storefrontObjectives() {
+    const house = sceneInfo.storefront;
+    if (distance(player, house.exit) <= house.exit.radius) {
+      setPrompt('Press E · Return to Meridian');
+      if (interactPressed) {
+        interactPressed = false;
+        const checkpoint = storefrontReturn;
+        storefrontReturn = null;
+        if (checkpoint) restoreWorldPosition(checkpoint);
+        else enterScene('scene-district');
+      }
+    } else if (distance(player, house.desk) <= house.desk.radius) {
+      setPrompt('Press E · Build / Buy Pro');
+      if (interactPressed) storefrontAction('build', { id:house.shop.id });
+    } else setPrompt('Find the marked layout desk or the exit · P for Storefronts');
+  }
+
   function phoneAction(action, payload = {}) {
     if (action === 'act2Culture') return showCulture(payload.app);
+    if (action === 'storefront') return storefrontAction(payload.kind, payload);
     if (action === 'mogul') {
       const result = callbacks.onMogulAction?.(payload.kind, payload, mogulContext());
       if (result?.ok) {
@@ -5169,6 +5236,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (action === 'stadiumDirector') return showStadiumDirector();
     if (action === 'worldTour') return tourAction(payload.operation,payload);
+    if (action === 'batchBConvoy') {
+      const result = callbacks.onBatchBConvoy?.(payload.receipt);
+      if (result?.ok) {
+        save = result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      hud.showToast(result?.ok ? `Convoy filed · +${result.reward} credits` : (result?.reason || 'No reward filed.'), 4);
+      return result;
+    }
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
       const next = storyOffer(save);
@@ -6935,9 +7012,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCinematicCamera(delta);
       return;
     }
-    if (furnitureBuild && furnitureGhost?.wide && ['scene-apartments','scene-venue-studio-808'].includes(currentSceneId) && mode==='foot') {
+    if (furnitureBuild && furnitureGhost?.wide && (sceneInfo?.storefront || ['scene-apartments','scene-venue-studio-808'].includes(currentSceneId)) && mode==='foot') {
       const {x,z}=furnitureGhost.node.position;
-      if(currentSceneId==='scene-venue-studio-808'){
+      if(sceneInfo?.storefront){
+        engine.camera.position.set(-.3,2.15,3.95);
+        engine.camera.lookAt(x-.60,.65,z);
+      }else if(currentSceneId==='scene-venue-studio-808'){
         engine.camera.position.set(3.55,1.95,-.6);
         engine.camera.lookAt(x-.78,.55,z);
       }else{
@@ -8353,6 +8433,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         save = settled;
         hud.setSave(save);
       }
+      if (Object.keys(readStorefronts(save)).length) storefrontAction('collect', {}, { quiet:true });
     }
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
@@ -8482,6 +8563,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (atAttraction) { /* keep the attraction prompt above */ }
     else if (sceneInfo?.tourMarker) tourObjectives();
+    else if (sceneInfo?.storefront) storefrontObjectives();
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
