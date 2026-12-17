@@ -1,0 +1,13 @@
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import {reviewContainers,renderContainerReview} from './review.mjs';
+const [manifest,...extra]=process.argv.slice(2);
+if(extra.length)throw Error('Usage: node tgg-container-console/render.mjs [manifest.json]');
+const raw=manifest?await readFile(manifest,'utf8'):'{}';
+if(Buffer.byteLength(raw)>65536)throw Error('Manifest is too large');
+const report=reviewContainers(JSON.parse(raw));
+const out=resolve(process.env.TGG_CONTAINER_CONSOLE_OUTPUT||'tgg-container-output');
+await mkdir(out,{recursive:true});
+await writeFile(join(out,'index.html'),renderContainerReview(report));
+await writeFile(join(out,'container-review.json'),JSON.stringify(report,null,2)+'\n');
+console.log('TGG_DOCKER_REVIEW',JSON.stringify({state:report.state,services:report.totals.services,runtimeVerified:false,canStart:false}));
