@@ -16,6 +16,7 @@ import { DISPLAY_PROFILES } from '../display.js';
 import { localBookingDistance } from '../booking-compare.js';
 import '../ui/phone-2027.css';
 import '../ui/world-tour.css';
+import '../ui/act3-hollywood.css';
 import { TOUR_HUBS, TOUR_FLIGHTS, TOUR_SOUNDCHECKS } from '../world-tour.js';
 import crownArt from '../assets/bookings/the-crown.jpg';
 import neonArt from '../assets/bookings/neon-room.jpg';
@@ -36,6 +37,7 @@ const ICONS = {
   profile: '◍',
   mogul: '♫',
   culture: '✺',
+  hollywood: '◇',
   storefronts: '▤',
   garage: '⛭',
   settings: '⚙',
@@ -55,6 +57,7 @@ export const PHONE_TABS = [
   { id: 'records', label: 'Records' },
   { id: 'mogul', label: 'Label' },
   { id: 'culture', label: 'Culture' },
+  { id: 'hollywood', label: 'Hollywood' },
   { id: 'storefronts', label: 'Storefronts' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
@@ -79,6 +82,7 @@ export const PHONE_HOME_APPS = [
   { id: 'missions', label: 'Missions', icon: '▣', tone: 'gold', group: 'World' },
   { id: 'convoy', label: 'Convoy', icon: '◇', tone: 'pink', group: 'World' },
   { id: 'tours', label: 'Tours', icon: '✈', tone: 'blue', group: 'World' },
+  { id: 'hollywood', label: 'Hollywood', icon: '◇', tone: 'gold', group: 'World' },
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
@@ -195,6 +199,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'culture') {
     body.appendChild(renderCultureApp(act));
+  } else if (section === 'hollywood') {
+    body.appendChild(renderHollywood({ data, act, nav, state }));
   } else if (section === 'storefronts') {
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
@@ -230,6 +236,71 @@ function renderCultureApp(act) {
       h('button', { type: 'button', class: 'w-home-now-btn', text: label, onclick: () => act('act2Culture', { app }) })));
   }
   return wrap;
+}
+
+
+function renderHollywood({ data, act, nav, state }) {
+  const estate = data.hollywoodEstate;
+  const gala = data.act3Awards;
+  const page = h('section', { class:'w-phone-section w-act3-hollywood', 'aria-label':'Hollywood career' },
+    h('header', { class:'w-act3-hollywood-cover' },
+      h('span',{text:'ACT III  /  LOS ANGELES'}),
+      h('h3',{ text:'Hollywood' }),
+      h('p',{text:'Buy a place above the city, choose who distributes your music, and take the gala stage.' })));
+  const row = (id, eyebrow, title, text, ...controls) => h('article', { class:'w-act3-hollywood-card', 'data-hollywood-card':id },
+    h('span', { class:'w-act3-hollywood-tag', text:eyebrow }),
+    h('h4', { text:title }), h('p', { text }), ...controls);
+  const button = (text, onclick, more = {}) => h('button', { type:'button', class:'w-home-now-btn', text, onclick, ...more });
+  if (estate) {
+    const choose = (kind,payload={}) => act('hollywoodEstate', { kind, ...payload });
+    const editPurchase = value => {
+      if (!state) return;
+      state.hollywoodEstateOffer = value;
+      const replacement = renderHollywood({ data, act, nav, state });
+      page.replaceWith(replacement);
+      replacement.querySelector('[data-hollywood-card="estate"] button')?.focus();
+    };
+    const confirm = state?.hollywoodEstateOffer;
+    let controls = [];
+    if (!estate.owned) {
+      controls = [
+        h('p', { class:'w-act3-hollywood-detail',text:'Career balance ' + money(estate.cash) }),
+        ...(confirm && estate.canBuy ? [
+          button('Confirm purchase · ' + money(estate.price), () => {
+            if (state) state.hollywoodEstateOffer = false;
+            choose('purchase',{ confirmed:true, confirm:true, price:estate.price });
+          }),
+          button('Cancel estate purchase', () => editPurchase(false)),
+        ] : [button('Review estate purchase · '+money(estate.price), () => editPurchase(true), { disabled:!estate.canBuy })]),
+      ];
+    } else if (estate.inside) {
+      controls = [
+        button('Decorate mansion interior',()=>choose('build-interior')),
+        button('Decorate poolside',()=>choose('build-poolside')),
+        button('Transfer to LAX',()=>choose('return'),{disabled:!estate.canReturn}),
+      ];
+    } else if (estate.canVisit) controls = [button('Take helicopter to estate',()=>choose('visit'))];
+    else controls = [button('Open World Tours',()=>act('openApp',{id:'tours'}))];
+    const details = estate.owned
+      ? (estate.inside ? 'You’re at the estate. Use Build/Buy Pro to furnish the house or pool terrace.' : 'Your keys are saved. Travel to Los Angeles and check in on foot for the private helicopter transfer.')
+      : 'A walkable hillside home, pool terrace, platinum plaque wall, and private helipad.';
+    if (estate.inside) {
+      controls.unshift(h('section', { class:'w-act3-hollywood-plaques', 'aria-label':'Platinum Wall' },
+        h('strong',{text:'Platinum Wall'}),
+        estate.trophies.length ? h('ul',{}, ...estate.trophies.map(plaque=>h('li',{ text:plaque.title })))
+          : h('p',{text:'Earn a platinum plaque with a high-scoring released master and at least $250 in gross royalties.' })));
+    }
+    page.append(row('estate', estate.owned ? 'OWNED' : 'HOLLYWOOD HILLS', 'Hollywood Hills Estate',details,...controls));
+  }
+  page.append(row('label','DISTRIBUTION','Major Label Boardroom',
+    'Negotiate royalties, creative control and a recoupable advance. Sign a partnership or stay 100% independent with Tru Go Getta Records.',
+    button('Enter label boardroom',()=>act('act3Hollywood',{app:'label'}))));
+  const reason = gala?.canEnter
+    ? 'Walk the red carpet, play six live cues and accept any awards your chart record earns.'
+    : (gala?.reason || 'Release music and build a chart record to qualify.');
+  page.append(row('gala',gala?.year ? 'CAREER YEAR '+gala.year : 'ANNUAL AWARDS','Music Awards Gala',reason,
+    button('Enter awards gala',()=>act('act3Hollywood',{app:'awards'}),{disabled:!gala?.canEnter})));
+  return page;
 }
 
 

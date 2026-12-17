@@ -1,0 +1,91 @@
+/* Original boardroom, painted with a few static layers so Mobile Low never
+   needs another renderer, background image, animated light or audio asset. */
+.w-atlas-boardroom {
+  box-sizing: border-box;
+  pointer-events: auto;
+  width: min(52rem, calc(100% - 1rem));
+  max-height: calc(100dvh - 1rem);
+  padding: clamp(.65rem, 2vw, 1.1rem);
+  overflow: auto;
+  border: 1px solid #b59c6b;
+  border-radius: .9rem;
+  background: #151620;
+  color: #f4f0e6;
+  color-scheme: dark;
+  font: 500 1rem/1.42 system-ui, sans-serif;
+}
+.w-atlas-boardroom::backdrop { background: #100e18db; }
+.w-atlas-boardroom header { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; }
+.w-atlas-boardroom :is(h2,h3,h4,p,dl,dd) { margin: 0; }
+.w-atlas-boardroom header small, .w-atlas-mark { color: #f4d291; font-size: .69rem; font-weight: 750; letter-spacing: .12em; }
+.w-atlas-boardroom h2 { font-size: clamp(1.2rem, 4vw, 1.82rem); }
+.w-atlas-boardroom h3 { font-size: 1.1rem; }
+.w-atlas-room {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: clamp(3.8rem, 11vw, 6.5rem);
+  margin: .58rem 0;
+  border: 1px solid #73626c;
+  border-radius: .44rem;
+  background: linear-gradient(#282940, #595160 72%, #25202c);
+}
+.w-atlas-room > span { position: absolute; }
+.w-atlas-glass {
+  inset: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(90deg, #292538 0 1.5%, transparent 1.5% 16%);
+  border-bottom: 13px solid #2e2635;
+}
+.w-atlas-city {
+  inset: 20% 0 10%;
+  background: linear-gradient(#39394e, #252b40);
+  clip-path: polygon(0 58%, 5% 58%, 5% 37%, 13% 37%, 13% 53%, 24% 53%, 24% 24%, 30% 24%, 30% 16%, 36% 16%, 36% 68%, 47% 68%, 47% 40%, 57% 40%, 57% 58%, 61% 58%, 61% 2%, 70% 2%, 70% 65%, 82% 65%, 82% 39%, 87% 39%, 87% 56%, 100% 56%, 100% 100%, 0 100%);
+}
+.w-atlas-table {
+  inset: 54% 7% -14%;
+  z-index: 2;
+  background: linear-gradient(179deg, #be9162 1%, #5a372d 4%, #2b1d25 92%);
+  clip-path: polygon(34% 0, 66% 0, 100% 100%, 0 100%);
+}
+.w-atlas-mark { inset: auto .4rem .32rem auto; z-index: 3; }
+.w-atlas-content, .w-atlas-offer { display: grid; gap: .5rem; }
+.w-atlas-offer { background: #1d1d29; padding: .55rem; border-radius: .4rem; }
+.w-atlas-terms { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .3rem; }
+.w-atlas-terms > div { padding: .38rem; border-inline-start: 2px solid #b89862; background: #252635; }
+.w-atlas-terms dt { color: #ddcba7; font-size: .73rem; }
+.w-atlas-terms dd { font-weight: 700; overflow-wrap: anywhere; }
+.w-atlas-boardroom :is(button,select) {
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .42rem .58rem;
+  border: 1px solid #af9971;
+  border-radius: .3rem;
+  background: #292839;
+  color: #fff7e9;
+  font: inherit;
+}
+.w-atlas-boardroom button:not(:disabled) { cursor: pointer; }
+.w-atlas-boardroom button:disabled { opacity: .57; }
+.w-atlas-boardroom :is(button,select):focus-visible { outline: 3px solid #fbd384; outline-offset: 2px; }
+.w-atlas-boardroom .w-atlas-primary { background: #f5cd85; color: #32241b; font-weight: 720; }
+.w-atlas-boardroom fieldset {
+  display: flex; gap: .52rem; flex-wrap: wrap; align-items: end;
+  min-width: 0; margin: 0; padding: .45rem; border: 1px solid #8c795d; border-radius: .36rem;
+}
+.w-atlas-boardroom legend { color: #f4d4a0; font-size: .88rem; }
+.w-atlas-boardroom label { display: grid; min-width: 0; gap: .15rem; flex: 1 1 8.8rem; font-size: .86rem; }
+.w-atlas-actions { display: flex; flex-wrap: wrap; gap: .48rem; }
+.w-atlas-note { color: #e5dfd5; font-size: .85rem; }
+.w-atlas-feedback:not(:empty) {
+  margin-top: .5rem;
+  padding: .4rem .5rem;
+  background: #3a3042;
+  border-inline-start: 2px solid #f5cd85;
+}
+@media (max-width: 420px) {
+  .w-atlas-boardroom { font-size: .93rem; }
+  .w-atlas-terms dd { font-size: .84rem; }
+}

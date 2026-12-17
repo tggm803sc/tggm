@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
+import { ESTATE_INTERIOR, ESTATE_POOLSIDE, estateZoneForUnit, readHollywoodEstate } from '../hollywood-estate.js';
 import { generateTggFridge } from './tgg-appliance-generator.js';
 import { BUILD_SWATCHES, FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
@@ -104,10 +105,15 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  if(!scene?.root)return;
  const old=scene.playerFurniture;
  const base=scene.colliders.filter(b=>!b.tag?.startsWith('bought:'));
- const room=readRoom(save,unit);
- const checked=validateRoom(room,{unit,colliders:base});
- const storefront=storefrontIdFromUnit(unit);
- const items=checked.ok&&(storefront?ownsStorefront(save,storefront):unit==='808'||ownsBuildZone(save))?checked.room.items:[];
+ const estate=estateZoneForUnit(unit);
+ const units=estate?[ESTATE_INTERIOR,ESTATE_POOLSIDE]:[unit];
+ const items=units.flatMap(area=>{
+  const room=readRoom(save,area);
+  const checked=validateRoom(room,{unit:area,colliders:base});
+  const storefront=storefrontIdFromUnit(area);
+  const allowed=estate?Boolean(readHollywoodEstate(save)):storefront?ownsStorefront(save,storefront):area==='808'||ownsBuildZone(save);
+  return checked.ok&&allowed?checked.room.items.map(item=>estate?{...item,id:area+':'+item.id}:item):[];
+ });
  const key=JSON.stringify(items);
  if(old?.key===key)return;
  if(old){scene.root.remove(old.group);dispose?.(old.group);}

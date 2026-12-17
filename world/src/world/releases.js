@@ -16,6 +16,10 @@
  * is pure: the session and main.js persist the returned save.
  */
 import { applyCareerRewards } from './careers.js';
+import {
+  ACT3_DISTRIBUTOR, ACT3_INDEPENDENT, ACT3_MAJOR_CHANNEL, ACT3_MAJOR_REACH,
+  act3MajorMasterError, readAct3Label, recordAct3Recoupment,
+} from './act3-label.js';
 import { offerLabelFollowUp, readLabelDeal, useFollowUpRelease } from './label-deal.js';
 import { STUDIO_BOOKING_VENUE } from './studio-booking.js';
 import { readVenueState } from './venues.js';
@@ -58,7 +62,19 @@ export const FOLLOWUP_RATE = 55;
 export const FOLLOWUP_TOP_GROSS = 450;
 export const FOLLOWUP_TOP_RATE = 60;
 
-const RELEASE_CHANNELS = new Set(['northside', 'independent']);
+const RELEASE_CHANNELS = new Set(['northside', 'independent', ACT3_MAJOR_CHANNEL]);
+
+function act3ReleaseTerms(distribution, channel) {
+  if (channel === ACT3_MAJOR_CHANNEL && distribution.status === 'major') {
+    return {
+      dealId: distribution.deal.id,
+      distributor: ACT3_DISTRIBUTOR,
+      creativeControl: distribution.deal.creativeControl,
+    };
+  }
+  return channel === 'independent' && distribution.status === 'independent'
+    ? { distributor: ACT3_INDEPENDENT, creativeControl: distribution.deal.creativeControl } : {};
+}
 
 function normalizeTrack(raw) {
   const track = raw && typeof raw === 'object' ? { ...raw } : null;
@@ -214,8 +230,15 @@ export function publishConsoleMaster(
   if (channel === 'northside' && label.status !== 'signed') {
     return { ok: false, reason: 'Northside releases need a signed deal.' };
   }
+  const distribution = readAct3Label(save);
+  const major = distribution.status === 'major' ? distribution.deal : null;
   const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
-  const rate = channel === 'northside' ? (followUp?.rate ?? label.terms.royaltyPct) : 100;
+  const rate = channel === ACT3_MAJOR_CHANNEL ? major?.royaltyPct
+    : channel === 'northside' ? (followUp?.rate ?? label.terms.royaltyPct) : 100;
+  if (channel === ACT3_MAJOR_CHANNEL) {
+    const reason = act3MajorMasterError(major, { percent: 100 });
+    if (reason) return { ok: false, reason };
+  }
   const count = music.count + 1;
   const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 48) || trackTitle(count - 1);
   const track = {
@@ -224,7 +247,8 @@ export function publishConsoleMaster(
     title: cleanTitle,
     genre: { id: picked.id, label: picked.label },
     beatLabel: 'Console bounce',
-    mixLabel: `${picked.label} · ${channel === 'northside' ? 'Northside' : 'independent'}`,
+    mixLabel: `${picked.label} · ${channel === 'northside' ? 'Northside' :
+      channel === ACT3_MAJOR_CHANNEL ? ACT3_DISTRIBUTOR : 'independent'}`,
     grade: 'A',
     gradeLabel: 'Console master',
     percent: 100,
@@ -243,6 +267,7 @@ export function publishConsoleMaster(
       rate,
       ownership: channel === 'northside' ? 'northside' : 'player',
       eligibleFrom: (Number(day) || 1) + 1,
+      ...act3ReleaseTerms(distribution, channel),
     },
     promo: null,
     revenue: { gross: 0, paid: 0, days: 0 },
@@ -262,7 +287,10 @@ export function publishConsoleMaster(
       },
       at,
     ),
-    line: `“${track.title}” is out — ${picked.label}, ${channel === 'northside' ? `Northside at ${rate}%` : 'independent, master in your name'}.`,
+    line: `“${track.title}” is out — ${picked.label}, ${channel === 'northside' ? `Northside at ${rate}%` :
+      channel === ACT3_MAJOR_CHANNEL ? `Atlas House at ${rate}%, master in your name` :
+        distribution.status === 'independent' ? `${ACT3_INDEPENDENT} at 100%, master in your name` :
+          'independent, master in your name'}.`,
   };
 }
 
@@ -295,8 +323,15 @@ export function releaseTrack(save, { trackId, channel = 'northside', day = 1, ho
   if (channel === 'northside' && label.status !== 'signed') {
     return { ok: false, reason: 'Northside releases need a signed deal.' };
   }
+  const distribution = readAct3Label(save);
+  const major = distribution.status === 'major' ? distribution.deal : null;
   const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
-  const rate = channel === 'northside' ? (followUp?.rate ?? label.terms.royaltyPct) : 100;
+  const rate = channel === ACT3_MAJOR_CHANNEL ? major?.royaltyPct
+    : channel === 'northside' ? (followUp?.rate ?? label.terms.royaltyPct) : 100;
+  if (channel === ACT3_MAJOR_CHANNEL) {
+    const reason = act3MajorMasterError(major, track);
+    if (reason) return { ok: false, reason };
+  }
   const master = channel === 'northside' ? 'northside' : 'player';
   const release = {
     channel,
@@ -306,6 +341,7 @@ export function releaseTrack(save, { trackId, channel = 'northside', day = 1, ho
     rate,
     ownership: master,
     eligibleFrom: day + 1,
+    ...act3ReleaseTerms(distribution, channel),
   };
   const nextTrack = {
     ...track,
@@ -337,7 +373,11 @@ export function releaseTrack(save, { trackId, channel = 'northside', day = 1, ho
     line:
       channel === 'northside'
         ? `“${track.title}” goes to Northside at ${rate}%. The master is theirs; the royalty is yours.`
-        : `“${track.title}” is out independently. The master stays in your name, and the reach is smaller.`,
+        : channel === ACT3_MAJOR_CHANNEL
+          ? `“${track.title}” goes out through Atlas House at ${rate}%. You keep the master.`
+          : distribution.status === 'independent'
+            ? `“${track.title}” is out on ${ACT3_INDEPENDENT} at 100%. You keep the master.`
+            : `“${track.title}” is out independently. The master stays in your name, and the reach is smaller.`,
   };
 }
 
@@ -360,7 +400,8 @@ export function dailyGross(track, { day = 1, following = 0 } = {}) {
   if (!track || track.status !== 'released' || !track.release) return 0;
   if (Number(day) <= Number(track.release.day)) return 0;
   const quality = Math.max(1, Math.min(3, Number(track.quality) || 1));
-  const reach = track.release.channel === 'northside' ? 1 : 0.58;
+  const reach = track.release.channel === ACT3_MAJOR_CHANNEL ? ACT3_MAJOR_REACH :
+    track.release.channel === 'northside' ? 1 : 0.58;
   const genreReach = genreById(track.genre?.id)?.reach ?? 1;
   // A campaign buys reach for its own window. A legacy push (no `until`) is
   // still honoured, so older saves keep the reach they paid for.
@@ -396,7 +437,7 @@ export function recordBoard(save) {
         track.status === 'released'
           ? track.release?.channel === 'northside'
             ? 'Released · Northside'
-            : 'Released · independent'
+            : track.release?.distributor ? `Released · ${track.release.distributor}` : 'Released · independent'
           : 'Unreleased · in the folder',
       rate: track.release?.rate ?? null,
       promoLabel: track.promo
@@ -474,14 +515,22 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
   const following = readVenueState(save, STUDIO_BOOKING_VENUE).following || 0;
   const seen = new Set(music.ledger.map((entry) => entry.id));
   const entries = [];
+  const distribution = readAct3Label(save);
+  let remaining = distribution.remaining;
   const tracks = music.tracks.map((track) => {
     if (track.status !== 'released') return track;
     const id = `${track.id}:d${words}`;
     if (seen.has(id)) return track;
+    const major = track.release?.channel === ACT3_MAJOR_CHANNEL;
+    if (major && (distribution.status !== 'major' || track.release.dealId !== distribution.deal.id ||
+        words <= Number(track.majorSettledThrough || 0))) return track;
     const gross = dailyGross(track, { day: words, following });
     if (!gross) return track;
     const rate = Math.max(0, Math.min(100, Number(track.release?.rate) || 0));
-    const payout = Math.round((gross * rate) / 100);
+    const royalty = Math.round((gross * rate) / 100);
+    const recouped = major ? Math.min(royalty, remaining) : 0;
+    remaining -= recouped;
+    const payout = royalty - recouped;
     const entry = {
       id,
       trackId: track.id,
@@ -491,12 +540,14 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
       gross,
       rate,
       payout,
+      ...(major ? { royalty, recouped } : {}),
       at,
     };
     seen.add(id);
     entries.push(entry);
     return {
       ...track,
+      ...(major ? { majorSettledThrough: words } : {}),
       revenue: {
         gross: track.revenue.gross + gross,
         paid: track.revenue.paid + payout,
@@ -521,6 +572,9 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
     },
     at,
   );
+  if (remaining < distribution.remaining) {
+    next = recordAct3Recoupment(next, distribution.deal.id, distribution.remaining - remaining, at);
+  }
   if (paid) next = applyCareerRewards(next, { cash: paid, xp: Math.round(paid / 12), at });
   return { ok: true, paid, entries, save: next };
 }

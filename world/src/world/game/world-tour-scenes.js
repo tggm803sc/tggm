@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { box, material, objectiveRing, roadMarking, signBoard } from './meshes.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
 import { CLT_SCENE, HUB_SCENE, TOUR_HUBS, TOUR_SPOTS } from '../world-tour.js';
+import { ESTATE_LAX_STOP } from '../hollywood-estate.js';
 import { STADIUM_LIGHTS, stadiumVisualPolicy } from '../stadium-tour.js';
 
 /**
@@ -123,6 +124,16 @@ export function buildTourHub(hubId) {
   board('Return gate','Board for CLT',8,2.15,1.2,4.7);
   for (const x of [-5,-2,1,4]) stripe(x,9.4,.11,2.0);
   const scene=result(TOUR_SPOTS.hubCurb,[{x:0,z:-6,w:15,d:10,label:hub.venue}],`${hub.city} · ${hub.venue}`);
+  if (hub.id === 'los-angeles') {
+    const {x,z} = ESTATE_LAX_STOP;
+    board('Hollywood Hills','Estate office · Private transfer',x,2.15,z-1.40,4.1);
+    for (const dx of [-1.38,1.38]) block(x+dx,.85,z-1.40,.13,1.70,.15,colors.railing,{solid:true});
+    stripe(x,z-1.04,3.25,.12);
+    const pad = objectiveRing(.58);
+    pad.position.set(x,.03,z);
+    pad.name='lax-estate-kiosk';
+    scene.root.add(pad);
+  }
   attachStadiumStage(scene);
   return scene;
 }

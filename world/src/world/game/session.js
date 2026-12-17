@@ -4,6 +4,10 @@ import { createAct2Gram } from '../../act2-gram.js';
 import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
 import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
 import { chartCoverCampaign } from '../act2-cover-campaign.js';
+import { mountAct3LabelBoardroom } from '../act3-label-boardroom.js';
+import { ACT3_DISTRIBUTOR, ACT3_MAJOR_CHANNEL, act3MajorTerms } from '../act3-label.js';
+import { act3AwardsView } from '../act3-awards.js';
+import { openAct3Awards } from '../act3-awards-panel.js';
 import { labelStudioConflict, mogulChart, mogulView } from '../mogul-empire.js';
 import { stopMogulAudio } from './mogul-panel.js';
 import { streetballCarryover } from '../streetball.js';
@@ -44,6 +48,9 @@ import { ownsBuildZone, BUILD_ZONE } from '../life/furniture-room.js';
 import { openFurnitureBuild } from '../ui/furniture-build.js';
 import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
 import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
+import { ESTATE_SCENE, ESTATE_LAX_STOP, ESTATE_INTERIOR, ESTATE_POOLSIDE, readHollywoodEstate,
+  estateTourAccess, hollywoodEstateView, platinumEstateTrophies } from '../hollywood-estate.js';
+import { buildHollywoodEstate, ESTATE_PAD } from './hollywood-estate-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
@@ -399,6 +406,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let act2Director;
   let act2Gram;
   let act2Radio;
+  let act3Scene;
   let streetballActiveSeconds = 0;
   let furnitureGhost = null;
   function clearFurnitureGhost(){
@@ -1246,6 +1254,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function defaultFraming(sceneId) {
     const cinematic = engine.profile === 'pc';
+    if (sceneId === ESTATE_SCENE) return { distance: 4.3, pitch: 0.17, yaw: 0 };
     if (storefrontIdFromScene(sceneId)) return { distance: cinematic ? 2.9 : 2.5, pitch: 0.17, yaw: 0 };
     if (sceneId === 'scene-studio') return { distance: 5, pitch: 0.22, yaw: 0 };
     if (sceneId === 'scene-district') {
@@ -1292,6 +1301,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
+    if (sceneId === ESTATE_SCENE && (!readHollywoodEstate(save) || !estateTourAccess(save))) {
+      sceneId = 'scene-district';
+      checkpoint = null;
+      spawn = null;
+    }
     streetballPanel?.close();
     closeCulture();
     clearScene();
@@ -1921,7 +1935,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     currentSceneId = sceneId;
     uptownSet=null;
     const storefrontId = storefrontIdFromScene(sceneId);
-    if (storefrontId && ownsStorefront(save, storefrontId)) {
+    if (sceneId === ESTATE_SCENE) {
+      sceneInfo=buildHollywoodEstate(platinumEstateTrophies(save));
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),ESTATE_INTERIOR);
+    } else if (storefrontId && ownsStorefront(save, storefrontId)) {
       sceneInfo = buildStorefront(storefrontId, readStorefronts(save)[storefrontId].business);
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),storefrontUnit(storefrontId));
     } else if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
@@ -2842,6 +2859,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           line: 'No deal on the table, so no Northside release. You can still put it out yourself and keep the master.',
         });
       }
+      const major = act3MajorTerms(save);
+      if (major) options.push({
+        id: ACT3_MAJOR_CHANNEL,
+        label: `Release through ${ACT3_DISTRIBUTOR} · ${major.royaltyPct}% royalty`,
+        response: 'The distribution license follows the agreement. You keep your master.',
+      });
       options.push({ id: 'independent', label: 'Release it independently · keep the master', response: 'Your name, your master, your room.' });
       options.push({ id: 'keep', label: 'Keep the master unreleased', response: 'It stays in the folder until you say otherwise.' });
     }
@@ -3841,7 +3864,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function restoreWorldPosition(value) {
     const checkpoint = normalizeWorldPosition(value);
-    if (!checkpoint) return {ok:false};
+    if (!checkpoint || (checkpoint.sceneId===ESTATE_SCENE && (!readHollywoodEstate(save) || !estateTourAccess(save)))) return {ok:false};
     loadingScreen.show();
     const result = loadScene(checkpoint.sceneId,null,{freeRoam:true,intro:false,checkpoint});
     updateCamera(1/60,true);
@@ -3852,6 +3875,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function enterScene(sceneId, { spawn = null } = {}) {
     if (!sceneId || !String(sceneId).startsWith('scene-')) return { ok: false, reason: 'Unknown scene.' };
+    if (sceneId===ESTATE_SCENE && (!readHollywoodEstate(save) || !estateTourAccess(save))) return {ok:false,reason:'Use the owned estate transfer from Los Angeles.'};
     loadingScreen.show();
     loadScene(sceneId, null, { freeRoam: true, intro: false, spawn });
     updateCamera(1 / 60, true);
@@ -4681,6 +4705,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
+      act3Awards: act3AwardsView(save, { day: cityDay }),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
@@ -4699,6 +4724,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
       tour: worldTourView(save,tourContext()),
+      hollywoodEstate:hollywoodEstateView(save,estateContext()),
       batchBConvoy: readBatchBConvoy(save),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
@@ -4890,6 +4916,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           rate,
         });
       }
+      const major = act3MajorTerms(save);
+      if (major) channels.push({
+        id: ACT3_MAJOR_CHANNEL,
+        label: `${ACT3_DISTRIBUTOR} · ${major.royaltyPct}%`,
+        line: 'Wider distribution; you keep the master. Your in-game advance recoups from these royalties.',
+        rate: major.royaltyPct,
+      });
       const deskSessions = readStudioSessions(save);
       const deskResult = await mountStudioConsole({
         offerVideo: !selfTest && mogulContext().atStudioDesk,
@@ -5168,9 +5201,69 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
 
+  function estateContext() {
+    return {
+      scene:currentSceneId, mode, day:cityDay,
+      busy:Boolean((currentMissionId && !completed) || seatEntry || seatExit || cinematicPlayer?.active ||
+        furnitureSeat || furnitureBuild || photoMode || !footState.grounded),
+      nearPad:Boolean(currentSceneId===ESTATE_SCENE && distance(player,ESTATE_PAD)<=ESTATE_PAD.radius),
+    };
+  }
+
+  function estateAction(kind, payload={}) {
+    const context=estateContext();
+    const refuse = reason => { hud.showToast(reason,4); return {ok:false,reason}; };
+    const inside=sceneInfo?.hollywoodEstate;
+    if (kind==='build-interior'||kind==='build-poolside') {
+      if (!inside || !readHollywoodEstate(save) || context.busy || mode!=='foot') return refuse('Open Build / Buy Pro from the owned estate on foot.');
+      hud.togglePhone(false);
+      openRoomBuild(kind==='build-interior'?ESTATE_INTERIOR:ESTATE_POOLSIDE);
+      return {ok:true};
+    }
+    const result=callbacks.onHollywoodEstateAction?.(kind,payload,context);
+    if (!result?.ok) return refuse(result?.reason || 'The estate transaction could not be saved.');
+    save=result.save;
+    hud.setSave(save);
+    if (result.position) {
+      hud.togglePhone(false);
+      hud.setPaused?.(false);
+      loadingScreen.show();
+      loadScene(result.position.sceneId,null,{freeRoam:true,intro:false,checkpoint:result.position});
+      updateCamera(1/60,true);
+      engine.renderer.domElement.focus?.();
+    }
+    syncPhone();
+    hud.showToast(result.line,4);
+    return result;
+  }
+
+  function estateObjectives() {
+    const {spots}=sceneInfo.hollywoodEstate;
+    if (mode!=='foot') return;
+    const entries=[
+      [spots.helipad,'Press E · Board private transfer to LAX','return'],
+      [spots.interior,'Press E · Interior Build / Buy Pro','build-interior'],
+      [spots.poolside,'Press E · Poolside Build / Buy Pro','build-poolside'],
+      [spots.trophies,'Press E · Read the Platinum Wall','trophies'],
+    ];
+    for (const [point,label,action] of entries) {
+      if (distance(player,point)>point.radius) continue;
+      setPrompt(label);
+      if (interactPressed) {
+        interactPressed=false;
+        if (action==='trophies') {
+          syncPhone();
+          hud.togglePhone(true,'hollywood');
+        } else estateAction(action);
+      }
+      return;
+    }
+    setPrompt('Hollywood Hills Estate · Interior, Platinum Wall, Pool Terrace and Private Helipad');
+  }
+
   function tourContext() {
     return {scene:currentSceneId,mode,player,
-      busy:Boolean((currentMissionId && !completed) || seatEntry || seatExit || cinematicPlayer?.active || furnitureSeat || photoMode),
+      busy:Boolean(currentSceneId===ESTATE_SCENE || (currentMissionId && !completed) || seatEntry || seatExit || cinematicPlayer?.active || furnitureSeat || photoMode),
       position:worldPosition()};
   }
 
@@ -5214,6 +5307,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const marker=sceneInfo.tourMarker;
     marker.visible=Boolean(view.step);
     if (view.step) marker.position.set(view.step.point.x,0.025,view.step.point.z);
+    if (currentSceneId===HUB_SCENE && estateTourAccess(save) && mode==='foot' &&
+        !estateContext().busy && distance(player,ESTATE_LAX_STOP)<=ESTATE_LAX_STOP.radius) {
+      const owned=Boolean(readHollywoodEstate(save));
+      setPrompt(owned?'Press E · Private transfer to Hollywood Hills':'Press E · Hollywood Hills estate office');
+      if (interactPressed) {
+        interactPressed=false;
+        if (owned) estateAction('visit');
+        else { syncPhone(); hud.togglePhone(true,'hollywood'); }
+      }
+      return;
+    }
     if (view.step?.close) {
       setPrompt('Press E to '+view.step.text);
       if (interactPressed) {
@@ -5245,13 +5349,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function cultureOpen() {
-    return act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio);
+    return act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio || act3Scene);
   }
 
   function closeCulture() {
     act2Director?.close();
     act2Gram?.close();
     act2Radio?.close();
+    act3Scene?.close();
+    act3Scene = null;
   }
 
   function showCulture(app, spot = null) {
@@ -5361,7 +5467,51 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else setPrompt('Find the marked layout desk or the exit · P for Storefronts');
   }
 
+  function openHollywoodScene(app) {
+    if (!['label', 'awards'].includes(app)) return false;
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || seatEntry || seatExit ||
+        cinematicPlayer?.active || cultureOpen() || furnitureBuild || streetballPanel ||
+        studioConsoleOpen || sequencerOpen || hud.dialogueOpen || hud.paused) {
+      hud.showToast('Open Hollywood in free roam while standing on foot.', 3);
+      return false;
+    }
+    const getView = () => act3AwardsView(save, { day: cityDay });
+    if (app === 'awards' && !getView().canEnter) {
+      hud.showToast(getView().reason || 'The gala is not open yet.', 3);
+      return false;
+    }
+    hud.togglePhone(false);
+    clearCultureInput();
+    const root = hud.overlayRoot || container;
+    const onClose = () => { act3Scene = null; clearCultureInput(); };
+    const onAction = (payload) => {
+      const result = app === 'label'
+        ? callbacks.onAct3LabelAction?.(payload)
+        : callbacks.onAct3AwardsSettle?.(payload, { day: cityDay });
+      if (result?.ok) {
+        save = result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      return result || { ok:false, reason:'This Hollywood scene is unavailable.' };
+    };
+    act3Scene = app === 'label'
+      ? mountAct3LabelBoardroom({ root, save, onAction, onClose, onRelease: (payload) => {
+        const result = callbacks.onAct3LabelRelease?.(payload, { day:cityDay, hour:cityHour });
+        if (result?.ok) {
+          save = result.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+        return result || { ok:false, reason:'The distribution desk is unavailable.' };
+      } })
+      : openAct3Awards({ root, getView, onSettle: onAction, onClose });
+    return Boolean(act3Scene);
+  }
+
   function phoneAction(action, payload = {}) {
+    if (action === 'hollywoodEstate') return estateAction(payload.kind,payload);
+    if (action === 'act3Hollywood') return openHollywoodScene(payload.app);
     if (action === 'act2Culture') return showCulture(payload.app);
     if (action === 'storefront') return storefrontAction(payload.kind, payload);
     if (action === 'mogul') {
@@ -7152,9 +7302,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCinematicCamera(delta);
       return;
     }
-    if (furnitureBuild && furnitureGhost?.wide && (sceneInfo?.storefront || ['scene-apartments','scene-venue-studio-808'].includes(currentSceneId)) && mode==='foot') {
+    if (furnitureBuild && furnitureGhost?.wide && (sceneInfo?.hollywoodEstate || sceneInfo?.storefront || ['scene-apartments','scene-venue-studio-808'].includes(currentSceneId)) && mode==='foot') {
       const {x,z}=furnitureGhost.node.position;
-      if(sceneInfo?.storefront){
+      if(sceneInfo?.hollywoodEstate){
+        engine.camera.position.set(.45,2.15,z+1.68);
+        engine.camera.lookAt(x-.61,.56,z);
+      }else if(sceneInfo?.storefront){
         engine.camera.position.set(-.3,2.15,3.95);
         engine.camera.lookAt(x-.60,.65,z);
       }else if(currentSceneId==='scene-venue-studio-808'){
@@ -8709,6 +8862,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (atAttraction) { /* keep the attraction prompt above */ }
+    else if (sceneInfo?.hollywoodEstate) estateObjectives();
     else if (sceneInfo?.tourMarker) tourObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }

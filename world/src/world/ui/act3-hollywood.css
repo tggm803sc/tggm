@@ -1,0 +1,71 @@
+.w-act3-hollywood {
+  display: grid;
+  gap: 0.68rem;
+}
+.w-act3-hollywood-cover,
+.w-act3-hollywood-card {
+  min-width: 0;
+  padding: 0.95rem;
+  border: 1px solid #b18a4d6b;
+  border-radius: 0.8rem;
+  color: #f7ebdc;
+}
+.w-act3-hollywood-cover {
+  background:
+    linear-gradient(150deg,#301b30 0%,#1b1727 47%,#0f1327 80%),
+    #191525;
+}
+.w-act3-hollywood-cover span,
+.w-act3-hollywood-tag {
+  color: #ffcc83;
+  font-size: 0.69rem;
+  letter-spacing: 0.12em;
+  font-weight: 720;
+}
+.w-act3-hollywood-cover h3,
+.w-act3-hollywood-card h4 {
+  margin: 0.35rem 0 0.26rem;
+  color: #fff3dd;
+}
+.w-act3-hollywood-cover h3 {
+  font-size: clamp(1.45rem, 8vw, 2.05rem);
+  font-weight: 760;
+}
+.w-act3-hollywood-cover p,
+.w-act3-hollywood-card p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #e4d7cf;
+}
+.w-act3-hollywood-card {
+  background: #181827;
+}
+.w-act3-hollywood-card p.w-act3-hollywood-detail {
+  margin-top: 0.48rem;
+  color: #ffcc83;
+  font-variant-numeric: tabular-nums;
+}
+.w-act3-hollywood-card button {
+  display: block;
+  min-height: 44px;
+  margin-top: 0.48rem;
+  width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+.w-act3-hollywood-card button:focus-visible {
+  outline: 2px solid #ffce8f;
+  outline-offset: 2px;
+}
+.w-act3-hollywood-plaques {
+  margin-top: 0.68rem;
+  padding: 0.65rem;
+  border-inline-start: 2px solid #dfb273;
+  background: #201f31;
+}
+.w-act3-hollywood-plaques ul {
+  margin: 0.4rem 0 0;
+  padding-inline-start: 1.2rem;
+  line-height: 1.4;
+}

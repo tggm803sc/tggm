@@ -8,6 +8,7 @@ import { FOOT } from '../game/foot-physics.js';
 import { KIT_FURNITURE } from './build-kits.js';
 import { readSlice, writeSlice } from './life-save.js';
 import { ownsStorefront, storefrontIdFromUnit, storefrontRoom, writeStorefrontRoom } from '../storefront-empire.js';
+import { estateZoneForUnit, hollywoodEstateRoom, readHollywoodEstate, writeHollywoodEstateRoom } from '../hollywood-estate.js';
 export const ROOM_FORMAT='tgg.room-blueprint.v1';
 export const BUILD_ZONE=Object.freeze({minX:11.75,maxX:13.75,minZ:6,maxZ:7.5});
 export const PRO_ROOM_FORMAT='tgg.room-blueprint.v2';
@@ -20,7 +21,7 @@ export const BUILD_SWATCHES=Object.freeze([
  Object.freeze({id:'studio-graphite',label:'Studio graphite',color:'#505867',roughness:.47,metalness:.24}),
 ]);
 export const STOREFRONT_BUILD_ZONE=Object.freeze({minX:1.5,maxX:5,minZ:-3.5,maxZ:2});
-export const buildZone=unit=>storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:BUILD_ZONE;
+export const buildZone=unit=>estateZoneForUnit(unit)?.zone || (storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:BUILD_ZONE);
 const STOREFRONT_ACCESS=Object.freeze({minX:-1.25,maxX:1.25,minZ:-5.45,maxZ:5.55,tag:'storefront-walkway'});
 const STOREFRONT_INTERIOR=Object.freeze({minX:-5.65,maxX:5.65,minZ:-5.65,maxZ:5.65});
 const ACCESS=Object.freeze({
@@ -40,7 +41,7 @@ const catalog=id=>FURNITURE_CATALOG.find(item=>item.id===id);
 const exactKeys=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const grid=n=>Number.isFinite(n)&&Number.isInteger(n*4);
 export const ownsBuildZone=save=>{const a=readApartment(save);return a.lease?.unitId==='2b'&&a.keys===true;};
-export const emptyRoom=(unit='2b')=>({format:unit==='808'||storefrontIdFromUnit(unit)?PRO_ROOM_FORMAT:ROOM_FORMAT,unit,items:[]});
+export const emptyRoom=(unit='2b')=>({format:unit==='808'||storefrontIdFromUnit(unit)||estateZoneForUnit(unit)?PRO_ROOM_FORMAT:ROOM_FORMAT,unit,items:[]});
 export function footprint(item){
  const c=catalog(item.catalogId);if(!c)return null;
  const angle=item.rotation*Math.PI/180;
@@ -55,10 +56,10 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
  try{room=typeof raw==='string'?JSON.parse(raw):raw;}catch{return {ok:false,reason:'Invalid JSON.'};}
  const pro=room?.format===PRO_ROOM_FORMAT;
  if(!exactKeys(room,['format','unit','items'])||(!pro&&room.format!==ROOM_FORMAT)||
-    !(room.unit==='2b'||pro&&(room.unit==='808'||storefrontIdFromUnit(room.unit)))||(unit&&room.unit!==unit)||!Array.isArray(room.items)||room.items.length>MAX_ROOM_ITEMS)
+    !(room.unit==='2b'||pro&&(room.unit==='808'||storefrontIdFromUnit(room.unit)||estateZoneForUnit(room.unit)))||(unit&&room.unit!==unit)||!Array.isArray(room.items)||room.items.length>MAX_ROOM_ITEMS)
   return {ok:false,reason:'Unknown room format, furnishing area or item limit.'};
  const zone=buildZone(room.unit);
- const storefront=storefrontIdFromUnit(room.unit);
+ const storefront=storefrontIdFromUnit(room.unit),estate=estateZoneForUnit(room.unit);
  const bounded=n=>Number.isFinite(n)&&Math.abs(n)<1000;
  const itemKeys=['id','catalogId','x','z','rotation'];
  const seen=new Set(),boxes=[],items=[];
@@ -67,7 +68,7 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
    (pro?(!bounded(i.x)||!bounded(i.z)||!bounded(i.rotation)||i.rotation<0||i.rotation>=360||('swatch' in i&&!BUILD_SWATCHES.some(v=>v.id===i.swatch))):(!grid(i.x)||!grid(i.z)||![0,90,180,270].includes(i.rotation))))
    return {ok:false,reason:'Invalid item, floor position, rotation or swatch.'};
   const b=footprint(i);
-  if(overlaps(b,storefront?STOREFRONT_ACCESS:ACCESS[room.unit],.08))return {ok:false,reason:'Keep the doorway and walking route clear.'};
+  if(overlaps(b,estate?.access || (storefront?STOREFRONT_ACCESS:ACCESS[room.unit]),.08))return {ok:false,reason:'Keep the doorway and walking route clear.'};
   if(b.minX<zone.minX||b.maxX>zone.maxX||b.minZ<zone.minZ||b.maxZ>zone.maxZ)return {ok:false,reason:'Keep the doorway and walking route clear: furniture must fit inside the furnishing zone.'};
   if(player&&Number.isFinite(player.x)&&Number.isFinite(player.z)&&overlaps(b,{minX:player.x-.42,maxX:player.x+.42,minZ:player.z-.42,maxZ:player.z+.42}))return {ok:false,reason:'Keep clear of Jordan.'};
   if([...boxes,...colliders].some(other=>overlaps(b,other,0.05)))return {ok:false,reason:'Furniture overlaps another object.'};
@@ -77,19 +78,21 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
  for(const slot of furnitureSlots({items})){
   // Keep all seated approach points inside the actual unit and clear of
   // furniture. This does not claim whole-lot pathfinding certification.
-  const limits=storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58};
+  const limits=estate?.usable || (storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58});
   if(slot.approachX<limits.minX||slot.approachX>limits.maxX||slot.approachZ<limits.minZ||slot.approachZ>limits.maxZ||!availableFurnitureSeat([slot],{x:slot.approachX,z:slot.approachZ},obstacles))return {ok:false,reason:'Rotate or move furniture to keep its seat approach clear.'};
  }
  return {ok:true,room:{format:room.format,unit:room.unit,items}};
 }
 export function readRoom(save,unit='2b'){
  const storefront=storefrontIdFromUnit(unit);
- const raw=storefront?storefrontRoom(save,storefront):unit==='808'?readSlice(save,'studioFurniture',()=>({})).room:readApartment(save).furnitureRoom;
+ const raw=estateZoneForUnit(unit)?hollywoodEstateRoom(save,unit):storefront?storefrontRoom(save,storefront):unit==='808'?readSlice(save,'studioFurniture',()=>({})).room:readApartment(save).furnitureRoom;
  const checked=validateRoom(raw,{unit});
  return checked.ok?checked.room:emptyRoom(unit);
 }
 export function changeRoom(save,raw,{colliders=[],unit='2b',player}={}){
  const storefront=storefrontIdFromUnit(unit);
+ const estate=estateZoneForUnit(unit);
+ if(estate&&!readHollywoodEstate(save))return {ok:false,reason:'Purchase the Hollywood Hills estate before furnishing it.',save};
  if(storefront&&!ownsStorefront(save,storefront))return {ok:false,reason:'Purchase this storefront before furnishing it.',save};
  if(unit==='2b'&&!ownsBuildZone(save))return {ok:false,reason:'Sign the 2B lease and collect its keys first.',save};
  const checked=validateRoom(raw,{colliders,unit,player});if(!checked.ok)return {...checked,save};
@@ -102,7 +105,7 @@ export function changeRoom(save,raw,{colliders=[],unit='2b',player}={}){
  const cash=save?.profile?.cash;
  if(!Number.isFinite(cash)||cash<0||cash<cost)return {ok:false,reason:'Not enough cash for this layout.',save};
  const paid={...save,profile:{...save.profile,cash:cash-cost}};
- return {ok:true,cost,room:next,save:storefront?writeStorefrontRoom(paid,storefront,next):unit==='808'?writeSlice(paid,'studioFurniture',{room:next},'furnish-808'):
+ return {ok:true,cost,room:next,save:estate?writeHollywoodEstateRoom(paid,unit,next):storefront?writeStorefrontRoom(paid,storefront,next):unit==='808'?writeSlice(paid,'studioFurniture',{room:next},'furnish-808'):
   writeApartment(paid,{furnitureRoom:next},'furnish-2b')};
 }
 export function furnitureSlots(room){
