@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 
 const PANEL = ['#c3b7a1', '#b9ac95', '#b1a68e', '#cbc0aa'];
@@ -24,14 +25,14 @@ function painted(geometry, swatch) {
   return geometry;
 }
 
-export function buildFamilyFrontage() {
+export function buildFamilyFrontage({ closedWindows = true } = {}) {
   const parts=[];
   const part=(w,h,d,x,y,z,color,roll=0)=>{
     if (w<=0.005) return;
     const g=new THREE.BoxGeometry(w,h,d);
     if (roll) g.rotateZ(roll);
     g.translate(x,y,z);
-    parts.push(painted(g,color));
+    parts.push(painted(projectChesterUV(g, 1.75, .92),color));
   };
   const face=7.29;
   for (const { min, max, window:win } of FRONTAGE_SEGMENTS) {
@@ -55,17 +56,25 @@ export function buildFamilyFrontage() {
     }
     // Exterior glazing relief aligned to the corresponding inside window,
     // not an extra opening in the movement shell.
-    part(win.width+.12,win.height+.12,.066,win.x,win.y,face+.01,SHADOW);
-    for(const sx of [-1,1]) for(const sy of [-1,1]){
-      part(win.width/2-.056,win.height/2-.052,.025,
-        win.x+sx*win.width/4,win.y+sy*win.height/4,face+.058,
-        sy>0 ? '#557079' : '#354c52');
+    if (closedWindows) {
+      part(win.width+.12,win.height+.12,.066,win.x,win.y,face+.01,SHADOW);
+      for(const sx of [-1,1]) for(const sy of [-1,1]){
+        part(win.width/2-.056,win.height/2-.052,.025,
+          win.x+sx*win.width/4,win.y+sy*win.height/4,face+.058,
+          sy>0 ? '#557079' : '#354c52');
+      }
     }
     for(const dx of [-win.width/2,0,win.width/2])
       part(.046,win.height+.04,.042,win.x+dx,win.y,face+.071,TRIM);
     for(const dy of [-win.height/2,0,win.height/2])
       part(win.width+.08,.048,.044,win.x,win.y+dy,face+.07,TRIM);
     part(win.width+.22,.075,.17,win.x,win.y-win.height/2-.07,face+.064,TRIM);
+  }
+  // Inboard porch openings stay entirely clear. Only the short outside
+  // returns receive fluted trim, rather than rails across the stepping path.
+  for (const x of [-2.60,2.60]) {
+    for (const dx of [-.06,.06]) part(.021,1.80,.023,x+dx,1.49,9.291,'#bab29b');
+    part(.33,.08,.34,x,.29,9.20,'#c2b8a1');
   }
   // Door surround stays outside the door swing. One welcome mat is only
   // a few millimetres above the existing landing, with no new collider.
@@ -111,8 +120,49 @@ export function buildFamilyFrontage() {
   }
   const g=mergeGeometries(parts);
   parts.forEach(p=>p.dispose());
-  const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({ vertexColors:true,roughness:.91 }));
+  const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({ map:chesterFinish('wornPaint'), vertexColors:true,roughness:.91 }));
   mesh.name='family-frontage-batched';
   mesh.receiveShadow=true;
   return mesh;
+}
+
+
+/** Identical pitched roof in the playable interior and its outdoor view.
+ * No new solid or camera volume: the established shell solves the camera. */
+export function buildStackhouseRoof() {
+  const root = new THREE.Group();
+  root.name = 'stackhouse-residential-roof';
+  const h = 2.89, rise = 2.45, run = 7.60;
+  const shingle = new THREE.MeshStandardMaterial({map:chesterFinish('shingles'),roughness:.98});
+  const brick = new THREE.MeshStandardMaterial({map:chesterFinish('brick'),roughness:.95});
+  const gable = new THREE.MeshStandardMaterial({map:chesterFinish('clapboard'),color:'#b5a589',roughness:.94});
+  const fascia = gable;
+  const add = (g, m, x,y,z, pitch=0) => {
+    const mesh = new THREE.Mesh(g,m);
+    mesh.position.set(x,y,z);
+    mesh.rotation.x = pitch;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    return mesh;
+  };
+  for (const side of [-1,1]) {
+    const geometry = new THREE.BoxGeometry(19.1,.15,Math.hypot(run,rise));
+    projectChesterUV(geometry,1.26,1.25,'y');
+    add(geometry,shingle,0,h+rise*.5,side*run*.5,side*Math.atan2(rise,run));
+    add(new THREE.BoxGeometry(19.17,.19,.13),fascia,0,h-.045,side*run);
+  }
+  add(projectChesterUV(new THREE.BoxGeometry(19.17,.12,.24),1.26,1.25),shingle,0,h+rise,0);
+  const end = new THREE.Shape();
+  end.moveTo(-7.12,0);
+  end.lineTo(7.12,0);
+  end.lineTo(0,rise);
+  end.closePath();
+  for(const side of [-1,1]) {
+    const g=projectChesterUV(new THREE.ShapeGeometry(end),2,1.35,'z');
+    const mesh=add(g,gable,side*9.16,h,0);
+    mesh.rotation.y=side*Math.PI*.5;
+  }
+  add(projectChesterUV(new THREE.BoxGeometry(.74,2.0,.79),.85,.52),brick,5.85,4.75,-2.0);
+  add(new THREE.BoxGeometry(.92,.12,.98),fascia,5.85,5.78,-2.0);
+  return root;
 }

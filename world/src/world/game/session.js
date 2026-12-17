@@ -11,7 +11,7 @@ import { withStreetballGearAppearance } from '../streetball-merch.js';
 import { openStreetballCourt } from '../ui/streetball-court.js';
 import { openStreetballBoutique } from '../ui/streetball-boutique.js';
 import { createCoopGuests } from './coop-session.js';
-import { awaitingStarterGarageDeparture } from '../entry.js';
+import { awaitingStarterGarageDeparture, CHAPTER_ONE_KIT, openingKitStatus } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
 /**
@@ -34,6 +34,7 @@ import { readBatchBConvoy } from '../batch-b-convoy.js';
 import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
+import { addChapterOneShelf } from './chapter-one-props.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { canReachFamilyTv, canWatchFamilyTv, FAMILY_TV } from '../life/family-visits.js';
 import { buildNeighbourhood } from './chester.js';
@@ -1935,6 +1936,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
+      sceneInfo.openingKit = addChapterOneShelf(sceneInfo.root, save.world?.entry?.chapterOneKit === true);
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
     } else if (sceneId === 'scene-corridor') {
@@ -3666,7 +3668,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let near = null;
     let best = Infinity;
     let priority = -Infinity;
-    for (const anchor of anchors) {
+    const kitStatus = openingKitStatus(save);
+    const openingAnchors = starterGarage && kitStatus === 'ready' ? [...anchors, CHAPTER_ONE_KIT] : anchors;
+    for (const anchor of openingAnchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
       if (anchor.id === 'first-night-close' &&
@@ -3729,9 +3733,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         return;
       }
-      setPrompt(starterGarage && moving.has('pack') && moving.has('gear')
-        ? 'Your car is in the garage · take the side door from the kitchen'
-        : 'WASD to walk · E to interact · P for the phone');
+      setPrompt(kitStatus === 'collected' ? 'Notebook and keys packed · step out through the front door'
+        : starterGarage && moving.has('pack') && moving.has('gear')
+          ? 'Your car is in the garage · take the side door from the kitchen'
+          : kitStatus === 'ready' ? 'Your notebook and keys are on the shelf by the front door'
+            : 'WASD to walk · E to interact · P for the phone');
       return;
     }
     const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
@@ -3740,7 +3746,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
     if (near.id === 'door') {
-      callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
       leaveHome();
       return;
     }
@@ -3921,6 +3926,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // is the front walk outside the door, clear of the porch overhang, so the
     // street is what the player sees rather than the inside of a shell.
     const exit = sceneInfo?.doorExit;
+    const park = sceneInfo?.garage?.starterPark;
+    const driveway = sceneInfo?.vanSpawn;
+    const porch = exit?.spawn && driveway && openingKitStatus(save) === 'collected' &&
+      vanMesh && park && distance(park, vanState) < 0.5;
+    // Save the destination foot pose and parked car in the same write as the
+    // story transition. Reloading on the doorstep must not restore an older
+    // interior/garage pose after committing the porch departure.
+    const position = porch ? normalizeWorldPosition({
+      version: 1, mode: 'foot', sceneId: exit.to, player: { ...exit.spawn, y: 0 },
+      vehicle: { ...driveway, id: activeVehicleType }, seatId: null,
+    }) : null;
+    callbacks.onHomeAction?.(position ? 'porch-departure' : 'leave', { save, sceneId: currentSceneId, position });
+    if (position && awaitingStarterGarageDeparture(save)) return { left: false };
     loadScene(exit?.to || 'scene-neighborhood', null, {
       freeRoam: true,
       intro: false,
@@ -4475,6 +4493,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         if (currentSceneId === 'scene-family-home') {
           if (mode === 'vehicle') return {x:FAMILY_DRIVEWAY.x,z:FAMILY_DRIVEWAY.z,label:'Garage driveway · Main Street'};
+          if (openingKitStatus(save) === 'collected' && homeRoomAt(player.x, player.z)?.id !== 'garage') {
+            return { x: 0, z: 6.6, label: 'Front porch · your car' };
+          }
           const done=save.world.entry.movingDay?.done || [];
           if (done.includes('pack') && done.includes('gear') && done.includes('family') && done.includes('breakfast')) {
             const garage=homeRoomAt(player.x,player.z)?.id === 'garage';
@@ -6114,9 +6135,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveThroughDoor(exit) {
     if (exit.event === 'home-leave') {
-      // The Moving Day event and the entry stage belong to the home only; a
-      // venue must never be able to raise them.
-      callbacks.onHomeAction?.('leave', { save, sceneId: currentSceneId });
+      leaveHome();
+      return;
     } else if (exit.event === 'venue-leave' && sceneInfo?.venue && outside) {
       // leaveVenue restores the street position, the parked car, the clock and
       // the mission elapsed time it captured on the way in.
@@ -9474,6 +9494,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncSave(next) {
       if (!next) return save;
       save = next;
+      if (sceneInfo?.openingKit) sceneInfo.openingKit.visible = save.world?.entry?.chapterOneKit !== true;
       if(['scene-apartments','scene-venue-studio-808'].includes(currentSceneId)&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),currentSceneId==='scene-venue-studio-808'?'808':'2b');
       hud.setSave?.(save);
       return save;

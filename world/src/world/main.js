@@ -153,6 +153,8 @@ import { installGateHooks } from './gate-hooks.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
   chooseVehicle,
+  collectOpeningKit,
+  recordStarterPorchDeparture,
   completeMovingDay,
   enterCampaign,
   enterFreeRoam,
@@ -412,6 +414,21 @@ const HOME_ACTION_OBJECTIVE = Object.freeze({
 function handleHomeAction(action, context = {}) {
   if (!RUNTIME.save) return;
   const sceneId = context.sceneId || 'scene-family-home';
+  if (sceneId === 'scene-family-home' && (action === 'chapter-one-kit' || action === 'porch-departure')) {
+    const takingKit = action === 'chapter-one-kit';
+    const before = RUNTIME.save;
+    const result = takingKit ? collectOpeningKit(before) : recordStarterPorchDeparture(before);
+    if (!result.ok) return;
+    RUNTIME.save = result.save;
+    if (!persistSave({ positionOverride: takingKit ? undefined : context.position })?.ok) {
+      RUNTIME.save = before;
+      RUNTIME.hud?.showToast?.('Could not save. Try again before leaving.', 4);
+      return;
+    }
+    RUNTIME.hud?.setSave?.(RUNTIME.save);
+    if (takingKit) RUNTIME.hud?.showToast?.('Notebook and keys packed. Take the front porch to your car.', 4);
+    return;
+  }
   if (action === 'garage-departure') {
     const departed = recordStarterGarageDeparture(RUNTIME.save);
     if (!departed.ok) return;
