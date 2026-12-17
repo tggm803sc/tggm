@@ -163,8 +163,8 @@ async function route(req,res){
 
   if(req.method==='GET'&&url.pathname==='/v1/tasks'){
     requireScope(principal,'tasks:read');
-    const all=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'));
-    const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
+    const canRead=task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id);
+    const tasks=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'),canRead);
     return json(res,200,{ok:true,tasks});
   }
   if(req.method==='POST'&&url.pathname==='/v1/tasks'){
