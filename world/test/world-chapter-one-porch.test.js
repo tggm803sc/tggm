@@ -39,39 +39,36 @@ test('shelf pickup follows the goodbye, round-trips in the career and cannot dup
   assert.equal(recordStarterPorchDeparture(porch.save).ok, false);
 });
 
-test('real session input can take the kit, exit through the front door and reach the same car', () => {
-  const dom = installDom();
-  let save = done(fresh(), ['wake', 'family']);
-  const h = createHeadlessSession({ dom, save, callbacks: { onHomeAction(action, context) {
-    if (action === 'chapter-one-kit') save = collectOpeningKit(save).save;
-    if (action === 'porch-departure') {
-      assert.equal(context.position.sceneId, 'scene-neighborhood');
-      assert.equal(context.position.mode, 'foot');
-      assert.deepEqual(context.position.vehicle, { ...familyToChester(FAMILY_FALLBACK_CAR), id:'family-sedan' });
-      save = recordStarterPorchDeparture(save).save;
+test('real input takes the kit and walks out without moving the parked starter',()=>{
+  const dom=installDom();
+  let save=done(fresh(),['wake','family']);
+  const actions=[];
+  const {session,hud,prompts}=createHeadlessSession({dom,save,callbacks:{onHomeAction(action,context){
+    actions.push(action);
+    if(action==='chapter-one-kit')save=collectOpeningKit(save).save;
+    if(action==='porch-walk-checkpoint'){
+      assert.equal(context.position.sceneId,'scene-family-home');
+      assert.equal(context.position.mode,'foot');
+      assert.equal(context.position.vehicle.id,'family-sedan');
     }
-    h.session.syncSave(save);
-  } } });
-  const { session, hud, prompts } = h;
-  const step = () => session.debugTick(1 / 60);
-  const interact = () => { hud.touchState.interact = true; step(); hud.touchState.interact = false; step(); };
-  try {
+    session.syncSave(save);
+  }}});
+  const step=()=>session.debugTick(1/60);
+  try{
     session.start('family-home');
-    session.debugTeleport(CHAPTER_ONE_KIT.x, CHAPTER_ONE_KIT.z, Math.PI / 2);
-    step();
-    assert.match(prompts.at(-1), /notebook and car keys/);
-    interact();
-    assert.equal(openingKitStatus(save), 'collected');
-    const vehicle = session.debugVehicle().id;
-    session.debugTeleport(0, 6.55, 0);
-    step();
-    assert.match(prompts.at(-1), /open the front door/);
-    interact();
-    assert.equal(session.sceneName, 'neighborhood');
-    const car = session.debugDriveState();
-    assert.equal(session.debugVehicle().id, vehicle);
-    assert.equal(car.x, -5.6);
-    assert.equal(car.z,familyToChester(FAMILY_FALLBACK_CAR).z);
-    assert.equal(session.worldPosition().vehicle.id, vehicle);
-  } finally { session.destroy(); dom.restore(); }
+    session.debugTeleport(CHAPTER_ONE_KIT.x,CHAPTER_ONE_KIT.z,Math.PI/2);
+    step();assert.match(prompts.at(-1),/notebook and car keys/);
+    hud.touchState.interact=true;step();hud.touchState.interact=false;step();
+    assert.equal(openingKitStatus(save),'collected');
+    const parked=session.worldPosition().vehicle;
+    session.debugTeleport(0,5.85,0);step();
+    hud.touchState.y=-1;
+    for(let i=0;i<150&&session.debugPose().player.z<10;i++)step();
+    hud.touchState.y=0;step();
+    assert.ok(session.debugPose().player.z>=10);
+    assert.equal(session.sceneName,'family-home');
+    assert.deepEqual(session.worldPosition().vehicle,parked);
+    assert.equal(awaitingStarterGarageDeparture(save),true);
+    assert.deepEqual(actions,['chapter-one-kit','porch-walk-checkpoint']);
+  }finally{session.destroy();dom.restore();}
 });

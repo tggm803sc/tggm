@@ -237,7 +237,7 @@ export function createIndoorSeatingController(){
  }
  function step(sceneId,scene,npcs,dt,options={}){
   if(current!==scene||sceneId!==policyScene){reset();current=scene;policyScene=sceneId;}
-  if(!options.enabled||![FAMILY,APT].includes(sceneId)||!scene?.indoor||!Number.isFinite(dt)||dt<=0){
+  if(!options.enabled||![FAMILY,APT].includes(sceneId)||!(scene?.indoor||scene?.connectedChester)||!Number.isFinite(dt)||dt<=0){
    if(states.size)reset();
    return;
   }

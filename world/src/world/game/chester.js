@@ -652,6 +652,18 @@ function buildStreetSurfaces(root, roadMat) {
   centreMarks.forEach((mark,i)=>centre.setColorAt(i,line.set(mark.yellow ? '#deb456' : '#ded5bb')));
   centre.instanceColor.needsUpdate=true;
   root.add(centre);
+  // Real paved heights for the connected world's foot solver. Instanced
+  // sidewalk blocks share this very same authored cutout list.
+  return [
+    ...STREETS.map(({id,from,to,width})=>{
+      const horizontal=from.z===to.z,top=horizontal?.06:.058;
+      return {minX:Math.min(from.x,to.x)-(horizontal?0:width/2),maxX:Math.max(from.x,to.x)+(horizontal?0:width/2),
+        minZ:Math.min(from.z,to.z)-(horizontal?width/2:0),maxZ:Math.max(from.z,to.z)+(horizontal?width/2:0),
+        top,y:top,tag:'street-pavement-'+id};
+    }),
+    ...sidewalkPieces.map(({x,y,z,w,h,d})=>({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,
+      top:y+h/2,y:y+h/2,tag:'street-sidewalk'})),
+  ];
 }
 
 function buildStreetGround(root) {
@@ -760,14 +772,14 @@ function buildFamilyStreetMouth(root,{detail=true}={}) {
   root.add(box(0.12,1.0,0.12, HOUSE_COLUMN, [garageMouth.x+1.9,0.5,northWalkInside-.53]));
 }
 
-export function buildNeighbourhood({ settings = {} } = {}) {
+export function buildNeighbourhood({ settings = {}, includeStackhouse = true } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-neighborhood';
   const colliders = [];
   const roadMat = chesterRoadMaterial(settings);
 
   buildStreetGround(root);
-  buildStreetSurfaces(root, roadMat);
+  const streetGrounds=buildStreetSurfaces(root,roadMat);
   root.add(buildRegionalSky());
   buildFamilyStreetMouth(root);
   const downtown = buildChesterDowntown(roadMat);
@@ -799,9 +811,10 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   const frontYards=buildChesterFrontYards();
   root.add(buildChesterResidentialBlock(),frontYards.root);
   colliders.push(...frontYards.colliders);
-  const overhead=stackhouse(root, HOUSES.find(row=>row.player), colliders);
+  const overhead=includeStackhouse?stackhouse(root,HOUSES.find(row=>row.player),colliders):null;
   // Preserve the existing neighborhood wayfinding as porch nameplates.
-  HOUSES.forEach(row => {
+  const houses=includeStackhouse?HOUSES:HOUSES.filter(row=>!row.player);
+  houses.forEach(row => {
     const side = row.z > 12 ? -1 : 1;
     plaque(root, row.id, row.label, {
       x: row.player ? 1.52 : row.x, y: row.player ? 1.52 : 2.43,
@@ -809,7 +822,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
       w: row.player ? .84 : 1.22, h: .22, rotation: side < 0 ? Math.PI : 0, bg: '#403225',
     });
   });
-  for (const row of HOUSES) collider(colliders, { x:row.x,z:row.z,w:row.w,d:row.d,tag:'house' });
+  for (const row of houses) collider(colliders,{x:row.x,z:row.z,w:row.w,d:row.d,tag:'house'});
   const marketRow = STORES.find((row) => row.id === 'chester-market');
   const market = buildMarket(root, colliders, marketRow, settings);
   root.add(market.door.group);
@@ -926,10 +939,13 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   });
 
   const grounds = [
+    ...(!includeStackhouse?streetGrounds:[]),
     { minX: CHESTER_BLOCK.west-6, maxX: CHESTER_BLOCK.east+2, minZ: CHESTER_BLOCK.north-4, maxZ: CHESTER_BLOCK.south+2, top: 0, y: 0, tag: 'ground' },
     { minX: TOWN_EXIT.from.x, maxX: TOWN_EXIT.to.x, minZ: 6, maxZ: 18, top: 0.06, y: 0.06, tag: 'sc9-exit' },
-    { minX: -8.3, maxX: -2.9, minZ: 6.6-CHESTER_HOUSE_SETBACK, maxZ: 12.6-CHESTER_HOUSE_SETBACK, top: 0.075, y: 0.075, tag: 'driveway' },
-    { minX: -9.2, maxX: 9.2, minZ: 6.6-CHESTER_HOUSE_SETBACK, maxZ: 8.6-CHESTER_HOUSE_SETBACK, top: 0.08, y: 0.08, tag: 'porch' },
+    ...(includeStackhouse?[
+      {minX:-8.3,maxX:-2.9,minZ:6.6-CHESTER_HOUSE_SETBACK,maxZ:12.6-CHESTER_HOUSE_SETBACK,top:.075,y:.075,tag:'driveway'},
+      {minX:-9.2,maxX:9.2,minZ:6.6-CHESTER_HOUSE_SETBACK,maxZ:8.6-CHESTER_HOUSE_SETBACK,top:.08,y:.08,tag:'porch'},
+    ]:[]),
     ...[...FAMILY_FRONT_PAVING,FRONT_SIDE_PATH].map(p=>({minX:p.x-p.w/2,maxX:p.x+p.w/2,minZ:p.start,maxZ:p.end,top:p.top,y:p.top,tag:p.tag})),
   ];
 
@@ -950,7 +966,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     exitRoute: TOWN_EXIT,
     homeAnchors: anchors,
     streetballVenues: [CHESTER_COURT],
-    doors: [market.door,overhead],
+    doors: overhead?[market.door,overhead]:[market.door],
     weatherExclusions: [market.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
     grounds: [...grounds, ...downtown.grounds, ...streetballCourt.grounds],
@@ -968,7 +984,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
         { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
       ],
       buildings: [
-        ...HOUSES.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
+        ...houses.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         ...STORES.filter((row) => row !== marketRow).map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         market.footprint,
         { x: PARK.x, z: PARK.z, w: PARK.w, d: PARK.d, label: PARK.label },

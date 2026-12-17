@@ -9,6 +9,8 @@ on:
       - world/scripts/accept-family-house-rebuild.mjs
       - world/scripts/accept-chester-build-buy.mjs
       - world/scripts/accept-chester-property-continuity.mjs
+      - world/scripts/accept-chester-walk-seam.mjs
+      - world/src/world/game/connected-chester.js
       - world/scripts/accept-chester-item-motion.mjs
       - world/src/world/game/chester*.js
       - world/src/world/ui/furniture-build.js
@@ -67,6 +69,7 @@ jobs:
           TGG_EVIDENCE_DIR="$TGG_EVIDENCE/play" node scripts/accept-family-house-rebuild.mjs "$preview" play
           node scripts/accept-chester-build-buy.mjs "$preview" "$TGG_EVIDENCE/build-buy"
           node scripts/accept-chester-property-continuity.mjs "$preview" "$TGG_EVIDENCE/property"
+          TGG_WALK_SEAM_KITCHEN=1 node scripts/accept-chester-walk-seam.mjs "$preview" "$TGG_EVIDENCE/walk-seam"
           node scripts/accept-chester-item-motion.mjs "$preview" "$TGG_EVIDENCE/item-motion"
           TGG_TEST_SHA=$(git rev-parse HEAD) node scripts/accept-chester-night-catalog.mjs "$preview" "$TGG_EVIDENCE/night"
           TGG_EVIDENCE_DIR="$TGG_EVIDENCE/captures" node scripts/accept-family-house-rebuild.mjs "$preview" captures

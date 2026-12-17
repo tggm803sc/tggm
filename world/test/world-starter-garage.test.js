@@ -84,7 +84,7 @@ test('selected starter car loads in the garage, survives Continue and drives ont
     }
     hud.touchState.y=0;
     assert.equal(session.sceneName,'neighborhood');
-    const property = engine.scene.getObjectByName('chester-stackhouse-exterior');
+    const property = engine.scene.getObjectByName('chester-connected-world');
     assert.ok(property?.getObjectByName('family-frontage-batched')?.visible, 'the exterior stays mounted after physical handoff');
     assert.ok(property.getObjectByName('family-garage-apron')?.visible, 'the inside part of the driveway stays mounted');
     assert.ok(property.getObjectByName('garage-overhead-sectional-panels')?.visible);

@@ -223,7 +223,7 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  const byUnit=scene.playerFurnitureByUnit??(scene.playerFurnitureByUnit=Object.create(null));
  const old=byUnit[unit];
  const base=scene.colliders.filter(b=>!old?.colliders.includes(b));
- const offset=outdoors(unit)?scene.familyPlotOffsetZ??(
+ const offset=(outdoors(unit)||unit===FAMILY_BUILD_UNIT)?scene.familyPlotOffsetZ??(
   scene.root.name==='scene-neighborhood'||scene.sceneId==='scene-neighborhood'?FAMILY_STREET_SHIFT_Z:0):0;
  const localColliders=offset?base.map(b=>({...b,minZ:b.minZ-offset,maxZ:b.maxZ-offset})):base;
  const room=readRoom(save,unit);

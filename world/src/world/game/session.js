@@ -33,14 +33,13 @@ import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
 import { readBatchBConvoy } from '../batch-b-convoy.js';
 import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
-import { buildFamilyHome, homeRoomAt } from './family-home.js';
+import { homeRoomAt } from './family-home.js';
+import { buildConnectedChester } from './connected-chester.js';
 import { addChapterOneShelf } from './chapter-one-props.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterToFamily as familyStreetToHome } from '../life/chester-property-layout.js';
 const FAMILY_STREET_SHIFT_Z=-CHESTER_HOUSE_SETBACK;
 import { canReachFamilyTv, canWatchFamilyTv, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
-import { buildNeighbourhood } from './chester.js';
-import { buildChesterSocialSeats } from './chester-social-seats.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
@@ -1201,7 +1200,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
     const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
-    const visual = currentSceneId === 'scene-family-home'
+    const visual = sceneInfo?.home?.npcs?.some(actor=>actor.id===data.id)
       ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
@@ -1402,7 +1401,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
     } else if (vehicleSpawn) spawnVan(vehicleSpawn, activeVehicleType);
     else if (ownCar) spawnVan(ownCar, activeVehicleType);
-    else if (awaitingStarterGarageDeparture(save) && sceneId === 'scene-family-home' && sceneInfo.garage?.starterPark) {
+    else if (awaitingStarterGarageDeparture(save) && sceneInfo.home && sceneInfo.garage?.starterPark) {
       spawnVan(sceneInfo.garage.starterPark, activeVehicleType);
     } else if (sceneInfo.vanSpawn && !(sceneId === 'scene-neighborhood' && awaitingStarterGarageDeparture(save))) {
       spawnVan(sceneInfo.vanSpawn);
@@ -1996,20 +1995,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === HUB_SCENE) {
       sceneInfo = buildTourHub(readWorldTour(save)?.hub);
       sceneInfo.setStadiumVisual?.(worldTourView(save, tourContext()).stadium, engine.profile, stageDisplaySettings());
-    } else if (sceneId === 'scene-family-home') {
-      // A new life starts in a real house, not on a street outside one.
-      sceneInfo = buildFamilyHome({ settings: engine.settings });
+    } else if (sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood') {
+      sceneInfo = buildConnectedChester({ settings:engine.settings, streetFrame:sceneId==='scene-neighborhood' });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_BUILD_UNIT);
       prepareFurnitureCatalog(FAMILY_BUILD_UNIT);
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
-      sceneInfo.openingKit = addChapterOneShelf(sceneInfo.root, save.world?.entry?.chapterOneKit === true);
+      sceneInfo.openingKit = addChapterOneShelf(sceneInfo.home.root, save.world?.entry?.chapterOneKit===true);
       if(sceneInfo.openingStudioGear) sceneInfo.openingStudioGear.visible=!save.world?.entry?.movingDay?.done?.includes('gear');
-    } else if (sceneId === 'scene-neighborhood') {
-      sceneInfo = buildNeighbourhood({ settings: engine.settings });
-      sceneInfo.chesterSocial=buildChesterSocialSeats({root:sceneInfo.root,colliders:sceneInfo.colliders,
-        roads:sceneInfo.map.roads,load:typeof document==='undefined'?null:loadAuthoredCharacter,
-        mobile:engine.settings.mobile||engine.profile==='mobile-low'||engine.profile==='performance'});
-      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
     } else if (sceneId === 'scene-corridor') {
       sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
@@ -3648,9 +3640,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot' || !footState.grounded || currentMissionId || (furnitureSeat&&!allowSeated) || cinematicPlayer?.active ||
         furnitureBuild || hud.paused || hud.dialogueOpen || hud.phoneOpen || photoMode ||
         cultureOpen() || streetballPanel || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen) return null;
-    if ((currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood') &&
-        canReachYardBuild(player.x,currentSceneId==='scene-neighborhood'?player.z-FAMILY_STREET_SHIFT_Z:player.z)) return FAMILY_YARD_UNIT;
-    if (currentSceneId === 'scene-family-home' && homeRoomAt(player.x, player.z)) return FAMILY_BUILD_UNIT;
+    if (onChesterLot()&&canReachYardBuild(player.x,familyLocalZ(player.z))) return FAMILY_YARD_UNIT;
+    if (onChesterLot()&&homeRoomAt(player.x,familyLocalZ(player.z))) return FAMILY_BUILD_UNIT;
     if (currentSceneId === 'scene-apartments' && ownsBuildZone(save) && sceneInfo?.apartmentRooms?.some(room =>
         room.id === 'unit-2b' && player.x > room.minX && player.x < room.maxX && player.z > room.minZ && player.z < room.maxZ)) return '2b';
     if (currentSceneId === 'scene-venue-studio-808' && sceneInfo?.buildBuy) return '808';
@@ -3676,8 +3667,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     interactPressed=false;
     keys.clear();
     const scene=sceneInfo;
-    const streetYard=unit===FAMILY_YARD_UNIT&&currentSceneId==='scene-neighborhood';
-    const shift=streetYard?FAMILY_STREET_SHIFT_Z:0;
+    const shift=unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT?(scene.familyPlotOffsetZ??0):0;
+    const streetYard=shift!==0;
     const zoneLocal=buildZone(unit);
     const zone={...zoneLocal,minZ:zoneLocal.minZ+shift,maxZ:zoneLocal.maxZ+shift};
     const center=unit===FAMILY_YARD_UNIT?{x:player.x,z:player.z}:{x:(zone.minX+zone.maxX)/2,z:(zone.minZ+zone.maxZ)/2};
@@ -3805,9 +3796,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const unit=decorateHomeUnit();
     if (!unit) return false;
     const placed=sceneInfo?.playerFurnitureByUnit?.[unit]?.room;
-    const streetYard=unit===FAMILY_YARD_UNIT&&currentSceneId==='scene-neighborhood';
-    const near=streetYard?familyStreetToHome(player):player;
-    const boxes=streetYard?solidColliders().map(b=>({...b,minZ:b.minZ-FAMILY_STREET_SHIFT_Z,maxZ:b.maxZ-FAMILY_STREET_SHIFT_Z})):solidColliders();
+    const shift=(unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT)?sceneInfo.familyPlotOffsetZ??0:0;
+    const near=shift?{...player,z:player.z-shift}:player;
+    const boxes=shift?solidColliders().map(b=>({...b,minZ:b.minZ-shift,maxZ:b.maxZ-shift})):solidColliders();
     const used=placed?.items.length?availableBuiltObjectUse(placed,near,boxes):null;
     if (!used) return false;
     setPrompt('Press E to '+used.label.toLowerCase());
@@ -3815,7 +3806,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       interactPressed=false;
       if (used.seat) {
         const seat=used.seat;
-        startFurnitureSeat(streetYard?{...seat,z:seat.z+FAMILY_STREET_SHIFT_Z,approachZ:seat.approachZ+FAMILY_STREET_SHIFT_Z}:seat);
+        startFurnitureSeat(shift?{...seat,z:seat.z+shift,approachZ:seat.approachZ+shift}:seat);
       }
       else {
         const result=callbacks.onBuiltObjectUse?.(used);
@@ -3838,30 +3829,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
-    if (near.id === 'door') {
-      leaveHome();
+    if (near.id === 'door' || (near.id==='home-door'&&onChesterLot())) {
+      // Opening the physical leaf never loads a scene or repositions Jordan.
+      // The proximity sensor will keep the door open while he walks through.
+      if (!onChesterLot()) leaveHome();
       return;
     }
+    const contextScene=onChesterLot()?(sceneInfo.streetAnchors?.includes(near)?'scene-neighborhood':'scene-family-home'):currentSceneId;
     callbacks.onHomeAction?.(near.id, {
-      save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
+      save, sceneId: contextScene, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
       ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
     });
   }
 
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
-    if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
-      if (canWatchFamilyTv(player)) familyTv.remaining -= delta;
+    const chester=onChesterLot();
+    const localZ=familyLocalZ(player.z);
+    const familyInterior=chester&&localZ<7.2&&homeRoomAt(player.x,localZ);
+    if (chester && familyTv && !familyTv.done) {
+      if (canWatchFamilyTv({...player,z:localZ})) familyTv.remaining -= delta;
       else familyTv.remaining = FAMILY_TV.watchSeconds;
       if (familyTv.remaining <= 0) {
         familyTv.done = true;
-        callbacks.onHomeAction?.('watch-family-tv', { save, sceneId: currentSceneId, day: cityDay });
+        callbacks.onHomeAction?.('watch-family-tv', { save, sceneId:'scene-family-home', day: cityDay });
       }
     }
     if(furnitureSeat){setSeatedPrompt();return;}
     // A nearby dining chair is optional; don't consume the opening breakfast
     // interaction while Jordan is standing within reach of the table.
-    if (currentSceneId === 'scene-family-home' && !currentMissionId && footState.grounded &&
+    if (familyInterior && !currentMissionId && footState.grounded &&
         save.world?.entry?.stage === 'family-home' &&
         !save.world.entry.movingDay?.done?.includes('breakfast')) {
       const breakfast = sceneInfo?.homeAnchors?.find(anchor => anchor.id === 'breakfast');
@@ -3891,7 +3888,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (currentSceneId === 'scene-family-home' && canReachFamilyTv(player)) {
+    if (familyInterior && canReachFamilyTv({...player,z:localZ})) {
       const screen = sceneInfo.root.getObjectByName('family-television-screen');
       if (screen?.material?.color) {
         setPrompt(familyTv ? 'Press E to switch off the TV' : 'Press E to switch on the TV');
@@ -3905,18 +3902,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
     }
-    const anchors = sceneInfo?.homeAnchors;
+    const anchors=familyInterior||!chester?sceneInfo?.homeAnchors:sceneInfo.streetAnchors;
     if (!anchors?.length) return;
-    const starterGarage = currentSceneId === 'scene-family-home' && awaitingStarterGarageDeparture(save);
+    const starterGarage=chester&&awaitingStarterGarageDeparture(save);
     const moving = starterGarage ? new Set(save.world.entry.movingDay?.done || []) : null;
-    if (starterGarage && homeRoomAt(player.x, player.z)?.id === 'garage' && canReachHomeVehicle()) {
+    if (starterGarage && homeRoomAt(player.x, localZ)?.id === 'garage' && canReachHomeVehicle()) {
       const canLoad = moving.has('pack') && moving.has('gear') && !moving.has('load');
       setPrompt(canLoad ? 'Press E to load the boxes and music gear into your car'
         : moving.has('load') ? 'Press E to get in your car · pull out onto Main Street'
         : 'Press E to get in your car · pack your belongings and music gear first if you want to load them');
       if (interactPressed) {
         interactPressed = false;
-        if (canLoad) callbacks.onHomeAction?.('load', { save, sceneId: currentSceneId });
+        if (canLoad) callbacks.onHomeAction?.('load', { save, sceneId:'scene-family-home' });
         else enterVehicle('driver');
       }
       return;
@@ -3925,7 +3922,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let best = Infinity;
     let priority = -Infinity;
     const kitStatus = openingKitStatus(save);
-    const openingAnchors = starterGarage && kitStatus === 'ready' ? [...anchors, CHAPTER_ONE_KIT] : anchors;
+    const openingAnchors=starterGarage&&familyInterior&&kitStatus==='ready'?
+      [...anchors,{...CHAPTER_ONE_KIT,z:CHAPTER_ONE_KIT.z+(sceneInfo.familyPlotOffsetZ??0)}]:anchors;
     for (const anchor of openingAnchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
@@ -3950,14 +3948,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(!near&&furnitureApproach){setPrompt('Walking to the '+furnitureApproach.seat.label+' · move to cancel');return;}
     if (!near && promptBuiltObjectUse()) return;
     if(!near&&offerFurnitureApproach(seats))return;
-    if (!near && currentSceneId === 'scene-family-home') {
+    if (!near && familyInterior) {
       const npc = nearestNpc(1.8);
       if (npc) {
         setPrompt(`Press E to talk to ${npc.data.name}`);
         if (interactPressed) {
           interactPressed = false;
           callbacks.onHomeAction?.('family-talk:' + npc.data.id, {
-            save, sceneId: currentSceneId, day: cityDay, hour: cityHour,
+            save, sceneId:'scene-family-home', day: cityDay, hour: cityHour,
           });
         }
         return;
@@ -3992,6 +3990,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         }
         return;
       }
+      if(chester&&!familyInterior){setPrompt(null);return;}
       setPrompt(kitStatus === 'collected' ? 'Notebook and keys packed · step out through the front door'
         : starterGarage && moving.has('pack') && moving.has('gear')
           ? 'Your car is in the garage · take the side door from the kitchen'
@@ -4322,12 +4321,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function onChesterLot() { return Boolean(sceneInfo?.home && sceneInfo?.street); }
+  function familyLocalZ(z) {return z-(sceneInfo?.familyPlotOffsetZ??0);}
   function inFamilyInterior() {
-    if (currentSceneId !== 'scene-family-home' || mode !== 'foot') return false;
-    const room = homeRoomAt(player.x,player.z);
+    if (!onChesterLot() || mode !== 'foot') return false;
+    const z=familyLocalZ(player.z);
+    const room = homeRoomAt(player.x,z);
     if (!room || room.id === 'garage') return false;
     const passage = FAMILY_GARAGE_PASSAGE;
-    if (player.z >= passage.z && player.z <= passage.z + passage.width &&
+    if (z >= passage.z && z <= passage.z + passage.width &&
         player.x > passage.x - PLAYER_RADIUS - 0.16) return false;
     return true;
   }
@@ -4335,8 +4337,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function canReachHomeVehicle() {
     if (!vanMesh || mode !== 'foot' || distance(player,vanState) > 4.4) return false;
     // A short distance through a wall doesn't put a driver next to their car.
-    if (currentSceneId === 'scene-family-home') {
-      const room = homeRoomAt(player.x,player.z);
+    if (onChesterLot()) {
+      const room = homeRoomAt(player.x,familyLocalZ(player.z));
       if (room && room.id !== 'garage') return false;
     }
     return true;
@@ -5064,7 +5066,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (typeof pointId === 'string' && pointId.startsWith('venue:') && currentSceneId !== 'scene-district') {
       const venue = venueById(pointId.slice('venue:'.length));
-      const hasRoad = currentSceneId === 'scene-family-home' || regionalRoadRoute(currentSceneId, 'scene-district')?.length;
+      const hasRoad = onChesterLot() || regionalRoadRoute(currentSceneId, 'scene-district')?.length;
       if (!venue || !hasRoad || currentMissionId || sceneInfo?.venue) {
         hud.showToast('No road route to that venue from here.', 3);
         return false;
@@ -6482,17 +6484,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(elapsed>=seatedChoices.after){
       const unit=decorateHomeUnit(true);
       if(!unit)return null;
-      const home=currentSceneId==='scene-family-home';
+      const home=onChesterLot();
       const apartment=currentSceneId==='scene-apartments';
-      const streetYard=unit===FAMILY_YARD_UNIT&&currentSceneId==='scene-neighborhood';
+      const shift=(unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT)?sceneInfo.familyPlotOffsetZ??0:0;
       const seat=furnitureSeat.seat;
       seatedChoices.actions=seatedFurnitureActions({
-        seat:streetYard?{...seat,z:seat.z-FAMILY_STREET_SHIFT_Z}:seat,
+        seat:shift?{...seat,z:seat.z-shift}:seat,
         room:sceneInfo?.playerFurnitureByUnit?.[unit]?.room||{unit,items:[]},
-        colliders:streetYard?solidColliders().map(box=>({...box,minZ:box.minZ-FAMILY_STREET_SHIFT_Z,maxZ:box.maxZ-FAMILY_STREET_SHIFT_Z})):solidColliders(),
-        authored:sceneInfo?.seatedFixtures,
+        colliders:shift?solidColliders().map(box=>({...box,minZ:box.minZ-shift,maxZ:box.maxZ-shift})):solidColliders(),
+        authored:shift?sceneInfo.seatedFixtures.map(row=>({...row,z:row.z-shift})):sceneInfo?.seatedFixtures,
         people:npcs.map(npc=>({id:npc.data.id,name:npc.data.name,visible:npc.mesh.visible,
-          x:npc.mesh.position.x,z:npc.mesh.position.z})),
+          x:npc.mesh.position.x,z:npc.mesh.position.z-shift})),
         permissions:{familyMeal:home&&readFamilyVisits(save).mealDay!==cityDay,
           notebook:save.world?.entry?.chapterOneKit===true,drink:true,gear:true,
           talk:home||apartment},
@@ -6513,8 +6515,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function performSeatedAction(choice){
     seatedChoices?.done.add(choice.kind);
     if(choice.kind==='eat'||choice.kind==='talk'){
-      const action=choice.kind==='eat'?'breakfast':(currentSceneId==='scene-family-home'?'family-talk:':'neighbor:')+choice.npcId;
-      callbacks.onHomeAction?.(action,{save,sceneId:currentSceneId,day:cityDay,hour:cityHour});
+      const action=choice.kind==='eat'?'breakfast':(onChesterLot()?'family-talk:':'neighbor:')+choice.npcId;
+      callbacks.onHomeAction?.(action,{save,sceneId:onChesterLot()?'scene-family-home':currentSceneId,day:cityDay,hour:cityHour});
       return;
     }
     const physical=(choice.kind==='drink'||choice.kind==='gear'&&choice.use?.kind==='listen')&&choice.use;
@@ -6708,6 +6710,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footLastTick = tick;
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
+    if(onChesterLot()&&familyLocalZ(gaitStart.z)<7.2&&familyLocalZ(player.z)>=7.2&&Math.abs(player.x)<.85){
+      if(save.world?.entry?.stage==='family-home'&&!awaitingStarterGarageDeparture(save)) {
+        callbacks.onHomeAction?.('leave',{save,sceneId:'scene-family-home'});
+      }
+      const position=worldPosition();
+      if(position)callbacks.onHomeAction?.('porch-walk-checkpoint',{save,sceneId:'scene-family-home',position});
+    }
     if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
@@ -7636,9 +7645,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const heading = cameraHeading();
     // Near the foyer, a trailing camera may otherwise follow the open doorway
     // back onto the porch even though the player has already moved inside.
-    const insideFamilyFoyer = currentSceneId === 'scene-family-home' &&
-      Math.abs(player.x) < 1.3 && player.z >= 4.85 && player.z < 7.1;
-    const foyerBackLimit = Math.max(6.70, player.z);
+    const homeZ=familyLocalZ(player.z);
+    const insideFamilyFoyer=onChesterLot()&&Math.abs(player.x)<1.3&&homeZ>=4.85&&homeZ<7.15;
+    const nearChesterPorch=onChesterLot()&&Math.abs(player.x)<2.2&&homeZ>=4.4&&homeZ<11.2;
+    const foyerBackLimit=Math.max(6.70+(sceneInfo?.familyPlotOffsetZ??0),player.z);
     const targetPoint = new THREE.Vector3(player.x, (player.y || 0) + 1.25, player.z);
     // Dragging down raises the camera and, past the default framing, lifts the
     // look target too. On foot that is how the player reads the upper facades
@@ -7659,8 +7669,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       targetPoint.y + height,
       targetPoint.z - Math.cos(heading) * distance,
     );
+    // At the opening, keep a short shoulder view on the clear centre line.
+    // The generic occlusion solver otherwise alternates eye/full-boom tiers
+    // as the sightline grazes the underside of the porch and the jamb.
+    const axialPorch=nearChesterPorch&&Math.abs(player.x)<.55&&Math.abs(Math.sin(heading))<.42;
+    if(axialPorch)desired.set(player.x,Math.min(2.10,(player.y||0)+1.95),
+      player.z-Math.sign(Math.cos(heading))*1.35);
     desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : 9));
     if (insideFamilyFoyer) desired.z = Math.min(desired.z, foyerBackLimit);
+    if (nearChesterPorch) desired.y=Math.min(desired.y,2.18);
     // Indoors the boom points straight into a wall a metre behind the player, so
     // the eye sat outside the room looking at the back of it. Pull it in front of
     // the first wall, and when there is no room to stand behind the player at
@@ -7683,20 +7700,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     easeCameraFov(delta, immediate);
     const solved = new THREE.Vector3(solvedRig.position.x, solvedRig.position.y, solvedRig.position.z);
     if (insideFamilyFoyer) solved.z = Math.min(solved.z, foyerBackLimit);
-    const aim = new THREE.Vector3(solvedRig.aim.x, solvedRig.aim.y, solvedRig.aim.z);
+    if (nearChesterPorch) solved.y=Math.min(solved.y,2.18);
+    const aim=nearChesterPorch?targetPoint.clone():new THREE.Vector3(solvedRig.aim.x,solvedRig.aim.y,solvedRig.aim.z);
     // An interior has a lid. The boom's default lift (2.1 + pitch) is taller
     // than a 2.75 m ceiling, so without this the eye sits in the roof slab and
     // the room renders as a bright empty plane. The rooftop terrace is above
     // the ceiling, so the clamp only applies while the feet are indoors.
-    const ceiling = localCameraRoom?.ceiling ?? sceneInfo?.ceiling;
+    const ceiling = localCameraRoom?.ceiling ?? (onChesterLot()&&!homeRoomAt(player.x,homeZ)?null:sceneInfo?.ceiling);
     if (Number.isFinite(ceiling) && (player.y || 0) < ceiling - 0.6) {
       solved.y = Math.min(solved.y, ceiling - 0.3);
       aim.y = Math.min(aim.y, ceiling - 0.7);
     }
-    const snap = immediate || sideJump;
-    const smooth = snap ? 1 : Math.min(1, delta * 7);
-    cameraPosition.lerp(solved, smooth);
-    cameraTarget.lerp(aim, Math.min(1, delta * 9));
+    // A solved sightline may change tiers instantly at a jamb. In connected
+    // Chester limit the actual lens and aim speed instead of snapping to it.
+    const continuous=onChesterLot()&&!immediate;
+    const snap=immediate||(sideJump&&!continuous);
+    const dt=Math.max(0,Math.min(.10,delta));
+    const smooth=snap?1:Math.min(1,delta*7);
+    const pace=(base,from,to,speed)=>Math.min(base,speed*dt/Math.max(.001,from.distanceTo(to)));
+    cameraPosition.lerp(solved,continuous?pace(smooth,cameraPosition,solved,5.8):smooth);
+    const aimBlend=Math.min(1,delta*9);
+    cameraTarget.lerp(aim,continuous?pace(aimBlend,cameraTarget,aim,6.6):aimBlend);
     if (snap) {
       cameraPosition.copy(solved);
       cameraTarget.copy(aim);
@@ -7713,6 +7737,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
     if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
+    if (nearChesterPorch) footBodyHidden=false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
@@ -8901,13 +8926,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
-    const ambientSeating=(currentSceneId==='scene-family-home'&&save.world?.entry?.chapterOneKit===true)||
+    const ambientSeating=(onChesterLot()&&save.world?.entry?.chapterOneKit===true)||
       (currentSceneId==='scene-apartments'&&ownsBuildZone(save));
-    if(ambientSeating)indoorSeating.step(currentSceneId,sceneInfo,npcs,delta,{
+    if(ambientSeating)indoorSeating.step(onChesterLot()?'scene-family-home':currentSceneId,sceneInfo,npcs,delta,{
       enabled:!currentMissionId&&!cinematicPlayer?.active,
       hold:blocked||photoMode||!!livePickup.active,player,colliders:solidColliders(),
       reservedSeatId:furnitureSeat?.seat.id||furnitureApproach?.seat.id,reduced:reduceItemMotion(),
-      hour:cityHour,televisionAvailable:currentSceneId==='scene-family-home',manualTv:familyTvManual,
+      hour:cityHour,televisionAvailable:onChesterLot(),manualTv:familyTvManual,
       furnitureActivity:elapsed<familyFurnitureAttentionUntil,
     });
     npcs.forEach((npc, index) => {
@@ -9107,7 +9132,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const readout = guidance.updateAt(vanState.x, vanState.z, vanState.heading);
         if (readout?.ok) setPrompt(vanState.speed < 1.5 ? `${readout.instruction} · E to get out` : readout.instruction);
       }
-    } else if (currentSceneId === 'scene-neighborhood') {
+    } else if (onChesterLot()) {
       // The gate above is a vehicle edge, so a walker still had no way out of
       // the block. The same SC-9 crossing point now works on foot, and the car
       // waits in the near lane on the other side.
@@ -9928,7 +9953,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         sceneInfo.openingKit.children.some(livePickup.owns);
       if(gear&&!livePickup.owns(gear))gear.visible=!gearPacked;
       if(['scene-family-home','scene-neighborhood'].includes(currentSceneId)&&!furnitureSeat)refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
-      if(['scene-family-home','scene-apartments','scene-venue-studio-808'].includes(currentSceneId)&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),currentSceneId==='scene-family-home'?FAMILY_BUILD_UNIT:currentSceneId==='scene-venue-studio-808'?'808':'2b');
+      if((onChesterLot()||['scene-apartments','scene-venue-studio-808'].includes(currentSceneId))&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),onChesterLot()?FAMILY_BUILD_UNIT:currentSceneId==='scene-venue-studio-808'?'808':'2b');
       hud.setSave?.(save);
       return save;
     },

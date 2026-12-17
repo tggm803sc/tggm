@@ -78,6 +78,10 @@ function freeDistance(actor,blockers) {
   for(const other of blockers){
     if(other.tag===actor.id || own.maxZ+.12<=other.minZ || own.minZ-.12>=other.maxZ) continue;
     if(actor.dir>0 ? other.maxX<=own.minX : other.minX>=own.maxX) continue;
+    // A driver can approach a lane from the driveway after the nose of the
+    // bus has passed. If that car is wholly aft of our centre, stopping traps
+    // both bodies at the bus's tail. Forward motion only clears the overlap.
+    if(other.tag==='player-car'&&(actor.dir>0?other.maxX<=actor.x:other.minX>=actor.x))continue;
     const gap=actor.dir>0?other.minX-own.maxX:own.minX-other.maxX;
     if(gap<clearance){clearance=gap;blockedBy=other.tag;}
   }

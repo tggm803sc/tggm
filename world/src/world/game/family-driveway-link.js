@@ -63,10 +63,11 @@ export function familyReturnStage({ scene, mode, position, vehicle, inside, fron
     const remaining = Math.round(distance);
     return { phase, label, instruction, remaining, remainingLabel: `${remaining} m`, arrived: phase === 'inside', route };
   };
+  if (inside&&mode==='foot')return branch('inside','Stackhouse family home','Welcome home.');
   if (scene === FAMILY_DRIVEWAY.street) {
     if (mode !== 'vehicle') {
       const door = frontDoor || familyToChester(mark(0,7.4));
-      return branch('street-foot','Family front door','Walk to the family front door; use the door when prompted.',[door]);
+      return branch('street-foot','Family front door','Walk through the family front door as it swings open.',[door]);
     }
     const onApproach = Math.abs(position.x-p.mouth.x)<13 && position.z>p.mouth.z;
     // The sedan can't turn tightly at the threshold. Start from the wide

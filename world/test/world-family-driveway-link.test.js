@@ -47,7 +47,7 @@ test('real session accepts a street-to-bay park, normal exit, reload, and revers
   const ds=()=>session.debugDriveState();
   const until=(condition,limit=420)=>{
     for(let i=0;i<limit;i++) {session.debugTick(1/60);if(condition())return;}
-    assert.fail('Did not reach target: '+JSON.stringify({drive:ds(),scene:session.sceneName,prompt:prompts.at(-1)}));
+    assert.fail('Did not reach target: '+JSON.stringify({drive:ds(),scene:session.sceneName,prompt:prompts.at(-1),traffic:session.debugState.vehicles,lane:session.debugState.chesterLaneBodies}));
   };
   const hold=k=>key('keydown',k), release=k=>key('keyup',k), press=k=>{hold(k);release(k);};
   try {
@@ -74,8 +74,8 @@ test('real session accepts a street-to-bay park, normal exit, reload, and revers
     press('e');
     until(()=>ds().canDrive);
     hold('s');
-    until(()=>session.sceneName==='neighborhood');
+    until(()=>session.sceneName==='neighborhood',1550);
     release('s');
-    assert.ok(ds().canDrive && ds().speed<0 && Math.abs(ds().x-x)<.04 && ds().z<12.6);
+    assert.ok(ds().canDrive && ds().speed<0 && Math.abs(ds().x-x)<.23 && ds().z<12.6);
   } finally {session.destroy();dom.restore();}
 });

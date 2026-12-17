@@ -192,3 +192,13 @@ test('an NPC gives one brief courtesy horn after a sustained player blockage, no
   for(let i=0;i<200;i++)advanceChesterTraffic(actors,.1,{player:{x:42,z:actor.z},onHorn:e=>calls.push(e)});
   assert.deepEqual(calls.map(c=>c.kind),['blocked'],'pedestrians get an unhurried yield, not a beep');
 });
+
+
+test('a bus clears its tail when the returning family car is wholly behind it',()=>{
+  const actors=createChesterTrafficState();
+  const bus=actors.find(actor=>actor.kind==='bus');
+  bus.x=10.25;bus.served=true;bus.speed=0;
+  const car={x:12.2,z:bus.z-3.60,heading:Math.PI,halfLength:2.55,halfWidth:1.1};
+  for(let i=0;i<30;i++)advanceChesterTraffic(actors,.1,{vehicle:car});
+  assert.ok(bus.x<7,'the bus moves away from the car rather than freezing across the driveway');
+});

@@ -1211,7 +1211,7 @@ function finishings(root, withPracticals, walls) {
   root.add(residentialShrubBed([[-2.6,10.6], [2.6,10.6], [-3.9,7.9], [3.8,8.4]]));
 }
 
-export function buildFamilyHome({ settings = {} } = {}) {
+export function buildFamilyHome({ settings = {}, includeThresholdView = true } = {}) {
   const withPracticals = (settings.dynamicLights ?? 4) > 0;
   const root = new THREE.Group();
   root.name = 'scene-family-home';
@@ -1382,13 +1382,14 @@ export function buildFamilyHome({ settings = {} } = {}) {
   });
   // The exterior preview has a separate budget and materials; never fold it
   // into the authored room batches or into the parked-car/furniture owners.
-  const streetView = buildChesterThresholdView({ settings });
-  root.add(streetView.root);
+  const streetView=includeThresholdView?buildChesterThresholdView({settings}):null;
+  if(streetView)root.add(streetView.root);
 
   return {
     root,
-    roads: streetView.roads,
+    roads: streetView?.roads||[],
     setStreetLife: daylight.setDaylight,
+    frontDoor,
     openingStudioGear,
     colliders,
     batching,
@@ -1458,7 +1459,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
       // Concrete drive from the porch driveway to the garage gate.
       ...garageFitout.grounds,
       { minX:-9,maxX:14.65,minZ:9.4,maxZ:FAMILY_DRIVEWAY.homeZ+1.15,top:0,y:0,tag:'front-lawn' },
-      ...streetView.propertyGrounds,
+      ...(streetView?.propertyGrounds||[]),
       // Porch and drive: you can stand outside the front door before leaving.
       { minX: -3, maxX: 3, minZ: 7.2, maxZ: 9.4, top: 0.12, y: 0.12, tag: 'porch' },
       { minX: -8.3, maxX: -2.9, minZ: 6.6, maxZ: 12.6, top: 0.06, y: 0.06, tag: 'driveway' },

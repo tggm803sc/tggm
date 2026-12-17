@@ -36,90 +36,10 @@ try{
   const skip=page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
   if(await skip.isVisible())await skip.click();
   assert.ok(CHESTER_HOUSE_SETBACK>=14&&CHESTER_HOUSE_SETBACK<=18);
-  // Stage at the inside front door once; E and walking drive all transitions.
-  await page.evaluate(()=>{
-    const s=window.__TGG_WORLD__.session;
-    s.applyProfile('mobile-low');
-    s.debugTeleport(0,6.55,0);
-  });
-  const prompt=page.locator('.w-prompt-label');
-  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugBody()?.visibleSkinnedMeshes>0);
-  const rig=await page.evaluate(()=>window.__TGG_WORLD__.session.debugBody().rigId);
-  const walkTo=async(x,z,tolerance=.25)=>{
-    await page.evaluate(([x,z])=>{
-      const s=window.__TGG_WORLD__.session,p=s.debugPose().player;
-      s.debugSetCamera({yaw:0});
-      s.debugFace(Math.atan2(x-p.x,z-p.z));
-    },[x,z]);
-    await page.keyboard.down('w');
-    try{await page.waitForFunction(([x,z,n])=>{
-      const p=window.__TGG_WORLD__.session.debugPose().player;
-      return Math.hypot(p.x-x,p.z-z)<=n;
-    },[x,z,tolerance],{timeout:35000});}
-    finally{await page.keyboard.up('w');}
-  };
-  const crossings=[];
-  for(let round=0;round<3;round++){
-    if(round){
-      await page.keyboard.down('s');
-      try{await prompt.filter({hasText:/open the front door/i}).waitFor({timeout:45000});}
-      finally{await page.keyboard.up('s');}
-    } else await prompt.filter({hasText:/open the front door/i}).waitFor({timeout:45000});
-    await page.keyboard.press('e');
-    await page.waitForFunction(()=>window.__TGG_WORLD__.session.sceneName==='neighborhood');
-    await walkTo(0,homeZToStreet(12.6),.27);
-    await page.evaluate(()=>window.__TGG_WORLD__.session.debugFace(Math.PI));
-    await page.keyboard.down('w');
-    try{await prompt.filter({hasText:/enter family house/i}).waitFor({timeout:45000});}
-    finally{await page.keyboard.up('w');}
-    // Observe the handoff synchronously, before asset promises can hide a cut-out.
-    await page.evaluate(()=>{
-      const session=window.__TGG_WORLD__.session;
-      window.__foyerHandoff=null;
-      window.__stopFoyerWatch=session.onSceneChange(({sceneId})=>{
-        if(sceneId==='scene-family-home')window.__foyerHandoff={pose:session.debugPose(),body:session.debugBody()};
-      });
-    });
-    if(round===1) await page.getByRole('button',{name:/enter family house/i}).tap();
-    else await page.keyboard.press('e');
-    await page.waitForFunction(()=>!!window.__foyerHandoff);
-    const handoff=await page.evaluate(()=>{
-      window.__stopFoyerWatch();
-      return window.__foyerHandoff;
-    });
-    assert.equal(handoff.body.rigId,rig,'no Jordan teardown or replacement on the porch');
-    assert.ok(handoff.body.visibleSkinnedMeshes>0,'Jordan is already visible on the first indoor tick');
-    assert.ok(Math.abs(handoff.pose.player.x)<.25&&handoff.pose.player.z>4.5&&handoff.pose.player.z<6);
-    assert.ok(handoff.pose.camera.z>=-7&&handoff.pose.camera.z<7.1&&handoff.pose.camera.y<2.65,JSON.stringify(handoff.pose));
-    crossings.push({input:round===1?'touch':'keyboard',player:handoff.pose.player,camera:handoff.pose.camera,continuousRig:true});
-    console.log("Foyer crossing", round+1, handoff.pose.player, handoff.pose.camera);
-  }
-  const firstFoyerFrame=await page.evaluate(async()=>{
-    const session=window.__TGG_WORLD__.session;
-    const img=new Image();
-    img.src=session.captureFrame();
-    await img.decode();
-    const canvas=document.createElement('canvas');
-    canvas.width=40;canvas.height=28;
-    const ctx=canvas.getContext('2d');
-    ctx.drawImage(img,0,0,40,28);
-    const data=ctx.getImageData(0,0,40,28).data;
-    let lit=0;
-    for(let i=0;i<data.length;i+=4)if(Math.max(data[i],data[i+1],data[i+2])>28)lit++;
-    return lit/(40*28);
-  });
-  assert.ok(firstFoyerFrame>.25,'rendered foyer must not be black or empty');
-  await shot('00-foyer-reentry');
-  for(const [x,z,tolerance] of [[2.5,5.7,.30],[4,5.7,.25],[4.4,3.6,.47],[7.2,3,.80]]) await walkTo(x,z,tolerance);
-  await page.getByRole('button',{name:/eat something/i}).tap();
-  await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('breakfast'));
-  assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player),null);
-  await shot('00-breakfast-after-reentry');
-  assert.deepEqual(errors,[]);
-  await writeFile(out+'/front-door-reentry.json',JSON.stringify({crossings,firstFoyerFrame,walkedToKitchen:true,touchBreakfast:true,errors},null,2));
-  console.log('PASS: three live porch re-entries with the same visible rig, indoor camera, and zero errors');
+  // The independent walk-seam script owns living room ↔ porch continuity.
   await page.evaluate(roadZ=>{
     const s=window.__TGG_WORLD__.session;
+    s.applyProfile('mobile-low');
     s.debugSetHour(10.25);
     s.debugObserve({x:20,y:4.1,z:roadZ,tx:3,ty:1.6,tz:4.7});
   },streetZToHome(14));
@@ -214,6 +134,6 @@ try{
     return {sampled,front,busAtFront,violation};
   });
   assert.ok(curbSweep.sampled>20&&curbSweep.front>20&&curbSweep.busAtFront&&!curbSweep.violation,JSON.stringify(curbSweep));
-  await writeFile(out+'/receipt.json',JSON.stringify({before,after,away,returned,lane,curbSweep,frontDoorReentry:true,setback:CHESTER_HOUSE_SETBACK,checks:['actual accelerator traversed deeper driveway, reverse returned to property','low profile camera distances','real eastbound drive from staged x19 past x98','staged 140m and 170m camera views','unchanged regular save'],errors},null,2));
+  await writeFile(out+'/receipt.json',JSON.stringify({before,after,away,returned,lane,curbSweep,setback:CHESTER_HOUSE_SETBACK,checks:['actual accelerator traversed deeper driveway, reverse returned to property','low profile camera distances','real eastbound drive from staged x19 past x98','staged 140m and 170m camera views','unchanged regular save'],errors},null,2));
   console.log(JSON.stringify({before,after,errors},null,2));
 } finally {await browser.close();}
