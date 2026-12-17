@@ -320,7 +320,17 @@ function bedroom(root, colliders, withLight) {
   // east from the bed wedged the player at x = -5. They now sit against the west
   // wall at the foot of the bed, clear of the door lane (z -3.9..-2.1).
   solid(root, colliders, { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#a8834f', tag: 'box' });
-  solid(root, colliders, { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 });
+  const upperCarton = solid(root, colliders, { x: -7.0, z: -1.55, w: 0.7, d: 0.55, h: 0.5, color: '#9a7748', tag: 'box', y: 0.5 });
+  upperCarton.name = 'chester-bedroom-upper-moving-carton';
+  // Lane-facing face, just below the upper rim and away from the centered
+  // tape. The non-rendering target belongs to this original mesh, not Pack's
+  // wider prompt anchor. It does not trigger a reach or alter collision.
+  const cartonContact = new THREE.Object3D();
+  cartonContact.name = 'chester-bedroom-pack-carton-contact';
+  cartonContact.userData.tggContactRole = 'pack';
+  const { width, height } = upperCarton.geometry.parameters;
+  cartonContact.position.set(width / 2, height / 2 - 0.05, -0.13);
+  upperCarton.add(cartonContact);
   solid(root, colliders, { x: -7.0, z: -0.9, w: 0.7, d: 0.6, h: 0.42, color: '#b08a55', tag: 'box' });
   // Rug and a poster.
   rug(root, -6.2, -3.2, 3.4, 2.6, '#5b3a3a');
