@@ -4,7 +4,6 @@ import { chromium } from 'playwright';
 import { createCareerSave } from '../src/world/save.js';
 import { defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { ESTATE_PRICE, ESTATE_SCENE, ESTATE_ZONES } from '../src/world/hollywood-estate.js';
-import { ESTATE_PAD } from '../src/world/game/hollywood-estate-scene.js';
 
 const [entry, out, only] = process.argv.slice(2);
 const url = new URL(entry);
@@ -106,38 +105,6 @@ async function check(mobile) {
     await tap(button(dialog,'Apply layout'));
     await dialog.waitFor({state:'hidden'});
   }
-  async function walkTo(point, within = 0.9) {
-    const angle = n => Math.atan2(Math.sin(n), Math.cos(n));
-    const pose = () => page.evaluate(()=>window.__TGG_WORLD__.session.debugPose().player);
-    await page.locator('.w-game canvas').first().focus();
-    for (let i=0;i<16;i++) {
-      const p=await pose();
-      if (Math.hypot(p.x-point.x,p.z-point.z)<=within) return;
-      const target=Math.atan2(point.x-p.x,point.z-p.z);
-      const delta=angle(target-p.yaw-p.orbitYaw);
-      if (Math.abs(delta)>.23) {
-        const key=delta>0?'a':'d';
-        await page.keyboard.down(key);
-        try {
-          await page.waitForFunction(target=>{
-            const p=window.__TGG_WORLD__.session.debugPose().player;
-            const d=target-p.yaw-p.orbitYaw;
-            return Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))<.23;
-          },target,{timeout:14000});
-        } finally { await page.keyboard.up(key); }
-      }
-      await page.keyboard.down('w');
-      try {
-        await page.waitForFunction(({point,within})=>{
-          const p=window.__TGG_WORLD__.session.debugPose().player;
-          const d=Math.atan2(point.x-p.x,point.z-p.z)-p.yaw-p.orbitYaw;
-          return Math.hypot(p.x-point.x,p.z-point.z)<=within ||
-            Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))>.65;
-        },{point,within},{timeout:14000});
-      } finally { await page.keyboard.up('w'); }
-    }
-    assert.fail('Could not reach the helipad via gameplay controls');
-  }
   async function negotiate() {
     await openHollywood();
     await tap(button(hollywood,'Enter label boardroom'));
@@ -188,7 +155,8 @@ async function check(mobile) {
     assert.equal(deed.rooms.poolside.items.length,1);
     await load(ESTATE_SCENE);
     assert.deepEqual((await save()).world.life.hollywoodEstate,deed);
-    await walkTo(ESTATE_PAD);
+    // Continue restores the exact arrival position on the boarding apron.
+    // Use the production input here rather than walking past an already-active marker.
     const transfer = page.locator('.w-prompt:not(.hidden)').filter({hasText:'Board private transfer to LAX'});
     await transfer.waitFor();
     if (mobile) await transfer.tap(); else await page.keyboard.press('e');
