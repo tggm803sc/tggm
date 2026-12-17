@@ -14,6 +14,7 @@
   --tgg-obsidian: #05070c;
   --tgg-obsidian-2: #0a0e16;
   --tgg-gold: #d8a850;
+  --creator-contrast-gold: #d4af37;
   --tgg-gold-hi: #f4d391;
   --tgg-gold-dim: rgba(216, 168, 80, 0.42);
   --tgg-platinum: #ece8dd;
@@ -368,6 +369,10 @@
   color: var(--tgg-gold);
 }
 
+.w-create-2027[data-step='background'] .w-create-rail-kicker {
+  text-transform: none;
+}
+
 /* Steps become a vertical chapter list. */
 .w-create-2027 .w-steps {
   display: grid;
@@ -655,6 +660,21 @@
   text-transform: uppercase;
 }
 
+/* Selection is already keyboard-accessible via aria-pressed. Keep the
+   chosen Origin/Background visible even after focus moves to Continue. */
+.w-create-2027:is([data-step='background'], [data-step='origin']) .w-card-choice[aria-pressed='true'] {
+  border: 1px solid var(--creator-contrast-gold);
+}
+
+.w-create-2027:is([data-step='background'], [data-step='origin']) .w-card-choice[aria-pressed='true'] > strong {
+  font-weight: 700;
+}
+
+.w-create-2027:is([data-step='background'], [data-step='origin'])
+  .w-choice-grid:has(.w-card-choice[aria-pressed='true']) .w-card-choice[aria-pressed='false'] {
+  opacity: 0.72;
+}
+
 .w-create-2027 .w-card-choice p {
   grid-column: 1 / -1;
   margin: 2px 0 0;
@@ -846,6 +866,24 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: rgba(236, 232, 221, 0.5);
+}
+
+.w-create-2027 .w-create-foot .w-create-settings-note {
+  display: block;
+  box-sizing: border-box;
+  align-self: flex-start;
+  margin: 0;
+  max-inline-size: min(100%, 47ch);
+  padding: 5px 9px;
+  border: 1px solid var(--creator-contrast-gold);
+  border-radius: 2px;
+  color: var(--tgg-platinum);
+  background: rgba(212, 175, 55, 0.045);
+  font-size: max(14px, 0.875rem);
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-align: start;
+  text-transform: uppercase;
 }
 
 .w-create-2027 .w-create-actions {

@@ -488,7 +488,10 @@ export function mountCreation(root, { onCancel, onCreate }) {
       h(
         'div',
         { class: 'w-create-rail-head' },
-        h('span', { class: 'w-create-rail-kicker', text: `${step.label} · ${String(state.step + 1).padStart(2, '0')}` }),
+        h('span', {
+          class: 'w-create-rail-kicker',
+          text: step.id === 'background' ? 'My Origin' : `${step.label} · ${String(state.step + 1).padStart(2, '0')}`,
+        }),
         stepsEl,
       ),
       form,
@@ -499,7 +502,9 @@ export function mountCreation(root, { onCancel, onCreate }) {
     const footer = h(
       'footer',
       { class: 'w-create-foot' },
-      h('span', { class: 'w-fineprint', text: state.step === 0 ? 'Appearance is saved with your career.' : 'You can change graphics and motion settings in the phone.' }),
+      h('span', step.id === 'look'
+        ? { class: 'w-fineprint', text: 'Appearance is saved with your career.' }
+        : { class: 'w-create-settings-note', text: 'You can change graphics and motion settings in the phone.' }),
       h(
         'div',
         { class: 'w-create-actions' },

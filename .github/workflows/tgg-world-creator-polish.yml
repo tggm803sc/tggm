@@ -8,6 +8,12 @@ on:
       - 'world/src/world/ui/creation*.css'
       - 'world/scripts/check-creator-polish.mjs'
       - 'world/scripts/check-creator-step-rail.mjs'
+      - 'world/scripts/check-creator-finish.mjs'
+      - 'world/scripts/check-studio-vision-qa.mjs'
+      - 'world/scripts/tgg*vision*.mjs'
+      - 'world/scripts/run_custom_tgg_brain.mjs'
+      - 'world/test/tgg-studio-vision-qa.test.js'
+      - 'tools/tgg-studio-2027/**'
 
 permissions:
   contents: read
@@ -50,6 +56,11 @@ jobs:
           curl --fail --silent --show-error --retry 10 --retry-connrefused "$entry" -o /dev/null
           node scripts/check-creator-polish.mjs "$entry" "$RUNNER_TEMP/creator-polish" | tee "$RUNNER_TEMP/creator-polish/browser.log"
           node scripts/check-creator-step-rail.mjs "$entry" narrow | tee "$RUNNER_TEMP/creator-polish/narrow-rail.log"
+          node scripts/check-creator-finish.mjs "$entry" "$RUNNER_TEMP/creator-polish" | tee "$RUNNER_TEMP/creator-polish/final-creator.log"
+      - name: Check isolated Vision QA player and critic with synthetic Ollama
+        run: |
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
+          node scripts/check-studio-vision-qa.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -57,3 +68,21 @@ jobs:
           path: ${{ runner.temp }}/creator-polish/
           if-no-files-found: warn
           retention-days: 7
+
+  windows-launcher:
+    name: Windows Studio launcher
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify launcher entry point without changing the checkout
+        shell: powershell
+        run: |
+          & ./tools/tgg-studio-2027/launch_studio_2027.ps1 -Mode Check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
