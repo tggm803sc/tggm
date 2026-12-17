@@ -217,7 +217,8 @@ test('rolling starts budget persists after restart and reopens at the sixty-seco
   }finally{await Promise.all([close(stack.app.operatorServer),close(stack.app.workerServer)]);await rm(dir,{recursive:true,force:true});}
 });
 
-test('the continuous worker drains two locally approved probes without an external scheduler',async()=>{
+for(const cpuOnly of [false,true]){
+test(`the continuous ${cpuOnly?'CPU-only':'standard'} worker drains two locally approved probes without an external scheduler`,async()=>{
   const dir=await mkdtemp(join(tmpdir(),'tgg-worker-continuous-'));
   const {app,operator,worker}=await start(dir);
   const calls=[];
@@ -232,7 +233,7 @@ test('the continuous worker drains two locally approved probes without an extern
   await new Promise(resolve=>ollama.listen(0,'127.0.0.1',resolve));
   const child=spawn(process.execPath,[fileURLToPath(new URL('../studio-cloud/worker.mjs',import.meta.url))],{
     env:{...process.env,TGG_STUDIO_URL:worker,TGG_OLLAMA_URL:'http://127.0.0.1:'+ollama.address().port,
-      TGG_WORKER_ID:'studio-fixture',TGG_WORKER_MODEL:'qwen2.5-coder:3b'},stdio:'ignore',
+      TGG_WORKER_ID:'studio-fixture',TGG_WORKER_MODEL:'qwen2.5-coder:3b',TGG_WORKER_CPU_ONLY:cpuOnly?'1':'0',TGG_MAX_ATTEMPTS:'1'},stdio:'ignore',
   });
   const exited=once(child,'exit');
   try{
@@ -241,9 +242,24 @@ test('the continuous worker drains two locally approved probes without an extern
     await enqueueProbe(operator,'second',{payload:{prompt:'second'}});
     await until(()=>app.status(),s=>s.counts.review===2,4500);
     assert.deepEqual(calls.map(c=>c.prompt),['first','second']);
-    assert.equal(calls[0].options.num_predict,256);
-    assert.equal(calls[1].options.num_predict,120);
+    for(const [index,call] of calls.entries()){
+      assert.equal(call.model,'qwen2.5-coder:3b');
+      if(cpuOnly){
+        assert.deepEqual(call.options,{num_gpu:0,num_ctx:512,num_thread:2,num_predict:32});
+        assert.equal(call.keep_alive,0);
+      }else{
+        assert.deepEqual(call.options,{num_predict:index===0?256:120});
+        assert.equal(call.keep_alive,undefined);
+      }
+    }
     assert.equal((await call(operator,'/jobs/first')).json.job.evidence.acceptance,'pending');
+    if(cpuOnly){
+      await enqueueProbe(operator,'unapproved-model',{payload:{prompt:'not for generation',model:'qwen2.5-coder:7b'}});
+      const result=await until(()=>call(operator,'/jobs/unapproved-model'),r=>r.json.job?.status==='review',4500);
+      assert.equal(result.json.job.evidence.kind,'worker-error');
+      assert.match(result.json.job.evidence.error,/rejects a different requested model/);
+      assert.equal(calls.length,2);
+    }
   }finally{
     if(child.exitCode===null)child.kill();
     await exited;
@@ -251,3 +267,5 @@ test('the continuous worker drains two locally approved probes without an extern
     await rm(dir,{recursive:true,force:true});
   }
 });
+
+}

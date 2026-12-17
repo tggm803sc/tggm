@@ -8,6 +8,10 @@ const preferredModel=process.env.TGG_WORKER_MODEL||'';
 const ollama=process.env.TGG_OLLAMA_URL||'http://host.docker.internal:11434';
 const maxModelBytes=Number(process.env.TGG_MAX_MODEL_BYTES)||8000000000;
 const maxAttempts=Math.max(1,Math.min(5,Math.trunc(Number(process.env.TGG_MAX_ATTEMPTS))||3));
+const cpuSetting=process.env.TGG_WORKER_CPU_ONLY||'0';
+if(!['0','1'].includes(cpuSetting))throw Error('TGG_WORKER_CPU_ONLY must be 0 or 1');
+const cpuOnly=cpuSetting==='1';
+if(cpuOnly&&!preferredModel.trim())throw Error('CPU-only probes require a pinned TGG_WORKER_MODEL');
 const once=process.argv.includes('--once');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -26,6 +30,16 @@ async function call(path,data){
 async function chooseModels(job){
   const installed=await discoverModels((url)=>fetch(url,{signal:AbortSignal.timeout(10000)}),ollama);
   const requested=job.payload?.model||preferredModel;
+  if(cpuOnly){
+    if(requested!==preferredModel)throw Error('CPU-only worker rejects a different requested model');
+    const pinned=installed.find(model=>model.name===preferredModel);
+    // Missing or nonpositive size cannot be counted as fitting an operator's CPU budget.
+    if(!pinned||!Number.isSafeInteger(pinned.size)||pinned.size<=0||
+      pinned.size>Math.min(maxModelBytes,800000000)){
+      throw Error('Pinned CPU probe model unavailable or exceeds the 800 MB size ceiling');
+    }
+    return [preferredModel];
+  }
   if(requested&&!installed.some(model=>model.name===requested))throw Error(`Requested model is not installed: ${requested}`);
   return selectModels(job.payload?.task||'quick-code',installed,{maxBytes:maxModelBytes,prefer:requested});
 }
@@ -42,7 +56,8 @@ async function probe(job,models){
       const response=await fetch(ollama+'/api/generate',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({model,prompt,stream:false,options:{num_predict:maxTokens}}),
+        body:JSON.stringify({model,prompt,stream:false,...(cpuOnly?{keep_alive:0}:{}),
+          options:cpuOnly?{num_gpu:0,num_ctx:512,num_thread:2,num_predict:Math.min(maxTokens,32)}:{num_predict:maxTokens}}),
         signal,
       });
       if(!response.ok)throw Error(`${model}: Ollama ${response.status}`);

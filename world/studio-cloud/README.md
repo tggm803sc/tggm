@@ -99,6 +99,17 @@ The local Ollama scope has one active model lease, a durable limit of 30 starts 
 
 Only `model-probe` is implemented. It does not inspect or modify repositories, run builds, create review branches or execute arbitrary commands.
 
+Optional operator-controlled low-resource probes: set `TGG_WORKER_CPU_ONLY=1`
+and pin an already-installed model with `TGG_WORKER_MODEL`. This mode declines
+requests for a different model and has no fallback. It checks Ollama's advertised
+model bytes against the smaller of the configured cap and 800 MB. Generation
+requests disable GPU layers and cap the context at 512, threads at 2, and output
+at 32 tokens, with immediate unload requested. The advertised file size and
+request limits are not live RAM/VRAM telemetry or a guarantee of resource headroom.
+If the host is under pressure, keep workers stopped; do not start new workloads.
+The setting is off by default and does not change Studio Cloud's existing
+single-slot dispatcher, rate limit, or operator approvals.
+
 ## Security and limits
 
 - Both containers: read-only root, non-root `1000:1000`, all capabilities dropped, `no-new-privileges`.
