@@ -33,7 +33,7 @@ export function ringPrompt({
     if (worked) return { action: 'worked', label: `${venue.activity.prompt} done today · back tomorrow` };
     return { action: 'activity', label: `Press E to ${venue.activity.prompt}` };
   }
-  if (ring !== 'shift') return { action: 'none', label: '' };
+  if (ring !== 'shift' || !venue.shift) return { action: 'none', label: '' };
   if (!open) return closed;
   if (career?.available && career.venue?.id === venue.id) {
     const pay = career.track.id === 'entrepreneur' && venue.id === 'the-vault'

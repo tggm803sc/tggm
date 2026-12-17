@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { SCENE_PMREM_SIGMA } from '../../core/environment-lighting.js';
 import { loadPlayableFigure } from '../game/identity-library.js';
 import { applyCreationLighting, CREATION_LIGHTING_OPTIONS, paintCreationLightingBackdrop } from './creation-lighting.js';
 
@@ -29,7 +30,7 @@ export function createCreationPreview(host, announce) {
   const scene = new THREE.Scene();
   const room = new RoomEnvironment();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const environment = pmrem.fromScene(room, 0.06);
+  const environment = pmrem.fromScene(room, SCENE_PMREM_SIGMA);
   scene.environment = environment.texture;
   room.dispose();
   pmrem.dispose();

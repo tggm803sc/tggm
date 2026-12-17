@@ -13,6 +13,7 @@ import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
 import { defineDoorExit } from './door-exits.js';
+import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
 
 const WIDTH = 26;
 const DEPTH = 18;
@@ -64,7 +65,9 @@ function panel(root, w, h, d, mat, position, rotationY = 0) {
 
 export function buildInterior(venue, { settings, detail = true } = {}) {
   if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
-  const palette = PALETTES[venue.kind] || PALETTES.club;
+  const club=uptownClub(venue.id);
+  const basePalette=PALETTES[venue.kind] || PALETTES.club;
+  const palette=club ? {...basePalette,trim:club.color,light:club.wash,accent:club.accent} : basePalette;
   const isVault = venue.id === 'the-vault';
   const buildBuy = venue.id==='studio-808'?{x:5,z:-2.1,radius:.62}:null;
   const root = new THREE.Group();
@@ -659,19 +662,23 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   activityRing.position.set(venue.activity.x, 0, venue.activity.z);
   root.add(activityRing);
 
+  const uptown=club ? buildUptownRoom(root,colliders,club,settings) : null;
+
   // Staff ring: the repeatable paid shift, once per in-game day.
-  const shiftRing = objectiveRing(1.7);
-  shiftRing.position.set(venue.shift.x, 0, venue.shift.z);
-  root.add(shiftRing);
-  const shiftSign = signBoard('Staff only', venue.shift.label, {
-    width: 2.6,
-    height: 0.9,
-    color: palette.accent,
-    background: '#0b0e14',
+  const shiftRing = venue.shift ? objectiveRing(1.7) : null;
+  if (shiftRing) {
+    shiftRing.position.set(venue.shift.x, 0, venue.shift.z);
+    root.add(shiftRing);
+    const shiftSign = signBoard('Staff only', venue.shift.label, {
+      width: 2.6,
+      height: 0.9,
+      color: palette.accent,
+      background: '#0b0e14',
   });
   shiftSign.position.set(venue.shift.x, 2.4, venue.shift.z - 1.4);
   shiftSign.rotation.y = Math.PI;
   root.add(shiftSign);
+  }
 
   const npc = {
     ...venue.npc,
@@ -711,27 +718,103 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
       label: `Left ${venue.name}. · the street is yours`,
     }),
     activity: venue.activity,
+    uptown,
     buildBuy,
     // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
     ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
     shift: venue.shift,
     bounds,
     interiorDetail,
-    rings: { exit: exitRing, activity: activityRing, shift: shiftRing },
+    rings: { exit:exitRing,activity:activityRing,...(shiftRing?{shift:shiftRing}:{}) },
     map: {
       roads: [],
       buildings: [{ x: 0, z: 0, w: WIDTH, d: DEPTH, label: venue.name }],
       zones: [
         { x: venue.activity.x, z: venue.activity.z, r: 3, label: venue.activity.prompt },
         ...(buildBuy?[{...buildBuy,r:buildBuy.radius,label:'Build / Buy'}]:[]),
-        { x: venue.shift.x, z: venue.shift.z, r: 3, label: venue.shift.label },
+        ...(venue.shift?[{ x: venue.shift.x, z: venue.shift.z, r: 3, label: venue.shift.label }]:[]),
+        ...(uptown?[{...UPTOWN_PROMOTER_DESK,r:1.4,label:club.promoter},
+          {...UPTOWN_VIP_DOOR,r:1.1,label:'VIP backstage'}]:[]),
       ],
       district: venue.name,
       markers: [
         { x: venue.activity.x, z: venue.activity.z, label: venue.activity.prompt, kind: 'activity', color: '#f0a35e' },
-        { x: venue.shift.x, z: venue.shift.z, label: venue.shift.label, kind: 'shift', color: '#7cf6c9' },
+        ...(venue.shift?[{ x: venue.shift.x, z: venue.shift.z, label: venue.shift.label, kind: 'shift', color: '#7cf6c9' }]:[]),
       ],
     },
     lights,
+  };
+}
+
+/** Bounded props in the existing hall, with a physical doorway for VIP holders. */
+function buildUptownRoom(root, colliders, club, settings) {
+  const wall=material('#252033',{roughness:.88});
+  const trim=material(club.color,{emissive:club.color,emissiveIntensity:.30});
+  const booth=material('#352f47',{roughness:.8});
+  const signed=(title,sub,x,y,z,rotation=0) => {
+    const sign=signBoard(title,sub,{width:3.7,height:1.15,color:club.color,background:'#151021'});
+    sign.position.set(x,y,z);
+    sign.rotation.y=rotation;
+    root.add(sign);
+  };
+  const marker=objectiveRing(.73);
+  marker.name='uptown-promoter-mark';
+  marker.position.set(UPTOWN_PROMOTER_DESK.x,.015,UPTOWN_PROMOTER_DESK.z);
+  root.add(marker);
+  signed(club.promoter,'RESIDENCY DESK',4.8,2.9,.38);
+  signed('VIP · BACKSTAGE','RESIDENTS AND ARTISTS',7.42,3.34,-2.85,-Math.PI/2);
+
+  // Green room extends from the house side wall. Only the centered, 1.85 m
+  // opening is passable. All surrounding panels participate in foot collision.
+  solid(root,colliders,.22,3.0,4.5,wall,[7.43,1.5,-6.05],'vip-wall-north');
+  solid(root,colliders,.22,3.0,3.05,wall,[7.43,1.5,-.4],'vip-wall-south');
+  solid(root,colliders,5.25,3.0,.22,wall,[10.05,1.5,1.12],'vip-wall-return');
+  panel(root,.22,.3,1.86,trim,[7.43,3.0,-2.85]);
+  const door=box(.18,2.6,1.86,booth,[7.43,1.3,-2.85]);
+  door.name='uptown-vip-door';
+  root.add(door);
+  const doorBlock={minX:7.31,maxX:7.55,minZ:-3.78,maxZ:-1.92,maxY:2.6,tag:door.name};
+  colliders.push(doorBlock);
+  solid(root,colliders,3.3,.62,.9,booth,[10.45,.31,-7.6],'vip-banquette');
+  solid(root,colliders,1.55,.44,.86,wall,[11.55,.22,-6.11],'vip-table');
+  panel(root,1.5,.05,.80,trim,[11.55,.465,-6.11]);
+  panel(root,4.25,.025,5.2,booth,[10.05,.011,-4.6]);
+  signed(club.greenRoom.split(' · ')[0],'BACKSTAGE · ARTIST LIST',10.1,2.65,-7.65);
+  const vip=objectiveRing(.57);
+  vip.position.set(UPTOWN_VIP_LOUNGE.x,.018,UPTOWN_VIP_LOUNGE.z);
+  vip.visible=false;
+  root.add(vip);
+
+  // Only one additional draw call for the audience; no animated lights,
+  // audio, dynamic shadows, particles or additional renderer.
+  const audience=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.098,.27,2,5),
+    material('#8a7aa9',{emissive:'#302447',emissiveIntensity:.12}),settings?.mobile?12:28);
+  audience.name='uptown-floor-audience';
+  audience.visible=false;
+  const at=new THREE.Object3D();
+  for(let i=0;i<audience.count;i++) {
+    const side=i%2 ? 1 : -1;
+    const lane=Math.floor(i/2)%4;
+    at.position.set(side*(2.1+lane*.36),.35,-1.55+Math.floor(i/8)*.52);
+    at.scale.y=.85+((i*7)%5)*.085;
+    at.updateMatrix();
+    audience.setMatrixAt(i,at.matrix);
+  }
+  root.add(audience);
+  let open=false;
+  return {
+    setVipDoor(value) {
+      if (open===Boolean(value)) return;
+      open=Boolean(value);
+      const index=colliders.indexOf(doorBlock);
+      if (!open && index<0) colliders.push(doorBlock);
+      else if (open && index>=0) colliders.splice(index,1);
+      door.position.z=open?-4.48:-2.85;
+      vip.visible=open;
+    },
+    setPerformance(phase,energy=35) {
+      audience.visible=phase==='playing'||phase==='afterglow';
+      audience.material.emissiveIntensity=.12+Math.max(0,Math.min(100,energy))*.0013;
+    },
   };
 }

@@ -873,6 +873,20 @@ function renderMap({ data, nav, state }) {
     }
     wrap.append(h('h4', { text: 'Drive to' }), rows);
   }
+  if (data.map.uptown?.length) {
+    const clubs=h('section',{class:'w-phone-nav-list','aria-label':'Uptown Charlotte club residencies'},
+      h('h4',{text:'Uptown Charlotte · After dark'}));
+    for(const room of data.map.uptown) {
+      const state={ready:room.resident?'Resident slot open':'Audition available',closed:'Doors closed',
+        played:'Tonight’s set recorded','need-releases':'Bring two released singles'}[room.status]||'Live residency';
+      clubs.append(h('div',{class:'w-nav-row'},
+        h('span',{},h('strong',{text:room.name}),
+          h('span',{class:'w-phone-sub',text:`${room.promoter} · ${room.hours} · ${state}${room.vip?' · VIP':''}`})),
+        h('button',{class:'w-btn',type:'button',text:'Route', 'aria-label':`Route to ${room.name}`,
+          onclick:()=>nav('venue:'+room.id)})));
+    }
+    wrap.append(clubs);
+  }
   const list = h('div', { class: 'w-phone-nav-list' });
   data.map.points
     .filter((point) => ['venue', 'objective', 'van', 'location', 'opportunity'].includes(point.kind))
