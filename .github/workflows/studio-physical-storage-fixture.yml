@@ -1,0 +1,21 @@
+name: Studio physical storage report fixtures
+on:
+  pull_request:
+    paths:
+      - 'world/studio-cloud/*PhysicalSystemStorageReport.ps1'
+      - '.github/workflows/studio-physical-storage-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify fixture classifications and hosted unknown
+        shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: github-hosted
+        run: ./world/studio-cloud/Test-PhysicalSystemStorageReport.ps1
