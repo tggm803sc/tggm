@@ -556,7 +556,8 @@ function handleHomeAction(action, context = {}) {
       applyLifeAction(greeted);
       RUNTIME.session?.syncSave?.(RUNTIME.save);
       RUNTIME.session?.syncPhone?.();
-      RUNTIME.hud?.showSubtitle?.(greeted.person.name, greeted.line, 5);
+      if (!RUNTIME.session?.presentConversation?.({npcId:id,speaker:greeted.person.name,line:greeted.line,duration:5}))
+        RUNTIME.hud?.showSubtitle?.(greeted.person.name, greeted.line, 5);
       if (greeted.already && greeted.apartment.studio) {
         const session = RUNTIME.session;
         void RUNTIME.hud?.choose?.({
@@ -762,7 +763,9 @@ function handleHomeAction(action, context = {}) {
         });
     if (!visit) return;
     if (!visit.already) applyLifeAction({ save: visit.save });
-    RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
+    const speakerId = action === 'family' ? FAMILY_MOTHER : action.startsWith('family-talk:') ? action.slice('family-talk:'.length) : null;
+    if (!speakerId || !RUNTIME.session?.presentConversation?.({npcId:speakerId,speaker:visit.speaker,line:visit.line}))
+      RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
     return;
   }
   if (action === 'gear' && RUNTIME.save.world?.entry?.movingDay?.done?.includes('gear')) {

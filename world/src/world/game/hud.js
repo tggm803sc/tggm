@@ -467,6 +467,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   let paused = false;
   let toastTimer = null;
   let subtitleTimer = null;
+  let dialoguePresentation = null;
   let dialogueQueue = [];
   let dialogueIndex = 0;
   let dialogueResolve = null;
@@ -609,11 +610,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
   }
 
-  function showSubtitle(speaker, line, duration = 4) {
+  function showSubtitle(speaker, line, duration = 4, {cinematic=false}={}) {
     if (!state.save?.settings?.subtitles && state.save) return;
     subtitleSpeaker.textContent = speaker || '';
     subtitleSpeaker.classList.toggle('hidden', !speaker);
     subtitleLine.textContent = line;
+    subtitles.classList.toggle('w-subtitles--cinematic',cinematic);
     subtitles.classList.remove('hidden');
     if (subtitleTimer) clearTimeout(subtitleTimer);
     subtitleTimer = setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
@@ -830,6 +832,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function renderDialogueLine() {
     const line = dialogueQueue[dialogueIndex];
     if (!line) return;
+    dialogueBox.classList.toggle('w-dialogue--cinematic', dialoguePresentation?.(line) === true);
     dialogueSpeaker.textContent = line.speaker;
     dialogueLine.textContent = line.line;
     dialogueChoices.innerHTML = '';
@@ -863,6 +866,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function finishDialogue() {
+    dialoguePresentation?.(null);
+    dialogueBox.classList.remove('w-dialogue--cinematic');
     state.dialogueOpen = false;
     root.classList.remove('in-conversation');
     dialogueOverlay.hidden = true;
@@ -1307,6 +1312,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     showToast,
     showTutorial,
     playDialogue,
+    setDialoguePresentation(callback) { dialoguePresentation = typeof callback === 'function' ? callback : null; },
     choose,
     cancelDialogue,
     showComplete,

@@ -199,6 +199,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import { dialogueGestures, liveDialogueShot } from './live-dialogue-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
 import {
@@ -537,6 +538,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let cinematicSpeakerName = null;
   let cinematicExpressions = new Map();
   let cinematicEndCallback = null;
+  let liveDialogue = null;
+  const liveDialogueHead = new THREE.Vector3();
   let sceneChangeListener = null;
   let photoMode = false;
   let photoPose = null;
@@ -1981,6 +1984,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
   function attachScene(sceneId) {
+    endLiveDialogue();
     if (coopPeers.length) { coopPeers = []; guests.clear(); }
     familyTv = null;
     familyTvManual = false;
@@ -6663,6 +6667,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateFoot(delta) {
     updateDoors(delta);
     const input = inputVector(delta);
+    if (liveDialogue && (Math.hypot(input.x,input.y)>.12 || interactPressed)) endLiveDialogue();
     if (livePickup.active) {
       if (Math.abs(input.x) + Math.abs(input.y) > .20 || reduceItemMotion()) livePickup.cancel();
       else livePickup.restorePose();
@@ -7203,6 +7208,133 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function endLiveDialogue() {
+    if (!liveDialogue) return;
+    restoreDialoguePerformance();
+    liveDialogue = null;
+  }
+
+  function liveFace(root) {
+    if (!root) return {};
+    let figure = null, head = null, jaw = null;
+    root.traverseVisible(node => {
+      if (node.userData?.rig?.studio?.face) {
+        figure ??= node;
+        head ??= node.userData.rig.studio.headGroup;
+      }
+      if (!node.isBone) return;
+      const name = (node.name || '').split(':').at(-1).toLowerCase();
+      if (/^(?:mixamorig)?head$/.test(name)) head ??= node;
+      if (/^(?:mixamorig)?(?:jaw|mandible)$/.test(name)) jaw ??= node;
+    });
+    return {figure,head,jaw};
+  }
+
+  function restoreDialoguePerformance() {
+    if(!liveDialogue) return;
+    for(const {part,x,y,targetX,targetY} of liveDialogue.overrides){
+      // An authored animation mixer may already have reclaimed this bone.
+      if(Math.abs(part.rotation.x-targetX)<.00001&&Math.abs(part.rotation.y-targetY)<.00001){
+        part.rotation.x=x;part.rotation.y=y;
+      }
+    }
+    liveDialogue.overrides.length=0;
+    for(const part of [liveDialogue.listener?.figure,liveDialogue.speaker?.figure])
+      if(part)updateStudioFace(part,{time:breathing});
+  }
+
+  function startDialogueFrame(npc,{duration,modal=false,playerSpeaking=false}={}) {
+    if(mode!=='foot'||reduceItemMotion()||photoMode||cinematicPlayer?.active||
+        !npc?.mesh.visible||distance(player,npc.mesh.position)>4.4||!playerMesh) {
+      endLiveDialogue();
+      return false;
+    }
+    const side=liveDialogue?.npc===npc?liveDialogue.side:1;
+    endLiveDialogue();
+    liveDialogue={npc,age:0,duration,side,kind:null,overrides:[],modal,playerSpeaking,
+      listener:liveFace(playerMesh),speaker:liveFace(npc.mesh)};
+    return true;
+  }
+
+  function presentConversation({npcId, speaker, line, duration=4.4}={}) {
+    if(typeof line!=='string'||!line.trim())return false;
+    const npc=npcs.find(actor=>actor.data.id===npcId);
+    const seconds=Math.min(7,Math.max(2.5,Number(duration)||4.4,line.trim().split(/\s+/).length*.26));
+    const framed=startDialogueFrame(npc,{duration:seconds});
+    hud.showSubtitle?.(speaker,line,seconds,{cinematic:framed});
+    return true;
+  }
+
+  function presentScriptedDialogue(line) {
+    if(!line){if(liveDialogue?.modal)endLiveDialogue();return false;}
+    const playerSpeaking=!line.speakerId||/^(?:you|player)$/i.test(line.speaker||'');
+    const npc=playerSpeaking ? liveDialogue?.modal&&liveDialogue.npc
+      : npcs.find(actor=>actor.data.id===line.speakerId||actor.data.castId===line.speakerId);
+    return startDialogueFrame(npc,{duration:Math.min(7,Math.max(3.2,String(line.line||'').split(/\s+/).length*.26)),
+      modal:true,playerSpeaking});
+  }
+
+  function dialogueEye(parts,root,seated) {
+    if(parts.head && parts.head.parent){
+      parts.head.getWorldPosition(liveDialogueHead);
+      return {x:liveDialogueHead.x,y:liveDialogueHead.y+.045,z:liveDialogueHead.z};
+    }
+    return {x:root.position.x,y:root.position.y+(seated?.97:1.58),z:root.position.z};
+  }
+
+  function applyLiveDialogueCamera(delta) {
+    const shot=liveDialogue;
+    if(!shot||!playerMesh)return false;
+    const speaker=dialogueEye(shot.speaker,shot.npc.mesh,false);
+    const listener=dialogueEye(shot.listener,playerMesh,!!furnitureSeat);
+    const view=liveDialogueShot({listener,speaker,colliders:[...solidColliders(),...(sceneInfo?.cameraBlockers||[])],
+      side:shot.side,age:shot.age,portrait:engine.camera.aspect<.85});
+    shot.kind=view?.kind??null;
+    if(!view)return false;
+    shot.side=view.side;
+    // Follow state keeps the actual lens position when returning to play.
+    const dt=Math.max(0,Math.min(.08,delta||1/60));
+    cinematicPosition.set(view.position.x,view.position.y,view.position.z);
+    cinematicTarget.set(view.aim.x,view.aim.y,view.aim.z);
+    cameraPosition.lerp(cinematicPosition,1-Math.exp(-dt*6.2));
+    cameraTarget.lerp(cinematicTarget,1-Math.exp(-dt*8.1));
+    applyCameraFov(view.fov);
+    easeCameraFov(delta);
+    engine.camera.position.copy(cameraPosition);
+    engine.camera.lookAt(cameraTarget);
+    playerMesh.visible=true;
+    return true;
+  }
+
+  function animateLiveDialogue() {
+    const shot=liveDialogue;
+    if(!shot||!playerMesh)return;
+    restoreDialoguePerformance();
+    if(shot.listener.head&&!shot.listener.head.parent)shot.listener=liveFace(playerMesh);
+    if(shot.speaker.figure&&!shot.speaker.figure.parent)shot.speaker=liveFace(shot.npc.mesh);
+    const pose=(parts,root,target,speaking)=>{
+      const age=shot.age;
+      const beat=dialogueGestures({age,duration:shot.duration,speaking,reduced:reducedMotion});
+      const facing=Math.atan2(target.x-root.position.x,target.z-root.position.z)-root.rotation.y;
+      const angle=Math.atan2(Math.sin(facing),Math.cos(facing));
+      const ease=Math.min(1,age*5);
+      const bodyTurn=root===playerMesh&&!furnitureSeat ? angle*.78*ease : 0;
+      const turn=Math.min(.60,Math.max(-.60,angle-bodyTurn))*ease;
+      const apply=(part,dx,dy)=>{
+        if(!part)return;
+        const {x,y}=part.rotation;
+        part.rotation.x+=dx;part.rotation.y+=dy;
+        shot.overrides.push({part,x,y,targetX:part.rotation.x,targetY:part.rotation.y});
+      };
+      if(bodyTurn) apply(root,0,bodyTurn);
+      if(parts.figure) updateStudioFace(parts.figure,{time:age,talking:beat.lip,lookX:Math.sin(turn)*.55});
+      else apply(parts.jaw,beat.jaw,0);
+      apply(parts.head,beat.nod,turn);
+    };
+    pose(shot.speaker,shot.npc.mesh,playerMesh.position,!shot.playerSpeaking);
+    pose(shot.listener,playerMesh,shot.npc.mesh.position,shot.playerSpeaking);
+  }
+
   function applyCinematicCamera(delta) {
     if (!cinematicFrame) return;
     const frame = cinematicFrame;
@@ -7617,6 +7749,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCinematicCamera(delta);
       return;
     }
+    if (liveDialogue && !immediate) {
+      animateLiveDialogue();
+      if (applyLiveDialogueCamera(delta)) return;
+    }
     if (furnitureBuild && furnitureView && mode==='foot') {
       const {mode:shot,x,z,zoom,angle}=furnitureView;
       const ceiling=Number.isFinite(sceneInfo?.ceiling)?sceneInfo.ceiling:2.65;
@@ -7846,7 +7982,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ambientTalkAt.set(npc.data.id, elapsed);
     const lines = npc.data.barks?.length ? npc.data.barks : [npc.data.lines?.near].filter(Boolean);
     if (!lines.length) return;
-    hud.showSubtitle(npc.data.name, lines[Math.floor(elapsed) % lines.length], 3.8);
+    presentConversation({npcId:npc.data.id,speaker:npc.data.name,line:lines[Math.floor(elapsed) % lines.length],duration:3.8});
     audio.blip(660, 0.06, 'sine', 0.06);
   }
 
@@ -8994,6 +9130,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
+    if(liveDialogue){
+      liveDialogue.age+=Math.max(0,Math.min(.1,delta));
+      if((!liveDialogue.modal&&liveDialogue.age>=liveDialogue.duration)||mode!=='foot'||reduceItemMotion()||photoMode||furnitureBuild||
+        hud.paused||hud.phoneOpen||cinematicPlayer?.active||!liveDialogue.npc.mesh.visible||
+        distance(player,liveDialogue.npc.mesh.position)>4.4)endLiveDialogue();
+    }
     const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     hud.setDecorateHouse?.(!blocked&&!!decorateHomeUnit(true));
     const cinematicSpeakerActor = cinematicSpeakerName
@@ -9003,7 +9145,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       (currentSceneId==='scene-apartments'&&ownsBuildZone(save));
     if(ambientSeating)indoorSeating.step(onChesterLot()?'scene-family-home':currentSceneId,sceneInfo,npcs,delta,{
       enabled:!currentMissionId&&!cinematicPlayer?.active,
-      hold:blocked||photoMode||!!livePickup.active,player,colliders:solidColliders(),
+      hold:blocked||photoMode||!!livePickup.active||!!liveDialogue,player,colliders:solidColliders(),
       reservedSeatId:furnitureSeat?.seat.id||furnitureApproach?.seat.id,reduced:reduceItemMotion(),
       hour:cityHour,day:cityDay,televisionAvailable:onChesterLot(),manualTv:familyTvManual,
       furnitureActivity:elapsed<familyFurnitureAttentionUntil,
@@ -9011,7 +9153,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     npcs.forEach((npc, index) => {
       const near = distance(player, npc.mesh.position);
       const time = engineElapsed + index * 1.7;
-      const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor;
+      const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor ||
+        (npc===liveDialogue?.npc&&!liveDialogue.playerSpeaking&&liveDialogue.age<liveDialogue.duration-.32);
       if(ambientSeating&&indoorSeating.present(npc,delta,time,talking))return;
       if (near < 7) {
         const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
@@ -9556,6 +9699,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function destroy() {
+    endLiveDialogue();
+    hud.setDialoguePresentation?.(null);
     destroyed = true;
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
@@ -9642,6 +9787,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     playCinematic,
     playCinematicById,
+    presentConversation,
+    debugLiveDialogue:()=>liveDialogue?{npcId:liveDialogue.npc.data.id,kind:liveDialogue.kind,age:liveDialogue.age}:null,
     // The Studio's Preview goes through this session's own player, so a preview
     // is the shot the player would show — not a second overlay engine.
     previewTimeline: (timeline, options) => previewTimelineThrough(publicApi, timeline, options),
@@ -11681,6 +11828,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return mode === 'vehicle' ? speedKmh(vanState) : 0;
     },
   };
+  hud.setDialoguePresentation?.(presentScriptedDialogue);
   return publicApi;
 }
 
