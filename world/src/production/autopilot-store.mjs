@@ -12,6 +12,15 @@ function assertLease(job,worker,attempt,now){
 
 // Single-host store. Exclusive lock prevents concurrent claims; stale locks require operator recovery.
 export function createQueueStore(path){
+  // Writers atomically rename complete files. Readers may see the previous or
+  // next committed state, but never need the writer lock or a disk rewrite.
+  async function readState(){
+    let state;
+    try{state=JSON.parse(await readFile(path,'utf8'));}
+    catch(error){if(error.code!=='ENOENT')throw error;state={schema:1,jobs:[]};}
+    if(state.schema!==1||!Array.isArray(state.jobs))throw Error('Invalid queue state');
+    return state;
+  }
   let tail=Promise.resolve();
   function transaction(fn, shouldWrite=()=>true){
     const next=tail.then(()=>lockedTransaction(fn,shouldWrite));
@@ -23,8 +32,7 @@ export function createQueueStore(path){
     const lock=path+'.lock',handle=await open(lock,'wx');
     let temp;
     try{
-      let state;try{state=JSON.parse(await readFile(path,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;state={schema:1,jobs:[]};}
-      if(state.schema!==1||!Array.isArray(state.jobs))throw Error('Invalid queue state');
+      const state=await readState();
       const result=await fn(state);
       if(!shouldWrite(result))return result;
       temp=path+'.'+randomUUID()+'.tmp';
@@ -65,6 +73,6 @@ export function createQueueStore(path){
         return {...manifest,status:'operator-review-started'};
       });
     },
-    snapshot(){return transaction(s=>structuredClone(s));}
+    snapshot(){return readState();}
   };
 }
