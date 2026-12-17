@@ -2,9 +2,12 @@
  * Career creation: identity and appearance, background, career, confirmation.
  */
 import './creation-2027.css';
+import './creation-controls.css';
 import { h } from '../../ui/dom.js';
 import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
 import { createCreationPreview } from './creation-preview.js';
+import { CREATION_LIGHTING_OPTIONS } from './creation-lighting.js';
+import { CREATION_STYLE_PRESETS, creationStyleFor, withCreationColourway, withCreationStyle } from './creation-style.js';
 import { openAvatarStudio } from './avatar-studio.js';
 import { selectPlayableAvatar } from '../game/identity-library.js';
 
@@ -150,7 +153,15 @@ export function mountCreation(root, { onCancel, onCreate }) {
   const preview = createCreationPreview(previewHost, (message) => { previewStatus.textContent = message; });
   const fullFrame = h('button', { type: 'button', class: 'w-stage-control', text: 'Full body', 'aria-pressed': 'true' });
   const faceFrame = h('button', { type: 'button', class: 'w-stage-control', text: 'Close-up', 'aria-pressed': 'false' });
+  let closeUp = false;
+  const lightingControl = group('Lighting Preview', CREATION_LIGHTING_OPTIONS, 'sunlight', (id) => preview.setLighting(id));
+  lightingControl.classList.add('w-stage-lighting');
+  function syncLightingControl() {
+    lightingControl.hidden = closeUp || state.step !== 0;
+  }
   function frame(close) {
+    closeUp = close;
+    syncLightingControl();
     fullFrame.setAttribute('aria-pressed', String(!close));
     faceFrame.setAttribute('aria-pressed', String(close));
     preview.frame(close);
@@ -163,6 +174,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
       h('span', { class: 'w-stage-label', text: 'LIVE 3D' }),
       h('div', { class: 'w-stage-control-group', role: 'group', 'aria-label': 'Camera framing' }, fullFrame, faceFrame),
     ),
+    lightingControl,
     h('div', { class: 'w-stage-bottom' },
       previewStatus,
       h('div', { class: 'w-stage-control-group', role: 'group', 'aria-label': 'Rotate character' },
@@ -185,6 +197,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
   function render() {
     screen.innerHTML = '';
     const step = STEPS[state.step];
+    syncLightingControl();
     const gated = CHOICE_STEPS.has(step.id);
     const chosenId = chosenIdFor(step.id, state);
     const blocked = gated && !chosenId;
@@ -245,15 +258,27 @@ export function mountCreation(root, { onCancel, onCreate }) {
           state.avatar.name = event.target.value;
         },
       });
+      const colourway = group('Outfit colourway', APPEARANCE.outfits, state.avatar.outfit, (id) => {
+        state.avatar = withCreationColourway(state.avatar, id);
+        styleSelect.value = creationStyleFor(state.avatar.outfit);
+        updatePreview();
+      });
+      const stylePresets = group('Style Presets', [
+        ...CREATION_STYLE_PRESETS, { id: 'custom', label: 'Custom colourway' },
+      ], creationStyleFor(state.avatar.outfit), (id) => {
+        state.avatar = withCreationStyle(state.avatar, id);
+        colourway.querySelector('select').value = state.avatar.outfit;
+        styleSelect.value = creationStyleFor(state.avatar.outfit);
+        updatePreview();
+      });
+      const styleSelect = stylePresets.querySelector('select');
+      styleSelect.querySelector('[value=custom]').disabled = true;
       form.append(
         h('h2', { class: 'w-create-title', text: 'Create your avatar' }),
         h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
         h('p', { class: 'w-label', text: 'Player model: textured 3D bomber jacket' }),
-        group('Outfit colourway', APPEARANCE.outfits, state.avatar.outfit, (id) => {
-          state.avatar.outfit = id;
-          state.avatar.accent = APPEARANCE.outfits.find(item => item.id === id)?.accent || state.avatar.accent;
-          updatePreview();
-        }),
+        stylePresets,
+        colourway,
       );
       form.append(
         h(
