@@ -10,7 +10,8 @@ import { ORIGIN_DEFAULT, newLifeState } from './entry.js';
 export const SAVE_FORMAT = 'tgg-world-save';
 export const SAVE_VERSION = 1;
 const buildFlags = import.meta.env || {};
-const qaScope = buildFlags.VITE_TGG_MASTER_LOCALHOST === '1' ? 'master-all-slices'
+const qaScope = buildFlags.VITE_TGG_ACT2_QA === '1' ? 'act2-batch-a'
+  : buildFlags.VITE_TGG_MASTER_LOCALHOST === '1' ? 'master-all-slices'
   : buildFlags.VITE_TGG_SLICE4_PORTABLE === '1' ? 'slice-4'
   : buildFlags.VITE_TGG_SLICE3_PORTABLE === '1' ? 'slice-3'
   : typeof location !== 'undefined' && new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset'

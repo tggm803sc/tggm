@@ -232,6 +232,7 @@ function renderTours({ data, act, state }) {
       ['Venue', view.destination.venue],
       ['Soundcheck', view.soundcheck?.label || 'Schedule after venue check-in'],
       ['Tours completed', view.tour.completedCount],
+      ...(view.stadium?.receipt ? [['Stadium show', `${view.stadium.receipt.hype}% crowd hype · ${view.stadium.receipt.hits}/${view.stadium.receipt.cues} cues`]] : []),
     ];
     wrap.append(h('dl',{ class:'w-tour-receipt', 'aria-label':'Tour itinerary' },
       ...rows.flatMap(([label,value])=>[h('dt',{text:label}),h('dd',{text:value})])));
@@ -256,6 +257,15 @@ function renderTours({ data, act, state }) {
       ...TOUR_SOUNDCHECKS.map(slot=>button(`Schedule soundcheck · ${slot.label}`,()=>submit('schedule',{slot:slot.id}))));
   } else if (view.step) {
     wrap.append(h('p',{class:'w-phone-sub',text:`Close the phone and follow the amber floor marker to ${view.step.text}.`}));
+  }
+  if (view.stadium?.eligible) {
+    wrap.append(h('div',{class:'w-tour-fields','aria-label':'Stadium stage director'},
+      h('strong',{text:'Stadium Stage Director'}),
+      h('p',{class:'w-phone-sub',text:view.stadium.receipt ? 'Your show is recorded. You can review the receipt at the stage.' :
+        'After soundcheck, run an optional solo show. Save your lighting and simulated effects, then hit the crowd cues.'}),
+      view.stadium.available
+        ? button('Open Stage Director',()=>act('stadiumDirector'),{'data-testid':'stadium-open'})
+        : h('p',{class:'w-phone-sub',text:'Walk to the stage to open Stage Director.'})));
   }
   if (!view.available) wrap.append(emptyNote('Travel actions are available on foot between active missions.'));
   return wrap;
