@@ -163,9 +163,10 @@ async function interact(key, text, next){
     const {x,z}=TOUR_SPOTS[key];
     const fromSouth=['cltDoors','checkIn','arrivals','venue','stage'].includes(key);
     await page.evaluate(({x,z,heading})=>window.__TGG_WORLD__.session.debugTeleport(x,z,heading),
-      {x,z:z+(fromSouth?2.7:-2.7),heading:fromSouth?Math.PI:0});
+      {x,z:z+(fromSouth?1.9:-1.9),heading:fromSouth?Math.PI:0});
+  } else {
+    await walk(TOUR_SPOTS[key], 2.2);
   }
-  await walk(TOUR_SPOTS[key], 2.2);
   await prompt('Press E to '+text);
   await page.keyboard.press('e',{delay:200});
   await stage(next);
