@@ -12,10 +12,11 @@
  */
 import { characterById } from './data/cast.js';
 import { promoterTerms } from './promoters.js';
-import { studioBookingCard } from './studio-booking.js';
+import { readStudioBooking, studioBookingCard, studioBookingOptions } from './studio-booking.js';
 import { readCareer, rankFor, readFlags } from './careers.js';
 import {
   VENUES,
+  isVenueOpen,
   readVenueState,
   venueActivityOutcome,
   venueById,
@@ -896,6 +897,31 @@ function offerView(offer, activeId, playedToday) {
   };
 }
 
+/** Read-only comparison of the same offers and room sheet the game uses. */
+function compareTonight(save, groups, studio, day, hour) {
+  const rows=groups.flatMap(({offer,venueId,venueName})=>{
+    if(!offer||!['received','accepted'].includes(offer.status))return [];
+    const track=TRACKS[venueId], venue=venueById(venueId);
+    if(!track||!venue)return [];
+    const songs=offer.minSongs ? `${offer.minSongs}${offer.maxSongs&&offer.maxSongs!==offer.minSongs?'–'+offer.maxSongs:''} released songs` : null;
+    const score=offer.scoreToClear?`score ${offer.scoreToClear}+`:null;
+    return [{venueId,venueName,title:offer.title,
+      status:offer.status==='accepted'?'Booked':offer.canAccept?'Offer':'Cannot book another tonight',
+      open:isVenueOpen(venue,hour),hours:venueHoursLabel(venue),capacity:track.cap,audience:offer.audience??null,
+      setup:[songs,score].filter(Boolean).join(' · ')||venue.activity?.prompt||offer.requirement,
+      payout:offer.payoutLabel,guarantee:Number.isFinite(offer.guarantee)?offer.guarantee:null}];
+  });
+  const room=readStudioBooking(save,{day,hour});
+  if(!room.venue||!save?.profile)return rows;
+  const base={venueId:room.venue.id,venueName:room.venue.name,open:room.open,hours:room.hoursLabel};
+  rows.unshift(studio
+    ? {...base,title:studio.title,status:studio.statusLabel,setup:studio.detail,payout:room.played?studio.payoutLabel:'Booking bonus depends on the finished take.'}
+    : {...base,title:'Room One recording rates',status:room.open?'Check at the desk':'Desk closed',
+      setup:studioBookingOptions(save).map(o=>`${o.hours}h · ${o.cost===0?'covered':'$'+o.cost}`).join(' / '),
+      payout:'Room hire costs cash unless covered. The booking bonus varies by take.'});
+  return rows;
+}
+
 /** View for the phone: one card per venue, with locked rooms explained. */
 export function bookingBoard(save, { day, hour, night = null } = {}) {
   // `night` is for callers that already resolved the board night (an internal
@@ -931,13 +957,16 @@ export function bookingBoard(save, { day, hour, night = null } = {}) {
       reason: lockedReason(track, ctx) || 'No offer today.',
     };
   });
+  const localHour=hour??save?.world?.hour;
+  const studio=studioBookingCard(save,{day:currentDay,hour:localHour});
   return {
     day: currentDay,
     activeId: active?.id || null,
     playedToday,
     // The room the player bought at the Studio 808 desk, read from the venue
     // record the desk wrote: one booking story, two surfaces.
-    studio: studioBookingCard(save, { day: currentDay, hour }),
+    studio,
+    compare: compareTonight(save, groups, studio, currentDay, localHour),
     groups,
     summary: {
       rank: ctx.rankName,

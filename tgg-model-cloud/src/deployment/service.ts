@@ -73,6 +73,7 @@ export class DeploymentService {
   private readonly runtimes: RuntimeManager;
   private readonly audit: AuditLog;
   private readonly records = new Map<Environment, DeploymentRecord>();
+  private readonly pending = new Map<Environment, Promise<unknown>>();
 
   constructor(deps: { dataDir: string; registry: ModelRegistry; runtimes: RuntimeManager; audit: AuditLog }) {
     this.dir = path.join(deps.dataDir, "deployments");
@@ -95,14 +96,18 @@ export class DeploymentService {
 
   get(environment: string): DeploymentRecord {
     this.assertEnvironment(environment);
-    return this.records.get(environment as Environment) ?? this.emptyRecord(environment as Environment);
+    return this.records.get(environment) ?? this.emptyRecord(environment);
   }
 
   async promote(environment: string, ref: string, actor: DeploymentActor): Promise<DeploymentRecord> {
     this.assertEnvironment(environment);
-    const env = environment as Environment;
+    return this.enqueue(environment, () => this.promoteVersion(environment, ref, actor));
+  }
+
+  private async promoteVersion(env: Environment, ref: string, actor: DeploymentActor): Promise<DeploymentRecord> {
     const { model, version } = this.registry.resolve(ref);
-    const record = this.get(env);
+    const state = this.get(env);
+    const record = { ...state, history: [...state.history] };
     const candidate: DeploymentModelRef = {
       modelId: model.id,
       modelName: model.name,
@@ -115,8 +120,10 @@ export class DeploymentService {
     const health = await this.buildHealth(candidate);
     record.health = health;
     if (health.ok) {
-      const previousActive = record.model && record.model.version !== candidate.version ? record.model : record.previous;
-      record.previous = previousActive;
+      if (record.model &&
+          (record.model.modelId !== candidate.modelId || record.model.version !== candidate.version)) {
+        record.previous = record.model;
+      }
       record.model = candidate;
       record.candidate = null;
       record.status = "active";
@@ -153,16 +160,32 @@ export class DeploymentService {
 
   async rollback(environment: string, actor: DeploymentActor): Promise<DeploymentRecord> {
     this.assertEnvironment(environment);
-    const env = environment as Environment;
-    const record = this.get(env);
+    return this.enqueue(environment, () => this.rollbackVersion(environment, actor));
+  }
+
+  private async rollbackVersion(env: Environment, actor: DeploymentActor): Promise<DeploymentRecord> {
+    const state = this.get(env);
+    const record = { ...state, history: [...state.history] };
     if (!record.previous) throw conflict(`Environment ${env} has no previous deployment to roll back to`);
     const target = record.previous;
+    const health = await this.buildHealth(target);
+    if (!health.ok) {
+      await this.audit.append({
+        actor: actor.actor,
+        role: actor.role,
+        action: "deployment.rollback",
+        target: `${env}:${target.modelName}@${target.version}`,
+        outcome: "denied",
+        ip: actor.ip,
+        meta: { health: health.checks },
+      });
+      throw conflict(`Rollback target ${target.modelName}@${target.version} did not pass its health checks`, { health });
+    }
     record.model = target;
     record.candidate = null;
     record.previous = null;
-    const health = await this.buildHealth(target);
     record.health = health;
-    record.status = health.ok ? "active" : "pending-infrastructure";
+    record.status = "active";
     record.updatedAt = nowIso();
     record.history.push({
       id: newId("dep"),
@@ -172,7 +195,7 @@ export class DeploymentService {
       status: record.status,
       modelName: target.modelName,
       version: target.version,
-      note: health.ok ? "Rolled back to the previous deployment." : "Rolled back, but the previous deployment is not currently healthy.",
+      note: "Rolled back to the previous deployment.",
     });
     await this.persist(record);
     await this.audit.append({
@@ -180,7 +203,7 @@ export class DeploymentService {
       role: actor.role,
       action: "deployment.rollback",
       target: `${env}:${target.modelName}@${target.version}`,
-      outcome: health.ok ? "success" : "denied",
+      outcome: "success",
       ip: actor.ip,
       meta: { status: record.status },
     });
@@ -189,8 +212,12 @@ export class DeploymentService {
 
   async health(environment: string, actor?: DeploymentActor): Promise<HealthReport> {
     this.assertEnvironment(environment);
-    const env = environment as Environment;
-    const record = this.get(env);
+    return this.enqueue(environment, () => this.checkHealth(environment, actor));
+  }
+
+  private async checkHealth(env: Environment, actor?: DeploymentActor): Promise<HealthReport> {
+    const state = this.get(env);
+    const record = { ...state, history: [...state.history] };
     const target = record.candidate ?? record.model;
     if (!target) {
       return { ok: false, checkedAt: nowIso(), modelName: "", version: "", checks: [{ id: "deployment", label: "Deployment", ok: false, required: true, detail: "Nothing is deployed to this environment yet." }] };
@@ -220,6 +247,17 @@ export class DeploymentService {
     return report;
   }
 
+  private async enqueue<T>(environment: Environment, operation: () => Promise<T>): Promise<T> {
+    const previous = this.pending.get(environment) ?? Promise.resolve();
+    const current = previous.then(operation, operation);
+    this.pending.set(environment, current);
+    try {
+      return await current;
+    } finally {
+      if (this.pending.get(environment) === current) this.pending.delete(environment);
+    }
+  }
+
   private async buildHealth(candidate: DeploymentModelRef): Promise<HealthReport> {
     const checks: HealthCheck[] = [];
     const found = this.registry.getVersion(candidate.modelId, candidate.version);
@@ -233,16 +271,18 @@ export class DeploymentService {
     let verified = false;
     if (found) {
       const verifiedVersion = await this.registry.verify(candidate.modelId, candidate.version);
-      verified = verifiedVersion.status === "verified";
+      verified = verifiedVersion.status === "verified" && verifiedVersion.sha256 === candidate.sha256;
       checks.push({
         id: "artifact-integrity",
         label: "SHA-256 checksum",
         ok: verified,
         required: true,
-        detail: verified ? `${verifiedVersion.sha256.slice(0, 16)}… matches the recorded digest` : `Status is ${verifiedVersion.status}`,
+        detail: verified
+          ? `${verifiedVersion.sha256.slice(0, 16)}… matches the recorded digest`
+          : verifiedVersion.status === "verified" ? "The registry digest differs from the deployment digest." : `Status is ${verifiedVersion.status}`,
       });
     }
-    const runtime = found ? await this.runtimes.runtimeStatusFor(found.record) : null;
+    const runtime = found ? await this.runtimes.runtimeStatusFor(found.record, found.record.runtimeHint === "ollama") : null;
     checks.push({
       id: "runtime-ready",
       label: "Runtime ready",
@@ -250,19 +290,6 @@ export class DeploymentService {
       required: true,
       detail: runtime?.reason ?? "No runtime could be resolved.",
     });
-    if (runtime?.runtime === "ollama") {
-      const descriptor = await this.runtimes.descriptor("ollama");
-      const runtimeModel = candidate.runtimeModel;
-      const installed = descriptor?.models ?? [];
-      const mapped = runtimeModel ? installed.includes(runtimeModel) : installed.length > 0;
-      checks.push({
-        id: "runtime-model",
-        label: "Runtime model installed",
-        ok: mapped,
-        required: false,
-        detail: runtimeModel ? `Looking for ${runtimeModel}; installed: ${installed.length}` : "No runtimeModel mapping; the adapter will use the request model.",
-      });
-    }
     if (runtime?.runtime === "builtin-embedding") {
       const vector = embedText("deployment health probe");
       checks.push({
@@ -300,7 +327,7 @@ export class DeploymentService {
     };
   }
 
-  private assertEnvironment(environment: string): void {
+  private assertEnvironment(environment: string): asserts environment is Environment {
     if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
       throw badRequest(`Unknown environment "${environment}". Expected one of: ${ENVIRONMENTS.join(", ")}`);
     }
@@ -311,9 +338,9 @@ export class DeploymentService {
   }
 
   private async persist(record: DeploymentRecord): Promise<void> {
-    this.records.set(record.environment, record);
     await ensureDir(this.dir);
     await writeJsonAtomic(this.file(record.environment), record);
+    this.records.set(record.environment, record);
   }
 }
 

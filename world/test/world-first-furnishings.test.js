@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApartments } from '../src/world/game/apartment-scene.js';
 import { refreshApartmentFurniture } from '../src/world/game/apartment-furniture.js';
-import { availableFurnitureSeat } from '../src/world/game/furniture-seating.js';
+import { availableFurnitureSeat, furnitureSeatApproaches } from '../src/world/game/furniture-seating.js';
 import { changeRoom, emptyRoom, furnitureSlots, readRoom } from '../src/world/life/furniture-room.js';
 import { FIRST_FURNISHINGS, previewFirstFurnishing } from '../src/world/life/room-designer.js';
 
@@ -31,7 +31,7 @@ test('every starter is a real catalog purchase with a usable seat in 2B',()=>{
   const seat=furnitureSlots(plan.room)[0];
   assert.equal(scene.playerFurniture.group.children.length,plan.added.length);
   assert.ok(Math.hypot(seat.approachX-12.5,seat.approachZ-5.2)>0.65,'seat approach must not land on Build / Buy prompt');
-  assert.equal(availableFurnitureSeat([seat],{x:seat.approachX,z:seat.approachZ},scene.colliders)?.id,seat.id);
+  assert.ok(furnitureSeatApproaches(seat).some(at=>availableFurnitureSeat([seat],at,scene.colliders,.001)?.id===seat.id));
  }
 });
 

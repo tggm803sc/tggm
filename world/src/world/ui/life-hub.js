@@ -15,7 +15,6 @@ import {
   NEIGHBORS,
   MOVE_IN,
   apartmentSummary,
-  collectKeys,
   leaseQuote,
   listUnits,
   meetNeighbor,
@@ -334,17 +333,20 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
               { class: `w-life-check ${row.done ? 'done' : ''}` },
               h('span', { text: row.done ? '✓' : '○' }),
               h('b', { text: row.label }),
-              h('span', { style: { marginLeft: 'auto', color: '#7f8c7e' }, text: row.hint }),
-              !row.done && row.id === 'keys'
-                ? h('button', { class: 'w-life-btn ghost', type: 'button', text: 'Collect', onclick: () => apply(collectKeys(state)) })
-                : !row.done && row.id !== 'lease'
-                  ? h('button', {
-                      class: 'w-life-btn ghost',
-                      type: 'button',
-                      text: 'Do it',
-                      onclick: () => apply(moveInStep(state, row.id)),
-                    })
-                  : null,
+              h('span', {
+                style: { marginLeft: 'auto', color: '#7f8c7e' },
+                text: !row.done && row.id === 'keys'
+                  ? 'Pick up your keys at the leasing office. No need to sign again or pay.'
+                  : row.hint,
+              }),
+              !row.done && row.id !== 'lease' && row.id !== 'keys'
+                ? h('button', {
+                    class: 'w-life-btn ghost',
+                    type: 'button',
+                    text: 'Do it',
+                    onclick: () => apply(moveInStep(state, row.id)),
+                  })
+                : null,
             ),
           ),
           h(
@@ -1001,6 +1003,10 @@ export function openLifeHub({ save, onSave, onClose, onEnterScene, onOpenAtlas, 
         h('h3', { text: `City · day ${day}, ${String(hour).padStart(2, '0')}:00` }),
         h('p', { text: `${city.openNow}/${city.total} activities open now` }),
         h('p', { text: 'Current mood: ' + city.moodlet }),
+        h('div', { class: 'w-life-row', role: 'group', 'aria-label': 'Active moodlets' },
+          ...city.activeMoodlets.map(row => h('span', { class: 'w-life-pill playable', title: row.source, text: row.label + ' · ' + row.remainingMinutes + ' min' })),
+        ),
+        city.studioMoodletBonus ? h('p', { text: 'Active moodlets: up to +' + city.studioMoodletBonus + ' studio XP. Moodlets never block a story step.' }) : null,
         h('div', { class: 'w-life-grid', 'aria-label': 'Character needs' },
           ...Object.entries(city.stats).map(([key, value]) =>
             h('div', { style: { minWidth: '0' } },

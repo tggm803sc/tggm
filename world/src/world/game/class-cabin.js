@@ -123,7 +123,11 @@ export function cabinSpecFor(config, bodyId, volume = {}) {
     headlinerWidth: volume.headlinerWidth,
     // A body with a load bed declares it; every other class leaves it null.
     bed: volume.bed ?? null,
-    cabinFrontZ: screenZ + 0.1,
+    // Tall bodies have a longer hood; the windshield base puts the pads beyond
+    // the seated driver's reach. Their dash marks the actual footwell firewall.
+    cabinFrontZ: bodyId === 'suv' || bodyId === 'pickup'
+      ? Math.min(screenZ - 0.02, Math.max(dashZ + 0.02, seatZ + 0.68))
+      : screenZ + 0.1,
     wheelRadius,
     trim: paint.trim,
     stitch: paint.stitch,
@@ -408,8 +412,15 @@ export function buildClassCabin(spec) {
     pedals.add(pad);
     return pad;
   };
-  const brakePad = makePad(`${spec.id}-brake-pedal`, 0.16, 0.13, spec.seatX - 0.08);
-  const acceleratorPad = makePad(`${spec.id}-accelerator-pedal`, 0.14, 0.22, spec.seatX + 0.16);
+  const tallFootwell = spec.id === 'suv' || spec.id === 'pickup';
+  const brakeWidth = 0.16;
+  const acceleratorWidth = 0.14;
+  const insideFlank = (x, width) => {
+    const inset = innerWidth / 2 - width / 2 - 0.03;
+    return tallFootwell ? THREE.MathUtils.clamp(x, -inset, inset) : x;
+  };
+  const brakePad = makePad(`${spec.id}-brake-pedal`, brakeWidth, 0.13, insideFlank(spec.seatX - 0.08, brakeWidth));
+  const acceleratorPad = makePad(`${spec.id}-accelerator-pedal`, acceleratorWidth, 0.22, insideFlank(spec.seatX + 0.16, acceleratorWidth));
   const contactBrake = new THREE.Object3D();
   contactBrake.name = `${spec.id}-toe-contact-brake`;
   contactBrake.position.set(0, 0.012, -0.024);

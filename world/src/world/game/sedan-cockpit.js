@@ -300,7 +300,7 @@ export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, 
 }
 
 /** Build the sedan cab and return the same contract the van cockpit uses. */
-export function buildSedanCockpit({ horizon = false } = {}) {
+export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = {}) {
   const group = new THREE.Group();
   group.name = 'sedan-cockpit';
 
@@ -388,6 +388,7 @@ export function buildSedanCockpit({ horizon = false } = {}) {
       bar.position.set(0, blade * 0.018, 0.014);
       vent.add(bar);
     }
+    batchFixedCabin?.(vent, new Set([aluminium]));
     dashboard.add(vent);
   });
 
@@ -524,6 +525,9 @@ export function buildSedanCockpit({ horizon = false } = {}) {
     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [-0.14, 0.62, 0.02]);
     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [0.14, 0.62, 0.02]);
     addShellTo(seat, 0.012, 0.36, 0.01, 0.004, accent, [0, 0.86, -0.135]);
+    // Keep the named seat group and the live cushion used by seat/fit checks.
+    // All other inputs here are freshly built, fixed surfaces of this seat.
+    batchFixedCabin?.(seat, new Set([seatCover, seatTrim, aluminium]), cushion);
     seat.position.set(x, 0, z);
     seats.add(seat);
     return seat;
@@ -573,6 +577,8 @@ export function buildSedanCockpit({ horizon = false } = {}) {
     kick.position.set(x, 0.54, 0.96);
     footwell.add(kick);
   });
+
+  batchFixedCabin?.(footwell, new Set([footwellMat]));
 
   // ---------------------------------------------------------------- pedals
   const pedals = new THREE.Group();

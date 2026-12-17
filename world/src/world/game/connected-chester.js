@@ -1,0 +1,141 @@
+/** One physical render root for the Stackhouse and Chester, available in either
+ * established save frame. Each subsystem retains its own local coordinates. */
+import { Group } from 'three';
+import { buildFamilyHome } from './family-home.js';
+import { buildNeighbourhood } from './chester.js';
+import { buildChesterSocialSeats } from './chester-social-seats.js';
+import { loadAuthoredCharacter } from './characters.js';
+import { CHESTER_HOUSE_SETBACK } from '../life/chester-property-layout.js';
+
+const shift=(object,dz,fields=['z'])=>{
+  if(!object||!dz)return object;
+  const next={...object};
+  for(const key of fields)if(Number.isFinite(object[key]))next[key]=object[key]+dz;
+  return next;
+};
+const point=(object,dz)=>shift(object,dz);
+const rect=(object,dz)=>shift(object,dz,['minZ','maxZ','z']);
+const pointRows=(rows=[],dz)=>rows.map(row=>point(row,dz));
+const rectRows=(rows=[],dz)=>rows.map(row=>rect(row,dz));
+function road(row,dz){
+  return {...rect(row,dz),...(row.from?{from:point(row.from,dz)}:{}),
+    ...(row.to?{to:point(row.to,dz)}:{}),...(row.via?{via:pointRows(row.via,dz)}:{})};
+}
+function mapView(map,dz){
+  if(!map)return map;
+  return {...map,roads:(map.roads||[]).map(row=>road(row,dz)),
+    buildings:rectRows(map.buildings,dz),zones:pointRows(map.zones,dz)};
+}
+function translatedTraffic(traffic,dz){
+  if(!traffic||!dz)return traffic;
+  return {...traffic,
+    obstacleBoxes:()=>rectRows(traffic.obstacleBoxes(),dz),
+    snapshot:()=>pointRows(traffic.snapshot(),dz),
+    update(delta,context={}){
+      traffic.update(delta,{...context,
+        player:point(context.player,-dz),vehicle:point(context.vehicle,-dz),
+        previousVehicle:point(context.previousVehicle,-dz),previousPlayer:point(context.previousPlayer,-dz),
+        onHorn:context.onHorn?event=>context.onHorn(point(event,dz)):undefined,
+      });
+    },
+  };
+}
+function translatedSidewalk(life,dz){
+  if(!life||!dz)return life;
+  return {...life,parkedCars:pointRows(life.parkedCars,dz),
+    snapshot(){
+      const sample=life.snapshot();
+      return {...sample,walkers:pointRows(sample.walkers,dz),dogs:pointRows(sample.dogs,dz),
+        yardPlay:(sample.yardPlay||[]).map(row=>({...row,ball:point(row.ball,dz),kids:pointRows(row.kids,dz)}))};
+    },
+  };
+}
+function translatedSocial(social,dz){
+  if(!social||!dz)return social;
+  return {...social,
+    update(delta,context={}){
+      return social.update(delta,{...context,focus:point(context.focus,-dz),viewer:point(context.viewer,-dz)});
+    },
+    snapshot:()=>pointRows(social.snapshot(),dz),
+  };
+}
+function translatedGeo(geo,dz){
+  if(!geo||!dz)return geo;
+  return {...geo,
+    update(position,...args){return geo.update(point(position,-dz),...args);},
+    dispose(...args){return geo.dispose?.(...args);},
+  };
+}
+
+function normalized(info,dz){
+  const doors=(info.doors||[]).map(door=>shift(door,dz,['hingeZ']));
+  return {...info,doors,
+    frontDoor:info.frontDoor?doors.find(door=>door.id===info.frontDoor.id):undefined,
+    colliders:rectRows(info.colliders,dz),grounds:rectRows(info.grounds,dz),
+    weatherExclusions:rectRows(info.weatherExclusions,dz),
+    cameraRooms:rectRows(info.cameraRooms,dz),cameraBlockers:rectRows(info.cameraBlockers,dz),
+    rooms:rectRows(info.rooms,dz),bounds:rect(info.bounds,dz),
+    npcs:(info.npcs||[]).map(npc=>({...npc,position:point(npc.position,dz)})),
+    homeAnchors:pointRows(info.homeAnchors,dz),
+    furnitureSeats:(info.furnitureSeats||[]).map(row=>shift(row,dz,['z','approachZ'])),
+    seatedFixtures:pointRows(info.seatedFixtures,dz),
+    streetballVenues:pointRows(info.streetballVenues,dz),
+    spawn:point(info.spawn,dz),freeRoamSpawn:point(info.freeRoamSpawn,dz),
+    driveway:point(info.driveway,dz),vanSpawn:point(info.vanSpawn,dz),
+    garage:info.garage?{...info.garage,bay:rect(info.garage.bay,dz),gate:point(info.garage.gate,dz),
+      entry:point(info.garage.entry,dz),starterPark:point(info.garage.starterPark,dz)}:undefined,
+    exitRoute:info.exitRoute?road(info.exitRoute,dz):undefined,
+    map:mapView(info.map,dz),localTraffic:translatedTraffic(info.localTraffic,dz),
+    sidewalkLife:translatedSidewalk(info.sidewalkLife,dz),chesterSocial:translatedSocial(info.chesterSocial,dz),
+    geo:translatedGeo(info.geo,dz),
+  };
+}
+
+export function buildConnectedChester({settings={},streetFrame=false}={}){
+  const rawHome=buildFamilyHome({settings,includeThresholdView:false});
+  const rawStreet=buildNeighbourhood({settings,includeStackhouse:false});
+  rawStreet.chesterSocial=buildChesterSocialSeats({
+    root:rawStreet.root,colliders:rawStreet.colliders,roads:rawStreet.map.roads,
+    load:typeof document==='undefined'?null:loadAuthoredCharacter,
+    mobile:settings.mobile||settings.detail==='low'||settings.quality==='low'||settings.dynamicLights===0,
+  });
+  const homeOffset=streetFrame?-CHESTER_HOUSE_SETBACK:0;
+  const streetOffset=streetFrame?0:CHESTER_HOUSE_SETBACK;
+  const root=new Group();
+  root.name='chester-connected-world';
+  // Both builders completed their own static batches in local space before
+  // these translations; merged vertices and named objects move exactly once.
+  rawHome.root.position.z=homeOffset;
+  rawStreet.root.position.z=streetOffset;
+  root.add(rawStreet.root,rawHome.root);
+  const home=normalized(rawHome,homeOffset),street=normalized(rawStreet,streetOffset);
+  home.doorExit=null;
+  const contents={
+    colliders:[...home.colliders,...street.colliders],
+    grounds:[...home.grounds,...street.grounds],
+    doors:[...home.doors,...street.doors],
+    npcs:[...home.npcs,...street.npcs],
+    weatherExclusions:[...home.weatherExclusions,...street.weatherExclusions],
+    cameraRooms:[...home.cameraRooms,...street.cameraRooms],
+    cameraBlockers:[...home.cameraBlockers,...street.cameraBlockers],
+    map:{
+      ...street.map,buildings:[...street.map.buildings,...home.map.buildings],
+      zones:[...home.map.zones,...street.map.zones],
+    },
+  };
+  return {
+    ...street,...home,...contents,
+    root,home,street,connectedChester:true,streetFrame,
+    roads:street.roads,geo:street.geo,
+    bounds:street.bounds,exitRoute:street.exitRoute,
+    localTraffic:street.localTraffic,sidewalkLife:street.sidewalkLife,chesterSocial:street.chesterSocial,
+    streetballVenues:street.streetballVenues,neighbourhood:street.neighbourhood,setChartCover:street.setChartCover,
+    homeAnchors:home.homeAnchors,streetAnchors:street.homeAnchors,
+    homeBounds:home.bounds,streetBounds:street.bounds,
+    spawn:streetFrame?street.spawn:home.spawn,
+    freeRoamSpawn:streetFrame?street.freeRoamSpawn:home.spawn,
+    familyPlotOffsetZ:homeOffset,
+    frontDoor:home.frontDoor,doorExit:null,
+    indoor:false,
+  };
+}

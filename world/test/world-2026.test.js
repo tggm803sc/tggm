@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -122,4 +123,20 @@ test('Studio Row 2026 has three real shopfronts, interiors and merged colliders'
   const lowMeshes = [];
   low.group.traverse((node) => { if (node.isMesh) lowMeshes.push(node); });
   assert.ok(lowMeshes.length < meshes.length, 'mobile low must build less street furniture');
+});
+
+test('West End intersection keeps the full roadway clear without removing storefront collision', () => {
+  const street = buildStudioRow2026();
+  street.group.updateMatrixWorld(true);
+  const block = street.colliders.find(a => a.tag === 'studio-row-2026-frontage');
+  assert.ok(block.minX > -84 && block.maxX < -57 && block.minZ < -76 && block.maxZ > -35);
+  assert.ok(block.maxX - block.minX > 19 && block.maxZ - block.minZ > 53);
+  assert.ok(street.colliders.every(a => a.maxX < -100 || a.minX > -84), 'full West End corridor');
+  const geometry = new THREE.Box3();
+  street.group.getObjectByName('studio-row-2026-resited-frontage').traverse(node => {
+    // Flat additive light may spill onto the road; it is not a solid prop.
+    if (node.isMesh && !node.userData.pool) geometry.union(new THREE.Box3().setFromObject(node));
+  });
+  assert.ok(geometry.min.x > -84 && geometry.max.x > block.minX, 'visible building and props no longer span the road');
+  assert.equal(street.group.children.filter(a => a.name.startsWith('studio-row-2026-car')).length, 3);
 });

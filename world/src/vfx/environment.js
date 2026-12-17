@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { SCENE_PMREM_SIGMA } from '../core/environment-lighting.js';
 import { app, emit } from '../core/state.js';
 import { view } from '../core/scene.js';
 import { applyWeather } from './weather.js';
@@ -401,7 +402,7 @@ function useRoomEnvironment() {
   const pmrem = new THREE.PMREMGenerator(view.renderer);
   pmremTarget?.dispose();
   try {
-    pmremTarget = pmrem.fromScene(new RoomEnvironment(), 0.05);
+    pmremTarget = pmrem.fromScene(new RoomEnvironment(), SCENE_PMREM_SIGMA);
   } finally {
     pmrem.dispose();
   }
@@ -421,7 +422,7 @@ export function refreshEnvironmentPMREM({ reason = 'manual' } = {}) {
   const pmrem = new THREE.PMREMGenerator(view.renderer);
   try {
     pmremTarget?.dispose();
-    pmremTarget = pmrem.fromScene(environmentPanoramaScene(), 0.04, 0.1, 400);
+    pmremTarget = pmrem.fromScene(environmentPanoramaScene(), SCENE_PMREM_SIGMA, 0.1, 400);
   } catch (err) {
     recordDiagnostic('environment', 'PMREM refresh failed', err);
     return { ok: false, reason: 'failed', message: err.message, revision: pmremRevision };

@@ -14,6 +14,7 @@
  * Lifecycle: `booked` (paid, console unlocked) → `played` (take cut, rate paid,
  * slot closed) → the next night sells again.
  */
+import { labelStudioConflict } from './mogul-empire.js';
 import { isVenueOpen, readVenueState, venueById, venueHoursLabel } from './venues.js';
 import { applyCareerRewards, awardCareerXp, readCareer } from './careers.js';
 import { consumeNorthsideSession, northsideSession } from './label-deal.js';
@@ -184,6 +185,9 @@ export function bookStudioRoom(save, { optionId, day = 1, hour = 22, at = Date.n
   if (covered && !covered.available) return { ok: false, reason: covered.reason };
   const option = studioBookingOption(optionId);
   if (!option) return { ok: false, reason: 'That rate is not on the sheet.' };
+  if (labelStudioConflict(save, { day, hour, hours: option.hours })) {
+    return { ok: false, reason: 'The label has reserved Studio 808 during that window.' };
+  }
 
   const read = readStudioBooking(save, { day, hour });
   if (read.bookedToday) {

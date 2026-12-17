@@ -1536,6 +1536,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   const build = clamp(palette.build, 0.8, 1.25);
   const sex = String(avatarOutfitId(avatar)).startsWith('female') ? 'female' : 'male';
   const outfitId = avatarOutfitId(avatar);
+  const gear = avatar.streetballGear || {};
   const kind = outfitId.includes('suit') ? 'suit' : outfitId.includes('punk') ? 'punk' : 'hoodie';
   // One lower level of model detail for the phone and for crowd NPCs: the
   // smallest garment furniture, two fingers per hand and a coarser skull.
@@ -1580,11 +1581,11 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
 
   const clothing = {
     kind,
-    shirt: studioMaterial(kind === 'suit' ? '#bdb6a8' : palette.outfit.top, { roughness: 0.82 }),
-    jacket: studioMaterial(kind === 'suit' ? '#1a1c22' : kind === 'punk' ? '#161419' : palette.outfit.top, { roughness: kind === 'suit' ? 0.62 : 0.9 }),
-    jacketEdge: studioMaterial(kind === 'suit' ? mixColor(palette.outfit.top, '#ffffff', 0.14) : palette.outfit.top, { roughness: 0.72 }),
+    shirt: studioMaterial(gear.jacketColor || (kind === 'suit' ? '#bdb6a8' : palette.outfit.top), { roughness: 0.82 }),
+    jacket: studioMaterial(gear.jacketColor || (kind === 'suit' ? '#1a1c22' : kind === 'punk' ? '#161419' : palette.outfit.top), { roughness: kind === 'suit' ? 0.62 : 0.9 }),
+    jacketEdge: studioMaterial(gear.jacketTrim || (kind === 'suit' ? mixColor(palette.outfit.top, '#ffffff', 0.14) : palette.outfit.top), { roughness: 0.72 }),
     tie: studioMaterial(kind === 'suit' ? mixColor(palette.accent, '#080b12', 0.55) : palette.accent, { roughness: 0.6 }),
-    sleeve: studioMaterial(kind === 'suit' ? '#1a1c22' : kind === 'punk' ? '#161419' : palette.outfit.top, { roughness: 0.72 }),
+    sleeve: studioMaterial(gear.jacketColor || (kind === 'suit' ? '#1a1c22' : kind === 'punk' ? '#161419' : palette.outfit.top), { roughness: 0.72 }),
     trousers: studioMaterial(kind === 'suit' ? '#23262e' : palette.outfit.bottom, { roughness: 0.8 }),
     waist: studioMaterial('#17181d', { roughness: 0.6, metalness: 0.2 }),
     accent: studioMaterial(palette.accent || palette.outfit.accent, {
@@ -1594,7 +1595,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       emissiveIntensity: 0.12,
     }),
   };
-  const shoes = studioMaterial(kind === 'suit' ? '#14161c' : palette.outfit.shoes, {
+  const shoes = studioMaterial(gear.sneakerColor || (kind === 'suit' ? '#14161c' : palette.outfit.shoes), {
     roughness: kind === 'suit' ? 0.32 : 0.7,
     metalness: kind === 'suit' ? 0.08 : 0.02,
   });

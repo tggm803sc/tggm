@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { box, material, signTexture } from './meshes.js';
 import { roofVolume } from './weather-exclusion.js';
 import { BUILDING, UNITS, NEIGHBORS, UNIT_2B_DETAIL_ANCHORS } from '../life/apartments.js';
+import { FIRST_NIGHT_CLOSE_ANCHOR } from '../life/apartment-first-night.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildPassageDoor } from './door-system.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
@@ -43,6 +44,7 @@ function repeatedBoxes(width, height, depth, finish, positions, name) {
 function floor(root, { x, z, w, d, color = '#4a3f37', y = 0, name = null, finish = 'concrete', roughness = 0.94 }) {
   const mesh = box(w, 0.08, d, pbrMaterial(finish, { color: new THREE.Color(color), roughness }), [x, y, z]);
   if (name) mesh.name = name;
+  if(name==='unit-2b')Object.assign(mesh.userData,{buildSurface:'floor',keep:true});
   root.add(mesh);
   return mesh;
 }
@@ -60,6 +62,7 @@ function wall(root, colliders, x1, z1, x2, z2, color = '#c9bda8', height = CEILI
     [(x1 + x2) / 2, height / 2, (z1 + z2) / 2],
   );
   root.add(mesh);
+  if(Math.min(x1,x2)>=6&&Math.max(x1,x2)<=18&&Math.min(z1,z2)>=-4&&Math.max(z1,z2)<=8)Object.assign(mesh.userData,{buildSurface:'wall',keep:true});
   colliders.push({
     minX: Math.min(x1, x2) - (horizontal ? 0 : thickness / 2),
     maxX: Math.max(x1, x2) + (horizontal ? 0 : thickness / 2),
@@ -526,9 +529,14 @@ function unitInterior(root, colliders) {
   // The boxes to unpack sit against the kitchen's west wall, not in the 1.2 m
   // unit doorway. The old x=6.4 / z=-1.2 stack narrowed that opening to 0.89 m
   // once the capsule radius was counted.
-  solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#a8834f', tag: 'boxes' });
-  solid(root, colliders, { x: 8.8, z: -2.4, w: 0.8, d: 0.6, h: 0.5, color: '#9a7748', y: 0.5, tag: 'boxes' });
-  detail('apartment-box-tape', 0.1, 0.02, 0.62, material('#d6c39a'), 8.8, 1.02, -2.4);
+  // Matte kraft cartons, separate sizes and recessed tape, using the same
+  // two box meshes plus tape and the original conservative collision footprint.
+  detail('apartment-box-kraft-bottom', 0.8, 0.5, 0.6, material('#ab8960', { roughness: 0.99 }), 8.8, 0.25, -2.4);
+  detail('apartment-box-kraft-top', 0.73, 0.5, 0.55, material('#b9976d', { roughness: 0.97 }), 8.82, 0.75, -2.41);
+  detail('apartment-box-tape', 0.065, 0.006, 0.547, material('#ded1a8', { roughness: 0.7 }), 8.7, 1.004, -2.41);
+  for (const y of [0, 0.5]) {
+    colliders.push({ minX: 8.8 - 0.4, maxX: 8.8 + 0.4, minZ: -2.4 - 0.3, maxZ: -2.4 + 0.3, y, top: y + 0.5, tag: 'boxes', maxY: y + 0.5 });
+  }
 }
 
 export function buildApartments({ settings = {} } = {}) {
@@ -879,6 +887,7 @@ export function buildApartments({ settings = {} } = {}) {
     // standable point. The prompt stands in the clear aisle in front of the chair.
     { id: 'studio', label: 'Recording corner', prompt: 'Set up the recording corner', x: 14.8, z: -0.4, radius: 1.8 },
     ...UNIT_2B_DETAIL_ANCHORS,
+    FIRST_NIGHT_CLOSE_ANCHOR,
     { id: 'laundry', label: 'Laundry room', prompt: 'Use the laundry room', x: 4, z: 10.6, radius: 2.0 },
     { id: 'courtyard', label: 'Courtyard', prompt: 'Sit in the courtyard', x: -7, z: 10, radius: 2.2 },
     { id: 'roof', label: 'Rooftop', prompt: 'Look out over Charlotte', x: 2, z: -10, radius: 2.4 },

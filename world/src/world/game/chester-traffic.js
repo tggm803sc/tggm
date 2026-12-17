@@ -1,90 +1,239 @@
-/** Chester's short Main Street corridor. One fixed lane each way, with a
- * westbound 77X bus stop. Only vehicles outside the playable road can wrap. */
+/** Local traffic in the authored Chester block. Car bodies and the signals
+ * share one simulation; all state is disposable, never in Jordan's save. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { box, material, mergeGroupByMaterial, readableSignMaterial } from './meshes.js';
-import { BUS_STOP } from '../life/neighborhood.js';
+import { buildChesterNpcVehicle, syncChesterNpcLamps } from './chester-traffic-fleet.js';
+import { BUS_STOP, CHESTER_BLOCK, STREETS, TOWN_EXIT } from '../life/neighborhood.js';
 
-const START = -77, END = 100, PAD = 0.45;
+const START = CHESTER_BLOCK.west - 10, END = TOWN_EXIT.to.x + 12, PAD = 0.45;
 const WEST_LANE = 14.35, EAST_LANE = 9.55;
-const ROUTE = [
-  { id: 'chester-eastbound-estate', x: 33, z: EAST_LANE, dir: 1, cruise: 13.5, kind: 'estate', color: '#7f3e31', halfLength: 2.14, halfWidth: 0.94, height: 1.46 },
-  { id: 'chester-westbound-saloon', x: -22, z: WEST_LANE, dir: -1, cruise: 9.5, kind: 'saloon', color: '#406d91', halfLength: 2.07, halfWidth: 0.95, height: 1.39 },
-  { id: 'chester-77x', x: 44, z: WEST_LANE, dir: -1, cruise: 8.8, kind: 'bus', color: '#d5d6cc', halfLength: 4.45, halfWidth: 1.17, height: 3.04 },
+const branch=STREETS.find(street=>street.id==='school');
+export const CHESTER_SIGNAL = Object.freeze({
+  id:'chester-school-road-signal', x:branch.from.x, z:branch.from.z,
+  halfWidth:branch.width/2, period:24,
+});
+const turn=Object.freeze({
+  startX:CHESTER_SIGNAL.x+1.48, r:7.8, entryZ:WEST_LANE+7.8,
+  spawnZ:branch.to.z+9, endZ:WEST_LANE,
+});
+const route = [
+  { id:'chester-eastbound-estate',x:33,z:EAST_LANE,dir:1,cruise:13.5,kind:'estate',color:'#7f3e31',halfLength:2.14,halfWidth:.94,height:1.59 },
+  { id:'chester-westbound-saloon',x:-22,z:WEST_LANE,dir:-1,cruise:9.5,kind:'saloon',color:'#406d91',halfLength:2.07,halfWidth:.95,height:1.45 },
+  { id:'chester-77x',x:44,z:WEST_LANE,dir:-1,cruise:8.8,kind:'bus',color:'#d5d6cc',halfLength:4.45,halfWidth:1.17,height:3.04 },
+  { id:'chester-county-patrol',x:-138,z:EAST_LANE,dir:1,cruise:10.6,kind:'patrol',color:'#e4e8df',halfLength:2.35,halfWidth:1.02,height:1.52 },
+  { id:'chester-westbound-delivery',x:152,z:WEST_LANE,dir:-1,cruise:9.1,kind:'van',color:'#c4bd97',halfLength:2.58,halfWidth:1.05,height:2.15 },
+  { id:'chester-school-road-pickup',x:turn.startX,z:57,dir:-1,cruise:8,kind:'pickup',color:'#867e56',halfLength:2.55,halfWidth:1.00,height:1.83,phase:'approach',heading:Math.PI },
 ];
+const clocks=new WeakMap();
 
-function volume(actor, x = actor.x) {
-  return { minX: x - actor.halfLength, maxX: x + actor.halfLength,
-    minZ: actor.z - actor.halfWidth, maxZ: actor.z + actor.halfWidth,
-    minY: 0, maxY: actor.height, tag: actor.id };
+export function chesterSignalPhase(seconds=0) {
+  const t=((seconds%CHESTER_SIGNAL.period)+CHESTER_SIGNAL.period)%CHESTER_SIGNAL.period;
+  if(t<13)return {main:'green',side:'red'};
+  if(t<15)return {main:'yellow',side:'red'};
+  if(t<16)return {main:'red',side:'red'};
+  if(t<21)return {main:'red',side:'green'};
+  if(t<23)return {main:'red',side:'yellow'};
+  return {main:'red',side:'red'};
 }
 
+function getTrafficClock(actors){
+  if(!clocks.has(actors))clocks.set(actors,{elapsed:0,nextHorn:0,lastHornDown:false,signal:chesterSignalPhase()});
+  return clocks.get(actors);
+}
+
+function footprint(x,z,heading,halfLength,halfWidth,tag,height){
+  const sin=Math.abs(Math.sin(heading||0)), cos=Math.abs(Math.cos(heading||0));
+  const xPad=sin*halfLength+cos*halfWidth,zPad=cos*halfLength+sin*halfWidth;
+  return {minX:x-xPad,maxX:x+xPad,minZ:z-zPad,maxZ:z+zPad,minY:0,maxY:height,tag};
+}
+function volume(actor,x=actor.x) {
+  return footprint(x,actor.z,actor.heading??actor.dir*Math.PI/2,actor.halfLength,actor.halfWidth,actor.id,actor.height);
+}
 function vehicleVolume(v) {
-  const sin = Math.abs(Math.sin(v.heading || 0)), cos = Math.abs(Math.cos(v.heading || 0));
-  const width = v.halfWidth || 1.15, length = v.halfLength || 1.65;
-  const xPad = sin * length + cos * width, zPad = cos * length + sin * width;
-  return { minX: v.x - xPad, maxX: v.x + xPad, minZ: v.z - zPad, maxZ: v.z + zPad, tag: 'player-car' };
+  return footprint(v.x,v.z,v.heading,v.halfLength||2.45,v.halfWidth||1.15,'player-car',v.height||1.75);
+}
+function playerVolume(p) {
+  return footprint(p.x,p.z,0,.42,.42,'player-foot',1.7);
+}
+const validPosition=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
+
+function swept(v,previous,build) {
+  const box=build(v);
+  // Sample both poses of a real frame, without treating scene loads/debug
+  // jumps as a vehicle spanning the whole street.
+  if(!validPosition(previous)||Math.hypot(v.x-previous.x,v.z-previous.z)>5) return box;
+  const old=build(previous);
+  return {...box,minX:Math.min(old.minX,box.minX),maxX:Math.max(old.maxX,box.maxX),
+    minZ:Math.min(old.minZ,box.minZ),maxZ:Math.max(old.maxZ,box.maxZ)};
 }
 
-function freeDistance(actor, blockers) {
-  const own = volume(actor);
-  let clearance = Infinity;
-  let blockedBy = null;
-  for (const other of blockers) {
-    if (other.tag === actor.id || own.maxZ + 0.12 <= other.minZ || own.minZ - 0.12 >= other.maxZ) continue;
-    if (actor.dir > 0 ? other.maxX <= own.minX : other.minX >= own.maxX) continue;
-    const leading = actor.dir > 0 ? other.minX - own.maxX : own.minX - other.maxX;
-    if (leading < clearance) { clearance = leading; blockedBy = other.tag; }
+function overlaps(a,b,margin=0) {
+  return a.minX<b.maxX+margin && a.maxX>b.minX-margin && a.minZ<b.maxZ+margin && a.maxZ>b.minZ-margin;
+}
+
+function freeDistance(actor,blockers) {
+  const own=volume(actor);
+  let clearance=Infinity,blockedBy=null;
+  for(const other of blockers){
+    if(other.tag===actor.id || own.maxZ+.12<=other.minZ || own.minZ-.12>=other.maxZ) continue;
+    if(actor.dir>0 ? other.maxX<=own.minX : other.minX>=own.maxX) continue;
+    // A driver can approach a lane from the driveway after the nose of the
+    // bus has passed. If that car is wholly aft of our centre, stopping traps
+    // both bodies at the bus's tail. Forward motion only clears the overlap.
+    if(other.tag==='player-car'&&(actor.dir>0?other.maxX<=actor.x:other.minX>=actor.x))continue;
+    const gap=actor.dir>0?other.minX-own.maxX:own.minX-other.maxX;
+    if(gap<clearance){clearance=gap;blockedBy=other.tag;}
   }
-  return { clearance, blockedBy };
+  return {clearance,blockedBy};
+}
+
+function mainSignalGap(actor,state) {
+  if(state==='green')return Infinity;
+  const stop=CHESTER_SIGNAL.x-actor.dir*(CHESTER_SIGNAL.halfWidth+1.9);
+  const gap=(stop-actor.x)*actor.dir-actor.halfLength;
+  // Once the nose passed the stop stripe, let that car clear the box.
+  if(gap < -0.045) return Infinity;
+  if(state==='yellow' && gap < actor.speed*actor.speed/(2*4.5)) return Infinity;
+  return Math.max(0,gap);
+}
+
+function nextSpeed(actor,space,dt,limit=actor.cruise) {
+  const earlier=actor.speed;
+  const target=Math.min(limit,Math.sqrt(2*3.4*Math.max(0,space)));
+  const accel=target>earlier?2.4:7.5;
+  actor.speed=earlier+Math.max(-accel*dt,Math.min(accel*dt,target-earlier));
+  const travel=Math.min(space,actor.speed*dt);
+  if(space<.06 && travel<1e-5) actor.speed=0;
+  actor.braking=target<earlier-.1 || (target<.25 && space<.1);
+  return travel;
+}
+
+function stepMain(actor,blockers,dt,sig) {
+  const stop=actor.kind==='bus'&&!actor.served? BUS_STOP.x:null;
+  let stopGap=stop===null?Infinity:Math.max(0,actor.x-stop);
+  if(stopGap<.06&&actor.speed<.25){
+    actor.dwell=(actor.dwell??4.5)-dt;
+    if(actor.dwell<=0){actor.served=true;stopGap=Infinity;}
+  }
+  const {clearance,blockedBy}=freeDistance(actor,blockers);
+  const free=Math.max(0,clearance-PAD);
+  const lightGap=mainSignalGap(actor,sig.main);
+  const allowed=Math.min(stopGap,free,lightGap);
+  actor.reason=allowed<9?(free===allowed?blockedBy:lightGap===allowed?'signal': 'bus-stop'):null;
+  actor.x+=actor.dir*nextSpeed(actor,allowed,dt);
+  if((actor.dir>0&&actor.x<=END)||(actor.dir<0&&actor.x>=START))return;
+  if(actor.fromSchool) {
+    const parked={...actor,x:turn.startX,z:turn.spawnZ,heading:Math.PI};
+    const box=volume(parked);
+    if(blockers.some(other=>other.tag!==actor.id&&overlaps(box,other,PAD))){
+      actor.speed=0;actor.reason='spawn-wait';return;
+    }
+    Object.assign(actor,{x:parked.x,z:parked.z,heading:Math.PI,phase:'approach',speed:0,progress:0});
+  } else {
+    const spawnX=actor.dir>0?START:END;
+    const envelope=volume(actor,spawnX);
+    const front=freeDistance({...actor,x:spawnX},blockers).clearance;
+    if(front<=PAD||blockers.some(other=>other.tag!==actor.id&&overlaps(envelope,other,PAD))){
+      actor.speed=0;actor.reason='spawn-wait';return;
+    }
+    actor.x=spawnX;actor.served=false;actor.dwell=null;
+  }
+}
+
+function approachGap(actor,blockers) {
+  const own=volume(actor);
+  let gap=Infinity,tag=null;
+  for(const b of blockers){
+    if(b.tag===actor.id||b.maxX<=own.minX-PAD||b.minX>=own.maxX+PAD||b.minZ>=own.maxZ)continue;
+    const dist=own.minZ-b.maxZ-PAD;
+    if(dist<gap){gap=dist;tag=b.tag;}
+  }
+  return {gap:Math.max(0,gap),tag};
+}
+
+function stepSchool(actor,blockers,dt,sig) {
+  if(actor.phase==='approach'){
+    const {gap,tag}=approachGap(actor,blockers);
+    const ahead=actor.z-turn.entryZ;
+    const conflict={minX:turn.startX-turn.r-5,maxX:turn.startX+3,minZ:8.5,maxZ:turn.entryZ+.1};
+    const busy=blockers.some(other=>other.tag!==actor.id&&overlaps(conflict,other,.2));
+    const wait=sig.side!=='green'||busy;
+    const allowed=Math.min(gap,Math.max(0,ahead));
+    actor.reason=gap<Math.min(ahead,9)?tag:wait&&ahead<6?(busy?'intersection-yield':'signal'):null;
+    actor.indicator=ahead<14?'right':null;
+    actor.z-=nextSpeed(actor,allowed,dt,6.9);
+    if(actor.z<=turn.entryZ+.02&&!wait&&gap>1){
+      actor.phase='turn';actor.progress=0;actor.z=turn.entryZ;actor.speed=0;
+    }
+    return;
+  }
+  const end=Math.PI*turn.r*.5;
+  const trial=Math.min(end,actor.progress + Math.max(.16,actor.speed*dt));
+  const onArc=(s)=>{
+    const a=s/turn.r;
+    return {x:turn.startX-turn.r*(1-Math.cos(a)),z:turn.entryZ-turn.r*Math.sin(a),heading:Math.PI+a};
+  };
+  const next={...actor,...onArc(trial)};
+  // The entire oriented chassis, not just its centre or one ray, must clear
+  // Jordan's footprint and traffic entering the conflict box after us.
+  const blocked=blockers.find(b=>b.tag!==actor.id&&overlaps(volume(next),b,PAD*.7));
+  actor.reason=blocked?.tag??null;
+  if(blocked){actor.speed=0;actor.braking=true;return;}
+  actor.progress+=nextSpeed(actor,end-actor.progress,dt,4.15);
+  Object.assign(actor,onArc(Math.min(actor.progress,end)));
+  if(actor.progress>=end-.004){
+    actor.phase='main';actor.z=WEST_LANE;actor.heading=-Math.PI/2;actor.indicator=null;
+  }
 }
 
 export function createChesterTrafficState() {
-  return ROUTE.map(spec => ({ ...spec, speed: spec.cruise * 0.8, dwell: null, served: false, reason: null }));
+  return route.map(spec=>({...spec,speed:spec.cruise*.8,dwell:null,served:false,reason:null,braking:false,
+    indicator:null,lightsOn:false,blinkOn:false,hornCount:0,blockedSeconds:0,nextHorn:0,fromSchool:spec.phase==='approach',
+    phase:spec.phase??'main',heading:spec.heading??spec.dir*Math.PI/2}));
 }
 
-export function advanceChesterTraffic(actors, seconds, { vehicle, player } = {}) {
-  const dt = Math.min(0.10, Math.max(0, seconds || 0));
-  if (!dt) return;
-  const blockers = [];
-  if (vehicle && Number.isFinite(vehicle.x) && Number.isFinite(vehicle.z)) blockers.push(vehicleVolume(vehicle));
-  if (player && Number.isFinite(player.x) && Number.isFinite(player.z)) blockers.push({
-    minX: player.x - 0.42, maxX: player.x + 0.42, minZ: player.z - 0.42, maxZ: player.z + 0.42, tag: 'player-foot',
-  });
-  for (const actor of actors) {
-    // The bus stops by the existing shelter and never departs through a player
-    // or traffic queue on the same line. The service is ambient, not a new fare UI.
-    const stop = actor.kind === 'bus' && !actor.served ? BUS_STOP.x : null;
-    let stopGap = stop === null ? Infinity : Math.max(0, actor.x - stop);
-    if (stopGap < 0.06 && actor.speed < 0.25) {
-      actor.dwell = (actor.dwell ?? 4.5) - dt;
-      if (actor.dwell <= 0) { actor.served = true; stopGap = Infinity; }
-    }
-    const { clearance, blockedBy } = freeDistance(actor, [...blockers, ...actors.map(other => volume(other))]);
-    const free = Math.max(0, clearance - PAD);
-    const allowed = Math.min(stopGap, free);
-    const target = Math.min(actor.cruise, Math.sqrt(2 * 3.4 * allowed));
-    const acceleration = target > actor.speed ? 2.4 : 7.5;
-    actor.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, target - actor.speed));
-    const travel = Math.min(allowed, actor.speed * dt);
-    actor.reason = free <= stopGap && free < 9 ? blockedBy : stopGap < 9 ? 'bus-stop' : null;
-    actor.x += actor.dir * travel;
-    if (travel < 1e-5 && allowed < 0.08) actor.speed = 0;
-    if (actor.x < START || actor.x > END) {
-      const spawnX = actor.dir > 0 ? START : END;
-      const result = freeDistance({ ...actor, x: spawnX }, [...blockers, ...actors.map(other => volume(other))]);
-      // Queue at the unrendered endpoint rather than appear inside another body.
-      if (result.clearance <= PAD) { actor.speed = 0; continue; }
-      actor.x = spawnX;
-      actor.served = false;
-      actor.dwell = null;
+export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousVehicle,previousPlayer,night=false,horn=false,onHorn,signalState}={}) {
+  const dt=Math.min(.1,Math.max(0,seconds||0));
+  if(!dt)return;
+  const clock=getTrafficClock(actors);
+  clock.elapsed+=dt;
+  clock.signal=signalState??chesterSignalPhase(clock.elapsed);
+  if(clock.signal.main==='green'&&actors.some(actor=>actor.phase==='turn')){
+    // If an occupied crosswalk held a committed turn, keep both approaches
+    // red until its chassis clears rather than release traffic into it.
+    clock.signal={main:'red',side:'red'};
+  }
+  const blockers=[];
+  if(validPosition(vehicle))blockers.push(swept(vehicle,previousVehicle,vehicleVolume));
+  if(validPosition(player))blockers.push(swept(player,previousPlayer,playerVolume));
+  for(const actor of actors){
+    const occupied=[...blockers,...actors.map(other=>volume(other))];
+    if(actor.phase==='main')stepMain(actor,occupied,dt,clock.signal);
+    else stepSchool(actor,occupied,dt,clock.signal);
+    actor.lightsOn=Boolean(night);
+    actor.blinkOn=Math.floor(clock.elapsed/.48)%2===0;
+    actor.blockedSeconds=(actor.reason==='player-car'&&actor.speed<.4&&actor.kind!=='bus')?actor.blockedSeconds+dt:0;
+  }
+  const hornPress=Boolean(horn)&&!clock.lastHornDown;
+  clock.lastHornDown=Boolean(horn);
+  if(clock.elapsed>=clock.nextHorn&&validPosition(vehicle)){
+    const nearest=actors
+      .filter(actor=>clock.elapsed>=actor.nextHorn && actor.kind!=='bus')
+      .map(actor=>({actor,gap:Math.hypot(actor.x-vehicle.x,actor.z-vehicle.z)}))
+      .filter(({actor,gap})=>gap<17 && (hornPress || actor.blockedSeconds>3.1))
+      .sort((a,b)=>a.gap-b.gap)[0];
+    if(nearest){
+      const {actor}=nearest;
+      actor.hornCount++;
+      actor.nextHorn=clock.elapsed+17;
+      clock.nextHorn=clock.elapsed+8;
+      onHorn?.({id:actor.id,x:actor.x,z:actor.z,kind:hornPress?'answer':'blocked'});
     }
   }
 }
 
-function trafficMesh(spec) {
-  const bus = spec.kind === 'bus';
-  const estate = spec.kind === 'estate';
+function busMesh(spec) {
   const group = new THREE.Group();
   group.name = spec.id;
   const paint = material(spec.color, { roughness: 0.52, metalness: 0.18 });
@@ -100,7 +249,7 @@ function trafficMesh(spec) {
     m.position.set(0, y, z);
     group.add(m);
   };
-  if (bus) {
+  {
     rounded(w, 2.63, l, 0.15, paint, 1.68);
     rounded(w + 0.014, 0.32, l - 0.10, 0.08, material('#2c6453'), 0.90);
     group.add(box(w - 0.30, 0.92, 0.055, glass, [0, 2.14, spec.halfLength + 0.008]));
@@ -115,50 +264,148 @@ function trafficMesh(spec) {
     const label = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.46, 0.27), readableSignMaterial('77X CHARLOTTE', { bg:'#1f2821', fg:'#ffcf7d', width:512, height:86 }));
     label.position.set(0, 2.72, spec.halfLength + 0.013);
     group.add(label);
-  } else {
-    rounded(w, 0.68, l, 0.16, paint, 0.64);
-    rounded(w - 0.22, estate ? 0.49 : 0.42, estate ? 2.54 : 1.96, 0.17, glass,
-      estate ? 1.11 : 1.10, estate ? -0.41 : -0.13);
-    rounded(w - 0.37, 0.11, estate ? 2.31 : 1.63, 0.045, paint, estate ? 1.36 : 1.31, estate ? -0.43 : -0.14);
   }
-  const wheel = new THREE.CylinderGeometry(bus ? 0.47 : 0.32, bus ? 0.47 : 0.32, bus ? 0.25 : 0.19, 10);
-  const hub = new THREE.CylinderGeometry(bus ? 0.26 : 0.17, bus ? 0.26 : 0.17, 0.028, 10);
+  const wheel = new THREE.CylinderGeometry(0.47, 0.47, 0.25, 10);
+  const hub = new THREE.CylinderGeometry(0.26, 0.26, 0.028, 10);
   for (const side of [-1, 1]) {
-    for (const z of [-(bus ? 2.58 : 1.34), bus ? 2.73 : 1.31]) {
+    for (const z of [-(2.58), 2.73]) {
       const tire = new THREE.Mesh(wheel, rubber);
       tire.rotation.z = Math.PI / 2;
-      tire.position.set(side * (spec.halfWidth - 0.095), bus ? 0.47 : 0.32, z);
+      tire.position.set(side * (spec.halfWidth - 0.095), 0.47, z);
       group.add(tire);
       const cap = new THREE.Mesh(hub, alloy);
       cap.rotation.z = Math.PI / 2;
       cap.position.copy(tire.position);
-      cap.position.x += side * (bus ? 0.132 : 0.103);
+      cap.position.x += side * (0.132);
       group.add(cap);
     }
-    group.add(box(bus ? 0.32 : 0.38, 0.15, 0.04, lamp, [side * (spec.halfWidth - 0.26), bus ? 0.77 : 0.69, spec.halfLength + 0.018]));
-    group.add(box(0.28, 0.14, 0.04, tail, [side * (spec.halfWidth - 0.22), bus ? 0.85 : 0.69, -spec.halfLength - 0.018]));
+    group.add(box(0.32, 0.15, 0.04, lamp, [side * (spec.halfWidth - 0.26), 0.77, spec.halfLength + 0.018]));
+    group.add(box(0.28, 0.14, 0.04, tail, [side * (spec.halfWidth - 0.22), 0.85, -spec.halfLength - 0.018]));
   }
   mergeGroupByMaterial(group);
   return group;
 }
 
+function makeLightPool(actor) {
+  const road=new THREE.BufferGeometry();
+  const positions=[],colors=[];
+  for(const side of [-1,1]){
+    const z=actor.halfLength,w=actor.halfWidth;
+    const head=[side*w*.64,.072,z+.08];
+    const reach=[side*w*.80,.072,z+7.25];
+    const mid=[side*w*.74,.072,z+3.25];
+    // Two gentle widening beams with vertex-alpha, no shadow lights or
+    // screen-space effect. The group rotates with the actual turning body.
+    const fringe=[mid[0]+side*1.4,mid[1],mid[2]];
+    const inner=[mid[0]-side*.84,mid[1],mid[2]];
+    const p=[head,fringe,mid,head,mid,inner,mid,fringe,reach,mid,reach,inner];
+    for(const v of p){
+      const strength=v===mid?.13:v===head?.25:0;
+      positions.push(...v);colors.push(1,.83,.54,strength);
+    }
+  }
+  road.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  road.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
+  const mesh=new THREE.Mesh(road,new THREE.MeshBasicMaterial({
+    vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+  }));
+  mesh.name='chester-headlight-road-pool';
+  mesh.visible=false;
+  return mesh;
+}
+
+function buildTrafficSignal(root) {
+  const group=new THREE.Group();
+  group.name=CHESTER_SIGNAL.id;
+  root.add(group);
+  const signalPoles=material('#414845',{metalness:.27,roughness:.63});
+  const housing=material('#20232a',{roughness:.87});
+  const off={'red':'#4a1b1e','yellow':'#4c3922','green':'#193624'};
+  const on={'red':'#ff453c','yellow':'#ffb641','green':'#35ed6a'};
+  const colors=Object.keys(off);
+  const faces=[];
+  const paint=new THREE.MeshBasicMaterial({color:'#ded6b8'});
+  const {x,z,halfWidth}=CHESTER_SIGNAL;
+  for(const a of [
+    {x:x-halfWidth-2.5,z:z-5.9,yaw:-Math.PI/2,route:'main'},
+    {x:x+halfWidth+2.5,z:z+5.99,yaw:Math.PI/2,route:'main'},
+    {x:x+4,z:turn.entryZ+.25,yaw:0,route:'side'},
+  ]){
+    const pole=new THREE.Group();
+    pole.position.set(a.x,0,a.z);
+    pole.rotation.y=a.yaw;
+    group.add(pole);
+    pole.add(box(.13,3.52,.13,signalPoles,[0,1.76,0]));
+    pole.add(box(.39,1.09,.31,housing,[0,3.32,.13]));
+    const lamps={};
+    for(const [i,color] of colors.entries()){
+      const lens=new THREE.Mesh(new THREE.CircleGeometry(.105,14),new THREE.MeshBasicMaterial({
+        color:off[color],toneMapped:false,
+      }));
+      lens.position.set(0,3.64-i*.322,.29);lens.name='chester-'+a.route+'-signal-'+color;
+      pole.add(lens);lamps[color]=lens.material;
+    }
+    faces.push({route:a.route,lamps});
+  }
+  for(const direction of [-1,1]){
+    group.add(box(.24,.013,3.18,paint,[x-direction*(halfWidth+1.9),.072,direction>0?EAST_LANE:WEST_LANE]));
+  }
+  group.add(box(2.79,.013,.24,paint,[turn.startX,.071,turn.entryZ-2.55]));
+  let prior=null;
+  return (phase)=>{
+    if(prior?.main===phase.main&&prior?.side===phase.side)return;
+    for(const {route,lamps} of faces)for(const c of colors)lamps[c].color.set(phase[route]===c?on[c]:off[c]);
+    group.userData.signal={...phase};
+    prior=phase;
+  };
+}
+
 export function buildChesterTraffic(root) {
-  const actors = createChesterTrafficState().map(actor => ({ ...actor, mesh: trafficMesh(actor) }));
-  for (const actor of actors) root.add(actor.mesh);
-  const active = actor => actor.x >= -64 && actor.x <= 88;
-  function sync() {
-    for (const actor of actors) {
-      actor.mesh.visible = active(actor);
-      actor.mesh.position.set(actor.x, 0, actor.z);
-      actor.mesh.rotation.y = actor.dir * Math.PI / 2;
+  const actors=createChesterTrafficState().map(actor=>{
+    const mesh=actor.kind==='bus'?busMesh(actor):buildChesterNpcVehicle(actor);
+    const beam=makeLightPool(actor);
+    const lenses={
+      head:mesh.children.find(part=>part.material?.color?.getHexString()==='ffedd4'),
+      tail:mesh.children.find(part=>part.material?.color?.getHexString()==='c03932'),
+    };
+    // A single nested beam draw leaves the bus's established top-level
+    // mesh budget and chart-cover fixture layout unchanged.
+    (lenses.head??mesh).add(beam);
+    return {...actor,mesh,beam,lenses};
+  });
+  for(const actor of actors)root.add(actor.mesh);
+  const showSignal=buildTrafficSignal(root);
+  const active=actor=>actor.x>=CHESTER_BLOCK.west&&actor.x<=TOWN_EXIT.to.x&&actor.z<=branch.to.z;
+  let previousVehicle,previousPlayer;
+  function sync(){
+    const phase=getTrafficClock(actors).signal;
+    showSignal(phase);
+    for(const actor of actors){
+      actor.mesh.visible=active(actor);
+      actor.mesh.position.set(actor.x,0,actor.z);
+      actor.mesh.rotation.y=actor.heading;
+      actor.beam.visible=actor.lightsOn;
+      actor.lenses.head?.material.color.set(actor.lightsOn?'#ffedd4':'#afa98d');
+      actor.lenses.tail?.material.color.set(actor.braking?'#ff2c26':actor.lightsOn?'#b92b27':'#672123');
+      if(actor.kind!=='bus')syncChesterNpcLamps(actor.mesh,{
+        night:actor.lightsOn,brake:actor.braking,signal:actor.indicator,blinkOn:actor.blinkOn,
+      });
     }
   }
   sync();
   return {
-    obstacleBoxes: () => actors.filter(active).map(actor => volume(actor)),
-    snapshot: () => actors.filter(active).map(({ id, kind, x, z, speed, reason, served }) => ({ id, kind, x, z, speed, reason, served })),
-    update(delta, context) {
-      advanceChesterTraffic(actors, delta, context);
+    bus:actors.find(actor=>actor.kind==='bus')?.mesh,
+    obstacleBoxes:()=>actors.filter(active).map(actor=>volume(actor)),
+    signal:()=>({...getTrafficClock(actors).signal}),
+    snapshot:()=>actors.filter(active).map(({
+      id,kind,x,z,speed,reason,served,braking,lightsOn,indicator,blinkOn,heading,hornCount,phase,
+    })=>({id,kind,x,z,speed,reason,served,braking,lightsOn,indicator,lampPhase:blinkOn,heading,hornCount,phase,
+      yielding:Boolean(reason)&&!['bus-stop','spawn-wait'].includes(reason)})),
+    update(delta,context={}){
+      advanceChesterTraffic(actors,delta,{...context,previousVehicle,previousPlayer});
+      previousVehicle=validPosition(context.vehicle)?{...context.vehicle}:null;
+      previousPlayer=validPosition(context.player)?{...context.player}:null;
       sync();
     },
   };

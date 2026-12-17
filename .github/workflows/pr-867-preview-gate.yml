@@ -1,0 +1,550 @@
+name: TGG first playable slice (detached QA only)
+on:
+  push:
+    branches: ['codex/full-repo-consolidation-20261216']
+    paths:
+      - 'docs/consolidation-20261216/first-playable-slice.patch'
+      - 'docs/consolidation-20261216/first-playable-smoke.mjs'
+      - 'docs/consolidation-20261216/first-playable-lock.json'
+      - 'docs/consolidation-20261216/chester-road-smoke.mjs'
+      - 'docs/consolidation-20261216/verify-west-end-northbound.mjs'
+      - 'docs/consolidation-20261216/verify-472-pedal-pixels.mjs'
+      - 'docs/consolidation-20261216/verify-687-licensed-outfits.cjs'
+      - '.github/workflows/pr-867-preview-gate.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tgg-first-playable-slice-isolated
+  cancel-in-progress: true
+jobs:
+  first-playable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      EXPECTED_REPO: tggm803sc/tggm
+      EXPECTED_REF: refs/heads/codex/full-repo-consolidation-20261216
+      AUDITED_BASE_REF: refs/heads/qa/coderabbit-advisory-pilot-base
+      AUDITED_BASE_SHA: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
+      MAIN_PIN: 9b5b1d8cb2e9c6bb69ea9c09c4bbe13edbdf6bc9
+      EXPECTED_PATCH_SHA256: 041b83438d365fd5dde74cfc9cf679c85a866fe66d615e61f452e685067e2e58
+      EXPECTED_PATCHED_TREE: 6652ed1192e13dbf61d460c35d364451e1142ae7
+      PATCH_FILE: docs/consolidation-20261216/first-playable-slice.patch
+      SMOKE_FILE: docs/consolidation-20261216/first-playable-smoke.mjs
+      LOCK_FILE: docs/consolidation-20261216/first-playable-lock.json
+      CHESTER_FILE: docs/consolidation-20261216/chester-road-smoke.mjs
+      WEST_FILE: docs/consolidation-20261216/verify-west-end-northbound.mjs
+      PEDAL_FILE: docs/consolidation-20261216/verify-472-pedal-pixels.mjs
+      OUTFIT_FILE: docs/consolidation-20261216/verify-687-licensed-outfits.cjs
+      GATE_FILE: .github/workflows/pr-867-preview-gate.yml
+      PACK_FILE: docs/consolidation-20261216/pack-localhost-preview.py
+      PREVIEW_SMOKE_FILE: docs/consolidation-20261216/verify-localhost-preview.mjs
+      CUT_FILE: docs/consolidation-20261216/playable-cut-disposition.csv
+      BETA_SCRIPT: docs/consolidation-20261216/beta-watch/scripts/ai_beta_watch.mjs
+      BETA_PACKAGE: docs/consolidation-20261216/beta-watch/package.json
+      BETA_LOCK: docs/consolidation-20261216/beta-watch/package-lock.json
+      VERIFIED_BROWSER_TREE: 4df3e811667637d0b42f63514c053ce6ef6a9176
+      VERIFIED_BROWSER_RUN: '49920940521'
+      VERIFIED_PEDAL_RUN: '49925531202'
+      NODE_PIN: '22.22.0'
+      TGG_COOP: '0'
+    steps:
+      - name: Reject unexpected event before checkout
+        id: event
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REPOSITORY" == "$EXPECTED_REPO" &&
+             "$GITHUB_REF" == "$EXPECTED_REF" && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ &&
+             "$GITHUB_SHA" != "$MAIN_PIN" && "$GITHUB_SHA" != "$AUDITED_BASE_SHA" ]]
+          jq -e --arg ref "$EXPECTED_REF" --arg sha "$GITHUB_SHA" --arg repo "$EXPECTED_REPO" \
+            '.ref == $ref and .after == $sha and .repository.full_name == $repo
+             and .deleted == false and .forced == false and .created == false
+             and (.before | test("^[0-9a-f]{40}$") and . != ("0" * 40))' "$GITHUB_EVENT_PATH" >/dev/null
+      - name: Checkout immutable carrier head (no persisted token)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check live refs and verify carrier is only docs plus this QA workflow
+        id: carrier
+        shell: bash
+        run: |
+          set -euo pipefail
+          gate="$(mktemp -d "$RUNNER_TEMP/tgg-first-playable.XXXXXXXX")"
+          printf 'TGG_GATE_DIR=%s\n' "$gate" >> "$GITHUB_ENV"
+          cat > "$gate/check-refs" <<'CHECK'
+          set -euo pipefail
+          [[ "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          remote="https://github.com/$EXPECTED_REPO.git"
+          lookup() { git ls-remote --exit-code --refs "$remote" "$1" | cut -f1; }
+          [[ "$(lookup refs/heads/main)" == "$MAIN_PIN" ]]
+          [[ "$(lookup "$AUDITED_BASE_REF")" == "$AUDITED_BASE_SHA" ]]
+          [[ "$(lookup "$EXPECTED_REF")" == "$GITHUB_SHA" ]]
+          git -C "$GITHUB_WORKSPACE" merge-base --is-ancestor "$AUDITED_BASE_SHA" "$GITHUB_SHA"
+          CHECK
+          bash "$gate/check-refs"
+          before="$(jq -er .before "$GITHUB_EVENT_PATH")"
+          git merge-base --is-ancestor "$AUDITED_BASE_SHA" "$before"
+          git merge-base --is-ancestor "$before" "$GITHUB_SHA"
+          git diff --exit-code "$AUDITED_BASE_SHA" "$GITHUB_SHA" -- world
+          git diff --no-renames --name-only -z "$AUDITED_BASE_SHA" "$GITHUB_SHA" > "$gate/carrier-all-paths"
+          git diff --no-renames --name-only -z "$before" "$GITHUB_SHA" > "$gate/carrier-push-paths"
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE"|"$PACK_FILE"|"$PREVIEW_SMOKE_FILE"|"$CUT_FILE"|"$BETA_SCRIPT"|"$BETA_PACKAGE"|"$BETA_LOCK"|\
+              docs/consolidation-20261216/TGG-400-PR-SWEEP-CHECKPOINT.md|\
+              docs/consolidation-20261216/disposition-manifest.csv) ;;
+              *) printf 'Unexpected cumulative carrier path: %q\n' "$path" >&2; exit 1 ;;
+            esac
+          done < "$gate/carrier-all-paths"
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              "$PATCH_FILE"|"$SMOKE_FILE"|"$LOCK_FILE"|"$CHESTER_FILE"|"$WEST_FILE"|"$PEDAL_FILE"|"$OUTFIT_FILE"|"$GATE_FILE"|"$PACK_FILE"|"$PREVIEW_SMOKE_FILE"|"$CUT_FILE"|"$BETA_SCRIPT"|"$BETA_PACKAGE"|"$BETA_LOCK") ;;
+              *) printf 'Unexpected path in triggering push: %q\n' "$path" >&2; exit 1 ;;
+            esac
+          done < "$gate/carrier-push-paths"
+          for path in "$PATCH_FILE" "$SMOKE_FILE" "$LOCK_FILE" "$CHESTER_FILE" "$WEST_FILE" "$PEDAL_FILE" "$OUTFIT_FILE" "$GATE_FILE" "$PACK_FILE" "$PREVIEW_SMOKE_FILE" "$CUT_FILE" "$BETA_SCRIPT" "$BETA_PACKAGE" "$BETA_LOCK"; do
+            mode="$(git ls-tree "$GITHUB_SHA" -- "$path" | cut -d ' ' -f 1)"
+            [[ "$mode" == 100644 ]]
+          done
+          git show "$GITHUB_SHA:$PATCH_FILE" > "$gate/first-playable.patch"
+          git show "$GITHUB_SHA:$SMOKE_FILE" > "$gate/first-playable-smoke.mjs"
+          git show "$GITHUB_SHA:$LOCK_FILE" > "$gate/lock.json"
+          git show "$GITHUB_SHA:$CHESTER_FILE" > "$gate/chester-road-smoke.mjs"
+          git show "$GITHUB_SHA:$PEDAL_FILE" > "$gate/verify-472-pedal-pixels.mjs"
+          git show "$GITHUB_SHA:$OUTFIT_FILE" > "$gate/verify-687-licensed-outfits.cjs"
+          git show "$GITHUB_SHA:$WEST_FILE" > "$gate/verify-west-end-northbound.mjs"
+          git show "$GITHUB_SHA:$PACK_FILE" > "$gate/pack-localhost-preview.py"
+          git show "$GITHUB_SHA:$PREVIEW_SMOKE_FILE" > "$gate/verify-localhost-preview.mjs"
+          git show "$GITHUB_SHA:$CUT_FILE" > "$gate/playable-cut-disposition.csv"
+          mkdir -p "$gate/beta-watch/scripts"
+          git show "$GITHUB_SHA:$BETA_SCRIPT" > "$gate/beta-watch/scripts/ai_beta_watch.mjs"
+          git show "$GITHUB_SHA:$BETA_PACKAGE" > "$gate/beta-watch/package.json"
+          git show "$GITHUB_SHA:$BETA_LOCK" > "$gate/beta-watch/package-lock.json"
+          python3 -c 'import csv,sys; rows=list(csv.DictReader(open(sys.argv[1]))); assert len(rows)==len({r["pr"] for r in rows})==400' "$gate/playable-cut-disposition.csv"
+          [[ "$(sha256sum "$gate/pack-localhost-preview.py" | cut -d ' ' -f 1)" == "d9a04c9ef68d0acb676c06905023faf03364e1d33d91d884a94a9dd2d7374c6b" ]]
+          [[ "$(sha256sum "$gate/verify-localhost-preview.mjs" | cut -d ' ' -f 1)" == "803304488f6d51fcc0b38c5e29b92c4db28c7460d5782254c0a557cddd5e503c" ]]
+      - name: Seal reviewed patch; apply only to a disposable detached checkout
+        id: apply-lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          gate="$TGG_GATE_DIR"
+          work="$gate/source"
+          lock="$gate/lock.json"
+          patch="$gate/first-playable.patch"
+          [[ "$EXPECTED_PATCH_SHA256" =~ ^[0-9a-f]{64}$ &&
+             "$EXPECTED_PATCHED_TREE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(sha256sum "$patch" | cut -d ' ' -f 1)" == "$EXPECTED_PATCH_SHA256" ]]
+          python3 - "$lock" "$AUDITED_BASE_SHA" "$EXPECTED_PATCH_SHA256" "$EXPECTED_PATCHED_TREE" <<'PY'
+          import json, sys
+          def unique_fields(items):
+              out = {}
+              for k, v in items:
+                  if k in out:
+                      raise ValueError(f'duplicate lock field: {k}')
+                  out[k] = v
+              return out
+          with open(sys.argv[1], encoding='utf-8') as f:
+              obj = json.load(f, object_pairs_hook=unique_fields)
+          expected = dict(schema=1, base_sha=sys.argv[2], patch_sha256=sys.argv[3], expected_tree=sys.argv[4])
+          if obj != expected or type(obj.get('schema')) is not int:
+              raise SystemExit('carrier lock does not exactly match independent workflow pins')
+          PY
+          cat > "$gate/allowed-playable-paths" <<'PATHS'
+          world/src/world/digital-mindset.js
+          world/src/world/game/digital-mindset-panel.js
+          world/src/world/got-the-time.js
+          world/test/got-the-time.test.js
+          world/src/world/game/family-home.js
+          world/src/world/game/music-bedroom-props.js
+          world/test/music-bedroom-props.test.js
+          world/src/world/game/street-2026.js
+          world/test/world-2026.test.js
+          world/src/world/ambience.js
+          world/src/world/entry.js
+          world/src/world/game/apartment-scene.js
+          world/src/world/game/audio.js
+          world/src/world/game/session.js
+          world/src/world/life/apartment-first-night.js
+          world/src/world/main.js
+          world/test/apartment-first-night.test.js
+          tgg-autopilot/v1/draft-evidence-filter-review-bridge.mjs
+          tgg-autopilot/v1/draft-evidence-filter-review-bridge.test.mjs
+          tgg-autopilot/v1/draft-evidence-filter.mjs
+          tgg-autopilot/v1/draft-evidence-filter.test.mjs
+          tgg-autopilot/v1/draft-tool-advisories.mjs
+          tgg-review/release-evidence-shipper.mjs
+          tgg-review/release-evidence-shipper.test.mjs
+          tgg-review/release-evidence.mjs
+          tgg-review/release-evidence.test.mjs
+          world/src/world/data/bible.js
+          world/src/world/game/class-cabin.js
+          world/test/class-cabin.test.js
+          world/src/world/game/corridor-scene.js
+          world/src/world/game/corridor-traffic-clearance.js
+          world/src/world/geo/guidance.js
+          world/test/chester-forward-guidance.test.js
+          world/test/corridor.test.js
+          world/test/i77-traffic-clearance.test.js
+          world/test/world-journey-phone.test.js
+          world/src/assets/validate.js
+          world/src/world/booking-compare.js
+          world/src/world/bookings.js
+          world/src/world/game/home-living-finish.js
+          world/src/world/game/phone-ui.js
+          world/src/world/ui/life-hub.js
+          world/test/gltf-document-shape.test.js
+          world/test/world-bookings.test.js
+          world/test/world-family-living-plant-finish.test.js
+          world/test/world-rent-office.test.js
+          world/src/world/game/sedan-cockpit.js
+          world/src/world/game/sedan.js
+          world/src/world/game/studio-2027.css
+          world/src/world/game/studio-console-ui.js
+          world/src/world/game/studio-take-ui.js
+          world/src/world/game/studio-transport.js
+          world/test/world-horizon-shell-batching.test.js
+          world/test/world-studio-take-review.test.js
+          world/test/world-studio-transport.test.js
+          world/src/world/game/household-cast.js
+          world/src/world/game/venue-prompt.js
+          world/test/household-cast.test.js
+          world/test/world-venue-prompt.test.js
+          PATHS
+          git worktree add --detach "$work" "$AUDITED_BASE_SHA"
+          [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" ]]
+          if git -C "$work" symbolic-ref -q HEAD; then echo 'expected detached worktree' >&2; exit 1; fi
+          git -C "$work" apply --numstat -z "$patch" > "$gate/patch-numstat"
+          python3 - "$gate/patch-numstat" "$gate/allowed-playable-paths" <<'PY'
+          from pathlib import Path
+          import sys
+          records = Path(sys.argv[1]).read_bytes().split(b'\0')
+          expected = sorted(Path(sys.argv[2]).read_bytes().splitlines())
+          got = []
+          for row in records[:-1]:
+              fields = row.split(b'\t', 2)
+              if len(fields) != 3 or not all(field.isdigit() for field in fields[:2]) or not fields[2]:
+                  raise SystemExit('patch includes binary, rename, or unexpected record')
+              got.append(fields[2])
+          if records[-1] or sorted(got) != expected:
+              raise SystemExit('patch does not target exactly the fifty-nine approved source/test paths')
+          PY
+          git -C "$work" apply --check --index "$patch"
+          git -C "$work" apply --index "$patch"
+          git -C "$work" diff --cached --check
+          git -C "$work" diff --cached --name-only --no-renames "$AUDITED_BASE_SHA" | LC_ALL=C sort > "$gate/applied-paths"
+          LC_ALL=C sort "$gate/allowed-playable-paths" | diff -u - "$gate/applied-paths"
+          while IFS= read -r path; do
+            [[ "$(git -C "$work" ls-files --stage -- "$path" | cut -d ' ' -f 1)" == 100644 ]]
+          done < "$gate/allowed-playable-paths"
+          git -C "$work" diff --cached --exit-code "$AUDITED_BASE_SHA" -- world/package.json world/package-lock.json .github
+          applied="$(git -C "$work" write-tree)"
+          [[ "$applied" == "$EXPECTED_PATCHED_TREE" ]]
+          printf 'tree=%s\nsha256=%s\n' "$applied" "$EXPECTED_PATCH_SHA256" >> "$GITHUB_OUTPUT"
+      - name: Set up exact Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_PIN }}
+      - name: Syntax-check the fifty-nine patched modules and carrier smoke
+        id: syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(node --version)" == "v$NODE_PIN" ]]
+          while IFS= read -r path; do
+            case "$path" in
+              *.js|*.mjs|*.cjs) node --check "$TGG_GATE_DIR/source/$path" ;;
+              world/src/world/game/studio-2027.css) ;; # Parsed by the required Vite build below.
+              *) echo "no syntax gate defined for $path" >&2; exit 1 ;;
+            esac
+          done < "$TGG_GATE_DIR/allowed-playable-paths"
+          node --check "$TGG_GATE_DIR/first-playable-smoke.mjs"
+          node --check "$TGG_GATE_DIR/chester-road-smoke.mjs"
+          node --check "$TGG_GATE_DIR/verify-472-pedal-pixels.mjs"
+          node --check "$TGG_GATE_DIR/verify-687-licensed-outfits.cjs"
+          node --check "$TGG_GATE_DIR/verify-west-end-northbound.mjs"
+          node --check "$TGG_GATE_DIR/beta-watch/scripts/ai_beta_watch.mjs"
+      - name: Install only the pinned World lockfile dependencies
+        id: install
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source"
+          git diff --exit-code "$AUDITED_BASE_SHA" -- world/package.json world/package-lock.json
+          cd world
+          npm ci --no-audit --no-fund
+      - name: Test full World Node suite in disposable source
+        id: unit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          npm test
+      - name: Test offline Review Bridge and human release hold
+        id: review-bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source"
+          sudo unshare --net -- runuser -u "$(id -un)" -- "$(command -v node)" --test \
+            tgg-autopilot/v1/draft-evidence-filter.test.mjs tgg-review/release-evidence.test.mjs
+      - name: Build World in disposable source
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          npm run build
+      - name: Select trusted runner-installed Chromium or Chrome (no downloads)
+        id: runner-browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner_browser='' browser_version='' product=''
+          for entry in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable; do
+            [ -x "$entry" ] || continue
+            path="$(readlink -f -- "$entry")"
+            case "$path" in
+              /usr/local/share/chromium/chrome-linux/chrome) expected=Chromium ;;
+              /opt/google/chrome/google-chrome) expected='Google Chrome' ;;
+              *) continue ;;
+            esac
+            [[ -f "$path" && -x "$path" && "$(stat -c '%u' -- "$path")" == 0 ]] || continue
+            # No group/world write bit: the path must come from the runner image.
+            mode="$(stat -c %a -- "$path")"
+            [[ "$mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 0022) == 0 )) || continue
+            version="$(env -i HOME="$HOME" PATH=/usr/bin:/bin timeout 10 "$path" --version)" || continue
+            [[ "$version" =~ ^(Chromium|Google\ Chrome)\ ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+) ]] || continue
+            [[ "${BASH_REMATCH[1]}" == "$expected" ]] || continue
+            product="${BASH_REMATCH[1]}"
+            browser_version="${BASH_REMATCH[2]}"
+            runner_browser="$path"
+            break
+          done
+          if [[ -z "$runner_browser" ]]; then
+            echo 'No trusted runner-installed Chromium or Google Chrome found; refusing fallback download.' >&2
+            exit 1
+          fi
+          printf '%s\n%s\n%s\n' "$runner_browser" "$product" "$browser_version" > "$TGG_GATE_DIR/runner-browser.txt"
+          printf '%s %s (%s)\n' "$product" "$browser_version" "$runner_browser"
+          printf 'path=%s\nproduct=%s\nversion=%s\n' "$runner_browser" "$product" "$browser_version" >> "$GITHUB_OUTPUT"
+      - name: Open exact built World with only loopback available
+        id: browser
+        if: ${{ success() && steps.apply-lock.outputs.tree != env.VERIFIED_BROWSER_TREE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          for variant in studio callback; do
+            sudo -n unshare --net -- bash -ceu '
+              ip link set dev lo up
+              test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+              exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
+                "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}" "${12}"
+            ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/first-playable-smoke.mjs" \
+               "$PWD/dist" "$GITHUB_SHA" "$EXPECTED_PATCHED_TREE" "$TGG_GATE_DIR/browser-$variant.json" "${installed[@]}" "$variant"
+          done
+          jq --slurp '{chapter2_paths:.}' "$TGG_GATE_DIR/browser-studio.json" "$TGG_GATE_DIR/browser-callback.json" > "$TGG_GATE_DIR/browser.json"
+      - name: Drive the Chester Exit 78 loopback fixture using real keyboard input
+        id: chester
+        if: ${{ success() && steps.browser.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin bash -seu -- "$3" "$4" "$5" "$6"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/chester-road-smoke.mjs" \
+             "$TGG_GATE_DIR/chester-road" "${installed[0]}" <<'ROAD'
+          set -o pipefail
+          python3 -m http.server 4177 --bind 127.0.0.1 --directory dist > /dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4177/world.html > /dev/null 2>&1; then ready=1; break; fi
+            sleep 0.2
+          done
+          [[ "$ready" == 1 ]]
+          "$1" "$2" http://127.0.0.1:4177/world.html "$3" "$4"
+          ROAD
+      - name: Drive West End northbound through an observed green light
+        id: west
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin bash -seu -- "$3" "$4" "$5" "$6"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/verify-west-end-northbound.mjs" \
+             "$TGG_GATE_DIR/west-end.json" "${installed[0]}" <<'ROAD'
+          set -o pipefail
+          python3 -m http.server 4177 --bind 127.0.0.1 --directory dist > /dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4177/world.html > /dev/null 2>&1; then ready=1; break; fi
+            sleep 0.2
+          done
+          [[ "$ready" == 1 ]]
+          "$1" "$2" http://127.0.0.1:4177/world.html "$3" "$4"
+          ROAD
+      - name: Render both intact footwells using the real factory model
+        id: pedals
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner-browser.outcome == 'success' && steps.browser.outcome == 'success' && steps.apply-lock.outputs.tree != env.VERIFIED_BROWSER_TREE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin "$3" "$4" "$5" "$6" "$7"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/verify-472-pedal-pixels.mjs" \
+             "$PWD" "$TGG_GATE_DIR/pedal-472-evidence" "${installed[0]}"
+      - name: Render the licensed rig and continue each outfit
+        id: outfits
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner-browser.outcome == 'success' && (steps.browser.outcome == 'success' || steps.apply-lock.outputs.tree == env.VERIFIED_BROWSER_TREE) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$TGG_GATE_DIR/source/world"
+          mapfile -t installed < "$TGG_GATE_DIR/runner-browser.txt"
+          [[ "${#installed[@]}" == 3 ]]
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin \
+               "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$TGG_GATE_DIR/verify-687-licensed-outfits.cjs" \
+              "$PWD/dist" "$GITHUB_SHA" "$EXPECTED_PATCHED_TREE" "$TGG_GATE_DIR/outfit-687-evidence" "${installed[@]}"
+      - name: Recheck carrier, main, base and exact staged tree
+        id: recheck
+        if: ${{ !cancelled() && steps.apply-lock.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$TGG_GATE_DIR/check-refs"
+          work="$TGG_GATE_DIR/source"
+          [[ "$(git -C "$work" rev-parse HEAD)" == "$AUDITED_BASE_SHA" &&
+             "$(git -C "$work" write-tree)" == "$EXPECTED_PATCHED_TREE" ]]
+          git -C "$work" diff --exit-code -- . ":(exclude)world/public/game-runtime.js"
+      - name: Build and prove the localhost-only ZIP
+        id: package-preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          gate="$TGG_GATE_DIR"
+          work="$gate/source"
+          preview="$gate/preview-overlay"
+          dest="$gate/localhost-preview"
+          package_path="$gate/tgg-world-867-localhost.zip"
+          mkdir "$preview"
+          git -C "$work" archive "$EXPECTED_PATCHED_TREE" world | tar -x -C "$preview"
+          ln -s "$work/world/node_modules" "$preview/world/node_modules"
+          python3 "$gate/pack-localhost-preview.py" prepare "$preview/world"
+          mapfile -t installed < "$gate/runner-browser.txt"
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            cd "$1"
+            exec runuser -u "$2" -- env -i HOME="$3" PATH="$4:/usr/bin:/bin" "$4/npm" run build
+          ' bash "$preview/world" "$(id -un)" "$HOME" "$(dirname "$(command -v node)")"
+          python3 "$gate/pack-localhost-preview.py" package "$preview/world/dist" --dest "$dest" \
+            --archive "$package_path" --kit "$gate/beta-watch" --tree "$EXPECTED_PATCHED_TREE" --carrier "$GITHUB_SHA" --run "$GITHUB_RUN_ID"
+          python3 -m zipfile -t "$package_path"
+          extracted="$gate/localhost-zip-proof"
+          mkdir "$extracted"
+          python3 -m zipfile -e "$package_path" "$extracted"
+          (cd "$extracted" && sha256sum --quiet -c SHA256SUMS)
+          sudo -n unshare --net -- bash -ceu '
+            ip link set dev lo up
+            test "$(ip -o link show | cut -d: -f2 | tr -d " ")" = lo
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/bin:/bin "$3" "$4" "$5" "$6" "$7"
+          ' bash "$(id -un)" "$HOME" "$(command -v node)" "$gate/verify-localhost-preview.mjs" \
+            "$extracted" "$work/world/node_modules/playwright/index.mjs" "${installed[0]}"
+          bash "$gate/check-refs"
+          printf 'zip=%s\n' "$package_path" >> "$GITHUB_OUTPUT"
+      - name: Upload verified localhost ZIP only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tgg-world-867-localhost
+          path: ${{ steps.package-preview.outputs.zip }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Record exact source and checks receipt
+        if: always()
+        shell: bash
+        env:
+          S_EVENT: ${{ steps.event.outcome }}
+          S_CARRIER: ${{ steps.carrier.outcome }}
+          S_APPLY: ${{ steps.apply-lock.outcome }}
+          ACTUAL_TREE: ${{ steps.apply-lock.outputs.tree }}
+          ACTUAL_PATCH: ${{ steps.apply-lock.outputs.sha256 }}
+          S_SYNTAX: ${{ steps.syntax.outcome }}
+          S_INSTALL: ${{ steps.install.outcome }}
+          S_UNIT: ${{ steps.unit.outcome }}
+          S_REVIEW_BRIDGE: ${{ steps.review-bridge.outcome }}
+          S_BUILD: ${{ steps.build.outcome }}
+          S_RUNNER_BROWSER: ${{ steps.runner-browser.outcome }}
+          RUNNER_BROWSER_PATH: ${{ steps.runner-browser.outputs.path }}
+          RUNNER_BROWSER_PRODUCT: ${{ steps.runner-browser.outputs.product }}
+          RUNNER_BROWSER_VERSION: ${{ steps.runner-browser.outputs.version }}
+          S_BROWSER: ${{ steps.browser.outcome }}
+          S_WEST: ${{ steps.west.outcome }}
+          S_CHESTER: ${{ steps.chester.outcome }}
+          S_PEDALS: ${{ steps.pedals.outcome }}
+          S_OUTFITS: ${{ steps.outfits.outcome }}
+          S_RECHECK: ${{ steps.recheck.outcome }}
+        run: |
+          set -euo pipefail
+          receipt="$(mktemp "$RUNNER_TEMP/tgg-first-playable-receipt.XXXXXXXX")"
+          jq -n \
+            --arg repo "$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF" --arg carrier "$GITHUB_SHA" \
+            --arg base_ref "$AUDITED_BASE_REF" --arg base "$AUDITED_BASE_SHA" --arg main "$MAIN_PIN" \
+            --arg patch "$EXPECTED_PATCH_SHA256" --arg tree "$EXPECTED_PATCHED_TREE" \
+            --arg applied "$ACTUAL_TREE" --arg patch_observed "$ACTUAL_PATCH" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg node "$NODE_PIN" \
+            --arg image_os "${ImageOS:-unknown}" --arg image_version "${ImageVersion:-unknown}" \
+            --arg event "$S_EVENT" --arg scope "$S_CARRIER" --arg apply "$S_APPLY" --arg syntax "$S_SYNTAX" \
+            --arg review_bridge "$S_REVIEW_BRIDGE" --arg install "$S_INSTALL" --arg unit "$S_UNIT" --arg build "$S_BUILD" --arg runner_browser "$S_RUNNER_BROWSER" \
+            --arg executable "$RUNNER_BROWSER_PATH" --arg product "$RUNNER_BROWSER_PRODUCT" --arg version "$RUNNER_BROWSER_VERSION" \
+            --arg browser "$S_BROWSER" --arg chester "$S_CHESTER" --arg west "$S_WEST" --arg pedals "$S_PEDALS" --arg outfits "$S_OUTFITS" --arg recheck "$S_RECHECK" \
+            '{repository:$repo,ref:$ref,carrier_sha:$carrier,base_ref:$base_ref,base_sha:$base,pinned_main:$main,
+              expected_patch_sha256:$patch,expected_tree:$tree,applied_tree:($applied|select(length>0)//null),
+              verified_patch_sha256:($patch_observed|select(length>0)//null),run_id:$run,run_attempt:$attempt,
+              runner:{label:"ubuntu-latest",image_os:$image_os,image_version:$image_version,node_pin:$node},
+              browser_executable:{path:$executable,product:$product,version:$version},
+              checks:{event:$event,carrier:$scope,checked_apply:$apply,syntax:$syntax,npm_ci:$install,world_test:$unit,
+                world_build:$build,review_bridge_tests:$review_bridge,runner_browser_selection:$runner_browser,chapter2_continue_and_fake_origin_isolation:$browser,chester_road:$chester,west_end_northbound:$west,pedal_diagnostic_pixels:$pedals,outfit_live_rig_pixels:$outfits,refs_after:$recheck}}' > "$receipt"
+          if [[ "$S_BROWSER" == skipped && "$ACTUAL_TREE" == "$VERIFIED_BROWSER_TREE" ]]; then
+            jq --arg run "$VERIFIED_BROWSER_RUN" --arg tree "$ACTUAL_TREE" '. + {prior_verified_continue_and_road_run:{run:$run,exact_source_tree:$tree,not_rerun_in_this_attempt:true}}' "$receipt" > "$receipt.prior"
+            mv "$receipt.prior" "$receipt"
+          fi
+          if [[ "$S_PEDALS" == skipped && "$ACTUAL_TREE" == "$VERIFIED_BROWSER_TREE" ]]; then
+            jq --arg run "$VERIFIED_PEDAL_RUN" --arg tree "$ACTUAL_TREE" '. + {prior_verified_pedal_diagnostic_run:{run:$run,exact_source_tree:$tree,not_rerun_in_this_attempt:true}}' "$receipt" > "$receipt.pedals"
+            mv "$receipt.pedals" "$receipt"
+          fi
+          if [[ "$S_BROWSER" == success && -n "${TGG_GATE_DIR:-}" && -s "$TGG_GATE_DIR/browser.json" ]]; then
+            jq --slurpfile browser "$TGG_GATE_DIR/browser.json" '. + {browser:$browser[0]}' "$receipt" > "$receipt.final"
+            mv "$receipt.final" "$receipt"
+          fi
+          { printf '### First playable slice — isolated gate receipt\n\n'; printf '%sjson\n' '```'; cat "$receipt"; printf '%s\n' '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$receipt"

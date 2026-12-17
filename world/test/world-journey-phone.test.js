@@ -150,6 +150,11 @@ test('the Chester gate starts the local drive home at the Chester end', () => {
   assert.equal(session.guidance().remaining, 288, 'the trip home is the gate, not the next sign');
 
   place(session, 25, 10, Math.PI);
+  assert.equal(session.guidance().scene, 'scene-corridor', 'an off-road same-latitude position is not an entrance');
+
+  place(session, 0, 13, Math.PI);
+  assert.equal(session.guidance().scene, 'scene-corridor', 'stay in the corridor before crossing the paved gate');
+  place(session, 0, 10, Math.PI);
   const arrived = session.guidance();
   assert.equal(arrived.scene, 'scene-neighborhood', 'the return gate loads Main Street');
   assert.match(arrived.destination, /Chester/);
@@ -178,7 +183,7 @@ test('Map can route to the home from Chester; route ends inside, not in the gara
   session.debugSetVan(FAMILY_RETURN_POINTS.mouth.x,13.8,Math.PI);
   const frames=(n)=>{ for(let i=0;i<n;i++) session.debugTick(1/60); };
   frames(100);
-  for (let i=0; i<550 && session.debugDriveState().z>3.45; i++) {
+  for (let i=0; i<1050 && session.debugDriveState().z>3.45; i++) {
     hud.touchState.y=session.debugDriveState().speed<2.45?-1:0;
     frames(1);
   }
@@ -269,7 +274,8 @@ test('normal steering drives from the physical I-77 handoff through Chester into
   path.push([bay.x,7],[bay.x,3.7]);
   let segment=0;
   let handoff=false;
-  for(let frame=0;frame<1600;frame++){
+  const returnFrameBudget = 1600 + Math.ceil(Math.max(0,start.x-49) / 3.5*60);
+  for(let frame=0;frame<returnFrameBudget;frame++){
     const car=session.debugDriveState();
     if(session.sceneName==='family-home'){
       handoff=true;

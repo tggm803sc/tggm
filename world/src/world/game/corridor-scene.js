@@ -1,4 +1,6 @@
-import { corridorTrafficClearance, corridorTrafficYield } from './corridor-traffic-clearance.js';
+import { mountExit65Gantry } from './chester-sc9-rural.js';
+import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
+import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
 /**
  * I-77 North, Chester → Charlotte: a manually drivable corridor.
  *
@@ -23,9 +25,13 @@ import { createTree, createGrassClump, createBush } from './vegetation.js';
 import { batchStaticScene } from './static-batch.js';
 import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corridor-restroom.js';
 
-import { planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
+import { clipCorridorPaintOutsideX, planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
 
 const LENGTH = 900;
+const CHESTER_TRAFFIC_ENTRY_Z = 40;
+// A northbound wrap in the outside lane must land on the mainline, not
+// emerge behind the southbound Exit 78 crossing from an unpaved position.
+const CHESTER_OUTER_TRAFFIC_ENTRY_Z = 112;
 
 // Population extracts draw scenery, not extra drivable lanes. Keep each
 // extract's buildings and streets near its own leg of the compressed highway.
@@ -318,6 +324,9 @@ export function buildCorridor({ settings = {} } = {}) {
   // the road that becomes I-77. Everything here is paint or gravel above the
   // existing pavement; no ground box moves and no collider is added.
   const gravel = material('#6d675c', { roughness: 1 });
+  const outbound=buildChesterOutboundApproach({roadMat});
+  root.add(outbound.root);grounds.push(...outbound.grounds);colliders.push(...outbound.colliders);
+  mountExit65Gantry(root);
   root.add(box(2.2, 0.05, 86, gravel, [-6.1, 0.03, 43]));
   root.add(box(2.2, 0.05, 86, gravel, [6.1, 0.03, 43]));
   guardRail(root, -8.4, 6, 80);
@@ -350,7 +359,6 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(0.3, 7.2, 0.3, material('#767d83', { metalness: 0.4 }), [-0.9, 3.6, 190]));
   root.add(box(0.3, 7.2, 0.3, material('#767d83', { metalness: 0.4 }), [33.4, 3.6, 190]));
   root.add(box(35, 0.35, 0.35, material('#767d83', { metalness: 0.4 }), [16.2, 7.2, 190]));
-  signBoard(root, 'I-77 NORTH\nCharlotte', { x: 12.2, y: 5.95, z: 189, w: 6.8, h: 2.3 });
   signBoard(root, 'Rock Hill  12\nFort Mill  20', { x: 25.4, y: 5.95, z: 189, w: 6.4, h: 2.1 });
 
   addOverpasses(root, colliders, roadMat);
@@ -378,11 +386,17 @@ export function buildCorridor({ settings = {} } = {}) {
       root.add(deck);
       serviceRoads.push({ from, to, width: 8.2, label });
       for (const side of [-1, 1]) {
-        paintBox(root, {
+        const paint = {
           x: x + Math.cos(rotation) * side * 3.7,
           z: z - Math.sin(rotation) * side * 3.7,
           w: 0.22, d: d - 1.5, y: 0.092, color: side === 1 ? LANE_YELLOW : LANE_WHITE, rotation,
-        });
+        };
+        // The southbound Richburg entrance and return share the through lane
+        // briefly. Trim the visual stripe, not the deck or drivable surface.
+        const visible = tag === 'richburg-south-ramp'
+          ? clipCorridorPaintOutsideX(paint, SOUTH.maxX)
+          : paint;
+        if (visible) paintBox(root, visible);
       }
       // Small footprint strips approximate the diagonal deck for ground queries.
       const slices = Math.ceil(d / 3);
@@ -951,11 +965,25 @@ export function buildCorridor({ settings = {} } = {}) {
         car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
         const intended = car.speed * delta;
         const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
-        car.z += travel * car.direction;
+        const nextZ = car.z + travel * car.direction;
         if (travel < intended && delta > 0) car.speed = travel / delta;
-        if (car.direction > 0 && car.z > LENGTH + 20) {
-          car.z = 40;
-          car.speed = car.baseSpeed;
+        if (car.direction > 0 && nextZ > LENGTH + 20) {
+          // Still at the far end: a continuous-travel clearance check here
+          // cannot protect the Chester landing after this discontinuous move.
+          const landing = car.x > (LANES_N[1] + LANES_N[2]) / 2
+            ? CHESTER_OUTER_TRAFFIC_ENTRY_Z
+            : CHESTER_TRAFFIC_ENTRY_Z;
+          const occupied = corridorTrafficWrapOccupied(car, playerVehicle, landing) ||
+            (landing === CHESTER_OUTER_TRAFFIC_ENTRY_Z && traffic.some(other =>
+              other !== car && corridorTrafficWrapOccupied(car, other, landing)));
+          if (occupied) {
+            car.speed = 0;
+          } else {
+            car.z = landing;
+            car.speed = car.baseSpeed;
+          }
+        } else {
+          car.z = nextZ;
         }
         if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
         car.mesh.position.set(car.x, 0.04, car.z);
@@ -965,6 +993,13 @@ export function buildCorridor({ settings = {} } = {}) {
       }
     },
     map: {
+      // The paved departure mouths, not the earlier sign, define a missed exit.
+      homewardExit: {
+        label: CORRIDOR_LANDMARKS.exit84.label,
+        south: { ...SOUTH },
+        rampMouthZ: RETURN_ROAD.from.z,
+        ramps: [{ from: OFF_RAMP.diverge, to: OFF_RAMP.join, width: OFF_RAMP.width }, RETURN_ROAD],
+      },
       roads: [
         { from: { x: 0, z: 0 }, to: { x: 0, z: 86 }, width: 10 },
         { from: { x: 7, z: 86 }, to: { x: 7, z: LENGTH }, width: 13 },

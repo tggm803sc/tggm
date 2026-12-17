@@ -17,16 +17,17 @@ after(() => dom.restore());
 test('Chester has authored sign textures for every house, business, bus and exit', () => {
   const { root } = buildNeighbourhood({ settings: { quality: 'low' } });
   const required = [...HOUSES, ...STORES].map(row => 'chester-sign-' + row.id);
-  required.push('chester-sign-bus-stop', 'sign-sc9-east', 'chester-highway-exit-sign');
+  required.push('chester-sign-bus-stop', 'sign-sc9-east');
   const result = auditSceneSigns(root, { required });
   assert.deepEqual(result.issues, []);
   assert.ok(result.checked >= required.length);
+  assert.equal(root.getObjectByName('chester-highway-exit-sign'),undefined);
 });
 
 test('I-77 guide signs have complete text, textures and geometry', () => {
   const { root } = buildCorridor({ settings: { quality: 'low' } });
   const result = auditSceneSigns(root, { required: [
-    'corridor-sign-i-77-north-charlotte',
+    'i77-exit-65-north-gantry',
     'corridor-sign-exit-82-rock-hill',
     'corridor-sign-welcome-to-north-carolina',
     'corridor-sign-721-east-apartments',

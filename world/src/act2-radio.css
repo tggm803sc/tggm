@@ -1,0 +1,44 @@
+.act2-radio-overlay {
+  --act2-radio-accent: #b9ed86;
+  position: fixed; inset: 0; z-index: 1000;
+  display: grid; place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: #080d17db; color: #f3f5fb;
+  font: 400 16px/1.45 system-ui, sans-serif; overscroll-behavior: contain;
+}
+.act2-radio-overlay * { box-sizing: border-box; }
+.act2-radio-panel {
+  width: min(100%, 650px); max-height: 100%; overflow-y: auto;
+  background: #161c27; border: 1px solid #485565; border-radius: 16px;
+  box-shadow: 0 22px 76px #0009; padding: clamp(16px, 4vw, 32px);
+}
+.act2-radio-head { position: relative; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 22px; }
+.act2-radio-head > h2 { flex: 1 1 230px; font-size: clamp(25px, 5vw, 38px); margin: 0; letter-spacing: -0.04em; }
+.act2-radio-eyebrow { flex: 1 0 100%; color: var(--act2-radio-accent); text-transform: uppercase; font-size: 0.73rem; font-weight: 700; letter-spacing: 0.15em; margin: 0; }
+.act2-radio-track { margin: 4px 0; font-size: clamp(20px, 4vw, 30px); line-height: 1.18; overflow-wrap: anywhere; }
+.act2-radio-content { display: grid; gap: 12px; }
+.act2-radio-content p, .act2-radio-content h3 { margin: 0; }
+.act2-radio-actions { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+.act2-radio-actions > button { flex: 1 1 auto; }
+.act2-radio-panel button {
+  color: #101523; background: var(--act2-radio-accent); border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+  min-height: 44px; padding: 8px 12px; font: 650 15px/1.24 system-ui, sans-serif; touch-action: manipulation;
+}
+.act2-radio-panel button.act2-radio-quiet { color: #f3f5fb; background: #263245; border-color: #50627b; }
+.act2-radio-panel button[aria-pressed="true"] { color: #101523; background: var(--act2-radio-accent); border-color: transparent; }
+.act2-radio-panel button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.act2-radio-panel button:disabled { opacity: 0.58; cursor: default; }
+.act2-radio-show, .act2-radio-announcer, .act2-radio-notice { color: #c5cdd9; }
+.act2-radio-announcer { min-height: 2.8em; }
+.act2-radio-notice { font-size: 0.92rem; min-height: 1.45em; margin: 10px 0 0; }
+.act2-radio-on-air { color: var(--act2-radio-accent); font-size: 0.82rem; font-weight: 700; }
+.act2-radio-progress { display: block; width: 100%; height: 9px; accent-color: var(--act2-radio-accent); }
+.act2-radio-cues { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0; margin: 0; list-style: none; }
+.act2-radio-cue {
+  text-align: center; display: grid; place-items: center; min-height: 38px; padding: 2px; border-radius: 6px;
+  border: 1px solid #566578; background: #232e41; font-size: clamp(11px, 2.9vw, 15px);
+}
+.act2-radio-cue[data-result="hit"] { border-color: #94d6ab; color: #94d6ab; }
+.act2-radio-cue[data-result="miss"] { border-color: #bd7c7c; color: #ddb4b4; }
+.act2-radio-cue[data-active="true"] { border-color: transparent; background: var(--act2-radio-accent); color: #101523; font-weight: 700; }
