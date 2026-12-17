@@ -311,6 +311,11 @@
     <div id="world-root"></div>
     <noscript>TGG World requires JavaScript and WebGL.</noscript>
     <script type="module" src="/src/world/main.js"></script>
+    <script type="module">
+      if (new URLSearchParams(location.search).get('tggFrameCapture') === '1') {
+        import('/src/world/device-lab/frame-capture.js').then(({ installFrameCapture }) => installFrameCapture());
+      }
+    </script>
     <!-- TGG Avatar Studio: a local-first workspace with no key or provider. -->
     <script type="module" src="/src/world/studio/launcher.js"></script>
   </body>
