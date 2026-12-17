@@ -230,6 +230,18 @@ export function realisticLightingExposure(value, { optedIn = false, constrained 
   return optedIn && !constrained && !isWeakGpu(renderer) ? value * 0.94 : value;
 }
 
+// A second attempt is narrow: some mobile drivers reject a preferred
+// context but accept a conservative one. Do not downgrade the desktop path
+// or mask unrelated renderer errors.
+export function createGameplayRenderer(make, { antialias, mobile }) {
+  try {
+    return make({ antialias, powerPreference: 'high-performance', alpha: false });
+  } catch (error) {
+    if (!mobile || !/WebGL context/i.test(String(error?.message || error))) throw error;
+    return make({ antialias: false, powerPreference: 'low-power', alpha: false });
+  }
+}
+
 export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false }) {
   // No extra passes, lights, shadows or texture cost. Keep the mobile contract intact.
   const mobileDevice = detectProfile() === 'mobile';
@@ -242,10 +254,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   // Antialias is a context attribute. The device contract leaves it intact:
   // the weak legacy "mobile" alias and the low profile both start without AA.
-  const renderer = new THREE.WebGLRenderer({
+  const renderer = createGameplayRenderer((attrs) => new THREE.WebGLRenderer(attrs), {
     antialias: settings.antialias,
-    powerPreference: 'high-performance',
-    alpha: false,
+    mobile: mobileDevice || settings.mobile,
   });
   // Inspect the gameplay renderer itself. A probe canvas used to allocate a
   // second context, then deliberately lose it before any frame could be shown.
