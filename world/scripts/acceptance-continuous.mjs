@@ -18,7 +18,7 @@
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
-import { TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -641,9 +641,6 @@ async function driveToCharlotte() {
     await walkTo(-5.6, 9.6, { tolerance: 1.7, timeout: 30000, label: 'legacy driveway car' });
     await interact(/get in your car/i, 'load');
     await waitForSeatedDriver('legacy driveway car');
-  } else {
-    const outbound=await drive();
-    await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,10.7],[47,11.95]],{cruise:4.8,tolerance:2.1});
   }
   const seated = await drive();
   const loadedDone = await moving();
@@ -651,23 +648,22 @@ async function driveToCharlotte() {
   if (seated.mode !== 'vehicle') fail('vehicle:enter', 'E did not put the player in the car');
   if (loadedDone.length !== 10) fail('moving-day:load', `expected 10 steps after loading the car, got ${loadedDone.length}: ${loadedDone.join(',')}`);
 
+  // A fixed W-only heading from the garage drifted over the double yellow
+  // into westbound traffic. Steer the real eastbound lane through the gate;
+  // leave all traffic braking, speed limits and collision response enabled.
+  const eastboundZ=CHESTER_BLOCK.mainZ-2.45;
+  if ((await scene()) === 'scene-family-home') {
+    await driveUntil('w', currentScene => currentScene === 'scene-neighborhood', 'garage:legacy-town-handoff');
+  }
+  const outbound=await drive();
+  await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,eastboundZ],[47,eastboundZ]],{cruise:4.8,tolerance:1.75});
+  const aligned=await drive();
+  await followRoad('chester:i77-lane-follow',[[aligned.x,aligned.z],[62,eastboundZ],[TOWN_EXIT.triggerX+5,eastboundZ]],
+    {expectedHandoff:'scene-corridor',cruise:7.5,tolerance:1.4});
+  await skipCinematic('interstate');
+  record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
+  await captureCheckpoint('interstate');
   await controls.down('w');
-  let entered = false;
-  for (let second = 1; second <= 120; second += 1) {
-    await page.waitForTimeout(1000);
-    if (second % 10 === 0) console.log('CHESTER', second, JSON.stringify(await drive()));
-    if ((await scene()) === 'scene-corridor') {
-      entered = true;
-      await skipCinematic('interstate');
-      record('i77:entered', { second, speed: (await drive()).speed, position: await pose().then((p) => p.player) });
-      await captureCheckpoint('interstate');
-      break;
-    }
-  }
-  if (!entered) {
-    await controls.up('w');
-    throw new Error(`Main Street did not hand over to the corridor: ${JSON.stringify(await drive())}`);
-  }
 
   for (let second = 1; second <= 240; second += 1) {
     await page.waitForTimeout(1000);
