@@ -25,6 +25,7 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { SCENE_PMREM_SIGMA } from '../../core/environment-lighting.js';
 import { h } from '../../ui/dom.js';
 import {
   APPEARANCE,
@@ -536,7 +537,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     // Three directional lights alone leave every surface reading as flat clay.
     const pmrem = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(room, 0.04).texture;
+    scene.environment = pmrem.fromScene(room, SCENE_PMREM_SIGMA).texture;
     scene.environmentIntensity = 0.3;
     room.dispose?.();
     pmrem.dispose();

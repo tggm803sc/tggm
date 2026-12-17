@@ -10,6 +10,8 @@
  * avenue runs north into Crown Heights.
  */
 
+import { UPTOWN_CLUBS, uptownDoor } from '../uptown-club-catalog.js';
+
 export const DISTRICT_ID = 'midtown';
 export const DISTRICT_NAME = 'Midtown Meridian';
 export const DISTRICT_BOUNDS = { minX: -150, maxX: 150, minZ: -152, maxZ: 206 };
@@ -113,6 +115,8 @@ export const DISTRICT_BUILDINGS = [
     landmarkId: 'the-crown',
     custom: 'crown',
   },
+  ...UPTOWN_CLUBS.map(({id,name,x,z,w,d,height})=>({id,name,x,z,w,d,height,
+    style:'venue',storefront:true,landmarkId:id,roofPlant:false})),
 ];
 
 /**
@@ -128,7 +132,7 @@ export const DISTRICT_BUILDINGS = [
  * reach of a door connector — so its door needs a path down the forecourt rather
  * than a wider snap radius that would claim pavements it cannot reach.
  */
-export const FORECOURT_LINKS = ['studio-808'].map((id) => {
+export const FORECOURT_LINKS = ['studio-808',...UPTOWN_CLUBS.map(club=>club.id)].map((id) => {
   const building = DISTRICT_BUILDINGS.find((entry) => entry.id === id);
   const road = DISTRICT_ROADS.find((entry) => entry.id === 'studio-row');
   // The kerb on the building's side of the road, not simply the far one: Studio
@@ -423,6 +427,9 @@ export const DISTRICT_LANDMARKS = [
     entrance: { x: 20, z: 180 },
     marker: '#ff3f7f',
   },
+  ...UPTOWN_CLUBS.map(club=>({id:club.id,name:club.name,kind:'venue',
+    opportunity:`Uptown Charlotte · late-night sets · ${club.promoter} books the room`,
+    x:club.x,z:club.z,entrance:uptownDoor(club),marker:club.color})),
 ];
 
 /**

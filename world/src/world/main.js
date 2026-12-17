@@ -1,3 +1,4 @@
+import { settleResidencyShow } from './uptown-residency.js';
 import { applyMogulAction } from './mogul-empire.js';
 import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
 import { completeBatchBConvoy } from './batch-b-convoy.js';
@@ -1745,6 +1746,23 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
+      },
+      onUptownShow: (show) => {
+        const previous=RUNTIME.save;
+        const settled=settleResidencyShow(previous,show);
+        if (!settled.ok) return settled;
+        const result=settled.result;
+        RUNTIME.save=pushAlert(settled.save,{
+          kind:'venue',title:`${venueById(result.venueId)?.name} · ${result.title}`,
+          body:`${result.promoter} · ${result.score}/100 · ${result.success?'$'+result.cash+' paid':'No payout'}${result.earnedVIP?' · VIP backstage unlocked':''}`,
+          section:'map',
+        });
+        const receipt=persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt.message||'Set could not be saved. Nothing was paid.'};
+        }
+        return {...settled,save:RUNTIME.save};
       },
       onCircuitShow: ({ save: next, result }) => {
         if (!next || !result) return RUNTIME.save;
