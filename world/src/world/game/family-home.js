@@ -63,7 +63,7 @@ export const HOME_ANCHORS = Object.freeze([
   { id: 'pack', label: 'Pack your belongings', prompt: 'Pack the boxes by the window wall', x: -6.0, z: -0.9, radius: 1.5 },
   { id: 'gear', label: 'Pack the music equipment', prompt: 'Unplug and pack the studio gear', x: -3.9, z: -4.6, radius: 1.5 },
   { id: 'family', label: 'Talk to your family', prompt: 'Talk to your mother', x: 5.2, z: 3.4, radius: 1.8 },
-  { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 7.2, z: 3.0, radius: 1.5 },
+  { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 7.2, z: 3.0, radius: 1.4 },
   { id: 'door', label: 'Leave home', prompt: 'Open the front door', x: 0, z: 6.6, radius: 1.5 },
   // The artifact, where a book would actually be: on the coffee table. It is
   // optional, it is not a mission, and the front door works whether or not you
@@ -81,11 +81,15 @@ export function homeRoomAt(x, z) {
 const BREAKFAST_PLATE_X = Object.freeze([5.63, 6.31]);
 const BREAKFAST_PLATE_Z = 4.55;
 const BREAKFAST_REACH = HOME_ANCHORS.find(anchor => anchor.id === 'breakfast').radius;
+const FAMILY_TABLE = Object.freeze({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2 });
 
 export function canReachFamilyBreakfast(x, z) {
-  return homeRoomAt(x, z)?.id === 'kitchen' && BREAKFAST_PLATE_X.some(
-    plateX => Math.hypot(x - plateX, z - BREAKFAST_PLATE_Z) <= BREAKFAST_REACH,
-  );
+  // Leave the west kitchen aisle to Denise and the north end clear for
+  // approaching a dining chair. Measurement starts at the real tabletop edge.
+  if (homeRoomAt(x, z)?.id !== 'kitchen' || x < FAMILY_TABLE.minX || (x <= 5.8 && z < 3.05)) return false;
+  const dx = Math.max(FAMILY_TABLE.minX - x, 0, x - FAMILY_TABLE.maxX);
+  const dz = Math.max(FAMILY_TABLE.minZ - z, 0, z - FAMILY_TABLE.maxZ);
+  return Math.hypot(dx, dz) <= BREAKFAST_REACH;
 }
 
 function floorSlab(room, y = 0, finish = null) {
@@ -694,7 +698,7 @@ function kitchen(root, colliders, withLight) {
 
   // Table and chairs where breakfast happens.
   const diningWood = pbrMaterial('walnut', { color: '#76533a' });
-  colliders.push({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2, tag: 'table' });
+  colliders.push({ ...FAMILY_TABLE, tag: 'table' });
   roundedProp(root, 'dining-table-top', [1.5, 0.07, 1], 0.025, diningWood, [6, 0.705, 4.7]);
   for (const x of [5.38, 6.62]) for (const z of [4.34, 5.06]) {
     root.add(box(0.075, 0.67, 0.075, diningWood, [x, 0.335, z]));

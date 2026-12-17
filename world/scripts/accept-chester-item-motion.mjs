@@ -87,7 +87,12 @@ try {
 
  // Stand at the overlapping table/chair spot. The meal wins while the
  // opening objective is pending; afterward the same chair is still usable.
- await open(ready,5.30,3.27);
+ await open(completeMovingDay(base,'wake',21).save,4.4,3.6);
+ await page.getByText(/Press E to talk to your mother/i).first().waitFor({state:'visible'});
+ await page.keyboard.press('e');
+ await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('family'));
+ assert.equal((await slot()).world.entry.movingDay.done.includes('breakfast'),false);
+ await page.evaluate(()=>window.__TGG_WORLD__.session.debugTeleport(5.30,3.27,0));
  await page.getByText(/Press E to eat something/i).first().waitFor({state:'visible'});
  await page.keyboard.press('e');
  await page.waitForFunction(()=>Number.isInteger(window.__TGG_WORLD__.save.world.life?.family?.mealDay));
@@ -142,7 +147,7 @@ try {
  await page.screenshot({path:out+'/chester-build-motion-preview.png'});
  assert.deepEqual(failures,[]);
  await writeFile(out+'/chester-item-motion.json',JSON.stringify({desktop:true,reducedMotionTouch:true,pickupFrames:active.length,
-  rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,familyMeal:true,seatedTouchMeal:true,unchangedRegularSave:true},null,2));
+  rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,talkedToDeniseBeforeBreakfast:true,familyMeal:true,seatedTouchMeal:true,unchangedRegularSave:true},null,2));
  console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and breakfast priority/sit/stand/seated ACT');
 } catch(error) {
  console.error(error);

@@ -3846,6 +3846,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return entry?.stage === 'family-home' && !entry.movingDay?.done?.includes('breakfast');
   }
 
+  function movingDayFamilyPending() {
+    const entry = save.world?.entry;
+    return entry?.stage === 'family-home' && !entry.movingDay?.done?.includes('family');
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     const chester=onChesterLot();
@@ -3860,16 +3865,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if(furnitureSeat){setSeatedPrompt();return;}
-    // A nearby dining chair is optional; don't consume the opening breakfast
-    // interaction while Jordan is standing within reach of the table.
-    if (familyInterior && !currentMissionId && footState.grounded &&
-        movingDayBreakfastPending()) {
-      const breakfast = sceneInfo?.homeAnchors?.find(anchor => anchor.id === 'breakfast');
-      if (breakfast && (canReachFamilyBreakfast(player.x, localZ) || distance(player, breakfast) <= breakfast.radius)) {
-        offerHomeAnchor(breakfast);
+    const breakfastReach = familyInterior && !currentMissionId && footState.grounded &&
+      canReachFamilyBreakfast(player.x, localZ);
+    if (familyInterior && !currentMissionId && footState.grounded && movingDayFamilyPending()) {
+      const family = sceneInfo?.homeAnchors?.find(anchor => anchor.id === 'family');
+      if (family && distance(player, family) <= family.radius) {
+        offerHomeAnchor(family);
         return;
       }
     }
+    // A fresh, face-to-face household conversation is not a chair prompt.
+    // Do not keep offering the same lines over breakfast after they were heard.
+    if (breakfastReach) {
+      const visits = readFamilyVisits(save).conversations;
+      const npc = npcs.find(person => person.mesh.visible &&
+        homeRoomAt(person.mesh.position.x, familyLocalZ(person.mesh.position.z))?.id === 'kitchen' &&
+        distance(player, person.mesh.position) <= .9 && visits[person.data.id] !== cityDay);
+      if (npc) {
+        setPrompt(npc.data.id === 'denise-stackhouse' ? 'Press E to talk to your mother' : 'Press E to talk to ' + npc.data.name);
+        if (interactPressed) {
+          interactPressed = false;
+          callbacks.onHomeAction?.(npc.data.id === 'denise-stackhouse' ? 'family' : 'family-talk:' + npc.data.id,
+            {save, sceneId:'scene-family-home', day:cityDay, hour:cityHour});
+        }
+        return;
+      }
+    }
+    const pendingBreakfast = breakfastReach && movingDayBreakfastPending() && !movingDayFamilyPending();
 
     if (currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&
         Math.hypot(player.x-12.5,player.z-5.2)<0.65&&
@@ -3883,6 +3905,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const seat = !currentMissionId && footState.grounded
       ? availableFurnitureSeat(bed ? [...seats, bed] : seats, player, solidColliders())
       : null;
+    if (pendingBreakfast && /^home-dining-/.test(seat?.id ?? '')) {
+      const breakfast = sceneInfo.homeAnchors.find(anchor => anchor.id === 'breakfast');
+      if (breakfast) {
+        offerHomeAnchor(breakfast);
+        return;
+      }
+    }
     if (seat && playerIdentityStatus !== 'loading') {
       setPrompt(seat.kind === 'sleep' ? 'Press E to sleep in your bed' : `Press E to sit on the ${seat.label}`);
       if (interactPressed) {
@@ -3929,7 +3958,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       [...anchors,{...CHAPTER_ONE_KIT,z:CHAPTER_ONE_KIT.z+(sceneInfo.familyPlotOffsetZ??0)}]:anchors;
     for (const anchor of openingAnchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
-      const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      if (anchor.id === 'family' && breakfastReach && !movingDayFamilyPending()) continue;
+      if (anchor.id === 'breakfast' && (!breakfastReach || movingDayFamilyPending())) continue;
+      const gap = anchor.id === 'breakfast' ? 0 : Math.hypot(player.x - anchor.x, player.z - anchor.z);
       if (anchor.id === 'first-night-close' &&
           (gap > anchor.radius || currentMissionId || Math.abs(player.y || 0) >= 0.55 || firstNightClosureStatus(save) !== 'ready')) continue;
       const rank = anchor.priority ?? 1;
@@ -6487,7 +6518,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Read reach from Jordan's seated body, not the standing capsule.
     // Objective completion is independent of the once-per-day meal reward.
     const seat = furnitureSeat.seat;
-    if (onChesterLot() && movingDayBreakfastPending() && !seatedChoices.done.has('eat') &&
+    if (onChesterLot() && movingDayBreakfastPending() && !movingDayFamilyPending() && !seatedChoices.done.has('eat') &&
         canReachFamilyBreakfast(seat.x, familyLocalZ(seat.z))) {
       return {kind:'eat', label:'Eat something'};
     }
@@ -6504,7 +6535,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         authored:shift?sceneInfo.seatedFixtures.map(row=>({...row,z:row.z-shift})):sceneInfo?.seatedFixtures,
         people:npcs.map(npc=>({id:npc.data.id,name:npc.data.name,visible:npc.mesh.visible,
           x:npc.mesh.position.x,z:npc.mesh.position.z-shift})),
-        permissions:{familyMeal:home&&readFamilyVisits(save).mealDay!==cityDay,
+        permissions:{familyMeal:home&&!movingDayFamilyPending()&&readFamilyVisits(save).mealDay!==cityDay,
           notebook:save.world?.entry?.chapterOneKit===true,drink:true,gear:true,
           talk:home||apartment},
       });
