@@ -9157,8 +9157,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     npcs.forEach((npc, index) => {
       const near = distance(player, npc.mesh.position);
       const time = engineElapsed + index * 1.7;
-      const talking = (near < 3.4 && hud.dialogueOpen) || npc === cinematicSpeakerActor ||
-        (npc===liveDialogue?.npc&&!liveDialogue.playerSpeaking&&liveDialogue.age<liveDialogue.duration-.32);
+      const talking = npc === cinematicSpeakerActor || (liveDialogue ?
+        npc===liveDialogue.npc&&!liveDialogue.playerSpeaking&&liveDialogue.age<liveDialogue.duration-.32 :
+        near<3.4&&hud.dialogueOpen);
       if(ambientSeating&&indoorSeating.present(npc,delta,time,talking,mealDelta))return;
       if (near < 7) {
         const yaw = Math.atan2(player.x - npc.mesh.position.x, player.z - npc.mesh.position.z);
