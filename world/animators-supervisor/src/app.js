@@ -1,4 +1,7 @@
 import { CLIP_CATALOG, RETARGET_PROFILES, REVIEW_GATES, ANIMATION_DEPARTMENTS, ANIMATION_WORKSPACES, createShot, approveShot, summarizeProduction, validateClipMetadata } from './domain.js';
+import { normalizeMotionTakeReceipt, parseMotionTakeReceipt } from '../../src/anim/motion-take-receipt.mjs';
+const TAKE_KEY = 'tgg-animators-supervisor-takes-v1';
+const MAX_TAKES = 24;
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-animators-supervisor-v1';
 const initialShots = [
@@ -7,9 +10,41 @@ const initialShots = [
   createShot({ name: 'The Crown — arrival cinematic', character: 'Player', performance: 'Cinematic', priority: 'Normal' }, () => 'shot-crown-arrival'),
 ];
 let shots = loadShots();
+let motionTakes = loadMotionTakes();
 function loadShots() {
   try { const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); return Array.isArray(parsed) ? parsed : initialShots; }
   catch { return initialShots; }
+}
+function loadMotionTakes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TAKE_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    const collected = new Map();
+    for (const entry of parsed.slice(0, MAX_TAKES)) {
+      try {
+        const receipt = normalizeMotionTakeReceipt(entry);
+        if (!collected.has(receipt.clipId)) collected.set(receipt.clipId, receipt);
+      } catch { /* Ignore malformed local records. */ }
+    }
+    return [...collected.values()];
+  } catch { return []; }
+}
+function renderMotionTakes() {
+  const list = $('#motion-take-list');
+  list.replaceChildren();
+  for (const take of motionTakes) {
+    const card = document.createElement('p');
+    card.className = 'clip-row';
+    card.textContent = take.clipId + ' · ' + (take.source === 'mocap' ? 'Camera take' : 'Imported-video take') +
+      ' · ' + take.durationSeconds + 's at ' + take.fps + ' fps · ' + take.skeletalTracks + ' skeletal tracks · Pending evidence';
+    list.append(card);
+  }
+  if (!motionTakes.length) list.textContent = 'No motion takes catalogued.';
+  const select = $('#motion-take-select');
+  const previous = select.value;
+  select.replaceChildren(...motionTakes.map((take) => new Option(take.clipId, take.clipId)));
+  if (motionTakes.some((take) => take.clipId === previous)) select.value = previous;
+  $('#motion-take-link').disabled = !select.value || !$('#review-shot').value;
 }
 function persist() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(shots)); }
@@ -39,9 +74,13 @@ function render() {
   if (shots.some((shot) => shot.id === previous && shot.status !== 'Approved')) select.value = previous;
   $('#approve-shot').disabled = !select.value;
   renderReviewEditor();
+  renderMotionTakes();
 }
 function renderReviewEditor() {
   const shot = shots.find((item) => item.id === $('#review-shot').value);
+  const take = motionTakes.find((item) => item.clipId === shot?.motionTakeId);
+  $('#review-motion-take').textContent = take ? 'Linked motion take: ' + take.clipId + ' (metadata only)' : '';
+  $('#motion-take-link').disabled = !$('#motion-take-select').value || !shot;
   $('#review-checklist').innerHTML = shot ? REVIEW_GATES.map((gate) =>
     '<label class="check-row"><input type="checkbox" data-gate="' + gate.id + '"' + (shot.gates?.[gate.id] ? ' checked' : '') + '><span>' + escapeHtml(gate.label) + '</span></label>'
   ).join('') : '<p class="note">Add a shot to begin review.</p>';
@@ -74,6 +113,39 @@ for (const [inputId, evidenceKey] of [['evidence-capture','reviewCapture'],['evi
     persist();
   });
 }
+$('#motion-take-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const message = $('#motion-take-message');
+  try {
+    const receipt = parseMotionTakeReceipt($('#motion-take-json').value);
+    if (motionTakes.some((take) => take.clipId === receipt.clipId)) throw new Error('A take with that clip ID is already catalogued.');
+    if (motionTakes.length >= MAX_TAKES) throw new Error('This local review library has reached its 24-take limit.');
+    const next = [...motionTakes, receipt];
+    localStorage.setItem(TAKE_KEY, JSON.stringify(next));
+    motionTakes = next;
+    $('#motion-take-json').value = '';
+    renderMotionTakes();
+    $('#motion-take-select').value = receipt.clipId;
+    message.textContent = 'Motion take metadata added locally.';
+  } catch (error) {
+    message.textContent = error?.name === 'QuotaExceededError' || error?.name === 'SecurityError'
+      ? 'Local storage is unavailable. The take was not saved.' : error.message;
+  }
+});
+$('#motion-take-link').addEventListener('click', () => {
+  const shot = shots.find((item) => item.id === $('#review-shot').value);
+  const take = motionTakes.find((item) => item.clipId === $('#motion-take-select').value);
+  if (!shot || !take || shot.status === 'Approved') return;
+  const next = shots.map((item) => item === shot ? { ...item, motionTakeId: take.clipId } : item);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    shots = next;
+    renderReviewEditor();
+    $('#motion-take-message').textContent = 'Take linked. Existing review gates and evidence are still required.';
+  } catch {
+    $('#motion-take-message').textContent = 'Local storage is unavailable. The link was not saved.';
+  }
+});
 $('#approve-shot').addEventListener('click', () => {
   const index = shots.findIndex((item) => item.id === $('#review-shot').value);
   if (index < 0) return;
@@ -86,7 +158,7 @@ $('#export-report').addEventListener('click', () => {
     product: 'TGG Animators Supervisor', version: '0.1.0', generatedAt: new Date().toISOString(),
     storage: 'local-browser',
     integration: { worldAnimationCatalog: 'snapshot', tggFlow: 'not-connected', unrealRuntime: 'not-connected', browserRuntime: 'not-connected' },
-    shots, clips: CLIP_CATALOG, retargetProfiles: RETARGET_PROFILES, summary: summarizeProduction(shots),
+    shots, motionTakes, clips: CLIP_CATALOG, retargetProfiles: RETARGET_PROFILES, summary: summarizeProduction(shots),
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob); const link = document.createElement('a');

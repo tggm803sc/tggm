@@ -3,12 +3,16 @@ on:
   pull_request:
     paths:
       - "world/animators-supervisor/**"
+      - "world/src/anim/motion-take-receipt.mjs"
+      - "world/src/ui/panels.js"
       - "world/vite.config.js"
       - "world/src/forge/catalog.js"
       - ".github/workflows/tgg-animators-supervisor.yml"
   push:
     paths:
       - "world/animators-supervisor/**"
+      - "world/src/anim/motion-take-receipt.mjs"
+      - "world/src/ui/panels.js"
       - "world/vite.config.js"
       - "world/src/forge/catalog.js"
       - ".github/workflows/tgg-animators-supervisor.yml"
@@ -16,7 +20,7 @@ permissions:
   contents: read
 jobs:
   animators-supervisor:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,3 +36,9 @@ jobs:
         run: npm --prefix world run build
       - name: Domain and approval regression tests
         run: node --test world/animators-supervisor/test/*.test.mjs
+      - name: Install Chromium for the motion library smoke
+        working-directory: world
+        run: npx playwright install --with-deps chromium
+      - name: Verify Motion Take Library in the built Supervisor entry
+        working-directory: world
+        run: node animators-supervisor/test/motion-takes-browser.mjs
