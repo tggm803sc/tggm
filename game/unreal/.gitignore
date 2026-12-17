@@ -1,11 +1,10 @@
-Binaries/
-DerivedDataCache/
+﻿Saved/
 Intermediate/
-Saved/
-.vs/
+DerivedDataCache/
+Binaries/
+Build/
+*.VC.db
 *.sln
 *.suo
 *.opensdf
 *.sdf
-*.VC.db
-*.VC.VC.opendb

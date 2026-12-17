@@ -617,6 +617,14 @@
 #world-root .w-hud .w-decorate-house::before { content:'⚒'; margin-right:5px; }
 #world-root .w-hud .w-decorate-house:focus-visible { outline:2px solid white; outline-offset:3px; }
 #world-root .w-hud .w-decorate-house.hidden { display:none; }
+#world-root .w-spectrum-status {
+  position:absolute; z-index:2; top:calc(env(safe-area-inset-top) + 110px);
+  right:max(10px,env(safe-area-inset-right)); pointer-events:none; white-space:nowrap;
+  padding:4px 7px; border:1px solid #6eb9ef; border-radius:7px; background:#102538;
+  color:#d8f2ff; font:600 11px system-ui,sans-serif;
+}
+#world-root .w-hud--touch .w-spectrum-status { top:calc(env(safe-area-inset-top) + 160px); }
+#world-root .w-spectrum-status[hidden] { display:none; }
 @media (max-width: 760px) {
   #world-root .w-hud .w-objectives { max-width: calc(100vw - 155px); }
   #world-root .w-hud .w-objectives:not([data-roam="true"]) .w-objective-list { display: grid; }

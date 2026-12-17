@@ -182,7 +182,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
   );
 
-  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon);
+  const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
+    text: 'TGG Spectrum Wi-Fi · 3× uploads' });
+  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon, fiberBadge);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -1297,6 +1299,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   return {
     el: hud,
     state,
+    setSpectrumOnline(online) { if (fiberBadge.hidden === online) fiberBadge.hidden = !online; },
     setDecorateHouse(visible) { decorateBtn.classList.toggle('hidden', !visible); },
     setStats,
     setMission,

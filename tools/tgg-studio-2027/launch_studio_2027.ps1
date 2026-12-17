@@ -6,6 +6,7 @@ $world = Join-Path $repo 'world'
 $live = 'https://tggm803sc.github.io/tggm/world/world.html'
 $preview = 'http://127.0.0.1:8088/world.html'
 $dev = 'http://127.0.0.1:4173/world.html'
+. (Join-Path $PSScriptRoot 'unreal_studio_bridge.ps1')
 
 function Invoke-Checked {
     param([string]$Program, [string[]]$Arguments)
@@ -98,6 +99,8 @@ try {
         Write-Host '4. Run disposable Vision QA playthrough'
         Write-Host '5. Generate a local Ollama critic report'
         Write-Host '6. Sync local main safely'
+        Write-Host '7. Launch Unreal Engine (TGGWorldReboot)'
+        Write-Host '8. Sync Unreal .glb Models -> world/public/models/unreal/'
         Write-Host 'E. Export Scene / Car to Unreal (.glb)'
         Write-Host 'Q. Quit'
         try {
@@ -128,6 +131,8 @@ try {
                     Invoke-Checked 'node' @($critic,$latest.FullName)
                 }
                 '6' { Sync-TggMain }
+                '7' { Start-TggUnreal -RepoRoot $repo }
+                '8' { Sync-TggUnrealGlbs -RepoRoot $repo }
                 'E' { Open-TggUnrealExport }
                 'Q' { return }
                 default { Write-Host 'Choose one of the options shown above.' }

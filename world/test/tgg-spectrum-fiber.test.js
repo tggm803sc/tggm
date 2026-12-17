@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Box3 } from 'three';
+import { availableInBuildUnit, changeRoom, catalogFurniture, emptyRoom, footprint, readRoom } from '../src/world/life/furniture-room.js';
+import { SPECTRUM_ROUTER } from '../src/world/life/tgg-build-catalog.js';
+import { availableBuiltObjectUse, spectrumOnline, studioUploadDelayMs, useBuiltObject } from '../src/world/game/tgg-built-object-use.js';
+import { makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse } from '../src/world/game/apartment-furniture.js';
+import { stepBuiltObjectVisuals } from '../src/world/game/tgg-built-object-visuals.js';
+import { Group } from 'three';
+
+const unit='family-living',router={id:'fiber',catalogId:SPECTRUM_ROUTER,x:-2.25,z:6.25,rotation:0};
+const base={profile:{cash:400}};
+const buy=()=>changeRoom(base,{...emptyRoom(unit),items:[router]},{unit});
+const select=()=>availableBuiltObjectUse({unit,items:[router]}, {x:-2.25,z:5.5},[footprint(router)]);
+
+test('router matches its solid footprint and catalog permissions; pays once and toggles through Continue',()=>{
+ const def=catalogFurniture(SPECTRUM_ROUTER);
+ assert.equal(def.dockCategory,'Electronics & Studio 808');
+ for(const unit of ['family-living','2b','808'])assert.ok(availableInBuildUnit(def,unit));
+ assert.equal(availableInBuildUnit(def,'family-yard'),false);
+ const actual=new Box3().setFromObject(makeFurnitureVisual(router,unit));
+ const bounds=footprint(router);
+ assert.ok(actual.min.x>=bounds.minX&&actual.max.x<=bounds.maxX&&actual.min.z>=bounds.minZ&&actual.max.z<=bounds.maxZ);
+ const paid=buy();assert.equal(paid.ok,true,paid.reason);
+ assert.equal(paid.save.profile.cash,400-def.price);
+ const selection=select();assert.equal(selection.kind,'fiber');
+ assert.equal(spectrumOnline(paid.save,unit,[router]),false);
+ assert.equal(useBuiltObject(base,selection).ok,false);
+ const on=useBuiltObject(paid.save,selection);assert.ok(on.ok&&on.power);
+ const reloaded=JSON.parse(JSON.stringify(on.save));
+ assert.ok(spectrumOnline(reloaded,unit,readRoom(reloaded,unit).items));
+ assert.equal(spectrumOnline(reloaded,'808',[router]),false);
+ assert.equal(spectrumOnline(reloaded,unit,[]),false);
+ const off=useBuiltObject(reloaded,selection);assert.ok(off.ok);assert.equal(off.power,false);
+ assert.equal(studioUploadDelayMs(true)*3,studioUploadDelayMs(false));
+});
+test('powered router signal animates; Reduced Motion holds a steady LED',()=>{
+ const built=buy();const on=useBuiltObject(built.save,select());assert.ok(on.ok);
+ const scene={root:new Group(),colliders:[]};
+ refreshApartmentFurniture(scene,on.save,()=>{},unit);
+ const node=scene.playerFurnitureByUnit[unit].group.getObjectByName('bought:fiber');
+ const led=node.getObjectByName('build-power-indicator');
+ assert.ok(led.material.emissiveIntensity>1);
+ stepBuiltObjectVisuals(scene,.05);
+ const first=led.material.emissiveIntensity;
+ stepBuiltObjectVisuals(scene,.05);assert.notEqual(led.material.emissiveIntensity,first);
+ stepBuiltObjectVisuals(scene,.05,true);const steady=led.material.emissiveIntensity;
+ stepBuiltObjectVisuals(scene,.05,true);assert.equal(led.material.emissiveIntensity,steady);
+ noteBuiltObjectUse(scene,select(),{power:false});
+ for(let i=0;i<20;i++)stepBuiltObjectVisuals(scene,.10,true);
+ assert.equal(led.material.emissiveIntensity,0);
+});

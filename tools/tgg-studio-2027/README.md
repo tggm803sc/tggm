@@ -9,6 +9,12 @@ Use the existing Node/npm and Git installs. If World dependencies or Playwright 
 - The critic reads the latest local playthrough and writes advisory findings only. Screenshots, logs, and model output stay in the ignored `world/.tgg-studio-qa/` directory; nothing is submitted or uploaded.
 - Main sync fetches from the official origin. It only fast-forwards when you are already on a clean local `main`. It does not switch branches, stash, discard edits, or push.
 
+## Unreal Engine bridge
+
+- **7. Launch Unreal Engine (TGGWorldReboot)** opens `%USERPROFILE%\Documents\Unreal Projects\TGGWorldReboot\TGGWorldReboot.uproject` using Windows' existing Unreal project association. If it isn't present, it opens the checkout's `game/unreal/TGGWorldReboot/TGGWorldReboot.uproject`. Unreal and the appropriate engine version must already be installed.
+- **8. Sync Unreal .glb Models** copies Binary glTF exports (with embedded textures) from `Exports/TGG` next to that project into `world/public/models/unreal/`. Export the models you want to share from Unreal first; the bridge does not export or copy `.uasset` files. Set `TGG_UNREAL_GLB_EXPORT_DIR` to an absolute directory path if your exports are elsewhere.
+- Sync keeps subdirectories and updates matching models in place. It never deletes files, uploads models, or publishes a build. Use an export folder that contains only assets you intend to share with the browser game. Once synced, models can be referenced relative to the game base URL, for example `models/unreal/chester/porch.glb`.
+
 ## Export a game scene or car to Unreal
 
 1. Open **TGG Engine Studio 2027** with `Launch-Studio-2027.cmd` and choose **E. Export Scene / Car to Unreal (.glb)**. It uses the existing 8088 preview if running, so your local career and placed furniture are available. That preview must be built from a revision that includes Unreal export; the launcher won't rebuild or restart it. If 8088 isn't running, the launcher starts a loopback-only preview of the current checkout at `http://127.0.0.1:4174/world.html?unrealExport=1`. Browser saves are scoped to their origin, so the 4174 preview does not share the 8088 career or affect the live game.
