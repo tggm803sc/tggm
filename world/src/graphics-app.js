@@ -28,6 +28,7 @@ import {
   applyMaterialPresetToRoot,
   budgetReport,
 } from './graphics/presets.js';
+import { TARGET_NAMES, assessTarget, browserTargetHint } from './graphics/target-advisor.js';
 import './graphics.css';
 
 const SAMPLE = 'assets/studio/studio-monolith-source.glb';
@@ -35,7 +36,16 @@ const SAMPLE_NAME = 'TGG Studio Monolith (source)';
 const TEXTURED_SAMPLE = 'assets/studio/textured-block-source.glb';
 const TEXTURED_SAMPLE_NAME = 'Weathered concrete block (textured)';
 
+const deviceHint=browserTargetHint({
+  platform:navigator.userAgentData?.platform||'',
+  mobile:navigator.userAgentData?.mobile===true,
+  compactTouch:window.matchMedia('(pointer: coarse) and (max-width: 740px)').matches,
+});
 const state = {
+  advisorTarget: deviceHint.profile,
+  advisorBusy: false,
+  handoffBuilding: false,
+  advisorLevel: null,
   buffer: null,
   name: 'No asset',
   profile: 'pc',
@@ -96,6 +106,18 @@ function mount() {
             <button type="button" data-profile="mobile">Mobile · Fast</button>
           </div>
           <ul class="gx-budgets" id="gx-budgets"></ul>
+        </section>
+        <section class="gx-card" aria-label="Device Target Advisor">
+          <h2>Device Target Advisor</h2>
+          <p class="gx-note" id="gx-target-hint"></p>
+          <label class="gx-field">Compare target
+            <select id="gx-advisor-target"><option value="mobile">Android phone</option><option value="pc">Desktop PC</option></select>
+          </label>
+          <p class="gx-note">Rules use measured asset limits, not AI generation, GPU tests or FPS. This target does not change your Workshop profile or export settings.</p>
+          <p class="gx-note" id="gx-advisor-summary" role="status"></p>
+          <ul class="gx-budgets" id="gx-advisor-rows" aria-label="Target budget rows"></ul>
+          <p class="gx-note" id="gx-advisor-advice"></p>
+          <button class="gx-btn" id="gx-advisor-preview" type="button" disabled>Build and preview target LOD</button>
         </section>
         <section class="gx-card">
           <h2>Look development</h2>
@@ -189,6 +211,9 @@ function mount() {
 
   buildViewport();
   bindControls();
+  document.querySelector('#gx-advisor-target').value=state.advisorTarget;
+  document.querySelector('#gx-target-hint').textContent=deviceHint.label;
+  renderAdvisor();
   renderHistory();
   setLighting(state.lighting || LIGHTING_PRESETS[0].id);
 }
@@ -274,6 +299,8 @@ function showScene(name) {
   const next = name === 'source' ? state.result.source.scene : state.result.optimizedScene;
   if (!next) return;
   state.mode = name;
+  state.advisorLevel=null;
+  renderAdvisor();
   if (assetRoot) {
     scene.remove(assetRoot);
   }
@@ -311,7 +338,7 @@ function applyViewTransform() {
 let lodRoot = null;
 
 async function generateLODChain() {
-  if (!state.result?.optimizedScene || state.busy) return;
+  if (!state.result?.optimizedScene || state.busy || state.advisorBusy || state.handoffBuilding) return;
   state.busy = true;
   document.querySelector('#gx-lod-build').disabled = true;
   status(`Generating the ${PROFILE_BUDGETS[state.profile].label} LOD chain…`);
@@ -332,7 +359,7 @@ async function generateLODChain() {
 }
 
 /** Preview the re-imported exports, not the in-memory chain. */
-function showLOD() {
+function showLOD(startDistance=0) {
   if (!state.lod?.exported?.levels?.length) return;
   if (lodRoot) {
     scene.remove(lodRoot);
@@ -358,9 +385,9 @@ function showLOD() {
   const slider = document.querySelector('#gx-lod-distance');
   const furthest = levels[levels.length - 1]?.distance || 40;
   slider.max = String(Math.ceil(furthest * 1.4));
-  slider.value = '0';
-  document.querySelector('#gx-lod-distance-value').textContent = '0 m';
-  markActiveLevel(state.lodSwitcher.setDistance(0));
+  slider.value=String(startDistance);
+  document.querySelector('#gx-lod-distance-value').textContent=`${startDistance} m`;
+  markActiveLevel(state.lodSwitcher.setDistance(startDistance));
   status(`${state.lod.exported.levels.length} LOD levels exported, validated and re-imported · drag the distance slider to switch`);
 }
 
@@ -371,6 +398,8 @@ function markActiveLevel(index) {
   const levels = state.lod?.exported?.levels;
   const level = levels?.[index];
   if (!level) return;
+  state.advisorLevel={label:level.label,profile:['android','mobile'].includes(state.lod.chain.profile)?'mobile':'pc',stats:levelStats(level)};
+  renderAdvisor();
   document.querySelector('#gx-stage-stats').textContent =
     `${level.label} (re-imported) · ${level.drawCalls} draws · ${formatCount(level.triangles)} tris · ${formatBytes(level.bytes)} · ${lodReduction(levels, index)}% under LOD0`;
 }
@@ -431,7 +460,7 @@ async function ensureProfileResult(profile) {
 }
 
 async function ensureChain(profile) {
-  if (state.chains[profile]) return state.chains[profile];
+  if (state.chains[profile]?.exported?.ok) return state.chains[profile];
   const result = await ensureProfileResult(profile);
   const chain = buildLODChain(result.optimizedScene, { profile, name: state.name });
   const exported = await exportLODChain(chain, { animations: result.source.animations });
@@ -441,7 +470,8 @@ async function ensureChain(profile) {
 }
 
 async function buildHandoffPackage() {
-  if (!state.result || state.busy) return;
+  if (!state.result || state.busy || state.advisorBusy || state.handoffBuilding) return;
+  state.handoffBuilding=true;renderAdvisor();
   const button = document.querySelector('#gx-handoff-build');
   button.disabled = true;
   status('Packaging for TGG World: both chains are exported, hashed and checked…');
@@ -489,6 +519,7 @@ async function buildHandoffPackage() {
     setHandoffState('rejected');
     status(`Packaging failed: ${error.message}`, 'warn');
   } finally {
+    state.handoffBuilding=false;renderAdvisor();
     button.disabled = false;
   }
 }
@@ -649,6 +680,11 @@ function frameAsset() {
 /* ----------------------------------------------------------------- controls */
 
 function bindControls() {
+  document.querySelector('#gx-advisor-target').addEventListener('change',event=>{
+    state.advisorTarget=event.target.value;
+    renderAdvisor();
+  });
+  document.querySelector('#gx-advisor-preview').addEventListener('click',previewTargetLOD);
   const fileInput = document.querySelector('#gx-file');
   const drop = document.querySelector('#gx-drop');
   drop.addEventListener('click', () => fileInput.click());
@@ -678,6 +714,7 @@ function bindControls() {
 
   document.querySelectorAll('#gx-profile button').forEach((button) => {
     button.addEventListener('click', () => {
+      if(state.busy||state.advisorBusy||state.handoffBuilding)return;
       state.profile = button.dataset.profile;
       document.querySelectorAll('#gx-profile button').forEach((entry) => {
         entry.classList.toggle('active', entry === button);
@@ -791,9 +828,11 @@ async function importFile(file) {
 /* -------------------------------------------------------------------- work */
 
 async function process(buffer, name) {
-  if (state.busy) return;
-  const isNewAsset = name !== state.name;
+  if (state.busy||state.advisorBusy||state.handoffBuilding) return;
+  const isNewAsset=buffer!==state.sourceBuffer;
+  if(isNewAsset){state.result=null;state.advisorLevel=null;}
   state.busy = true;
+  renderAdvisor();
   state.buffer = buffer;
   state.name = name;
   state.sourceBuffer = buffer;
@@ -808,6 +847,7 @@ async function process(buffer, name) {
 
   const result = await processGLB(buffer, { name, profile: state.profile });
   state.busy = false;
+  renderAdvisor();
 
   if (!result.ok) {
     status(result.error ? `Failed: ${result.error}` : `Validation failed: ${result.validation?.errors?.join('; ')}`, 'warn');
@@ -816,6 +856,7 @@ async function process(buffer, name) {
   }
 
   state.result = result;
+  renderAdvisor();
   state.mode = 'optimized';
   state.lod = null;
   state.lodSwitcher = null;
@@ -903,6 +944,62 @@ function renderDiff(result) {
         `<div class="gx-diff-row"><span>${label}</span><strong>${before} → ${after}</strong><em>${percent > 0 ? `−${percent}%` : 'same'}</em></div>`,
     )
     .join('');
+}
+
+const lodStatsCache=new WeakMap();
+function levelStats(level){
+  if(!level?.scene)return null;
+  if(!lodStatsCache.has(level.scene))lodStatsCache.set(level.scene,inspectObject(level.scene,{bytes:level.bytes}));
+  return lodStatsCache.get(level.scene);
+}
+
+function renderAdvisor(){
+  const summary=document.querySelector('#gx-advisor-summary');
+  const rows=document.querySelector('#gx-advisor-rows');
+  const advice=document.querySelector('#gx-advisor-advice');
+  const button=document.querySelector('#gx-advisor-preview');
+  const profile=state.advisorTarget;
+  const preview=state.advisorLevel?.profile===profile?state.advisorLevel:null;
+  const report=assessTarget(preview?.stats??state.result?.before,profile);
+  const fmt=(n,unit)=>unit==='B'?formatBytes(n):unit==='px'?`${n}px`:formatCount(n);
+  const measured=preview?`${preview.label} (validated, re-imported)`:state.result?'Source asset':'No asset loaded';
+  const judgement={over:'Over target limits',within:'Within measured limits',unknown:'Measurements incomplete'}[report.status];
+  summary.textContent=`${TARGET_NAMES[profile]} · ${measured} · ${judgement}`;
+  summary.dataset.fit=report.status;
+  rows.replaceChildren(...report.rows.map(row=>{
+    const li=document.createElement('li');
+    li.className=row.state==='within'?'ok':row.state==='over'?'over':'';
+    li.dataset.metric=row.id;li.dataset.status=row.state;
+    for(const [tag,value] of [['span',row.label],['strong',row.state==='unknown'?'Unknown':fmt(row.value,row.unit)],['em','Limit '+fmt(row.limit,row.unit)]]) {
+      const el=document.createElement(tag);el.textContent=value;li.append(el);
+    }
+    return li;
+  }));
+  advice.textContent=report.recommendations.join(' ')||(report.status==='unknown'?'Unknown values are not passes. Load or preview a validated asset.':'Check appearance and real performance on the intended device before shipping.');
+  if(state.advisorLevel&&!preview)advice.textContent+=' The current viewport shows the other target; comparing the source.';
+  button.disabled=!state.result||state.busy||state.advisorBusy||state.handoffBuilding;
+  button.textContent=state.advisorBusy?'Preparing target LOD…':state.chains[profile]?'Preview cached target LOD':'Build and preview target LOD';
+}
+
+async function previewTargetLOD(){
+  if(!state.result||state.busy||state.advisorBusy||state.handoffBuilding)return;
+  const profile=state.advisorTarget;
+  state.advisorBusy=true;renderAdvisor();
+  try{
+    const cached=await ensureChain(profile);
+    if(profile!==state.advisorTarget)return;
+    const fit=cached.exported.levels.find(level=>assessTarget(levelStats(level),profile).status==='within');
+    const selected=fit||cached.exported.levels.at(-1);
+    state.lod={chain:cached.chain,exported:cached.exported};
+    renderLOD(cached.chain,cached.exported);
+    showLOD(selected?.distance??0);
+    status(fit?`Previewing the highest-detail ${TARGET_NAMES[profile]} level within measured limits.`
+      :`No ${TARGET_NAMES[profile]} LOD is confirmed within budget; showing the lowest-detail candidate.`,'');
+  }catch(error){
+    status(`Target preview could not be prepared: ${error.message}`,'warn');
+  }finally{
+    state.advisorBusy=false;renderAdvisor();
+  }
 }
 
 function renderBudgets(stats) {
