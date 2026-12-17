@@ -1,0 +1,60 @@
+name: TGG PR Review Suite
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: tgg-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  reviewer-tests:
+    name: Validate TGG review safety rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax verification and negative tests
+        run: |
+          set -euo pipefail
+          node --check tgg-review/engine.mjs
+          node --check tgg-review/cli.mjs
+          node --test tgg-review/engine.test.mjs
+  review-diff:
+    name: Read-only PR risk and security report
+    needs: reviewer-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TGG_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      TGG_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Collect source diff without running PR scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tgg-review/cli.mjs --base "$TGG_BASE_SHA" --head "$TGG_HEAD_SHA" \
+            --out "$RUNNER_TEMP/tgg-review-evidence"
+      - name: Upload limited-retention review artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-pr-review-evidence
+          path: ${{ runner.temp }}/tgg-review-evidence/
+          retention-days: 7
+          if-no-files-found: warn
