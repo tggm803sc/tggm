@@ -1,3 +1,7 @@
+import { streamAction } from './act3-stream.js';
+import { applyFestivalAction } from './act3-festival.js';
+import { applyDynastyAction, clearDynastyActiveSave, loadDynastyActiveSave } from './act3-dynasty.js';
+import './ui/act3-batch-c.css';
 import { settleResidencyShow } from './uptown-residency.js';
 import { applyMogulAction } from './mogul-empire.js';
 import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
@@ -39,7 +43,7 @@ import './game/mogul-panel.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
-import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, writeSave } from './save.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
@@ -296,6 +300,19 @@ function persistSave({ force = false, positionOverride } = {}) {
     RUNTIME.hud?.showToast?.(result.message, 5);
   }
   return result;
+}
+
+function persistBatchC(action, kind, options, context) {
+  const previous = RUNTIME.save;
+  const result = action(previous, kind, options, context);
+  if (!result?.ok || !result.save || result.save === previous) return result;
+  RUNTIME.save = result.save;
+  const written = persistSave();
+  if (!written.ok) {
+    RUNTIME.save = previous;
+    return { ok:false, reason:written.message || 'The career change could not be saved.' };
+  }
+  return { ...result, save:RUNTIME.save };
 }
 
 function persistProject() {
@@ -1221,8 +1238,14 @@ function showMenu() {
     onAgency: () => showAgency({ tab: 'command' }),
     onDelete: () => {
       if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
-      deleteSave('slot-1');
-      RUNTIME.save = null;
+      if (!RUNTIME.save) return;
+      const deleted = deleteSave(RUNTIME.save.slot);
+      if (!deleted.ok) {
+        window.alert(deleted.message);
+        return;
+      }
+      clearDynastyActiveSave();
+      RUNTIME.save = loadDynastyActiveSave().save || null;
       showMenu();
     },
   });
@@ -1245,7 +1268,8 @@ function showCreation() {
       }
       RUNTIME.save = created.save;
       // Starting this career is a confirmed replacement of slot-1, not a stale write.
-      persistSave({ force: true });
+      const written = persistSave({ force: true });
+      if (written.ok) clearDynastyActiveSave();
       // A new life chooses a car before it chooses a scene. Gate 9 is not in
       // this path at all: the campaign is a deliberate menu choice.
       showVehicleCollection('create');
@@ -1701,6 +1725,11 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
+        const streaming = persistBatchC(streamAction, 'collect', {}, { day, hour:0 });
+        if (streaming?.ok && streaming.credits > 0 && streaming.line && streaming.save) {
+          hud.setSave(streaming.save);
+          hud.showToast(streaming.line, 4);
+        }
         if (result.entries.length) {
           hud.showToast(`Royalties · +$${result.paid} from ${result.entries.length} record${result.entries.length === 1 ? '' : 's'}`, 4.6);
         }
@@ -1926,6 +1955,10 @@ function startGame(missionId, options = {}) {
         if (!['act2Gram', 'act2Radio'].includes(key)) return { ok: false };
         const previous = RUNTIME.save;
         RUNTIME.save = { ...previous, world: { ...previous.world, [key]: value }, modified: Date.now() };
+        if (key === 'act2Gram' && value?.clips?.some(clip => !previous.world?.act2Gram?.clips?.some(old => old.id === clip.id))) {
+          const stream = streamAction(RUNTIME.save, 'collect', {}, RUNTIME.session?.clock?.());
+          if (stream.ok) RUNTIME.save = stream.save;
+        }
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -1967,6 +2000,23 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
+      },
+      onAct3Stream: (kind, options, context) => persistBatchC(streamAction, kind, options, context),
+      onAct3Festival: (kind, options, context) => persistBatchC(applyFestivalAction, kind, options, context),
+      onDynastyAction: (kind, options, context) => {
+        if (kind !== 'start' && kind !== 'switch') return persistBatchC(applyDynastyAction, kind, options, context);
+        const persisted = persistSave();
+        if (!persisted.ok) return { ok:false, reason:persisted.message || 'The current career could not be saved safely.' };
+        const result = applyDynastyAction(RUNTIME.save, kind, options, context);
+        if (!result?.ok || !result.switchCareer || !result.save) return result;
+        // Tear down this session before adopting the new saved career. Never
+        // let the old session stamp its clock or position onto a different slot.
+        const next = result.save;
+        teardownGame();
+        RUNTIME.save = next;
+        startGame(continueTarget(next), { resumePosition:true });
+        RUNTIME.hud?.showToast(result.line || 'Career switched.', 4);
+        return result;
       },
       onBatchBConvoy: (runReceipt) => {
         const previous = RUNTIME.save;
@@ -3465,7 +3515,7 @@ function boot() {
     );
     return;
   }
-  const saved = loadSave('slot-1');
+  const saved = loadDynastyActiveSave();
   RUNTIME.save = saved.save || null;
   if (saved.errors?.length) console.warn('[TGG World] save errors', saved.errors);
   if (!webglSupported()) {

@@ -7,6 +7,9 @@
  * retrieved and settings are written to the save.
  */
 
+import { renderStreamPanel } from '../act3-stream-panel.js';
+import { renderFestivalPanel } from '../act3-festival-panel.js';
+import { renderDynastyPanel } from '../act3-dynasty-panel.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
@@ -37,6 +40,9 @@ const ICONS = {
   mogul: '♫',
   culture: '✺',
   storefronts: '▤',
+  stream: '≋',
+  festival: '✷',
+  dynasty: '♜',
   garage: '⛭',
   settings: '⚙',
   alerts: '!',
@@ -56,6 +62,9 @@ export const PHONE_TABS = [
   { id: 'mogul', label: 'Label' },
   { id: 'culture', label: 'Culture' },
   { id: 'storefronts', label: 'Storefronts' },
+  { id: 'stream', label: 'TGG Stream' },
+  { id: 'festival', label: 'TGG Fest' },
+  { id: 'dynasty', label: 'Dynasty' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
@@ -84,6 +93,9 @@ export const PHONE_HOME_APPS = [
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
   { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
   { id: 'storefronts', label: 'Storefronts', icon: '▤', tone: 'mint', group: 'Work' },
+  { id: 'stream', label: 'TGG Stream', icon: '≋', tone: 'mint', group: 'Work' },
+  { id: 'festival', label: 'TGG Fest', icon: '✷', tone: 'violet', group: 'Work' },
+  { id: 'dynasty', label: 'Dynasty', icon: '♜', tone: 'gold', group: 'Life' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
   { id: 'garage', label: 'Garage', icon: '⛭', tone: 'mint', group: 'Life' },
   { id: 'settings', label: 'Settings', icon: '⚙', tone: 'muted', group: 'Life' },
@@ -195,6 +207,16 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'culture') {
     body.appendChild(renderCultureApp(act));
+  } else if (section === 'stream') {
+    body.appendChild(renderStreamPanel({ data, act }));
+  } else if (section === 'festival') {
+    body.appendChild(renderFestivalPanel({
+      view: data.act3Festival,
+      onAction: (kind, payload) => act('act3Festival', { kind, ...payload }),
+      onOpen: () => act('act3FestivalOpen'),
+    }));
+  } else if (section === 'dynasty') {
+    body.appendChild(renderDynastyPanel({ data, act, nav }));
   } else if (section === 'storefronts') {
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {

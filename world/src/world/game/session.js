@@ -1,3 +1,7 @@
+import { streamView } from '../act3-stream.js';
+import { festivalView } from '../act3-festival.js';
+import { openFestivalFinale } from '../act3-festival-panel.js';
+import { dynastyView } from '../act3-dynasty.js';
 import { createAct2Director } from '../../act2-director.js';
 import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
@@ -399,6 +403,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let act2Director;
   let act2Gram;
   let act2Radio;
+  let festivalPanel;
   let streetballActiveSeconds = 0;
   let furnitureGhost = null;
   function clearFurnitureGhost(){
@@ -4681,6 +4686,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
+      stream: streamView(save, { day: cityDay, hour: cityHour }),
+      getStream: (sample) => streamView(save, { day: cityDay, hour: cityHour, sample }),
+      act3Festival: festivalView(save),
+      dynasty: dynastyView(save, { sceneId: currentSceneId }),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
@@ -5245,13 +5254,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function cultureOpen() {
-    return act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio);
+    return act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio || festivalPanel);
   }
 
   function closeCulture() {
     act2Director?.close();
     act2Gram?.close();
     act2Radio?.close();
+    festivalPanel?.close();
   }
 
   function showCulture(app, spot = null) {
@@ -5361,7 +5371,50 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else setPrompt('Find the marked layout desk or the exit · P for Storefronts');
   }
 
+  function batchCAction(action, payload = {}) {
+    const context = { day: cityDay, hour: cityHour, sceneId: currentSceneId, mode };
+    const hostAction = { stream: callbacks.onAct3Stream, festival: callbacks.onAct3Festival, dynasty: callbacks.onDynastyAction }[action];
+    const result = hostAction?.(payload.kind, payload, context);
+    if (result?.ok && result.save && !result.switchCareer) {
+      save = result.save;
+      hud.setSave(save);
+      if (hud.phoneOpen) syncPhone();
+    }
+    if (!result?.switchCareer && (result?.line || result?.reason)) hud.showToast(result.line || result.reason, 4);
+    return result;
+  }
+
+  function showFestivalFinale() {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || seatEntry || seatExit ||
+        cinematicPlayer?.active || cultureOpen() || furnitureBuild || streetballPanel ||
+        studioConsoleOpen || sequencerOpen || hud.dialogueOpen || hud.paused) {
+      hud.showToast('Start the festival on foot in free roam.', 3);
+      return false;
+    }
+    const panel = openFestivalFinale({
+      view: festivalView(save),
+      onAction: (kind, payload) => batchCAction('festival', { kind, ...payload }),
+      onClose: () => { festivalPanel = null; clearCultureInput(); },
+    });
+    if (!panel) return false;
+    festivalPanel = panel;
+    hud.togglePhone(false);
+    clearCultureInput();
+    return true;
+  }
+
   function phoneAction(action, payload = {}) {
+    if (action === 'stream') return batchCAction('stream', payload);
+    if (action === 'act3Festival') return batchCAction('festival', payload);
+    if (action === 'act3FestivalOpen') return showFestivalFinale();
+    if (action === 'dynasty') {
+      if (currentMissionId || mode !== 'foot') {
+        const reason = 'Open Dynasty on foot in free roam.';
+        hud.showToast(reason, 3);
+        return { ok:false, reason };
+      }
+      return batchCAction('dynasty', payload);
+    }
     if (action === 'act2Culture') return showCulture(payload.app);
     if (action === 'storefront') return storefrontAction(payload.kind, payload);
     if (action === 'mogul') {
