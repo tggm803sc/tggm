@@ -670,26 +670,15 @@ async function driveToCharlotte() {
   await skipCinematic('interstate');
   record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
   await captureCheckpoint('interstate');
-  if (chapterOne) {
-    // The street transfer can retain a small post-handoff steering angle.
-    // Holding W only amplifies that error for 900 m and can hit the verge.
-    await followRoad(studio808Drive ? 'sequence01:i77-northbound' : 'opening:i77-northbound', STUDIO_I77_ROUTE.points, {
+  // Continue steering after the SC-9 scene handoff; even a small stick
+  // angle over the longer trip would drift out of the outside lane. The same
+  // real touch controller follows the authored ramp and northbound lane.
+  const ramp = await drive();
+  await followRoad(studio808Drive ? 'sequence01:i77-northbound' : 'opening:i77-northbound',
+    [[ramp.x,ramp.z], ...STUDIO_I77_ROUTE.points.filter(([,z]) => z > ramp.z + 1)], {
       expectedHandoff: STUDIO_I77_ROUTE.handoff, cruise: 15.5,
       maxError: STUDIO_I77_ROUTE.laneError, precision: true, timeout: 360000,
     });
-  } else {
-    await controls.down('w');
-
-    for (let second = 1; second <= 240; second += 1) {
-      await page.waitForTimeout(1000);
-      if ((await scene()) === 'scene-apartments') break;
-      await skipCinematic('interstate');
-      const state = await drive();
-      if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-      if (state.z >= 888) break;
-    }
-    await controls.up('w');
-  }
   if ((await scene()) !== 'scene-apartments') {
     await controls.down('Space');
     await page.waitForTimeout(2200);

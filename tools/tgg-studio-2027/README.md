@@ -11,7 +11,7 @@ Use the existing Node/npm and Git installs. If World dependencies or Playwright 
 
 ## Unreal Engine bridge
 
-- **7. Launch Unreal Engine (TGGWorldReboot)** opens `%USERPROFILE%\Documents\Unreal Projects\TGGWorldReboot\TGGWorldReboot.uproject` using Windows' existing Unreal project association. If it isn't present, it opens the checkout's `game/unreal/TGGWorldReboot.uproject` or the existing `game/unreal/TggWorld.uproject` scaffold. Unreal and the appropriate engine version must already be installed.
+- **7. Launch Unreal Engine (TGGWorldReboot)** opens `%USERPROFILE%\Documents\Unreal Projects\TGGWorldReboot\TGGWorldReboot.uproject` using Windows' existing Unreal project association. If it isn't present, it opens the checkout's `game/unreal/TGGWorldReboot/TGGWorldReboot.uproject`. Unreal and the appropriate engine version must already be installed.
 - **8. Sync Unreal .glb Models** copies Binary glTF exports (with embedded textures) from `Exports/TGG` next to that project into `world/public/models/unreal/`. Export the models you want to share from Unreal first; the bridge does not export or copy `.uasset` files. Set `TGG_UNREAL_GLB_EXPORT_DIR` to an absolute directory path if your exports are elsewhere.
 - Sync keeps subdirectories and updates matching models in place. It never deletes files, uploads models, or publishes a build. Use an export folder that contains only assets you intend to share with the browser game. Once synced, models can be referenced relative to the game base URL, for example `models/unreal/chester/porch.glb`.
 

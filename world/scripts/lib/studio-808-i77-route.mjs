@@ -7,7 +7,7 @@ const arrival = SCENE_GATES['scene-corridor'].outbound;
 // The ordinary Chester handoff places the driver in the outside northbound
 // lane. Stay in that lane until the real Charlotte gate consumes the car.
 export const STUDIO_I77_ROUTE = Object.freeze({
-  points: Object.freeze([[entry.x, entry.z], [entry.x, arrival.at + 4]].map(Object.freeze)),
+  points: Object.freeze([[entry.x, entry.z], [entry.x, 74], [entry.x, 120], [entry.x, arrival.at + 4]].map(Object.freeze)),
   laneError: 1.9,
   handoff: arrival.scene,
 });

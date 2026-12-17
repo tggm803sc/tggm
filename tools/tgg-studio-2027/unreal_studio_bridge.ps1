@@ -5,6 +5,7 @@ function Get-TggUnrealProject {
     if (-not $homePath) { $homePath = [Environment]::GetFolderPath('UserProfile') }
     $candidates = @(
         (Join-Path $homePath 'Documents/Unreal Projects/TGGWorldReboot/TGGWorldReboot.uproject')
+        (Join-Path $RepoRoot 'game/unreal/TGGWorldReboot/TGGWorldReboot.uproject')
         (Join-Path $RepoRoot 'game/unreal/TGGWorldReboot.uproject')
         (Join-Path $RepoRoot 'game/unreal/TggWorld.uproject')
     )

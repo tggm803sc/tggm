@@ -36,11 +36,11 @@ try {
     $env:USERPROFILE = Join-Path $root 'test user'
     $env:TGG_UNREAL_GLB_EXPORT_DIR = $null
     $preferredDir = Join-Path $env:USERPROFILE 'Documents/Unreal Projects/TGGWorldReboot'
-    $fallbackDir = Join-Path $repoRoot 'game/unreal'
+    $fallbackDir = Join-Path $repoRoot 'game/unreal/TGGWorldReboot'
     $exports = Join-Path $preferredDir 'Exports/TGG/Chester Props'
     New-Item -ItemType Directory -Path $exports, $fallbackDir | Out-Null
     $preferred = Join-Path $preferredDir 'TGGWorldReboot.uproject'
-    $fallback = Join-Path $fallbackDir 'TggWorld.uproject'
+    $fallback = Join-Path $fallbackDir 'TGGWorldReboot.uproject'
     Set-Content -LiteralPath $preferred '{}'
     Set-Content -LiteralPath $fallback '{}'
     Copy-Item -LiteralPath $validGlb -Destination (Join-Path $exports 'starter sedan.GLB')
