@@ -178,7 +178,9 @@ try {
     const parked=await drive();
     assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.debugVehicle().id),'family-sedan');
     for(const [x,z,name,radius] of [[0,6.35,'back through front door',.31],[2.5,5.7,'living room',.45],
-      [4,5.7,'kitchen doorway',.43],[7.75,3,'kitchen east aisle',.44],[8.35,3.25,'garage approach',.29],
+      [4,5.7,'kitchen doorway',.43],
+      // Go around the live dining chairs, not diagonally through the table.
+      [4.25,3.30,'west of the kitchen table',.27],[7.75,3,'kitchen east aisle',.38],[8.35,3.25,'garage approach',.29],
       [10.05,3.25,'garage side door',.42],[10.52,2.91,'parked car',.42]])await walk(x,z,name,radius);
     const stillParked=await drive();
     assert(Math.hypot(stillParked.x-parked.x,stillParked.z-parked.z)<.06,'The starter car stayed in its bay during the walk');

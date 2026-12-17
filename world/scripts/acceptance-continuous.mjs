@@ -20,6 +20,7 @@
  */
 import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from '../src/world/life/chester-property-layout.js';
 import { CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { STUDIO_I77_ROUTE, studioTouchSteer } from './lib/studio-808-i77-route.mjs';
 import { verifyGarage } from './garage-continue.mjs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -668,17 +669,26 @@ async function driveToCharlotte() {
   await skipCinematic('interstate');
   record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
   await captureCheckpoint('interstate');
-  await controls.down('w');
+  if (studio808Drive) {
+    // The street transfer can retain a small post-handoff steering angle.
+    // Holding W only amplifies that error for 900 m and can hit the verge.
+    await followRoad('sequence01:i77-northbound', STUDIO_I77_ROUTE.points, {
+      expectedHandoff: STUDIO_I77_ROUTE.handoff, cruise: 15.5,
+      maxError: STUDIO_I77_ROUTE.laneError, precision: true, timeout: 360000,
+    });
+  } else {
+    await controls.down('w');
 
-  for (let second = 1; second <= 240; second += 1) {
-    await page.waitForTimeout(1000);
-    if ((await scene()) === 'scene-apartments') break;
-    await skipCinematic('interstate');
-    const state = await drive();
-    if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
-    if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
+    for (let second = 1; second <= 240; second += 1) {
+      await page.waitForTimeout(1000);
+      if ((await scene()) === 'scene-apartments') break;
+      await skipCinematic('interstate');
+      const state = await drive();
+      if (second % 30 === 0) console.log('I77', second, JSON.stringify(state));
+      if ((await scene()) === 'scene-apartments' || (!chapterOne && state.z >= 888)) break;
+    }
+    await controls.up('w');
   }
-  await controls.up('w');
   if ((await scene()) !== 'scene-apartments') {
     await controls.down('Space');
     await page.waitForTimeout(2200);
@@ -778,11 +788,12 @@ async function applyRoadKeys(keys) {
   for (const key of keys) roadKeys.add(key);
 }
 
-async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5 } = {}) {
+async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5,
+  maxError = tolerance + 2.5, precision = false, timeout = 210000 } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
-  const deadline = Date.now() + 210000;
+  const deadline = Date.now() + timeout;
   let nextLog = Date.now() + 15000;
   try {
     while (Date.now() < deadline) {
@@ -801,7 +812,7 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       const lateral = Math.abs((state.x - x0) * dz - (state.z - z0) * dx) / length;
       const remaining = length - along;
       maxCenterlineError = Math.max(maxCenterlineError, lateral);
-      if (lateral > tolerance + 2.5) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
+      if (lateral > maxError) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));
       if (!expectedHandoff && segment === points.length - 2 && remaining <= 1.4 && lateral <= tolerance) {
         record(name, { scene: currentScene, vehicle: state, maxCenterlineError });
         return;
@@ -810,7 +821,8 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         segment += 1;
         continue;
       }
-      const lookAhead = Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
+      const lookAhead = precision ? Math.max(7,Math.min(18,Math.abs(state.speed)*.95)) :
+        Math.max(4, Math.min(11, Math.abs(state.speed) * 0.7));
       const t = Math.min(1, Math.max(0, (along + lookAhead) / length));
       let targetX = x0 + dx * t;
       let targetZ = z0 + dz * t;
@@ -827,13 +839,22 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
       const error = norm(Math.atan2(targetX - state.x, targetZ - state.z) - state.heading);
       const keys = new Set();
-      if (Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
+      const proportional = touch && precision;
+      if (!proportional && Math.abs(error) > 0.075) keys.add(error > 0 ? 'a' : 'd');
       const turnSpeed = Math.abs(error) > 0.22 ? 5.5 : cruise;
       const nearPoint = remaining <= 9 && !expectedHandoff;
       const speedCap = Math.min(turnSpeed, nearPoint ? (segment === points.length - 2 ? 3.2 : 6.5) : cruise);
       if (state.speed < speedCap - 0.65) keys.add('w');
       if (state.speed > speedCap + 1.7) keys.add('Space');
-      await applyRoadKeys(keys);
+      if(proportional) {
+        // Active joystick input is still delivered as normal Chromium touch.
+        walkStick = { x:studioTouchSteer(error),y:keys.has('w')?-1:0 };
+        // Update even when throttle/brake held state is unchanged.
+        for(const key of roadKeys)if(!keys.has(key))held.delete(key);
+        roadKeys.clear();
+        for(const key of keys){held.add(key);roadKeys.add(key);}
+        await updateTouch();
+      } else await applyRoadKeys(keys);
       await nextPaint();
       if (Date.now() > nextLog) {
         console.log('RETURN ROUTE', name, segment, JSON.stringify(state));
@@ -841,7 +862,9 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
       }
     }
   } finally {
+    if(touch&&precision) walkStick=null;
     await applyRoadKeys(new Set());
+    if(touch&&precision) await updateTouch();
   }
   throw new Error(name + ' timed out at segment ' + segment + ': ' + JSON.stringify(await drive()));
 }
