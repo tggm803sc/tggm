@@ -1,0 +1,33 @@
+name: TGG touch driving focus recovery
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-touch-focus.yml', 'world/src/world/game/hud.js', 'world/scripts/accept-touch-focus.mjs']
+permissions:
+  contents: read
+jobs:
+  disposable-touch:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q085-touch-focus-reset'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify a fresh disposable career drops interrupted touch
+        run: |
+          set -euo pipefail
+          python3 -m http.server 41985 --bind 127.0.0.1 --directory dist >/tmp/tgg-touch-focus-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:41985/world.html >/dev/null
+          git rev-parse HEAD
+          node scripts/accept-touch-focus.mjs http://127.0.0.1:41985/world.html
