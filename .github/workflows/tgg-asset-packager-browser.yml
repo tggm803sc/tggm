@@ -1,0 +1,46 @@
+name: TGG Graphics Studio Asset Packager browser proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/src/graphics/asset-packager*.js'
+      - 'world/src/graphics-app.js'
+      - 'world/scripts/accept-graphics-asset-packager.mjs'
+      - '.github/workflows/tgg-asset-packager-browser.yml'
+permissions:
+  contents: read
+jobs:
+  review-pack:
+    if: github.event.pull_request.head.ref == 'dot/world-asset-review-packager'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Exercise real Graphics Studio export and review in Chromium
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-asset-packager"
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/tgg-asset-packager/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/graphics.html -o /dev/null
+          TGG_EVIDENCE_DIR="$RUNNER_TEMP/tgg-asset-packager" node scripts/accept-graphics-asset-packager.mjs http://127.0.0.1:4173
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: graphics-asset-packager-browser-evidence
+          path: |
+            ${{ runner.temp }}/tgg-asset-packager/*.png
+            ${{ runner.temp }}/tgg-asset-packager/server.log
+          retention-days: 14
+          if-no-files-found: warn

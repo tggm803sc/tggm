@@ -684,3 +684,34 @@ body {
     display: none;
   }
 }
+
+/* Asset review: match the handoff controls and keep full diagnostics collapsible. */
+#gx-asset-packager input:not([type="file"]):not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid var(--gx-line);
+  border-radius: 8px;
+  background: #0a0f13;
+  color: var(--gx-text);
+  font: 500 11px/1.2 var(--gx-mono);
+}
+#gx-pack-preview {
+  display: block;
+  width: 100%;
+  max-height: 185px;
+  object-fit: contain;
+  background: #080a0e;
+  border-radius: 8px;
+}
+#gx-pack-details summary {
+  cursor: pointer;
+  color: var(--gx-text);
+  font: 600 11px/1.4 var(--gx-mono);
+}
+#gx-pack-checks li span {
+  overflow-wrap: anywhere;
+}
+#gx-pack-summary {
+  overflow-wrap: anywhere;
+}

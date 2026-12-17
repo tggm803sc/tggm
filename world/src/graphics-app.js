@@ -28,6 +28,7 @@ import {
   applyMaterialPresetToRoot,
   budgetReport,
 } from './graphics/presets.js';
+import { mountAssetPackager } from './graphics/asset-packager-ui.js';
 import './graphics.css';
 
 const SAMPLE = 'assets/studio/studio-monolith-source.glb';
@@ -174,6 +175,7 @@ function mount() {
           <h3>Deliveries</h3>
           <ul class="gx-history" id="gx-handoff-history"><li class="gx-empty">No deliveries yet.</li></ul>
         </section>
+        <section class="gx-card" id="gx-asset-packager"></section>
         <section class="gx-card">
           <h2>Materials &amp; textures</h2>
           <ul class="gx-materials" id="gx-materials"></ul>
@@ -189,6 +191,11 @@ function mount() {
 
   buildViewport();
   bindControls();
+  mountAssetPackager(document.querySelector('#gx-asset-packager'), {
+    getReadyHandoff: () => (!state.busy && state.handoff?.state === 'ready' && state.handoff.validation?.ok
+      ? state.handoff.pkg : null),
+    capturePreview: captureAssetPackagerPreview,
+  });
   renderHistory();
   setLighting(state.lighting || LIGHTING_PRESETS[0].id);
 }
@@ -250,6 +257,19 @@ function buildViewport() {
     renderer.render(scene, camera);
   };
   animate();
+}
+
+async function captureAssetPackagerPreview() {
+  renderer.render(scene, camera);
+  const source = renderer.domElement;
+  const scale = Math.min(1, 640 / Math.max(source.width, source.height));
+  const preview = document.createElement('canvas');
+  preview.width = Math.max(1, Math.round(source.width * scale));
+  preview.height = Math.max(1, Math.round(source.height * scale));
+  preview.getContext('2d').drawImage(source, 0, 0, preview.width, preview.height);
+  const blob = await new Promise(resolve => preview.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Could not capture the preview thumbnail.');
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 function setPreviewExposure(stops) {
