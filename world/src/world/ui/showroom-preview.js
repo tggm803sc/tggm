@@ -145,6 +145,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     disc.material.color.set(inspection ? '#39414c' : '#0b1019');
     disc.material.roughness = inspection ? 0.55 : 0.3;
     renderer.toneMappingExposure = inspection ? 1.2 : 1.05;
+    needsRender = true;
     current?.traverse(node => {
       if (!node.isMesh) return;
       for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
@@ -168,6 +169,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
   let current = null;
   let disposed = false;
   let frame = 0;
+  let needsRender = true;
   let drag = null;
   const pointers = new Map();
 
@@ -184,6 +186,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
   }
 
   function placeCamera() {
+    needsRender = true;
     const horizontal = Math.cos(pitch) * distance;
     camera.position.set(Math.sin(yaw) * horizontal, targetY + Math.sin(pitch) * distance, Math.cos(yaw) * horizontal);
     camera.lookAt(0, targetY, 0);
@@ -198,7 +201,6 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     renderer.setSize(width, height, false);
     if (!userFramed) applyFitDistance();
     placeCamera();
-    renderer.render(scene, camera);
   }
 
   const observer = new ResizeObserver(resize);
@@ -238,7 +240,6 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     turntable.add(model);
     current = model;
     fit(model);
-    renderer.render(scene, camera);
   }
 
   function setPaint(hex) {
@@ -248,7 +249,7 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
       if (paint.metalness != null) paint.metalness = Math.max(0.45, paint.metalness);
       paint.needsUpdate = true;
     }
-    renderer.render(scene, camera);
+    needsRender = true;
   }
 
   const canvas = renderer.domElement;
@@ -331,8 +332,14 @@ export function createShowroomPreview(host, { reducedMotion = false } = {}) {
     if (!reducedMotion && !drag) {
       spin += 0.0022;
       turntable.rotation.y = spin;
+      needsRender = true;
     }
-    renderer.render(scene, camera);
+    // Still poll for unmount so the renderer is disposed, but do not submit
+    // identical colour and shadow passes while reduced motion is idle.
+    if (needsRender && host.clientWidth && host.clientHeight) {
+      renderer.render(scene, camera);
+      needsRender = false;
+    }
     frame = requestAnimationFrame(loop);
   }
 
