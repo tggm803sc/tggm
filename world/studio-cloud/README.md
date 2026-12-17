@@ -99,6 +99,19 @@ The local Ollama scope has one active model lease, a durable limit of 30 starts 
 
 Only `model-probe` is implemented. It does not inspect or modify repositories, run builds, create review branches or execute arbitrary commands.
 
+For a native single-instance worker, operators can set
+`TGG_WORKER_INSTANCE_DIR` to the same pre-provisioned, private, writable
+absolute directory on a verified local disk for every participating worker.
+The worker acquires an exclusive file before registration. A second process
+fails before connecting to Studio Cloud, even under a different worker ID.
+Do not use separate container filesystems or different folders and assume
+they share the lock; this option is off by default. Nothing is created
+outside the specified directory. When a worker is forcibly killed or the
+host fails, the marker may remain. Stop new starts and independently verify
+the previous process has exited before an operator removes a stale marker.
+No automatic stale takeover is attempted. This is separate from the Studio
+Cloud server's single active model lease and is not disk health verification.
+
 ## Security and limits
 
 - Both containers: read-only root, non-root `1000:1000`, all capabilities dropped, `no-new-privileges`.

@@ -1,4 +1,5 @@
 import {hostname} from 'node:os';
+import {acquireWorkerInstance} from './worker-instance.mjs';
 import {discoverModels,selectModels} from '../src/production/model-router.mjs';
 
 // This endpoint is published only on the internal Docker worker network.
@@ -97,6 +98,15 @@ async function registerWhenReady(){
   }
 }
 
+const instanceDirectory=process.env.TGG_WORKER_INSTANCE_DIR;
+if(instanceDirectory){
+  const release=acquireWorkerInstance(instanceDirectory);
+  process.once('exit',()=>{
+    try{release();}catch{console.error('[worker] instance lock needs operator review');}
+  });
+  process.once('SIGINT',()=>process.exit(130));
+  process.once('SIGTERM',()=>process.exit(143));
+}
 await registerWhenReady();
 const heartbeat=setInterval(()=>call('/workers/heartbeat',{id}).catch(error=>console.error('[worker] heartbeat',error.message)),15000);
 
