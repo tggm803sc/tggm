@@ -1,0 +1,78 @@
+{
+  "schema": "tgg.connect.adapter.v1",
+  "adapter_id": "tgg-higgsfield-keyless-storyboard",
+  "display_name": "TGG Higgsfield — Keyless Storyboard Studio",
+  "version": "1.0.0-draft",
+  "runtime": "nodejs22-offline-read-only-build",
+  "implementation_status": "IMPLEMENTED_KEYLESS_PREVIEW_ONLY",
+  "registration_state": "DRAFT_NOT_DEPLOYED",
+  "dependencies": [
+    "world/src/world/storyboard.js",
+    "world/src/world/data/story.js"
+  ],
+  "capabilities": [
+    "storyboard.generate.readonly",
+    "shot-list.export.readonly",
+    "camera-motion-manifest.export.readonly",
+    "storyboard-svg-frame.export.readonly",
+    "storyboard-offline-canvas.review"
+  ],
+  "prohibited_capabilities": [
+    "provider.video.render",
+    "provider.image.render",
+    "provider.credentials.read",
+    "provider.upload",
+    "connect.task.execute",
+    "shell.execute",
+    "file.write.outside-allowlisted-artifacts",
+    "studio.start",
+    "owner.approval",
+    "save.update",
+    "deploy",
+    "publish"
+  ],
+  "health_probe": {
+    "type": "deterministic-node-self-test",
+    "command_description": "node --test tgg-higgsfield/keyless-v1/*.test.mjs",
+    "no_server": true
+  },
+  "auth_modes": [
+    "none-for-offline-preview"
+  ],
+  "scopes": {
+    "repositories": [
+      "tggm803sc/tggm"
+    ],
+    "read_paths": [
+      "world/src/world/data/story.js",
+      "world/src/world/storyboard.js"
+    ],
+    "write_paths": [
+      "explicit-disposable-GitHub-Actions-artifact-dir-only"
+    ],
+    "external_domains": []
+  },
+  "limits": {
+    "max_concurrency": 1,
+    "max_shots": 12,
+    "max_duration_seconds_per_shot": 30,
+    "max_output_files": 16,
+    "max_external_uploads": 0,
+    "max_paid_provider_calls": 0,
+    "artifact_retention_days": 7
+  },
+  "approval": {
+    "required_for_external_actions": true,
+    "owner_approval_granted": false,
+    "automatic_approval_enabled": false
+  },
+  "integration": {
+    "upstream_service": "tgg-higgsfield",
+    "upstream_provider_router": "not-invoked",
+    "autopilot_pr": 641,
+    "code_studio_pr": 643,
+    "chester_evidence_pr": 644,
+    "connection_status": "manifest-only"
+  },
+  "source": "isolated-review-draft"
+}
