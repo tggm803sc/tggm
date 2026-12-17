@@ -1,0 +1,11 @@
+/* Shared color and focus treatment for offline Act III phone panels. */
+:where(.w-act3, [data-act3-stream], [data-fest-finale], [data-act3-dynasty]) {
+  --act3-accent: #f3c771;
+  --act3-cool: #9bded7;
+  --act3-surface: #152033;
+  color-scheme: dark;
+}
+:where(.w-act3, [data-act3-stream], [data-fest-finale], [data-act3-dynasty]) :is(button, select, input):focus-visible {
+  outline: 2px solid var(--act3-cool);
+  outline-offset: 3px;
+}
