@@ -341,18 +341,26 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   if(snap&&!event.altKey||event.detail===0)return;
   const p=gridPoint(event);if(p){event.stopPropagation();event.preventDefault();x=p.x;z=p.z;showCandidate=true;render();}
  },{capture:true});
- dialog.addEventListener('keydown',event=>{
-  if(event.repeat)return;
-  if(event.target.matches('input:not([type=range]),textarea,select'))return;
-  const key=event.key.toLowerCase();
-  if(key==='b'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();event.stopPropagation();requestClose();return;}
-  if(key==='r'&&!event.ctrlKey&&!event.metaKey){event.preventDefault();rotation=(rotation+90)%360;showCandidate=true;render();return;}
-  if(key==='delete'&&selected){event.preventDefault();stage({...draft,items:draft.items.filter(i=>i.id!==selected)});return;}
-  if((event.ctrlKey||event.metaKey)&&(key==='z'||key==='y')){
-   event.preventDefault();
+ // Picking an item rebuilds its row and may leave focus on the document
+ // (especially after touch). Keep shortcuts modal-scoped even in that case.
+ function handleBuildKey(event){
+  if(!dialog.open||event.repeat||event.isComposing)return;
+  if(event.target?.closest?.('input:not([type=range]),textarea,select,[contenteditable="true"]'))return;
+  const key=event.key.toLowerCase(),primary=event.ctrlKey||event.metaKey;
+  const consume=()=>{event.preventDefault();event.stopPropagation();};
+  if(key==='b'&&!primary&&!event.altKey){consume();requestClose();return;}
+  if(key==='r'&&!primary&&!event.altKey){consume();rotation=(rotation+90)%360;showCandidate=true;render();return;}
+  if(key==='delete'&&!primary&&!event.altKey){
+   consume();
+   if(selected)stage({...draft,items:draft.items.filter(i=>i.id!==selected)});
+   else report('Select a staged item before removing it.');
+   return;
+  }
+  if(primary&&(key==='z'||key==='y')){
+   consume();
    if(key==='y'||event.shiftKey)redo.click();else undo.click();
-  }else if(key==='e'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();eyedropper.click();}
- });
+  }else if(key==='e'&&!event.altKey&&!primary){consume();eyedropper.click();}
+ }
  function render(){
   onLayout?.(draft);
   grid.replaceChildren();list.replaceChildren();
@@ -468,8 +476,8 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   status);
  select.addEventListener('change',()=>{selected=null;showCandidate=true;swatch='original';snapCandidate();render();});
  dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
- dialog.addEventListener('close',()=>{if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
- document.body.append(dialog);render();renderCatalog();dialog.showModal();
+ dialog.addEventListener('close',()=>{window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
+ document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.
  onCamera?.({x:(activeZone.minX+activeZone.maxX)/2,z:(activeZone.minZ+activeZone.maxZ)/2});

@@ -56,6 +56,14 @@ try{
  await tap(dock,'Pearl woven');
  await tap(dock,'Rotate 90°');
  await tap(dock,'Place / move');
+ const apply=dock.locator('button').filter({hasText:/^Apply layout/i});
+ await tap(dock,'Undo');assert.ok(await apply.isDisabled());
+ await tap(dock,'Redo');assert.ok(await apply.isEnabled());
+ await tap(dock,'Eyedropper (E)');
+ assert.equal(await dock.getByRole('button',{name:'Pearl woven',exact:true}).getAttribute('aria-pressed'),'true');
+ await tap(dock,'Select for sledgehammer');
+ await page.keyboard.press('Delete');assert.ok(await apply.isDisabled(),'Delete works after the selected row is rebuilt');
+ await tap(dock,'Undo');assert.ok(await apply.isEnabled());
  assert.deepEqual(await checkout(),before);
  await page.screenshot({path:resolve(out,'01-live-catalog.jpg'),type:'jpeg',quality:88});
  await tap(dock,'Apply layout');
@@ -67,6 +75,17 @@ try{
  assert.ok(applied.cash<before.cash);
  await page.reload({waitUntil:'domcontentloaded'});await resume();
  assert.deepEqual(await checkout(),applied);
+ const placed=applied.family.items[0];
+ await page.evaluate(item=>{
+   window.__TGG_WORLD__.session.enterScene('scene-family-home',{spawn:{x:item.x,z:item.z-.76,heading:0}});
+ },placed);
+ await page.locator('.w-prompt-label').filter({hasText:/switch the light/i}).waitFor({timeout:18000});
+ await page.locator('.w-touch-btn.interact').tap();
+ const on=()=>Object.values(window.__TGG_WORLD__.save.world.life.activities?.builtObjectPower??{}).includes(true);
+ await page.waitForFunction(on,null,{timeout:12000});
+ await page.reload({waitUntil:'domcontentloaded'});await resume();
+ await page.waitForFunction(on,null,{timeout:12000});
+ console.log('Live Mode light switch and power persist through Continue');
  const full=await page.evaluate(()=>window.__TGG_WORLD__.session.debugState.sceneId);
  assert.equal(full,'scene-family-home');
  console.log('Generated item, finish and cash persisted through actual Reload → Continue');

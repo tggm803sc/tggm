@@ -3688,6 +3688,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
+  /** Live furniture competes with ambient chatter, never story anchors. */
+  function promptBuiltObjectUse() {
+    const unit=decorateHomeUnit();
+    if (!unit) return false;
+    const placed=sceneInfo?.playerFurnitureByUnit?.[unit]?.room;
+    const used=placed?.items.length?availableBuiltObjectUse(placed,player,solidColliders()):null;
+    if (!used) return false;
+    setPrompt('Press E to '+used.label.toLowerCase());
+    if (interactPressed) {
+      interactPressed=false;
+      if (used.seat) startFurnitureSeat(used.seat);
+      else {
+        const result=callbacks.onBuiltObjectUse?.(used);
+        if (result?.ok && result.save) {
+          save=result.save;
+          if (!result.inspectOnly) noteBuiltObjectUse(sceneInfo,used,{power:result.power,now:elapsed});
+        }
+        if (result?.message) hud.showToast(result.message,3);
+      }
+    }
+    return true;
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
@@ -3779,6 +3802,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (interactPressed) { interactPressed = false; enterVehicle('driver'); }
       return;
     }
+    if (!near && promptBuiltObjectUse()) return;
     if (!near && currentSceneId === 'scene-family-home') {
       const npc = nearestNpc(1.8);
       if (npc) {
@@ -7472,6 +7496,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(null);
       return;
     }
+    if (promptBuiltObjectUse()) return;
     const npc = nearestNpc(3.4);
     if (!npc) {
       setPrompt(null);
@@ -8911,26 +8936,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
     else airportObjectives(delta);
-    const furnishedUnit=decorateHomeUnit();
-    if (!atAttraction && (promptWrites===beforeRoomPrompt||!lastPrompt) && furnishedUnit) {
-      const placed=sceneInfo?.playerFurnitureByUnit?.[furnishedUnit]?.room;
-      const used=placed?.items.length?availableBuiltObjectUse(placed,player,solidColliders()):null;
-      if(used){
-        setPrompt('Press E to '+used.label.toLowerCase());
-        if(interactPressed){
-          interactPressed=false;
-          if(used.seat)startFurnitureSeat(used.seat);
-          else{
-            const result=callbacks.onBuiltObjectUse?.(used);
-            if(result?.ok&&result.save){
-              save=result.save;
-              if(!result.inspectOnly)noteBuiltObjectUse(sceneInfo,used,{power:result.power,now:elapsed});
-            }
-            if(result?.message)hud.showToast(result.message,3);
-          }
-        }
-      } else if (promptWrites===beforeRoomPrompt && sceneInfo?.playerFurniture) setPrompt(null);
-    }
+    if (!atAttraction && (promptWrites===beforeRoomPrompt||!lastPrompt) && decorateHomeUnit() &&
+        !promptBuiltObjectUse() && promptWrites===beforeRoomPrompt && sceneInfo?.playerFurniture) setPrompt(null);
     traffic?.update(delta, {
       hour: cityHour,
       player,
