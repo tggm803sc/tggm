@@ -61,6 +61,13 @@ Built-in adapter identities include TGG Relay, TGG Source, TGG Projects, FreeBuf
 - `POST /v1/tasks/:id/status` — enforce lease-bound task-state transitions and store outputs/evidence.
 - `GET /v1/tasks` and `GET /v1/tasks/:id` — inspect the durable task ledger.
 
+Approval provenance records the authenticated adapter (the shared operator
+credential is labeled `tgg-connect`), never a caller-submitted actor name. A
+reused idempotency key cannot change the target adapter, project, or operation.
+Only a successful claim returns the active claim ticket; ledger, details,
+and subsequent status/heartbeat responses omit its value. Operators cannot
+infer a human identity from a shared master credential.
+
 The task API is a durable queue and audit ledger with exclusive worker claims, expiring leases, heartbeat renewal and evidence-gated completion. The allowlisted worker supports artifact verification and safe Git bundle verification/import; it does not execute arbitrary remote commands. Run it with `npm run tgg:connect:worker` after setting `TGG_CONNECT_URL`, a scoped `TGG_CONNECT_TOKEN`, and `TGG_CONNECT_WORKER_ADAPTER`. The Docker service and optional TGG Edge HTTPS route are included; a public host, DNS records and adapter-side secret installation still need to be configured. Adapter workers and live TGG Source/Projects service connectors are the next integration milestone.
 
 ## Deployment

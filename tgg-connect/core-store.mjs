@@ -86,7 +86,12 @@ async function createTaskUnlocked(input){
   if(!targetAdapter.capabilities.includes(input.operation))throw new Error('adapter_capability_not_supported');
   const index=await read(INDEX,{});
   const indexKey=input.project_id+':'+input.idempotency_key;
-  if(index[indexKey])return await getTask(index[indexKey]);
+  if(index[indexKey]){
+    const existing=await getTask(index[indexKey]);
+    if(existing.project_id!==input.project_id||existing.target_adapter!==input.target_adapter||
+      existing.operation!==input.operation)throw new Error('task_idempotency_conflict');
+    return existing;
+  }
   const task={
     ...input,
     credential_refs:credentialRefs,
