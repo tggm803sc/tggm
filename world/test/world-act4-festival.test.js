@@ -329,3 +329,43 @@ test('the festival dialogue reads the 4.1 decision store without rewriting it', 
   assert.ok(storyIds.has(FESTIVAL));
   assert.ok(storyIds.has(FINALE));
 });
+
+test('The Current creator brief supports Imani’s edit and records the local result only once', () => {
+  const id='m4-25-creator-edit';
+  const save=opened('creator');
+  assert.equal(startMission(save,id,MISSIONS).ok,true);
+  assert.equal(startMission(opened('producer'),id,MISSIONS).ok,false);
+  const mission=day4Mission(id);
+  assert.equal(mission.venueId,'the-current');
+  assert.deepEqual(mission.beats.map(beat=>beat.event),['creator-clip-watched','creator-story-read','creator-edit-answered']);
+
+  let run=createMissionRun({missionId:id,now:10}).run;
+  assert.equal(dispatchMissionEvent(run,{type:'creator-edit-answered'}).ok,false);
+  let result;
+  for(const type of ['creator-clip-watched','creator-story-read']){
+    result=dispatchMissionEvent(run,{type,at:20});
+    assert.equal(result.ok,true);
+    assert.notEqual(result.complete,true);
+    run=result.run;
+  }
+  const chosen=dispatchMissionEvent(run,{type:'choose',choiceId:'hold-dre-story'});
+  assert.equal(chosen.ok,true);
+  result=dispatchMissionEvent(chosen.run,{type:'creator-edit-answered',at:30});
+  assert.equal(result.complete,true);
+  assert.deepEqual(result.run.completed,['a4-creator-clip','a4-creator-story','a4-creator-edit']);
+
+  const decision=applyDecision(save,id,'hold-dre-story',{at:30});
+  assert.equal(decision.world.story.flags['creator-hold-dre'],true);
+  assert.equal(decision.world.story.flags['creator-post-dre'],undefined);
+  assert.equal(decision.profile.cash,save.profile.cash,'the chosen edit gives reputation rather than a decision cash bonus');
+  assert.equal(decision.profile.reputation,save.profile.reputation+6);
+  assert.equal(decision.world.career.xp,save.world.career.xp+120);
+  const settled=applyMissionResult(decision,{missionId:id,rewards:result.rewards});
+  assert.equal(settled.ok,true);
+  assert.equal(settled.granted.cash,480);
+  const repeat=applyMissionResult(applyDecision(settled.save,id,'hold-dre-story'),{missionId:id,rewards:result.rewards});
+  assert.equal(repeat.duplicate,true);
+  assert.deepEqual(repeat.granted,{cash:0,reputation:0,xp:0});
+  assert.equal(repeat.save.profile.cash,settled.save.profile.cash);
+  assert.equal(repeat.save.world.career.xp,settled.save.world.career.xp);
+});
