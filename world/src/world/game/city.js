@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
+import { WEST_END_COURT, TGG_BOUTIQUE, buildStreetballCourt, buildStreetballBoutique } from './streetball-venues.js';
 import { buildCrownExterior } from './crown-venue.js';
 import { createRooftops } from './rooftop-kit.js';
 import { buildStudioRow2026 } from './street-2026.js';
@@ -2408,6 +2409,10 @@ export function buildDistrict({
   const rooftops = createRooftops({ buildings, profile: quality });
   root.add(rooftops.group);
 
+  const streetballVenues = plan.id === MIDTOWN_DISTRICT.id ? [WEST_END_COURT, TGG_BOUTIQUE] : [];
+  const streetballCourt = streetballVenues.length ? buildStreetballCourt(root, WEST_END_COURT) : null;
+  if (streetballCourt) buildStreetballBoutique(root);
+
   // Buildings, colliders and landmark dressing.
   buildings.forEach((building) => {
     if (building.custom === 'crown') return;
@@ -2933,8 +2938,9 @@ export function buildDistrict({
   return {
     root,
     detailLod,
-    grounds,
-    colliders: [...plan.colliders, ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
+    grounds: [...grounds, ...(streetballCourt?.grounds ?? [])],
+    streetballVenues,
+    colliders: [...plan.colliders, ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
     street2026: studioStreet,
     studioRow,
     sky,

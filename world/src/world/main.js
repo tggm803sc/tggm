@@ -1,3 +1,7 @@
+import { settleStreetballGame, tickStreetballCarryover } from './streetball.js';
+import { equipStreetballGear, unequipStreetballGear } from './streetball-merch.js';
+import './ui/streetball-court.css';
+import './ui/streetball-boutique.css';
 import { mountMindset } from './game/digital-mindset-panel.js';
 import { advanceMindset } from './digital-mindset.js';
 const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
@@ -1862,6 +1866,34 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return result;
+      },
+      onStreetballCooldown: (seconds) => {
+        RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
+        return RUNTIME.save;
+      },
+      onStreetballFinish: (game) => {
+        const previous = RUNTIME.save;
+        const result = settleStreetballGame(previous, game);
+        if (!result.ok || result.already) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok:false, reason: receipt.message || 'Match wasn’t saved. Try saving the result again.' };
+        }
+        return { ...result, save: RUNTIME.save };
+      },
+      onStreetballGear: (action, value) => {
+        const previous = RUNTIME.save;
+        const result = action === 'equip' ? equipStreetballGear(previous,value) : unequipStreetballGear(previous,value);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok:false, message: receipt.message || 'Gear wasn’t saved.' };
+        }
+        return { ...result, save:RUNTIME.save };
       },
       onWorldClock: ({ hour, day, activeMinutes, seatedMinutes }) => {
         RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes });

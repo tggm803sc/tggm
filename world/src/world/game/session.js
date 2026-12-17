@@ -1,3 +1,7 @@
+import { streetballCarryover } from '../streetball.js';
+import { withStreetballGearAppearance } from '../streetball-merch.js';
+import { openStreetballCourt } from '../ui/streetball-court.js';
+import { openStreetballBoutique } from '../ui/streetball-boutique.js';
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
@@ -370,6 +374,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let furnitureBuild = null;
+  let streetballPanel = null;
+  let streetballActiveSeconds = 0;
   let furnitureGhost = null;
   function clearFurnitureGhost(){
     if(!furnitureGhost)return;
@@ -924,6 +930,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * Headless physics fixtures retain their old synthetic body for measurement.
    */
   function spawnPlayer(config, start = null) {
+    config = withStreetballGearAppearance(config || {}, save);
     const point = start || sceneInfo.spawn;
     player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
@@ -1248,6 +1255,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
+    streetballPanel?.close();
     clearScene();
     frameSamples.length = 0;
     completed = false;
@@ -5400,7 +5408,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (furnitureBuild || (down && isTyping(event.target))) return;
+    if (furnitureBuild || streetballPanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -5715,7 +5723,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.heading = heading;
     }
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
-    const maxSpeed = 3.5 * sprint;
+    const courtFitness = currentMissionId ? null : streetballCarryover(save);
+    const maxSpeed = 3.5 * sprint * (courtFitness?.agilityMultiplier ?? 1) *
+      (sprint > 1 ? courtFitness?.staminaMultiplier ?? 1 : 1);
     const moving = length > 0.05;
     // Analog sticks can approach furniture and doorways at a walking crawl.
     // Keyboard forward/back retains full speed, including while turning.
@@ -7278,6 +7288,45 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
   }
 
+  function streetballObjectives() {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
+    const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
+    if (!spot) return false;
+    setPrompt('Press E · ' + (spot.kind === 'court' ? 'Play ' : 'Enter ') + spot.label);
+    if (!interactPressed) return true;
+    interactPressed = false; keys.clear(); keyInteractHeld = false; interactHeld = false;
+    const close = () => {
+      streetballPanel = null; keys.clear(); keyInteractHeld = false; interactHeld = false;
+      interactPressed = false;
+      if (!destroyed) engine.renderer.domElement.focus?.();
+    };
+    if (spot.kind === 'court') {
+      streetballPanel = openStreetballCourt({
+        courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
+        label: spot.label, save, onClose: close,
+        onFinish: (game) => {
+          const result = callbacks.onStreetballFinish?.(game);
+          if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
+          return result;
+        },
+      });
+    } else {
+      const gear = (kind, value) => {
+        const result = callbacks.onStreetballGear?.(kind, value);
+        if (result?.ok && result.save) {
+          save = result.save;
+          const point = { x: player.x, z: player.z, heading: player.heading };
+          releasePlayerMesh(); spawnPlayer(save.profile?.avatar || {}, point);
+          hud.setSave(save);
+        }
+        return result;
+      };
+      streetballPanel = openStreetballBoutique({ save, onClose: close,
+        onEquip: (id) => gear('equip', id), onUnequip: (slot) => gear('unequip', slot) });
+    }
+    return true;
+  }
+
   function districtObjectives(delta) {
     const step = currentStep(run)?.objectiveId;
     // The booking desk stands on the pavement outside Studio 808, so it is
@@ -7876,7 +7925,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const blocked = furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -7939,6 +7988,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
       const minutes = delta * 2.5;
       needsActiveMinutes += minutes;
+      if (mode === 'foot' && streetballCarryover(save).remainingSeconds > 0) {
+        streetballActiveSeconds += delta;
+        if (streetballActiveSeconds >= 1) {
+          save = callbacks.onStreetballCooldown?.(streetballActiveSeconds) || save;
+          streetballActiveSeconds = 0;
+        }
+      }
       if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
     }
     cityHour = (cityHour + delta / 24) % 24;
@@ -8077,6 +8133,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    else if (streetballObjectives()) { /* the court or boutique owns this interaction */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
@@ -8381,6 +8438,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    streetballPanel?.close();
     guests.clear();
     regionalPreloader.destroy();
     unbind();
