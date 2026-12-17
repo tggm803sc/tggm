@@ -1,0 +1,60 @@
+name: TGG garage contact depth matched-camera comparison
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world/scripts/capture-garage-light-pair.mjs'
+      - '.github/workflows/tgg-garage-light-comparison.yml'
+permissions:
+  contents: read
+jobs:
+  comparisons:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Build baseline and candidate and verify garage guardrails
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/garage-before" "$BASE_SHA"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD
+          cmp "$RUNNER_TEMP/garage-before/world/package-lock.json" world/package-lock.json
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/garage-before/world/node_modules"
+          (cd "$RUNNER_TEMP/garage-before/world" && npm run build)
+          (cd world && node --test test/world-family-home-garage-detail.test.js test/world-family-home-garage.test.js && npm run build)
+          mkdir -p "$RUNNER_TEMP/garage-light"
+          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/garage-light/revision.txt"
+      - run: npx playwright install --with-deps chromium
+        working-directory: world
+      - name: Capture matched workbench and car views on both profiles
+        working-directory: world
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4171 --bind 127.0.0.1 --directory "$RUNNER_TEMP/garage-before/world/dist" > "$RUNNER_TEMP/garage-light/before-server.log" 2>&1 &
+          before=$!
+          python3 -m http.server 4172 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/garage-light/after-server.log" 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" 2>/dev/null || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4171/world.html >/dev/null
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
+          node scripts/capture-garage-light-pair.mjs http://127.0.0.1:4171/world.html http://127.0.0.1:4172/world.html "$RUNNER_TEMP/garage-light"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-garage-contact-review
+          path: ${{ runner.temp }}/garage-light/
+          if-no-files-found: warn
+          retention-days: 7

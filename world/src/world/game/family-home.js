@@ -840,17 +840,31 @@ export const HOME_GARAGE_BAY = Object.freeze({ minX:10.4, maxX:13.6, minZ:-0.90,
 
 // Original texture generated locally, including in the Node scene tests.
 // One small opaque map replaces a mesh per perforation.
-function garagePegboardTexture() {
+const GARAGE_PEGBOARD = Object.freeze({ x: 11.375, y: 1.43, z: -2.37, width: 1.94, height: 0.66 });
+
+function garagePegboardTexture(parts) {
   const w = 128, h = 64;
   const pixels = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
     const dx = x % 8 - 4, dy = y % 8 - 4;
     const hole = dx * dx + dy * dy <= 2;
     const grain = Math.sin(x * 0.17 + y) * 4 + Math.cos(y * 0.53) * 3;
+    const px = GARAGE_PEGBOARD.x + ((x + 0.5) / w - 0.5) * GARAGE_PEGBOARD.width;
+    const py = GARAGE_PEGBOARD.y + ((y + 0.5) / h - 0.5) * GARAGE_PEGBOARD.height;
+    // Soft, short cast off the rendered tools; registration uses the same
+    // parts as their meshes. Max blend avoids black doubling at joined handles.
+    let contact = 0;
+    for (const p of parts) {
+      const ox = px - p.x - (p.x - GARAGE_PEGBOARD.x) * 0.022;
+      const oy = py - p.y + 0.032;
+      const ex = Math.max(0, Math.abs(ox * p.c + oy * p.s) - p.w / 2);
+      const ey = Math.max(0, Math.abs(oy * p.c - ox * p.s) - p.h / 2);
+      contact = Math.max(contact, 43 * Math.exp(-(ex * ex + ey * ey) / 0.0012));
+    }
     const i = (y * w + x) * 4;
-    pixels[i] = hole ? 47 : 171 + grain;
-    pixels[i + 1] = hole ? 31 : 123 + grain;
-    pixels[i + 2] = hole ? 23 : 79 + grain;
+    pixels[i] = hole ? 47 : 171 + grain - contact;
+    pixels[i + 1] = hole ? 31 : 123 + grain - contact * 0.85;
+    pixels[i + 2] = hole ? 23 : 79 + grain - contact * 0.66;
     pixels[i + 3] = 255;
   }
   const texture = new THREE.DataTexture(pixels, w, h);
@@ -895,19 +909,14 @@ function garage(root, colliders, withPracticals) {
   for (const x of [10.36,12.39]) for (const z of [-2.3,-1.76]) {
     root.add(box(0.08,0.85,0.08,steel,[x,0.425,z]));
   }
-  const pegboard = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.94,0.66),
-    material('#ffffff', { map: garagePegboardTexture(), metalness: 0, roughness: 0.91 }),
-  );
-  pegboard.name = 'garage-perforated-pegboard';
-  pegboard.position.set(11.375,1.43,-2.37);
-  root.add(pegboard);
+  const pegParts = [];
   // Tool silhouettes, all opaque and batched by material. The fixtures
   // stay over existing bench collision, clear of the driving rectangle.
   const pegTool = (w,h,x,y,angle=0,mat=steel) => {
     const part = box(w,h,0.038,mat,[x,y,-2.333]);
     part.rotation.z = angle;
     root.add(part);
+    pegParts.push({ w, h, x, y, c: Math.cos(angle), s: Math.sin(angle) });
   };
   pegTool(0.06,0.31,10.60,1.39,-0.13,timber); // hammer and head
   pegTool(0.23,0.075,10.58,1.54,-0.13);
@@ -922,6 +931,13 @@ function garage(root, colliders, withPracticals) {
   pegTool(0.11,0.062,11.69,1.43,0,marker);
   pegTool(0.32,0.099,12.00,1.27,0.49); // handsaw blade and handle
   pegTool(0.11,0.11,12.15,1.34,0.49,timber);
+  const pegboard = new THREE.Mesh(
+    new THREE.PlaneGeometry(GARAGE_PEGBOARD.width, GARAGE_PEGBOARD.height),
+    material('#ffffff', { map: garagePegboardTexture(pegParts), metalness: 0, roughness: 0.91 }),
+  );
+  pegboard.name = 'garage-perforated-pegboard';
+  pegboard.position.set(GARAGE_PEGBOARD.x, GARAGE_PEGBOARD.y, GARAGE_PEGBOARD.z);
+  root.add(pegboard);
 
   root.add(box(1.97,0.055,0.52,timber,[11.375,0.18,-2.04]));
   for (const x of [10.78,11.36,11.94]) {

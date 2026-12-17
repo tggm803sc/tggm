@@ -12,6 +12,13 @@ function grain(x,y) {
 }
 const bell = (x,z,sx,sz) => Math.exp(-((x/sx)**2+(z/sz)**2));
 
+// Distance to a stationary fixture's footprint; short falloff only.
+function fixtureContact(x,z,cx,cz,hx,hz,falloff,strength) {
+  const dx=Math.max(0,Math.abs(x-cx)-hx);
+  const dz=Math.max(0,Math.abs(z-cz)-hz);
+  return strength*Math.exp(-(dx*dx+dz*dz)/(falloff*falloff));
+}
+
 function texture(name,w,h,pixel) {
   const data = new Uint8Array(w*h*4);
   for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
@@ -48,7 +55,15 @@ export function garageConcrete({ minX, maxX, minZ, maxZ }) {
     const tread=(bell(x-11.37,z-2.28,.20,2.12)+bell(x-13.04,z-2.52,.18,2.45))*7;
     const stain=bell(x-12.35,z-.28,.38,.64)*(6+noise*6);
     const practical=bell(x-11.9,z-3.62,1.72,1.07)+bell(x-11.9,z-.18,1.82,1.12);
-    const tone=128+pore+float+cured-tread-stain+practical*10
+    // Bake contact on the existing opaque map. Keep the center aisle and
+    // vehicle clear: the car moves, so it must not leave a fixed silhouette.
+    const contact=Math.max(
+      fixtureContact(x,z,11.375,-2.04,0.94,0.24,0.24,29),
+      fixtureContact(x,z,13.705,-2.07,0.58,0.30,0.18,33),
+      fixtureContact(x,z,14.245,1.52,0.20,0.93,0.22,24),
+      fixtureContact(x,z,9.58,-2.01,0.24,0.29,0.19,21)
+    );
+    const tone=128+pore+float+cured-tread-stain+practical*10-contact
       -19*Math.exp(-((joint/.026)**2))-11*Math.exp(-edge/.19);
     return [tone+2,tone+1,tone-2+practical*2];
   },0.79);
@@ -74,7 +89,10 @@ export function garageWorkbenchTop() {
       +Math.sin(v*66+u*9)*4+noise*6;
     const wear=bell(u-.47,v-.53,.34,.39)*11;
     const marks=bell(u-.67,v-.71,.053,.11)*13+bell(u-.25,v-.4,.032,.1)*14;
-    const tone=147+grainLine+wear-marks;
+    // A short rear-edge shade makes the front of the plywood read apart
+    // from the back wall. Existing roughness and front wear stay intact.
+    const lip=14*Math.exp(-(((v-.93)/.19)**2));
+    const tone=147+grainLine+wear-marks-lip;
     return [tone+10,tone-3,tone-24];
   },0.86);
 }
