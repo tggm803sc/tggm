@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group } from 'three';
-import { createChesterTrafficState, advanceChesterTraffic, buildChesterTraffic } from '../src/world/game/chester-traffic.js';
+import { CHESTER_SIGNAL, chesterSignalPhase, createChesterTrafficState, advanceChesterTraffic, buildChesterTraffic } from '../src/world/game/chester-traffic.js';
 import { resolveVehicleFootprint, stepVehicle, createVehicleState } from '../src/world/driving.js';
-import { BUS_STOP } from '../src/world/life/neighborhood.js';
+import { BUS_STOP, CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
 import { installDom } from './fixtures/headless-dom.js';
-import { createHeadlessSession } from './fixtures/world-session.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { vehicleConfig } from '../src/world/game/vehicle-config.js';
@@ -63,7 +62,8 @@ test('the same moving meshes expose solid body volumes to the player solver, inc
   assert.equal(mesh.position.x, traffic.snapshot().find(actor => actor.id === bus.id).x);
 });
 
-test('in the actual Chester session a moving player vehicle and the approaching 77X stay separated', () => {
+test('in the actual Chester session a moving player vehicle and the approaching 77X stay separated', async () => {
+  const {createHeadlessSession}=await import('./fixtures/world-session.js');
   const dom = installDom();
   const profile = createPlayerProfile({
     avatar: defaultAvatarConfig({ name:'Traffic QA' }), backgroundId:'graft', careerId:'producer', now:10,
@@ -91,4 +91,104 @@ test('in the actual Chester session a moving player vehicle and the approaching 
   assert.ok(car.x > start.x + 2, 'car actually moved through the controller before contact');
   assert.ok(Math.abs(car.speed) < 0.6, 'head-on approach stopped the player body');
   assert.ok(closest > -0.05 && closest < 0.45, 'bumpers met without clipping: '+closest);
+});
+
+test('both lanes brake for Jordan across the center line, but the free lane continues', () => {
+  const actors = createChesterTrafficState().slice(0,2);
+  const [east,west] = actors;
+  Object.assign(east,{x:-8,speed:11});Object.assign(west,{x:8,speed:11});
+  const vehicle={x:0,z:12,heading:0,halfLength:2.55,halfWidth:1.09};
+  for(let i=0;i<70;i++) advanceChesterTraffic(actors,.1,{vehicle});
+  assert.equal(east.reason,'player-car');assert.ok(east.braking);
+  assert.equal(west.reason,'player-car');assert.ok(west.braking);
+  assert.ok(east.x+east.halfLength<=vehicle.x-vehicle.halfWidth-.44);
+  assert.ok(west.x-west.halfLength>=vehicle.x+vehicle.halfWidth+.44);
+  const prior=west.x;
+  for(let i=0;i<12;i++) advanceChesterTraffic(actors,.1,{vehicle:{...vehicle,z:east.z,heading:Math.PI/2}});
+  assert.ok(west.x<prior-1,'the free opposing lane passes instead of stalling with the eastbound queue');
+  assert.equal(east.speed,0);
+});
+
+test('a swept crossing and a blocked respawn never place an NPC through Jordan', () => {
+  const [actor]=createChesterTrafficState();
+  const start=CHESTER_BLOCK.west-10;
+  actor.x=TOWN_EXIT.to.x+12.1;
+  advanceChesterTraffic([actor],.1,{vehicle:{x:start-2.5,z:actor.z,heading:Math.PI/2,halfLength:2.3,halfWidth:1}});
+  assert.equal(actor.reason,'spawn-wait');
+  assert.ok(actor.x>TOWN_EXIT.to.x);
+  advanceChesterTraffic([actor],.1);
+  assert.equal(actor.x,start);
+  actor.x=-5.4;actor.speed=12;
+  advanceChesterTraffic([actor],.1,{
+    vehicle:{x:0,z:actor.z+3,heading:Math.PI/2,halfWidth:.96,halfLength:2.1},
+    previousVehicle:{x:0,z:actor.z-1.9,heading:Math.PI/2,halfWidth:.96,halfLength:2.1},
+  });
+  assert.equal(actor.reason,'player-car','previous crossing footprint still matters for this frame');
+  assert.ok(actor.x+actor.halfLength<=-2.1-.44);
+});
+
+test('School Road has all-red clearance and a real north-to-west signal-controlled turn', () => {
+  assert.deepEqual(chesterSignalPhase(15.6),{main:'red',side:'red'});
+  assert.deepEqual(chesterSignalPhase(18.6),{main:'red',side:'green'});
+  assert.deepEqual(chesterSignalPhase(23.6),{main:'red',side:'red'});
+  const actors=createChesterTrafficState();
+  const car=actors.find(a=>a.kind==='pickup');
+  const through=actors.find(a=>a.kind==='estate');
+  Object.assign(through,{x:CHESTER_SIGNAL.x-16,speed:9});
+  const signalState={main:'red',side:'green'};
+  for(let i=0;i<45;i++) advanceChesterTraffic([through],.1,{signalState});
+  assert.equal(through.reason,'signal');
+  assert.ok(through.x+through.halfLength<=CHESTER_SIGNAL.x-CHESTER_SIGNAL.halfWidth-1.89);
+  car.z=24;car.speed=2;
+  const player={x:CHESTER_SIGNAL.x-1,z:17.4};
+  for(let i=0;i<40;i++) advanceChesterTraffic([car],.1,{signalState,player});
+  assert.equal(car.phase,'approach');assert.equal(car.indicator,'right');
+  assert.equal(car.reason,'intersection-yield','Jordan in the actual conflict box takes priority on green');
+  const poses=[];
+  const turning=[car];
+  for(let i=0;i<100;i++){
+    advanceChesterTraffic(turning,.1,{signalState});
+    poses.push([car.x,car.z,car.heading,car.phase]);
+    if(car.phase==='main')break;
+  }
+  assert.ok(poses.some(([x,z,heading,phase])=>phase==='turn'&&x<CHESTER_SIGNAL.x&&z>14.35&&heading>Math.PI+0.5));
+  assert.equal(car.phase,'main');assert.equal(car.z,14.35);assert.equal(car.heading,-Math.PI/2);
+  assert.ok(car.x<CHESTER_SIGNAL.x-5&&car.indicator===null);
+  const slowClearance=poses.find(([, , ,phase])=>phase==='turn');
+  Object.assign(car,{x:slowClearance[0],z:slowClearance[1],heading:slowClearance[2],phase:'turn',progress:0,speed:0});
+  Object.assign(through,{x:CHESTER_SIGNAL.x-12,speed:7});
+  advanceChesterTraffic([through,car],.1,{signalState:{main:'green',side:'red'}});
+  assert.equal(through.reason,'signal','the light holds through traffic until a slow turn physically finishes');
+});
+
+test('night headlights, red stop/brake lenses, and a low-rate scoped horn run from real traffic state', () => {
+  const root=new Group(),traffic=buildChesterTraffic(root);
+  const target=root.getObjectByName('chester-eastbound-estate');
+  const beam=target.getObjectByName('chester-headlight-road-pool');
+  const signal=root.getObjectByName(CHESTER_SIGNAL.id);
+  const calls=[];
+  const vehicle={x:42,z:9.55,heading:Math.PI/2,halfLength:2.35,halfWidth:1.04};
+  traffic.update(.1,{night:true,vehicle,horn:true,onHorn:e=>calls.push(e)});
+  assert.equal(calls.length,1);assert.equal(calls[0].kind,'answer');assert.equal(calls[0].id,target.name);
+  assert.ok(beam.visible&&target.userData.chesterFleetLampState.night);
+  assert.equal(beam.material.depthWrite,false);
+  for(let i=0;i<43;i++) traffic.update(.1,{night:true,vehicle,horn:true,onHorn:e=>calls.push(e)});
+  assert.equal(calls.length,1,'holding the horn does not repeat calls');
+  assert.ok(target.userData.chesterFleetLampState.brake);
+  traffic.update(.1,{night:false,vehicle,signalState:{main:'red',side:'green'}});
+  assert.ok(!beam.visible&&!target.userData.chesterFleetLampState.night);
+  assert.equal(signal.getObjectByName('chester-main-signal-red').material.color.getHexString(),'ff453c');
+  assert.equal(signal.getObjectByName('chester-side-signal-green').material.color.getHexString(),'35ed6a');
+  assert.equal(traffic.snapshot().find(a=>a.id===target.name).hornCount,1);
+});
+
+test('an NPC gives one brief courtesy horn after a sustained player blockage, not for a pedestrian', () => {
+  const [actor]=createChesterTrafficState();
+  const actors=[actor],calls=[];
+  const vehicle={x:42,z:actor.z,heading:Math.PI/2,halfLength:2.35,halfWidth:1.04};
+  for(let i=0;i<100;i++)advanceChesterTraffic(actors,.1,{vehicle,onHorn:e=>calls.push(e)});
+  assert.deepEqual(calls.map(c=>c.kind),['blocked']);
+  Object.assign(actor,{x:33,speed:9,blockedSeconds:0,nextHorn:0});
+  for(let i=0;i<200;i++)advanceChesterTraffic(actors,.1,{player:{x:42,z:actor.z},onHorn:e=>calls.push(e)});
+  assert.deepEqual(calls.map(c=>c.kind),['blocked'],'pedestrians get an unhurried yield, not a beep');
 });

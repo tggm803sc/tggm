@@ -6,12 +6,22 @@ import { readApartment, writeApartment } from './apartments.js';
 import { availableFurnitureSeat } from '../game/furniture-seating.js';
 import { FOOT } from '../game/foot-physics.js';
 import { TGG_BUILD_CATALOG } from './tgg-build-catalog.js';
+import { TGG_NIGHT_CATALOG } from './tgg-night-catalog.js';
+import { TGG_PROCEDURAL_ITEMS, proceduralFinish } from './tgg-procedural-catalog.js';
 import { KIT_FURNITURE } from './build-kits.js';
 import { readSlice, writeSlice } from './life-save.js';
 import { ownsStorefront, storefrontIdFromUnit, storefrontRoom, writeStorefrontRoom } from '../storefront-empire.js';
 export const ROOM_FORMAT='tgg.room-blueprint.v1';
 export const BUILD_ZONE=Object.freeze({minX:11.75,maxX:13.75,minZ:6,maxZ:7.5});
 export const FAMILY_BUILD_UNIT='family-living';
+export const FAMILY_YARD_UNIT='family-yard';
+const YARD_PLACEMENT_ZONES=Object.freeze([
+ Object.freeze({id:'yard-lawn',label:'Backyard lawn',minX:-8.5,maxX:-2,minZ:-11.75,maxZ:-7.75}),
+ Object.freeze({id:'yard-drive-edge',label:'Driveway edge',minX:-8.9,maxX:-7.75,minZ:7.45,maxZ:9.7}),
+]);
+export const FAMILY_YARD_ZONE=Object.freeze({minX:-9,maxX:-1.75,minZ:-12,maxZ:10});
+export const canReachYardBuild=(x,z)=>YARD_PLACEMENT_ZONES.some(b=>x>b.minX-.65&&x<b.maxX+.65&&z>b.minZ-.45&&z<b.maxZ+.7);
+export const furnitureBaseHeight=(unit,z)=>unit===FAMILY_YARD_UNIT?(z>0?.064:.02):0;
 // Author small furnishing envelopes along room edges, not across the hinge
 // approaches. Enlarging the plan never makes the hallway a valid wall of sofas.
 const FAMILY_PLACEMENT_ZONES=Object.freeze([
@@ -24,8 +34,8 @@ const FAMILY_PLACEMENT_ZONES=Object.freeze([
 ]);
 export const FAMILY_BUILD_ZONE=Object.freeze({minX:-8.75,maxX:8.75,minZ:-6.75,maxZ:6.75});
 const finishOptions=entries=>Object.freeze(entries.map(([id,label])=>Object.freeze({id,label})));
-export const WALL_FINISHES=finishOptions([['original','Original walls'],['limestone','Warm limestone'],['sage','Soft sage'],['brick','Exposed brick']]);
-export const FLOOR_FINISHES=finishOptions([['original','Original floor'],['oak','Honey oak'],['carpet','Woven carpet'],['tile','Ceramic tile']]);
+export const WALL_FINISHES=finishOptions([['original','Original walls'],['limestone','Warm limestone'],['sage','Soft sage'],['brick','Exposed brick'],['plum','Studio plum'],['warm-white','Warm white']]);
+export const FLOOR_FINISHES=finishOptions([['original','Original floor'],['oak','Honey oak'],['carpet','Woven carpet'],['tile','Ceramic tile'],['charcoal-carpet','Charcoal carpet'],['pattern-tile','Patterned tile']]);
 export const PRO_ROOM_FORMAT='tgg.room-blueprint.v2';
 export const STUDIO_BUILD_ZONE=Object.freeze({minX:3.75,maxX:6.25,minZ:-4.5,maxZ:-2.75});
 export const BUILD_SWATCHES=Object.freeze([
@@ -34,10 +44,13 @@ export const BUILD_SWATCHES=Object.freeze([
  Object.freeze({id:'meridian-teal',label:'Meridian teal',color:'#478f88',roughness:.82,metalness:.02}),
  Object.freeze({id:'chestnut-vinyl',label:'Chestnut vinyl',color:'#9c5c54',roughness:.4,metalness:.03}),
  Object.freeze({id:'studio-graphite',label:'Studio graphite',color:'#505867',roughness:.47,metalness:.24}),
+ Object.freeze({id:'electric-cyan',label:'Electric cyan',color:'#37cbe4',roughness:.55,metalness:.12}),
+ Object.freeze({id:'magenta-glow',label:'Magenta glow',color:'#d84fb3',roughness:.57,metalness:.12}),
+ Object.freeze({id:'lime-glow',label:'Lime glow',color:'#9bd953',roughness:.57,metalness:.12}),
 ]);
 export const STOREFRONT_BUILD_ZONE=Object.freeze({minX:1.5,maxX:5,minZ:-3.5,maxZ:2});
-export const buildZone=unit=>storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:unit===FAMILY_BUILD_UNIT?FAMILY_BUILD_ZONE:BUILD_ZONE;
-export const buildZones=unit=>unit===FAMILY_BUILD_UNIT?FAMILY_PLACEMENT_ZONES:[{id:unit,label:'Furnishing area',...buildZone(unit)}];
+export const buildZone=unit=>storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:unit===FAMILY_BUILD_UNIT?FAMILY_BUILD_ZONE:unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:BUILD_ZONE;
+export const buildZones=unit=>unit===FAMILY_BUILD_UNIT?FAMILY_PLACEMENT_ZONES:unit===FAMILY_YARD_UNIT?YARD_PLACEMENT_ZONES:[{id:unit,label:'Furnishing area',...buildZone(unit)}];
 const STOREFRONT_ACCESS=Object.freeze({minX:-1.25,maxX:1.25,minZ:-5.45,maxZ:5.55,tag:'storefront-walkway'});
 const STOREFRONT_INTERIOR=Object.freeze({minX:-5.65,maxX:5.65,minZ:-5.65,maxZ:5.65});
 const ACCESS=Object.freeze({
@@ -67,14 +80,23 @@ const categoryFor=item=>{
 };
 export const FURNITURE_CATALOG=Object.freeze([
  ...CORE_FURNITURE.map(item=>Object.freeze({...item,dockCategory:categoryFor(item)})),
- ...TGG_BUILD_CATALOG.map(item=>Object.freeze({...item,dockCategory:item.category})),
+ ...[...TGG_BUILD_CATALOG,...TGG_NIGHT_CATALOG].map(item=>Object.freeze({...item,dockCategory:item.category})),
+ ...TGG_PROCEDURAL_ITEMS,
 ]);
 export const MAX_ROOM_ITEMS=8;
-const catalog=id=>FURNITURE_CATALOG.find(item=>item.id===id);
+const catalogIndex=new Map(FURNITURE_CATALOG.map(item=>[item.id,item]));
+export const catalogFurniture=id=>catalogIndex.get(id);
+const catalog=catalogFurniture;
+export const furnitureSwatches=id=>catalogFurniture(id)?.finishOptions??BUILD_SWATCHES;
+export const furnitureFinish=(def,id='original')=>proceduralFinish(def,id)??BUILD_SWATCHES.find(s=>s.id===id);
+
+const outdoor=item=>item.placement==='outdoor';
+export const availableInBuildUnit=(item,unit)=>item&&(unit===FAMILY_YARD_UNIT?outdoor(item)||/patio-chair|planter|plant/.test(item.id):!outdoor(item));
+export const furnitureIsSolid=item=>item.catalogId!=='woven-area-rug'&&catalog(item.catalogId)?.placement!=='floor-cover';
 const exactKeys=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const grid=n=>Number.isFinite(n)&&Number.isInteger(n*4);
 export const ownsBuildZone=save=>{const a=readApartment(save);return a.lease?.unitId==='2b'&&a.keys===true;};
-export const emptyRoom=(unit='2b')=>({format:unit===FAMILY_BUILD_UNIT||unit==='808'||storefrontIdFromUnit(unit)?PRO_ROOM_FORMAT:ROOM_FORMAT,unit,items:[]});
+export const emptyRoom=(unit='2b')=>({format:unit===FAMILY_BUILD_UNIT||unit===FAMILY_YARD_UNIT||unit==='808'||storefrontIdFromUnit(unit)?PRO_ROOM_FORMAT:ROOM_FORMAT,unit,items:[]});
 export function footprint(item){
  const c=catalog(item.catalogId);if(!c)return null;
  const angle=item.rotation*Math.PI/180;
@@ -89,10 +111,11 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
  try{room=typeof raw==='string'?JSON.parse(raw):raw;}catch{return {ok:false,reason:'Invalid JSON.'};}
  const pro=room?.format===PRO_ROOM_FORMAT;
  if(!(exactKeys(room,['format','unit','items'])||(pro&&exactKeys(room,['format','unit','items','finishes'])))||(!pro&&room.format!==ROOM_FORMAT)||
-    !(room.unit==='2b'||pro&&(room.unit===FAMILY_BUILD_UNIT||room.unit==='808'||storefrontIdFromUnit(room.unit)))||(unit&&room.unit!==unit)||!Array.isArray(room.items)||room.items.length>MAX_ROOM_ITEMS)
+    !(room.unit==='2b'||pro&&(room.unit===FAMILY_BUILD_UNIT||room.unit===FAMILY_YARD_UNIT||room.unit==='808'||storefrontIdFromUnit(room.unit)))||(unit&&room.unit!==unit)||!Array.isArray(room.items)||room.items.length>MAX_ROOM_ITEMS)
   return {ok:false,reason:'Unknown room format, furnishing area or item limit.'};
  const finishes={};
  if('finishes' in room){
+  if(room.unit===FAMILY_YARD_UNIT)return {ok:false,reason:'Wall and floor swatches apply to indoor rooms only.'};
   const data=room.finishes;
   if(!data||typeof data!=='object'||Array.isArray(data)||
      Object.keys(data).some(key=>!['wall','floor'].includes(key)))return {ok:false,reason:'Invalid room surfaces.'};
@@ -106,32 +129,34 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
  const storefront=storefrontIdFromUnit(room.unit);
  const bounded=n=>Number.isFinite(n)&&Math.abs(n)<1000;
  const itemKeys=['id','catalogId','x','z','rotation'];
- const seen=new Set(),boxes=[],items=[];
+ const seen=new Set(),boxes=[],covers=[],items=[];
  for(const i of room.items){
   if(!(exactKeys(i,itemKeys)||(pro&&exactKeys(i,[...itemKeys,'swatch'])))||typeof i.id!=='string'||!/^[a-z0-9-]{1,40}$/.test(i.id)||seen.has(i.id)||!catalog(i.catalogId)||
-   (pro?(!bounded(i.x)||!bounded(i.z)||!bounded(i.rotation)||i.rotation<0||i.rotation>=360||('swatch' in i&&!BUILD_SWATCHES.some(v=>v.id===i.swatch))):(!grid(i.x)||!grid(i.z)||![0,90,180,270].includes(i.rotation))))
+   (pro?(!bounded(i.x)||!bounded(i.z)||!bounded(i.rotation)||i.rotation<0||i.rotation>=360||('swatch' in i&&!furnitureSwatches(i.catalogId).some(v=>v.id===i.swatch))):(!grid(i.x)||!grid(i.z)||![0,90,180,270].includes(i.rotation))))
    return {ok:false,reason:'Invalid item, floor position, rotation or swatch.'};
+  if(!availableInBuildUnit(catalog(i.catalogId),room.unit))return {ok:false,reason:'This item belongs in a different living or outdoor area.'};
+  const isCover=!furnitureIsSolid(i);
   const b=footprint(i);
   const access=storefront?STOREFRONT_ACCESS:ACCESS[room.unit];
-  if(access&&overlaps(b,access,.08))return {ok:false,reason:'Keep the doorway and walking route clear.'};
+  if(!isCover&&access&&overlaps(b,access,.08))return {ok:false,reason:'Keep the doorway and walking route clear.'};
   const contained=area=>b.minX>=area.minX&&b.maxX<=area.maxX&&b.minZ>=area.minZ&&b.maxZ<=area.maxZ;
-  if(!(room.unit===FAMILY_BUILD_UNIT?FAMILY_PLACEMENT_ZONES.some(contained):contained(zone)))return {ok:false,reason:'Keep the doorway and walking route clear: furniture must fit inside the furnishing zone.'};
-  if(player&&Number.isFinite(player.x)&&Number.isFinite(player.z)&&overlaps(b,{minX:player.x-.42,maxX:player.x+.42,minZ:player.z-.42,maxZ:player.z+.42}))return {ok:false,reason:'Keep clear of Jordan.'};
-  if([...boxes,...colliders].some(other=>overlaps(b,other,0.05)))return {ok:false,reason:'Furniture overlaps another object.'};
-  seen.add(i.id);boxes.push(b);items.push({id:i.id,catalogId:i.catalogId,x:i.x,z:i.z,rotation:i.rotation,...(i.swatch&&i.swatch!=='original'?{swatch:i.swatch}:{})});
+  if(!buildZones(room.unit).some(contained))return {ok:false,reason:'Keep the doorway and walking route clear: furniture must fit inside the furnishing zone.'};
+  if(!isCover&&player&&Number.isFinite(player.x)&&Number.isFinite(player.z)&&overlaps(b,{minX:player.x-.42,maxX:player.x+.42,minZ:player.z-.42,maxZ:player.z+.42}))return {ok:false,reason:'Keep clear of Jordan.'};
+  if(isCover?covers.some(other=>overlaps(b,other,.02)):[...boxes,...colliders].some(other=>overlaps(b,other,0.05)))return {ok:false,reason:'Furniture overlaps another object.'};
+  seen.add(i.id);(isCover?covers:boxes).push(b);items.push({id:i.id,catalogId:i.catalogId,x:i.x,z:i.z,rotation:i.rotation,...(i.swatch&&i.swatch!=='original'?{swatch:i.swatch}:{})});
  }
  const obstacles=[...colliders,...boxes];
- for(const slot of furnitureSlots({items})){
+ for(const slot of furnitureSlots({items,unit:room.unit})){
   // Keep all seated approach points inside the actual unit and clear of
   // furniture. This does not claim whole-lot pathfinding certification.
-  const limits=storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:room.unit===FAMILY_BUILD_UNIT?{minX:-8.58,maxX:8.58,minZ:-6.58,maxZ:6.58}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58};
+  const limits=storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:room.unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:room.unit===FAMILY_BUILD_UNIT?{minX:-8.58,maxX:8.58,minZ:-6.58,maxZ:6.58}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58};
   if(slot.approachX<limits.minX||slot.approachX>limits.maxX||slot.approachZ<limits.minZ||slot.approachZ>limits.maxZ||!availableFurnitureSeat([slot],{x:slot.approachX,z:slot.approachZ},obstacles))return {ok:false,reason:'Rotate or move furniture to keep its seat approach clear.'};
  }
  return {ok:true,room:{format:room.format,unit:room.unit,items,...(Object.keys(finishes).length?{finishes}:{})}};
 }
 export function readRoom(save,unit='2b'){
  const storefront=storefrontIdFromUnit(unit);
- const raw=storefront?storefrontRoom(save,storefront):unit==='808'?readSlice(save,'studioFurniture',()=>({})).room:unit===FAMILY_BUILD_UNIT?readSlice(save,'familyFurniture',()=>({})).room:readApartment(save).furnitureRoom;
+ const raw=storefront?storefrontRoom(save,storefront):unit==='808'?readSlice(save,'studioFurniture',()=>({})).room:unit===FAMILY_BUILD_UNIT?readSlice(save,'familyFurniture',()=>({})).room:unit===FAMILY_YARD_UNIT?readSlice(save,'familyYard',()=>({})).room:readApartment(save).furnitureRoom;
  const checked=validateRoom(raw,{unit});
  return checked.ok?checked.room:emptyRoom(unit);
 }
@@ -150,17 +175,18 @@ export function changeRoom(save,raw,{colliders=[],unit='2b',player}={}){
  if(!Number.isFinite(cash)||cash<0||cash<cost)return {ok:false,reason:'Not enough cash for this layout.',save};
  const paid={...save,profile:{...save.profile,cash:cash-cost}};
  return {ok:true,cost,room:next,save:storefront?writeStorefrontRoom(paid,storefront,next):unit==='808'?writeSlice(paid,'studioFurniture',{room:next},'furnish-808'):
-  unit===FAMILY_BUILD_UNIT?writeSlice(paid,'familyFurniture',{room:next},'furnish-family-living'):writeApartment(paid,{furnitureRoom:next},'furnish-2b')};
+  unit===FAMILY_BUILD_UNIT?writeSlice(paid,'familyFurniture',{room:next},'furnish-family-living'):unit===FAMILY_YARD_UNIT?writeSlice(paid,'familyYard',{room:next},'furnish-family-yard'):writeApartment(paid,{furnitureRoom:next},'furnish-2b')};
 }
 export function furnitureSlots(room){
  return room.items.flatMap(i=>{
   const c=catalog(i.catalogId);if(!c?.seatY)return [];
   const heading=i.rotation*Math.PI/180,forwardX=Math.sin(heading),forwardZ=Math.cos(heading);
   const sideX=Math.cos(heading),sideZ=-Math.sin(heading);
-  const offsets=i.catalogId==='two-seat-sofa'||c.shape==='sofa'||c.shape==='tgg-sectional'?[-0.35,0.35]:[0];
-  return offsets.map((offset,n)=>{
-   const x=i.x+offset*sideX,z=i.z+offset*sideZ;
-   let distance=c.d/2+.52;
+  const twin=i.catalogId==='two-seat-sofa'||c.shape==='sofa'||c.shape==='tgg-sectional'||c.use==='sit2';
+  const cushions=c.shape==='tgg-night-wrap-sectional'?[[-.68,-.16],[.43,.04]]:twin?[[-.35,0],[.35,0]]:[[0,0]];
+  return cushions.map(([offset,depth],n)=>{
+   const x=i.x+offset*sideX+depth*forwardX,z=i.z+offset*sideZ+depth*forwardZ;
+   let distance=c.d/2+.52-depth;
    if(i.rotation%90!==0){
     // Exit the same conservative rectangle used by walking, expanded for the player capsule.
     const box=footprint(i),pad=FOOT.radius+.045;
@@ -168,8 +194,8 @@ export function furnitureSlots(room){
     const tz=forwardZ>0?(box.maxZ+pad-z)/forwardZ:forwardZ<0?(box.minZ-pad-z)/forwardZ:Infinity;
     distance=Math.max(distance,Math.min(tx,tz));
    }
-   return {id:'bought:'+i.id+':'+n,label:c.label.toLowerCase(),kind:'sit',x,z,y:c.seatY,heading,
-    approachX:x+forwardX*distance,approachZ:z+forwardZ*distance,colliderTag:'bought:'+i.id,needs:{comfort:1,energy:0.2,stress:-0.3}};
+   return {id:'bought:'+i.id+':'+n,label:c.label.toLowerCase(),kind:'sit',x,z,y:c.seatY+furnitureBaseHeight(room.unit,i.z),heading,
+    approachX:x+forwardX*distance,approachZ:z+forwardZ*distance,colliderTag:'bought:'+i.id,needs:{comfort:1+(c.bonuses?.comfort??0)*.13,energy:.2,stress:-.3}};
   });
  });
 }

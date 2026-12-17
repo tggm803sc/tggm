@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { availableBuiltObjectUse, useBuiltObject, BUILT_USE_COOLDOWN_MS } from '../src/world/game/tgg-built-object-use.js';
-import { footprint } from '../src/world/life/furniture-room.js';
+import { footprint, PRO_ROOM_FORMAT } from '../src/world/life/furniture-room.js';
 import { readNeeds } from '../src/world/life/needs.js';
 
 const placed = (catalogId, rotation = 0) => ({ id: 'example', catalogId, x: -5, z: -2, rotation });
@@ -33,9 +33,11 @@ test('bed provides the reversible real sleep slot without moving the standing ca
 });
 
 test('existing needs improve once; another object and a serialized Continue cannot bypass cooldown', () => {
-  const record = placed('tgg-build-turntable');
-  const selection = availableBuiltObjectUse(room(record), { x: -5, z: -1.23 }, [footprint(record)]);
-  const old = { profile: { cash: 20 }, world: { garage: { sample: true } } };
+  const record = {...placed('tgg-build-turntable'),z:-1.5};
+  const speakers = {...placed('tgg-build-speakers'),id:'other',x:-6.8,z:-1.5};
+  const arranged = { ...room(record), format:PRO_ROOM_FORMAT,items:[record,speakers] };
+  const selection = availableBuiltObjectUse(arranged, { x: -5, z: -.73 }, arranged.items.map(footprint));
+  const old = { profile: { cash: 20 }, world: { garage: { sample: true },life:{familyFurniture:{room:arranged}} } };
   const listened = useBuiltObject(old, selection, { at: 2000 });
   assert.ok(listened.ok);
   assert.equal(readNeeds(listened.save).inspiration, readNeeds(old).inspiration + 4);

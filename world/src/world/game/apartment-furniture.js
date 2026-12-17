@@ -2,22 +2,26 @@ import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
 import { createTggCatalogVisual } from './tgg-build-objects.js';
+import { createTggProceduralProp } from './tgg-procedural-props.js';
+import { createTggNightVisual } from './tgg-night-props.js';
+import { readBuiltObjectPower } from './tgg-built-object-use.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { generateTggFridge } from './tgg-appliance-generator.js';
-import { FAMILY_BUILD_UNIT, BUILD_SWATCHES, FURNITURE_CATALOG, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
+import { FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, catalogFurniture, furnitureFinish, furnitureBaseHeight, furnitureIsSolid, footprint, furnitureSlots, readRoom, ownsBuildZone, validateRoom } from '../life/furniture-room.js';
 
-export function makeFurnitureVisual(item){
-  const c=FURNITURE_CATALOG.find(x=>x.id===item.catalogId);
+export function makeFurnitureVisual(item,unit){
+  const c=catalogFurniture(item.catalogId);
   if(!c)return null;
   const node=new THREE.Group();node.name='bought:'+item.id;
-  node.position.set(item.x,0,item.z);node.rotation.y=item.rotation*Math.PI/180;
-  const swatch=BUILD_SWATCHES.find(v=>v.id===item.swatch);
+  node.position.set(item.x,furnitureBaseHeight(unit,item.z),item.z);node.rotation.y=item.rotation*Math.PI/180;
+  const swatch=furnitureFinish(c,item.swatch);
   const finish=swatch?.color||c.color;
   const fabric=material(finish,{roughness:swatch?.roughness??0.78,metalness:swatch?.metalness??0});
   const legs=material('#30363c',{roughness:0.55,metalness:0.28});
   const wood=material(finish,{roughness:swatch?.roughness??0.62,metalness:swatch?.metalness??0.03});
   const linen=material('#e2ddd4',{roughness:0.95});
-  const authored=createTggCatalogVisual(c,{fabric,legs,wood,linen});
+  const palette={fabric,legs,wood,linen,finish};
+  const authored=createTggNightVisual(c,palette)||createTggProceduralProp(c,{color:finish,roughness:swatch?.roughness,metalness:swatch?.metalness})||createTggCatalogVisual(c,palette);
   if(authored){node.add(authored);return node;}
   const shape=c.shape||({'two-seat-sofa':'sofa','lounge-chair':'chair','studio-stool':'stool','side-table':'table'}[c.id]);
   const part=(w,h,d,mat,x,y,z)=>node.add(box(w,h,d,mat,[x,y,z]));
@@ -40,7 +44,7 @@ export function makeFurnitureVisual(item){
    part(c.w,.04,c.d,legs,0,.02,0);
    part(.047,c.h-.27,.047,legs,0,(c.h-.27)/2,0);
    const shade=new THREE.Mesh(new THREE.CylinderGeometry(.13,.19,.27,12),fabric);
-   shade.position.y=c.h-.135;node.add(shade);
+   shade.position.y=c.h-.135;shade.userData.nightEmitter=true;node.add(shade);
   }else if(shape==='tv'||shape==='monitor'||shape==='art'){
    const width=c.w*.94, height=shape==='tv'?.46:shape==='monitor'?.32:.60;
    const y=c.h-height/2;
@@ -95,9 +99,9 @@ export function makeFurnitureVisual(item){
   return node;
 }
 
-export function createApartmentFurnitureGhost(item,valid){
+export function createApartmentFurnitureGhost(item,valid,unit){
  if(!item||!Number.isFinite(item.x)||!Number.isFinite(item.z)||!Number.isFinite(item.rotation)||item.rotation<0||item.rotation>=360)return null;
- const node=makeFurnitureVisual(item);
+ const node=makeFurnitureVisual(item,unit);
  if(!node)return null;
  node.name='2b-furniture-preview';node.userData.placementValid=!!valid;
  const tint=new THREE.Color(valid?0x67efac:0xff6c70);
@@ -120,30 +124,101 @@ export function createApartmentFurnitureGhost(item,valid){
  levelFootprint.add(floor);node.add(levelFootprint);
  return node;
 }
-/** Mount only owned, validated catalog furniture. The scene owns the mesh
- * lifetime and the walking solver reads the same generated footprints. */
+const permanentActions=new Set(['lights','store']);
+const outdoors=unit=>unit===FAMILY_YARD_UNIT;
+function storedOrPowered(c){
+ return permanentActions.has(c?.use)||c?.id==='warm-floor-lamp';
+}
+/** Sculpted interactive parts are openable visuals. They never change the
+ * validated static footprint or become dynamic capsule blockers. */
+export function displayBuiltObjectState(model,on){
+ if(!model)return;
+ model.traverse(mesh=>{
+  if(mesh.userData.nightEmitter&&mesh.material){
+   for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+    if(!m)continue;
+    if(m.emissive){
+     const tint=m.emissive.getHex()||m.color?.getHex()||0xf4ce89;
+     m.emissive.setHex(tint);m.emissiveIntensity=on?1.05:0;
+    }else if(m.color){
+     if(m.userData.tggPowerTint==null)m.userData.tggPowerTint=m.color.getHex();
+     m.color.setHex(m.userData.tggPowerTint);
+     if(!on)m.color.multiplyScalar(.31);
+    }
+   }
+  }
+  const move=mesh.userData.nightMotion;
+  if(typeof move==='string'&&move!=='basketball'){
+   if(!mesh.userData.tggClosedPose)mesh.userData.tggClosedPose={x:mesh.rotation.x,y:mesh.rotation.y,z:mesh.position.z};
+   const p=mesh.userData.tggClosedPose;
+   if(move.includes('drawer'))mesh.position.z=p.z+(on ? .13 : 0);
+   else if(move.includes('lid'))mesh.rotation.x=p.x+(on?-.72:0);
+   else mesh.rotation.y=p.y+(on?(move.includes('right') ? .68 : -.68):0);
+  }
+ });
+}
+export function noteBuiltObjectUse(scene,selected,{power,now=0}={}){
+ const layout=scene?.playerFurnitureByUnit?.[selected?.unit];
+ const model=layout?.group.children.find(n=>n.name==='bought:'+selected.itemId);
+ if(!model)return false;
+ if(typeof power==='boolean'){displayBuiltObjectState(model,power);return true;}
+ displayBuiltObjectState(model,true);
+ const motion=[];
+ model.traverse(mesh=>{
+  if(mesh.userData.nightMotion==='basketball'){
+   if(!mesh.userData.tggRest)mesh.userData.tggRest=mesh.position.clone();
+   motion.push(mesh);
+  }
+ });
+ model.userData.nightPulse={until:now+1.85,start:now,motion};
+ return true;
+}
+export function updatePlacedObjects(scene,now){
+ for(const l of Object.values(scene?.playerFurnitureByUnit||{}))for(const model of l.group.children){
+  const pulse=model.userData.nightPulse;
+  if(!pulse)continue;
+  const t=Math.max(0,Math.min(1,(now-pulse.start)/(pulse.until-pulse.start)));
+  for(const ball of pulse.motion){
+   const rest=ball.userData.tggRest;
+   ball.position.copy(rest);
+   ball.position.y+=Math.sin(Math.PI*t)*2.22;
+   ball.position.z-=Math.sin(Math.PI*t)*.52;
+  }
+  if(t>=1){displayBuiltObjectState(model,false);delete model.userData.nightPulse;}
+ }
+}
+/** Every unit has one immutable draft-owned layout and independent live
+ * colliders. Refreshing the yard must not remove the indoor seat or purchase. */
 export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  if(!scene?.root)return;
- const old=scene.playerFurniture;
- const base=scene.colliders.filter(b=>!b.tag?.startsWith('bought:'));
+ const byUnit=scene.playerFurnitureByUnit??(scene.playerFurnitureByUnit=Object.create(null));
+ const old=byUnit[unit];
+ const base=scene.colliders.filter(b=>!old?.colliders.includes(b));
  const room=readRoom(save,unit);
  const checked=validateRoom(room,{unit,colliders:base});
  const storefront=storefrontIdFromUnit(unit);
- const items=checked.ok&&(storefront?ownsStorefront(save,storefront):unit===FAMILY_BUILD_UNIT||unit==='808'||ownsBuildZone(save))?checked.room.items:[];
- const permitted=storefront?ownsStorefront(save,storefront):unit===FAMILY_BUILD_UNIT||unit==='808'||ownsBuildZone(save);
+ const permitted=storefront?ownsStorefront(save,storefront):
+  unit===FAMILY_BUILD_UNIT||outdoors(unit)||unit==='808'||ownsBuildZone(save);
+ const items=checked.ok&&permitted?checked.room.items:[];
  const finishes=checked.ok&&permitted?checked.room.finishes:undefined;
- finishBuildRoom(scene,finishes);
+ if(!outdoors(unit))finishBuildRoom(scene,finishes);
  const key=JSON.stringify(items);
  if(old?.key===key)return;
  if(old){scene.root.remove(old.group);dispose?.(old.group);}
  const group=new THREE.Group();group.name='player-furniture-'+unit;
  for(const item of items){
-  const node=makeFurnitureVisual(item);
-  if(node)group.add(node);
+  const node=makeFurnitureVisual(item,unit);
+  if(!node)continue;
+  const c=catalogFurniture(item.catalogId);
+  if(storedOrPowered(c))displayBuiltObjectState(node,readBuiltObjectPower(save,unit,item));
+  group.add(node);
  }
  scene.root.add(group);
- scene.colliders.splice(0,scene.colliders.length,...base,...items.filter(i=>i.catalogId!=='woven-area-rug').map(footprint));
- const fixed=(scene.furnitureSeats||[]).filter(s=>!s.id.startsWith('bought:'));
- scene.furnitureSeats=[...fixed,...furnitureSlots({items})];
- scene.playerFurniture={key,group,room:{...room,items}};
+ const colliders=items.filter(furnitureIsSolid).map(footprint);
+ scene.colliders.splice(0,scene.colliders.length,...base,...colliders);
+ const fixed=(scene.furnitureSeats||[]).filter(s=>!old?.seats.includes(s));
+ const seats=furnitureSlots({items,unit});
+ scene.furnitureSeats=[...fixed,...seats];
+ byUnit[unit]={key,group,colliders,seats,room:{...room,items}};
+ if(!outdoors(unit)||!scene.playerFurniture)scene.playerFurniture=byUnit[unit];
 }

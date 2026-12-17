@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { BUILD_KITS, KIT_FURNITURE, BUILD_CATEGORIES, BUILD_THEMES, filterBuildItems } from '../src/world/life/build-kits.js';
+import { TGG_PROCEDURAL_ITEMS } from '../src/world/life/tgg-procedural-catalog.js';
+import { TGG_NIGHT_CATALOG } from '../src/world/life/tgg-night-catalog.js';
 import { FURNITURE_CATALOG, BUILD_ZONE, emptyRoom, validateRoom, changeRoom, furnitureSlots } from '../src/world/life/furniture-room.js';
 import { TGG_BUILD_CATALOG, TGG_BUILD_CATEGORIES } from '../src/world/life/tgg-build-catalog.js';
 import { refreshApartmentFurniture } from '../src/world/game/apartment-furniture.js';
@@ -21,7 +23,7 @@ test('120 built-in data kits provide 240 stable variants across 12 collections a
  assert.equal(KIT_FURNITURE.length,240);
  const authoredIds=['lounge-chair','studio-stool','side-table','two-seat-sofa','tgg-compact-fridge',
   'flat-screen-tv','woven-area-rug','warm-floor-lamp','studio-monitor-stand','framed-floor-art',
-  ...TGG_BUILD_CATALOG.map(item=>item.id)];
+  ...[...TGG_BUILD_CATALOG,...TGG_NIGHT_CATALOG,...TGG_PROCEDURAL_ITEMS].map(item=>item.id)];
  assert.equal(TGG_BUILD_CATALOG.length,29);
  assert.deepEqual(new Set(TGG_BUILD_CATALOG.map(item=>item.category)),new Set(TGG_BUILD_CATEGORIES));
  const kitIds=KIT_FURNITURE.map(i=>i.id);

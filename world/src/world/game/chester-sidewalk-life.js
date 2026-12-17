@@ -1,0 +1,222 @@
+/** Ambient pedestrians and parked scenery, separate from conversational cast,
+ * driving AI, and career state. Positions are in the authored Chester metres.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SIDEWALKS, HOUSES, chesterResidentialLot } from '../life/neighborhood.js';
+import { buildChesterNpcVehicle } from './chester-traffic-fleet.js';
+
+const walkways=Object.fromEntries(SIDEWALKS.filter(x=>x.along==='main').map(x=>[x.id,x]));
+const WALK_HEIGHT=.121;
+const TURN_TIME=.92;
+const TAU=Math.PI*2;
+const clamp=THREE.MathUtils.clamp;
+const ease=t=>t*t*(3-2*t);
+
+function route(id,label,side,x0,x1,speed,phase,style,bias=0){
+  const sidewalk=walkways['main-'+side];
+  const z=sidewalk.z+bias;
+  return Object.freeze({id,label,sidewalk:sidewalk.id,from:Object.freeze({x:x0,z}),to:Object.freeze({x:x1,z}),
+    speed,phase,style});
+}
+// Each line lies on one UNBROKEN stretch. Empty gaps are intentional: family
+// apron/gate, public doors, bus stop, posted crossings, and private drive cuts.
+export const CHESTER_SIDEWALK_WALKERS=Object.freeze([
+  route('chester-walker-rowan','Rowan block pavement','north',-35.1,-25.4,1.15,.24,0,-.06),
+  route('chester-walker-hardware','Hardware block pavement','south',-36.9,-26.4,1.02,.72,1,.34),
+  route('chester-walker-market','Market east pavement','south',25.7,36.8,1.24,.36,2,.25),
+  route('chester-walker-northside','North Main pavement','north',19.1,31.2,.98,.53,3,-.26),
+  route('chester-walker-records','Records-to-park pavement','south',45.35,50.4,1.11,.09,4,.08),
+  route('chester-walker-pierre','School-side pavement','north',64.8,75.4,1.18,.44,5,.16),
+  route('chester-walker-marsh','Marsh block approach','north',-126.5,-113.3,1.03,.26,6,.23),
+  route('chester-walker-doyle','Doyle block approach','south',68.1,77.25,1.19,.62,7,-.22),
+]);
+const parked=(id,label,kind,color,x,z,y,heading,halfWidth,halfLength)=>
+  Object.freeze({id,label,kind,color,x,z,y,heading,halfWidth,halfLength});
+function privatePark(id,house,kind,color) {
+  const row=HOUSES.find(h=>h.id===house);
+  const {drive}=chesterResidentialLot(row);
+  return parked(id,row.label+' drive bay',kind,color,drive.x,drive.z,.052,Math.PI,kind==='pickup'?.94:.88,kind==='pickup'?2.20:2.03);
+}
+export const CHESTER_PARKED_CARS=Object.freeze([
+  parked('chester-parked-market-sedan','Market lot west marked bay','sedan','#788c97',11.70,29.42,.061,Math.PI,.87,1.99),
+  parked('chester-parked-market-suv','Market lot east marked bay','suv','#463c52',19.02,29.42,.061,Math.PI,.94,1.99),
+  privatePark('chester-parked-rowan-pickup','rowan','pickup','#584333'),
+  privatePark('chester-parked-pierre-sedan','pierre','sedan','#4f675d'),
+]);
+
+const finishProfiles=[
+  {top:'#9a573b',bottom:'#263742',skin:'#ac724f',hair:'#28231d',shoe:'#392922',scale:.99,girth:1.06,hairTall:1.05},
+  {top:'#466977',bottom:'#342c44',skin:'#b78165',hair:'#221512',shoe:'#ddd3bd',scale:.94,girth:.96,hairTall:1.22},
+  {top:'#b06443',bottom:'#252d39',skin:'#764a3b',hair:'#251c17',shoe:'#272029',scale:1.04,girth:1.04,hairTall:.91},
+  {top:'#52694b',bottom:'#67533e',skin:'#d0a478',hair:'#514132',shoe:'#392a20',scale:1.03,girth:1.14,hairTall:.86},
+  {top:'#a78958',bottom:'#303f50',skin:'#966245',hair:'#37281c',shoe:'#664930',scale:.96,girth:.91,hairTall:1.15},
+  {top:'#665569',bottom:'#272635',skin:'#d6a484',hair:'#735038',shoe:'#b2aa96',scale:1.00,girth:1.02,hairTall:1.29},
+  {top:'#50716f',bottom:'#6e624e',skin:'#87563a',hair:'#312822',shoe:'#322b2c',scale:.92,girth:1.08,hairTall:1.11},
+  {top:'#a68c69',bottom:'#333f47',skin:'#c19375',hair:'#46362c',shoe:'#49464a',scale:.97,girth:.94,hairTall:1.04},
+];
+function travelAt(t,walkTime){
+  const ramp=Math.min(.54,walkTime*.16);
+  const vmax=1/(walkTime-ramp);
+  if(t<ramp)return {u:t*t*vmax/(2*ramp),speed:t/ramp};
+  if(t>walkTime-ramp){
+    const left=walkTime-t;
+    return {u:1-left*left*vmax/(2*ramp),speed:left/ramp};
+  }
+  return {u:(t-ramp*.5)*vmax,speed:1};
+}
+export function sampleChesterWalker(spec,seconds=0){
+  const dx=spec.to.x-spec.from.x,dz=spec.to.z-spec.from.z;
+  const distance=Math.hypot(dx,dz),walk=distance/spec.speed, on=walk+TURN_TIME, period=2*on;
+  const tau=(((Number.isFinite(seconds)?seconds:0)+on*spec.phase)%period+period)%period;
+  const back=tau>=on,t=tau%on,initial=Math.atan2(dx,dz),heading=initial+(back?Math.PI:0);
+  const move=t<walk;
+  const step=move?travelAt(t,walk):{u:1,speed:0};
+  const along=back?1-step.u:step.u;
+  return {
+    x:spec.from.x+dx*along,z:spec.from.z+dz*along,
+    heading:heading+(move?0:Math.PI*ease(clamp((t-walk)/TURN_TIME,0,1))),
+    walking:step.speed>0.01,pace:step.speed,
+    gait:(step.u*distance/.97)*TAU+(back?1.5:0),turning:!move,
+  };
+}
+
+function merged(...geometries){
+  const g=mergeGeometries(geometries,false);
+  for(const geo of geometries)geo.dispose();
+  return g;
+}
+function oval(x,y,z,sx,sy,sz){
+  return new THREE.SphereGeometry(1,8,6).scale(sx,sy,sz).translate(x,y,z);
+}
+function taper(top,bottom,height,depth=1,y=0){
+  return new THREE.CylinderGeometry(top,bottom,height,8).scale(1,1,depth).translate(0,y,0);
+}
+function shiftedBox(w,h,d,x,y,z){
+  return new THREE.BoxGeometry(w,h,d).translate(x,y,z);
+}
+function createGeometry(){
+  // Broad shoulders and open collar, sculpted profiles and bent limb joints
+  // instead of one extruded doll. Each part is shared by all walkers.
+  const torso=merged(taper(.188,.133,.396,.62,1.18),oval(0,1.372,-.012,.210,.089,.117),
+    taper(.142,.146,.064,.74,.965),taper(.082,.119,.067,.82,1.434));
+  const head=merged(oval(0,1.596,.006,.094,.117,.096),oval(0,1.538,.022,.084,.061,.077),
+    oval(0,1.584,.093,.021,.032,.027),oval(-.093,1.584,.004,.018,.028,.021),
+    oval(.093,1.584,.004,.018,.028,.021),taper(.048,.056,.117,.89,1.439));
+  const hair=merged(new THREE.SphereGeometry(1,9,6,0,TAU,0,Math.PI*.59).scale(.101,.116,.101).translate(0,1.602,-.016),
+    oval(0,1.593,-.043,.095,.095,.072),oval(-.045,1.699,-.005,.066,.026,.074));
+  const sleeve=merged(taper(.054,.042,.247,.87,-.130),oval(0,0,0,.055,.064,.050),
+    taper(.042,.030,.205,.91,-.34),taper(.033,.035,.054,.87,-.435));
+  const mitt=oval(0,-.486,.004,.031,.050,.037);
+  const leg=merged(taper(.083,.056,.394,.86,-.196),taper(.058,.046,.376,.84,-.546),
+    oval(0,-.394,.003,.052,.068,.051));
+  const shoe=merged(oval(0,0,.048,.057,.045,.124),shiftedBox(.108,.022,.205,0,-.034,.046));
+  return {torso,head,hair,sleeve,mitt,leg,shoe};
+}
+function outfitBatch(root,walkers){
+  const bodies=createGeometry();
+  const mats={
+    cloth:new THREE.MeshStandardMaterial({roughness:.88,metalness:0}),
+    skin:new THREE.MeshStandardMaterial({roughness:.69,metalness:0}),
+    hair:new THREE.MeshStandardMaterial({roughness:.76,metalness:0}),
+    shoe:new THREE.MeshStandardMaterial({roughness:.74,metalness:0}),
+  };
+  const make=(name,mat,parts=1)=>{
+    const m=new THREE.InstancedMesh(bodies[name],mats[mat],walkers.length*parts);
+    m.name='chester-sidewalk-'+name;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.receiveShadow=true;
+    m.frustumCulled=false;
+    root.add(m);return m;
+  };
+  const torso=make('torso','cloth'),head=make('head','skin'),hair=make('hair','hair');
+  const sleeves=make('sleeve','cloth',2),hands=make('mitt','skin',2);
+  const legs=make('leg','cloth',2),shoes=make('shoe','shoe',2);
+  const meshes=[torso,head,hair,sleeves,hands,legs,shoes];
+  const part=new THREE.Object3D(), base=new THREE.Object3D(), matrix=new THREE.Matrix4();
+  walkers.forEach((w,i)=>{
+    const t=finishProfiles[w.style];
+    [[torso,t.top],[head,t.skin],[hair,t.hair]].forEach(([mesh,color])=>mesh.setColorAt(i,new THREE.Color(color)));
+    for(let k=0;k<2;k++){
+      for(const [mesh,color] of [[sleeves,t.top],[hands,t.skin],[legs,t.bottom],[shoes,t.shoe]])
+        mesh.setColorAt(i*2+k,new THREE.Color(color));
+    }
+  });
+  for(const mesh of meshes)mesh.instanceColor.needsUpdate=true;
+
+  function local(mesh,index,x,y,z,swing=0,xz=1,sy=1){
+    part.position.set(x,y,z);part.rotation.set(swing,0,0);part.scale.set(xz,sy,xz);
+    part.updateMatrix();matrix.multiplyMatrices(base.matrix,part.matrix);
+    mesh.setMatrixAt(index,matrix);
+  }
+  return {
+    meshes,
+    lay(spec,i,pose){
+      const t=finishProfiles[spec.style], stride=Math.sin(pose.gait)*pose.pace;
+      const bounce=(1-Math.cos(pose.gait*2))*.013*pose.pace;
+      base.position.set(pose.x,WALK_HEIGHT+bounce,pose.z);
+      base.rotation.y=pose.heading;
+      base.scale.set(t.scale*t.girth,t.scale,t.scale*t.girth);
+      base.updateMatrix();
+      [[torso,0,1],[head,.004,1],[hair,1.60*(1-t.hairTall),t.hairTall]].forEach(([mesh,y,sy])=>
+        local(mesh,i,0,y,0,0,1,sy));
+      for(let k=0;k<2;k++){
+        const side=k===0?-1:1,index=i*2+k;
+        const arm=side*stride*.34, hip=-side*stride*.34;
+        local(sleeves,index,side*.205,1.367,-.005,arm);
+        local(hands,index,side*.205,1.367,-.005,arm);
+        local(legs,index,side*.084,.831,0,hip);
+        // Each shoe follows its swinging leg, then flexes up around the toe.
+        const step=Math.max(0,side*stride);
+        const footY=.049+.79*(1-Math.cos(hip))+step*.055;
+        const footZ=-.745*Math.sin(hip);
+        local(shoes,index,side*.084,footY,footZ,-step*.12);
+      }
+    },
+    flush(){for(const mesh of meshes)mesh.instanceMatrix.needsUpdate=true;},
+  };
+}
+
+function parkedFleet(root,specs,build){
+  const group=new THREE.Group();group.name='chester-parked-vehicles';
+  for(const spec of specs){
+    const c=build(spec);
+    c.name=spec.id;c.position.set(spec.x,spec.y,spec.z);c.rotation.y=spec.heading;
+    c.userData.ambientParking={bay:spec.label,kind:spec.kind,interactive:false};
+    group.add(c);
+  }
+  root.add(group);
+  return group;
+}
+
+/**
+ * Streets only: no mission actor, world collision, save, audio, or HUD hook.
+ * Frame matrices are updated at 24/15 Hz without skipping simulation time.
+ */
+export function buildChesterSidewalkLife({settings={},makeParkedVehicle=buildChesterNpcVehicle}={}){
+  const low=settings.mobile||settings.detail==='low'||settings.quality==='low';
+  const walkers=CHESTER_SIDEWALK_WALKERS.slice(0,low?5:8);
+  const parkedCars=CHESTER_PARKED_CARS.slice(0,low?2:4);
+  const root=new THREE.Group(),walk=new THREE.Group();
+  root.name='chester-sidewalk-life';walk.name='chester-sidewalk-ambient-walkers';root.add(walk);
+  const parkedRoot=parkedFleet(root,parkedCars,makeParkedVehicle);
+  const actor=outfitBatch(walk,walkers);
+  let elapsed=0,updates=0,pending=0;
+  const threshold=1/(low?15:24);
+  function flush(){
+    walkers.forEach((spec,i)=>actor.lay(spec,i,sampleChesterWalker(spec,elapsed)));
+    actor.flush();updates++;
+  }
+  flush();
+  return {
+    root,walkers,parkedCars,parkedRoot,
+    update(delta){
+      if(!Number.isFinite(delta)||delta<=0)return;
+      const dt=Math.min(delta,.25);
+      pending+=dt;elapsed+=dt;
+      if(pending<threshold)return;
+      pending%=threshold;flush();
+    },
+    snapshot:()=>({elapsed,updates,walkers:walkers.map(w=>({id:w.id,label:w.label,...sampleChesterWalker(w,elapsed)}))}),
+  };
+}

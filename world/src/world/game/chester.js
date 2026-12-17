@@ -21,6 +21,7 @@ import { chesterMarketStock } from './chester-market-fixtures.js';
 import { CHESTER_COURT, buildStreetballCourt } from './streetball-venues.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
 import { buildChesterTraffic } from './chester-traffic.js';
+import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildChesterDowntown, CHESTER_DOWNTOWN_BOUNDS } from '../geo/chester-downtown.js';
 import { buildChesterHistoricSet } from './chester-historic-set.js';
@@ -831,6 +832,15 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.add(busSign);
 
   const localTraffic = buildChesterTraffic(root);
+  const sidewalkLife = buildChesterSidewalkLife({settings});
+  root.add(sidewalkLife.root);
+  for(const posed of sidewalkLife.parkedCars){
+    const {x,z,heading,halfWidth,halfLength}=posed;
+    const w=Math.abs(Math.cos(heading))*halfWidth+Math.abs(Math.sin(heading))*halfLength;
+    const d=Math.abs(Math.sin(heading))*halfWidth+Math.abs(Math.cos(heading))*halfLength;
+    if(Number.isFinite(w)&&Number.isFinite(d))
+      colliders.push({minX:x-w,maxX:x+w,minZ:z-d,maxZ:z+d,minY:0,maxY:1.94,tag:posed.id});
+  }
   const chartSupport = BUS_STOP_POLE;
   root.add(box(5.06,1.96,.13,chartSupport,[7,4.15,19.38]));
   root.add(box(.18,1.85,.18,chartSupport,[7,2.24,19.42]));
@@ -906,6 +916,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
     localTraffic,
+    sidewalkLife,
     setChartCover,
     map: {
       roads: [

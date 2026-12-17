@@ -2481,8 +2481,8 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onFurnitureRoom: (draft, colliders, unit='2b',player) => {
-        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':unit==='family-living'?'family-home':storefrontIdFromUnit(unit)?unit:null;
-        if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene) return {ok:false,reason:'Visit the furnishing area first.'};
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':unit==='family-living'?'family-home':unit==='family-yard'?RUNTIME.session?.sceneName:storefrontIdFromUnit(unit)?unit:null;
+        if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene||(unit==='family-yard'&&!['family-home','neighborhood'].includes(scene))) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
         const result=changeRoom(previous,draft,{colliders,unit,player});
         if(!result.ok)return result;
@@ -2495,7 +2495,7 @@ function startGame(missionId, options = {}) {
       onBuiltObjectUse: selected => {
         const old=RUNTIME.save;
         const result=useBuiltObject(old,selected);
-        if(!result.ok)return result;
+        if(!result.ok||result.inspectOnly)return result;
         RUNTIME.save=result.save;
         const receipt=persistSave();
         if(!receipt?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the furniture activity.'};}

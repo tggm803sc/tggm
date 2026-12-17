@@ -41,10 +41,10 @@ import { buildNeighbourhood } from './chester.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
-import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture } from './apartment-furniture.js';
-import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, buildZone, readRoom } from '../life/furniture-room.js';
+import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects } from './apartment-furniture.js';
+import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReachYardBuild, buildZone, readRoom } from '../life/furniture-room.js';
 import { availableBuiltObjectUse } from './tgg-built-object-use.js';
-import { openFurnitureBuild } from '../ui/furniture-build.js';
+import { openFurnitureBuild, prepareFurnitureCatalog } from '../ui/furniture-build.js';
 import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
 import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
@@ -396,6 +396,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // Only unblocked, simulated free-roam time contributes to life needs.
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
+  let chesterHornPending=false,chesterHornAt=-Infinity;
   let furnitureBuild = null;
   let storefrontReturn = null;
   let streetballPanel = null;
@@ -1947,9 +1948,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_BUILD_UNIT);
+      prepareFurnitureCatalog(FAMILY_BUILD_UNIT);
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
       sceneInfo.openingKit = addChapterOneShelf(sceneInfo.root, save.world?.entry?.chapterOneKit === true);
     } else if (sceneId === 'scene-neighborhood') {
       sceneInfo = buildNeighbourhood({ settings: engine.settings });
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
     } else if (sceneId === 'scene-corridor') {
       sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
@@ -3587,6 +3591,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot' || !footState.grounded || currentMissionId || furnitureSeat || cinematicPlayer?.active ||
         furnitureBuild || hud.paused || hud.dialogueOpen || hud.phoneOpen || photoMode ||
         cultureOpen() || streetballPanel || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen) return null;
+    if ((currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood') &&
+        canReachYardBuild(player.x,player.z)) return FAMILY_YARD_UNIT;
     if (currentSceneId === 'scene-family-home' && homeRoomAt(player.x, player.z)) return FAMILY_BUILD_UNIT;
     if (currentSceneId === 'scene-apartments' && ownsBuildZone(save) && sceneInfo?.apartmentRooms?.some(room =>
         room.id === 'unit-2b' && player.x > room.minX && player.x < room.maxX && player.z > room.minZ && player.z < room.maxZ)) return '2b';
@@ -3608,7 +3614,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const draftGroup=new THREE.Group();
     draftGroup.name='tgg-build-draft-room';
     scene.root.add(draftGroup);
-    const hideCommitted=scene.playerFurniture?.group;
+    const hideCommitted=scene.playerFurnitureByUnit?.[unit]?.group;
     if(hideCommitted)hideCommitted.visible=false;
     let draftKey=null;
     function syncDraft(layout){
@@ -3619,10 +3625,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         model.removeFromParent();engine.disposeScene(model);
       }
       for(const item of layout.items){
-        const model=makeFurnitureVisual(item);
+        const model=makeFurnitureVisual(item,unit);
         if(model)draftGroup.add(model);
       }
-      finishBuildRoom(scene,layout.finishes);
+      if(unit!==FAMILY_YARD_UNIT)finishBuildRoom(scene,layout.finishes);
     }
     function projectBuildFloor(clientX,clientY) {
       const canvas=engine.renderer.domElement, rect=canvas.getBoundingClientRect();
@@ -3654,7 +3660,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       onPreview:preview=>{
         clearFurnitureGhost();
         if(!preview||sceneInfo!==scene)return;
-        const node=createApartmentFurnitureGhost(preview.item,preview.valid);
+        const node=createApartmentFurnitureGhost(preview.item,preview.valid,unit);
         if(!node)return;
         scene.root.add(node);
         furnitureGhost={node,wide:preview.wide};
@@ -3674,8 +3680,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         draftGroup.removeFromParent();engine.disposeScene(draftGroup);
         engine.camera.clearViewOffset?.();
         for(const mesh of ceilingMeshes)mesh.visible=true;
-        if(scene.playerFurniture?.group)scene.playerFurniture.group.visible=true;
-        if(sceneInfo===scene)finishBuildRoom(scene,readRoom(save,unit).finishes);
+        const committed=scene.playerFurnitureByUnit?.[unit]?.group;
+        if(committed)committed.visible=true;
+        if(sceneInfo===scene&&unit!==FAMILY_YARD_UNIT)finishBuildRoom(scene,readRoom(save,unit).finishes);
         keys.clear();interactPressed=false;updateCamera(1/60,true);engine.renderer.domElement.focus?.();
       }
     });
@@ -6072,6 +6079,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (photoMode) return;
+    if(down&&code.toLowerCase()==='h'&&!event.repeat&&currentSceneId==='scene-neighborhood'&&mode==='vehicle'&&
+       playerSeatId==='driver'&&!seatEntry&&!seatExit&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen){
+      if(elapsed-chesterHornAt>=1.1){
+        chesterHornAt=elapsed;chesterHornPending=true;audio.cue?.('horn',{gain:.42});
+      }
+      event.preventDefault();return;
+    }
     if (down && !event.repeat && !event.defaultPrevented && code.toLowerCase()==='b' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       const unit=decorateHomeUnit();
       if(unit){event.preventDefault();openRoomBuild(unit);return;}
@@ -8758,8 +8772,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         // radius beyond the nose/rear probe used by resolveVehicleFootprint.
         vehicle: vanMesh ? { ...vanState, halfWidth: bodyRadius, halfLength: (halfLength ?? 1.3) + bodyRadius } : null,
         player: mode === 'foot' ? player : null,
+        night: cityHour>=19.25||cityHour<6.75,
+        horn: chesterHornPending,
+        onHorn: ({x,z})=>{
+          const focus=mode==='vehicle'?vanState:player;
+          const range=Math.hypot(focus.x-x,focus.z-z);
+          if(range<24) audio.cue?.('horn',{pan:Math.max(-1,Math.min(1,(x-focus.x)/16)),gain:Math.max(.08,.33-range*.011)});
+        },
       });
     }
+    chesterHornPending=false;
+    sceneInfo?.sidewalkLife?.update(delta);
+    updatePlacedObjects(sceneInfo,elapsed);
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
     const atAttraction = cultureObjectives() || streetballObjectives();
@@ -8887,8 +8911,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
     else airportObjectives(delta);
-    if (!atAttraction && (promptWrites===beforeRoomPrompt||!lastPrompt) && decorateHomeUnit()) {
-      const placed=sceneInfo?.playerFurniture?.room;
+    const furnishedUnit=decorateHomeUnit();
+    if (!atAttraction && (promptWrites===beforeRoomPrompt||!lastPrompt) && furnishedUnit) {
+      const placed=sceneInfo?.playerFurnitureByUnit?.[furnishedUnit]?.room;
       const used=placed?.items.length?availableBuiltObjectUse(placed,player,solidColliders()):null;
       if(used){
         setPrompt('Press E to '+used.label.toLowerCase());
@@ -8897,7 +8922,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           if(used.seat)startFurnitureSeat(used.seat);
           else{
             const result=callbacks.onBuiltObjectUse?.(used);
-            if(result?.ok&&result.save)save=result.save;
+            if(result?.ok&&result.save){
+              save=result.save;
+              if(!result.inspectOnly)noteBuiltObjectUse(sceneInfo,used,{power:result.power,now:elapsed});
+            }
             if(result?.message)hud.showToast(result.message,3);
           }
         }
@@ -9618,6 +9646,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!next) return save;
       save = next;
       if (sceneInfo?.openingKit) sceneInfo.openingKit.visible = save.world?.entry?.chapterOneKit !== true;
+      if(['scene-family-home','scene-neighborhood'].includes(currentSceneId)&&!furnitureSeat)refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
       if(['scene-family-home','scene-apartments','scene-venue-studio-808'].includes(currentSceneId)&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),currentSceneId==='scene-family-home'?FAMILY_BUILD_UNIT:currentSceneId==='scene-venue-studio-808'?'808':'2b');
       hud.setSave?.(save);
       return save;

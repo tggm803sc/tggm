@@ -5,6 +5,8 @@ import * as THREE from 'three';
 const FINISHES = Object.freeze({
   limestone:{tone:'#ddd3bf',kind:0}, sage:{tone:'#82977c',kind:0}, brick:{tone:'#a25d45',kind:1},
   oak:{tone:'#b58d63',kind:2}, carpet:{tone:'#776961',kind:3}, tile:{tone:'#b1b6b4',kind:4},
+  plum:{tone:'#605066',kind:0}, 'warm-white':{tone:'#ebe0cc',kind:0},
+  'charcoal-carpet':{tone:'#484b53',kind:3}, 'pattern-tile':{tone:'#809b9b',kind:5},
 });
 
 function paintedMaterial(id) {
@@ -41,9 +43,10 @@ function paintedMaterial(id) {
         } else if(tggPattern==3) {
           float blur=1.-smoothstep(.009,.039,max(fwidth(tggP.x),fwidth(tggP.z)));
           tggFactor=.98+.045*cos(tggP.x*340.)*cos(tggP.z*370.)*blur;
-        } else if(tggPattern==4) {
+        } else if(tggPattern==4||tggPattern==5) {
           vec2 cell=abs(fract(tggXY*2.7)-.5);
           tggFactor=1.-smoothstep(.46,.491,max(cell.x,cell.y))*.32;
+          if(tggPattern==5)tggFactor*=.73+.27*mod(floor(tggXY.x*2.7)+floor(tggXY.y*2.7),2.);
         }
         diffuseColor.rgb*=tggFactor;
       `);
