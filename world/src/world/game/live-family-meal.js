@@ -95,8 +95,10 @@ export function createFamilyMealVisual() {
     last={...last,active:false,cleared:true};
     take=null;
   }
-  function start({actor,authored,root,seat,reduced=false}={}) {
-    if(take||!root?.isObject3D||!isChesterDiningChair(seat))return false;
+  function start({actor,authored,root,seat,serving,reduced=false,label='Eating breakfast'}={}) {
+    const explicit=serving&&[serving.x,serving.y,serving.z,seat?.x,seat?.y,seat?.z,seat?.heading].every(Number.isFinite)&&
+      Math.hypot(serving.x-seat.x,serving.z-seat.z)<=.95&&serving.y-seat.y>=.12&&serving.y-seat.y<=.58;
+    if(take||!root?.isObject3D||(!explicit&&!isChesterDiningChair(seat)))return false;
     const rig=armRig(actor,authored);
     if(reduced||!rig)return false;
     const props=makeProps();
@@ -104,10 +106,12 @@ export function createFamilyMealVisual() {
     const facingX=Math.sin(seat.heading),facingZ=Math.cos(seat.heading);
     // Seat x/z are scene-world coordinates even when the home root is translated.
     const forward=seat.heading < -1 ? .325 : .456;
-    props.plate.position.copy(root.worldToLocal(new Vector3(seat.x+facingX*forward,.76,seat.z+facingZ*forward)));
+    const at=explicit?new Vector3(serving.x,serving.y,serving.z):
+      new Vector3(seat.x+facingX*forward,.76,seat.z+facingZ*forward);
+    props.plate.position.copy(root.worldToLocal(at));
     const model=root.getObjectByName(seat.id);
     const chair=model?.userData?.mealMovable?model:null;
-    take={actor,root,rig,props,seat,chair,chairRest:chair?.position.clone(),seconds:0};
+    take={actor,root,rig,props,seat,chair,chairRest:chair?.position.clone(),seconds:0,label};
     last={active:true,cleared:false,bite:0,chew:0,hand:null};
     return true;
   }
@@ -151,5 +155,5 @@ export function createFamilyMealVisual() {
     last={active:true,cleared:false,bite:f.bite,chew:f.chew,hand:hand.getWorldPosition(palm).toArray()};
     return true;
   }
-  return {get active(){return !!take;},get pull(){return take ? familyMealFrame(take.seconds).pull : 0;}, start,update,restorePose,stop,snapshot:()=>last};
+  return {get active(){return !!take;},get label(){return take?.label??null;},get pull(){return take ? familyMealFrame(take.seconds).pull : 0;}, start,update,restorePose,stop,snapshot:()=>last};
 }

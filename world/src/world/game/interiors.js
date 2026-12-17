@@ -13,6 +13,7 @@ import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
 import { defineDoorExit } from './door-exits.js';
+import { buildMeridianDiningSpot } from './meridian-dining.js';
 import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
 
 const WIDTH = 26;
@@ -74,6 +75,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.name = `venue-${venue.id}`;
   const colliders = [];
   const cameraBlockers = [];
+  let diningSpot=null;
   const emissive = (color, intensity = 0.8) => material(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.4 });
 
   // Shell ------------------------------------------------------------------
@@ -228,6 +230,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     const menu = signBoard('TODAY', 'EGGS · HASH · PIE · COFFEE', { width: 6.4, height: 2.2, color: '#f0c94a', background: '#1a120a' });
     menu.position.set(0, 3.1, -HALF_D + 0.8);
     root.add(menu);
+    if(venue.id==='meridian-diner') diningSpot=buildMeridianDiningSpot(root,colliders);
   } else if (venue.kind === 'office') {
     // Venue group office: meeting table, glass wall, model of the pier.
     solid(root, colliders, 6.4, 1.05, 2.2, prop('#22262c'), [0, 0.52, -6.2], 'meeting-table');
@@ -722,6 +725,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     activity: venue.activity,
     uptown,
     buildBuy,
+    ...(diningSpot?{diningSpot,furnitureSeats:[diningSpot.seat]}:{}),
     // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
     ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
     shift: venue.shift,

@@ -126,6 +126,7 @@ import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { buyRestaurantMeal } from './life/restaurant-meals.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -2521,6 +2522,20 @@ function startGame(missionId, options = {}) {
         if(!persistSave()?.ok){
           RUNTIME.save=old;
           return {ok:false,message:'Could not save the seated activity.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onPurchaseRestaurantMeal: (offerId,context) => {
+        if(RUNTIME.session?.sceneName!==`venue-${context.venueId}`)
+          return {ok:false,message:'Order this plate at the diner.'};
+        const before=RUNTIME.save;
+        const result=buyRestaurantMeal(before,offerId,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,message:'Your order was canceled because the game could not save it.'};
         }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};

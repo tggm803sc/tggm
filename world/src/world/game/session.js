@@ -40,6 +40,7 @@ import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RET
 import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterToFamily as familyStreetToHome } from '../life/chester-property-layout.js';
 const FAMILY_STREET_SHIFT_Z=-CHESTER_HOUSE_SETBACK;
 import { canReachFamilyTv, canWatchFamilyTv, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
+import { restaurantMealStatus } from '../life/restaurant-meals.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
@@ -420,6 +421,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const livePickup = createLivePickup();
   const familyMeal = createFamilyMealVisual();
   let pendingFamilyMeal = false;
+  let pendingRestaurantMeal = null;
   const indoorSeating=createIndoorSeatingController();
   const freePlayerSeat=chair=>!indoorSeating.isReserved(chair.id);
   const systemItemMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -703,6 +705,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function clearScene({ keepWalkingRig = false } = {}) {
     familyMeal.stop();
     pendingFamilyMeal=false;
+    pendingRestaurantMeal=null;
     livePickup.cancel();
     indoorSeating.reset();
     furnitureApproach=null;
@@ -2336,6 +2339,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       missionElapsed,
       cityHour,
       orbitYaw,
+      mealReturn:venue.id==='meridian-diner'?worldPosition():null,
     };
     const state = markVenueVisit(readVenueState(save, venueId));
     const updated = callbacks.onVenue?.({ venueId, state });
@@ -4099,6 +4103,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
     if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
+    if(!currentMissionId&&sceneInfo.diningSpot&&outside?.mealReturn)return outside.mealReturn;
     // These venues preserve the outdoor checkpoint captured on entry: Continue
     // never restores a half-played show or leaves the parked car inside the club.
     if (!currentMissionId && sceneInfo.uptown && outside?.sceneId==='scene-district') return undefined;
@@ -4603,6 +4608,59 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { on: true, colliders: solids.length, surfaces: grounds.length };
   }
 
+  function restaurantMealContext() {
+    return {venueId:sceneInfo?.venue?.id,day:cityDay,hour:cityHour};
+  }
+
+  function seatAndOrderRestaurantMeal(spot) {
+    if(furnitureApproach||furnitureSeat||!footState.grounded||playerIdentityStatus==='loading')return;
+    const immediate=availableFurnitureSeat([spot.seat],player,solidColliders());
+    if(immediate&&startFurnitureSeat(immediate)){
+      pendingRestaurantMeal=spot;
+      return;
+    }
+    const seat=nearestFurnitureApproach([spot.seat],player,solidColliders(),{radius:1.55});
+    if(!seat){hud.showToast('The dining chair is blocked.',3);return;}
+    furnitureApproach={scene:sceneInfo,seat,remaining:2.8,restaurantOrder:spot};
+  }
+
+  function restaurantDiningObjectives(spot) {
+    if(furnitureSeat){setSeatedPrompt();return true;}
+    if(furnitureApproach?.restaurantOrder===spot){
+      setPrompt('Walking to the dining chair · move to cancel');
+      return true;
+    }
+    if(!footState.grounded||playerIdentityStatus==='loading')return false;
+    if(distance(player,spot.order)<=spot.order.radius){
+      const status=restaurantMealStatus(save,spot.offerId,restaurantMealContext());
+      setPrompt(status.ok?`Press E to order the ${status.menu.label.toLowerCase()} ($${status.menu.price}) · sit at the table`:status.reason);
+      if(interactPressed){
+        interactPressed=false;
+        if(status.ok)seatAndOrderRestaurantMeal(spot);
+      }
+      return true;
+    }
+    const seat=availableFurnitureSeat([spot.seat],player,solidColliders());
+    if(!seat)return false;
+    setPrompt('Press E to sit at the dining table');
+    if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
+    return true;
+  }
+
+  function settleSeatedRestaurantMeal(spot) {
+    if(sceneInfo?.diningSpot!==spot||furnitureSeat?.seat.id!==spot.seat.id||furnitureSeat.phase!=='seated')return false;
+    const result=callbacks.onPurchaseRestaurantMeal?.(spot.offerId,restaurantMealContext());
+    if(!result?.ok){
+      if(result?.message||result?.reason)hud.showToast(result.message||result.reason,3.8);
+      return false;
+    }
+    save=result.save;
+    hud.showToast(result.message,3.8);
+    familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo.root,seat:furnitureSeat.seat,
+      serving:spot.serving,label:'Eating lunch',reduced:reduceItemMotion()});
+    return true;
+  }
+
   function interiorObjectives(delta) {
     const venue = sceneInfo?.venue;
     if (!venue || mode !== 'foot') return;
@@ -4640,6 +4698,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (!currentMissionId && sceneInfo.uptown) { uptownClubObjectives(venue,delta); return; }
+    if(!currentMissionId&&sceneInfo.diningSpot&&restaurantDiningObjectives(sceneInfo.diningSpot))return;
     if(!currentMissionId&&sceneInfo.buildBuy){
       if(furnitureSeat){setPrompt('Press E to stand up · move to stand');return;}
       if(distance(player,sceneInfo.buildBuy)<=sceneInfo.buildBuy.radius){
@@ -6530,6 +6589,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function clearFurnitureSeat() {
     familyMeal.stop();
     pendingFamilyMeal=false;
+    pendingRestaurantMeal=null;
     if (!furnitureSeat) return;
     if (furnitureSeat.seat.kind === 'sleep') releaseSleepingRig();
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
@@ -6552,6 +6612,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Read reach from Jordan's seated body, not the standing capsule.
     // Objective completion is independent of the once-per-day meal reward.
     const seat = furnitureSeat.seat;
+    const spot=sceneInfo?.diningSpot;
+    if(spot?.seat.id===seat.id){
+      const status=restaurantMealStatus(save,spot.offerId,restaurantMealContext());
+      return status.ok?{kind:'restaurant-meal',label:`Order the ${status.menu.label} ($${status.menu.price})`,spot}:null;
+    }
     if (onChesterLot() && movingDayBreakfastPending() && !movingDayFamilyPending() && !seatedChoices.done.has('eat') &&
         canReachFamilyBreakfast(seat.x, familyLocalZ(seat.z))) {
       return {kind:'eat', label:'Eat something'};
@@ -6580,13 +6645,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function setSeatedPrompt(){
     const choice=nextSeatedAction(),seat=furnitureSeat;
-    setPrompt(familyMeal.active?'Eating breakfast · move to stand':seat.phase==='standing-up'?'Standing up…':seat.phase==='sitting-down'?'Sitting down…'
+    setPrompt(familyMeal.active?`${familyMeal.label} · move to stand`:seat.phase==='standing-up'?'Standing up…':seat.phase==='sitting-down'?'Sitting down…'
       :seat.seat.kind==='sleep'?'Press E to get out of bed · move to get up'
       :choice?'Press E to '+(choice.kind==='notebook'?'write in your studio notebook':choice.label.toLowerCase())+' · move to stand'
       :'Press E to stand up · move to stand');
   }
 
   function performSeatedAction(choice){
+    if(choice.kind==='restaurant-meal'){settleSeatedRestaurantMeal(choice.spot);return;}
     seatedChoices?.done.add(choice.kind);
     if(choice.kind==='eat'||choice.kind==='talk'){
       if(choice.kind==='eat'&&isChesterDiningChair(furnitureSeat?.seat)&&readFamilyVisits(save).mealDay!==cityDay)pendingFamilyMeal=true;
@@ -6614,7 +6680,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
     const moving=Math.hypot(input.x,input.y)>.20;
     familyMeal.restorePose();
-    if(moving){familyMeal.stop();pendingFamilyMeal=false;}
+    if(moving){familyMeal.stop();pendingFamilyMeal=false;pendingRestaurantMeal=null;}
     if(furnitureSeat.phase!=='standing-up'&&(moving||interactPressed&&!familyMeal.active)){
       const choice=interactPressed&&!moving?nextSeatedAction():null;
       if(choice)performSeatedAction(choice);
@@ -6635,6 +6701,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
     const pose = furnitureSeatPose(next,standingHipY);
+    if(pendingRestaurantMeal&&next.phase==='seated'){
+      const spot=pendingRestaurantMeal;
+      pendingRestaurantMeal=null;
+      settleSeatedRestaurantMeal(spot);
+    }
     if(pendingFamilyMeal&&next.phase==='seated'){
       pendingFamilyMeal=false;
       familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo?.root,seat:next.seat,reduced:reduceItemMotion()});
@@ -6718,7 +6789,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(gap<=.13){
         furnitureApproach=null;
         const checked=freePlayerSeat(seat)&&availableFurnitureSeat([seat],player,solidColliders());
-        if(checked&&startFurnitureSeat(checked)){pendingFamilyMeal=travel.meal===true;return;}
+        if(checked&&startFurnitureSeat(checked)){pendingFamilyMeal=travel.meal===true;pendingRestaurantMeal=travel.restaurantOrder??null;return;}
       }else if(travel.remaining<=0)furnitureApproach=null;
       else{
         // Drive the same capsule/surfaces/collision solver as keyboard input.
