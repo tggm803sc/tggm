@@ -11,7 +11,22 @@ const work = await mkdtemp(join(tmpdir(), 'tgg-vision-qa-'));
 const script = name => fileURLToPath(new URL('./' + name, import.meta.url));
 const game = createServer((_req, res) => {
   res.setHeader('Content-Type', 'text/html');
-  res.end('<button style="position:fixed;left:15px;top:15px;width:100px;height:70px" onclick="console.warn(\'synthetic tap click confirmed\')">Play</button>');
+  // The old visibility wait on body never completes during this preload.
+  // Attach actual game markers after the document exists, while body remains hidden.
+  res.end(`<!doctype html>
+<body class="w-pad-ready" style="visibility:hidden">
+<script>
+  setTimeout(() => {
+    const canvas = document.createElement('canvas');
+    canvas.hidden = true;
+    const play = document.createElement('button');
+    play.className = 'w-menu-entry';
+    play.style.cssText = 'visibility:visible;position:fixed;left:15px;top:15px;width:100px;height:70px';
+    play.textContent = 'Play';
+    play.onclick = () => console.warn('synthetic tap click confirmed, body ' + getComputedStyle(document.body).visibility);
+    document.body.append(canvas, play);
+  }, 150);
+</script></body>`);
 });
 const requests = [];
 const mock = createServer(async (req, res) => {
@@ -54,7 +69,7 @@ try {
   assert.equal(proof.steps.length, 2);
   assert.equal(proof.steps[0].action.type, 'click');
   assert.equal(proof.steps[1].action.type, 'stop');
-  assert.ok(proof.diagnostics.some(x => x.message === 'synthetic tap click confirmed'), 'real Chromium tap dispatched');
+  assert.ok(proof.diagnostics.some(x => x.message === 'synthetic tap click confirmed, body hidden'), 'real Chromium tap dispatched with body still hidden');
   await run('run_custom_tgg_brain.mjs', [join(dir, 'playthrough.json')]);
   const report = JSON.parse(await readFile(join(dir, 'critic-report.json')));
   assert.equal(report.advisory, true);
@@ -63,7 +78,7 @@ try {
     ['qwen3.5:4b', true, false], ['qwen3.5:4b', true, false], ['qwen3.5:4b', true, false],
     ['tgg:latest', false, false], ['tgg-agent-work:latest', false, false],
   ]);
-  console.log('Studio proof: real Chromium touch + two screenshots + three-stage advisory report (synthetic Ollama).');
+  console.log('Studio proof: real Chromium touch through hidden-body preload + two screenshots + three-stage advisory report (synthetic Ollama).');
 } finally {
   for (const server of [game, mock]) { server.closeAllConnections(); server.close(); }
   await rm(work, { recursive: true, force: true });

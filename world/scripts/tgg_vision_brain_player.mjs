@@ -40,7 +40,8 @@ try {
   page.on('pageerror', error => diagnostic('pageerror', error.message));
   const entry = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 30000 });
   if (!entry?.ok()) throw new Error('Game preview returned HTTP ' + (entry?.status() ?? 'unknown') + '.');
-  await page.locator('body').waitFor();
+  // The game can keep body hidden during w-pad-ready preload.
+  await page.locator('canvas, .w-menu-entry').first().waitFor({ state: 'attached', timeout: 30000 });
   const { width, height } = page.viewportSize();
   for (let i = 0; i < Number(stepsArg); i++) {
     const current = new URL(page.url());
