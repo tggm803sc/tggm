@@ -200,6 +200,7 @@ export function createTggCatalogVisual(def, materials = {}) {
       rail([.26,.97,-.30],[.27,.987,-.05],.008,silver);
       rail([.27,.987,-.05],[.04,.986,.125],.007,silver);
       box(.13,.013,.075,.25,.987,.23,feet);
+      box(.058,.009,.019,.25,.997,.23,bright).name='build-power-indicator';
       break;
     }
     case 'speakers': {
@@ -208,7 +209,8 @@ export function createTggCatalogVisual(def, materials = {}) {
         box(.393,.91,.041,x,.49,.472,feet);
         face(.155,.168,.027,x,.31,.477,silver);
         face(.132,.145,.029,x,.31,.479,dark);
-        face(.063,.071,.03,x,.31,.481,fabric);
+        face(.063,.071,.03,x,.31,.481,fabric).name='build-speaker-cone';
+        box(.037,.015,.012,x,.891,.483,bright).name='build-power-indicator';
         face(.089,.092,.034,x,.724,.47,silver);
         face(.061,.062,.029,x,.724,.481,dark);
       }
@@ -292,7 +294,7 @@ export function createTggCatalogVisual(def, materials = {}) {
       }else {
         const peaks=[-.38,-.30,-.24,-.18,-.09,.05,.11,.16,.225,.32,.39];
         const levels=[.69,.69,.75,.61,.784,.56,.79,.64,.735,.69,.69];
-        for(let i=1;i<peaks.length;i++)rail([peaks[i-1],levels[i-1],.126],[peaks[i],levels[i],.126],.009,bright);
+        for(let i=1;i<peaks.length;i++)rail([peaks[i-1],levels[i-1],.126],[peaks[i],levels[i],.126],.009,bright).name='build-power-display';
       }
       break;
     }
@@ -300,12 +302,15 @@ export function createTggCatalogVisual(def, materials = {}) {
       disc(.26,.06,.26,0,.035,0,feet);
       rail([0,.05,0],[0,.972,0],.031,feet);
       disc(.135,.048,.135,0,.93,0,silver);
+      const rotor=new THREE.Group();
+      rotor.name='build-power-rotor';model.add(rotor);
       for(let i=0;i<5;i++){
         const a=i*2*Math.PI/5;
         const blade = box(.14,.021,.32,Math.sin(a)*.285,.932,Math.cos(a)*.285,surface);
-        blade.rotation.y=a;
+        blade.rotation.y=a;rotor.add(blade);
       }
       rounded(.18,.060,.18,0,.912,0,linen);
+      rounded(.08,.017,.08,0,.885,0,bright).name='build-power-indicator';
       break;
     }
     case 'plant': {

@@ -24,6 +24,8 @@ function assembler(def, opts){
    side:THREE.DoubleSide,forceSinglePass:true,
   }),
  };
+ if(def.use==='watch'){m.screen.emissive.set('#4f889f');m.screen.emissiveIntensity=.12;}
+ if(def.use==='listen')m.cone=rgba('#26363a',.74,.08);
  const bins=new Map(), group=new THREE.Group();
  group.name=def.shape;group.userData.tggCatalogForm=def.form??'';
  function put(geo,key,x,y,z,rx=0,ry=0,rz=0){
@@ -80,7 +82,9 @@ function assembler(def, opts){
    const mesh=new THREE.Mesh(geo,m[key]);
    mesh.castShadow= !['glass','light','shade'].includes(key);
    mesh.receiveShadow=!['glass','light'].includes(key);
-   mesh.name='tgg-catalog-'+key;group.add(mesh);
+   mesh.name=key==='screen'&&def.use==='watch'?'build-power-display':key==='cone'?'build-speaker-cone':'tgg-catalog-'+key;
+   if(['light','shade'].includes(key)&&(def.use==='lights'||def.use==='watch'||def.use==='listen'))mesh.userData.nightEmitter=true;
+   group.add(mesh);
   }
   for(const [key,mat] of Object.entries(m))if(!bins.has(key))mat.dispose();
   return group;
@@ -102,7 +106,7 @@ export function createTggProceduralProp(definition, options={}){
 const COMPOSERS={
  // Per-form detail is structural: cable stands, screens, cabinets and lift
  // supports live inside the matching footprint and do not create new collision.
- rig({box,feet,oval,ring,bar,screen,pipe},q){
+ rig({def,box,feet,oval,ring,bar,screen,pipe},q){
   const bare=familyMatch(q,['mic','shield','guitar','rack','monitor','speaker','amp']);
   if(familyMatch(q,['mic','shield'])){
    oval(.328,.056,.31,0,.036,0,'dark');bar([0,.05,-.07],[0,.87,-.07],.016,'glint');
@@ -163,7 +167,7 @@ const COMPOSERS={
     for(const [y,r] of q.includes('woofer')?[[.518,.311]]:[[.38,.26],[.72,.16]]){
      ring(r,r*.74,.105,0,y,.458,'glint');
      oval(r*.86,r*.66,.038,0,y,.463,'dark','z');
-     oval(r*.29,r*.249,.041,0,y,.469,'finish','z');
+     oval(r*.29,r*.249,.041,0,y,.469,def.use==='listen'?'cone':'finish','z');
     }
    }else{
     for(let i=0;i<5;i++){
@@ -195,7 +199,8 @@ const COMPOSERS={
    screen(.044,.936,-.274,.40,.092);
   }
  },
- media({box,feet,oval,ring,bar,screen,pebble,pipe},q){
+ media({def,box,feet,oval,ring,bar,screen,pebble,pipe},q){
+  const movingSound=()=>def.use==='listen';
   if(familyMatch(q,['theater','cinema','projector'])){
    feet(.231,.38,.34,'wood',true);
    box(.91,.056,.79,0,.250,0,'wood',.013);
@@ -217,7 +222,7 @@ const COMPOSERS={
     for(const y of flat?[.51]:[.32,.67]){
      const r=flat?.067:y<.5?.264:.188;
      ring(r,.139,.12,x,y,.472,'glint');
-     oval(r*.77,.116,.019,x,y,.483,'screen','z');
+     oval(r*.77,.116,.019,x,y,.483,movingSound(q)?'cone':'screen','z');
     }
    }
    return;

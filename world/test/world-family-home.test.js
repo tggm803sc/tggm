@@ -1,3 +1,4 @@
+import { familyToChester } from '../src/world/life/chester-property-layout.js';
 import { chesterToFamily } from '../src/world/life/chester-property-layout.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -64,11 +65,23 @@ test('walking straight out of the front door lands in the Chester block', () => 
 });
 
 test('coming back in through the front door stands in the living room', () => {
-  const { session } = createHeadlessSession({ dom, save: save() });
+  let session;
+  const actions=[];
+  const fixture=createHeadlessSession({dom,save:save(),callbacks:{onHomeAction(action){
+    actions.push(action);
+    if(action==='home-door')session.enterScene('scene-family-home',{spawn:{x:0,z:5.6,heading:Math.PI}});
+  }}});
+  ({session}=fixture);
   session.start('family-home');
   session.enterScene('scene-neighborhood');
   assert.equal(session.debugScene().sceneId, 'scene-neighborhood');
-  session.enterScene('scene-family-home', { spawn: { x: 0, z: 5.6, heading: Math.PI } });
+  session.debugTeleport(0,familyToChester({z:8.05}).z,Math.PI);
+  session.debugTick(1/60);
+  assert.match(fixture.prompts.at(-1),/enter family house/i);
+  fixture.hud.touchState.interact=true;
+  session.debugTick(1/60);
+  fixture.hud.touchState.interact=false;
+  assert.deepEqual(actions,['home-door']);
   assert.equal(session.debugScene().sceneId, 'scene-family-home');
   const foot = session.debugFoot();
   assert.ok(foot.z > 4.5 && foot.z < 6.6, `inside by the front door (${foot.z})`);

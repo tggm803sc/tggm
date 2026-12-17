@@ -5,7 +5,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // The width plus both curtain offsets do not touch the front doorway.
 export const SOUTH_LIVING_WINDOW = Object.freeze({ x: -2.72, y: 1.6, z: 6.85, width: 1.80, height: 1.20, curtainOffset: 1.12 });
 export const SOUTH_FAMILY_FRAME = Object.freeze({ x: 2.21, y: 1.80, z: 6.976, width: 0.60, height: 0.45, depth: 0.048 });
-export const LIVING_PLANT = Object.freeze({ x:1.7, z:6.58, potRadius:0.23, potHeight:0.37 });
+// Keep the tall canopy in the cabinet corner, off the entry shelf and the
+// notebook/keys hand path. Its physical pot moves with the rendered plant.
+export const LIVING_PLANT = Object.freeze({ x:2.41, z:6.55, potRadius:0.23, potHeight:0.37 });
 
 /** A curved leaf with a real central fold and a taper to the tip. */
 function leaf(length, width, bend, lean) {

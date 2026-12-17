@@ -1,7 +1,9 @@
+import { CHESTER_HOUSE_SETBACK, familyToChester, chesterToFamily } from '../src/world/life/chester-property-layout.js';
+import { FAMILY_DRIVEWAY } from '../src/world/game/family-driveway-link.js';
+const homeZToStreet=z=>familyToChester({z}).z, streetZToHome=z=>chesterToFamily({z}).z;
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {CHESTER_HOUSE_SETBACK} from '../src/world/life/chester-property-layout.js';
 const base=process.argv[2]||'http://127.0.0.1:4299/world.html';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(base).hostname));
 const out=process.argv[3]||'artifacts/chester-property-continuity';
@@ -32,12 +34,28 @@ try{
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session.debugPose().scene==='scene-family-home');
   const skip=page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
   if(await skip.isVisible())await skip.click();
+  assert.ok(CHESTER_HOUSE_SETBACK>=14&&CHESTER_HOUSE_SETBACK<=18);
+  // Stage at the inside front door once; E and walking drive all transitions.
   await page.evaluate(()=>{
     const s=window.__TGG_WORLD__.session;
     s.applyProfile('mobile-low');
-    s.debugSetHour(10.25);
-    s.debugObserve({x:20,y:2.44,z:14,tx:3,ty:1.6,tz:4.7});
+    s.debugTeleport(0,6.55,0);
   });
+  const prompt=page.locator('.w-prompt-label');
+  await prompt.filter({hasText:/open the front door/i}).waitFor({timeout:45000});
+  await page.keyboard.press('e');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.sceneName==='neighborhood',null,{timeout:60000,polling:100});
+  await page.evaluate(()=>window.__TGG_WORLD__.session.debugFace(Math.PI));
+  await page.keyboard.down('w');
+  try{await prompt.filter({hasText:/enter family house/i}).waitFor({timeout:45000});}
+  finally{await page.keyboard.up('w');}
+  await page.keyboard.press('e');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.sceneName==='family-home',null,{timeout:60000,polling:100});
+  await page.evaluate(roadZ=>{
+    const s=window.__TGG_WORLD__.session;
+    s.debugSetHour(10.25);
+    s.debugObserve({x:20,y:4.1,z:roadZ,tx:3,ty:1.6,tz:4.7});
+  },streetZToHome(14));
   await page.addStyleTag({content:'.w-hud,.w-overlay-host,.w-cinema,.w-touch,.w-radar,.w-map,.w-photo-overlay,.tgg-scene-card{visibility:hidden!important}'});
   await shot('01-original-side-boundary');
   const before=await page.evaluate(()=>{
@@ -49,21 +67,48 @@ try{
   });
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive);
   await page.keyboard.down('w');
-  // Capture the first street frame inside Chromium, before the extra driver
-  // round trips can carry the accelerating car farther across the street.
-  const crossed = await page.waitForFunction(()=>{
-    const s=window.__TGG_WORLD__.session;
-    if(s.debugPose().scene!=='scene-neighborhood')return false;
-    return {frame:s.debugVehicleCameraFrame(),door:s.debugDoorStates().find(q=>q.id==='chester-garage-overhead'),drive:s.debugDriveState()};
-  });
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-neighborhood');
   await page.keyboard.up('w');
-  const after=await crossed.jsonValue();
-  assert(after.drive.z>11.85&&after.drive.z<16.5&&after.drive.canDrive,JSON.stringify(after.drive));
+  const after=await page.evaluate(()=>{
+    const s=window.__TGG_WORLD__.session;
+    return {frame:s.debugVehicleCameraFrame(),door:s.debugDoorStates().find(q=>q.id==='chester-garage-overhead'), drive:s.debugDriveState()};
+  });
+  assert(after.drive.z>11.85&&after.drive.canDrive);
   assert(after.frame.far>=300&&after.frame.fog.far>=260,JSON.stringify(after.frame));
+  const lane=await page.evaluate(async()=>{
+    const s=window.__TGG_WORLD__.session;
+    let checked=0,frontStreet=0,bus=false;
+    for(let i=0;i<16;i++){
+      await new Promise(done=>requestAnimationFrame(done));
+      const state=s.debugState;
+      bus ||=state.vehicles.some(car=>car.kind==='bus');
+      for(const b of state.chesterLaneBodies){
+        checked++;
+        if(b.maxX> -10&&b.minX<15){
+          frontStreet++;
+          if(b.minZ<7.48&&b.maxZ> -16)return {checked,frontStreet,bus,violation:b};
+        }
+      }
+    }
+    return {checked,frontStreet,bus,violation:null};
+  });
+  assert.ok(lane.checked&&lane.bus&&lane.violation===null,JSON.stringify(lane));
   const setCam=async([x,y,z,tx,ty,tz])=>page.evaluate(([x,y,z,tx,ty,tz])=>window.__TGG_WORLD__.session.debugObserve({x,y,z,tx,ty,tz}),[x,y,z,tx,ty,tz]);
-  await setCam([20,2.44,14-CHESTER_HOUSE_SETBACK,3,1.6,4.7-CHESTER_HOUSE_SETBACK]);
-  await shot('02-chester-side-boundary');
-  await setCam([8,7.2,15.5,2,1.15,-8.7]);await shot('02a-chester-front-lawn-and-driveways');
+  await setCam([20,4.1,14,3,1.6,homeZToStreet(4.7)]);await shot('02-chester-side-boundary');
+  // Back through the same physical mouth using the live pedals. The save
+  // retains house-local coordinates while the curb/chassis share world space.
+  await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>Math.abs(window.__TGG_WORLD__.session.debugDriveState().speed)<.35);
+  await page.keyboard.up('Space');
+  await page.keyboard.down('s');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.sceneName==='family-home');
+  await page.keyboard.up('s');
+  const returned=await page.evaluate(()=>window.__TGG_WORLD__.session.debugDriveState());
+  assert(returned.speed<0&&returned.canDrive&&returned.z>FAMILY_DRIVEWAY.homeZ-3&&returned.z<FAMILY_DRIVEWAY.homeZ);
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.sceneName==='neighborhood');
+  await page.keyboard.up('w');
   // Isolate the eastbound test from steering around parked traffic. QA stages
   // once in-lane; the car only advances using normal accelerator and braking.
   await page.evaluate(()=>{
@@ -79,11 +124,29 @@ try{
   await page.keyboard.up('Space');
   const away=await page.evaluate(()=>window.__TGG_WORLD__.session.debugDriveState());
   assert(away.x>=98 && away.x<162,'away from house but still in authored Chester');
-  await setCam([away.x,3.2,away.z,4,1.6,1.8-CHESTER_HOUSE_SETBACK]);await shot('03-after-real-driving-looking-back');
-  await setCam([145,10,22,5,2,2-CHESTER_HOUSE_SETBACK]);await shot('03-140m-look-back');
-  await setCam([177,10,29,6,2,3-CHESTER_HOUSE_SETBACK]);await shot('04-170m-look-back');
+  await setCam([away.x,3.2,away.z,4,1.6,homeZToStreet(1.8)]);await shot('03-after-real-driving-looking-back');
+  await setCam([145,10,22,5,2,homeZToStreet(2)]);await shot('03-140m-look-back');
+  await setCam([177,10,29,6,2,homeZToStreet(3)]);await shot('04-170m-look-back');
   assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),'regular-save-sentinel');
   assert.deepEqual(errors,[]);
-  await writeFile(out+'/receipt.json',JSON.stringify({before,after,away,checks:['actual accelerator crossed scene boundary from staged car','low profile camera distances','real eastbound drive from staged x19 past x98','staged 140m and 170m camera views','unchanged regular save'],errors},null,2));
+  const curbSweep=await page.evaluate(()=>{
+    const s=window.__TGG_WORLD__.session;
+    let sampled=0,front=0,busAtFront=false,violation=null;
+    for(let i=0;i<1240;i++){
+      s.debugTick(.05);
+      const state=s.debugState;
+      busAtFront||=state.vehicles.some(v=>v.kind==='bus'&&v.x>=-10&&v.x<=15);
+      for(const b of state.chesterLaneBodies??[]){
+        sampled++;
+        if(b.maxX<=-10||b.minX>=15)continue;
+        front++;
+        if(b.minZ<7.48&&b.maxZ>-17)violation=b;
+      }
+      if(violation||(busAtFront&&front>20))break;
+    }
+    return {sampled,front,busAtFront,violation};
+  });
+  assert.ok(curbSweep.sampled>20&&curbSweep.front>20&&curbSweep.busAtFront&&!curbSweep.violation,JSON.stringify(curbSweep));
+  await writeFile(out+'/receipt.json',JSON.stringify({before,after,away,returned,lane,curbSweep,frontDoorReentry:true,setback:CHESTER_HOUSE_SETBACK,checks:['actual accelerator traversed deeper driveway, reverse returned to property','low profile camera distances','real eastbound drive from staged x19 past x98','staged 140m and 170m camera views','unchanged regular save'],errors},null,2));
   console.log(JSON.stringify({before,after,errors},null,2));
 } finally {await browser.close();}

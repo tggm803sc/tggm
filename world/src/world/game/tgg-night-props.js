@@ -34,6 +34,7 @@ export function createTggNightVisual(def, {wood,fabric,linen,legs}={}) {
  const teal=emitter('teal',0x65d8db), violet=emitter('violet',0xc180ff);
  const amber=emitter('amber',0xffb367), pink=emitter('pink',0xf076ad);
  const white=emitter('white-screen',0xc9e5f0,.40);
+ const picture=def.use==='watch'?emitter('picture',0x345365,.36):null;
  const red=mat('grill-enamel',0x974a40,.52,.18), leaf=mat('foliage',0x54794c,.85);
  let target=group;
  let pivot=[0,0,0];
@@ -85,7 +86,7 @@ export function createTggNightVisual(def, {wood,fabric,linen,legs}={}) {
  };
  const screen=(sw,sh,x,y,z)=>{
   round(sw,sh,.067,x,y,z,ink,.020);
-  b(sw*.95,sh*.91,.013,x,y,z+.039,blue);
+  b(sw*.95,sh*.91,.013,x,y,z+.039,picture||blue);
   b(sw*.91,sh*.049,.005,x,y+sh*.357,z+.049,teal);
   b(sw*.26,sh*.047,.005,x-sw*.26,y+sh*.23,z+.049,white);
   for(let i=0;i<6;i++)b(sw*.064,(.058+i%3*.041)*sh,.005,
@@ -656,6 +657,7 @@ export function createTggNightVisual(def, {wood,fabric,linen,legs}={}) {
   mesh.castShadow=!m.transparent&&!m.userData.nightGlow;
   mesh.receiveShadow=true;
   if(m.userData.nightGlow)mesh.userData.nightEmitter=true;
+  if(m===picture)mesh.name='build-power-display';
   parent.add(mesh);
  }
  return group;

@@ -31,3 +31,19 @@ driver horn; it is rate limited.
 Exact-head CI, a disposable Chromium career, and physical-device acceptance
 are distinct checks. Emulation and warm catalog lookup timing do not certify
 a 60 FPS frame budget on physical Android.
+
+### Chester family lot
+
+The in-game Stackhouse lot is 17 metres farther from Main Street; the road
+and bus routes are unchanged. The playable house keeps its existing saved
+coordinates. The exterior and Build / Buy yard use a shared projection, so
+the same car, furniture and driveway position carry through the curb
+transition. The front porch has an explicit **Enter Family House** action.
+
+Build / Buy uses a smooth visual ghost and rotation while the clearance
+marker shows the exact validated placement. Reduced Motion preserves all
+actions without the decorative spring/bounce. Chapter One pickups animate
+the existing notebook, keys and small studio drive in Jordan's hand. Seats
+offer real collision-checked approaches and context-relevant activities.
+The outdoor seating sets use silent conversational gestures, not new
+fully simulated restaurants.

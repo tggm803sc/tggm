@@ -153,7 +153,7 @@ export const LOCAL_ACTIVITIES = Object.freeze([
 
 /** Anchors the world turns into press-E prompts. */
 export const NEIGHBORHOOD_ANCHORS = Object.freeze([
-  { id: 'home-door', label: 'Go back inside', prompt: 'Go back into the house', ...familyToChester({x:0,z:7.4}), radius: 1.7 },
+  { id: 'home-door', label: 'Enter Family House', prompt: 'Enter Family House', ...familyToChester({x:0,z:7.4}), radius: 1.7 },
   { id: 'drive', label: 'Get in the car', prompt: 'Get in your car and plan the drive', ...familyToChester(FAMILY_FALLBACK_CAR), radius: 2.6, priority: 0 },
   { id: 'bus-stop', label: 'Wait for the bus', prompt: 'Check the Charlotte bus', x: 7, z: 17.5, radius: 2.0 },
   { id: 'diner', label: 'The Chester Counter', prompt: 'Go to the diner', x: -18, z: 17.4, radius: 1.9 },

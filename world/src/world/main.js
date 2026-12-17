@@ -1,3 +1,4 @@
+import { applySeatedActivity } from './life/seated-activities.js';
 import { settleResidencyShow } from './uptown-residency.js';
 import { applyMogulAction } from './mogul-empire.js';
 import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
@@ -754,7 +755,7 @@ function handleHomeAction(action, context = {}) {
     RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
     return;
   }
-  if (action === 'gear') {
+  if (action === 'gear' && RUNTIME.save.world?.entry?.movingDay?.done?.includes('gear')) {
     RUNTIME.hud?.showToast?.('Interface, monitors and headphones boxed. One car load.', 3.4);
   }
 }
@@ -965,10 +966,16 @@ function showLifeHub(initialTab = 'home') {
 
 function markMovingDay(id) {
   if (!RUNTIME.save || !isNewLife(RUNTIME.save)) return;
-  const result = completeMovingDay(RUNTIME.save, id);
+  const previous = RUNTIME.save;
+  const result = completeMovingDay(previous, id);
   if (!result.ok || result.already) return;
   RUNTIME.save = result.save;
-  persistSave();
+  const receipt=persistSave();
+  if (id==='gear' && !receipt?.ok) {
+    RUNTIME.save=previous;
+    RUNTIME.hud?.showToast?.('Could not save the studio gear pickup. Try again.',3.6);
+    return;
+  }
   RUNTIME.hud?.setSave?.(RUNTIME.save);
   RUNTIME.session?.syncSave?.(RUNTIME.save);
   RUNTIME.hud?.showToast?.(result.line, 3.6);
@@ -2489,6 +2496,18 @@ function startGame(missionId, options = {}) {
         RUNTIME.save=result.save;
         const written=persistSave();
         if(!written?.ok){RUNTIME.save=previous;return {ok:false,reason:written?.message||'Save failed; no purchase made.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onSeatedActivity: kind => {
+        const old=RUNTIME.save;
+        const result=applySeatedActivity(old,kind);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=old;
+          return {ok:false,message:'Could not save the seated activity.'};
+        }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },

@@ -11,7 +11,7 @@ const TYPES = Object.freeze({
   'tgg-build-bed': 'bed', 'tgg-build-fridge': 'drink', 'tgg-compact-fridge': 'drink',
   'tgg-build-sink': 'wash', 'tgg-build-shower': 'wash',
   'tgg-build-turntable': 'listen', 'tgg-build-speakers': 'listen', 'studio-monitor-stand': 'listen',
-  'flat-screen-tv': 'watch', 'warm-floor-lamp':'lights',
+  'flat-screen-tv': 'watch', 'warm-floor-lamp':'lights','tgg-build-fan':'lights','tgg-build-neon':'lights',
 });
 const USES = Object.freeze({
   drink: { label: 'Get a cold drink', receipt: 'Had a cold drink.', effects: { hunger: 2, comfort: 2 } },
@@ -33,7 +33,7 @@ const USES = Object.freeze({
 export const BUILT_USE_COOLDOWN_MS = 120_000;
 const definitions={get:catalogFurniture};
 const toggles=new Set(['lights','store']);
-function kindFor(id){
+export function builtObjectUseKind(id){
  const c=definitions.get(id);
  if(!c)return null;
  const kind=c.use??(Object.hasOwn(TYPES,id)?TYPES[id]:(c.generated||id.startsWith('tgg-night-'))&&!c.seatY?'inspect':null);
@@ -58,7 +58,7 @@ export function availableBuiltObjectUse(room, player, colliders = [], radius = 0
   let nearest = radius;
   let choice = null;
   for (const item of room.items) {
-    const kind = kindFor(item?.catalogId);
+    const kind = builtObjectUseKind(item?.catalogId);
     const def = definitions.get(item?.catalogId);
     if (!kind || !def || ![item.x, item.z, item.rotation].every(Number.isFinite)) continue;
     const heading = item.rotation * Math.PI / 180;
@@ -103,7 +103,7 @@ export function availableBuiltObjectUse(room, player, colliders = [], radius = 0
  * objects/rooms and persisted with the career, not reset by Continue. */
 export function useBuiltObject(save, selected, { at = Date.now() } = {}) {
   if (!save || !Number.isFinite(at) || !selected ||
-      kindFor(selected.catalogId) !== selected.kind || !Object.hasOwn(USES, selected.kind)) return { ok: false, save };
+      builtObjectUseKind(selected.catalogId) !== selected.kind || !Object.hasOwn(USES, selected.kind)) return { ok: false, save };
   if(selected.unit&&(!ownsBuiltObjectUnit(save,selected.unit)||!readRoom(save,selected.unit).items.some(item=>
     item.id===selected.itemId&&item.catalogId===selected.catalogId)))return {ok:false,save};
   const activity = readSlice(save, 'activities', () => ({ stats: DEFAULT_NEEDS }));

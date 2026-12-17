@@ -3,7 +3,7 @@
  * and existing profile cash are the authority. First zone keeps main routes free.
  */
 import { readApartment, writeApartment } from './apartments.js';
-import { availableFurnitureSeat } from '../game/furniture-seating.js';
+import { availableFurnitureSeat, furnitureSeatApproaches } from '../game/furniture-seating.js';
 import { FOOT } from '../game/foot-physics.js';
 import { TGG_BUILD_CATALOG } from './tgg-build-catalog.js';
 import { TGG_NIGHT_CATALOG } from './tgg-night-catalog.js';
@@ -15,13 +15,18 @@ export const ROOM_FORMAT='tgg.room-blueprint.v1';
 export const BUILD_ZONE=Object.freeze({minX:11.75,maxX:13.75,minZ:6,maxZ:7.5});
 export const FAMILY_BUILD_UNIT='family-living';
 export const FAMILY_YARD_UNIT='family-yard';
+const FRONT_LAWN_LIMITS=Object.freeze({minX:2.25,maxX:8.65,minZ:13.55,maxZ:23.52});
 const YARD_PLACEMENT_ZONES=Object.freeze([
  Object.freeze({id:'yard-lawn',label:'Backyard lawn',minX:-8.5,maxX:-2,minZ:-11.75,maxZ:-7.75}),
  Object.freeze({id:'yard-drive-edge',label:'Driveway edge',minX:-8.9,maxX:-7.75,minZ:7.45,maxZ:9.7}),
+ Object.freeze({id:'front-lawn',label:'Front lawn · east',minX:3.1,maxX:7.85,minZ:14,maxZ:23,limits:FRONT_LAWN_LIMITS}),
 ]);
-export const FAMILY_YARD_ZONE=Object.freeze({minX:-9,maxX:-1.75,minZ:-12,maxZ:10});
-export const canReachYardBuild=(x,z)=>YARD_PLACEMENT_ZONES.some(b=>x>b.minX-.65&&x<b.maxX+.65&&z>b.minZ-.45&&z<b.maxZ+.7);
-export const furnitureBaseHeight=(unit,z)=>unit===FAMILY_YARD_UNIT?(z>0?.064:.02):0;
+export const FAMILY_YARD_ZONE=Object.freeze({minX:-9,maxX:7.85,minZ:-12,maxZ:23});
+const pointIn=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
+export const yardBuildAreaAt=(x,z)=>YARD_PLACEMENT_ZONES.find(b=>b.limits?pointIn(b.limits,x,z):
+ x>b.minX-.65&&x<b.maxX+.65&&z>b.minZ-.45&&z<b.maxZ+.7)??null;
+export const canReachYardBuild=(x,z)=>!!yardBuildAreaAt(x,z);
+export const furnitureBaseHeight=(unit,z)=>unit===FAMILY_YARD_UNIT?(z>=13.55?0:z>0?.064:.02):0;
 // Author small furnishing envelopes along room edges, not across the hinge
 // approaches. Enlarging the plan never makes the hallway a valid wall of sofas.
 const FAMILY_PLACEMENT_ZONES=Object.freeze([
@@ -62,6 +67,7 @@ const CORE_FURNITURE=[
  Object.freeze({id:'studio-stool',label:'Studio stool',w:0.5,d:0.5,h:0.48,seatY:0.48,price:55,color:0x393e48}),
  Object.freeze({id:'side-table',label:'Side table',w:0.5,d:0.5,h:0.55,price:65,color:0x79583d}),
  Object.freeze({id:'two-seat-sofa',label:'Compact sofa',w:1.5,d:0.75,h:0.9,seatY:0.46,price:260,color:0x536c68}),
+ Object.freeze({id:'tgg-dining-booth-seat',label:'Chester upholstered dining booth',category:'Comfort',shape:'sofa',w:1.36,d:.68,h:1.10,seatY:.47,use:'sit2',price:228,color:0x694867}),
  Object.freeze({id:'tgg-compact-fridge',label:'TGG compact fridge',category:'Appliances',shape:'fridge',w:.5,d:.5,h:.88,price:145,color:0xadb7bf}),
  Object.freeze({id:'flat-screen-tv',label:'Flat-screen TV on stand',category:'Electronics',shape:'tv',w:.95,d:.38,h:.9,price:170,color:0x263547}),
  Object.freeze({id:'woven-area-rug',label:'Woven area rug',category:'Decor',shape:'rug',w:1.25,d:.75,h:.025,price:45,color:0x876455}),
@@ -129,7 +135,7 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
  const storefront=storefrontIdFromUnit(room.unit);
  const bounded=n=>Number.isFinite(n)&&Math.abs(n)<1000;
  const itemKeys=['id','catalogId','x','z','rotation'];
- const seen=new Set(),boxes=[],covers=[],items=[];
+ const seen=new Set(),boxes=[],covers=[],items=[],accessLimits=new Map();
  for(const i of room.items){
   if(!(exactKeys(i,itemKeys)||(pro&&exactKeys(i,[...itemKeys,'swatch'])))||typeof i.id!=='string'||!/^[a-z0-9-]{1,40}$/.test(i.id)||seen.has(i.id)||!catalog(i.catalogId)||
    (pro?(!bounded(i.x)||!bounded(i.z)||!bounded(i.rotation)||i.rotation<0||i.rotation>=360||('swatch' in i&&!furnitureSwatches(i.catalogId).some(v=>v.id===i.swatch))):(!grid(i.x)||!grid(i.z)||![0,90,180,270].includes(i.rotation))))
@@ -140,17 +146,19 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
   const access=storefront?STOREFRONT_ACCESS:ACCESS[room.unit];
   if(!isCover&&access&&overlaps(b,access,.08))return {ok:false,reason:'Keep the doorway and walking route clear.'};
   const contained=area=>b.minX>=area.minX&&b.maxX<=area.maxX&&b.minZ>=area.minZ&&b.maxZ<=area.maxZ;
-  if(!buildZones(room.unit).some(contained))return {ok:false,reason:'Keep the doorway and walking route clear: furniture must fit inside the furnishing zone.'};
+  const pocket=buildZones(room.unit).find(contained);
+  if(!pocket)return {ok:false,reason:'Keep the doorway and walking route clear: furniture must fit inside the furnishing zone.'};
   if(!isCover&&player&&Number.isFinite(player.x)&&Number.isFinite(player.z)&&overlaps(b,{minX:player.x-.42,maxX:player.x+.42,minZ:player.z-.42,maxZ:player.z+.42}))return {ok:false,reason:'Keep clear of Jordan.'};
   if(isCover?covers.some(other=>overlaps(b,other,.02)):[...boxes,...colliders].some(other=>overlaps(b,other,0.05)))return {ok:false,reason:'Furniture overlaps another object.'};
+  if(pocket.limits)accessLimits.set(b.tag,pocket.limits);
   seen.add(i.id);(isCover?covers:boxes).push(b);items.push({id:i.id,catalogId:i.catalogId,x:i.x,z:i.z,rotation:i.rotation,...(i.swatch&&i.swatch!=='original'?{swatch:i.swatch}:{})});
  }
  const obstacles=[...colliders,...boxes];
  for(const slot of furnitureSlots({items,unit:room.unit})){
-  // Keep all seated approach points inside the actual unit and clear of
-  // furniture. This does not claim whole-lot pathfinding certification.
-  const limits=storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:room.unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:room.unit===FAMILY_BUILD_UNIT?{minX:-8.58,maxX:8.58,minZ:-6.58,maxZ:6.58}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58};
-  if(slot.approachX<limits.minX||slot.approachX>limits.maxX||slot.approachZ<limits.minZ||slot.approachZ>limits.maxZ||!availableFurnitureSeat([slot],{x:slot.approachX,z:slot.approachZ},obstacles))return {ok:false,reason:'Rotate or move furniture to keep its seat approach clear.'};
+  if(slot.kind==='sleep'&&!colliders.length)continue; // Accept older saved bed layouts; live seating still runs the sweep.
+  const limits=accessLimits.get(slot.colliderTag)??(storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:room.unit===FAMILY_YARD_UNIT?{minX:-9,maxX:-1.75,minZ:-12,maxZ:10}:room.unit===FAMILY_BUILD_UNIT?{minX:-8.58,maxX:8.58,minZ:-6.58,maxZ:6.58}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58});
+  if(!furnitureSeatApproaches(slot).some(at=>pointIn(limits,at.x,at.z)&&
+    availableFurnitureSeat([slot],{...at,y:slot.approachY},obstacles,.001)))return {ok:false,reason:'Rotate or move furniture to keep its seat approach clear.'};
  }
  return {ok:true,room:{format:room.format,unit:room.unit,items,...(Object.keys(finishes).length?{finishes}:{})}};
 }
@@ -177,28 +185,68 @@ export function changeRoom(save,raw,{colliders=[],unit='2b',player}={}){
  return {ok:true,cost,room:next,save:storefront?writeStorefrontRoom(paid,storefront,next):unit==='808'?writeSlice(paid,'studioFurniture',{room:next},'furnish-808'):
   unit===FAMILY_BUILD_UNIT?writeSlice(paid,'familyFurniture',{room:next},'furnish-family-living'):unit===FAMILY_YARD_UNIT?writeSlice(paid,'familyYard',{room:next},'furnish-family-yard'):writeApartment(paid,{furnitureRoom:next},'furnish-2b')};
 }
+const REAL_BEDS=new Set(['bed','tgg-build-bed']);
+const WIDE_SOFA=new Set(['sofa','tgg-sectional','tgg-leather-sectional']);
+const angle=(x,z)=>Math.atan2(x,z);
+const safeAxis=n=>Math.abs(n)<1e-9?0:n;
+const localPoint=(item,heading,x,z)=>({
+ x:item.x+x*Math.cos(heading)+z*Math.sin(heading),
+ z:item.z-x*Math.sin(heading)+z*Math.cos(heading),
+});
+
+/** Mesh-centred profiles for ownership slots. The only booths that sit are
+ * upholstered dining booths; standing recording/isolation booths are gear. */
+export function furnitureSeatModel(model){
+ if(!model)return null;
+ const {shape,form}=model;
+ if(model.use==='bed'||REAL_BEDS.has(shape)){
+  const y=model.restY??model.sleepY??(shape==='bed'?.51:.448*model.h);
+  return [{x:0,z:0,y,kind:'sleep',facing:Math.PI,directions:[[1,0],[-1,0]]}];
+ }
+ if(!Number.isFinite(model.seatY)||model.seatY<=0)return null;
+ const seat=(x,z,directions,facing=0,context=null)=>({x,z,y:model.seatY,kind:'sit',facing,directions,context});
+ if(form==='picnic-bench')return [-1,1].map(side=>seat(0,side*model.d*.354,
+   [[0,side],[1,0],[-1,0]],side>0?Math.PI:0,'dining-set'));
+ const all=[[0,1],[1,0],[-1,0],[0,-1]];
+ const stool=['stool','bench'].includes(shape)||model.id==='studio-stool'||/stool|pouf|ottoman|floor-cushion/.test(form??shape??'');
+ const directions=stool?all:all.slice(0,3);
+ if(shape==='tgg-night-wrap-sectional')return [[-.68,-.16],[.43,.04]].map(([x,z])=>seat(x,z,directions));
+ const generatedSofa=shape==='catalog-seating'&&/sofa|couch|sectional|loveseat|bench|banquette|settee/.test(form);
+ const count=generatedSofa?(/loveseat|settee/.test(form)?2:3):
+   WIDE_SOFA.has(shape)||model.id==='two-seat-sofa'||model.use==='sit2'?2:1;
+ return Array.from({length:count},(_,index)=>seat(
+  (index-(count-1)/2)*model.w*(generatedSofa?.907/count:.46),generatedSofa?model.d*.037:0,directions,0,
+  model.id==='tgg-dining-booth-seat'?'dining':null));
+
+}
+
 export function furnitureSlots(room){
- return room.items.flatMap(i=>{
-  const c=catalog(i.catalogId);if(!c?.seatY)return [];
-  const heading=i.rotation*Math.PI/180,forwardX=Math.sin(heading),forwardZ=Math.cos(heading);
-  const sideX=Math.cos(heading),sideZ=-Math.sin(heading);
-  const twin=i.catalogId==='two-seat-sofa'||c.shape==='sofa'||c.shape==='tgg-sectional'||c.use==='sit2';
-  const cushions=c.shape==='tgg-night-wrap-sectional'?[[-.68,-.16],[.43,.04]]:twin?[[-.35,0],[.35,0]]:[[0,0]];
-  return cushions.map(([offset,depth],n)=>{
-   const x=i.x+offset*sideX+depth*forwardX,z=i.z+offset*sideZ+depth*forwardZ;
-   let distance=c.d/2+.52-depth;
-   if(i.rotation%90!==0){
-    // Exit the same conservative rectangle used by walking, expanded for the player capsule.
-    const box=footprint(i),pad=FOOT.radius+.045;
-    const tx=forwardX>0?(box.maxX+pad-x)/forwardX:forwardX<0?(box.minX-pad-x)/forwardX:Infinity;
-    const tz=forwardZ>0?(box.maxZ+pad-z)/forwardZ:forwardZ<0?(box.minZ-pad-z)/forwardZ:Infinity;
-    distance=Math.max(distance,Math.min(tx,tz));
-   }
-   return {id:'bought:'+i.id+':'+n,label:c.label.toLowerCase(),kind:'sit',x,z,y:c.seatY+furnitureBaseHeight(room.unit,i.z),heading,
-    approachX:x+forwardX*distance,approachZ:z+forwardZ*distance,colliderTag:'bought:'+i.id,needs:{comfort:1+(c.bonuses?.comfort??0)*.13,energy:.2,stress:-.3}};
+ if(!Array.isArray(room?.items))return [];
+ return room.items.flatMap(item=>{
+  const model=catalog(item.catalogId),positions=furnitureSeatModel(model);
+  if(!positions)return [];
+  const heading=item.rotation*Math.PI/180,box=footprint(item);
+  const floorY=furnitureBaseHeight(room.unit,item.z);
+  return positions.map((profile,index)=>{
+   const center=localPoint(item,heading,profile.x,profile.z);
+   const approaches=profile.directions.map(([dirX,dirZ])=>{
+    const axis=localPoint({x:0,z:0},heading,dirX,dirZ);
+    const x=safeAxis(axis.x),z=safeAxis(axis.z);
+    const pad=FOOT.radius+.045;
+    const tx=x?(x>0?box.maxX+pad-center.x:box.minX-pad-center.x)/x:Infinity;
+    const tz=z?(z>0?box.maxZ+pad-center.z:box.minZ-pad-center.z)/z:Infinity;
+    const gap=Math.max(Math.min(tx,tz),dirX?model.w/2+.52-Math.sign(dirX)*profile.x:
+      model.d/2+.52-Math.sign(dirZ)*profile.z);
+    return {x:center.x+x*gap,z:center.z+z*gap,heading:angle(-x,-z)};
+   });
+   return {id:'bought:'+item.id+':'+index,itemId:item.id,catalogId:item.catalogId,unit:room.unit,
+    label:profile.kind==='sleep'?'bed':model.label.toLowerCase(),kind:profile.kind,...center,y:profile.y+floorY,
+    heading:heading+profile.facing,approachY:floorY,approachX:approaches[0].x,approachZ:approaches[0].z,approaches,
+    colliderTag:box.tag,context:profile.context||null,needs:{comfort:1+(model.bonuses?.comfort??0)*.13,energy:0.2,stress:-0.3}};
   });
  });
 }
+
 export function roomPreset(style){
  const items=style==='recording-lounge'?[{id:'preset-chair',catalogId:'lounge-chair',x:12.25,z:7,rotation:180},{id:'preset-table',catalogId:'side-table',x:13.25,z:7,rotation:0}]:
  [{id:'preset-stool',catalogId:'studio-stool',x:12.25,z:7,rotation:180}];

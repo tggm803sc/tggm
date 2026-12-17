@@ -12,13 +12,14 @@
 import * as THREE from 'three';
 import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material } from './meshes.js';
 import { buildMusicBedroomProps } from './music-bedroom-props.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
 import { buildFamilyPropertyApproach, familyGarageDoor } from './family-property-approach.js';
-import { HOME_FURNITURE_SEATS } from './furniture-seating.js';
+import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
@@ -275,7 +276,31 @@ function bedroom(root, colliders, withLight) {
   }
   // Leave the left front desktop open for both music props in the player-side view.
   root.add(box(0.54, 0.035, 0.24, material('#20242c'), [-3.66, 0.8275, -5.7]));
-  root.add(box(0.10, 0.05, 0.15, material('#343b43'), [-3.29, 0.835, -5.7]));
+  const portable = new THREE.Group();
+  portable.name = 'chester-portable-studio-drive';
+  portable.position.set(-3.29, .835, -5.7);
+  const driveParts = [
+    [new RoundedBoxGeometry(.10, .050, .15, 2, .009), '#343b43'],
+    [new THREE.BoxGeometry(.037, .008, .003).translate(0, 0, .075), '#11181e'],
+    [new THREE.BoxGeometry(.021, .002, .009).translate(0, .026, .041), '#aac4ba'],
+  ].map(([part, hex]) => {
+    const geometry = part.index ? part.toNonIndexed() : part;
+    if (part !== geometry) part.dispose();
+    const color = new THREE.Color(hex), values = new Float32Array(geometry.attributes.position.count * 3);
+    for (let i = 0; i < values.length; i += 3) color.toArray(values, i);
+    geometry.setAttribute('color', new THREE.BufferAttribute(values, 3));
+    return geometry;
+  });
+  const drive = new THREE.Mesh(mergeGeometries(driveParts), new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .52, metalness: .25,
+  }));
+  driveParts.forEach(geometry => geometry.dispose());
+  drive.name = 'chester-portable-drive-shell';
+  // Keep just the handheld drive out of the static bedroom batch. Heavy
+  // monitors, desk electronics, and the furniture collision stay in place.
+  drive.userData.dynamic = true;
+  portable.add(drive);
+  root.add(portable);
   root.add(buildMusicBedroomProps());
   // The boxes to pack. They used to stand in the doorway's capsule clearance:
   // the opening was wide but the boxes' radius band reached into it, so walking
@@ -290,6 +315,7 @@ function bedroom(root, colliders, withLight) {
   wallPrint(root, -3.19, 1.65, -1.6, 0.54, 0.75, -Math.PI / 2, 'studio');
   windowPane(root, BEDROOM_WINDOW).name = 'family-jordan-bedroom-window';
   ceilingLamp(root, -6, -3.4, withLight);
+  return portable;
 }
 
 /** A framed print on the solid wall, oriented like a picture, never a floor
@@ -653,11 +679,11 @@ function kitchen(root, colliders, withLight) {
   // Three chairs stay around the table, but the south one sits on the east side:
   // at (5.3, 5.4) its capsule band and the hall wall left a 0.59 m gap, which is
   // narrower than the player, so leaving the kitchen west was impossible.
-  [[5.3, 4.0], [6.7, 4.0], [6.9, 4.7]].forEach(([x, z]) => {
-    colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: 'chair' });
+  HOME_DINING_SEATS.forEach(({x,z,heading,colliderTag}) => {
+    colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: colliderTag });
     const chair = new THREE.Group();
     chair.position.set(x, 0, z);
-    chair.rotation.y = x > 6.8 ? -Math.PI / 2 : 0;
+    chair.rotation.y = heading;
     root.add(chair);
     roundedProp(chair, 'dining-chair-seat', [0.42, 0.075, 0.42], 0.025, diningWood, [0, 0.4125, 0]);
     for (const lx of [-0.16, 0.16]) for (const lz of [-0.16, 0.16]) {
@@ -1242,7 +1268,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   const garageExteriorDoors = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
-  bedroom(root, colliders, withPracticals);
+  const openingStudioGear = bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
   hall(root, colliders, withPracticals);
   living(root, colliders, withPracticals);
@@ -1352,6 +1378,7 @@ export function buildFamilyHome({ settings = {} } = {}) {
   return {
     root,
     roads: streetView.roads,
+    openingStudioGear,
     colliders,
     batching,
     doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors, ...roomDoors],
@@ -1391,7 +1418,13 @@ export function buildFamilyHome({ settings = {} } = {}) {
       { minX:-5.6, maxX:-0.35, minZ:-4.18, maxZ:-1.78, ceiling:2.35, capFollow:true },
     ],
     homeAnchors: HOME_ANCHORS,
-    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_YARD_SEATS],
+    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_DINING_SEATS, ...HOME_YARD_SEATS],
+    seatedFixtures: Object.freeze([
+      Object.freeze({id:'family-breakfast',role:'dining',x:6,z:4.7,tag:'table'}),
+      Object.freeze({id:'family-picnic-table',role:'dining',x:2.87,z:-9.85,tag:'yard-picnic-table'}),
+      Object.freeze({id:'family-writing-desk',role:'desk',x:-4.12,z:-5.55,tag:'desk'}),
+      Object.freeze({id:'family-coffee-table',role:'read-surface',x:-6,z:5.6,tag:'coffee-table'}),
+    ]),
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,

@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { CHAPTER_ONE_KIT, completeMovingDay } from '../src/world/entry.js';
+import { createCareerSave, SAVE_KEY, writeSave } from '../src/world/save.js';
+import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
+import { withWorldPosition } from '../src/world/world-position.js';
+
+const [url,out]=process.argv.slice(2);
+const parsed=new URL(url);
+assert(parsed.protocol==='http:'&&['127.0.0.1','localhost'].includes(parsed.hostname));
+await mkdir(out,{recursive:true});
+const qaKey='tgg-world:qa:family-house:saves:v1';
+const sentinel='regular-career-motion-qa-must-not-write';
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+let page,context;
+const failures=[];
+const motion=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugItemMotion());
+const slot=()=>page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save));
+const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+const base=createCareerSave({profile:createPlayerProfile({avatar:defaultAvatarConfig({name:'Chester Motion QA'}),
+ backgroundId:'graft',careerId:'producer',now:10}).profile,now:20}).save;
+async function open(save,x,z,{reducedMotion='no-preference',mobile=false}={}){
+ await context?.close();
+ const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const pose={version:1,sceneId:'scene-family-home',mode:'foot',player:{x,z,y:0,heading:0},vehicle:null,seatId:null};
+ assert(writeSave(withWorldPosition(save,pose),store).ok);
+ context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1160,height:780},hasTouch:mobile,isMobile:mobile,reducedMotion,
+  storageState:{cookies:[],origins:[{origin:parsed.origin,localStorage:[{name:qaKey,value:data.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
+ page=await context.newPage();
+ page.setDefaultTimeout(40000);
+ page.on('pageerror',error=>{failures.push(String(error));console.error('PAGE ERROR',error.message);});
+ page.on('console',entry=>{if(/THREE.WebGLProgram|shader error|VALIDATE_STATUS/i.test(entry.text()))failures.push(entry.text());});
+ await page.goto(url,{waitUntil:'domcontentloaded'});
+ await resume();
+ await page.evaluate(([x,z])=>{
+  const s=window.__TGG_WORLD__.session;
+  // A fresh career can override its initial position with the wake sequence;
+  // place the disposable test actor at the shelf/table. Interactions below
+  // are normal keyboard/touch, and ownership still comes from the real save.
+  s.applyProfile('mobile-low');
+  s.skipCinematic?.();
+  s.debugTeleport(x,z,0);
+ },[x,z]);
+}
+async function resume(){
+ await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
+ await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugItemMotion?.(),null,{timeout:75000,polling:100});
+}
+async function waitSample(bucket,count){
+ return page.waitForFunction(([key,needed])=>window[key]?.length>=needed,[bucket,count],{timeout:75000,polling:200}).then(()=>page.evaluate(key=>window[key],bucket));
+}
+async function capture(bucket,frames,kind){
+ await page.evaluate(([key,frames,kind])=>{
+  const list=window[key]=[];
+  function sample(){
+   const value=window.__TGG_WORLD__.session.debugItemMotion()[kind];
+   if(value!==null) list.push(value);
+   if(list.length<frames) requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+ },[bucket,frames,kind]);
+}
+try {
+ const ready=['wake','family'].reduce((s,id)=>completeMovingDay(s,id,21).save,base);
+ await open(ready,CHAPTER_ONE_KIT.x,CHAPTER_ONE_KIT.z);
+ await page.getByText(/Press E to pick up your studio notebook and car keys/i).first().waitFor({state:'visible'});
+ await capture('__pickupMotionFrames',36,'pickup');
+ await page.keyboard.press('e');
+ const observed=await waitSample('__pickupMotionFrames',36);
+ const active=observed.filter(frame=>frame.active);
+ assert(active.length>3,'A real input should animate for several rendered frames');
+ assert(active.some(frame=>frame.hand&&frame.gripGap!==null),'Visible character arm tracks the item');
+ assert(active.some(frame=>distance(frame.items[0].position,active[0].items[0].position)>.025),'The physical notebook moves away from the shelf before hiding');
+ assert.equal((await slot()).world.entry.chapterOneKit,true,'The original pickup persists once');
+ await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugItemMotion().pickup.active);
+ assert((await motion()).pickup.items.every(item=>!item.visible));
+ await page.reload({waitUntil:'domcontentloaded'});await resume();
+ assert.equal((await slot()).world.entry.chapterOneKit,true);
+ assert.equal((await motion()).pickup.active,false,'Reload should not replay the pickup');
+
+ await open(ready,CHAPTER_ONE_KIT.x,CHAPTER_ONE_KIT.z,{reducedMotion:'reduce',mobile:true});
+ await page.getByRole('button',{name:/pick up your studio notebook and car keys/i}).tap();
+ await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.chapterOneKit===true);
+ assert.equal((await motion()).pickup.active,false,'Reduced Motion still grants the item immediately');
+ assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
+
+ // Sit on a physically mounted kitchen chair, eat by the normal family meal
+ // action, then stand to the unchanged saved approach rather than inside it.
+ await open(ready,5.30,3.27);
+ await page.getByText(/Press E to sit on the .*chair/i).first().waitFor({state:'visible'});
+ await page.keyboard.press('e');
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
+ const seated=await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player);
+ assert.match(seated.seat,/home-dining-/);
+ await page.getByText(/Press E to eat something/i).first().waitFor({state:'visible'});
+ await page.keyboard.press('e');
+ await page.waitForFunction(()=>Number.isInteger(window.__TGG_WORLD__.save.world.life?.family?.mealDay));
+ await page.keyboard.down('w');
+ try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player===null);}
+ finally{await page.keyboard.up('w');}
+
+ await open(base,-1,4.55);
+ await page.keyboard.press('b');
+ const dialog=page.getByRole('dialog',{name:/Chester Family House .* Build and Buy/});
+ await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('flat-screen-tv');
+ const first=dialog.getByRole('button',{name:'Grid -2.25, 6.25',exact:true});
+ await first.click();
+ await page.waitForFunction(()=>{
+  const p=window.__TGG_WORLD__.session.debugItemMotion().preview;
+  return p&&Math.abs(p.position[0]+2.25)<.002&&Math.abs(p.position[2]-6.25)<.002;
+ });
+ const start=(await motion()).preview;
+ await capture('__buildRotationFrames',42,'preview');
+ // Clicking a grid cell can rebuild that cell and blur it; focus a stable
+ // dialog button before sending the real R key.
+ await dialog.getByRole('button',{name:'Rotate 90°',exact:true}).focus();
+ await page.keyboard.press('r');
+ const rotation=await waitSample('__buildRotationFrames',42);
+ const gap=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+ assert(rotation.some(frame=>gap(frame.yaw,start.yaw)>.015&&gap(frame.yaw,start.yaw)<Math.PI/2-.015),'R shows an intermediate turn, not a snap');
+ const second=dialog.getByRole('button',{name:'Grid -2.5, 6.25',exact:true});
+ await capture('__buildDragFrames',35,'preview');
+ await second.click();
+ const glide=await waitSample('__buildDragFrames',35);
+ assert(glide.some(frame=>frame.position[0]<-2.26&&frame.position[0]>-2.49),'The existing preview glides between snapped targets');
+ await page.screenshot({path:out+'/chester-build-motion-preview.png'});
+ assert.deepEqual(failures,[]);
+ await writeFile(out+'/chester-item-motion.json',JSON.stringify({desktop:true,reducedMotionTouch:true,pickupFrames:active.length,
+  rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,familyMeal:true,unchangedRegularSave:true},null,2));
+ console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and seated breakfast/stand');
+} catch(error) {
+ console.error(error);
+ console.error(await page?.evaluate(()=>({pose:window.__TGG_WORLD__?.session?.debugPose?.(),hud:document.querySelector('.w-prompt')?.textContent})).catch(()=>null));
+ await page?.screenshot({path:out+'/failure.png',timeout:5000}).catch(()=>{});
+ process.exitCode=1;
+} finally { await browser.close(); }
