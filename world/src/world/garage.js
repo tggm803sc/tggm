@@ -108,7 +108,7 @@ export function paintVehicle(save, vehicleId, paintId, at = Date.now()) {
   const paint = PAINTS.find((entry) => entry.id === paintId);
   const vehicle = garageVehicles(save).find((entry) => entry.id === vehicleId);
   if (!paint || !vehicle) return null;
-  const next = withVehicle(save, vehicleId, (entry) => ({ ...entry, paint: paint.hex }), { at });
+  const next = withVehicle(save, vehicleId, ({ wrap, ...entry }) => ({ ...entry, paint: paint.hex }), { at });
   return next ? { save: next, paint } : null;
 }
 

@@ -1,3 +1,7 @@
+import { act3CrewCypherSupport, act3CrewView } from '../act3-crew.js';
+import { exoticDrivingTune } from '../exotic-dealer.js';
+import { buildExoticShowroom, EXOTIC_SHOWROOM } from './exotic-showroom.js';
+import { mountExoticShowroom } from './exotic-showroom-panel.js';
 import { createAct2Director } from '../../act2-director.js';
 import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
@@ -166,6 +170,7 @@ import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
 import { updateVehicleLighting } from './vehicle-lighting.js';
 import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
+import { applyVehicleWrap } from './vehicle-finish.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
@@ -1291,8 +1296,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return next;
   }
 
+  let exoticShowroom = null;
+
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     streetballPanel?.close();
+    exoticShowroom?.close();
     closeCulture();
     clearScene();
     frameSamples.length = 0;
@@ -1993,6 +2001,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildAirport({ settings: engine.settings });
     }
     dressRoadLinks(sceneId, sceneInfo);
+    if (sceneId === EXOTIC_SHOWROOM.sceneId) buildExoticShowroom(sceneInfo.root, { colliders: sceneInfo.colliders, map: sceneInfo.map });
     const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
     if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
     engine.scene.add(sceneInfo.root);
@@ -2098,6 +2107,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const vehicle = vehicles.find((entry) => entry.id === config.id);
     const paint = vehicle?.paint || config.paint;
     vanMesh.userData.paint.color.set(paint);
+    applyVehicleWrap(vanMesh.userData.paint, vehicle?.wrap?.finish);
   }
 
   /**
@@ -4681,6 +4691,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
+      act3Crew: act3CrewView(save, crewContext()),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
@@ -4752,7 +4763,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const van = mode === 'vehicle' || !vanMesh ? null : vanState;
     const objective = objectivePoint();
     const districtPoints = currentSceneId === 'scene-district'
-      ? mapPoints({ save, player, van, objective, opportunities }) : [];
+      ? [...mapPoints({ save, player, van, objective, opportunities }),
+        { id: 'uptown-exotics', label: EXOTIC_SHOWROOM.name, kind: 'venue', x: EXOTIC_SHOWROOM.x, z: EXOTIC_SHOWROOM.z, radius: EXOTIC_SHOWROOM.radius }] : [];
     const navInfo = currentSceneId === 'scene-neighborhood' && !vanMesh && awaitingStarterGarageDeparture(save)
       ? { ...sceneInfo, homeAnchors:sceneInfo.homeAnchors.filter(a=>a.id!=='drive') } : sceneInfo;
     return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo:navInfo, save, player, van,
@@ -4904,7 +4916,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         },
         sessions: {
           list: deskSessions,
-          onSave: (record) => callbacks.onStudioSession?.(record) || { ok: false, reason: 'No session book is open.' },
+          onSave: (record) => {
+            const result = callbacks.onStudioSession?.(record, { crewAtStudio: !selfTest && crewContext().atStudio });
+            if (result?.ok && result.save) save = result.save;
+            return result || { ok: false, reason: 'No session book is open.' };
+          },
         },
       });
       if (deskResult?.videoTrack && !destroyed && mogulContext().atStudioDesk) await playStudioMusicVideo(deskResult.videoTrack);
@@ -5284,6 +5300,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       act2Radio = openAct2Radio({
         cityId,
         mode: app,
+        crewSupport: app === 'cypher' ? act3CrewCypherSupport(save) : undefined,
         state: save?.world?.act2Radio,
         releases,
         onSave: state => writeCulture('act2Radio', state),
@@ -5361,7 +5378,81 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else setPrompt('Find the marked layout desk or the exit · P for Storefronts');
   }
 
+  function crewContext() {
+    const walking = mode === 'foot' && !currentMissionId && !seatEntry && !seatExit &&
+      !furnitureSeat && !cinematicPlayer?.active && !photoMode;
+    return {
+      atStudio: walking && sceneInfo?.venue?.id === 'studio-808' && mogulContext().atStudioDesk,
+      player, mode, busy: !walking,
+      scene: currentSceneId,
+      position: worldPosition(),
+      day: cityDay,
+      hour: cityHour,
+    };
+  }
+
+  function crewAction(payload) {
+    const result = callbacks.onAct3CrewAction?.(payload, crewContext());
+    if (!result?.ok) {
+      hud.showToast(result?.reason || 'The crew action could not be saved.', 4);
+      return result;
+    }
+    save = result.save;
+    hud.setSave(save);
+    if (result.position) {
+      hud.togglePhone(false);
+      clearCultureInput();
+      loadScene(result.position.sceneId, null, { freeRoam: true, intro: false, checkpoint: result.position });
+      updateCamera(1 / 60, true);
+      engine.renderer.domElement.focus?.();
+    }
+    syncPhone();
+    if (result.message) hud.showToast(result.message, 4);
+    return result;
+  }
+
+  function canUseExoticShowroom() {
+    return currentSceneId === EXOTIC_SHOWROOM.sceneId && mode === 'foot' && !currentMissionId &&
+      !seatEntry && !seatExit && !furnitureSeat && !cinematicPlayer?.active && !photoMode &&
+      distance(player, EXOTIC_SHOWROOM) <= EXOTIC_SHOWROOM.radius;
+  }
+
+  function exoticShowroomObjectives() {
+    if (exoticShowroom || !canUseExoticShowroom() || cultureOpen() || furnitureBuild ||
+        streetballPanel || studioConsoleOpen || recordingOpen || hud.dialogueOpen || hud.phoneOpen || hud.paused) return false;
+    setPrompt('Press E · ' + EXOTIC_SHOWROOM.name);
+    if (interactPressed) {
+      clearCultureInput();
+      exoticShowroom = mountExoticShowroom({
+        root: hud.overlayRoot || container,
+        readSave: () => save,
+        onAction: (payload) => {
+          if (!canUseExoticShowroom()) return { ok: false, reason: 'Visit the Uptown showroom on foot.' };
+          const result = callbacks.onExoticDealerAction?.(payload);
+          if (result?.ok) {
+            save = result.save;
+            hud.setSave(save);
+            applyVehiclePaint();
+            syncPhone();
+          }
+          return result || { ok: false, reason: 'The showroom is not available.' };
+        },
+        onClose: () => {
+          exoticShowroom = null;
+          clearCultureInput();
+          if (!destroyed) engine.renderer.domElement.focus?.();
+        },
+      });
+    }
+    return true;
+  }
+
   function phoneAction(action, payload = {}) {
+    if (action === 'act3Crew') return crewAction(payload);
+    if (save?.world?.act3Crew?.ride) {
+      hud.showToast('Open Crew to finish or leave your coach ride first.', 3);
+      return false;
+    }
     if (action === 'act2Culture') return showCulture(payload.app);
     if (action === 'storefront') return storefrontAction(payload.kind, payload);
     if (action === 'mogul') {
@@ -5954,7 +6045,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (furnitureBuild || streetballPanel || (down && isTyping(event.target))) return;
+    if (exoticShowroom || furnitureBuild || streetballPanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -6388,11 +6479,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const wrecked = condition <= 0;
     // A damaged vehicle limps; a wrecked one barely moves. An empty tank cuts
     // the engine entirely, so fuel and condition are real gameplay state.
+    const tuning = exoticDrivingTune(config.tuning, activeVehicle?.id === activeVehicleType ? activeVehicle : null);
     const wornSpec = wrecked
-      ? { ...config.tuning, maxSpeed: 6, acceleration: 3 }
+      ? { ...tuning, maxSpeed: 6, acceleration: 3 }
       : condition < 30
-        ? { ...config.tuning, maxSpeed: 18, acceleration: 8.5 }
-        : config.tuning;
+        ? { ...tuning, maxSpeed: 18, acceleration: 8.5 }
+        : tuning;
     if ((dry || wrecked) && !driveWarningShown) {
       driveWarningShown = true;
       hud.showToast(
@@ -6410,6 +6502,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       throttle: canDrive ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
+      handbrake: canDrive && handbrake && tuning !== config.tuning,
       brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
     const trafficBoxes = trafficObstacleBoxes();
@@ -8496,7 +8589,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const boardedCoach = Boolean(save?.world?.act3Crew?.ride);
+    const blocked = boardedCoach || cultureOpen() || exoticShowroom || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -8641,7 +8735,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atAttraction = cultureObjectives() || streetballObjectives();
+    if (boardedCoach) setPrompt('Tour coach · Phone → Crew to continue or leave');
+    const atAttraction = boardedCoach || exoticShowroomObjectives() || cultureObjectives() || streetballObjectives();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -9023,6 +9118,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     act2Director?.dispose();
     act2Gram?.dispose();
     streetballPanel?.close();
+    exoticShowroom?.close();
     guests.clear();
     regionalPreloader.destroy();
     unbind();
@@ -9298,9 +9394,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         error: playerIdentityError,
       };
     },
-    setVehiclePaint(paint) {
+    setVehiclePaint(paint, finish = null) {
       if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
       vanMesh.userData.paint.color.set(paint);
+      applyVehicleWrap(vanMesh.userData.paint, finish);
       return true;
     },
     /**

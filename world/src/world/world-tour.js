@@ -1,4 +1,6 @@
-import { readStadiumShow, scoreStadiumShow, stadiumConfig } from './stadium-tour.js';
+import { STADIUM_CUES, readStadiumShow, scoreStadiumShow, stadiumConfig } from './stadium-tour.js';
+import { internationalStop, readInternationalTourChart, recordInternationalShow } from './international-tour.js';
+import { mogulChart } from './mogul-empire.js';
 
 /** Offline tour career state. Nothing here is shared with the co-op relay. */
 const hub = (id, city, code, region, venue, color, skyline) =>
@@ -8,20 +10,26 @@ export const TOUR_HUBS = Object.freeze([
   hub('miami','Miami','MIA','United States','Biscayne Night Stage','#fb82b4',[4,5,3,7,5,4]),
   hub('new-york','New York','JFK','United States','Five Borough Soundroom','#7fb9ff',[9,12,7,15,13,9]),
   hub('los-angeles','Los Angeles','LAX','United States','Sunset Playback Club','#ffc575',[2,6,8,5,4,2]),
-  hub('london','London','LHR','United Kingdom','Southbank Listening Hall','#e5bd86',[3,5,8,4,7,3]),
+  hub('london','London','LHR','United Kingdom','London O2 Arena','#e5bd86',[3,5,8,4,7,3]),
   hub('tokyo','Tokyo','HND','Japan','Shibuya After Hours','#d698ff',[5,10,15,12,10,7]),
   hub('paris','Paris','CDG','France','Canal Sessions','#8ce6cc',[4,5,5,9,5,4]),
   hub('jamaica','Jamaica · Kingston','KIN','Jamaica','Kingston Dub Yard','#b4ec81',[3,2,4,6,3,2]),
+  hub('lagos','Lagos','LOS','Nigeria','Lagos Eko Festival','#ffb45e',[5,7,5,10,8,6]),
 ]);
 const HUBS = new Map(TOUR_HUBS.map(h => [h.id,h]));
 export const TOUR_FLIGHTS = Object.freeze([
-  Object.freeze({ id:'commercial', label:'Commercial flight', minutes:[110,145,120,310,470,965,510,195] }),
-  Object.freeze({ id:'charter', label:'Private charter', minutes:[85,120,95,285,445,940,485,170] }),
+  Object.freeze({ id:'commercial', label:'Commercial flight', minutes:[110,145,120,310,470,965,510,195,640] }),
+  Object.freeze({ id:'charter', label:'Private charter', minutes:[85,120,95,285,445,940,485,170,610] }),
 ]);
 export const TOUR_SOUNDCHECKS = Object.freeze([
   Object.freeze({ id:'afternoon', label:'2:00 PM local' }),
   Object.freeze({ id:'evening', label:'7:00 PM local' }),
 ]);
+function localSoundchecks(hub) {
+  const stop = internationalStop(hub);
+  return stop ? TOUR_SOUNDCHECKS.map((slot, i) => ({ ...slot, label: stop.local[i] })) : TOUR_SOUNDCHECKS;
+}
+
 export const CLT_SCENE = 'scene-clt-tour';
 export const HUB_SCENE = 'scene-tour-hub';
 export const TOUR_TILES_DEFAULT = false;
@@ -85,11 +93,15 @@ export function worldTourView(save, ctx={}) {
   const tour=readWorldTour(save);
   const stage=tour&&stages[tour.stage];
   const destination=tour&&HUBS.get(tour.hub);
+  const stop = internationalStop(tour?.hub);
+  const soundchecks = localSoundchecks(tour?.hub);
+  const chart = readInternationalTourChart(save);
   return {
     tour,destination, status:stage?.label||'Build a round-trip itinerary',
     flight:tour&&TOUR_FLIGHTS.find(f=>f.id===tour.flight),
     minutes:tour&&TOUR_FLIGHTS.find(f=>f.id===tour.flight).minutes[TOUR_HUBS.indexOf(destination)],
-    soundcheck:tour&&TOUR_SOUNDCHECKS.find(s=>s.id===tour.soundcheck),
+    soundcheck:tour&&soundchecks.find(s=>s.id===tour.soundcheck),
+    soundchecks, chart,
     available:!ctx.busy && ctx.mode==='foot',
     ride:stage?.phone==='ride-clt'?stage.button:null,
     scheduling:stage?.phone==='schedule'&&ctx.scene===HUB_SCENE,
@@ -97,6 +109,8 @@ export function worldTourView(save, ctx={}) {
     step:tour&&nextStep(tour,ctx),
     stadium:tour ? {
       ...tour.stadium, venue:destination.venue, city:destination.city,
+      hub:tour.hub, international:Boolean(stop), chartPoints:chart[tour.hub]?.points ?? 0,
+      cues:stop ? STADIUM_CUES.map((cue, i) => ({ ...cue, text:stop.calls[i] })) : STADIUM_CUES,
       eligible:tour.stage==='hub-checked'&&ctx.scene===HUB_SCENE,
       available:tour.stage==='hub-checked'&&atStage(ctx),
     } : null,
@@ -124,6 +138,7 @@ export function applyWorldTour(save, action, payload={}, ctx={}) {
   let tour=previous;
   let position;
   let line;
+  let chartUpdate;
   if (action==='book') {
     if (tour && tour.stage!=='complete') return refuse('Finish your current tour before booking another.');
     if (!HUBS.has(payload.hub) || !TOUR_FLIGHTS.some(f=>f.id===payload.flight)) return refuse('Choose a listed hub and fare.');
@@ -144,7 +159,7 @@ export function applyWorldTour(save, action, payload={}, ctx={}) {
   } else if (action==='schedule' && tour.stage==='hub-venue' && ctx.scene===HUB_SCENE) {
     if (!TOUR_SOUNDCHECKS.some(s=>s.id===payload.slot)) return refuse('Choose a venue soundcheck time.');
     tour={...tour,stage:'hub-scheduled',soundcheck:payload.slot};
-    line='Soundcheck booked · walk to the stage mark at your call time.';
+    line=`Soundcheck booked · ${localSoundchecks(tour.hub).find(s=>s.id===tour.soundcheck).label} · walk to the stage mark.`;
   } else if (action==='stadium-configure' || action==='stadium-settle') {
     if (tour.stage!=='hub-checked' || !atStage(ctx)) return refuse('Finish soundcheck and stand at the venue stage to use Stage Director.');
     if (tour.stadium.receipt) return refuse('This venue’s show is already in your tour receipt.');
@@ -157,7 +172,10 @@ export function applyWorldTour(save, action, payload={}, ctx={}) {
       const receipt=scoreStadiumShow(payload.responses,payload.assisted);
       if (!receipt) return refuse('Finish or skip all five cues before settling the show.');
       tour={...tour,stadium:{config:tour.stadium.config,receipt}};
-      line=`Show recorded · ${receipt.hype}% crowd hype · return to CLT when you’re ready.`;
+      const stop = internationalStop(tour.hub);
+      const chart = stop && recordInternationalShow(save, tour.hub, receipt.hits, mogulChart(save).latest?.id);
+      if (chart?.gained) chartUpdate = chart.ledger;
+      line=`Show recorded · ${receipt.hype}% crowd hype${chart?.gained ? ` · +${chart.gained} international chart points` : ''} · return to CLT when you’re ready.`;
     }
   } else if (action==='interact' && nextStep(tour,ctx)?.close) {
     switch (tour.stage) {
@@ -174,5 +192,5 @@ export function applyWorldTour(save, action, payload={}, ctx={}) {
       default: return refuse('That tour interaction is not ready.');
     }
   } else return refuse('That action is not available at this stop.');
-  return {ok:true,save:{...save,world:{...save.world,tour}},position,line};
+  return {ok:true,save:{...save,world:{...save.world,tour,...(chartUpdate ? { internationalTourChart:chartUpdate } : {})}},position,line};
 }

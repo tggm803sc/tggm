@@ -626,6 +626,30 @@ export function makeCoupe(config) {
   intake.position.set(0, 0.575, 2.437);
   group.add(intake);
   addCoupeExteriorDetails(group, doors);
+  if (config.dealership === 'uptown-exotics') {
+    const trim = new THREE.MeshStandardMaterial({ color: '#141a21', roughness: 0.43, metalness: 0.31 });
+    const aster = config.id === 'aster-r';
+    const add = (name, size, position, mat = trim) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), mat);
+      mesh.name = name;
+      mesh.position.set(...position);
+      group.add(mesh);
+      return mesh;
+    };
+    if (aster) {
+      // Aster race-aero at the deck, with readable uprights.
+      add('aster-airfoil-left-upright', [0.12, 0.28, 0.09], [-0.62, 0.98, -2.05]);
+      add('aster-airfoil-right-upright', [0.12, 0.28, 0.09], [0.62, 0.98, -2.05]);
+      const wing = add('aster-airfoil', [1.72, 0.052, 0.34], [0, 1.115, -2.08], group.userData.paint);
+      wing.rotation.x = -0.13;
+    } else {
+      // Veyra keeps an integrated ducktail and twin deck extractors.
+      add('veyra-ducktail', [1.68, 0.095, 0.17], [0, 0.83, -2.25], group.userData.paint).rotation.x = -0.2;
+      for (const side of [-1, 1]) {
+        add('veyra-deck-extractor', [0.31, 0.023, 0.46], [side * 0.47, 0.92, -1.87]).rotation.x = 0.16;
+      }
+    }
+  }
   return assemble({
     group,
     config,

@@ -34,6 +34,32 @@ export function vehiclePaint(color, {
   });
 }
 
+const WRAP_FACTORY_VALUES = new WeakMap();
+const WRAP_PROPS = Object.freeze({
+  metallic: Object.freeze({ roughness: 0.22, metalness: 0.68, clearcoat: 1, clearcoatRoughness: 0.065, envMapIntensity: 1.52 }),
+  matte: Object.freeze({ roughness: 0.82, metalness: 0.08, clearcoat: 0.05, clearcoatRoughness: 0.88, envMapIntensity: 0.32 }),
+});
+
+/** Refinish body paint in place; restore that specific car's factory values. */
+export function applyVehicleWrap(mat, finish) {
+  if (!mat?.isMeshStandardMaterial) return false;
+  if (!WRAP_FACTORY_VALUES.has(mat)) {
+    WRAP_FACTORY_VALUES.set(mat, Object.fromEntries(
+      Object.keys(WRAP_PROPS.metallic).filter(prop => prop in mat).map(prop => [prop, mat[prop]]),
+    ));
+  }
+  const original = WRAP_FACTORY_VALUES.get(mat);
+  const chosen = Object.hasOwn(WRAP_PROPS, finish) ? WRAP_PROPS[finish] : original;
+  let changed = false;
+  for (const prop of Object.keys(original)) {
+    if (mat[prop] === chosen[prop]) continue;
+    mat[prop] = chosen[prop];
+    changed = true;
+  }
+  if (changed) mat.needsUpdate = true;
+  return changed;
+}
+
 /** Tinted glazing: dark, sharp and env-lit, never a hole in the body. */
 export function vehicleGlass({
   color = '#0d1a24',

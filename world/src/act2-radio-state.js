@@ -105,11 +105,12 @@ export function reactToAct2Broadcast(value, broadcast) {
   return { ok: true, state: { ...state, hype: count(state.hype + 1), reacts: [...state.reacts, id].slice(-24) } };
 }
 
-export function createAct2Cypher(cityId, nowMs = Date.now()) {
+export function createAct2Cypher(cityId, nowMs = Date.now(), crew = null) {
   const city = asCity(cityId);
   const serial = Math.max(1, absoluteTime(nowMs));
   return { id: `${city}-${serial}`, city, round: 0, parts: [], hits: {}, mistakes: 0,
-    lastMistake: -Infinity, choice: null, stage: 'bars' };
+    lastMistake: -Infinity, choice: null, stage: 'bars',
+    ...(crew?.hype === true || crew?.security === true ? { crew: { hype: crew.hype === true, security: crew.security === true }, shieldSpent: false } : {}) };
 }
 
 export function act2CypherCues(battle) {
@@ -127,9 +128,12 @@ export function act2CypherBarsDuration(battle) {
 export function tapAct2Cypher(battle, token, elapsedMs) {
   if (battle?.stage !== 'bars' || !integer(token, 0, 2) || !Number.isFinite(elapsedMs)
       || elapsedMs < 0 || elapsedMs > act2CypherBarsDuration(battle)) return battle;
-  const cue = act2CypherCues(battle).find(item => Math.abs(item.at - elapsedMs) <= 235);
+  const limit = battle.crew?.hype ? 275 : 235;
+  const cue = act2CypherCues(battle).reduce((nearest, item) =>
+    Math.abs(item.at - elapsedMs) <= limit && (!nearest || Math.abs(item.at - elapsedMs) < Math.abs(nearest.at - elapsedMs)) ? item : nearest, null);
   if (!cue) {
     if (elapsedMs - battle.lastMistake < 250) return battle;
+    if (battle.crew?.security && !battle.shieldSpent) return { ...battle, shieldSpent: true, lastMistake: elapsedMs };
     return { ...battle, mistakes: Math.min(8, battle.mistakes + 1), lastMistake: elapsedMs };
   }
   if (Object.hasOwn(battle.hits, cue.index)) return battle;
@@ -152,7 +156,7 @@ export function answerAct2Cypher(battle, choice) {
   const parts = [...battle.parts, { timing, reply, rival, choice }];
   if (parts.length === CYPHER_ROUNDS) return { ...battle, parts, stage: 'complete', choice };
   return { ...battle, parts, round: battle.round + 1, hits: {}, mistakes: 0,
-    lastMistake: -Infinity, choice, stage: 'bars' };
+    lastMistake: -Infinity, choice, stage: 'bars', ...(battle.crew ? { shieldSpent: false } : {}) };
 }
 
 export function settleAct2Cypher(value, battle) {

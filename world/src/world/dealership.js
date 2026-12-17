@@ -31,6 +31,7 @@ const round50 = (value) => Math.round(value / 50) * 50;
 export function vehiclePrice(vehicleId) {
   if (!isVehicleType(vehicleId)) return null;
   const config = vehicleConfig(vehicleId);
+  if (Number.isFinite(config.price)) return config.price;
   const tuning = config.tuning || {};
   const seats = Array.isArray(config.seats) ? config.seats.length : 2;
   const topKmh = Number(config.instruments?.maxSpeedKmh) || 120;
@@ -56,9 +57,9 @@ function ownedIds(save) {
  * The showroom, with the classes the player already owns marked. Every class
  * in the game is on the floor; the dealership does not invent models.
  */
-export function dealershipStock(save) {
+export function dealershipStock(save, { dealership = null } = {}) {
   const owned = ownedIds(save);
-  return VEHICLE_IDS.map((id) => {
+  return VEHICLE_IDS.filter(id => (vehicleConfig(id).dealership || null) === dealership || (dealership === null && owned.has(id))).map((id) => {
     const config = vehicleConfig(id);
     return {
       id,
@@ -75,8 +76,10 @@ export function dealershipStock(save) {
 }
 
 /** Why a purchase is refused, or ok. */
-export function canPurchase(save, vehicleId) {
+export function canPurchase(save, vehicleId, { dealership = null } = {}) {
   if (!isVehicleType(vehicleId)) return { ok: false, reason: 'That model is not in the showroom.' };
+  const onlyAt = vehicleConfig(vehicleId).dealership || null;
+  if (onlyAt !== dealership) return { ok: false, reason: onlyAt ? 'Buy this model at Uptown Exotics.' : 'This model is not stocked here.' };
   const vehicles = garageVehicles(save);
   const price = vehiclePrice(vehicleId);
   if (vehicles.some((vehicle) => vehicle.id === vehicleId)) {
@@ -109,8 +112,8 @@ function withGarage(save, vehicles, activeVehicleId, cash, at) {
 }
 
 /** Buy one class. Null when the purchase is refused; `canPurchase` says why. */
-export function purchaseVehicle(save, vehicleId, at = Date.now()) {
-  const check = canPurchase(save, vehicleId);
+export function purchaseVehicle(save, vehicleId, at = Date.now(), options = {}) {
+  const check = canPurchase(save, vehicleId, options);
   if (!check.ok) return null;
   const config = vehicleConfig(vehicleId);
   const defaults = config.garageDefaults || {};
