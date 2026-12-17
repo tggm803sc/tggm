@@ -9,6 +9,7 @@
  * tab costs the player the picture, never the hit.
  */
 import { h } from '../../ui/dom.js';
+import { qualifiesForVideo } from '../surreal-video.js';
 import { RECORDING_BEATS, RECORDING_MIXES, TAKE_HITS, judgeHit, scoreTake } from '../studio-recording.js';
 
 const LEAD_IN_MS = 1500;
@@ -281,6 +282,16 @@ export function mountStudioTake({ root, audio = null } = {}) {
         text: 'Keep this take',
         onclick: () => finish(score),
       });
+      const headphonesBtn = qualifiesForVideo(score)
+        ? h('button', {
+          type: 'button',
+          class: 'w-btn',
+          text: 'Put on headphones · keep take',
+          'data-studio-video-offer': '',
+          title: 'Keep this master and enter the optional music-video dream',
+          onclick: () => finish({ ...score, dreamVideo: true }),
+        })
+        : null;
       const discardBtn = h('button', {
         type: 'button',
         class: 'w-btn ghost',
@@ -295,7 +306,9 @@ export function mountStudioTake({ root, audio = null } = {}) {
           stats,
           notes,
           h('p', { class: 'w-take-hint', text: 'Keep this score as an in-game take, or discard it and keep your booking. Nothing is uploaded or released here.' }),
-          h('div', { class: 'w-take-actions' }, finishBtn, discardBtn),
+          headphonesBtn ? h('p', { class: 'w-take-hint',
+            text: 'Maya: “That’s a hit. Put your headphones on to imagine the video, or just keep the take.”' }) : null,
+          h('div', { class: 'w-take-actions' }, finishBtn, headphonesBtn, discardBtn),
         ),
       );
       if (audio) (score.grade === 'S' || score.grade === 'A' ? audio.success : audio.fail)?.();

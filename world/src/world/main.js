@@ -27,6 +27,8 @@ import './ui/game-shell-2027.css';
 import './ui/cinematics-2027.css';
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
+import './game/surreal-video.css';
+import './ui/stadium-director.css';
 import './game/mogul-panel.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
@@ -238,6 +240,7 @@ import { recordMayaTerms } from './maya-story.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
 import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
 import { publishConsoleMaster } from './releases.js';
+import { settleSurrealVideo } from './surreal-video.js';
 import { saveStudioSession } from './studio-sessions.js';
 import { syncMayaThread } from './maya-phone.js';
 
@@ -2463,25 +2466,43 @@ function startGame(missionId, options = {}) {
         if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP', 3);
         return { ok: true, session: result.session };
       },
+      onSurrealVideo: (entry) => {
+        const previous = RUNTIME.save;
+        const outcome = settleSurrealVideo(previous, entry);
+        if (!outcome.ok) return outcome;
+        RUNTIME.save = pushAlert(outcome.save, { kind:'venue', title:'Studio 808 · music video', body:outcome.message, section:'jobs' });
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok:false, message:receipt.message || 'The video cut could not be saved.' };
+        }
+        hud.refreshPhone();
+        return { ...outcome, save:RUNTIME.save };
+      },
       onStudioRelease: (payload) => {
         // A bounced console session is a record: it joins the same portfolio and
         // the same royalty ledger as everything else, and pays nothing until the
         // city day turns.
-        const result = publishConsoleMaster(RUNTIME.save, {
+        const previous = RUNTIME.save;
+        const result = publishConsoleMaster(previous, {
           title: payload?.title,
           genre: payload?.genre,
           channel: payload?.channel,
           signature: payload?.signature,
-          day: RUNTIME.save?.world?.day ?? 1,
-          hour: RUNTIME.save?.world?.hour ?? null,
+          day: payload?.day ?? RUNTIME.save?.world?.day ?? 1,
+          hour: payload?.hour ?? RUNTIME.save?.world?.hour ?? null,
         });
         if (!result.ok) return { ok: false, reason: result.reason };
         RUNTIME.save = result.save;
-        persistSave();
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok:false, reason:receipt.message || 'The release could not be saved.' };
+        }
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         hud.showToast(result.line, 5);
-        return { ok: true, line: result.line, track: result.track };
+        return { ok: true, line: result.line, track: result.track, save:RUNTIME.save };
       },
       onContinueStory: (nextMission) => RUNTIME.session?.start(nextMission),
       onStoryFreeRoam: (nextSave) => {

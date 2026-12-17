@@ -1,3 +1,4 @@
+import { readStadiumShow, scoreStadiumShow, stadiumConfig } from './stadium-tour.js';
 
 /** Offline tour career state. Nothing here is shared with the co-op relay. */
 const hub = (id, city, code, region, venue, color, skyline) =>
@@ -64,7 +65,8 @@ export function readWorldTour(save) {
   const soundcheck = TOUR_SOUNDCHECKS.some(s=>s.id===v.soundcheck) ? v.soundcheck : null;
   if (['hub-scheduled','hub-checked','clt-arrivals','clt-pickup','complete'].includes(v.stage) && !soundcheck) return null;
   const completedCount=Number.isSafeInteger(v.completedCount)&&v.completedCount>=0?Math.min(v.completedCount,1e5):0;
-  return {version:1,hub:v.hub,flight:v.flight,stage:v.stage,home,soundcheck,completedCount};
+  const stadium=readStadiumShow(v.stadium,{ allowReceipt:['hub-checked','clt-arrivals','clt-pickup','complete'].includes(v.stage) });
+  return {version:1,hub:v.hub,flight:v.flight,stage:v.stage,home,soundcheck,completedCount,stadium};
 }
 const here = (sceneId,player) => ({version:1,sceneId,mode:'foot',player:{...player},vehicle:null,seatId:null});
 const gateFor = tour => tour.flight==='commercial'?'commercialGate':'charterGate';
@@ -75,6 +77,9 @@ const nextStep = (tour,ctx) => {
   const dist=Math.hypot(ctx.player.x-point.x,ctx.player.z-point.z);
   return {point,close:Number.isFinite(dist)&&dist<=radius,text:stage.text};
 };
+
+const atStage = ctx => ctx?.scene===HUB_SCENE && ctx.mode==='foot' && !ctx.busy &&
+  Math.hypot(ctx.player?.x-TOUR_SPOTS.stage.x,ctx.player?.z-TOUR_SPOTS.stage.z)<=radius;
 
 export function worldTourView(save, ctx={}) {
   const tour=readWorldTour(save);
@@ -90,6 +95,11 @@ export function worldTourView(save, ctx={}) {
     scheduling:stage?.phone==='schedule'&&ctx.scene===HUB_SCENE,
     resume: Boolean(stage?.scene&&ctx.scene!==stage.scene),
     step:tour&&nextStep(tour,ctx),
+    stadium:tour ? {
+      ...tour.stadium, venue:destination.venue, city:destination.city,
+      eligible:tour.stage==='hub-checked'&&ctx.scene===HUB_SCENE,
+      available:tour.stage==='hub-checked'&&atStage(ctx),
+    } : null,
   };
 }
 
@@ -120,7 +130,8 @@ export function applyWorldTour(save, action, payload={}, ctx={}) {
     const home=sanitizeHome(ctx.position);
     if (!home) return refuse('Start your tour from a safe spot on foot in the regular world.');
     tour={version:1,hub:payload.hub,flight:payload.flight,stage:'reserved',
-      home,soundcheck:null,completedCount:previous?.completedCount||0};
+      home,soundcheck:null,completedCount:previous?.completedCount||0,
+      stadium:readStadiumShow({config:previous?.stadium.config})};
     line='Round trip reserved · a fictional TGG itinerary, no career charge.';
   } else if (!tour || tour.stage==='complete') return refuse('Book a tour from your TGG Phone first.');
   else if (action==='ride-clt' && tour.stage==='reserved') {
@@ -134,13 +145,27 @@ export function applyWorldTour(save, action, payload={}, ctx={}) {
     if (!TOUR_SOUNDCHECKS.some(s=>s.id===payload.slot)) return refuse('Choose a venue soundcheck time.');
     tour={...tour,stage:'hub-scheduled',soundcheck:payload.slot};
     line='Soundcheck booked · walk to the stage mark at your call time.';
+  } else if (action==='stadium-configure' || action==='stadium-settle') {
+    if (tour.stage!=='hub-checked' || !atStage(ctx)) return refuse('Finish soundcheck and stand at the venue stage to use Stage Director.');
+    if (tour.stadium.receipt) return refuse('This venue’s show is already in your tour receipt.');
+    if (action==='stadium-configure') {
+      const config=stadiumConfig(payload);
+      if (!config) return refuse('Pick one of the listed lighting and effects presets.');
+      tour={...tour,stadium:{config,receipt:null}};
+      line='Stage lighting and effects saved for this show.';
+    } else {
+      const receipt=scoreStadiumShow(payload.responses,payload.assisted);
+      if (!receipt) return refuse('Finish or skip all five cues before settling the show.');
+      tour={...tour,stadium:{config:tour.stadium.config,receipt}};
+      line=`Show recorded · ${receipt.hype}% crowd hype · return to CLT when you’re ready.`;
+    }
   } else if (action==='interact' && nextStep(tour,ctx)?.close) {
     switch (tour.stage) {
       case 'clt-curb': tour={...tour,stage:'clt-check-in'}; line='Welcome to CLT · find check-in.'; break;
       case 'clt-check-in': tour={...tour,stage:'clt-gate'}; line=`Checked in · ${tour.flight==='charter'?'charter gate C2':'commercial gate A1'}.`; break;
       case 'clt-gate': tour={...tour,stage:'hub-curb'}; position=checkpointFor(tour); line=`Arrived in ${HUBS.get(tour.hub).city} · follow the venue sign.`; break;
       case 'hub-curb': tour={...tour,stage:'hub-venue'}; line='Venue checked in · use Tours on your TGG Phone to pick a soundcheck slot.'; break;
-      case 'hub-scheduled': tour={...tour,stage:'hub-checked'}; line='Soundcheck complete · head to the return gate.'; break;
+      case 'hub-scheduled': tour={...tour,stage:'hub-checked'}; line='Soundcheck complete · run an optional Stadium show in Phone → Tours, or head to the return gate.'; break;
       case 'hub-checked': tour={...tour,stage:'clt-arrivals'}; position=checkpointFor(tour); line='Landed at CLT · collect your bags at Arrivals.'; break;
       case 'clt-arrivals': tour={...tour,stage:'clt-pickup'}; line='Bags collected · walk to the rideshare pickup lane.'; break;
       case 'clt-pickup':
