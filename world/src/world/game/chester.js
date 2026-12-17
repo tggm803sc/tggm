@@ -21,6 +21,8 @@ import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
 import { CHESTER_COURT, buildStreetballCourt, streetballCourtPerimeter } from './streetball-venues.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
+import { buildChesterRuralApproach } from './chester-sc9-rural.js';
+import { CHESTER_SC9_POINTS,SC9_WIDTH } from '../life/chester-sc9-route.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { buildChesterStreetSigns } from './chester-street-signs.js';
 import { buildChesterTraffic } from './chester-traffic.js';
@@ -378,7 +380,7 @@ const HOME_DRIVE_MARK = Object.freeze(familyToChester(FAMILY_FALLBACK_CAR));
 // Main Street furniture: kerbs, paint, lamps, hydrants, bins, a shelter and the
 // junction crossing. All visual: no new colliders, so the walk gate and the
 // vehicle solver see exactly the street they saw before.
-function streetDressing(root) {
+function streetDressing(root,colliders=null) {
   const main = STREETS[0];
   const halfWidth = main.width / 2;
   const northEdge = main.from.z - halfWidth;
@@ -409,11 +411,14 @@ function streetDressing(root) {
   const posts = [];
   const heads = [];
   const lamps = [
-    ...[-154,-117,-97,-71,-34,-20,17,39,69,97,118,157].map(x=>[x,northEdge,1]),
-    ...[-150,-119,-94,-72,-40,-18,22,49,72,94,120,151].map(x=>[x,southEdge,-1]),
+    ...[-154,-117,-97,-71,-34,-20,17,39,69,97,118,157].map(x=>[x,northEdge-.80,1]),
+    // The School Road pickup sweeps through (94, 17) on its west turn;
+    // leave that corner free even though the pole sat outside straight lanes.
+    ...[-150,-119,-94,-72,-40,-18,22,49,72,91.2,120,151].map(x=>[x,southEdge+.80,-1]),
   ];
   for (const [x, z, dir] of lamps) {
     posts.push({ x, y: 2.35, z, w: 0.14, h: 4.7, d: 0.14 });
+    colliders?.push({minX:x-.07,maxX:x+.07,minZ:z-.07,maxZ:z+.07,minY:0,maxY:4.7,tag:'chester-streetlight-post'});
     posts.push({ x, y: 4.62, z: z + dir * 0.78, w: 0.12, h: 0.12, d: 1.6 });
     heads.push({ x, y: 4.5, z: z + dir * 1.46, w: 0.48, h: 0.16, d: 0.66 });
   }
@@ -596,20 +601,6 @@ function buildChesterPlantings(root) {
   landscape.forEach((q,i)=>pots.setColorAt(i,c.setHex(q.color)));
   pots.instanceColor.needsUpdate=true;
   root.add(wood,pots,instancedBoxes(BUS_STOP_POLE,crossbars,'chester-utility-lines'));
-}
-
-// Signs face west, toward eastbound traffic. MeshBasicMaterial stays readable
-// at night; the pole is outside the road and does not obstruct the exit.
-function highwaySign(root, x, lines) {
-  const label = lines.join('\n');
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 2.2),
-    readableSignMaterial(label, { width: 768, height: 256 }));
-  panel.name = 'chester-highway-exit-sign';
-  panel.userData.tggSignText = label;
-  panel.position.set(x, 5.3, 12);
-  panel.rotation.y = -Math.PI / 2;
-  root.add(panel);
-  root.add(box(0.15, 6.4, 0.15, pbrMaterial('steel-dark', { color: 0x727a80, metalness: 0.6, roughness: 0.5 }), [x, 3.2, 18]));
 }
 
 // Kept in the same world coordinates in both scenes. The house shows the
@@ -834,9 +825,6 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     root.add(connection);
   }
 
-  highwaySign(root, TOWN_EXIT.signX-28, ['SC-9 EAST / I-77 NORTH', 'CHARLOTTE  ↑']);
-  highwaySign(root, TOWN_EXIT.triggerX+2, ['I-77 NORTH', 'CONTINUE STRAIGHT  ↑']);
-
   const frontYards=buildChesterFrontYards();
   root.add(buildChesterResidentialBlock(),frontYards.root);
   colliders.push(...frontYards.colliders);
@@ -860,7 +848,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   const streetballCourt = buildStreetballCourt(root, CHESTER_COURT);
   colliders.push(...streetballCourt.colliders);
   playArea(root);
-  streetDressing(root);
+  streetDressing(root,colliders);
 
   // --- SC-9: the road out of town -----------------------------------------
   // Main Street's east end becomes SC-9 and meets the I-77 on-ramp. Without this
@@ -882,20 +870,23 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     root.add(box(TOWN_EXIT.to.x - TOWN_EXIT.from.x,.012,.105,exitPaint,
       [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2,.071,TOWN_EXIT.from.z + side*.145]));
   }
-  // Highway gantry: the sign a driver actually sees before the on-ramp.
-  for (const postZ of [TOWN_EXIT.from.z - 7.2, TOWN_EXIT.from.z + 7.2]) {
-    root.add(box(0.28, 6.4, 0.28, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 3.2, postZ]));
-  }
-  root.add(box(0.32, 0.32, 15.2, pbrMaterial('steel-dark', { color: 0x767d83, metalness: 0.4, roughness: 0.6 }), [TOWN_EXIT.signX, 6.2, TOWN_EXIT.from.z]));
-  // One readable sign, on the approach, not a blank panel and not a second set:
-  // the return leg is already signed by the corridor's own Exit 78 board.
-  const exitLabel = 'SC-9 EAST • I-77 EXIT 65\nCHARLOTTE ↑';
-  const exitFace = readableSignMaterial(exitLabel, { width: 768, height: 256 });
-  const exitSign = box(7.4, 2.2, 0.14, exitFace, [TOWN_EXIT.signX, 5.0, TOWN_EXIT.from.z]);
-  exitSign.rotation.y = -Math.PI / 2;
-  exitSign.name = 'sign-sc9-east';
-  exitSign.userData.tggSignText = exitLabel;
-  root.add(exitSign);
+  const rural=buildChesterRuralApproach(roadMat);
+  root.add(rural.root);
+  colliders.push(...rural.colliders);
+  // Prevent the background city layer from putting enlarged urban blocks or
+  // raised terrain through the separately authored rural approach.
+  const ruralClearings=CHESTER_SC9_POINTS.slice(1).map((b,i)=>{
+    const a=CHESTER_SC9_POINTS[i];
+    return {minX:Math.max(238,a.x-8),maxX:b.x+8,minZ:Math.min(a.z,b.z)-76,maxZ:Math.max(a.z,b.z)+76};
+  }).filter(row=>row.minX<row.maxX);
+  // Town gets a local roadside blade. The interstate gantry belongs at Exit 65.
+  const exitLabel = 'SC-9 EAST\nLANCASTER HWY ↑';
+  const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(2.9,1.06),
+    readableSignMaterial(exitLabel,{width:512,height:192}));
+  exitSign.position.set(TOWN_EXIT.signX,2.47,TOWN_EXIT.from.z+8.4);
+  exitSign.rotation.y=-Math.PI/2;
+  exitSign.name='sign-sc9-east';exitSign.userData.tggSignText=exitLabel;
+  root.add(exitSign,box(.13,2.02,.13,BUS_STOP_POLE,[TOWN_EXIT.signX+.05,1.01,TOWN_EXIT.from.z+8.4]));
 
   // The old lot was painted UNDER shops and the Doyle house. Connect real
   // striped bays on their south side straight to East 7th, clear of NPC/traffic.
@@ -956,9 +947,9 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     layers: {
       // Grade intersecting geo triangles below the painted playable roads.
       clearStreetBounds: true,
-      flattenWorld: [CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
+      flattenWorld: [...ruralClearings,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
-      clearings: [CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
+      clearings: [...ruralClearings,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
     },
   });
 
@@ -986,14 +977,15 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     familyPlotOffsetZ:-CHESTER_HOUSE_SETBACK,
     // The east bound reaches past the SC-9 crossing point, so the car and the
     // walker can leave the block instead of meeting a wall at the last house.
-    bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.to.x-8, minZ: CHESTER_DOWNTOWN_BOUNDS.minZ, maxZ: CHESTER_BLOCK.south },
+    bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.triggerX+18, minZ: CHESTER_DOWNTOWN_BOUNDS.minZ, maxZ: 210 },
     exitRoute: TOWN_EXIT,
+    milestones:rural.milestones,
     homeAnchors: anchors,
     streetballVenues: [CHESTER_COURT],
     doors: overhead?[market.door,overhead]:[market.door],
     weatherExclusions: [market.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
-    grounds: [...grounds, ...outbound.grounds, ...downtown.grounds, ...streetballCourt.grounds],
+    grounds: [...grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...streetballCourt.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -1005,12 +997,14 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
         ...downtown.roads,
         MARKET.access,
-        { from: TOWN_EXIT.from, to: TOWN_EXIT.to, width: TOWN_EXIT.width, label: 'SC-9 East' },
+        { from:STREETS[0].from, via:[STREETS[0].to,...CHESTER_SC9_POINTS.slice(0,-1)],
+          to:CHESTER_SC9_POINTS.at(-1),width:SC9_WIDTH,label:'Main Street → SC‑9 East / Lancaster Highway' },
       ],
       buildings: [
         ...houses.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         ...STORES.filter((row) => row !== marketRow).map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         market.footprint,
+        ...rural.buildings,
         { x: PARK.x, z: PARK.z, w: PARK.w, d: PARK.d, label: PARK.label },
       ],
       zones: [

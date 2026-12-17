@@ -18,6 +18,7 @@
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
+import { sc9LanePoints } from '../src/world/life/chester-sc9-route.js';
 import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from '../src/world/life/chester-property-layout.js';
 import { CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
 import { STUDIO_I77_ROUTE, studioTouchSteer } from './lib/studio-808-i77-route.mjs';
@@ -664,8 +665,8 @@ async function driveToCharlotte() {
   const outbound=await drive();
   await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,eastboundZ],[47,eastboundZ]],{cruise:4.8,tolerance:1.75});
   const aligned=await drive();
-  await followRoad('chester:i77-lane-follow',[[aligned.x,aligned.z],[62,eastboundZ],[TOWN_EXIT.triggerX+5,eastboundZ]],
-    {expectedHandoff:'scene-corridor',cruise:7.5,tolerance:1.4});
+  await followRoad('chester:i77-lane-follow',[[aligned.x,aligned.z],[62,eastboundZ],...sc9LanePoints(-2.45).map(p=>[p.x,p.z])],
+    {expectedHandoff:'scene-corridor',cruise:14,tolerance:1.75,maxError:3.5,precision:true,timeout:400000});
   await skipCinematic('interstate');
   record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
   await captureCheckpoint('interstate');

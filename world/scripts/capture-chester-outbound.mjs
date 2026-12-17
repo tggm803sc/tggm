@@ -1,5 +1,6 @@
 /** Browser smoke for the real Chester → SC‑9 → I‑77 handoff.
  * Uses a staged Continue spot but only real accelerator input thereafter. */
+import { SC9_ENTRY_X, sc9PointAt } from '../src/world/life/chester-sc9-route.js';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -46,6 +47,8 @@ try{
   };
   await mark('01-read-bus-stop-and-Chester-billboard',[-4.5,2.08,9.48,7.15,3.35,19.2]);
   await mark('02-outbound-Chester-approach',[133.5,2.4,9.9,197,2.5,11.5]);
+  const {x:roadX,z:roadZ}=sc9PointAt(SC9_ENTRY_X+475);
+  await mark('02b-rural-Lancaster-Highway',[roadX-11,3.6,roadZ-3,roadX+24,2,roadZ+5]);
   await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());
   await page.keyboard.down('w');
   try{
@@ -65,6 +68,7 @@ try{
   assert.ok(ramp.vehicle.x>=-2.6 && ramp.vehicle.x<=13.8,'vehicle is on the paved northbound apron');
   console.log('Real accelerator input crossed Chester, SC‑9 and entered the I‑77 ramp');
   await mark('04-I77-ramp-on-paved-apron', [2.6,3.3,75,9.1,1.25,117]);
+  await mark('05-Exit-65-gantry',[1.9,2.5,50,1.2,4.6,73]);
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
   assert.deepEqual(errors,[]);
   await writeFile(join(out,'receipt.json'),JSON.stringify({start,handoff,ramp,unchangedRegularSave:true,errors},null,2));

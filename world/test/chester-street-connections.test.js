@@ -66,7 +66,7 @@ test('the parents-house driveway has a connected walk and a drivable approach to
   }
   const z = 9.6;
   const start = chester.driveway.x;
-  for (let x = start; x < TOWN_EXIT.triggerX + 2; x += 0.25) {
+  for (let x = start; x < TOWN_EXIT.to.x + 2; x += 0.25) {
     const moved = resolveVehicleFootprint({ x, z, heading: chester.driveway.heading, speed: 8 },
       chester.colliders, { radius: 1.15, halfLength: 1.3 });
     assert.ok(Math.hypot(moved.x - x, moved.z - z) < 1e-4, 'scene obstacle blocks drive at x=' + x);

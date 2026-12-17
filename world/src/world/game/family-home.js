@@ -265,6 +265,13 @@ function bedroom(root, colliders, withLight) {
   root.add(box(0.22, 0.025, 0.035, brass, [-3.28, 0.66, -5.595]));
   const screenFrame = material('#171f24', { roughness: 0.45, metalness: 0.18 });
   const screenLed = new THREE.MeshBasicMaterial({ color: '#74a9ac' });
+  // Static ISP prop on the rear shelf; no collision or network integration.
+  const router=new THREE.Group();
+  router.name='tgg-spectrum-internet-router';
+  router.position.set(-3.46,.73,-6.6);
+  router.add(box(.23,.13,.16,screenFrame,[0,.065,0]));
+  for(const x of [-.061,-.029,.003])router.add(box(.012,.012,.008,screenLed,[x,.076,.081]));
+  root.add(router);
   [-4.48, -3.88].forEach((x, i) => {
     root.add(box(0.24, 0.018, 0.17, deskMetal, [x, 0.818, -6.076]));
     root.add(box(0.048, 0.17, 0.053, deskMetal, [x, 0.886, -6.09]));

@@ -12,6 +12,8 @@
 
 import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from './chester-property-layout.js';
 
+import { SC9_EXIT_X } from './chester-sc9-route.js';
+
 export const NEIGHBORHOOD = Object.freeze({
   id: 'chester-downtown',
   name: 'Downtown Chester',
@@ -128,11 +130,11 @@ export const TOWN_EXIT = Object.freeze({
   // Must equal SCENE_GATES['scene-neighborhood'].outbound.at: the gate is the
   // crossing point, and the painted road beyond it is the continuation the
   // corridor scene actually plays.
-  triggerX: B.east - 8,
-  signX: B.east - 30,
+  triggerX: SC9_EXIT_X,
+  signX: B.east + 4,
   // West of the outbound gate, so coming home does not immediately re-cross it
   // and bounce the car back onto the interstate.
-  returnSpawn: { x: B.east - 23, z: B.mainZ, heading: -Math.PI / 2 },
+  returnSpawn: { x: SC9_EXIT_X - 2, z: B.mainZ + 2.45, heading: -Math.PI / 2 },
 });
 
 export const TRAFFIC = Object.freeze([
