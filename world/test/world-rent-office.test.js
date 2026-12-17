@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectKeys, payRent, rentStatus, signLease } from '../src/world/life/apartments.js';
+import { collectKeys, payRent, readApartment, rentStatus, signLease } from '../src/world/life/apartments.js';
 import { openLifeHub } from '../src/world/ui/life-hub.js';
 
 function tenant(cash = 5000, signingDay = 1) {
@@ -49,7 +49,7 @@ test('funds are checked against the selected amount with no partial debits', () 
   assert.equal(rentStatus(first.save, { day: 94 }).balanceDue, 1720);
 });
 
-test('the tenant panel requires confirmation and then shows the persisted receipt', (t) => {
+function installDocument(t) {
   class Element {
     nodeType = 1;
     children = [];
@@ -80,13 +80,44 @@ test('the tenant panel requires confirmation and then shows the persisted receip
   const original = globalThis.document;
   globalThis.document = doc;
   t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+}
+
+function find(universe, pattern) {
+  return (pattern.test(universe.textContent) ? universe : undefined)
+    || (universe.children || []).map(node => find(node, pattern)).find(Boolean);
+}
+
+test('a leased save without keys is sent to the office, where recovery preserves its lease and money', (t) => {
+  installDocument(t);
+  const save = tenant(2200);
+  save.world.life.apartment.keys = false;
+  const legacy = JSON.parse(JSON.stringify(save));
+  const prior = readApartment(legacy);
+  let writes = 0;
+  const hub = openLifeHub({ save: legacy, onSave() { writes++; } });
+  assert.ok(find(hub.root, /Pick up your keys at the leasing office/));
+  assert.equal(find(hub.root, /^Collect$/), undefined);
+  assert.equal(writes, 0);
+
+  // The existing physical office uses collectKeys directly for a signed tenant.
+  const recovered = collectKeys(legacy, 123);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.save.profile.cash, legacy.profile.cash);
+  const continued = JSON.parse(JSON.stringify(recovered.save));
+  const apartment = readApartment(continued);
+  assert.equal(apartment.keys, true);
+  assert.deepEqual(apartment.lease, prior.lease);
+  assert.deepEqual(apartment.rentPaid, prior.rentPaid);
+  assert.deepEqual(apartment.movedIn, prior.movedIn);
+  assert.equal(collectKeys(continued, 321).save, continued);
+});
+
+test('the tenant panel requires confirmation and then shows the persisted receipt', (t) => {
+  installDocument(t);
   let save = tenant(2200);
   save.world.day = 94;
   let writes = 0;
   const hub = openLifeHub({ save, onSave(next) { save = next; writes++; } });
-  const find = (universe, pattern) =>
-    (pattern.test(universe.textContent) ? universe : undefined)
-    || (universe.children || []).map(node => find(node, pattern)).find(Boolean);
   assert.equal(find(hub.root, /Review full balance/).disabled, true);
   find(hub.root, /Review \$860 payment/).events.click();
   assert.equal(writes, 0);

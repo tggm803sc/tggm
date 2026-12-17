@@ -1,3 +1,9 @@
+import { labelStudioConflict, mogulChart, mogulView } from '../mogul-empire.js';
+import { stopMogulAudio } from './mogul-panel.js';
+import { streetballCarryover } from '../streetball.js';
+import { withStreetballGearAppearance } from '../streetball-merch.js';
+import { openStreetballCourt } from '../ui/streetball-court.js';
+import { openStreetballBoutique } from '../ui/streetball-boutique.js';
 import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
@@ -12,10 +18,13 @@ import { createHouseholdVisual } from './household-cast.js';
 import * as THREE from 'three';
 import { createEngine, QUALITY_PROFILES } from './engine.js';
 import { createWeatherFx } from './weather-fx.js';
+import { apartmentListeningRoom, apartmentStudioPrompt, firstNightClosureStatus } from '../life/apartment-first-night.js';
 import { sceneRainAmount } from './weather-exclusion.js';
 import { weatherOverlayPolicy } from './android-performance.js';
 import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
+import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
+import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
 import { buildFamilyHome, homeRoomAt } from './family-home.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
@@ -192,7 +201,7 @@ import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../tra
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
 import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
-import { rushSummary } from '../city-rush.js';
+import { readRush, rushSummary } from '../city-rush.js';
 import { availableContracts, empireSummary } from '../transport-empire.js';
 import {
   advancePassenger,
@@ -337,6 +346,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     container,
     profile: engineProfileFor(display, save?.settings?.profile),
     timeOfDay: save?.settings?.timeOfDay || 'night',
+    realisticLighting: save?.settings?.realisticLighting === true,
     onFrame: (frame) => tick(frame),
   });
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
@@ -370,6 +380,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let furnitureBuild = null;
+  let streetballPanel = null;
+  let streetballActiveSeconds = 0;
   let furnitureGhost = null;
   function clearFurnitureGhost(){
     if(!furnitureGhost)return;
@@ -603,6 +615,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }, 0);
   let weather = weatherAt({ day: cityDay, hour: cityHour, seed: save?.world?.weatherSeed ?? 0 });
   let weatherFxEnabled = save?.settings?.weatherFx !== false;
+  let listeningRoom = null;
   // Hysteresis state for the rain overlay: it goes off above one frame time
   // and only comes back well below it, so a phone near the line does not
   // flicker the whole screen pass on and off.
@@ -924,6 +937,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * Headless physics fixtures retain their old synthetic body for measurement.
    */
   function spawnPlayer(config, start = null) {
+    config = withStreetballGearAppearance(config || {}, save);
     const point = start || sceneInfo.spawn;
     player = { x: point.x, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
@@ -1240,7 +1254,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     weather = next;
     engine.applyWeather?.(next);
     applyRoadWetness(weatherFxEnabled ? next.wetness : 0);
-    audio.setWeather?.(weatherFxEnabled ? next : { ...next, rain: 0 });
+    const audioWeather = weatherFxEnabled ? next : { ...next, rain: 0 };
+    const room = apartmentListeningRoom({
+      save, sceneId: currentSceneId, mode, position: player, rooms: sceneInfo?.apartmentRooms, previous: listeningRoom,
+    });
+    if (room !== listeningRoom) {
+      listeningRoom = room;
+      audio.startAmbience?.({ sceneId: currentSceneId, roomId: room, venueId: sceneInfo?.venue?.id || null, weather: audioWeather });
+    } else audio.setWeather?.(audioWeather);
     if (announce && previous?.id !== next.id) {
       hud.showToast(weatherNotice(next), 3.2);
     }
@@ -1248,6 +1269,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
+    streetballPanel?.close();
     clearScene();
     frameSamples.length = 0;
     completed = false;
@@ -1875,6 +1897,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     currentSceneId = sceneId;
     if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
       sceneInfo = buildInterior(venueById(sceneId.replace('scene-venue-', '')), { settings: engine.settings });
+      if(sceneInfo.buildBuy) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),'808');
+    } else if (sceneId === CLT_SCENE) {
+      sceneInfo = buildCltTerminal();
+    } else if (sceneId === HUB_SCENE) {
+      sceneInfo = buildTourHub(readWorldTour(save)?.hub);
     } else if (sceneId === 'scene-family-home') {
       // A new life starts in a real house, not on a street outside one.
       sceneInfo = buildFamilyHome({ settings: engine.settings });
@@ -1895,6 +1922,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildDistrict({
         settings: engine.settings,
         events: districtEvents(save, { day: cityDay, hour: cityHour }),
+        mogul: mogulChart(save),
         hour: cityHour,
         day: cityDay,
         weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
@@ -1961,6 +1989,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.scene.fog.far = engine.settings.drawDistance;
     roadMaterials = sceneInfo.roads || [];
     applyRoadWetness(weatherFxEnabled ? weather.wetness : 0);
+    listeningRoom = null;
     audio.startAmbience?.({
       sceneId,
       venueId: sceneInfo.venue?.id || null,
@@ -3336,6 +3365,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * step, E does it. Nothing here gates the world — every objective is optional
    * and the front door works whether or not the list is finished.
    */
+  function openRoomBuild(unit) {
+    interactPressed=false;
+    keys.clear();
+    const scene=sceneInfo, position={x:player.x,z:player.z};
+    const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
+    furnitureBuild=openFurnitureBuild({save,unit,player:position,colliders:obstacles(),
+      onPreview:preview=>{
+        clearFurnitureGhost();
+        if(!preview||sceneInfo!==scene)return;
+        const node=createApartmentFurnitureGhost(preview.item,preview.valid);
+        if(!node)return;
+        scene.root.add(node);
+        furnitureGhost={node,wide:preview.wide};
+      },
+      onApply:draft=>{
+        if(sceneInfo!==scene||mode!=='foot'||(unit==='2b'&&!ownsBuildZone(save)))return {ok:false,reason:'Furnishing area is no longer available.'};
+        const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z});
+        if(result?.ok&&result.save){
+          save=result.save;
+          refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),unit);
+          hud.setSave?.(save);
+        }
+        return result;
+      },
+      onClose:()=>{clearFurnitureGhost();furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
+    });
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     if (currentSceneId === 'scene-family-home' && familyTv && !familyTv.done) {
@@ -3352,39 +3409,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : sleeping ? 'Press E to get out of bed · move to get up' : 'Press E to stand up · move to stand');
       return;
     }
-    // Build/Buy is local to the tenant's reserved furnishing area. The
-    // player remains outside the footprint during preview and commitment.
-    if (currentSceneId === 'scene-apartments' && !currentMissionId &&
-        ownsBuildZone(save) && Math.hypot(player.x-12.5,player.z-5.2)<0.65 &&
-        player.x < BUILD_ZONE.maxX && player.z < BUILD_ZONE.minZ-0.42) {
+    if (currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&
+        Math.hypot(player.x-12.5,player.z-5.2)<0.65&&
+        player.x<BUILD_ZONE.maxX&&player.z<BUILD_ZONE.minZ-.42) {
       setPrompt('Press E for Build / Buy · furnish your apartment');
-      if (interactPressed) {
-        interactPressed = false;
-        keys.clear();
-        const scene=sceneInfo;
-        const obstacles=()=>solidColliders().filter(b=>!b.tag?.startsWith('bought:'));
-        furnitureBuild=openFurnitureBuild({save,colliders:obstacles(),
-          onPreview:preview=>{
-            clearFurnitureGhost();
-            if(!preview || sceneInfo!==scene)return;
-            const node=createApartmentFurnitureGhost(preview.item,preview.valid);
-            if(!node)return;
-            scene.root.add(node);
-            furnitureGhost={node,wide:preview.wide};
-          },
-          onApply:draft=>{
-            if(sceneInfo!==scene || mode!=='foot' || !ownsBuildZone(save))return {ok:false,reason:'Apartment is no longer available.'};
-            const result=callbacks.onFurnitureRoom?.(draft,obstacles());
-            if(result?.ok && result.save){
-              save=result.save;
-              refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
-              hud.setSave?.(save);
-            }
-            return result;
-          },
-          onClose:()=>{clearFurnitureGhost();furnitureBuild=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();}
-        });
-      }
+      if(interactPressed) openRoomBuild('2b');
       return;
     }
     const bed = currentSceneId === 'scene-apartments' ? apartmentBedRest(save) : null;
@@ -3435,6 +3464,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     for (const anchor of anchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
       const gap = Math.hypot(player.x - anchor.x, player.z - anchor.z);
+      if (anchor.id === 'first-night-close' &&
+          (gap > anchor.radius || currentMissionId || Math.abs(player.y || 0) >= 0.55 || firstNightClosureStatus(save) !== 'ready')) continue;
       const rank = anchor.priority ?? 1;
       if (gap <= anchor.radius && (rank > priority || (rank === priority && gap < best))) {
         best = gap;
@@ -3498,7 +3529,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : 'WASD to walk · E to interact · P for the phone');
       return;
     }
-    setPrompt(`Press E to ${near.prompt.toLowerCase()}`);
+    const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
+    setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
@@ -3507,7 +3539,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       leaveHome();
       return;
     }
-    callbacks.onHomeAction?.(near.id, { save, sceneId: currentSceneId, day: cityDay, hour: cityHour });
+    callbacks.onHomeAction?.(near.id, {
+      save, sceneId: currentSceneId, day: cityDay, hour: cityHour, rain: weatherFxEnabled ? weather.rain : 0,
+      ...(near.id === 'first-night-close' ? { position: { x:player.x, y:player.y || 0, z:player.z } } : {}),
+    });
   }
 
   /**
@@ -3539,7 +3574,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // milestone ahead and the distance left to the destination anchor.
     const readout = guidance?.updateAt(vanState.x, vanState.z, vanState.heading);
     const gps = readout?.ok
-      ? `${readout.instruction} · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`
+      ? `${readout.instruction}${readout.remaining == null ? '' : ` · ${readout.remainingLabel} to ${journey?.destination?.label || 'Charlotte'}`}`
       : journey?.destination?.id === 'chester' ? 'I-77 South · follow signs for Chester' : 'I-77 North · follow signs for Charlotte';
     setPrompt(stopped ? `${gps} · E to get out` : gps);
     if (stopped && interactPressed) {
@@ -3617,6 +3652,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       'scene-apartments': '721 East Apartments · the leasing office is in the lobby',
       'scene-corridor': 'I-77 North · E to get in and drive · SC-9 → Rock Hill → Charlotte',
       'scene-wild-kingdom': 'Wild Kingdom · three runes, a shrine, and a portal home',
+      [CLT_SCENE]: 'Charlotte Douglas · follow the terminal signs · P for Tours',
+      [HUB_SCENE]: 'Tour hub · follow the venue signs · P for Tours',
       'scene-district': 'Free roam · your car is at the kerb · P for the phone',
     };
     if (labels[sceneId]) hud.showTutorial(labels[sceneId], 7);
@@ -4071,6 +4108,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       runChapterVenueObjectives(venue);
       return;
     }
+    if(!currentMissionId&&sceneInfo.buildBuy){
+      if(furnitureSeat){setPrompt('Press E to stand up · move to stand');return;}
+      if(distance(player,sceneInfo.buildBuy)<=sceneInfo.buildBuy.radius){
+        setPrompt('Press E for Build / Buy · furnish Studio 808');
+        if(interactPressed)openRoomBuild('808');
+        return;
+      }
+      const seat=footState.grounded&&availableFurnitureSeat(sceneInfo.furnitureSeats||[],player,solidColliders());
+      if(seat&&playerIdentityStatus!=='loading'){
+        setPrompt('Press E to sit on the '+seat.label);
+        if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
+        return;
+      }
+    }
     if (distance(player, venue.activity) <= venue.activity.radius) {
       // An unnamed second single is finished but not closed: the console is
       // where the name belongs, and it asks every time the player comes back.
@@ -4078,6 +4129,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         setPrompt('Press E to name the new master');
         if (interactPressed) void runSecondSingleNaming();
         return;
+      }
+      if (!currentMissionId && venue.id === STUDIO_BOOKING_VENUE) {
+        const block = labelStudioConflict(save, { day: cityDay, hour: cityHour, hours: 0.001 });
+        if (block?.status === 'booked' && mogulContext().atStudioDesk && (cityDay - 1) * 24 + cityHour >= block.start) {
+          setPrompt('Press E to open your TGG label session');
+          if (interactPressed) {
+            interactPressed = false;
+            hud.togglePhone(true, 'mogul');
+          }
+          return;
+        }
       }
       // The room's own activity is locked to the night it ran, not the clock
       // day: a support bill still owns the ring after an earlier activity.
@@ -4335,6 +4397,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return [...contacts, ...extra];
   }
 
+  function mogulContext() {
+    const studioDesk = sceneInfo?.venue?.id === 'studio-808' ? sceneInfo.venue.activity :
+      currentSceneId === 'scene-studio' ? sceneInfo?.console : null;
+    return { day: cityDay, hour: cityHour,
+      atStudioDesk: !currentMissionId && mode === 'foot' && Boolean(studioDesk && distance(player, studioDesk) <= studioDesk.radius),
+    };
+  }
+
   function syncPhone() {
     if (!save || destroyed) return;
     // The board refreshes with the city day. Keeping the refresh in the save
@@ -4357,6 +4427,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (currentSceneId === 'scene-district') {
       const street = districtEvents(save, { day: cityDay, hour: cityHour });
       sceneInfo?.setEvents?.(street);
+      sceneInfo?.setMogulSigns?.(mogulChart(save));
       districtCast?.setBooked?.(street.map((event) => event.venueId));
     }
     const phone = readPhone(save);
@@ -4393,6 +4464,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // note never shows up as “Contact”.
       contacts: withThreadSenders(contactRecords(save), phone),
       quickReplies: QUICK_REPLIES,
+      mogul: mogulView(save, mogulContext()),
       jobs: {
         shifts: venueJobs(view, cityHour),
         career: careerCard(save, { hour: cityHour, day: cityDay }),
@@ -4408,6 +4480,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
+      tour: worldTourView(save,tourContext()),
       records: recordBoard(save),
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
@@ -4471,6 +4544,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    if (typeof pointId === 'string' && pointId.startsWith('airport-hustle:')) {
+      const active = readRide(save).active;
+      if (!active?.request?.airportHustle || currentSceneId !== 'scene-airport') return false;
+      const id = active.phase === 'pickup' ? active.request.fromId : active.request.toId;
+      if (pointId !== `airport-hustle:${id}`) return false;
+      const stop = stopById(id);
+      if (!stop) return false;
+      navTarget = { id:pointId, x:stop.x, z:stop.z, label:stop.name, radius:4 };
+      drawMap();
+      syncPhone();
+      return true;
+    }
     if (typeof pointId === 'string' && pointId.startsWith('opening-gig:')) {
       const gig = openingCareerGig(save, { hour: cityHour, day: cityDay });
       if (!gig || gig.navigation !== pointId || gig.state === 'complete') return false;
@@ -4615,6 +4700,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return best;
   }
 
+  function canStartAirportHustle() {
+    return currentSceneId === 'scene-airport' && !currentMissionId && mode === 'vehicle' && playerSeatId === 'driver';
+  }
+
   /** Everything the TGG RIDE app renders, read from the save in one place. */
   function transportPhoneView(current) {
     const here = nearestTransportStop();
@@ -4631,6 +4720,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           .slice(0, 3)
       : [];
     return {
+      airportHustleReady: canStartAirportHustle() && !readRush(current).active,
       career: transportSummary(current),
       driver: rideSummary(current),
       here,
@@ -4664,6 +4754,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
+    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
     // A fare belongs to the street: an interior scene has no road to drive.
     if (sceneInfo?.venue || mode !== 'vehicle') return;
     if (ridePassenger && ridePassenger.fareId === active.request.id) return;
@@ -4676,6 +4771,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x: stand.x,
       z: stand.z,
     });
+    // Continue resumes the approved flight transfer with the same passenger aboard.
+    if (active.request.airportHustle && active.phase === 'dropoff') {
+      ridePassenger = { ...ridePassenger, phase:'seated' };
+    }
   }
 
   /**
@@ -4694,6 +4793,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const active = readRide(save).active;
     if (!active) {
+      ridePassenger = null;
+      ridePassengerFigure?.apply(null, 0);
+      return;
+    }
+    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
@@ -4838,7 +4942,61 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+
+  function tourContext() {
+    return {scene:currentSceneId,mode,player,
+      busy:Boolean((currentMissionId && !completed) || seatEntry || seatExit || cinematicPlayer?.active || furnitureSeat || photoMode),
+      position:worldPosition()};
+  }
+
+  function tourAction(operation, payload={}) {
+    const before = tourContext();
+    const result = callbacks.onWorldTour?.(operation,payload,before);
+    if (!result?.ok) {
+      hud.showToast(result?.reason || 'Tour progress could not be saved.',4);
+      return;
+    }
+    save = result.save;
+    hud.setSave(save);
+    if (result.position) {
+      hud.togglePhone(false);
+      loadingScreen.show();
+      loadScene(result.position.sceneId,null,{freeRoam:true,intro:false,checkpoint:result.position});
+      updateCamera(1/60,true);
+      engine.renderer.domElement.focus?.();
+    }
+    syncPhone();
+    hud.showToast(result.line,4);
+  }
+
+  function tourObjectives() {
+    const view=worldTourView(save,tourContext());
+    const marker=sceneInfo.tourMarker;
+    marker.visible=Boolean(view.step);
+    if (view.step) marker.position.set(view.step.point.x,0.025,view.step.point.z);
+    if (view.step?.close) {
+      setPrompt('Press E to '+view.step.text);
+      if (interactPressed) {
+        interactPressed=false;
+        tourAction('interact');
+      }
+    } else if (view.scheduling) setPrompt('Open the TGG Phone · Tours · select a venue soundcheck');
+    else if (view.step) setPrompt('Follow the amber floor marker to '+view.step.text);
+    else setPrompt('Open the TGG Phone · Tours');
+  }
+
   function phoneAction(action, payload = {}) {
+    if (action === 'mogul') {
+      const result = callbacks.onMogulAction?.(payload.kind, payload, mogulContext());
+      if (result?.ok) {
+        save = result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      hud.showToast(result?.line || result?.reason || 'The label desk is unavailable.', 4);
+      return result;
+    }
+    if (action === 'worldTour') return tourAction(payload.operation,payload);
     if (action === 'continueStory') {
       if (run && !completed) { hud.showToast('Finish the active objective first.', 4); return; }
       const next = storyOffer(save);
@@ -5400,7 +5558,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
-    if (furnitureBuild || (down && isTyping(event.target))) return;
+    if (furnitureBuild || streetballPanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -5715,7 +5873,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player.heading = heading;
     }
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
-    const maxSpeed = 3.5 * sprint;
+    const courtFitness = currentMissionId ? null : streetballCarryover(save);
+    const maxSpeed = 3.5 * sprint * (courtFitness?.agilityMultiplier ?? 1) *
+      (sprint > 1 ? courtFitness?.staminaMultiplier ?? 1 : 1);
     const moving = length > 0.05;
     // Analog sticks can approach furniture and doorways at a walking crawl.
     // Keyboard forward/back retains full speed, including while turning.
@@ -6595,11 +6755,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCinematicCamera(delta);
       return;
     }
-    if (furnitureBuild && furnitureGhost?.wide && currentSceneId==='scene-apartments' && mode==='foot') {
+    if (furnitureBuild && furnitureGhost?.wide && ['scene-apartments','scene-venue-studio-808'].includes(currentSceneId) && mode==='foot') {
       const {x,z}=furnitureGhost.node.position;
-      engine.camera.position.set(10.7,1.72,4.08);
-      // Looking toward +Z puts smaller world X at screen-right.
-      engine.camera.lookAt(x+.92,.55,z);
+      if(currentSceneId==='scene-venue-studio-808'){
+        engine.camera.position.set(3.55,1.95,-.6);
+        engine.camera.lookAt(x-.78,.55,z);
+      }else{
+        engine.camera.position.set(10.7,1.72,4.08);
+        // Looking toward +Z puts smaller world X at screen-right.
+        engine.camera.lookAt(x+.92,.55,z);
+      }
       return;
     }
     if (collisionOverlay) {
@@ -7278,6 +7443,45 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
   }
 
+  function streetballObjectives() {
+    if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
+    const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
+    if (!spot) return false;
+    setPrompt('Press E · ' + (spot.kind === 'court' ? 'Play ' : 'Enter ') + spot.label);
+    if (!interactPressed) return true;
+    interactPressed = false; keys.clear(); keyInteractHeld = false; interactHeld = false;
+    const close = () => {
+      streetballPanel = null; keys.clear(); keyInteractHeld = false; interactHeld = false;
+      interactPressed = false;
+      if (!destroyed) engine.renderer.domElement.focus?.();
+    };
+    if (spot.kind === 'court') {
+      streetballPanel = openStreetballCourt({
+        courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
+        label: spot.label, save, onClose: close,
+        onFinish: (game) => {
+          const result = callbacks.onStreetballFinish?.(game);
+          if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
+          return result;
+        },
+      });
+    } else {
+      const gear = (kind, value) => {
+        const result = callbacks.onStreetballGear?.(kind, value);
+        if (result?.ok && result.save) {
+          save = result.save;
+          const point = { x: player.x, z: player.z, heading: player.heading };
+          releasePlayerMesh(); spawnPlayer(save.profile?.avatar || {}, point);
+          hud.setSave(save);
+        }
+        return result;
+      };
+      streetballPanel = openStreetballBoutique({ save, onClose: close,
+        onEquip: (id) => gear('equip', id), onUnequip: (slot) => gear('unequip', slot) });
+    }
+    return true;
+  }
+
   function districtObjectives(delta) {
     const step = currentStep(run)?.objectiveId;
     // The booking desk stands on the pavement outside Studio 808, so it is
@@ -7831,7 +8035,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ----------------------------------------------------------------- tick ---
 
-  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood']);
+  const COOP_SCENES = new Set(['scene-family-home', 'scene-neighborhood', 'scene-district', 'scene-venue-studio-808']);
   let coopPeers = [];
   const guests = createCoopGuests({
     mount: layer => engine.scene.add(layer),
@@ -7876,7 +8080,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
     }
     breathing = engineElapsed;
-    const blocked = furnitureBuild || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
+    const blocked = furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || completed || hud.state.completeOpen;
     const cinematicSpeakerActor = cinematicSpeakerName
       ? npcs.find((npc) => npc.data?.name === cinematicSpeakerName || npc.data?.id === cinematicSpeakerName) || null
       : null;
@@ -7939,6 +8143,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
       const minutes = delta * 2.5;
       needsActiveMinutes += minutes;
+      if (mode === 'foot' && streetballCarryover(save).remainingSeconds > 0) {
+        streetballActiveSeconds += delta;
+        if (streetballActiveSeconds >= 1) {
+          save = callbacks.onStreetballCooldown?.(streetballActiveSeconds) || save;
+          streetballActiveSeconds = 0;
+        }
+      }
       if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
     }
     cityHour = (cityHour + delta / 24) % 24;
@@ -8010,10 +8221,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         player: mode === 'foot' ? player : null,
       });
     }
+    // A marked attraction owns Interact inside its physical radius. Chester's
+    // district-wide east-side walking handoff must not consume the same press.
+    const atStreetball = streetballObjectives();
     // Gate handoff: driving through the edge of a built place continues the
-    // journey in the next one, carrying the speed across. No menu, no E press,
-    // and the same rule works southbound for the drive home.
-    if (mode === 'vehicle') {
+    // journey in the next one, carrying the speed across.
+    if (atStreetball) { /* the attraction handles this frame's prompt */ }
+    else if (mode === 'vehicle') {
       followDirectionOfTravel();
       if (!synthetic && !currentMissionId && playerSeatId === 'driver' && !seatEntry && !seatExit &&
           typeof window !== 'undefined' && window.__TGG_GEO__ !== false) {
@@ -8076,7 +8290,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         callbacks.onWildTick?.({ player: { x: player.x, z: player.z }, sceneId: currentSceneId });
       }
     }
-    if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    if (atStreetball) { /* keep the attraction prompt above */ }
+    else if (sceneInfo?.tourMarker) tourObjectives();
+    else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
@@ -8381,6 +8597,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function destroy() {
     destroyed = true;
+    stopMogulAudio();
+    streetballPanel?.close();
     guests.clear();
     regionalPreloader.destroy();
     unbind();
@@ -8433,6 +8651,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     characterPath: characterSnapshot,
     loading: () => loadingScreen.state,
     phoneAction,
+    suspendForRace(value) {
+      keys.clear();
+      engine.suspendScene(value);
+    },
     openStudioConsole,
     digitalMindsetContext: () => ({
       inMission: Boolean(currentMissionId),
@@ -8446,6 +8668,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     navigateTo,
     tapInteract,
     syncPhone,
+    canStartAirportHustle,
+    setRealisticLighting: (enabled) => engine.setRealisticLighting?.(enabled),
     /** Register the one listener the host uses to score a scene transition. */
     onSceneChange(listener) {
       sceneChangeListener = typeof listener === 'function' ? listener : null;
@@ -8826,7 +9050,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncSave(next) {
       if (!next) return save;
       save = next;
-      if(currentSceneId==='scene-apartments' && !furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
+      if(['scene-apartments','scene-venue-studio-808'].includes(currentSceneId)&&!furnitureSeat) refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),currentSceneId==='scene-venue-studio-808'?'808':'2b');
       hud.setSave?.(save);
       return save;
     },

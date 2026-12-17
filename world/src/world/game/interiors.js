@@ -66,6 +66,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
   const palette = PALETTES[venue.kind] || PALETTES.club;
   const isVault = venue.id === 'the-vault';
+  const buildBuy = venue.id==='studio-808'?{x:5,z:-2.1,radius:.62}:null;
   const root = new THREE.Group();
   root.name = `venue-${venue.id}`;
   const colliders = [];
@@ -648,6 +649,12 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   if (interiorDetail) root.add(interiorDetail.group);
 
   // Activity marker --------------------------------------------------------
+  if(buildBuy){
+    const marker=objectiveRing(.47);
+    marker.name='studio-808-build-buy';
+    marker.position.set(buildBuy.x,.01,buildBuy.z);
+    root.add(marker);
+  }
   const activityRing = objectiveRing(2.1);
   activityRing.position.set(venue.activity.x, 0, venue.activity.z);
   root.add(activityRing);
@@ -704,6 +711,9 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
       label: `Left ${venue.name}. · the street is yours`,
     }),
     activity: venue.activity,
+    buildBuy,
+    // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
+    ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
     shift: venue.shift,
     bounds,
     interiorDetail,
@@ -713,6 +723,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
       buildings: [{ x: 0, z: 0, w: WIDTH, d: DEPTH, label: venue.name }],
       zones: [
         { x: venue.activity.x, z: venue.activity.z, r: 3, label: venue.activity.prompt },
+        ...(buildBuy?[{...buildBuy,r:buildBuy.radius,label:'Build / Buy'}]:[]),
         { x: venue.shift.x, z: venue.shift.z, r: 3, label: venue.shift.label },
       ],
       district: venue.name,

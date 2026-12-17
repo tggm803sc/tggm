@@ -104,3 +104,17 @@ test('leaving the house during retry delay does not start another fetch', async 
   assert.equal(await visual.ready, false);
   assert.equal(attempts, 1);
 });
+
+test('a valid rig with no idle or talk clip retains its identity and shifts stance', async () => {
+  const resource = { ...source(), roleClip: () => null };
+  const nia = createHouseholdVisual('nia-stackhouse', { fallback: fallback(), load: async () => resource });
+  nia.root.position.set(1, 0, 2);
+  assert.equal(await nia.ready, true);
+  assert.equal(nia.status, 'authored');
+  assert.ok(nia.root.getObjectByProperty('isSkinnedMesh', true));
+  const holder = nia.root.children[0];
+  assert.equal(nia.update(0.1, true), true);
+  assert.notEqual(holder.rotation.y, 0);
+  assert.deepEqual(nia.root.position.toArray(), [1, 0, 2]);
+  nia.dispose();
+});

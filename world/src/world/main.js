@@ -1,3 +1,8 @@
+import { applyMogulAction } from './mogul-empire.js';
+import { settleStreetballGame, tickStreetballCarryover } from './streetball.js';
+import { equipStreetballGear, unequipStreetballGear } from './streetball-merch.js';
+import './ui/streetball-court.css';
+import './ui/streetball-boutique.css';
 import { mountMindset } from './game/digital-mindset-panel.js';
 import { advanceMindset } from './digital-mindset.js';
 const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
@@ -22,6 +27,7 @@ import './ui/game-shell-2027.css';
 import './ui/cinematics-2027.css';
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
+import './game/mogul-panel.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
@@ -56,10 +62,12 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
-import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, paintVehicle } from './garage.js';
+import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageTune, paintVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
+  startAirportHustle,
+  readRide,
   arrivePickup,
   bookPassengerRide,
   cancelActive as cancelActiveRide,
@@ -122,11 +130,13 @@ import {
   signLease as apartmentSignLease,
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
+import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
 import { changeRoom } from './life/furniture-room.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
 import { readWorldPosition, withWorldPosition } from './world-position.js';
+import { applyWorldTour } from './world-tour.js';
 import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
@@ -245,7 +255,7 @@ function withStoryFlags(save, flags) {
   };
 }
 
-function persistSave({ force = false } = {}) {
+function persistSave({ force = false, positionOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
   // The live clock is the truth, not the hour the last write happened to catch.
   // Stamp it before writing so a reload, and the opportunity board, restart from
@@ -255,7 +265,7 @@ function persistSave({ force = false } = {}) {
     RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
   }
   if (!force && RUNTIME.session) {
-    const position = RUNTIME.session.worldPosition?.();
+    const position = positionOverride === undefined ? RUNTIME.session.worldPosition?.() : positionOverride;
     if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
   const result = writeSave(RUNTIME.save, undefined, { force });
@@ -553,14 +563,34 @@ function handleHomeAction(action, context = {}) {
       }
       // Opening 2B is also carrying the two boxes in; the move-in checklist then
       // has what it needs for the recording corner without a separate fetch trip.
-      if (!apartment.movedIn.includes('boxes')) {
-        applyApartmentMove('boxes');
+      if (apartment.movedIn.includes('boxes')) return;
+      const before = RUNTIME.save;
+      const result = applyApartmentMove('boxes');
+      const arrival = firstNightArrival(before, result, context);
+      if (arrival) RUNTIME.hud?.showToast?.(arrival, 6.5);
+      return;
+    }
+    if (action === 'first-night-close') {
+      if (RUNTIME.session?.sceneName !== 'apartments') return;
+      const previous = RUNTIME.save;
+      const result = finishFirstNight(previous, { position: context.position });
+      if (!result.ok || result.already) return;
+      RUNTIME.save = result.save;
+      if (!persistSave()?.ok) {
+        RUNTIME.save = previous;
+        RUNTIME.hud?.showToast?.('Moving Day has not closed. The game could not save your choice.', 5);
+        return;
       }
-      RUNTIME.hud?.showToast?.('2B. The door sticks, then gives. You put the boxes by the kitchen wall.', 4);
+      RUNTIME.hud?.setSave?.(RUNTIME.save);
+      syncInterfaceSave(RUNTIME.session, RUNTIME.save);
+      RUNTIME.hud?.showToast?.(result.line, 6);
       return;
     }
     if (['boxes', 'bed', 'kitchen'].includes(action)) {
-      applyApartmentMove(action);
+      const result = applyApartmentMove(action);
+      if (action === 'bed' && result.ok && !result.already && firstNightClosureStatus(RUNTIME.save) === 'ready') {
+        RUNTIME.hud?.showToast?.('The bed is ready. Rest here, or finish Moving Day by the 2B entry when you choose.', 5);
+      }
       return;
     }
     if (action === 'studio') {
@@ -574,7 +604,9 @@ function handleHomeAction(action, context = {}) {
       if (setup.ok && storyOffer(RUNTIME.save)) {
         RUNTIME.hud?.showToast?.('Your Meridian opportunity is ready · Phone → Missions → Continue Story', 6);
       }
-      if (setup.ok) RUNTIME.hud?.showToast?.('Interact with the recording corner again to open your studio.', 4);
+      if (setup.ok) RUNTIME.hud?.showToast?.(firstNightClosureStatus(RUNTIME.save) === 'ready'
+        ? 'Open your studio for a take, or finish Moving Day by the 2B entry when you choose.'
+        : 'Interact with the recording corner again to open your studio.', 5);
       return;
     }
     if (action === 'laundry') {
@@ -1863,14 +1895,70 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
+      onStreetballCooldown: (seconds) => {
+        RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
+        return RUNTIME.save;
+      },
+      onStreetballFinish: (game) => {
+        const previous = RUNTIME.save;
+        const result = settleStreetballGame(previous, game);
+        if (!result.ok || result.already) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok:false, reason: receipt.message || 'Match wasn’t saved. Try saving the result again.' };
+        }
+        return { ...result, save: RUNTIME.save };
+      },
+      onStreetballGear: (action, value) => {
+        const previous = RUNTIME.save;
+        const result = action === 'equip' ? equipStreetballGear(previous,value) : unequipStreetballGear(previous,value);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok:false, message: receipt.message || 'Gear wasn’t saved.' };
+        }
+        return { ...result, save:RUNTIME.save };
+      },
       onWorldClock: ({ hour, day, activeMinutes, seatedMinutes }) => {
-        RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes });
+        RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes, hour, day });
         RUNTIME.save = { ...RUNTIME.save, world: { ...(RUNTIME.save.world || {}), hour, day } };
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
+      onWorldTour: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyWorldTour(previous,action,payload,context);
+        if (!result.ok) return result;
+        RUNTIME.save=result.save;
+        const written=persistSave({positionOverride:result.position});
+        if (!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'Tour progress could not be saved; nothing moved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
       onPhone: (action, payload = {}) => {
+        if (action === 'exit78Trial') {
+          const session = RUNTIME.session;
+          const focus = document.activeElement;
+          import('./game/exit78-panel.js').then(({ openExit78Trial }) => {
+            if (session !== RUNTIME.session || !hud.phoneOpen || document.querySelector('.w-exit78')) return;
+            session.suspendForRace(true);
+            openExit78Trial({ onClose: () => {
+              session.suspendForRace(false);
+              focus?.focus?.();
+            } });
+          }).catch(() => {
+            session?.suspendForRace(false);
+            hud.showToast('Exit 78 could not open on this device. Your career is unchanged.', 4);
+          });
+          return RUNTIME.save;
+        }
         // Moving Day: using the phone is the second thing a new life does.
         markMovingDay('phone');
         const save = RUNTIME.save;
@@ -2018,6 +2106,19 @@ function startGame(missionId, options = {}) {
           } else {
             hud.showToast('That service is not available right now.', 3);
           }
+        } else if (action === 'installGarageTune') {
+          const result = installGarageTune(save, payload.id, payload.tune);
+          if (!result.ok) {
+            hud.showToast(result.reason, 3.4);
+            return RUNTIME.save;
+          }
+          RUNTIME.save = result.save;
+          const saved = persistSave();
+          if (!saved?.ok) RUNTIME.save = save;
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast(saved?.ok ? result.line : 'Tune was not saved; no cash was charged.', 4);
+          return RUNTIME.save;
         } else if (action === 'paintVehicle') {
           const result = paintVehicle(save, payload.id, payload.paint);
           if (result) {
@@ -2039,6 +2140,13 @@ function startGame(missionId, options = {}) {
           } else {
             hud.showToast(result.reason, 3);
           }
+        } else if (action === 'airportHustleStart') {
+          const result = startAirportHustle(save, {
+            ready: session.canStartAirportHustle?.() === true && !readRush(save).active,
+            day: save.world?.day ?? 1, hour: save.world?.hour ?? 12,
+          });
+          if (result.ok) next = result.save;
+          hud.showToast(result.line || result.reason, 4);
         } else if (action === 'rideAccept') {
           const result = acceptRideRequest(save, payload.id, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
           if (result.ok) {
@@ -2102,7 +2210,9 @@ function startGame(missionId, options = {}) {
             hud.showToast(result.reason, 3.6);
           }
         } else if (action === 'rushStart') {
-          const result = startRush(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          const result = readRide(save).active?.request?.airportHustle
+            ? { ok: false, reason: 'Complete the Airport Hustle fare before starting City Rush.' }
+            : startRush(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
           if (result.ok) {
             next = result.save;
             hud.showToast('City Rush live · five fares on the clock.', 3.4);
@@ -2209,6 +2319,7 @@ function startGame(missionId, options = {}) {
             hud.showToast(`UI scale: ${Math.round(uiScaleFor(next.settings.displayProfile, next.settings.uiScale) * 100)}%.`, 2.6);
           }
           if (payload.key === 'timeOfDay') session.setTimeOfDay(payload.value);
+          if (payload.key === 'realisticLighting') session.setRealisticLighting?.(payload.value === true);
           if (payload.key === 'weatherFx') session.setWeatherFx(payload.value);
           if (payload.key === 'reducedMotion') hud.showToast('Reduced motion applies to the next launch.', 3);
         } else if (action === 'openAssetLibrary') {
@@ -2267,10 +2378,11 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
       },
-      onFurnitureRoom: (draft, colliders) => {
-        if (!RUNTIME.save || RUNTIME.session?.sceneName !== 'apartments') return { ok: false, reason: 'Visit your apartment first.' };
+      onFurnitureRoom: (draft, colliders, unit='2b',player) => {
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':null;
+        if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
-        const result=changeRoom(previous,draft,{colliders});
+        const result=changeRoom(previous,draft,{colliders,unit,player});
         if(!result.ok)return result;
         RUNTIME.save=result.save;
         const written=persistSave();
@@ -2328,6 +2440,18 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
         }
       },
+      onMogulAction: (action, options, context) => {
+        const previous = RUNTIME.save;
+        const result = applyMogulAction(previous, action, options, context);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return { ok: false, reason: receipt.message || 'Could not save the label action.' };
+        }
+        return { ...result, save: RUNTIME.save };
+      },
       onStudioSession: (record) => {
         // The desk keeps its own book: title, tempo, tuning and chain, so the
         // console reopens onto the same session. No audio and no payout.
@@ -2336,6 +2460,7 @@ function startGame(missionId, options = {}) {
         RUNTIME.save = result.save;
         persistSave();
         hud.setSave?.(RUNTIME.save);
+        if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP', 3);
         return { ok: true, session: result.session };
       },
       onStudioRelease: (payload) => {

@@ -150,6 +150,11 @@ test('the Chester gate starts the local drive home at the Chester end', () => {
   assert.equal(session.guidance().remaining, 288, 'the trip home is the gate, not the next sign');
 
   place(session, 25, 10, Math.PI);
+  assert.equal(session.guidance().scene, 'scene-corridor', 'an off-road same-latitude position is not an entrance');
+
+  place(session, 0, 13, Math.PI);
+  assert.equal(session.guidance().scene, 'scene-corridor', 'stay in the corridor before crossing the paved gate');
+  place(session, 0, 10, Math.PI);
   const arrived = session.guidance();
   assert.equal(arrived.scene, 'scene-neighborhood', 'the return gate loads Main Street');
   assert.match(arrived.destination, /Chester/);

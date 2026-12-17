@@ -10,6 +10,56 @@ import { inspectSkinWeights, validateRigDescriptor } from '../character/rig.js';
 const GLB_MAGIC = 0x46546c67;
 const GLB_JSON = 0x4e4f534a;
 const GLB_BIN = 0x004e4942;
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const GLTF_OBJECT_LISTS = ['scenes', 'nodes', 'meshes', 'buffers', 'bufferViews', 'accessors',
+  'materials', 'textures', 'images', 'samplers', 'cameras', 'skins', 'animations'];
+
+function validateDocumentShape(doc) {
+  if (!isRecord(doc)) return ['The glTF JSON must be an object.'];
+  if (!isRecord(doc.asset)) return ['asset must be an object containing the glTF version.'];
+
+  function list(owner, key, prefix = '', objects = true) {
+    if (!Object.hasOwn(owner, key)) return null;
+    const path = prefix + key;
+    if (!Array.isArray(owner[key])) return `${path} must be an array.`;
+    if (objects) {
+      for (const [index, item] of owner[key].entries()) {
+        if (!isRecord(item)) return `${path}[${index}] must be an object.`;
+      }
+    }
+    return null;
+  }
+
+  for (const key of GLTF_OBJECT_LISTS) {
+    const error = list(doc, key);
+    if (error) return [error];
+  }
+  const nested = [
+    ['scenes', 'nodes', false], ['nodes', 'children', false], ['skins', 'joints', false],
+    ['meshes', 'primitives', true], ['animations', 'samplers', true], ['animations', 'channels', true],
+  ];
+  for (const [parent, key, objects] of nested) {
+    for (const [index, item] of (doc[parent] || []).entries()) {
+      const error = list(item, key, `${parent}[${index}].`, objects);
+      if (error) return [error];
+    }
+  }
+  for (const [i, mesh] of (doc.meshes || []).entries()) {
+    for (const [j, primitive] of (mesh.primitives || []).entries()) {
+      if (Object.hasOwn(primitive, 'attributes') && !isRecord(primitive.attributes)) {
+        return [`meshes[${i}].primitives[${j}].attributes must be an object.`];
+      }
+    }
+  }
+  for (const key of ['buffers', 'images']) {
+    for (const [index, resource] of (doc[key] || []).entries()) {
+      if (Object.hasOwn(resource, 'uri') && typeof resource.uri !== 'string') {
+        return [`${key}[${index}].uri must be a string.`];
+      }
+    }
+  }
+  return [];
+}
 
 function toBytes(input) {
   if (input instanceof ArrayBuffer) return new Uint8Array(input);
@@ -75,8 +125,9 @@ function externalResources(doc) {
 function validateDocument(doc, { container = 'gltf', binChunk = 0 } = {}) {
   const errors = [];
   const warnings = [];
-  if (!doc || typeof doc !== 'object') {
-    return { ok: false, container, errors: ['The glTF JSON payload is missing or malformed.'], warnings, stats: documentStats(null) };
+  const shapeErrors = validateDocumentShape(doc);
+  if (shapeErrors.length) {
+    return { ok: false, container, errors: shapeErrors, warnings, external: [], stats: documentStats(null) };
   }
   if (String(doc.asset?.version || '') !== '2.0') {
     errors.push(`Unsupported glTF version "${doc.asset?.version || 'missing'}"; version 2.0 is required.`);

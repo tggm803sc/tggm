@@ -10,6 +10,7 @@
 import { readSlice, writeSlice } from './life-save.js';
 import { readApartment } from './apartments.js';
 import { readProducer } from './producer.js';
+import { activeMoodlets, grantMoodlet, studioMoodletBonus } from './moodlets.js';
 import { DEFAULT_NEEDS, normalizeNeeds, needEffects, needMood } from './needs.js';
 
 const activity = (row) => ({
@@ -23,6 +24,17 @@ const activity = (row) => ({
 });
 
 export const ACTIVITIES = Object.freeze([
+  activity({
+    id: 'tidy-apartment',
+    label: 'Tidy Apartment 2B',
+    kind: 'chore',
+    venue: 'Apartment 2B',
+    open: [0, 24],
+    minutes: 20,
+    requires: '2b-keys',
+    effects: { comfort: 8, inspiration: 8, stress: -4 },
+    detail: 'Clear the desk and put the room back in order. A clean room sparks inspiration.',
+  }),
   activity({
     id: 'diner-breakfast',
     label: 'Breakfast at the Chester diner',
@@ -251,6 +263,10 @@ function requirementCheck(save, activity) {
   if (activity.requires === 'apartment' && !readApartment(save).lease) {
     return { ok: false, reason: 'That needs your own place. Sign a lease at 721 East.' };
   }
+  if (activity.requires === '2b-keys') {
+    const apartment = readApartment(save);
+    if (apartment.lease?.unitId !== '2b' || !apartment.keys) return { ok: false, reason: 'Pick up your Apartment 2B keys first.' };
+  }
   if (activity.requires === 'take' && !readProducer(save).takes.length) {
     return { ok: false, reason: 'Record a take before you play the corner.' };
   }
@@ -295,7 +311,7 @@ export function doActivity(save, id, { hour = 12, day = 1, at = Date.now() } = {
     xp: Math.round(Number(save.profile?.xp) || 0) + xp,
   };
   const entry = { id, at, day, hour, cost, cashGain, minutes: row.minutes };
-  const next = writeActivities(
+  let next = writeActivities(
     { ...save, profile },
     {
       stats,
@@ -307,6 +323,9 @@ export function doActivity(save, id, { hour = 12, day = 1, at = Date.now() } = {
     `activity:${id}`,
     at,
   );
+  if (id === 'tidy-apartment' || id === 'diner-breakfast') {
+    next = grantMoodlet(next, id === 'tidy-apartment' ? 'inspired' : 'energized', { hour, day }, at);
+  }
   return {
     ok: true,
     save: next,
@@ -323,6 +342,8 @@ export function citySummary(save, { hour = 12, day = 1 } = {}) {
   return {
     ...activities,
     moodlet: needMood(activities.stats),
+    activeMoodlets: activeMoodlets(save, { hour, day }),
+    studioMoodletBonus: studioMoodletBonus(save, { hour, day }),
     rows,
     openNow: rows.filter((row) => row.enabled).length,
     total: rows.length,

@@ -17,6 +17,7 @@ import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
+import { CHESTER_COURT, buildStreetballCourt } from './streetball-venues.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { attachRealPlace } from '../geo/district.js';
 import { bindTravelRoadTextures, travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
@@ -49,7 +50,6 @@ const STORE_AWNING = pbrMaterial('fabric', { roughness: 0.85, metalness: 0.0 });
 const STREET_SLAB = pbrMaterial('concrete', { roughness: 0.95, metalness: 0.02 });
 const TREE_TRUNK = pbrMaterial('concrete-rough', { color: 0x3d2c22, roughness: 0.95, metalness: 0.0 });
 const TREE_LEAF = pbrMaterial('grass', { roughness: 1.0, metalness: 0.0 });
-const PARK_COURT = pbrMaterial('asphalt', { roughness: 0.94, metalness: 0.0 });
 const BUS_STOP_POLE = pbrMaterial('steel-dark', { roughness: 0.6, metalness: 0.7 });
 const BUS_STOP_SIGN = pbrMaterial('steel', { roughness: 0.3, metalness: 0.72 });
 // Exterior dressing shared by every house and the street. One material each, so
@@ -422,11 +422,6 @@ function tree(root, x, z, scale = 1) {
 }
 
 function playArea(root) {
-  slab(root, { x: PARK.x, z: PARK.z, w: 12, d: 8, color: '#3a5f45', name: 'park-court' });
-  root.add(box(0.2, 3.2, 0.2, BUS_STOP_POLE, [PARK.x - 5.4, 1.6, PARK.z]));
-  root.add(box(0.2, 3.2, 0.2, BUS_STOP_POLE, [PARK.x + 5.4, 1.6, PARK.z]));
-  root.add(box(0.5, 0.7, 0.08, pbrMaterial('plaster', { color: 0xd8d2c4, roughness: 0.8 }), [PARK.x - 5.0, 3.0, PARK.z]));
-  root.add(box(0.5, 0.7, 0.08, pbrMaterial('plaster', { color: 0xd8d2c4, roughness: 0.8 }), [PARK.x + 5.0, 3.0, PARK.z]));
   for (const offset of [-7, -4, 4, 7]) {
     root.add(box(1.8, 0.5, 0.6, HOUSE_PORCH, [PARK.x + offset, 0.25, PARK.z + 6]));
   }
@@ -728,6 +723,8 @@ export function buildNeighbourhood({ settings = {} } = {}) {
   root.add(market.door.group);
   STORES.filter((row) => row !== marketRow).forEach((row) => store(root, colliders, row));
   const anchors = NEIGHBORHOOD_ANCHORS.map((anchor) => anchor.id === 'market' ? MARKET.checkout : anchor);
+  const streetballCourt = buildStreetballCourt(root, CHESTER_COURT);
+  colliders.push(...streetballCourt.colliders);
   playArea(root);
   streetDressing(root);
 
@@ -859,10 +856,11 @@ export function buildNeighbourhood({ settings = {} } = {}) {
     bounds: { minX: -66, maxX: 78, minZ: -12, maxZ: 42 },
     exitRoute: TOWN_EXIT,
     homeAnchors: anchors,
+    streetballVenues: [CHESTER_COURT],
     doors: [market.door],
     weatherExclusions: [market.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
-    grounds,
+    grounds: [...grounds, ...streetballCourt.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -881,6 +879,7 @@ export function buildNeighbourhood({ settings = {} } = {}) {
       ],
       zones: [
         ...anchors.map((row) => ({ x:row.x, z:row.z, r:row.radius, label:row.label })),
+        { x: CHESTER_COURT.x, z: CHESTER_COURT.z, r: CHESTER_COURT.radius, label: CHESTER_COURT.label },
         { x:lot.x, z:lot.z, r:3, label:lot.label },
       ],
     },
