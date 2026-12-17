@@ -33,7 +33,7 @@ import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
 import { readBatchBConvoy } from '../batch-b-convoy.js';
 import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
-import { homeRoomAt } from './family-home.js';
+import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
 import { buildConnectedChester } from './connected-chester.js';
 import { addChapterOneShelf } from './chapter-one-props.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
@@ -3841,6 +3841,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
+  function movingDayBreakfastPending() {
+    const entry = save.world?.entry;
+    return entry?.stage === 'family-home' && !entry.movingDay?.done?.includes('breakfast');
+  }
+
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     const chester=onChesterLot();
@@ -3858,10 +3863,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A nearby dining chair is optional; don't consume the opening breakfast
     // interaction while Jordan is standing within reach of the table.
     if (familyInterior && !currentMissionId && footState.grounded &&
-        save.world?.entry?.stage === 'family-home' &&
-        !save.world.entry.movingDay?.done?.includes('breakfast')) {
+        movingDayBreakfastPending()) {
       const breakfast = sceneInfo?.homeAnchors?.find(anchor => anchor.id === 'breakfast');
-      if (breakfast && distance(player, breakfast) <= breakfast.radius) {
+      if (breakfast && (canReachFamilyBreakfast(player.x, localZ) || distance(player, breakfast) <= breakfast.radius)) {
         offerHomeAnchor(breakfast);
         return;
       }
@@ -6480,13 +6484,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function nextSeatedAction(){
     if(!seatedChoices||furnitureSeat?.phase!=='seated'||furnitureSeat.seat.kind==='sleep')return null;
+    // Read reach from Jordan's seated body, not the standing capsule.
+    // Objective completion is independent of the once-per-day meal reward.
+    const seat = furnitureSeat.seat;
+    if (onChesterLot() && movingDayBreakfastPending() && !seatedChoices.done.has('eat') &&
+        canReachFamilyBreakfast(seat.x, familyLocalZ(seat.z))) {
+      return {kind:'eat', label:'Eat something'};
+    }
     if(elapsed>=seatedChoices.after){
       const unit=decorateHomeUnit(true);
       if(!unit)return null;
       const home=onChesterLot();
       const apartment=currentSceneId==='scene-apartments';
       const shift=(unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT)?sceneInfo.familyPlotOffsetZ??0:0;
-      const seat=furnitureSeat.seat;
       seatedChoices.actions=seatedFurnitureActions({
         seat:shift?{...seat,z:seat.z-shift}:seat,
         room:sceneInfo?.playerFurnitureByUnit?.[unit]?.room||{unit,items:[]},

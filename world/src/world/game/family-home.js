@@ -78,6 +78,16 @@ export function homeRoomAt(x, z) {
   return HOME_ROOMS.find((room) => inside(room, x, z)) || null;
 }
 
+const BREAKFAST_PLATE_X = Object.freeze([5.63, 6.31]);
+const BREAKFAST_PLATE_Z = 4.55;
+const BREAKFAST_REACH = HOME_ANCHORS.find(anchor => anchor.id === 'breakfast').radius;
+
+export function canReachFamilyBreakfast(x, z) {
+  return homeRoomAt(x, z)?.id === 'kitchen' && BREAKFAST_PLATE_X.some(
+    plateX => Math.hypot(x - plateX, z - BREAKFAST_PLATE_Z) <= BREAKFAST_REACH,
+  );
+}
+
 function floorSlab(room, y = 0, finish = null) {
   const width = room.maxX - room.minX;
   const depth = room.maxZ - room.minZ;
@@ -713,8 +723,8 @@ function kitchen(root, colliders, withLight) {
     root.add(mesh);
     return mesh;
   };
-  for (const x of [5.63, 6.31]) {
-    addDish(new THREE.CylinderGeometry(0.13, 0.103, 0.022, 20), ceramic, x, 0.751, 4.55);
+  for (const x of BREAKFAST_PLATE_X) {
+    addDish(new THREE.CylinderGeometry(0.13, 0.103, 0.022, 20), ceramic, x, 0.751, BREAKFAST_PLATE_Z);
     addDish(new THREE.CylinderGeometry(0.042, 0.035, 0.10, 16), ceramic, x + 0.18, 0.792, 4.66);
     addDish(new THREE.CircleGeometry(0.033, 16), espresso, x + 0.18, 0.843, 4.66).rotation.x = -Math.PI / 2;
     addDish(new THREE.TorusGeometry(0.029, 0.0075, 6, 14), ceramic, x + 0.229, 0.802, 4.66);

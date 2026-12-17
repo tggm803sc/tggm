@@ -101,6 +101,20 @@ try {
  try{await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player===null);}
  finally{await page.keyboard.up('w');}
 
+ // Start just outside meal range but within the dining chair's approach.
+ // Once seated, ACT must eat without standing up or paying twice.
+ await open(ready,5.30,2.98,{mobile:true,reducedMotion:'reduce'});
+ await page.getByRole('button',{name:/sit on the dining chair/i}).tap();
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
+ await page.getByRole('button',{name:/eat something/i}).tap();
+ await page.waitForFunction(()=>{
+  const {save,session}=window.__TGG_WORLD__;
+  return save.world.entry.movingDay.done.includes('breakfast') &&
+    Number.isInteger(save.world.life?.family?.mealDay) &&
+    session.debugSeating().player?.phase==='seated';
+ });
+ assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
+
  await open(base,-1,4.55);
  await page.keyboard.press('b');
  const dialog=page.getByRole('dialog',{name:/Chester Family House .* Build and Buy/});
@@ -128,8 +142,8 @@ try {
  await page.screenshot({path:out+'/chester-build-motion-preview.png'});
  assert.deepEqual(failures,[]);
  await writeFile(out+'/chester-item-motion.json',JSON.stringify({desktop:true,reducedMotionTouch:true,pickupFrames:active.length,
-  rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,familyMeal:true,unchangedRegularSave:true},null,2));
- console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and breakfast priority/sit/stand');
+  rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,familyMeal:true,seatedTouchMeal:true,unchangedRegularSave:true},null,2));
+ console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and breakfast priority/sit/stand/seated ACT');
 } catch(error) {
  console.error(error);
  console.error(await page?.evaluate(()=>({pose:window.__TGG_WORLD__?.session?.debugPose?.(),hud:document.querySelector('.w-prompt')?.textContent})).catch(()=>null));
