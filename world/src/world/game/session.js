@@ -6393,6 +6393,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }});
     return Boolean(radioDialog);
   }
+  hud.setRadioAction?.(showWorldRadio);
+  hud.setRadioStation?.(worldRadio.snapshot().station);
   function nearestRadioSpeaker(range='radius'){
     const p=mode==='vehicle'?vanState:player;
     return radioSpeakers.find(speaker=>distance(p,speaker)<=speaker[range])||null;
@@ -6406,7 +6408,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
-    const playing=worldRadio.snapshot().audible;
+    const station=worldRadio.snapshot();
+    hud.setRadioStation?.(station.station);
+    const playing=station.audible;
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -6996,9 +7000,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       map: { ...sceneInfo.map, roads: mapRoadRects(sceneInfo.map.roads || []) },
       player,
       van: mode === 'vehicle' ? vanState : null,
-      mission: mission?.title,
       scene: sceneLabel(),
-      heading: player.heading,
+      heading: mode === 'vehicle' ? vanState.heading : player.heading,
       markers: [
         ...(sceneInfo.map.markers || []),
         ...placePins,
@@ -9052,8 +9055,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
-      if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
-        speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
+      if(showRoadInstruments) hud.updateDrivingData?.({
+        speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,direction:instrumentState.direction,
       });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
       if (vanMesh?.userData?.cockpitHands) {
