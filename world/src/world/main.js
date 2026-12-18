@@ -1,8 +1,10 @@
-import { settleMeteredFuel } from './garage-metered-fuel.js';
+import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
+import { applyDarkDays } from './story/dark-days.js';
 import { finishChesterCooking } from './life/home-cooking.js';
 import './game/world-radio.css';
 import { worldRadioStation } from './game/world-radio-program.js';
+import { applyCrewHangout } from './crew-hangouts.js';
 import { addWorldReaction, recordReleasedTracks, recordCypherWin, recordPickupWin, recordI77Milestone } from './life/world-reactions.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
@@ -2002,27 +2004,6 @@ function startGame(missionId, options = {}) {
         }
         return { ok: true, save: RUNTIME.save };
       },
-      onDistrictHeat: districtHeat => {
-        const previous = RUNTIME.save;
-        RUNTIME.save = {...previous,world:{...previous.world,districtHeat}};
-        const receipt = persistSave();
-        if(!receipt.ok) { RUNTIME.save = previous; return null; }
-        return RUNTIME.save;
-      },
-      onPalmettoFuel: meter => {
-        const previous = RUNTIME.save;
-        const result = settleMeteredFuel(previous,meter);
-        if (!result.ok) return result;
-        RUNTIME.save = result.save;
-        const receipt = persistSave();
-        if (!receipt.ok) {
-          RUNTIME.save = previous;
-          return {ok:false,reason:receipt.message || 'Fuel was not saved; your wallet is unchanged.'};
-        }
-        hud.setSave(RUNTIME.save);
-        hud.refreshPhone();
-        return {...result,save:RUNTIME.save};
-      },
       onCypherDuelFinish: battle => {
         const previous=RUNTIME.save;
         const result=settleCypherBattle(previous,battle);
@@ -2064,11 +2045,26 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onCrewHangout: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyCrewHangout(previous,action,payload,context);
+        if(!result.ok) return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt?.message || 'The meetup could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
       onStreetballFinish: (game) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
-        RUNTIME.save = recordPickupWin(result.save, game);
+        const planId=game.crewGuest?.id;
+        const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
+        RUNTIME.save = recordPickupWin(social?.ok ? social.save : result.save, game);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -2106,6 +2102,30 @@ function startGame(missionId, options = {}) {
           return { ok: false, reason: receipt.message || 'The convoy result could not be saved.' };
         }
         return { ...result, save: RUNTIME.save };
+      },
+      onNextAlbums: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyNextAlbums(previous,action,payload,context);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'The chapter could not be saved; nothing changed.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onDarkDays: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyDarkDays(previous,action,payload,context);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'Dark Days could not save; nothing changed.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onWorldTour: (action,payload,context) => {
         const previous=RUNTIME.save;
