@@ -1,4 +1,5 @@
 import {Group} from 'three';
+import {buildChesterSpringsteenVillage,CHESTER_SPRINGSTEEN} from './chester-springsteen-village.js';
 import {buildGadsdenFreightDepot,GADSDEN_DEPOT} from './chester-gadsden-depot.js';
 import {buildChesterCarmelChurch,CHESTER_CARMEL} from './chester-carmel-church.js';
 import {buildChesterKumlerExterior,CHESTER_KUMLER_SITE} from './chester-kumler-hall.js';
@@ -16,6 +17,7 @@ export function buildEastChesterHeritage(settings) {
   entry.push([GADSDEN_DEPOT,{...depot, buildings:[GADSDEN_DEPOT.footprint],
     places:[{id:GADSDEN_DEPOT.id,...GADSDEN_DEPOT.exhibit,action:'Read the Gadsden freight depot exhibit',
       text:'Southern Railway Freight Depot · The surviving roof core preserves hand-hewn rafters. The state survey dates this Gadsden Street freight shed to about 1855.'}]}]);
+  entry.push([{...CHESTER_SPRINGSTEEN,...CHESTER_SPRINGSTEEN.marker},buildChesterSpringsteenVillage()]);
   for(const [,place] of entry)root.add(place.root);
   return {
     root,
