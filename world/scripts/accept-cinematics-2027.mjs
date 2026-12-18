@@ -195,15 +195,17 @@ await page.waitForTimeout(400);
 await openPause();
 await page.evaluate(() => {
   const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
-  window.__fakePad = { connected: true, axes: [0, 0, 0, 0], buttons, vibrationActuator: null };
+  window.__fakePad = { connected: true, index: 0, mapping: 'standard', id: 'Cinematic standard Xbox fixture',
+    axes: [0, 0, 0, 0], buttons, vibrationActuator: null };
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [window.__fakePad] });
 });
-await page.waitForFunction(() => document.body.classList.contains('w-controller'), null, { timeout: 12000 });
 // Keep the real simulated D-pad press down until the running game reports
 // focus. On a software renderer a fixed tap can land between frame polls.
 await page.evaluate(() => { window.__fakePad.buttons[13].pressed = true; });
 try {
-  await page.waitForFunction(() => document.activeElement?.classList.contains('w-pad-focus'), null, { timeout: 12000 });
+  // Presence alone does not switch the device mode. A genuine held input does.
+  await page.waitForFunction(() => document.body.classList.contains('w-controller') &&
+    document.activeElement?.classList.contains('w-pad-focus'), null, { timeout: 12000 });
 } finally {
   await page.evaluate(() => { window.__fakePad.buttons[13].pressed = false; });
 }
