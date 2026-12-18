@@ -7,7 +7,10 @@
  * retrieved and settings are written to the save.
  */
 
+import releaseIndex from '../story/dark-days-release-index.json' with { type: 'json' };
+import { mountDarkDaysLocalAudio } from './dark-days-local-audio.js';
 import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
+import { CREW_HANGOUT_CONTACTS } from '../crew-hangouts.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
@@ -738,6 +741,26 @@ function relationshipBlock(relationship) {
   );
 }
 
+function crewHangoutCard({data,contactId,act}) {
+  const view=data.crewHangout;
+  if(!view || !Object.hasOwn(CREW_HANGOUT_CONTACTS,contactId))return null;
+  const plan=view.current;
+  const card=h('section',{class:'w-contact-card','aria-label':'Crew hangouts'},
+    h('div',{},h('h4',{text:'Crew hangouts'}),
+      h('p',{class:'w-phone-sub',text:plan ? (view.options[plan.kind]?.title||'Meetup')+' · '+(plan.stage==='riding'?'Riding together':'Booked')
+        : !view.free ? 'Available in free roam.' : view.connected===contactId ? 'Pick a meetup.' : 'Call this contact to plan a meetup.'})));
+  if(plan?.contactId===contactId) {
+    card.append(h('button',{class:'w-btn',type:'button',text:'Route to meetup',onclick:()=>act('routeCrewHangout')}),
+      h('button',{class:'w-btn',type:'button',text:'Cancel meetup',onclick:()=>act('cancelCrewHangout')}));
+  } else if(!plan&&view.free&&view.connected===contactId) {
+    const row=h('div',{class:'w-phone-actions'});
+    Object.entries(view.options).forEach(([kind,option])=>row.append(h('button',{class:'w-btn',type:'button',
+      text:option.label,onclick:()=>act('planCrewHangout',{kind,contactId})})));
+    card.append(row);
+  }
+  return card;
+}
+
 function renderContactDetail({ data, contactId, act, nav }) {
   const contact = data.contacts.find((entry) => entry.id === contactId);
   if (!contact) return emptyNote('Contact not found.');
@@ -755,13 +778,15 @@ function renderContactDetail({ data, contactId, act, nav }) {
     h(
       'div',
       { class: 'w-phone-actions' },
-      h('button', { class: 'w-btn primary', type: 'button', text: 'Message', onclick: () => act('openThread', { contactId: contact.id }) }),
+      contact.id!=='dante-story' ? h('button', { class: 'w-btn primary', type: 'button', text: 'Message', onclick: () => act('openThread', { contactId: contact.id }) }) : null,
       h('button', { class: 'w-btn', type: 'button', text: 'Call', onclick: () => act('call', { contactId: contact.id }) }),
       contact.venueId
         ? h('button', { class: 'w-btn', type: 'button', text: 'Navigate', onclick: () => nav(`venue:${contact.venueId}`) })
         : null,
     ),
   );
+  const crew=crewHangoutCard({data,contactId,act});
+  if(crew)wrap.append(crew);
   const thread = data.phone.threads.find((entry) => entry.contactId === contact.id);
   if (thread?.messages?.length) {
     wrap.append(
@@ -945,12 +970,58 @@ function renderCustomMusic(data, act) {
   );
 }
 
+function darkDaysIndex(){
+  const index=h('details',{class:'w-phone-card'},
+    h('summary',{text:'The Dark Days · Release library'}),
+    h('p',{class:'w-phone-sub',text:'Suggested uses for 21 verified release titles. Album/EP metadata is not a playable track list.'}),
+    ...releaseIndex.groups.map(group=>h('section',{},h('h4',{text:group.name}),
+      h('ul',{class:'w-phone-list'},...group.releases.map(title=>h('li',{text:title}))))));
+  index.append(mountDarkDaysLocalAudio(index.ownerDocument));
+  return index;
+}
+function darkDaysCard(board,act){
+  if(!board)return null;
+  return h('section',{class:'w-phone-card','aria-label':'The Dark Days'},
+    h('h4',{text:'The Dark Days · '+board.completed+'/6 complete'}),
+    board.scene?h('p',{class:'w-phone-sub',text:board.scene.label}):null,
+    board.scene?h('button',{class:'w-btn',type:'button',text:'Route current Dark Days objective',onclick:()=>act('darkDays',{kind:'route'})}):null,
+    ...board.rows.map(row=>h('div',{class:'w-mission-row'},
+      h('strong',{text:row.title}),
+      h('span',{class:'w-phone-sub',text:row.receipt?.branch?.gig??{
+        active:'Tracked',available:'Verse → Hook → Consequence',locked:'Finish the prior song first',complete:'Saved',
+      }[row.state]}),
+      row.state==='available'?h('button',{class:'w-btn',type:'button',text:'Track '+row.title,
+        onclick:()=>act('darkDays',{kind:'track',id:row.id})}):null,
+      row.receipt?.bonusKind&&!row.receipt.followUp?h('button',{class:'w-btn',type:'button',text:'Start '+row.receipt.branch.gig,
+        onclick:()=>act('darkDays',{kind:'gig',id:row.id})}):null)));
+}
+
+function nextAlbumsCard(board,act){
+  if(!board)return null;
+  const rows=board.rows??[];
+  return h('section',{class:'w-phone-card','aria-label':'Dark Spirits and Superstar Status'},
+    h('h4',{text:board.title+' · '+board.completed+'/'+(board.total??rows.length)}),
+    !board.unlocked?h('p',{class:'w-phone-sub',text:'Finish all six Dark Days missions to unlock the next chapter.'}):null,
+    board.scene?h('p',{class:'w-phone-sub',text:board.scene.line??board.scene.label}):null,
+    board.scene?h('button',{class:'w-btn',type:'button',text:'Route to next album objective',
+      onclick:()=>act('nextAlbums',{kind:'route'})}):null,
+    ...rows.map(row=>h('div',{class:'w-mission-row'},
+      h('strong',{text:row.title}),
+      h('span',{class:'w-phone-sub',text:row.receipt?.effect?.label??({
+        active:'Tracked',available:'Verse → Hook → Consequence',locked:'Complete the previous song',complete:'Saved',
+      }[row.state]??'')}),
+      row.state==='available'?h('button',{class:'w-btn',type:'button',text:'Track '+row.title,
+        onclick:()=>act('nextAlbums',{kind:'track',id:row.id})}):null)));
+}
+
 function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
   const music = renderCustomMusic(data, act);
   if (music) wrap.append(music);
+  if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex());
+  if(data.nextAlbums)wrap.append(nextAlbumsCard(data.nextAlbums,act));
   if (data.missions.nextStory && !active) {
     wrap.append(h('div', { class: 'w-phone-card' },
       h('h4', { text: 'YOUR NEXT CHAPTER' }),
@@ -1009,6 +1080,8 @@ function renderMissions({ data, act }) {
 function renderJobs({ data, act, nav }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Jobs', `Day ${data.day} · ${clockLabel(data.hour)}`));
+  if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act));
+  if(data.nextAlbums)wrap.append(nextAlbumsCard(data.nextAlbums,act));
   const firstGig = data.jobs?.firstGig;
   if (firstGig) {
     const complete = firstGig.state === 'complete';

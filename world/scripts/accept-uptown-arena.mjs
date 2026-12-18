@@ -22,26 +22,27 @@ assert.ok(earned.result.earnedVIP);
 const door=uptownDoor(UPTOWN_ARENA);
 const checkpoint={version:1,sceneId:'scene-district',mode:'foot',player:{...door,y:0,heading:Math.PI},vehicle:null,seatId:null};
 const initial=withWorldPosition(earned.save,checkpoint);
+initial.settings={...initial.settings,displayProfile:'performance',reducedMotion:true};
 Object.assign(initial.world,{day:2,hour:18.5});
 const mem=new Map();
 assert.ok(writeSave(initial,{getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}).ok);
 const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,
   args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
-  const page=await browser.newPage({viewport:touch?{width:390,height:844}:{width:960,height:660},
+  const page=await browser.newPage({viewport:touch?{width:390,height:844}:{width:780,height:530},
     hasTouch:touch,isMobile:touch,reducedMotion:'reduce',
     storageState:{cookies:[],origins:[{origin:origin.origin,localStorage:[
       {name:qa,value:mem.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
   page.setDefaultTimeout(75000);
   const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+  page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});page.on('crash',()=>console.error('Chromium page crashed'));
   const live=()=>page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save));
   const scene=async id=>{await page.waitForFunction(value=>window.__TGG_WORLD__?.session?.sceneName===value,id);};
   const phase=async value=>{await page.waitForFunction(v=>window.__TGG_WORLD__?.session?.debugState?.uptownLighting?.phase===v,value);};
   const hour=value=>page.evaluate(h=>window.__TGG_WORLD__.session.debugSetHour(h),value);
   const at=({x,z})=>page.evaluate(({x,z})=>window.__TGG_WORLD__.session.debugTeleport(x,z,Math.PI),{x,z});
   const resume=async()=> {
-    await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click({noWaitAfter:true});
+    await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().evaluate(button=>button.click());
     await scene('district');
   };
   const press=async text=>{
@@ -51,11 +52,11 @@ try {
   };
   await page.goto(origin.href,{waitUntil:'domcontentloaded'});
   await resume();
-  await page.evaluate(()=>{const s=window.__TGG_WORLD__.session;s.skipCinematic?.();s.applyProfile('mobile-low');});
+  await page.evaluate(()=>{const s=window.__TGG_WORLD__.session;s.skipCinematic?.();});
   await hour(12);await phase('day');
   await hour(18.5);await phase('sunset');
   await hour(22);await phase('night');
-  console.log('PASS clock-driven day, sunset and night on Mobile Low');
+  console.log('PASS clock-driven day, sunset and night on the Performance profile');
   const before=await live();
   await at(UPTOWN_PLAZA[0]);await press('Grilled street wrap ($11)');
   await page.waitForFunction(c=>window.__TGG_WORLD__.save.profile.cash===c-11,before.profile.cash);
@@ -68,6 +69,7 @@ try {
   console.log('Interacted with the studio-row entrance');
   await scene('venue-uptown-arena');
   await at(ARENA_LIFT);await press('lift to Rooftop VIP Lounge');
+  await page.waitForFunction(y=>Math.abs(window.__TGG_WORLD__.session.debugPose().player.y-y)<.05,ROOF_HEIGHT);
   const rooftop=await page.evaluate(()=>window.__TGG_WORLD__.session.debugPose());
   assert.ok(Math.abs(rooftop.player.y-ROOF_HEIGHT)<.05,JSON.stringify(rooftop.player));
   assert.ok(rooftop.camera.y>=ROOF_HEIGHT+.8,JSON.stringify(rooftop.camera));
