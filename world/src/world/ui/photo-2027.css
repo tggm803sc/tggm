@@ -206,3 +206,70 @@
   .w-photo-actions { justify-content: flex-end; }
   .w-photo-filter, .w-photo-btn { padding: 10px 11px; font-size: 9px; }
 }
+
+.w-photo-touch-area {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.w-photo-touch-area:active { cursor: grabbing; }
+.w-photo-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 7px 12px;
+  bottom: env(safe-area-inset-bottom);
+}
+.w-photo-tools .w-photo-lens {
+  grid-column: 1 / -1;
+  max-width: min(100%, 580px);
+  color: #edf1f8;
+  background: rgba(9,16,29,.94);
+  border: 1px solid rgba(168,191,222,.28);
+  border-radius: 9px;
+  padding: 0 9px;
+}
+.w-photo-lens summary {
+  cursor: pointer;
+  display: list-item;
+  min-height: 42px;
+  padding: 10px 4px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.w-photo-lens-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 12px;
+  padding: 0 4px 8px;
+  font-size: 12px;
+}
+.w-photo-orbits, .w-photo-depth-toggle, .w-photo-lens-status { grid-column: 1 / -1; }
+.w-photo-orbits { display: flex; flex-wrap: wrap; gap: 4px; }
+.w-photo-orbits .w-photo-btn { padding: 0 8px; border-radius: 6px; }
+.w-photo-orbits .w-photo-btn:not([data-orbit='reset']) { width: 44px; font-size: 15px; }
+.w-photo-btn, .w-photo-filter { min-height: 44px; border-radius: 7px; }
+.w-photo-range { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 4px; }
+.w-photo-range input { grid-column: 1 / -1; min-width: 0; width: 100%; min-height: 26px; }
+.w-photo-range output { font-variant-numeric: tabular-nums; color: #f2cd93; white-space: nowrap; }
+.w-photo-depth-toggle { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
+.w-photo-depth-toggle input { width: 18px; height: 18px; }
+.w-photo-lens-status { color: #c1ccdc; margin: 0; font-size: 11px; }
+.w-photo-lens input, .w-photo-lens summary { accent-color: #e7b76a; }
+.w-photo-lens input:focus-visible, .w-photo-lens summary:focus-visible {
+  outline: 2px solid #f3c785;
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  .w-photo-tools { grid-template-columns: minmax(0, 1fr); padding: 8px 12px; }
+  .w-photo-filters { gap: 4px; }
+  .w-photo-filter { padding: 5px 8px; }
+  .w-photo-lens-grid { max-height: min(34dvh, 280px); overflow: auto; }
+  .w-photo-tools .w-photo-btn, .w-photo-tools .w-photo-filter { backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .w-photo-flash.fire { animation: none; }
+  .w-photo-btn, .w-photo-filter { transition: none; }
+}
