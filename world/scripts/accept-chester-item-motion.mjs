@@ -154,6 +154,7 @@ try {
  await open(base,-1,4.55);
  await page.keyboard.press('b');
  const dialog=page.getByRole('dialog',{name:/Chester Family House .* Build and Buy/});
+ await dialog.getByRole('button',{name:'2D Floor Plan',exact:true}).click();
  await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('flat-screen-tv');
  const first=dialog.getByRole('button',{name:'Grid -2.25, 6.25',exact:true});
  await first.press('Enter');

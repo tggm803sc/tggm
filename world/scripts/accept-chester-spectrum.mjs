@@ -59,6 +59,7 @@ try {
    await page.getByRole('button',{name:'Decorate House: Build / Buy'}).waitFor();
    await page.keyboard.press('b');
    const dialog=page.getByRole('dialog',{name:label+' Build and Buy'});await dialog.waitFor();
+   await dialog.getByRole('button',{name:'2D Floor Plan',exact:true}).click();
    await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption(SPECTRUM_ROUTER);
    await dialog.getByRole('button',{name:'Grid '+x+', '+z,exact:true}).click();
    await dialog.getByRole('button',{name:'Place / move',exact:true}).click();
