@@ -8,3 +8,7 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 - [ ] York County / Rock Hill: map and architecture pass.
 - [ ] Charlotte: map and architecture pass.
 - [ ] Additional South Carolina regions: define the next bounded region item before implementation.
+
+## Sports
+
+- [x] Statewide 3v3 Streetball & Pro-Am Leagues at Chester and West End ([PR #968](https://github.com/tggm803sc/tggm/pull/968)).

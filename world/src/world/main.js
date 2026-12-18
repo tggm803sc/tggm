@@ -1,3 +1,4 @@
+import { applyProAmGame, startNextProAmSeason } from './pro-am-league.js';
 import { keepChesterRehearsal } from './life/chester-rehearsal.js';
 import { applyActionOpening } from './action-opening.js';
 import { settleLiveCityEvent } from './live-city-events.js';
@@ -2215,14 +2216,26 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onProAmRestart: () => {
+        const previous=RUNTIME.save;
+        const result=startNextProAmSeason(previous);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(persistSave().ok)return {...result,save:RUNTIME.save};
+        RUNTIME.save=previous;
+        return {ok:false,reason:'The new Pro-Am season could not be saved.'};
+      },
       onStreetballFinish: (game,cityCallContext) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
+        const league=game.proAmFixtureId ? applyProAmGame(result.save,game) : null;
+        if(league&&!league.ok)return {...league,save:previous};
+        const matchSave=league?.save || result.save;
         const planId=game.crewGuest?.id;
-        const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
+        const social=planId ? applyCrewHangout(matchSave,'pickupDone',{id:planId,game},{free:true}) : null;
         const won=(Number(result.save.world.streetball?.wins)||0)>(Number(previous.world?.streetball?.wins)||0);
-        RUNTIME.save = withCityCallBonus(recordPickupWin(social?.ok ? social.save : result.save, game),
+        RUNTIME.save = withCityCallBonus(recordPickupWin(social?.ok ? social.save : matchSave, game),
           {family:'court',site:game.courtId,success:won,key:'court:'+game.id},cityCallContext);
         const receipt = persistSave();
         if (!receipt.ok) {
