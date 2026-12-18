@@ -1,3 +1,4 @@
+import { mountSodiumLenses } from './street-sodium.js';
 import { buildChesterCivicLandmarks,CHESTER_BURR_ROCK,markChesterCourthouse } from './chester-civic-landmarks.js';
 import { buildChesterHeritageVenues } from './chester-heritage-venues.js';
 import { buildWalnutRailroad,WALNUT_CROSSING } from './chester-walnut-railroad.js';
@@ -444,6 +445,7 @@ function streetDressing(root,colliders=null) {
   }
   root.add(instancedBoxes(LAMP_STEEL, posts, 'chester-street-lamps'));
   root.add(instancedBoxes(LAMP_GLOW, heads, 'chester-street-lamp-heads'));
+  root.userData.chesterLampPositions=heads.map(({x,y,z})=>({x,y,z}));
 
   // Hydrants and bins.
   const hydrants = [];
@@ -1063,6 +1065,11 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     },
   });
 
+  const sodium=mountSodiumLenses(root,['chester-street-lamp-heads','chester-loop-lamp-lenses','chester-downtown-architecture-lamp'],{
+    practicals:[...(root.userData.chesterLampPositions||[]),
+      ...architectureDowntown.plan.lamps.map(p=>({x:p.x,z:p.z,y:3.18}))],
+    light:!settings.mobile&&settings.detail!=='low'&&settings.dynamicLights>1,
+  });
   const grounds = [
     ...(includeStackhouse?[garageConcreteGround(-CHESTER_HOUSE_SETBACK)]:streetGrounds),
     { minX: CHESTER_BLOCK.west-6, maxX: CHESTER_BLOCK.east+2, minZ: CHESTER_BLOCK.north-4, maxZ: CHESTER_BLOCK.south+2, top: 0, y: 0, tag: 'ground' },
@@ -1118,6 +1125,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     neighbourhood: NEIGHBORHOOD,
     localTraffic,
     update(delta,context={}) {
+      sodium.update(context.hour,context.vehicle||context.player);
       exit65.update(delta,context);
       bypass.update(delta,context);
       downtownShoppers.update(delta,context);

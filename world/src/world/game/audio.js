@@ -21,8 +21,10 @@ const CHORD_NOTES = [
 ];
 const MELODY_NOTES = [440, 523.25, 493.88, 587.33, 440, 392, 523.25, 659.25];
 
-export function createAudio({ enabled = true, createContext = null } = {}) {
+export function createAudio({ enabled = true, createContext = null, deferUntilGesture = false } = {}) {
   let ctx = null;
+  let hasGesture = !deferUntilGesture;
+  let resuming = null;
   let master = null;
   let engine = null;
   // Tyre scrub and brake squeal are long-lived nodes that follow the vehicle
@@ -58,9 +60,9 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   };
 
   function ensure() {
-    if (muted) return null;
+    if (muted || !hasGesture) return null;
     if (ctx) {
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (!deferUntilGesture && ctx.state === 'suspended') ctx.resume().catch(() => {});
       return ctx;
     }
     const AudioCtor = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
@@ -78,10 +80,18 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   }
 
   function unlock() {
+    if (muted) return;
+    hasGesture = true;
     const context = ensure();
     if (!context) return;
     // iOS requires the resume to happen inside the gesture.
-    context.resume?.().catch(() => {});
+    if(context.state!=='running'&&context.state!=='closed'&&!resuming){
+      // Call resume directly in the gesture, never in a queued microtask.
+      // WebKit's interrupted state can recur after a call or screen lock.
+      try {
+        resuming=Promise.resolve(context.resume?.()).catch(()=>{}).finally(()=>{resuming=null;});
+      } catch {}
+    }
     // A score requested before the first gesture (the opening ident) starts
     // here, inside the gesture that created the context.
     if (scoreMode && !score) startScore(scoreMode);

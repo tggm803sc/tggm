@@ -202,9 +202,10 @@
   background: linear-gradient(115deg, #fff2d4, #f0cd8a, #dcae62);
 }
 
-/* The pad clears the real card height, measured by the HUD. */
+/* Base padding must not fall through to zero below the system home bar.
+   The higher-specificity in-conversation rule clears the measured card. */
 .w-touch-controls {
-  padding-bottom: var(--w-dialogue-clearance, 0);
+  padding-bottom: max(10px, var(--w-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 @media (max-width: 700px) {
