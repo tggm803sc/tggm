@@ -1,0 +1,42 @@
+name: TGG Fort Mill wet lane markings and moving rain review
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-fort-mill-wet-lanes.yml','world/scripts/check-fort-mill-wet-lanes.mjs']
+permissions:
+  contents: read
+jobs:
+  wet-lanes:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q017-fort-mill-wet-lane-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Capture native storm phases and road-pixel sampling geometry
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tgg-wet-lanes"
+          git rev-parse HEAD > "$RUNNER_TEMP/tgg-wet-lanes/checkout.txt"
+          python3 -m http.server 41927 --bind 127.0.0.1 --directory dist >/tmp/tgg-wet-lanes-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41927/world.html >/dev/null
+          node scripts/check-fort-mill-wet-lanes.mjs http://127.0.0.1:41927/world.html "$RUNNER_TEMP/tgg-wet-lanes" | tee "$RUNNER_TEMP/tgg-wet-lanes/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q017-fort-mill-wet-lane-evidence
+          path: ${{ runner.temp }}/tgg-wet-lanes
+          retention-days: 7
+          if-no-files-found: warn
