@@ -12,6 +12,7 @@
  * the same static environment cube approach as the van; they are not live
  * reflections.
  */
+import { addCockpitWheelDetails } from './vehicle-showcase.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { drawHorizonCluster, drawHorizonConsole } from './horizon-instruments.js';
@@ -458,6 +459,7 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 18), piano);
   hub.rotation.x = Math.PI / 2;
   steeringWheel.add(hub);
+  addCockpitWheelDetails(steeringWheel,0.175);
   const badge = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 6, 20), accent);
   badge.position.z = 0.028;
   steeringWheel.add(badge);

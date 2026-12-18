@@ -1,3 +1,7 @@
+import './game/motors-yard-panel.css';
+import { awardLowriderAppeal } from './game/motors-hydraulics.js';
+import { applyMotorsYardAction } from './motors-yard.js';
+import { bankStreetStyle } from './game/street-bundle-controls.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
 import { applySeatedActivity } from './life/seated-activities.js';
@@ -2578,6 +2582,31 @@ function startGame(missionId, options = {}) {
         RUNTIME.session?.syncPhone?.();
       },
       onWildTick: (payload) => handleWildTick(payload),
+      onMotorsAppeal: (context) => {
+        const previous=RUNTIME.save;
+        const next=awardLowriderAppeal(previous,context);
+        if(!next)return null;
+        RUNTIME.save=next;
+        if(!persistSave()?.ok){RUNTIME.save=previous;return null;}
+        return RUNTIME.save;
+      },
+      onMotorsYardAction: (request) => {
+        const previous=RUNTIME.save;
+        const result=applyMotorsYardAction(previous,request);
+        if(!result?.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=previous;return {ok:false,line:'Yard work was not saved.'};}
+        return {...result,save:RUNTIME.save};
+      },
+      onStreetStyle: (receipts,context) => {
+        const previous=RUNTIME.save;
+        const reward=bankStreetStyle(previous,receipts,context);
+        if(!reward)return null;
+        RUNTIME.save=reward.save;
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return null;}
+        return {...reward,save:RUNTIME.save};
+      },
       onVehicle: ({ vehicleId, meters }) => {
         // Moving Day: the first metres on the road finish the chapter.
         if (meters > 0 && !awaitingStarterGarageDeparture(RUNTIME.save)) markMovingDay('leave');
@@ -2716,6 +2745,7 @@ function startGame(missionId, options = {}) {
     phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
     promptTap: () => session.tapInteract(),
     decorateHouse: () => session.openDecorateHome(),
+    streetAction:id=>session.streetControlAction(id),
     camera: () => session.cycleVehicleCamera(),
     drivingView: (active) => session.setDrivingView(active),
     save: () => {

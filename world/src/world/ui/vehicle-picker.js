@@ -8,7 +8,7 @@
  * list of cards.
  */
 import { h } from '../../ui/dom.js';
-import { VEHICLE_CATALOG } from '../entry.js';
+import { VEHICLE_CATALOG, motorsCollectionOffer } from '../entry.js';
 import { vehicleConfig } from '../game/vehicle-config.js';
 import { createShowroomPreview } from './showroom-preview.js';
 import { createHoverGate } from './hover-freshness.js';
@@ -189,13 +189,15 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
   rail.addEventListener('pointermove', () => hover.notePointerMove(performance.now()), { passive: true });
   const pointerIsFresh = () => hover.accepts(performance.now());
 
+  const offerFor = (vehicle) => motorsCollectionOffer(save,vehicle.id);
   catalog.forEach((vehicle, index) => {
     const isOwned = owned.has(vehicle.id) || vehicle.included;
     const available = vehicle.available !== false;
-    const price = isOwned ? 0 : Math.max(0, Number(vehicle.price) || 0);
+    const offer = offerFor(vehicle);
+    const price = isOwned ? 0 : offer?.price ?? Math.max(0,Number(vehicle.price)||0);
     const affordable = price <= cash;
-    const disabled = !available || (!isOwned && !affordable);
-    const tag = !available
+    const disabled = !available || (offer ? !offer.ok : (!isOwned && !affordable));
+    const tag = offer?.starter ? 'STARTER' : offer && !offer.ok && /Rank/.test(offer.reason) ? 'RANK 6' : !available
       ? 'IN PRODUCTION'
       : isOwned
         ? activeId === vehicle.id
@@ -240,13 +242,15 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
     const vehicle = catalog[index];
     if (!vehicle) return;
     const isOwned = owned.has(vehicle.id) || vehicle.included;
-    const price = isOwned ? 0 : Math.max(0, Number(vehicle.price) || 0);
+    const offer = offerFor(vehicle);
+    const price = isOwned ? 0 : offer?.price ?? Math.max(0,Number(vehicle.price)||0);
     const { config, stats } = statsFor(vehicle);
     specName.textContent = vehicle.name;
     specBlurb.textContent = vehicle.blurb || '';
     specClass.textContent = vehicle.klass || '—';
     specPrice.textContent = moneyOrIncluded(vehicle, isOwned, price);
-    specStatus.textContent = vehicle.available === false
+    specStatus.textContent = offer?.starter ? 'Included with this new life'
+      : offer && !offer.ok ? offer.reason : vehicle.available === false
       ? 'In production'
       : activeId === vehicle.id
         ? 'Current vehicle'
@@ -271,8 +275,9 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
     buttons.forEach((button, index) => {
       const vehicle = catalog[index];
       const isOwned = owned.has(vehicle.id) || vehicle.included;
-      const price = isOwned ? 0 : Math.max(0, Number(vehicle.price) || 0);
-      const disabled = vehicle.available === false || (!isOwned && price > cash);
+      const offer = offerFor(vehicle);
+      const price = isOwned ? 0 : offer?.price ?? Math.max(0,Number(vehicle.price)||0);
+      const disabled = vehicle.available === false || (offer ? !offer.ok : (!isOwned && price > cash));
       button.classList.toggle('is-active', index === state.index);
       button.classList.toggle('is-disabled', disabled);
       button.setAttribute('aria-current', index === state.index ? 'true' : 'false');
@@ -299,7 +304,7 @@ export function mountVehiclePicker(root, { save, mode = 'change', onSelect, onCa
 
   function commit(index) {
     const vehicle = catalog[index];
-    if (!vehicle) return;
+    if (!vehicle || (offerFor(vehicle) && !offerFor(vehicle).ok)) return;
     previewVehicle(index);
     onSelect?.(vehicle.id);
   }

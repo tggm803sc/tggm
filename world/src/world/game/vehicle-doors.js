@@ -34,6 +34,8 @@ function createController(mesh, doors) {
       id,
       group: door.group,
       sign: Number(door.sign) || 1,
+      axis: door.axis==='x'?'x':'y',
+      rest: door.group.rotation[door.axis==='x'?'x':'y'],
       angle: Number(door.openAngle) || 1,
       open: 0,
       target: 0,
@@ -53,7 +55,7 @@ function createController(mesh, doors) {
         } else {
           state.open += Math.sign(state.target - state.open) * step;
         }
-        if (state.group) state.group.rotation.y = state.sign * state.angle * state.open;
+        if (state.group) state.group.rotation[state.axis] = state.rest + state.sign * state.angle * state.open;
       });
       return true;
     },

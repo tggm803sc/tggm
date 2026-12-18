@@ -53,7 +53,7 @@ function playerBody(engine) {
 test('the sedan driver door opens for entry, closes behind the driver, and reopens for exit', () => {
   const { session, engine } = sedanSession();
   const doors = session.debugDoors();
-  assert.deepEqual(Object.keys(doors).sort(), ['front-left', 'front-right', 'rear-left', 'rear-right']);
+  assert.deepEqual(Object.keys(doors).sort(), ['front-left', 'front-right', 'hood', 'rear-left', 'rear-right', 'trunk']);
   for (const [id, door] of Object.entries(doors)) {
     assert.equal(door.open, 0, `${id} starts closed`);
   }

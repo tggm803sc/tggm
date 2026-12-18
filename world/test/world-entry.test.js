@@ -108,17 +108,17 @@ test('a class cannot be bought without the cash, but the motorcycle can be owned
   assert.equal(readEntry(rider.save).vehicleId, 'motorcycle');
 });
 
-test('the catalogue is ten classes, ten drivable, each a real vehicle config', () => {
-  assert.equal(VEHICLE_CATALOG.length, 10);
-  assert.equal(drivableVehicles().length, 10);
+test('ten legacy classes and seven TGG Motors models stay drivable and independently configured', () => {
+  assert.equal(VEHICLE_CATALOG.length, 17);
+  assert.equal(drivableVehicles().length, 17);
   const classes = new Set(VEHICLE_CATALOG.map((v) => v.klass));
-  assert.equal(classes.size, 10, 'every class is distinct');
+  assert.equal(classes.size, 17, 'every catalogue class is distinct');
   assert.ok(classes.has('Motorcycle') && classes.has('Cargo van'));
   drivableVehicles().forEach((spec) => {
     assert.ok(isVehicleType(spec.id), `${spec.id} is a runtime vehicle`);
     const config = vehicleConfig(spec.id);
     assert.ok(config.tuning.maxSpeed > 0, `${spec.id} has its own top speed`);
-    assert.ok(config.seats.length >= 2, `${spec.id} has seats`);
+    assert.ok(config.seats.length >= (spec.id==='vm-bike-sting'?1:2), `${spec.id} has seats`);
   });
   const compact = vehicleConfig('compact-sedan');
   const muscle = vehicleConfig('muscle-car');

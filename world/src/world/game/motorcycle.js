@@ -15,7 +15,7 @@ import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting
 import { lampHalo, vehicleChrome, vehiclePaint } from './vehicle-finish.js';
 import { updateVehicleMotion } from './vehicle-motion.js';
 
-const config = vehicleConfig(VEHICLE_TYPES.MOTORCYCLE);
+const STOCK_CONFIG = vehicleConfig(VEHICLE_TYPES.MOTORCYCLE);
 
 /** One thin wheel with a visible rim, hub and brake disc. */
 function buildWheel({ x, y, z, radius, width, chrome, rubber, name, front }) {
@@ -50,7 +50,7 @@ function buildWheel({ x, y, z, radius, width, chrome, rubber, name, front }) {
   return { steer: front ? steer : null, spin, group: steer };
 }
 
-export function makeMotorcycle() {
+export function makeMotorcycle(config = STOCK_CONFIG) {
   const group = new THREE.Group();
   group.name = config.meshName;
 
@@ -264,7 +264,7 @@ export function makeMotorcycle() {
     reverseLamps: [],
     reverseMaterial: null,
   };
-  group.userData.seatCushions = [riderSeat, pillion];
+  group.userData.seatCushions = config.seats.length>1 ? [riderSeat,pillion] : [riderSeat];
   group.userData.seatCount = config.seats.length;
   group.userData.doorCount = 0;
   group.userData.doors = {};
@@ -305,4 +305,4 @@ export function makeMotorcycle() {
   return group;
 }
 
-export { config as MOTORCYCLE_CONFIG };
+export { STOCK_CONFIG as MOTORCYCLE_CONFIG };

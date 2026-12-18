@@ -15,6 +15,7 @@ import { makeSedan } from './sedan.js';
 import { makeMotorcycle } from './motorcycle.js';
 import { makeCoupe, makeMuscle, makeSuv, makePickup } from './vehicle-bodies.js';
 import { vehicleConfig, isVehicleType } from './vehicle-config.js';
+import { addMotorsBodyDetail } from './motors-body-detail.js';
 
 // Every builder takes the class config and builds to it. The three shared
 // bodies ignore the argument and keep their authored footprint; the four
@@ -51,9 +52,16 @@ export function buildVehicle(id, { paint = null } = {}) {
   if (config.meshScale) {
     mesh.scale.set(config.meshScale.x, config.meshScale.y, config.meshScale.z);
   }
+  addMotorsBodyDetail(mesh, config);
   mesh.name = config.meshName;
   mesh.userData.vehicleId = config.id;
   mesh.userData.vehicleConfig = config;
+  if(config.motors){
+    mesh.userData.driverSeat=config.driverSeat;
+    mesh.userData.seats=config.seats;
+    mesh.userData.seatCount=config.seats.length;
+    mesh.userData.motorsClass=config.motors;
+  }
   // A low-seat fit may lower the cushion without touching the seat back or the
   // cabin. The cushion list is a vehicle contract; the factory applies the
   // vehicle-specific number once, at build time.

@@ -10,6 +10,8 @@
  * poses and must not drift: the vehicle-camera defaults mirror them.
  */
 
+import { MOTORS_CLASSES, MOTORS_ID } from './motors-archetypes.js';
+
 export const VEHICLE_TYPES = Object.freeze({
   CARGO_VAN: 'cargo-van',
   PERFORMANCE_SEDAN: 'performance-sedan',
@@ -22,6 +24,13 @@ export const VEHICLE_TYPES = Object.freeze({
   PICKUP: 'pickup',
   ELECTRIC_SEDAN: 'electric-sedan',
   MOTORCYCLE: 'motorcycle',
+  MOTORS_COUPE: MOTORS_ID.COUPE,
+  MOTORS_BANDIT: MOTORS_ID.BANDIT,
+  MOTORS_VELVET: MOTORS_ID.VELVET,
+  MOTORS_HAULER: MOTORS_ID.HAULER,
+  MOTORS_STING: MOTORS_ID.STING,
+  MOTORS_SLIDE: MOTORS_ID.SLIDE,
+  MOTORS_SONATA: MOTORS_ID.SONATA,
 });
 
 const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
@@ -668,6 +677,38 @@ function deriveVariant(base, spec) {
   });
 }
 
+function motorsVariant(spec) {
+  const base=spec.body==='motorcycle'?MOTORCYCLE_CONFIG:spec.body==='cargo-van'?VAN_CONFIG:SEDAN_CONFIG;
+  const variant=deriveVariant(base,spec);
+  const [sx,sy,sz]=spec.scale;
+  const addedRear=spec.id===MOTORS_ID.HAULER?[
+    ['rear',.3],['third',-.70],
+  ].flatMap(([row,z])=>[-1,1].map(side=>Object.freeze({
+    id:`${row}-${side<0?'left':'right'}`,label:`${row==='third'?'Third row':'Rear'} ${side<0?'left':'right'}`,
+    x:round3(side*.55*sx),y:round3(.14*sy),z:round3(z*sz),
+    door:side<0?'rear-left':'rear-right',
+  }))):[];
+  const seats=variant.seats.map((seat,i)=>Object.freeze({
+    ...seat,y:round3(seat.y*sy),
+    ...(spec.bodyId==='motorcycle'?{}:{door:['front-left','front-right','rear-left','rear-right'][i]}),
+  }));
+  const scalePoint=(p)=>p&&Object.freeze({x:round3(p.x*sx),y:round3(p.y*sy),z:round3(p.z*sz)});
+  const camera={...variant.camera,cockpit:Object.freeze({...base.camera.cockpit,
+    eye:scalePoint(base.camera.cockpit.eye),aim:scalePoint(base.camera.cockpit.aim),
+  })};
+  if(addedRear.length){
+    const rear=Object.fromEntries(addedRear.map(seat=>[seat.id,Object.freeze({
+      ...base.camera.cockpit,eye:Object.freeze({x:seat.x,y:1.60*sy,z:seat.z-.04}),
+      aim:Object.freeze({x:seat.x,y:1.42*sy,z:seat.z+.16}),
+    })]));
+    camera.seats=Object.freeze({...base.camera.seats,...rear});
+  }
+  return Object.freeze({...variant,motors:spec.motors,bodyStyle:spec.motors.label,
+    seats:Object.freeze([...seats,...addedRear]),driverSeat:seats[0],camera:Object.freeze(camera),
+    instruments:Object.freeze({...variant.instruments,maxSpeedKmh:Math.ceil(spec.tuning.maxSpeed*3.6/20)*20}),
+  });
+}
+
 export const VEHICLE_CONFIGS = Object.freeze({
   [VEHICLE_TYPES.CARGO_VAN]: VAN_CONFIG,
   [VEHICLE_TYPES.PERFORMANCE_SEDAN]: SEDAN_CONFIG,
@@ -680,6 +721,7 @@ export const VEHICLE_CONFIGS = Object.freeze({
   // Keep the established car order stable and add the motorcycle as its own
   // body after the shared sedan/van variants.
   [VEHICLE_TYPES.MOTORCYCLE]: MOTORCYCLE_CONFIG,
+  ...Object.fromEntries(MOTORS_CLASSES.map(spec=>[spec.id,motorsVariant(spec)])),
 });
 
 export const VEHICLE_IDS = Object.freeze(Object.keys(VEHICLE_CONFIGS));

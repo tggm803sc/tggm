@@ -11,6 +11,7 @@
  * no downloaded interior art, no photoreal claim. The wing-mirror glass uses a
  * static environment cube to read as glass; it is not a live render target.
  */
+import { addCockpitWheelDetails } from './vehicle-showcase.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -538,6 +539,7 @@ export function buildVanCockpit() {
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 18), piano);
   hub.rotation.x = Math.PI / 2;
   steeringWheel.add(hub);
+  addCockpitWheelDetails(steeringWheel,0.19);
   const badge = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.004, 6, 20), chrome);
   badge.position.z = 0.028;
   steeringWheel.add(badge);

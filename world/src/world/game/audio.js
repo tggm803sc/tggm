@@ -74,6 +74,37 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     return ctx;
   }
 
+  // Original in-car rhythm; the woofer follows the actual scheduled low
+  // notes, not a fake pulse when Web Audio is muted or unavailable.
+  let radioTimer=null,radioBeat=0,radioBeatAt=-Infinity,radioWanted=false;
+  function stopVehicleRadio(){
+    if(radioTimer!==null)clearInterval(radioTimer);
+    radioTimer=null;radioBeatAt=-Infinity;
+  }
+  function setVehicleRadio(enabled){
+    radioWanted=!!enabled;
+    if(!radioWanted||muted){stopVehicleRadio();return radioWanted;}
+    if(radioTimer!==null)return true;
+    const context=ensure();
+    if(!context)return false;
+    context.resume?.().catch(()=>{});
+    const tick=()=>{
+      if(muted||context.state==='suspended')return;
+      const bar=radioBeat++%16;
+      if([0,3,6,8,11,14].includes(bar)){
+        radioBeatAt=context.currentTime;
+        blip(BASS_NOTES[Math.floor(bar/2)],.24,'sine',.076);
+      }
+      if(bar%2===1)noise(.035,.013,5200);
+      if(bar%4===0)blip(CHORD_NOTES[Math.floor(bar/4)][1],.12,'triangle',.032);
+    };
+    tick();radioTimer=setInterval(tick,184);return true;
+  }
+  function vehicleRadioBass(){
+    if(!radioWanted||muted||ctx?.state==='suspended'||radioTimer===null)return 0;
+    return Math.max(0,1-(ctx.currentTime-radioBeatAt)/.25);
+  }
+
   function unlock() {
     const context = ensure();
     if (!context) return;
@@ -737,6 +768,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       blip(90, 0.18, 'square', 0.2);
     },
     startEngine,
+    setVehicleRadio,
+    vehicleRadioBass,
     engineSpeed,
     stopEngine,
     vehicleAudio,
@@ -760,6 +793,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     setMuted(value) {
       muted = !!value;
       if (master) master.gain.value = muted ? 0 : 0.5;
+      if(muted)stopVehicleRadio();
+      else if(radioWanted)setVehicleRadio(true);
       // Audio created while muted never built its nodes. Restore the room bed
       // on unmute instead of waiting for the next door transition.
       if (!muted && !ambience && ambienceRequest) startAmbience(ambienceRequest);
@@ -769,6 +804,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       return muted;
     },
     dispose() {
+      setVehicleRadio(false);
       stopEngine();
       stopAmbience();
       stopScoreNodes();

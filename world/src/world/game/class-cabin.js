@@ -18,6 +18,7 @@
  *   group, dashboard, controls, instruments, cockpitHands, wheelGrips,
  *   pedalContacts, doorCards, cargo, update
  */
+import { addCockpitWheelDetails } from './vehicle-showcase.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -135,6 +136,7 @@ export function cabinSpecFor(config, bodyId, volume = {}) {
     dashDepth: paint.dashDepth,
     hasRearSeats: config.seats.length > 2,
     seats: config.seats.length,
+    thirdSeatZ: config.motors?.cargo && config.seats.length >= 6 ? -.70 : null,
     driverSeat: { x: seatX, y: floorY + 0.24, z: seatZ },
   };
 }
@@ -221,6 +223,10 @@ export function buildClassCabin(spec) {
   if (spec.hasRearSeats) {
     buildSeat(spec.seatX, spec.rearSeatZ, `${spec.id}-seat-rear-left`);
     buildSeat(-spec.seatX, spec.rearSeatZ, `${spec.id}-seat-rear-right`);
+  }
+  if(spec.thirdSeatZ!=null){
+    buildSeat(spec.seatX, spec.thirdSeatZ, `${spec.id}-seat-third-left`);
+    buildSeat(-spec.seatX, spec.thirdSeatZ, `${spec.id}-seat-third-right`);
   }
   group.userData.seatCushions = seatCushions;
 
@@ -353,6 +359,7 @@ export function buildClassCabin(spec) {
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 18), piano);
   hub.rotation.x = Math.PI / 2;
   steeringWheel.add(hub);
+  addCockpitWheelDetails(steeringWheel,0.17);
   const gripLeft = new THREE.Object3D();
   gripLeft.name = `${spec.id}-wheel-grip-left`;
   gripLeft.position.set(-0.124, 0.11, 0);

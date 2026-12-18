@@ -11,6 +11,7 @@
  * session, driver animation, cameras, instruments and contact solver do not
  * know which vehicle they are driving.
  */
+import { hingePanel, buildVehicleEngineBay, buildVehicleSubwooferBay, installVehicleShowcase } from './vehicle-showcase.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -124,14 +125,14 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   // Separate front, rear and sill volumes leave a real cabin cavity. A single
   // solid box would put the dashboard and pedals inside the paint.
   if (horizon) {
-    const nose = new THREE.Mesh(new RoundedBoxGeometry(1.86, 0.53, 1.39, 3, 0.12), paint);
-    nose.position.set(0, 0.55, 1.70);
+    const nose = new THREE.Mesh(new RoundedBoxGeometry(1.86, 0.31, 1.39, 3, 0.10), paint);
+    nose.position.set(0, 0.44, 1.70);
     nose.name = 'horizon-rounded-front-quarters';
     group.add(nose);
-  } else group.add(box(1.86, 0.52, 1.32, paint, [0, 0.55, 1.72]));
+  } else group.add(box(1.86, 0.31, 1.32, paint, [0, 0.44, 1.72]));
   // The rear volume is a closed body under a deck, not a tray with sides: it
   // runs from the boot's front edge to the tail and its top is the beltline.
-  const rearHeight = BELT_Y - 0.28;
+  const rearHeight = 0.24;
   const rearLength = Math.abs(BOOT_BACK_Z - BOOT_FRONT_Z) + 0.06;
   const rearPosition = [0, 0.28 + rearHeight / 2, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2];
   if (horizon) {
@@ -146,18 +147,26 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     group.add(box(0.16, 0.5, 2.12, paint, [x, 0.55, 0.34]));
   });
   group.add(box(1.86, 0.04, 2.16, interior, [0, 0.29, 0.34]));
+  // Render the front and rear as real bays, not intersecting closed blocks.
+  for(const side of [-1,1]){
+    group.add(box(.13,.28,1.31,paint,[side*.855,.67,1.68]));
+    group.add(box(.14,DECK_Y-.51,rearLength-.04,paint,[side*.855,(DECK_Y+.51)/2,rearPosition[2]]));
+  }
+  group.add(box(1.77,.30,.08,paint,[0,.693,BOOT_BACK_Z]));
+  group.add(box(1.74,.14,.073,paint,[0,.668,2.29]));
   // Front and rear bulkheads close the cabin from the engine bay and boot.
   group.add(box(1.72, 0.62, 0.05, dark, [0, 0.58, 1.1]));
   group.add(box(1.72, 0.52, 0.05, dark, [0, 0.54, -1.24]));
 
   // ------------------------------------------------------------------- bonnet
   const bonnet = horizon ? horizonBonnet(paint) : box(1.82, 0.09, 1.28, paint, [0, 0.84, 1.68]);
+  const bonnetParts=[bonnet];
   if (!horizon) {
     bonnet.rotation.x = -0.025;
-    group.add(box(1.62, 0.012, 0.028, trim, [0, 0.892, 1.42]));
-    group.add(box(1.62, 0.012, 0.028, trim, [0, 0.9, 2.0]));
+    bonnetParts.push(box(1.62, 0.012, 0.028, trim, [0, 0.892, 1.42]),box(1.62, 0.012, 0.028, trim, [0, 0.9, 2.0]));
   }
-  group.add(bonnet);
+  doors.hood=hingePanel(group,bonnetParts,{id:'hood',y:.904,z:1.04,sign:-1});
+  const engineBay=buildVehicleEngineBay(group,{z:1.66,y:.594,width:1.38,depth:1.11});
 
   // ---------------------------------------------------------------- greenhouse
   const roofShape = new RoundedBoxGeometry(horizon ? 1.78 : 1.84, horizon ? 0.085 : 0.06, 1.56, horizon ? 7 : 3, horizon ? 0.039 : 0.045);
@@ -402,7 +411,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   bootLid.name = 'sedan-boot-lid';
   bootLid.position.set(0, DECK_Y, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2);
   bootLid.rotation.x = 0.014;
-  group.add(bootLid);
+  const trunkParts=[bootLid];
   // Shut line down both flanks of the lid and the chrome strip across the deck
   // edge, so the panel is a lid with a gap, not a paint seam.
   [-0.906, 0.906].forEach((x) => {
@@ -412,8 +421,12 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   if (!horizon) {
     const spoiler = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.025, 0.12, 2, 0.01), roofPaint);
     spoiler.position.set(0, DECK_Y + 0.045, BOOT_BACK_Z + 0.06);
-    group.add(spoiler);
+    trunkParts.push(spoiler);
   }
+
+  doors.trunk=hingePanel(group,trunkParts,{id:'trunk',y:DECK_Y,z:BOOT_FRONT_Z,sign:1,openAngle:.99});
+  const subwoofer=buildVehicleSubwooferBay(group,{z:rearPosition[2]-.06,y:.71,width:1.22,radius:.151,depth:.34,towardUp:true});
+  installVehicleShowcase(group,engineBay,subwoofer);
 
   const headlight = new THREE.SpotLight('#eaf4ff', 0, 62, Math.PI / 5.2, 0.5, 1.7);
   headlight.position.set(0, 0.82, 2.34);

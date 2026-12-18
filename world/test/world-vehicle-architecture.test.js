@@ -61,7 +61,8 @@ function namedCount(engine, name) {
 
 test('the shared config keeps every 2.4 van value and gives the sedan its own', () => {
   assert.deepEqual(VEHICLE_IDS.slice(0, 2), [VEHICLE_TYPES.CARGO_VAN, VEHICLE_TYPES.PERFORMANCE_SEDAN]);
-  assert.equal(VEHICLE_IDS.length, 11, 'three procedural bodies carry ten drivable classes');
+  assert.equal(VEHICLE_IDS.filter(id=>!vehicleConfig(id).motors).length, 11, 'all legacy vehicle ids remain available');
+  assert.equal(VEHICLE_IDS.length,18,'seven distinct TGG Motors records join the original fleet');
   const van = vehicleConfig('cargo-van');
   const sedan = vehicleConfig('performance-sedan');
 

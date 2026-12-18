@@ -16,9 +16,14 @@
  */
 import { VEHICLE_IDS, vehicleConfig, isVehicleType } from './game/vehicle-config.js';
 import { garageVehicles } from './garage.js';
+import { levelForXp } from './avatar-config.js';
+import { MOTORS_IDS } from './game/motors-archetypes.js';
 
 /** How many vehicles the player can keep. */
 export const GARAGE_CAP = 6;
+/** These showroom bays do not evict legacy vehicles or rewrite their saves. */
+export const MOTORS_GARAGE_CAP = MOTORS_IDS.length;
+export const TOTAL_GARAGE_CAP = GARAGE_CAP + MOTORS_GARAGE_CAP;
 /** Resale pays this share of the showroom price. */
 export const RESALE_RATE = 0.62;
 
@@ -70,6 +75,8 @@ export function dealershipStock(save) {
       price: vehiclePrice(id),
       resale: resaleValue(id),
       owned: owned.has(id),
+      motors: config.motors || null,
+      purchaseReason: !owned.has(id) ? (canPurchase(save,id).reason || '') : '',
     };
   });
 }
@@ -82,8 +89,20 @@ export function canPurchase(save, vehicleId) {
   if (vehicles.some((vehicle) => vehicle.id === vehicleId)) {
     return { ok: false, reason: 'You already own that model.' };
   }
-  if (vehicles.length >= GARAGE_CAP) {
-    return { ok: false, reason: `Your garage holds ${GARAGE_CAP} vehicles. Sell one first.` };
+  const config = vehicleConfig(vehicleId);
+  const legacyCount = vehicles.filter(row=>!MOTORS_IDS.includes(row.id)).length;
+  const motorsCount = vehicles.length-legacyCount;
+  if (!config.motors && legacyCount >= GARAGE_CAP) {
+    return { ok: false, reason: `Your garage holds ${GARAGE_CAP} standard vehicles. Sell one first.` };
+  }
+  if (config.motors && motorsCount >= MOTORS_GARAGE_CAP) {
+    return { ok: false, reason: 'Your TGG Motors collection is full. Sell one first.' };
+  }
+  // Rank is the same crown/level ladder shown on the HUD. A profile can have
+  // an old cached level, so recompute from its saved XP as well.
+  const rank = Math.max(levelForXp(save?.profile?.xp ?? save?.progress?.xp ?? 0).level,Number(save?.progress?.level)||1);
+  if (config.motors?.unlockRank > rank) {
+    return { ok: false, reason: `Unlocks at Career Rank ${config.motors.unlockRank}.` };
   }
   const cash = Number(save?.profile?.cash) || 0;
   if (cash < price) {
@@ -136,6 +155,7 @@ export function canSell(save, vehicleId) {
   const vehicles = garageVehicles(save);
   const vehicle = vehicles.find((entry) => entry.id === vehicleId);
   if (!vehicle) return { ok: false, reason: 'You do not own that vehicle.' };
+  if (vehicle.starterGrant) return { ok: false, reason: 'Keep the included Coupe 808; it cannot be resold.' };
   if (vehicles.length <= 1) return { ok: false, reason: 'Keep at least one vehicle in the garage.' };
   return { ok: true, price: resaleValue(vehicleId) || 0, vehicle };
 }

@@ -12,6 +12,7 @@ import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
 import '../ui/radar-hud.css';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
+import '../ui/street-bundle-controls.css';
 import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
@@ -56,7 +57,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     phoneNote: null,
     dialogueOpen: false,
     completeOpen: false,
-    touch: { x: 0, y: 0, interact: false, brake: false, active: false },
+    touch: { x: 0, y: 0, interact: false, brake: false, boost: false, active: false },
     handlers: {},
     stats: null,
     save: null,
@@ -208,16 +209,59 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     'aria-label': 'Change vehicle camera',
     onclick: () => state.handlers.camera?.(),
   });
+  const boostBtn = h('button',{class:'w-touch-btn w-street-boost hidden',type:'button',
+    text:'BOOST','aria-label':'Hold nitrous boost',title:'Hold nitrous boost (Shift)'});
+  const streetTray=h('div',{class:'w-street-tray',hidden:true});
+  const streetToggle=h('button',{class:'w-round-btn',type:'button','aria-label':'Vehicle controls',
+    'aria-expanded':'false',title:'Vehicle controls',text:'CAR'});
+  const streetMenu=h('div',{class:'w-street-menu',hidden:true});
+  const streetActions=[
+    ['mode','Street Mode','J'],['left','Left signal','['],['right','Right signal',']'],['hazard','Hazard lights','Backslash'],
+    ['hood','Hood','U'],['trunk','Trunk','I'],['radio','Car radio','R'],['hydraulics','Hydraulics','K'],
+  ];
+  const streetButtons=new Map(streetActions.map(([id,label,key])=>[id,h('button',{
+    type:'button',class:'w-street-action',text:label,title:`${label} (${key})`, 'aria-pressed':'false',
+    onclick:()=>state.handlers.streetAction?.(id),
+  })]));
+  streetMenu.append(...streetButtons.values());
+  streetTray.append(streetToggle,streetMenu);
+  streetToggle.onclick=()=>{
+    streetMenu.hidden=!streetMenu.hidden;
+    streetToggle.setAttribute('aria-expanded',String(!streetMenu.hidden));
+  };
+  const clearBoost=()=>{state.touch.boost=false;boostBtn.classList.remove('active');};
+  boostBtn.addEventListener('pointerdown',event=>{
+    event.preventDefault();boostBtn.setPointerCapture?.(event.pointerId);
+    state.touch.boost=true;boostBtn.classList.add('active');
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])boostBtn.addEventListener(type,clearBoost);
+  let lastStreetUi='';
+  function renderStreetControls(data={}){
+    const {near=false,driving=false,eligible=false,parked=false,lowrider=false,street=false,hazard=false,signal=0,hood=false,trunk=false,radio=false}=data;
+    const key=[near,driving,eligible,parked,lowrider,street,hazard,signal,hood,trunk,radio].join('/');
+    if(key===lastStreetUi)return;lastStreetUi=key;
+    streetTray.hidden=!near&&!driving;
+    if(streetTray.hidden){ streetMenu.hidden=true;streetToggle.setAttribute('aria-expanded','false'); }
+    boostBtn.classList.toggle('hidden',!eligible);
+    if(!eligible)clearBoost();
+    for(const [id,on] of Object.entries({mode:street,hazard,left:signal<0,right:signal>0,hood,trunk,radio,hydraulics:false})){
+      const button=streetButtons.get(id);
+      button.setAttribute('aria-pressed',String(on));
+      button.hidden=(id==='mode'&&!eligible)||(id==='hydraulics'&&!lowrider)||(['left','right','hazard'].includes(id)&&!driving)||
+        (['hood','trunk'].includes(id)&&!parked);
+    }
+  }
+
   const touchLayer = h(
     'div',
     { class: 'w-touch-controls' },
     h('div', { class: 'w-touch-left' }, stick),
-    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
+    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn, boostBtn),
   );
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
-  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
+  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge, streetTray);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -1407,7 +1451,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     get phoneSection() {
       return state.phoneSection;
     },
+    renderStreetControls,
     setTouchVisible(visible) {
+      if(!visible)clearBoost();
       touchLayer.classList.toggle('hidden', !visible);
     },
     setPortraitHorizon(instruments) {

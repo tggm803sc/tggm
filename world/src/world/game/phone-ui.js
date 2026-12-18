@@ -11,7 +11,7 @@ import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
-import { GARAGE_CAP } from '../dealership.js';
+import { TOTAL_GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import { localBookingDistance } from '../booking-compare.js';
 import '../ui/phone-2027.css';
@@ -1985,7 +1985,7 @@ function renderGarage({ data, act, nav }) {
     wrap.appendChild(
       sectionHead(
         'Dealership',
-        `${data.garage.length} of ${GARAGE_CAP} bays used`,
+        `${data.garage.length} of ${TOTAL_GARAGE_CAP} bays used · TGG Motors has its own collection bays`,
       ),
     );
     const cash = data.profile?.cash || 0;
@@ -2012,8 +2012,8 @@ function renderGarage({ data, act, nav }) {
             h('button', {
               class: 'w-btn primary',
               type: 'button',
-              text: cash >= entry.price ? `Buy · ${money(entry.price)}` : `Need ${money(entry.price - cash)} more`,
-              disabled: cash < entry.price || data.garage.length >= GARAGE_CAP,
+              text: entry.purchaseReason || `Buy · ${money(entry.price)}`,
+              disabled: !!entry.purchaseReason || cash < entry.price,
               onclick: () => act('buyVehicle', { id: entry.id }),
             }),
           ),

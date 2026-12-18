@@ -86,7 +86,9 @@ test('every new body builds a real shell with the shared contract', () => {
     assert.ok(mesh.getObjectByName(`${entry.id}-shell`), `${entry.id} has its own shell group`);
     assert.ok(meshCount(mesh) > 70, `${entry.id} has real geometry (${meshCount(mesh)} meshes)`);
     assert.equal(mesh.userData.doorCount, entry.doors, `${entry.id} door count`);
-    assert.equal(Object.keys(mesh.userData.doors).length, entry.doors);
+    assert.equal(Object.values(mesh.userData.doors).filter(door => door.axis !== 'x').length, entry.doors);
+    assert.equal(mesh.userData.doors.hood.axis, 'x');
+    assert.equal(mesh.userData.doors.trunk.axis, 'x');
     assert.equal(mesh.userData.seatCount, entry.seats);
     assert.equal(mesh.userData.seats.length, entry.seats);
 

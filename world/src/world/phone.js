@@ -481,7 +481,7 @@ export function garageVehicles(save) {
     refuelCost: refuelQuote(vehicle),
     // The last vehicle in the garage has no resale quote: selling it would
     // leave the player with nothing to drive.
-    salePrice: vehicles.length > 1 ? resaleValue(vehicle.id) : null,
+    salePrice: vehicles.length > 1 && !vehicle.starterGrant ? resaleValue(vehicle.id) : null,
   }));
 }
 

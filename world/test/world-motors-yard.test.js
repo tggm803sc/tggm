@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { vehicleSpec } from '../src/world/driving.js';
+import { createCareerSave, readSaveSlots, writeSave } from '../src/world/save.js';
+import { applyMotorsYardAction, measureMotorsYardDyno, motorsYardDrivingSpec, motorsYardView } from '../src/world/motors-yard.js';
+
+function career(cash=1500){
+  const save=createCareerSave({profile:{id:'workshop-qa',name:'Jordan',careerId:'music-producer',cash}}).save;
+  save.world.garage.vehicles[0].tuning={ecu:'touring-ecu'};
+  save.world.garage.vehicles.push({id:'compact-sedan',name:'Silver Compact',condition:100,fuel:75,paint:'silver'});
+  return save;
+}
+const id='family-sedan';
+const tune=(save,tuneId,at=1000)=>applyMotorsYardAction(save,{kind:'tune',vehicleId:id,tuneId},at);
+const dyno=(save,at=1000)=>applyMotorsYardAction(save,{kind:'dyno',vehicleId:id},at);
+
+test('owned vehicle workshop: buy calibration once, return to stock, reinstall without paying',()=>{
+  const original=career(),baseline=Object.freeze(vehicleSpec(id));
+  assert.equal(motorsYardDrivingSpec(original,id,baseline),baseline);
+  const launch=tune(original,'launch');
+  assert.equal(launch.ok,true);
+  assert.equal(launch.cost,140);
+  assert.equal(launch.save.profile.cash,1360);
+  assert.equal(launch.save.world.garage,original.world.garage);
+  assert.equal(original.profile.cash,1500);
+  assert.equal(original.world.motorsYard,undefined);
+  const live=motorsYardDrivingSpec(launch.save,id,baseline);
+  assert.equal(live,motorsYardDrivingSpec({...launch.save},id,baseline));
+  assert.ok(live.acceleration>baseline.acceleration&&live.maxSpeed>baseline.maxSpeed&&live.grip<baseline.grip);
+  assert.equal(motorsYardDrivingSpec(launch.save,'compact-sedan',baseline),baseline);
+  assert.equal(tune(launch.save,'launch').ok,false);
+  const reset=tune(launch.save,'stock');
+  assert.equal(reset.ok,true);
+  assert.equal(reset.cost,0);
+  assert.equal(motorsYardDrivingSpec(reset.save,id,baseline),baseline);
+  const restored=tune(reset.save,'launch');
+  assert.equal(restored.cost,0);
+  assert.equal(restored.save.profile.cash,1360);
+  assert.equal(restored.save.world.garage.vehicles[0].tuning.ecu,'touring-ecu');
+});
+test('unowned, guessed or corrupted tune cannot change physics or take money',()=>{
+  const original=career(10);
+  const old={...original,world:{...original.world,garage:undefined}};
+  const baseline=vehicleSpec(id);
+  assert.deepEqual(motorsYardView(old).vehicles,[]);
+  assert.equal(tune(old,'launch').ok,false);
+  assert.equal(tune(original,'launch').ok,false);
+  assert.equal(tune(original,'__proto__').ok,false);
+  assert.equal(applyMotorsYardAction(original,{kind:'tune',vehicleId:'cargo-van',tuneId:'launch'}).ok,false);
+  const tampered={...original,world:{...original.world,motorsYard:{builds:{[id]:{selected:'launch',purchased:[]}}}}};
+  assert.equal(motorsYardDrivingSpec(tampered,id,baseline),baseline);
+});
+test('condition repair uses quoted garage rate, exactly one charge, no change to fuel or ECU',()=>{
+  const damaged=career();
+  damaged.world.garage.vehicles[0].condition=81.5;
+  const quote=motorsYardView(damaged,id);
+  assert.equal(quote.repair,111);
+  const request={kind:'repair',vehicleId:id,expectedCost:111};
+  assert.equal(applyMotorsYardAction(damaged,{...request,expectedCost:110}).ok,false);
+  assert.equal(applyMotorsYardAction({...damaged,profile:{...damaged.profile,cash:100}},request).ok,false);
+  const result=applyMotorsYardAction(damaged,request,1001);
+  assert.equal(result.ok,true);
+  assert.equal(result.cost,111);
+  assert.equal(result.save.profile.cash,1389);
+  assert.equal(result.save.world.garage.vehicles[0].condition,100);
+  assert.equal(result.save.world.garage.vehicles[0].fuel,92);
+  assert.equal(result.save.world.garage.vehicles[0].tuning.ecu,'touring-ecu');
+  assert.equal(result.save.world.garage.vehicles[1],damaged.world.garage.vehicles[1]);
+  assert.equal(applyMotorsYardAction(result.save,request,1002).ok,false);
+});
+test('dyno measures the same drivetrain model and differentiates acceleration, brakes, grip',()=>{
+  const initial=career();
+  const untouched=dyno(initial);
+  assert.equal(untouched.cost,0);
+  assert.equal(untouched.save.profile,initial.profile);
+  assert.deepEqual(untouched.report.factory,untouched.report.configured);
+  assert.deepEqual(measureMotorsYardDyno(vehicleSpec(id)),untouched.report.factory);
+  const launch=dyno(tune(initial,'launch').save).report;
+  const brakes=dyno(tune(initial,'street-brake').save).report;
+  const circuit=dyno(tune(initial,'circuit').save).report;
+  assert.ok(launch.configured.topMph>launch.factory.topMph);
+  assert.ok(launch.configured.launchSeconds<launch.factory.launchSeconds);
+  assert.ok(brakes.configured.stopMetres<brakes.factory.stopMetres);
+  assert.ok(circuit.configured.turnDegrees>circuit.factory.turnDegrees);
+  const damaged=career();damaged.world.garage.vehicles[0].condition=5;
+  const worn=dyno(damaged).report;
+  assert.ok(worn.configured.topMph<launch.factory.topMph);
+  damaged.world.garage.vehicles[0].condition=0;
+  assert.equal(dyno(damaged).ok,false);
+});
+test('journal and setup stay per vehicle through the real save/Continue format',()=>{
+  const initial=career();
+  const chosen=tune(initial,'launch').save;
+  const measured=dyno(chosen,1112);
+  let snapshot='';
+  const storage={getItem:()=>snapshot,setItem:(_,v)=>{snapshot=v;}};
+  assert.equal(writeSave(measured.save,storage).ok,true);
+  const resumed=readSaveSlots(storage).saves[0];
+  assert.equal(motorsYardView(resumed,id).build.selected,'launch');
+  assert.equal(motorsYardView(resumed,id).build.lastDyno.at,1112);
+  assert.equal(motorsYardView(resumed,'compact-sedan').build.selected,'stock');
+  assert.equal(motorsYardView(resumed,id).history[0].kind,'dyno');
+  assert.equal(resumed.profile.cash,1360);
+  let current=resumed;
+  for(let i=0;i<35;i++)current=dyno(current,1113+i).save;
+  assert.equal(motorsYardView(current,id).history.length,24);
+  assert.equal(current.profile.cash,1360);
+});

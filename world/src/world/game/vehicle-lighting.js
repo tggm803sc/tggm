@@ -265,7 +265,21 @@ export function updateVehicleLighting(mesh, { dt = 0, brake = 0, reverse = null,
   // the lamps cannot drift out of phase with the rest of the vehicle state.
   lighting.indicator = lighting.indicator || { side: 0, elapsed: 0, on: false, straightFor: 0 };
   const indicator = indicatorChannel(lighting.indicator, { dt, signal, hazard, steer, speed });
-  updateIndicatorLights(mesh.userData.lights?.indicatorMaterial, indicator);
+  const lights=mesh.userData.lights;
+  if(!lighting.signalMaterials&&(indicator.side||indicator.hazard)&&Array.isArray(lights?.indicators)){
+    const pairs=new Map();
+    for(const lamp of lights.indicators){
+      const side=Math.sign(lamp.position.x);
+      if(!side||!lamp.material?.clone)continue;
+      if(!pairs.has(side))pairs.set(side,pairs.size?lamp.material.clone():lamp.material);
+      lamp.material=pairs.get(side);
+    }
+    if(pairs.size)lighting.signalMaterials=pairs;
+  }
+  if(lighting.signalMaterials){
+    for(const [side,material] of lighting.signalMaterials)
+      updateIndicatorLights(material,{...indicator,on:indicator.on&&(indicator.hazard||indicator.side===side)});
+  }else updateIndicatorLights(lights?.indicatorMaterial,indicator);
   lighting.indicatorState = indicator;
 
   const headlight = mesh.userData.headlight;

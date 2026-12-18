@@ -16,10 +16,12 @@ const OPEN_RATE = 2.5;   // ~0.4 s to open
 const CLOSE_RATE = 2.0;  // ~0.5 s to close
 
 /** One door's animated state. */
-function makeDoorState({ id, group, sign = 1, openAngle = 1.4 }) {
+function makeDoorState({ id, group, sign = 1, openAngle = 1.4, axis = 'y' }) {
   return {
     id,
     group,
+    axis:axis==='x'?'x':'y',
+    rest:group.rotation[axis==='x'?'x':'y'],
     sign: Math.sign(sign) || 1,
     angle: Math.abs(Number(openAngle)) || 1.4,
     open: 0,
@@ -51,7 +53,7 @@ export function createDoorController(doors) {
         } else {
           state.open += Math.sign(state.target - state.open) * step;
         }
-        state.group.rotation.y = state.sign * state.angle * state.open;
+        state.group.rotation[state.axis] = state.rest + state.sign * state.angle * state.open;
         moved = true;
       }
       return moved;

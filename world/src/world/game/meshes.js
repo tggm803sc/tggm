@@ -5,6 +5,7 @@
  * downloaded art, no external asset dependency, and the result is small enough
  * for a mobile WebGL profile.
  */
+import { hingePanel, buildVehicleEngineBay, buildVehicleSubwooferBay, installVehicleShowcase } from './vehicle-showcase.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { resolveAvatarPalette } from '../avatar-config.js';
@@ -143,8 +144,10 @@ export function makeVan() {
   // Cargo keeps the full-height box; the cab keeps side sills and a low floor.
   const lower = box(2.3, 0.68, 3.35, paint, [0, 0.68, -0.775]);
   const cabFloor = box(2.3, 0.06, 1.55, paint, [0, 0.35, 1.675]);
-  const cargo = box(2.3, 1.15, 3.35, paint, [0, 1.67, -0.775]);
-  group.add(lower, cabFloor, cargo);
+  const cargo = new THREE.Group();cargo.name='van-real-cargo-compartment';
+  cargo.add(box(2.30,.07,3.35,paint,[0,2.209,-.775]),box(2.28,1.15,.10,paint,[0,1.67,.851]));
+  for(const side of [-1,1])cargo.add(box(.11,1.15,3.35,paint,[side*1.095,1.67,-.775]));
+  group.add(lower,cabFloor,cargo);
   // The chase camera looks straight at the back of the cargo box, so that face
   // gets the detail a real van has: roof ribs every 0.6 m, a roof vent, the
   // door split, hinges and a rubber edge. Without them the body reads as one
@@ -153,23 +156,24 @@ export function makeVan() {
     group.add(box(2.26, 0.04, 0.045, dark, [0, 2.272, -2.2 + i * 0.62]));
   }
   group.add(box(0.72, 0.09, 0.52, dark, [0.35, 2.28, -1.05]));
-  group.add(box(0.035, 1.12, 0.03, dark, [0, 1.67, -2.455]));
-  group.add(box(2.24, 0.03, 0.03, dark, [0, 1.13, -2.455]));
+  const cargoGate=[box(2.22,1.10,.075,paint,[0,1.66,-2.428]),
+    box(.035,1.09,.03,dark,[0,1.67,-2.477]),box(2.22,.03,.03,dark,[0,1.13,-2.478])];
   [-0.98, 0.98].forEach((x) => {
-    group.add(box(0.1, 0.1, 0.035, chrome, [x, 2.0, -2.462]));
-    group.add(box(0.1, 0.1, 0.035, chrome, [x, 1.52, -2.462]));
+    cargoGate.push(box(0.1, 0.1, 0.035, chrome, [x, 2.0, -2.48]),box(0.1, 0.1, 0.035, chrome, [x, 1.52, -2.48]));
   });
   [-1.075, 1.075].forEach((x) => {
     group.add(box(0.15, 0.68, 1.55, paint, [x, 0.68, 1.675]));
   });
-  group.add(box(2.3, 0.68, 0.15, paint, [0, 0.68, 2.375]));
+  group.add(box(2.30,.34,.15,paint,[0,.51,2.375]));
+  for(const side of [-1,1])group.add(box(.43,.40,.15,paint,[side*.935,.87,2.375]));
+  const serviceFlap=[box(1.42,.41,.074,paint,[0,.909,2.427])];
   group.add(box(2.26, 0.14, 1.65, paint, [0, 2.2, 1.55]));
   // Chrome shoulder line down both flanks and across the nose: one bright
   // specular edge is what separates the body from the road at night.
   [-1.155, 1.155].forEach((x) => {
     group.add(box(0.02, 0.05, 3.3, chrome, [x, 0.72, -0.775]));
   });
-  group.add(box(2.32, 0.05, 0.03, chrome, [0, 0.72, 2.4]));
+  serviceFlap.push(box(1.42,.05,.03,chrome,[0,.733,2.479]));
   [-1.1, 1.1].forEach((x) => {
     group.add(box(0.12, 1.02, 0.16, paint, [x, 1.66, 2.24]));
     group.add(box(0.12, 1.02, 0.16, paint, [x, 1.66, 0.94]));
@@ -201,9 +205,9 @@ export function makeVan() {
   group.add(rearBumper);
   group.add(box(2.42, 0.06, 0.1, chrome, [0, 0.44, -2.6]));
   // Grille: three bright bars in a dark recess.
-  group.add(box(1.3, 0.26, 0.04, dark, [0, 0.76, 2.52]));
+  serviceFlap.push(box(1.3, 0.26, 0.04, dark, [0, 0.80, 2.52]));
   for (let bar = 0; bar < 3; bar += 1) {
-    group.add(box(1.26, 0.035, 0.03, chrome, [0, 0.68 + bar * 0.075, 2.55]));
+    serviceFlap.push(box(1.26, 0.035, 0.03, chrome, [0, 0.72 + bar * 0.075, 2.55]));
   }
   // Wheels are pivot groups, not loose meshes: a steer pivot turns the front
   // pair about Y, and a spin child rolls the tyre about the axle. Keeping them
@@ -300,7 +304,14 @@ export function makeVan() {
   });
   decal.position.set(0, 1.27, -2.47);
   decal.rotation.y = Math.PI;
-  group.add(decal);
+  cargoGate.push(decal);
+  group.userData.doors={
+    hood:hingePanel(group,serviceFlap,{id:'hood',y:1.115,z:2.415,sign:-1,openAngle:1.22}),
+    trunk:hingePanel(group,cargoGate,{id:'trunk',y:2.215,z:-2.411,sign:1,openAngle:1.40}),
+  };
+  const engineBay=buildVehicleEngineBay(group,{z:2.152,y:.683,width:1.35,depth:.39});
+  const subwoofer=buildVehicleSubwooferBay(group,{z:-2.03,y:1.20,width:1.41,radius:.155,depth:.29});
+  installVehicleShowcase(group,engineBay,subwoofer);
   group.userData.body = cargo;
   group.userData.chrome = chrome;
   group.userData.driverSeat = VAN_DRIVER_SEAT;

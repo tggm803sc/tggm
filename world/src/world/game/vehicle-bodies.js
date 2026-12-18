@@ -14,6 +14,7 @@
  *
  * Stations are authored in base-body space; `meshScale` maps them to the class.
  */
+import { hingePanel, buildVehicleEngineBay, buildVehicleSubwooferBay, installVehicleShowcase } from './vehicle-showcase.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildLoftBody, archFor, refineAtArches, refineAtZ } from './vehicle-hull.js';
@@ -385,7 +386,7 @@ function assemble({
   group.userData.lights = lights;
   group.userData.seatCushions = cockpit.group?.userData?.seatCushions || [];
   group.userData.seatCount = config.seats.length;
-  group.userData.doorCount = Object.keys(doors).length;
+  group.userData.doorCount = Object.keys(doors).filter(id=>id!=='hood'&&id!=='trunk').length;
   group.userData.doors = doors;
 
   attachVehicleLighting(group, lightingSpec);
@@ -545,6 +546,23 @@ function buildClassBody(config, spec) {
     smoothPaint: spec.smoothPaint,
   });
   group.add(hull.group);
+  // The existing lofted sections retain their exact closed silhouette.
+  // Register the panels alongside swing doors, on independent pitch hinges.
+  let engine=null, subwoofer=null;
+  for(const panel of spec.panels ?? []){
+    const skin=hull.panels[panel.id];
+    if(!skin?.children.length)continue;
+    const hood=panel.id==='hood';
+    const z=hood?Math.min(...panel.range):Math.max(...panel.range);
+    const station=stations.reduce((near,st)=>Math.abs(st.z-z)<Math.abs(near.z-z)?st:near);
+    const depth=Math.abs(panel.range[0]-panel.range[1]);
+    const mid=panel.range.reduce((sum,v)=>sum+v,0)/2;
+    const id=hood?'hood':'trunk';
+    hull.doors[id]=hingePanel(hull.group,[skin],{id,y:station.roof,z,sign:hood?-1:1,openAngle:panel.openAngle});
+    if(hood)engine=buildVehicleEngineBay(group,{z:mid,y:station.roof-.31,width:1.25,depth:depth*.74});
+    else subwoofer=buildVehicleSubwooferBay(group,{z:mid,y:station.roof-.26,width:1.16,radius:.119,depth:Math.min(depth*.74,.30),towardUp:true});
+  }
+  installVehicleShowcase(group,engine,subwoofer);
   // The loft owns a clone of the body paint. Publish that actual material
   // rather than the unused source material so garage resprays affect the shell.
   if (spec.id === 'coupe') group.userData.paint = hull.materials.paint;
@@ -825,6 +843,9 @@ export function makePickup(config) {
   tailgate.name = 'pickup-tailgate';
   tailgate.position.set(0, bed.floorY + (bed.wallTopY - bed.floorY) / 2, bed.backZ - 0.02);
   group.add(tailgate);
+  doors.trunk=hingePanel(group,[tailgate],{id:'trunk',y:bed.floorY,z:tailgate.position.z,sign:-1,openAngle:1.30});
+  const subwoofer=buildVehicleSubwooferBay(group,{z:bed.frontZ-.34,y:bed.floorY+.16,width:1.22,radius:.14,depth:.29});
+  installVehicleShowcase(group,group.userData.showcase.engine,subwoofer);
 
   return assemble({
     group,

@@ -1,0 +1,32 @@
+#world-root .w-street-tray {
+  position:absolute;pointer-events:auto;z-index:3;
+  right:max(12px,env(safe-area-inset-right));
+  top:max(167px,calc(env(safe-area-inset-top) + 159px));
+  display:grid;justify-items:end;gap:6px;
+}
+#world-root .w-street-tray[hidden],#world-root .w-street-menu[hidden],
+#world-root .w-street-action[hidden],.w-driving-view .w-street-tray {display:none;}
+#world-root .w-street-menu {
+  display:grid;grid-template-columns:repeat(2,minmax(66px,1fr));gap:4px;
+  max-width:min(235px,60vw);padding:6px;border-radius:12px;
+  background:#111c2dee;border:1px solid #99caff65;color:#ecf6ff;
+}
+#world-root .w-street-tray .w-round-btn,#world-root .w-street-action {
+  min-height:44px;min-width:44px;color:#eef7ff;font:700 11px system-ui,sans-serif;
+}
+#world-root .w-street-action {
+  border-radius:8px;border:1px solid #99caff48;background:#1b2a3e;cursor:pointer;padding:3px 6px;
+}
+#world-root .w-street-action[aria-pressed="true"] { background:#324d6d;border-color:#badeff; }
+#world-root .w-street-action:focus-visible { outline:2px solid #badeff; }
+#world-root .w-touch-right .w-street-boost:not(.hidden) {
+  bottom:151px;right:2px;height:44px;width:56px;min-width:44px;min-height:44px;
+  border-color:#ab9aff;background:#21234ded;color:#ebe4ff;font-size:10px;touch-action:none;
+}
+#world-root .w-touch-right .w-street-boost.active { background:#60489b; }
+@media (max-height:545px) and (orientation:landscape) {
+  #world-root .w-street-tray {top:54px;}
+  #world-root .w-touch-right .w-street-boost:not(.hidden) {right:134px;bottom:50px;}
+}
+
+#world-root .w-driving-view .w-street-tray {display:none;}

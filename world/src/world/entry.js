@@ -14,6 +14,9 @@
  * Everything here is pure save math: no DOM, no THREE, no storage.
  */
 
+import { canPurchase, purchaseVehicle, vehiclePrice, MOTORS_GARAGE_CAP } from './dealership.js';
+import { MOTORS_CLASSES, MOTORS_ID, MOTORS_IDS } from './game/motors-archetypes.js';
+
 /** The signature origin. Every field can be overridden in the creator. */
 export const ORIGIN_DEFAULT = Object.freeze({
   country: 'United States',
@@ -116,6 +119,11 @@ export const VEHICLE_CATALOG = Object.freeze([
     price: 1900,
     blurb: 'Light, quick to turn and exposed. Two wheels, one headlight, no roof.',
   },
+  ...MOTORS_CLASSES.map(row=>Object.freeze({
+    id:row.id,name:row.name,klass:row.motors.label,
+    price:vehiclePrice(row.id),motors:true,
+    blurb:`TGG Motors · ${row.motors.role}${row.motors.cargo?' · room for the full crew':''}`,
+  })),
 ]);
 
 export function catalogVehicle(id) {
@@ -228,6 +236,19 @@ export function activeVehicle(save) {
   };
 }
 
+export function motorsCollectionOffer(save,id){
+  if(!MOTORS_IDS.includes(id))return null;
+  const garage=save?.world?.garage;
+  const records=Array.isArray(garage?.vehicles)?garage.vehicles:[];
+  if(records.some(vehicle=>vehicle.id===id))return {ok:true,owned:true,price:0};
+  const entry=readEntry(save);
+  const untouchedOpening=entry.stage==='family-home'&&entry.mode==='new-life'&&!entry.movingDay?.done?.length;
+  const starter=untouchedOpening&&id===MOTORS_ID.COUPE&&!garage?.motorsStarterAwarded
+    && records.filter(vehicle=>MOTORS_IDS.includes(vehicle.id)).length<MOTORS_GARAGE_CAP;
+  if(starter)return {ok:true,starter:true,price:0};
+  return {...canPurchase(save,id),price:vehiclePrice(id)};
+}
+
 /**
  * Choose the car that spawns with the player.
  *
@@ -241,6 +262,21 @@ export function chooseVehicle(save, id, { purchase = false, at = Date.now() } = 
   if (spec.available === false) return { ok: false, reason: `${spec.name} has no drivable body yet.` };
   const garage = Array.isArray(save?.world?.garage?.vehicles) ? save.world.garage.vehicles : [];
   const owned = garage.find((vehicle) => vehicle.id === id);
+  if(spec.motors&&!owned){
+    const offer=motorsCollectionOffer(save,id);
+    if(!offer.ok)return {ok:false,reason:offer.reason};
+    if(!purchase)return {ok:false,reason:`Get the ${spec.name} from Vehicle Collection first.`};
+    const result=offer.starter?{
+      save:{...save,world:{...save.world,garage:{...(save.world.garage||{}),motorsStarterAwarded:true,vehicles:[
+        ...garage,{id,name:spec.name,plate:'TGG 808S',condition:100,fuel:92,klass:spec.klass,starterGrant:true},
+      ]}}},
+    }:purchaseVehicle(save,id,at);
+    if(!result?.save)return {ok:false,reason:'This TGG Motors vehicle is unavailable.'};
+    const selected=chooseVehicle(result.save,id,{at});
+    if(!selected.ok)return selected;
+    return {...selected,cost:offer.price,line:offer.starter?`${spec.name} selected · Starter car`:
+      `${spec.name} bought and selected · -$${offer.price.toLocaleString('en-US')}`};
+  }
   const cash = Math.max(0, Number(save?.profile?.cash) || 0);
   const price = owned || spec.included ? 0 : Math.max(0, Number(spec.price) || 0);
   if (price > 0 && !purchase) {
