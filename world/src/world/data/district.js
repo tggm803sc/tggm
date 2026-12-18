@@ -92,7 +92,7 @@ export const DISTRICT_BUILDINGS = [
   { id: 'vega-casting', name: 'Vega Casting', x: 40, z: 23, w: 34, d: 46, height: 18, style: 'deco', storefront: true, landmarkId: 'vega-casting' },
   { id: 'west-shops', name: 'West End Shops', x: -124, z: 23, w: 36, d: 46, height: 16, style: 'brick', storefront: true, landmarkId: 'meridian-diner' },
   { id:EXOTIC_SHOWROOM.id, name:EXOTIC_SHOWROOM.name, x:70, z:7, w:18, d:14, height:9,
-    style:'glass', storefront:true, landmarkId:EXOTIC_SHOWROOM.id },
+    style:'glass', storefront:true, landmarkId:EXOTIC_SHOWROOM.id, districtId:'midtown' },
   { id: 'east-tower', name: 'East End Tower', x: 124, z: 23, w: 36, d: 46, height: 31, style: 'glass', storefront: true, landmarkId: 'east-tower', sceneId: 'scene-east-tower' },
   { id: 'crown-heights', name: 'Crown Heights', x: -40, z: 105, w: 34, d: 46, height: 44, style: 'glass', storefront: true, landmarkId: 'voss-office' },
   { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true, landmarkId: 'harborline', sceneId: 'scene-harborline' },

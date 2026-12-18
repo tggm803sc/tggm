@@ -264,8 +264,11 @@ export function planDistrict(config = MIDTOWN_DISTRICT, {
   bins = BIN_SITES,
 } = {}) {
   const preset = normalizeDistrictConfig(config);
+  // A real marked service belongs to its authored district; it can't be
+  // reused as a substitute building in a generated style mix.
+  const eligible = buildings.filter(({ districtId }) => !districtId || districtId === preset.id);
   const plannedBuildings = applyStorefrontDensity(
-    selectBuildingMix(buildings, preset.buildingMix),
+    selectBuildingMix(eligible, preset.buildingMix),
     preset.storefrontDensity,
     { keepLandmarkStorefronts: preset.keepLandmarkStorefronts },
   ).map((building) => ({
