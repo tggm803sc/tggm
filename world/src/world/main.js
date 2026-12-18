@@ -136,6 +136,8 @@ import {
   settleOpportunityAfterVenueWork,
 } from './opportunities.js';
 import { createHud } from './game/hud.js';
+import { createPlaytestRecorder } from './game/playtest-recorder.js';
+import { mountPlaytestStudio } from './ui/playtest-studio.js';
 import { createSession } from './game/session.js';
 import { createAudio } from './game/audio.js';
 import { detectProfile, webglSupported } from './game/engine.js';
@@ -278,6 +280,7 @@ const RUNTIME = {
   wild: null,
   wildReturn: null,
   photo: null,
+  playtest: null,
   controller: null,
 };
 
@@ -365,6 +368,8 @@ function clearRoot() {
 let disposeCoopPanel;
 let disposeMindset;
 function teardownGame() {
+  RUNTIME.playtest?.destroy();
+  RUNTIME.playtest = null;
   disposeMindset?.();
   disposeMindset = null;
   disposeCoopPanel?.();
@@ -1485,7 +1490,9 @@ function startGame(missionId, options = {}) {
   // Normal play begins in the live world. Film sequences remain explicit
   // Studio previews and never seize the camera on scene entry.
   const display = applyDisplaySettings();
+  const recorder = createPlaytestRecorder();
   const session = createSession({
+    recorder,
     container: canvasHost,
     hud,
     audio,
@@ -3175,9 +3182,30 @@ function startGame(missionId, options = {}) {
       },
       onExit: showMenu,
       onPhotoMode: () => openPhotoModeInGame(),
+      onPlaytest: () => openPlaytest(),
+      onPlaytestFrame: () => RUNTIME.playtest?.heartbeat(),
     },
   });
   RUNTIME.session = session;
+  RUNTIME.playtest = mountPlaytestStudio({
+    host: gameRoot, recorder,
+    snapshot: () => ({
+      ...session.playtestContext(),
+      build: import.meta.env.VITE_TGG_BUILD_SHA || 'dev',
+      width: gameRoot.clientWidth, height: gameRoot.clientHeight,
+    }),
+    captureFrame: (copy) => session.captureFrame(copy),
+    onClose: () => {
+      session.setPlaytestReview(false);
+      hud.setPaused(false);
+    },
+  });
+  function openPlaytest() {
+    if (RUNTIME.photo || !RUNTIME.playtest || RUNTIME.playtest.open) return;
+    hud.setPaused(true);
+    session.setPlaytestReview(true);
+    RUNTIME.playtest.show();
+  }
   if (typeof __TGG_COOP__ !== 'undefined' && __TGG_COOP__) {
     disposeCoopPanel = mountCoopPanel(hud.el.querySelector('.w-hud-buttons') || root, session);
   }
@@ -3205,6 +3233,7 @@ function startGame(missionId, options = {}) {
     career: () => showCareerSelect(),
     settings: () => showSettingsScreen(),
     photo: () => openPhotoModeInGame(),
+    playtest: () => openPlaytest(),
     // Permanent recovery. Each of these leaves money, career, garage, seals and
     // profile untouched; only the entry stage or the checklist changes.
     unstuck: () => session.unstuck(),

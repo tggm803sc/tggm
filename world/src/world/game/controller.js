@@ -29,6 +29,7 @@ export function connectedGamepad(nav = typeof navigator !== 'undefined' ? naviga
 // the same held press cannot fall through on a slower rendered frame.
 const menuButtons = new Map();
 const worldX = new Map();
+const playtestDialog = 'dialog.tgg-playtest-dialog[open]';
 const ownedGamepadDialog='dialog.s4-chester-live[open], dialog.w-night-meet[open]';
 
 function worldXState(pad) {
@@ -115,7 +116,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, '+SCOPED_MODAL+', '+ownedGamepadDialog),
+    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, '+SCOPED_MODAL+', '+ownedGamepadDialog+', '+playtestDialog),
   );
 }
 
@@ -124,7 +125,7 @@ function fireEscape() {
   // One bubbling event from the focused control. Dispatching separately on
   // window and document delivered Escape twice to the session (window is on
   // both paths), which toggled pause closed and straight back open.
-  const target = document.activeElement || document.body || document;
+  const target = document.querySelector(playtestDialog) || document.activeElement || document.body || document;
   target.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'Escape',
     code: 'Escape',
@@ -192,7 +193,8 @@ export function installController({
   }
 
   // Keep the pad out of the game HUD while a checkout or rap duel is open.
-  const menuControls = () => visibleControls(doc.querySelector(SCOPED_MODAL) || doc);
+  const activeScopedModal = () => doc.querySelector(playtestDialog) || doc.querySelector(SCOPED_MODAL);
+  const menuControls = () => visibleControls(activeScopedModal() || doc);
 
   function move(direction) {
     const controls = menuControls();
@@ -207,14 +209,14 @@ export function installController({
   }
 
   function activate() {
-    const active = doc.activeElement;
     const controls = menuControls();
+    const active = doc.activeElement;
     if (active && active !== doc.body && typeof active.click === 'function' && controls.includes(active)) {
       active.click();
       return true;
     }
     // Leaving the modal's focus must never activate an invisible choice.
-    if (doc.querySelector(SCOPED_MODAL)) ensureFocus(controls);
+    if (activeScopedModal()) ensureFocus(controls);
     return false;
   }
 
@@ -243,6 +245,7 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    const inPlaytest = Boolean(doc.querySelector(playtestDialog));
     [PAD.A, PAD.B, PAD.X, PAD.Y].forEach(index => menuGamepadButtonHeld(current, index));
     const ownsGamepad=Boolean(doc.querySelector(ownedGamepadDialog));
     if(ownsGamepad||previousOwnedDialog){
@@ -255,7 +258,7 @@ export function installController({
       lastDirection=null;
       return;
     }
-    const scopedModal = doc.querySelector(SCOPED_MODAL);
+    const scopedModal = activeScopedModal();
     // Never let the world A press that opens a panel carry into a choice.
     const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
     lastScopedModal = scopedModal;
@@ -267,14 +270,14 @@ export function installController({
       rumble(current, 0.25);
       fireEscape();
     }
-    if (edge(PAD.BACK) && onMap) {
+    if (!inPlaytest && edge(PAD.BACK) && onMap) {
       rumble(current, 0.2);
       onMap();
     }
     // This camera button reflects the session vehicle state even on TV when
     // the entire touch layout is visually hidden. Driving Y belongs to exit.
     const inVehicle = Boolean(doc.querySelector('.w-hud--road-corners, .w-touch-btn.camera:not(.hidden)'));
-    if (!inVehicle && edge(PAD.Y) && onPhoto) {
+    if (!inPlaytest && !inVehicle && edge(PAD.Y) && onPhoto) {
       rumble(current, 0.3);
       onPhoto();
     }
@@ -303,7 +306,7 @@ export function installController({
       if (edge(PAD.X)) {
         consumeMenuButton(current, PAD.X);
         // A courthouse entry tap must not submit an opening choice.
-        if(scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
+        if(!inPlaytest && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
       }
     } else if (edge(PAD.X)) {
       if (!doc.querySelector('.w-hud')) onInteract?.({source:'gamepad-x'});

@@ -1,0 +1,48 @@
+.tgg-playtest-dialog {
+  box-sizing: border-box;
+  width: min(93vw, 42rem);
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #a17b4e;
+  border-radius: 1rem;
+  color: #f4f4f9;
+  background: #151922;
+  box-shadow: 0 12px 40px #080912;
+}
+.tgg-playtest-dialog::backdrop { background: rgb(4 6 12 / 73%); }
+.tgg-playtest-dialog h2 { margin: .3rem 0; }
+.tgg-playtest-kicker { color: #f1bb7a; font-size: .76rem; letter-spacing: .12em; }
+.tgg-playtest-dialog p, .tgg-playtest-dialog small { color: #cad0dd; }
+.tgg-playtest-dialog [hidden], .tgg-playtest-live[hidden] { display: none !important; }
+.tgg-playtest-actions, .tgg-playtest-media { display: flex; flex-wrap: wrap; gap: .45rem; margin: .7rem 0; }
+.tgg-playtest-trace { color: #f3c18c; font-size: .89rem; }
+.tgg-playtest-performance { color: #ccd3e1; font-size: .84rem; margin-top: .4rem; }
+.tgg-playtest-dialog label { display: block; margin: .65rem 0; }
+.tgg-playtest-dialog input, .tgg-playtest-dialog textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  color: inherit;
+  background: #0d1017;
+  border: 1px solid #6a748a;
+  border-radius: .45rem;
+  padding: .55rem;
+  font: inherit;
+}
+.tgg-playtest-dialog :focus-visible { outline: 2px solid #f6bb7b; outline-offset: 2px; }
+.tgg-playtest-media img { width: min(100%, 11rem); object-fit: contain; align-self: start; }
+.tgg-playtest-media audio { max-width: 100%; }
+.tgg-playtest-live {
+  position: absolute;
+  z-index: 28;
+  inset: max(.3rem, env(safe-area-inset-top)) auto auto max(.45rem, env(safe-area-inset-left));
+  pointer-events: none;
+  padding: .27rem .68rem;
+  border-radius: .5rem;
+  background: rgb(12 16 23 / 92%);
+  color: #ffc3a9;
+  font: 600 .7rem system-ui, sans-serif;
+  white-space: nowrap;
+}
+.tgg-playtest-crashes { border-top: 1px solid #394257; margin-top: 1rem; padding-top: .55rem; }
