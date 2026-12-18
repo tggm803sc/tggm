@@ -12,7 +12,7 @@ import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
 import '../ui/radar-hud.css';
 import '../ui/needs-hud.css';
-import { readNeeds, needMood } from '../life/needs.js';
+import { createNeedsHud, showWorldTouchHud } from '../ui/console-hud.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
 import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
@@ -65,6 +65,18 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     sceneInfo: null,
   };
 
+  let touchRequested = touch;
+  const finePointer = window.matchMedia?.('(pointer: fine)');
+  const wideViewport = window.matchMedia?.('(min-width: 900px)');
+  const displayQueries = [finePointer, wideViewport];
+  const touchAllowed = () => showWorldTouchHud({
+    requested: touchRequested,
+    finePointer: finePointer?.matches,
+    wideViewport: wideViewport?.matches ?? window.innerWidth >= 900,
+    television: document.body?.dataset.worldDisplay === 'tv',
+    controller: document.body?.classList.contains('w-controller'),
+  });
+  touch = touchAllowed();
   const hud = h('div', { class: touch ? 'w-hud w-hud--touch' : 'w-hud' });
 
   // Left: mission objectives.
@@ -91,29 +103,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-stat' }, h('span', { text: 'REP' }), statRep),
   );
 
-  const needHeading=h('strong',{class:'w-needs-mood',text:'Steady'});
-  const needsList=h('div',{class:'w-needs-list'});
-  const needsHud=h('div',{class:'w-needs',role:'group','aria-label':'Needs and mood',hidden:true},
-    h('div',{class:'w-needs-heading'},h('span',{text:'Needs'}),needHeading),needsList);
-  const visibleNeeds=['hunger','energy','hygiene','social','inspiration'].map(id=>{
-    const label=id[0].toUpperCase()+id.slice(1);
-    const meter=h('meter',{min:0,max:100,value:0,'aria-label':label});
-    const value=h('span',{class:'w-needs-value'});
-    needsList.append(h('div',{class:'w-needs-row'},
-      h('span',{class:'w-needs-label',text:label,title:label}),meter,value));
-    return {id,meter,value};
-  });
-  let needsKey='';
-  function showNeeds(save){
-    needsHud.hidden=!save;
-    if(!save)return;
-    const data=readNeeds(save),mood=needMood(data);
-    const vals=visibleNeeds.map(item=>Math.round(data[item.id]));
-    const next=mood+':'+vals.join('/');
-    if(needsKey===next)return;
-    needsKey=next;needHeading.textContent=mood;
-    visibleNeeds.forEach(({meter,value},index)=>{meter.value=vals[index];value.textContent=String(vals[index]);});
-  }
+  const needs = createNeedsHud();
+  const careerRail = h('div', { class: 'w-career-hud-rail' }, stats, needs.element);
 
   // Bottom-left: minimap.
   const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
@@ -236,15 +227,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   });
   const touchLayer = h(
     'div',
-    { class: 'w-touch-controls' },
+    { class: 'w-touch-controls', hidden: !touch },
     h('div', { class: 'w-touch-left' }, stick),
     h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
   );
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
-  hud.append(objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
-  if (touch) hud.appendChild(touchLayer);
+  hud.append(objectives, careerRail, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge, touchLayer);
   root.appendChild(hud);
 
   // Overlays live outside the HUD layer so pointer events stay simple.
@@ -1344,6 +1334,36 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   brakeBtn.addEventListener('pointerup', releaseBrake);
   brakeBtn.addEventListener('pointercancel', releaseBrake);
 
+  function syncWorldTouchHud() {
+    const visible = touchAllowed();
+    if (visible === touch) return;
+    touch = visible;
+    hud.classList.toggle('w-hud--touch', visible);
+    touchLayer.hidden = !visible;
+    if (!document.body?.classList.contains('w-controller')) {
+      promptHint.textContent = prompt.dataset.kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+    }
+    if (!visible) {
+      // Swapping to a pad while ACT or a pedal is held must not leave a
+      // stuck action/axis after the pointer targets disappear.
+      if (stickPointer != null && stick.hasPointerCapture?.(stickPointer)) {
+        stick.releasePointerCapture(stickPointer);
+      }
+      releaseGas();
+      endStick({ pointerId: stickPointer });
+      releaseInteract();
+      releaseBrake();
+      touchActionPending = false;
+    }
+  }
+  const touchPolicyObserver = typeof MutationObserver === 'function' && document.body
+    ? new MutationObserver(syncWorldTouchHud) : null;
+  touchPolicyObserver?.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-world-display'] });
+  for (const query of displayQueries) {
+    if (query?.addEventListener) query.addEventListener('change', syncWorldTouchHud);
+    else query?.addListener?.(syncWorldTouchHud);
+  }
+
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
     if (!state.dialogueOpen) return;
@@ -1417,7 +1437,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setSave(save) {
       state.save = save;
       setStats(save ? saveSummary(save) : null);
-      showNeeds(save);
+      needs.update(save);
     },
     setMissions(missions) {
       state.missions = missions;
@@ -1435,7 +1455,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return state.phoneSection;
     },
     setTouchVisible(visible) {
-      touchLayer.classList.toggle('hidden', !visible);
+      touchRequested = visible;
+      syncWorldTouchHud();
     },
     setPortraitHorizon(instruments) {
       const active = !!instruments?.horizon;
@@ -1463,6 +1484,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       cameraBtn.setAttribute('aria-label', `${label} camera · change`);
     },
     destroy() {
+      touchPolicyObserver?.disconnect();
+      for (const query of displayQueries) {
+        if (query?.removeEventListener) query.removeEventListener('change', syncWorldTouchHud);
+        else query?.removeListener?.(syncWorldTouchHud);
+      }
       fullscreenButton.destroy?.();
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
