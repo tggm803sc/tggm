@@ -13,7 +13,7 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onMatch, live3d=false }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
@@ -49,6 +49,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   function start(mode) {
     game = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now() });
     if (!game) { message('Couldn’t open this matchup.'); return; }
+    if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
     controls.hidden = false;
     message(mode + ' pickup started.');
@@ -58,6 +59,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
     frame = requestAnimationFrame(tick);
   }
   function draw() {
+    onMatch?.(game);
     board.dataset.possession = game.possession;
     board.dataset.ballOwner = game.ball.ownerId || '';
     board.dataset.dribbleCooldown = game.dribbleCooldown;
@@ -118,7 +120,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   }
   function close() {
     if (closed) return;
-    closed = true; cancelAnimationFrame(frame); dialog.remove(); onClose?.();
+    closed = true; cancelAnimationFrame(frame); dialog.remove(); onMatch?.(null); onClose?.();
   }
   const exit = node('button', 'Leave court', { type:'button' });
   exit.addEventListener('click', close);

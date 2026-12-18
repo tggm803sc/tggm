@@ -70,11 +70,13 @@ export function buildChesterRuralApproach(roadMat){
   }
   for(const [offset,side,name] of [
     [202,-1,'CAROLINA PRODUCE'],[475,1,'PIEDMONT FARM SUPPLY'],
-    [743,-1,'LANCASTER SERVICE'],[1018,1,'TGG SPECTRUM INTERNET'],
+    [612,1,'PALMETTO FUEL & GO'],[743,-1,'LANCASTER SERVICE'],[1018,1,'TGG SPECTRUM INTERNET'],
+    [1092,-1,'EXIT 65 TIRE & MARKET'],
   ]){
     const p=sc9PointAt(SC9_ENTRY_X+offset);
     const x=p.x,z=p.z+side*22;
     const storefront=name.startsWith('TGG');
+    const fuel=name==='PALMETTO FUEL & GO';
     const h=3.7,w=15,d=8;
     prop(storefront?brick:siding,w,h,d,x,h*.5,z);
     prop(roof,w+.55,.28,d+.55,x,h+.13,z);
@@ -85,6 +87,29 @@ export function buildChesterRuralApproach(roadMat){
     plaque(root,'sc9-frontage-sign-'+offset,name,x,2.91,front-side*.102,10,.72,yaw,storefront?'#263d61':'#3d4b3b');
     colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,minY:0,maxY:h,tag:'sc9-rural-store'});
     buildings.push({x,z,w,d,label:name});
+    if(fuel){
+      // Keep the pumps and all four canopy pillars on the forecourt,
+      // outside the signed shoulder and separate from the through lanes.
+      const forecourt=z-side*9;
+      const red=color('#a53f32'), pump=color('#c8c8b8'), screen=color('#334c53');
+      prop(gravel,23,.07,12,x,.022,forecourt);
+      prop(frame,16,0.26,5.8,x,3.85,forecourt);
+      prop(red,16.1,.34,.16,x,3.68,forecourt-side*2.95);
+      for(const dx of [-6,6]){
+        for(const dz of [-2,2]){
+          prop(frame,.28,3.75,.28,x+dx,1.86,forecourt+dz);
+          colliders.push({minX:x+dx-.14,maxX:x+dx+.14,minZ:forecourt+dz-.14,maxZ:forecourt+dz+.14,maxY:3.75,tag:'sc9-fuel-canopy-post'});
+        }
+      }
+      for(const dx of [-3.5,0,3.5]){
+        prop(pump,.75,1.5,.53,x+dx,.76,forecourt);
+        prop(screen,.46,.28,.10,x+dx,1.16,forecourt-side*.30);
+        colliders.push({minX:x+dx-.38,maxX:x+dx+.38,minZ:forecourt-.27,maxZ:forecourt+.27,maxY:1.5,tag:'sc9-fuel-pump'});
+      }
+      plaque(root,'sc9-fuel-canopy-sign','PALMETTO FUEL & GO',x,3.68,forecourt-side*3.05,8,.55,yaw,'#84382e');
+      prop(frame,.15,2.8,.16,x-11,1.4,forecourt);
+      plaque(root,'sc9-fuel-totem','GAS · MARKET',x-11,2.75,forecourt-side*.10,2.3,.68,yaw,'#84382e');
+    }
     if(storefront){
       const van=buildChesterNpcVehicle({kind:'van',color:'#e1e4d9'});
       van.name='tgg-spectrum-internet-service-van';van.position.set(x+7,.075,z-side*7.9);van.rotation.y=Math.PI/2;
@@ -99,23 +124,16 @@ export function buildChesterRuralApproach(roadMat){
     milestones.push({x,z:p.z,label:'Lancaster Hwy · Exit 65'});
   }
   for(const [mat,list] of parts)groupMesh(root,'sc9-rural-details',mat,list);
-  for(let base=SC9_ENTRY_X+50;base<SC9_EXIT_X;base+=180){
+  for(let base=SC9_ENTRY_X+50;base<SC9_EXIT_X-92;base+=180){
     const oaks=[],pines=[];
     for(let n=0;n<34;n++){
-      const x=Math.min(SC9_EXIT_X-18,base+n*5.3),p=sc9PointAt(x),side=n%2===0?1:-1;
+      const x=base+n*5.3;
+      if(x>SC9_EXIT_X-92)break;
+      const p=sc9PointAt(x),side=n%2===0?1:-1;
       const z=p.z+side*(36+17*(1+Math.sin(n*4.61)));
       (n%3===0?oaks:pines).push([x,z,5.4+Math.sin(n*2.37)*2.2]);
     }
     trees(root,oaks,'oak');trees(root,pines,'pine');
   }
   return {root,grounds,colliders,buildings,milestones};
-}
-
-/** The only Exit 65 northbound gantry. Its posts stand outside the SC-9
- * travel lanes. The sign faces the approach, not the Chester residences. */
-export function mountExit65Gantry(root){
-  const z=71;
-  for(const x of [-10.2,15.2])root.add(box(.23,6.6,.23,frame,[x,3.3,z]));
-  root.add(box(25.65,.33,.26,frame,[2.5,6.42,z]));
-  plaque(root,'i77-exit-65-north-gantry','I-77 NORTH / CHARLOTTE\nEXIT 65 ↑',1.2,5.63,z-.16,9.5,1.68,Math.PI);
 }

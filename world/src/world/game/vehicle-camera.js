@@ -161,12 +161,14 @@ export function vehicleCameraPose({
     localTarget = { x: pose.target.x, y: pose.target.y, z: pose.target.z };
   } else if (selected.id === 'cockpit') {
     const pose = camera.cockpit;
+    const eye = portrait && pose.portraitEye ? pose.portraitEye : pose.eye;
+    const aim = portrait && pose.portraitAim ? pose.portraitAim : pose.aim;
     // Body mount just behind the windshield puts the roadway in view instead
     // of the driver binnacle and mirror. Portrait HUD reads actual instruments.
     localPosition = {
-      x: pose.eye.x + portrait * 0.30,
-      y: pose.eye.y + pitch * pose.heightPitch + portrait * 0.090,
-      z: pose.eye.z + portrait * 0.60,
+      x: eye.x + portrait * 0.30,
+      y: eye.y + pitch * pose.heightPitch + portrait * 0.090,
+      z: eye.z + portrait * 0.60,
     };
     // Look forward through the windshield; dragging turns the head/eye view
     // without moving the camera outside the cab.
@@ -178,9 +180,9 @@ export function vehicleCameraPose({
     // Aim slightly below the eye line so the wheel and instrument binnacle sit
     // in the lower frame while the road still fills the upper two thirds.
     localTarget = {
-      x: pose.aim.x + portrait * 0.30 + Math.sin(lookYaw) * pose.lookDistance,
-      y: pose.aim.y + portrait * 0.11 + Math.sin(lookPitch) * pose.lookDistance,
-      z: pose.aim.z + Math.cos(lookYaw) * pose.lookDistance,
+      x: aim.x + portrait * 0.30 + Math.sin(lookYaw) * pose.lookDistance,
+      y: aim.y + portrait * 0.11 + Math.sin(lookPitch) * pose.lookDistance,
+      z: aim.z + Math.cos(lookYaw) * pose.lookDistance,
     };
   } else if (selected.id === 'cinematic') {
     const pose = camera.cinematic;

@@ -21,6 +21,7 @@ import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
 import { CHESTER_COURT, buildStreetballCourt, streetballCourtPerimeter } from './streetball-venues.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
+import { buildExit65Preview,exit65PreviewClearing } from './exit65-interchange.js';
 import { buildChesterRuralApproach } from './chester-sc9-rural.js';
 import { CHESTER_SC9_POINTS,SC9_WIDTH } from '../life/chester-sc9-route.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
@@ -872,6 +873,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   }
   const rural=buildChesterRuralApproach(roadMat);
   root.add(rural.root);
+  const exit65=buildExit65Preview(roadMat,{mobile:settings.mobile});
+  root.add(exit65.root);
   colliders.push(...rural.colliders);
   // Prevent the background city layer from putting enlarged urban blocks or
   // raised terrain through the separately authored rural approach.
@@ -947,9 +950,9 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     layers: {
       // Grade intersecting geo triangles below the painted playable roads.
       clearStreetBounds: true,
-      flattenWorld: [...ruralClearings,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
+      flattenWorld: [exit65PreviewClearing(),...ruralClearings,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
-      clearings: [...ruralClearings,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
+      clearings: [exit65PreviewClearing(),...ruralClearings,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
     },
   });
 
@@ -982,6 +985,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     milestones:rural.milestones,
     homeAnchors: anchors,
     streetballVenues: [CHESTER_COURT],
+    streetballCourtLife: streetballCourt.life,
     doors: overhead?[market.door,overhead]:[market.door],
     weatherExclusions: [market.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
@@ -990,6 +994,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
     localTraffic,
+    update: exit65.update,
     sidewalkLife,
     setChartCover,
     map: {

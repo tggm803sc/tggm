@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { readableSignMaterial } from './meshes.js';
+import { mountChesterCourtLife } from './streetball-court-life.js';
 
 const venue = (id, kind, label, x, z) => Object.freeze({ id, kind, label, x, z, radius: 1.8 });
 
@@ -106,8 +107,8 @@ export function buildStreetballCourt(parent, anchor) {
   ring(0, 1.55);
 
   const colliders = [];
-  const support = (sx, sz, w, d) => colliders.push({
-    ...footprint(sx, sz, w, d, 0, 'streetball-fixture'), tag: 'streetball-fixture', minY: 0, maxY: 3.8,
+  const support = (sx, sz, w, d, kind = 'streetball-fixture') => colliders.push({
+    ...footprint(sx, sz, w, d, 0, kind), tag: kind, minY: 0, maxY: 3.8,
   });
 
   for (const side of [-1, 1]) {
@@ -144,7 +145,9 @@ export function buildStreetballCourt(parent, anchor) {
   support(sign.x, sign.z, 0.21, 0.21);
   addBoard(parent, anchor.label, sign.x + Math.sin(sign.turn) * 0.09, y + 2.03,
     sign.z + Math.cos(sign.turn) * 0.09, sign.turn, 3.15, 0.58, { bg: '#273637' });
-  return { grounds, colliders };
+  const life = anchor.id === CHESTER_COURT.id ? mountChesterCourtLife(root, plan) : null;
+  if (life) for (const dx of [-1.64,1.64]) support(x+dx,z+width/2+.75,.15,.15,'streetball-scoreboard-post');
+  return { grounds, colliders, life };
 }
 
 // Fits against the existing West End Shops shell, facing its public sidewalk.
