@@ -1,4 +1,5 @@
-import { mountStreetWindow } from './living-roadsides.js';
+import { installStudioRoomMixer } from './studio.js';
+import { concertLook } from './concert-staging.js';
 /**
  * TGG World — interior scenes for the four enterable Midtown venues.
  *
@@ -10,6 +11,7 @@ import { mountStreetWindow } from './living-roadsides.js';
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
+import { buildUptownArenaInterior } from './uptown-arena.js';
 import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
@@ -68,6 +70,7 @@ function panel(root, w, h, d, mat, position, rotationY = 0) {
 
 export function buildInterior(venue, { settings, detail = true } = {}) {
   if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
+  if (venue.id === 'uptown-arena') return buildUptownArenaInterior(venue, { settings });
   const club=uptownClub(venue.id);
   const basePalette=PALETTES[venue.kind] || PALETTES.club;
   const palette=club ? {...basePalette,trim:club.color,light:club.wash,accent:club.accent} : basePalette;
@@ -96,25 +99,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   const DOOR_HALF = 1.6;
   const jambWidth = HALF_W - DOOR_HALF;
   solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [-DOOR_HALF - jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-left');
-  const exteriorView = (venue.id === 'studio-808' || venue.kind === 'diner')
-    ? mountStreetWindow(root, {wallZ:HALF_D,firstX:3,lastX:10,mobile:settings?.mobile === true}) : null;
-  if (!exteriorView) {
-    solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [DOOR_HALF + jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-right');
-  } else {
-    // A physical 7m glazing aperture in the street-facing wall, with the
-    // original walking collision intact: it is a window, never an exit.
-    for (const [left,right] of [[DOOR_HALF,3],[10,HALF_W]]) {
-      panel(root,right-left,HEIGHT,.6,wallMat,[(left+right)/2,HEIGHT/2,HALF_D]);
-    }
-    panel(root,7,.76,.6,wallMat,[6.5,.38,HALF_D]);
-    panel(root,7,HEIGHT-3.4,.6,wallMat,[6.5,(HEIGHT+3.4)/2,HALF_D]);
-    const frame=material('#33414b',{roughness:.68,metalness:.14});
-    for(const x of [3,5.33,7.66,10])panel(root,.095,2.74,.27,frame,[x,2.08,HALF_D-.33]);
-    for(const y of [.76,2.14,3.4])panel(root,7,.085,.29,frame,[6.5,y,HALF_D-.33]);
-    const glazing=panel(root,6.98,2.61,.06,material('#a7d1e8',{transparent:true,opacity:.13,roughness:.20,depthWrite:false}),[6.5,2.08,HALF_D-.22]);
-    glazing.name='venue-window-street-glazing';
-    colliders.push({minX:DOOR_HALF,maxX:HALF_W,minZ:HALF_D-.30,maxZ:HALF_D+.30,tag:'wall-south-right'});
-  }
+  solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [DOOR_HALF + jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-right');
   panel(root, WIDTH, HEIGHT - 3.4, 0.6, wallMat, [0, 3.4 + (HEIGHT - 3.4) / 2, HALF_D]);
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [-HALF_W, HEIGHT / 2, 0], 'wall-west');
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [HALF_W, HEIGHT / 2, 0], 'wall-east');
@@ -180,6 +165,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
 
   const prop = (color, options) => material(color, options);
 
+  let roomMixer = null;
   if (venue.kind === 'club') {
     // Stage, DJ booth, stacks, bar.
     solid(root, colliders, 14, 0.5, 5, prop('#241d2e'), [0, 0.25, -6.6], 'stage');
@@ -322,6 +308,13 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
       solid(root, colliders, 4.2, 1.1, 0.35, prop('#343a3e'), [side * 5.6, 0.55, 5.1], 'gate-barrier');
       solid(root, colliders, 4.6, 0.9, 0.3, prop('#3f342c'), [side * 4.6, 0.45, -1.4], 'crowd-barrier');
     });
+    const fieldWash = new THREE.MeshBasicMaterial({color:'#683946',transparent:true,opacity:.35,depthWrite:false});
+    for(const side of [-1,1]){
+      const wash=new THREE.Mesh(new THREE.PlaneGeometry(4.6,4.9),fieldWash);
+      wash.name='meridian-festival-steady-wash';wash.rotation.x=-Math.PI/2;
+      wash.position.set(side*3.38,.916,-5.4);root.add(wash);
+      panel(root,3.8,.14,.11,emissive(side<0?'#dc9467':'#b48edb',.68),[side*3.55,1.01,-3.03]).name='meridian-festival-stage-rail';
+    }
     const truss = box(16, 0.28, 0.28, prop('#5c5f63', { metalness: 0.5 }), [0, 6.4, -4.6]);
     root.add(truss);
     [-5.4, 0, 5.4].forEach((x) => {
@@ -404,12 +397,8 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     // Working detail on the console: a desk top, two fader banks, a meter
     // bridge and the pair of nearfields a control room actually listens on.
     panel(root, 8.6, 0.12, 2.0, prop('#2a2f35', { metalness: 0.3 }), [0, 1.24, -6.1]);
-    [-2.1, 2.1].forEach((bankX) => {
-      for (let fader = 0; fader < 6; fader += 1) {
-        const x = bankX - 1.4 + fader * 0.56;
-        panel(root, 0.06, 0.03, 0.6, prop('#14181c'), [x, 1.3, -6.05]);
-        panel(root, 0.16, 0.05, 0.12, prop('#c9ccd2', { metalness: 0.5 }), [x, 1.33, -6.28]);
-      }
+    if (venue.id === 'studio-808') roomMixer = installStudioRoomMixer(root,{
+      deskY:1.325,deskZ:-5.74,screenY:2.06,screenZ:-6.72,facing:0,
     });
     [-3.4, -1.1, 1.1, 3.4].forEach((x) => {
       panel(root, 0.9, 0.34, 0.1, material('#0d1114'), [x, 1.52, -7.0]);
@@ -724,7 +713,6 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   return {
     root,
     nextgenDressing,
-    ...(exteriorView ? { exteriorView, update:exteriorView.update } : {}),
     nextgenReflectors:nextgenDressing?.getReflectors,
     colliders,
     cameraBlockers,
@@ -751,6 +739,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
       label: `Left ${venue.name}. · the street is yours`,
     }),
     activity: venue.activity,
+    roomMixer,
     uptown,
     buildBuy,
     ...(diningSpot?{diningSpot,furnitureSeats:[diningSpot.seat]}:{}),
@@ -819,6 +808,12 @@ function buildUptownRoom(root, colliders, club, settings) {
   vip.visible=false;
   root.add(vip);
 
+  const stageWash=material(club.color,{emissive:club.color,emissiveIntensity:.20});
+  panel(root,5.6,.12,.09,stageWash,[0,1.05,-4.68]).name='uptown-steady-show-wash';
+  const chorusMat=material('#ffd499',{emissive:'#ffd499',emissiveIntensity:.35});
+  const chorus=panel(root,4.8,.07,.11,chorusMat,[0,1.14,-4.72]);
+  chorus.name='uptown-call-and-response-strip';
+  chorus.visible=false;
   // Only one additional draw call for the audience; no animated lights,
   // audio, dynamic shadows, particles or additional renderer.
   const audience=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.098,.27,2,5),
@@ -846,9 +841,14 @@ function buildUptownRoom(root, colliders, club, settings) {
       door.position.z=open?-4.48:-2.85;
       vip.visible=open;
     },
-    setPerformance(phase,energy=35) {
-      audience.visible=phase==='playing'||phase==='afterglow';
-      audience.material.emissiveIntensity=.12+Math.max(0,Math.min(100,energy))*.0013;
+    setPerformance(phase,energy=35,options={}) {
+      const look=concertLook({phase,energy,...options});
+      audience.visible=look.audience;
+      audience.material.emissiveIntensity=look.crowd;
+      stageWash.emissiveIntensity=look.wash;
+      chorus.visible=look.chorus;
+      chorusMat.emissiveIntensity=look.screen;
+      audience.position.y=look.lifted?.055:0;
     },
   };
 }

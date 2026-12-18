@@ -209,6 +209,8 @@
   border-radius: 1px;
 }
 
+.w-hud .w-prompt-hint[hidden] { display: none; }
+
 .w-hud .w-prompt-bar {
   width: 150px;
   height: 2px;

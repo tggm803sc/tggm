@@ -137,8 +137,7 @@ test('face rig controls are fully defined with min/max/step/default', () => {
     assert.ok(control.default >= control.min && control.default <= control.max, `${key} default in range`);
     assert.ok(typeof control.label === 'string' && control.label.length > 0, `${key} has label`);
   });
-  // Check we have the expected number of controls (24)
-  assert.equal(Object.keys(FACE_RIG_CONTROLS).length, 24);
+  assert.equal(Object.keys(FACE_RIG_CONTROLS).length, 29);
 });
 
 test('face rig defaults match control defaults', () => {

@@ -65,6 +65,7 @@ export function mountSequencer({
   reviewLabel = 'Play for Maya',
   reviewer = 'Maya',
   saveLabel = 'Save session',
+  practice = null,
 }) {
   const overlay = h('div', { class: 'w-overlay w-sequencer', role: 'dialog', 'aria-label': `${heading} session` });
   const pattern = initial?.pattern ? JSON.parse(JSON.stringify(initial.pattern)) : defaultPattern();
@@ -74,6 +75,10 @@ export function mountSequencer({
   let timer = null;
   let reviewed = false;
   let saved = false;
+  let closed = false;
+  let auditioned = false;
+  let mixId = practice?.mixes?.some(mix=>mix.id===initial?.mixId) ? initial.mixId : practice?.mixes?.[0]?.id;
+  const laneGain = lane => practice?.mixes?.find(mix=>mix.id===mixId)?.gain[lane] ?? 1;
 
   const pads = {};
   const stepCells = [];
@@ -102,6 +107,7 @@ export function mountSequencer({
     oninput: (event) => {
       bpm = Number(event.target.value);
       bpmLabel.textContent = `${bpm} BPM`;
+      if(practice)invalidateAudition();
       if (playing) restart();
     },
   });
@@ -115,10 +121,19 @@ export function mountSequencer({
         syncPads(track.id);
       });
       reviewed = false;
+      if(practice)invalidateAudition();
       updateReview();
     },
   });
   transport.append(playBtn, bpmLabel, bpmInput, clearBtn);
+  if(practice?.mixes?.length){
+    const options=practice.mixes.map(mix=>h('option',{value:mix.id,text:mix.label}));
+    const picker=h('select',{class:'w-input','aria-label':'Practice mix',onchange:event=>{
+      mixId=event.target.value;invalidateAudition();
+    }},options);
+    picker.value=mixId;
+    transport.append(h('label',{class:'w-field'},h('span',{class:'w-label',text:'Monitor mix'}),picker));
+  }
 
   const grid = h('div', { class: 'w-seq-grid' });
   TRACKS.forEach((track) => {
@@ -130,11 +145,14 @@ export function mountSequencer({
         type: 'button',
         class: `w-pad ${pattern[track.id][step] ? 'on' : ''}`,
         'aria-label': `${track.label} step ${step + 1}`,
+        'aria-pressed':String(!!pattern[track.id][step]),
         style: { '--pad': track.color },
         onclick: () => {
           pattern[track.id][step] = !pattern[track.id][step];
           pad.classList.toggle('on', pattern[track.id][step]);
-          if (playing) audio.step(track.id, step);
+          pad.setAttribute('aria-pressed',String(!!pattern[track.id][step]));
+          if(practice)invalidateAudition();
+          else if (playing) audio.step(track.id, step);
           reviewed = false;
           updateReview();
         },
@@ -167,6 +185,7 @@ export function mountSequencer({
     text: saveLabel,
     onclick: () => save(),
   });
+  const auditionHint=practice?h('p',{class:'w-seq-hint','aria-live':'polite',text:''}):null;
   const playForMaya = h('button', {
     class: 'w-btn accent',
     type: 'button',
@@ -177,7 +196,7 @@ export function mountSequencer({
     'div',
     { class: 'w-seq-footer' },
     h('div', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Session name' }), titleInput),
-    h('div', { class: 'w-seq-actions' }, playForMaya, saveBtn),
+    h('div', { class: 'w-seq-actions' }, practice?null:playForMaya, saveBtn),
   );
 
   overlay.append(
@@ -185,17 +204,37 @@ export function mountSequencer({
       'div',
       { class: 'w-modal w-modal-wide' },
       header,
-      h('p', { class: 'w-seq-hint', text: `Program four tracks across eight steps. Press Play, then ${reviewLabel.toLowerCase()}. Nothing here resolves itself.` }),
+      h('p', { class: 'w-seq-hint', text: practice?'Program the existing eight-step instruments. Audition your synthesized mix, then save a private Chester practice take. No microphone, release or charge.':`Program four tracks across eight steps. Press Play, then ${reviewLabel.toLowerCase()}. Nothing here resolves itself.` }),
       transport,
       grid,
       reviewHost,
+      auditionHint,
       footer,
     ),
   );
   root.appendChild(overlay);
 
   function syncPads(trackId) {
-    pads[trackId].forEach((pad, index) => pad.classList.toggle('on', !!pattern[trackId][index]));
+    pads[trackId].forEach((pad,index)=>{
+      pad.classList.toggle('on',!!pattern[trackId][index]);
+      pad.setAttribute('aria-pressed',String(!!pattern[trackId][index]));
+    });
+  }
+
+  function updatePractice(message) {
+    if(!practice)return;
+    const hasLayers=TRACKS.filter(track=>pattern[track.id].some(Boolean)).length>=2;
+    saveBtn.disabled=!auditioned||!hasLayers;
+    auditionHint.textContent=message||(auditioned&&hasLayers?'Full loop auditioned. Your private take is ready.':
+      hasLayers?'Play one full loop to unlock Keep practice take.':'Activate steps in at least two instruments.');
+  }
+
+  function invalidateAudition(){
+    auditioned=false;
+    // Editing while running starts a new loop only when Play is pressed again.
+    // Do not count a mixed/editing pass as a complete audition.
+    if(playing)stop();
+    updatePractice();
   }
 
   function updateReview() {
@@ -224,10 +263,17 @@ export function mountSequencer({
   }
 
   function tick() {
+    if(practice&&stepIndex===STEPS){
+      auditioned=true;
+      stop();
+      updatePractice();
+      return;
+    }
     const step = stepIndex % STEPS;
     stepCells.forEach((cell, index) => cell.classList.toggle('active', index === step));
     TRACKS.forEach((track) => {
-      if (pattern[track.id][step]) audio.step(track.id, step);
+      if (pattern[track.id][step]) audio.step(track.id, step, 0, laneGain(track.id));
+      if(practice)return;
       pads[track.id][step]?.classList.add('flash');
       setTimeout(() => pads[track.id][step]?.classList.remove('flash'), 90);
     });
@@ -235,7 +281,8 @@ export function mountSequencer({
   }
 
   function start() {
-    if (playing) return;
+    if (playing || closed) return;
+    if(practice){auditioned=false;audio.unlock?.();updatePractice('Audition running · one loop…');}
     playing = true;
     playBtn.textContent = '■ Stop';
     stepIndex = 0;
@@ -257,11 +304,12 @@ export function mountSequencer({
   }
 
   function togglePlay() {
-    if (playing) stop();
+    if (playing) {stop();updatePractice();}
     else start();
   }
 
   function save() {
+    if(closed||saved||saveBtn.disabled)return;
     const result = reviewPattern(pattern, bpm, { reviewer });
     const payload = {
       title: titleInput.value.trim() || defaultTitle,
@@ -271,13 +319,32 @@ export function mountSequencer({
       approved: result.approved,
       reviewed,
     };
+    if(practice){
+      const receipt=onSave?.({...payload,mixId,auditioned});
+      if(receipt?.ok!==true){updatePractice(receipt?.reason||'Practice was not saved. Try again.');return;}
+    }else{
+      onSave?.(payload);
+      audio.success();
+    }
     saved = true;
-    onSave?.(payload);
-    audio.success();
     close();
   }
 
+  function interruptPractice(event) {
+    if(event.type==='keydown'){
+      if(event.key!=='Escape')return;
+      event.preventDefault();event.stopImmediatePropagation();close();
+    }else if(document.hidden){
+      invalidateAudition();
+    }
+  }
   function close() {
+    if(closed)return;
+    closed=true;
+    if(practice){
+      document.removeEventListener('visibilitychange',interruptPractice);
+      window.removeEventListener('keydown',interruptPractice,true);
+    }
     stop();
     overlay.remove();
     onClose?.({ saved, reviewed });
@@ -285,6 +352,12 @@ export function mountSequencer({
 
   let onReview = null;
   updateReview();
+  if(practice){
+    document.addEventListener('visibilitychange',interruptPractice);
+    window.addEventListener('keydown',interruptPractice,true);
+    updatePractice();
+    playBtn.focus();
+  }
 
   return {
     onReview(fn) {

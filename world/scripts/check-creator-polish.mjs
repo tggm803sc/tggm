@@ -104,10 +104,10 @@ async function verify({ id, width, height, mobile }) {
         'lighting fits to the left of the avatar’s face at center');
       assert.ok(bounds.x+bounds.width <= framing.x || bounds.y >= framing.y+framing.height, 'controls do not overlap');
     }
-    await tap(button('Close-up'));
-    assert.equal(await button('Close-up').getAttribute('aria-pressed'), 'true');
+    await tap(button('Face Close-Up'));
+    assert.equal(await button('Face Close-Up').getAttribute('aria-pressed'), 'true');
     assert.equal(await lighting.isVisible(), false);
-    await tap(button('Full body'));
+    await tap(button('Full Outfit'));
     assert.equal(await lighting.inputValue(), 'studio-dark-alley');
     assert.equal(warnings.length, startupPMREMWarnings);
 

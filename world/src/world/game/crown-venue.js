@@ -833,7 +833,7 @@ export function buildCrownInterior(venue) {
     audience.setVisible(visible);
     const energy = Math.max(0, Math.min(1, (showState.energy || 0) / 100));
     const pulse = Math.max(0, Math.min(1, showState.pulse || 0));
-    // A hit drop flashes the room: the crowd jumps harder for a moment.
+    // A hit lifts the crowd without flashing the room.
     const bounce = reducedMotion
       ? 0
       : showState.phase === 'playing'
@@ -909,8 +909,8 @@ export function buildCrownInterior(venue) {
     writeCrowd(time, reducedMotion);
     const energy = Math.max(0, Math.min(1, (showState.energy || 0) / 100));
     const pulse = Math.max(0, Math.min(1, showState.pulse || 0));
-    stageLight.intensity = 220 + energy * 260 + pulse * 160;
-    crowdLight.intensity = 40 + energy * 90 + pulse * 70;
+    stageLight.intensity = 220 + energy * 240 + (reducedMotion ? 0 : pulse * 35);
+    crowdLight.intensity = 40 + energy * 80 + (reducedMotion ? 0 : pulse * 12);
     if (!reducedMotion) {
       beams.forEach(({ mesh, phase }) => {
         mesh.rotation.z = Math.sin(time * (0.3 + energy * 1.1) + phase) * (0.24 + energy * 0.24);
@@ -918,7 +918,7 @@ export function buildCrownInterior(venue) {
       });
       bulbs.forEach(({ mesh, phase, base }) => {
         if (mesh.material?.color) {
-          mesh.material.color.copy(base).multiplyScalar(0.72 + energy * 0.25 + Math.sin(time * (1.8 + energy * 2.2) + phase) * 0.16);
+          mesh.material.color.copy(base).multiplyScalar(0.72 + energy * 0.25 + Math.sin(time * (.62 + energy * .28) + phase) * 0.055);
         }
       });
       screenGlow.forEach((screen) => {

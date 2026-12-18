@@ -1,9 +1,9 @@
 /**
  * Controller support for every surface, not only the walking controls.
  *
- * The session already reads the left stick and A for movement and interaction.
+ * The session reads the left stick and A/X for gameplay, plus B/Y to leave a car.
  * This layer owns everything a console player expects around that: Start for
- * pause, B for back, Y for photo mode, Back for the map, and a focus cursor for
+ * pause, B for menu back, Y for photo mode on foot, Back for the map, and a focus cursor for
  * menus, the phone, settings, the map, cinematics and photo mode.
  *
  * It never invents a game action: a menu press is a click on the focused
@@ -24,6 +24,49 @@ export function connectedGamepad(nav = typeof navigator !== 'undefined' ? naviga
   catch { return null; }
 }
 
+// The DOM menu loop and simulation loop poll independently. When a menu
+// closes on a pad edge, record it before dispatching the click/Escape so that
+// the same held press cannot fall through on a slower rendered frame.
+const menuButtons = new Map();
+const worldX = new Map();
+const playtestDialog = 'dialog.tgg-playtest-dialog[open]';
+const ownedGamepadDialog='dialog.s4-chester-live[open], dialog.w-night-meet[open]';
+
+function worldXState(pad) {
+  let state=worldX.get(pad.index);
+  if (!state) worldX.set(pad.index,state={ sampled:false, pending:false });
+  return state;
+}
+
+// The World simulation and menu input loop can run at different rates. Preserve
+// one tap seen by the faster loop even if it is released before the game tick;
+// if the game tick sees it first, the menu loop never queues a second ACT.
+export function sampleWorldX(pad, { accept = false, consumed = false } = {}) {
+  if (!pad) return false;
+  const state=worldXState(pad);
+  const down=Boolean(pad.buttons?.[PAD.X]?.pressed);
+  const edge=down&&!state.sampled;
+  state.sampled=down;
+  const accepted=accept&&!consumed&&(edge||state.pending);
+  state.pending=false;
+  return accepted;
+}
+
+function consumeMenuButton(pad, button) {
+  let consumed = menuButtons.get(pad.index);
+  if (!consumed) menuButtons.set(pad.index, consumed = new Set());
+  consumed.add(button);
+}
+
+export function menuGamepadButtonHeld(pad, button) {
+  if (!pad) return false;
+  const consumed = menuButtons.get(pad.index);
+  if (!consumed?.has(button)) return false;
+  if (pad.buttons?.[button]?.pressed) return true;
+  consumed.delete(button);
+  return false;
+}
+
 export function gameplayPad(pad, deadzone = 0.16) {
   const axis = index => {
     const value = Number(pad?.axes?.[index]) || 0;
@@ -33,11 +76,15 @@ export function gameplayPad(pad, deadzone = 0.16) {
   return { x: axis(0), y: -axis(1), lookX: axis(2), lookY: axis(3),
     accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
     interact: Boolean(pad?.buttons?.[PAD.A]?.pressed),
+    act: Boolean(pad?.buttons?.[PAD.A]?.pressed || pad?.buttons?.[PAD.X]?.pressed),
+    leaveVehicle: Boolean(pad?.buttons?.[PAD.B]?.pressed || pad?.buttons?.[PAD.Y]?.pressed),
+    vehicleCamera: Boolean(pad?.buttons?.[PAD.RS]?.pressed),
     sprint: Boolean(pad?.buttons?.[PAD.LS]?.pressed),
     handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
   const x = Number(axes[0]) || 0;
@@ -69,7 +116,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career'),
+    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, .w-avatar-studio[aria-modal="true"], .streetball-boutique[open], .w-new-life-confirm[open], '+SCOPED_MODAL+', '+ownedGamepadDialog+', '+playtestDialog),
   );
 }
 
@@ -78,7 +125,7 @@ function fireEscape() {
   // One bubbling event from the focused control. Dispatching separately on
   // window and document delivered Escape twice to the session (window is on
   // both paths), which toggled pause closed and straight back open.
-  const target = document.activeElement || document.body || document;
+  const target = document.querySelector(playtestDialog) || document.activeElement || document.body || document;
   target.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'Escape',
     code: 'Escape',
@@ -108,6 +155,7 @@ export function installController({
   onPhoto = null,
   onMap = null,
   onConnect = null,
+  ownsButtons = null,
   onInteract = null,
   doc = typeof document !== 'undefined' ? document : null,
   win = typeof window !== 'undefined' ? window : null,
@@ -120,7 +168,9 @@ export function installController({
   let focusIndex = -1;
   let repeatAt = 0;
   let lastDirection = null;
+  let lastScopedModal = null;
   const edges = { a: 0, b: 0, start: 0 };
+  let previousOwnedDialog = false;
 
   const pressed = (pad, index) => Boolean(pad?.buttons?.[index]?.pressed);
 
@@ -143,8 +193,11 @@ export function installController({
     return next;
   }
 
-  function move(direction) {
-    const controls = visibleControls(doc);
+  // World-owned modals keep focus out of the open game's HUD.
+  const activeScopedModal = () => doc.querySelector(playtestDialog) || doc.querySelector(SCOPED_MODAL);
+
+  function move(direction, scope = doc) {
+    const controls = visibleControls(scope);
     if (!controls.length) return;
     const current = controls.indexOf(doc.activeElement);
     focusIndex = moveFocusIndex(controls.length, current, direction);
@@ -155,10 +208,36 @@ export function installController({
     next?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
-  function activate() {
+  function activate(scope = doc, modalOpen = false) {
+    const controls = visibleControls(scope);
     const active = doc.activeElement;
-    if (active && active !== doc.body && typeof active.click === 'function' && visibleControls(doc).includes(active)) {
+    if (active && active !== doc.body && typeof active.click === 'function' && controls.includes(active)) {
       active.click();
+      return true;
+    }
+    // Leaving the modal's focus must never activate an invisible choice.
+    if (modalOpen) ensureFocus(controls);
+    return false;
+  }
+
+  function adjustCreatorControl(direction, scope) {
+    if (!['left','right'].includes(direction)) return false;
+    const active = doc.activeElement;
+    if (!active || !scope.contains(active) || active.disabled) return false;
+    if (active.type === 'range') {
+      if (direction === 'right') active.stepUp();
+      else active.stepDown();
+      active.dispatchEvent(new win.Event('input',{bubbles:true}));
+      active.dispatchEvent(new win.Event('change',{bubbles:true}));
+      return true;
+    }
+    if (active.tagName === 'SELECT') {
+      const delta = direction === 'right' ? 1 : -1;
+      const next = active.selectedIndex + delta;
+      if (next >= 0 && next < active.options.length && !active.options[next].disabled) {
+        active.selectedIndex = next;
+        active.dispatchEvent(new win.Event('change',{bubbles:true}));
+      }
       return true;
     }
     return false;
@@ -167,11 +246,15 @@ export function installController({
   function step(now) {
     raf = win.requestAnimationFrame(step);
     if (now - last < 70) return;
+    const dt = Math.min(.1,(now - last) / 1000);
     last = now;
     const current = pad();
     if (!current) {
       if (connected) {
         connected = false;
+        menuButtons.clear();
+        worldX.clear();
+        previousOwnedDialog=false;
         previous = {};
         lastDirection = null;
         doc.body?.classList?.remove?.('w-controller');
@@ -186,18 +269,68 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    const inPlaytest = Boolean(doc.querySelector(playtestDialog));
+    [PAD.A, PAD.B, PAD.X, PAD.Y].forEach(index => menuGamepadButtonHeld(current, index));
+    const matchOwnsButtons=Boolean(ownsButtons?.());
+    const ownsGamepad=matchOwnsButtons||Boolean(doc.querySelector(ownedGamepadDialog));
+    if(!inPlaytest && (ownsGamepad||previousOwnedDialog)){
+      // Leave the match’s gameplay buttons to its simulation but retain
+      // menu edge ownership on the frame the match closes.
+      if (matchOwnsButtons && edge(PAD.START)) { edges.start += 1; fireEscape(); }
+      const owned=worldXState(current);
+      owned.sampled=pressed(current,PAD.X);
+      owned.pending=false;
+      for(const index of [PAD.A,PAD.B,PAD.X,PAD.Y])if(pressed(current,index))consumeMenuButton(current,index);
+      previous=Object.fromEntries(Array.from(current.buttons,(button,index)=>[index,button.pressed]));
+      previousOwnedDialog=ownsGamepad;
+      lastDirection=null;
+      return;
+    }
+    if (inPlaytest) previousOwnedDialog = false;
+    const scopedModal = activeScopedModal();
+    // Never let the world A press that opens a panel carry into a choice.
+    const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
+    lastScopedModal = scopedModal;
+    if (enteringScopedModal) ensureFocus(visibleControls(scopedModal));
 
-    // Start / Back are always available: they are the console's pause and map.
+    const creator = doc.querySelector?.('.w-creation[data-step]');
+    const newLifeModal = doc.querySelector?.('.w-new-life-confirm[open]');
+    const styleModal = doc.querySelector?.('.w-avatar-studio[aria-modal="true"], .streetball-boutique[open]');
+    const dialogStack=[...(doc.querySelectorAll?.('dialog[open], [role="dialog"][aria-modal="true"]') || [])];
+    const modal = scopedModal || newLifeModal || ((creator || styleModal) && dialogStack.findLast(el =>
+      !el.closest('[hidden]') && el.getClientRects?.().length)) || styleModal;
+    const scope = modal || creator || doc;
+    const creationOwnsPad = Boolean(creator && !modal);
+    const advance = () => {
+      const button = creator?.querySelector('[data-creator-continue]:not([disabled])');
+      button?.click();
+    };
+    if (creationOwnsPad && creator.dataset.step === 'look') {
+      const look = gameplayPad(current,.18);
+      const orbit = { x:look.lookX * 2.6 * dt, y:-look.lookY * 1.7 * dt, zoom:(look.brake - look.accelerate) * 1.6 * dt };
+      if (orbit.x || orbit.y || orbit.zoom) creator.dispatchEvent(new win.CustomEvent('tgg-avatar-orbit',{detail:orbit}));
+    } else if(modal?.classList?.contains('w-avatar-studio')){
+      const look=gameplayPad(current,.18);
+      const orbit={x:look.lookX*2.6*dt,y:0,zoom:(look.brake-look.accelerate)*1.6*dt};
+      if(orbit.x||orbit.zoom)modal.dispatchEvent(new win.CustomEvent('tgg-avatar-orbit',{detail:orbit}));
+    }
+    const advanceEdge = creationOwnsPad && (edge(PAD.START) || edge(PAD.RB));
+
+    // The creator owns progression. Outside it, Start pauses the game.
     if (edge(PAD.START)) {
       edges.start += 1;
       rumble(current, 0.25);
-      fireEscape();
+      if (!creationOwnsPad) fireEscape();
     }
-    if (edge(PAD.BACK) && onMap) {
+    if (advanceEdge) advance();
+    if (!creator && !modal && edge(PAD.BACK) && onMap) {
       rumble(current, 0.2);
       onMap();
     }
-    if (edge(PAD.Y) && onPhoto) {
+    // This camera button reflects the session vehicle state even on TV when
+    // the entire touch layout is visually hidden. Driving Y belongs to exit.
+    const inVehicle = Boolean(doc.querySelector('.w-hud--road-corners, .w-touch-btn.camera:not(.hidden)'));
+    if (!creator && !modal && !inVehicle && edge(PAD.Y) && onPhoto) {
       rumble(current, 0.3);
       onPhoto();
     }
@@ -206,24 +339,37 @@ export function installController({
       const direction = stickDirection(current.axes) || (pressed(current, PAD.UP) ? 'up' : pressed(current, PAD.DOWN) ? 'down' : pressed(current, PAD.LEFT) ? 'left' : pressed(current, PAD.RIGHT) ? 'right' : null);
       if (direction) {
         if (direction !== lastDirection || now >= repeatAt) {
-          move(direction);
+          if (!(creator || styleModal) || !adjustCreatorControl(direction,scope)) move(direction,scope);
           repeatAt = now + (direction === lastDirection ? 170 : 340);
         }
       }
       lastDirection = direction;
-      if (edge(PAD.A)) {
+      if (edge(PAD.A) && !enteringScopedModal) {
+        consumeMenuButton(current, PAD.A);
         edges.a += 1;
         rumble(current, 0.25);
-        activate();
+        if (!advanceEdge && !activate(scope, Boolean(modal)) && creationOwnsPad) advance();
       }
       if (edge(PAD.B)) {
+        consumeMenuButton(current, PAD.B);
         edges.b += 1;
         rumble(current, 0.2);
-        fireEscape();
+        if (creationOwnsPad) (creator.querySelector('[data-creator-back]') || creator.querySelector('.w-create-back'))?.click();
+        else fireEscape();
       }
-      if (edge(PAD.X)) fireKey('Enter', 'Enter');
-    } else if (menuOpen === false && onInteract && edge(PAD.X)) {
-      onInteract();
+      if (edge(PAD.X)) {
+        consumeMenuButton(current, PAD.X);
+        // A courthouse entry tap must not submit an opening choice.
+        if(!inPlaytest && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
+      }
+    } else if (edge(PAD.X)) {
+      if (!doc.querySelector('.w-hud')) onInteract?.({source:'gamepad-x'});
+      else if (!inVehicle) {
+        const x=worldXState(current);
+        if(!x.sampled)x.pending=true;
+      }
+      // Do not send a second ACT from this loop. The live game session owns
+      // the pending X action; a seated X is owned by its horn/race logic.
     }
 
     previous = {};
@@ -236,6 +382,8 @@ export function installController({
   return {
     destroy() {
       win.cancelAnimationFrame(raf);
+      menuButtons.clear();
+      worldX.clear();
       doc.body?.classList?.remove?.('w-pad-ready', 'w-controller');
     },
     get connected() {

@@ -1,0 +1,92 @@
+﻿{
+    "county":  "Chester County",
+    "corridors":  [
+                      {
+                          "style":  "Brick storefronts, historic clocktower \u0026 courthouse square, diagonal street parking, crosswalks, vintage streetlights",
+                          "name":  "Main Street \u0026 Gadsden Street (Historic Downtown)"
+                      },
+                      {
+                          "style":  "4-lane commercial highway loop with fast-food drive-thrus, gas stations, auto shops, strip plazas, and traffic signals",
+                          "name":  "JA Cochran Bypass (US-321 / SC-9 / SC-72)"
+                      },
+                      {
+                          "style":  "2-to-4 lane connector lined with pine woods, brick churches, local diners, and the I-77 Exit 65 cloverleaf interchange",
+                          "name":  "Lancaster Highway (SC-9 East to I-77 Exit 65)"
+                      },
+                      {
+                          "style":  "Tree-lined Southern porches, Chester Family House, corner store, and Chester Park Pickup basketball court",
+                          "name":  "Saluda Street \u0026 West End Residential"
+                      },
+                      {
+                          "style":  "Lakefront walking/marathon trails, pine forest loops, picnic shelters, and fishing dock",
+                          "name":  "Chester State Park \u0026 Woods Ferry Road"
+                      }
+                  ],
+    "landmarks":  [
+                      {
+                          "category":  "home",
+                          "name":  "Chester Family House (Saluda St)",
+                          "id":  "chester-house",
+                          "playableLoop":  "Sleep, cook in kitchen, change outfits, watch TV, driveway garage"
+                      },
+                      {
+                          "category":  "civic-plaza",
+                          "name":  "Historic Downtown Chester Square",
+                          "id":  "courthouse-square",
+                          "playableLoop":  "Live street cyphers, buskers, crowd gatherings, TGG Gram photo spots"
+                      },
+                      {
+                          "category":  "music-studio",
+                          "name":  "Studio 808 (Downtown Brick Loft)",
+                          "id":  "studio-808",
+                          "playableLoop":  "Beat sequencer, vocal booth recording, mixing faders, Platinum plaques"
+                      },
+                      {
+                          "category":  "sports",
+                          "name":  "Chester Park Pickup Court",
+                          "id":  "chester-park-court",
+                          "playableLoop":  "On-court NBA 2K 1v1, 3v3 cash games, shootaround, tournament ladder"
+                      },
+                      {
+                          "category":  "shop",
+                          "name":  "Second Spin Records (Main St)",
+                          "id":  "second-spin-records",
+                          "playableLoop":  "Sell/drop vinyl \u0026 CDs, dig for rare samples, meet local DJs"
+                      },
+                      {
+                          "category":  "food",
+                          "name":  "Meridian Diner \u0026 Drive-Thru (Bypass)",
+                          "id":  "meridian-diner",
+                          "playableLoop":  "Walk-in booth hangouts with crew + fast drive-thru lane"
+                      },
+                      {
+                          "category":  "gas-carwash",
+                          "name":  "Palmetto Fuel \u0026 Go (SC-9 / Bypass)",
+                          "id":  "palmetto-fuel",
+                          "playableLoop":  "Pump fuel, automated car wash bay, grab snacks/drinks"
+                      },
+                      {
+                          "category":  "garage",
+                          "name":  "TGG Motors Yard \u0026 Dyno (US-321)",
+                          "id":  "tgg-motors-yard",
+                          "playableLoop":  "Dyno tuning, wraps, rims, hydraulics, night car meets"
+                      },
+                      {
+                          "category":  "fitness-nature",
+                          "name":  "Chester State Park \u0026 Lake Trail",
+                          "id":  "chester-state-park",
+                          "playableLoop":  "TGG Active Fit 5K/Marathon loop, lakeside chill spot, workout stations"
+                      },
+                      {
+                          "category":  "highway-gateway",
+                          "name":  "I-77 Exit 65 Interchange",
+                          "id":  "i77-exit-65",
+                          "playableLoop":  "High-speed street races north toward Rock Hill \u0026 Charlotte Uptown"
+                      }
+                  ],
+    "coordinates":  {
+                        "lat":  34.7049,
+                        "lng":  -81.2143
+                    },
+    "city":  "Chester, South Carolina"
+}

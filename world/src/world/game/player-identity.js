@@ -1,3 +1,5 @@
+import { avatarBodyFit } from '../avatar/body-sculpt.js';
+import { retargetAuthoredArmClip, sculptCasualMuscleDefinition } from './avatar-body-fit.js';
 /**
  * The player's licensed identity asset.
  *
@@ -296,11 +298,17 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   model.scale.setScalar(resource.scale || 1);
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map();
+  let fit=avatarBodyFit(avatar);
+  let detailSculpt=false;
+  const ownGeometry=new Map();
   const actionFor = (nextRole) => {
     const clip = resource.roleClip?.(nextRole);
     if (!clip) return null;
-    if (!actions.has(clip)) actions.set(clip, mixer.clipAction(clip));
-    return actions.get(clip);
+    const span=nextRole==='sit'?1:fit.wingspanScale;
+    const shaped=retargetAuthoredArmClip(clip,span);
+    const key=nextRole+':'+span;
+    if (!actions.has(key)) actions.set(key, mixer.clipAction(shaped));
+    return actions.get(key);
   };
   const action = actionFor(role);
   action?.setEffectiveWeight(1).play();
@@ -312,9 +320,10 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   const palette = resolveCrowdPalette(avatar);
   const gear = avatar.streetballGear || {};
   const drip = resolveDrip(avatar.drip);
-  const wearables = mountPlayerDrip(model, drip);
-  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit, gear, drip);
-  const openingMaterials = wardrobeMaterials.map(material => bindOpeningSurface(material, 'bespoke', false));
+  const wearables = mountPlayerDrip(model, drip, {avatar, fit:resource.id, low:resource.entry?.file===PLAYER_IDENTITY_MOBILE.file});
+  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit, gear, drip, palette.skin.color,resource.id);
+  const openingMaterials = resource.entry?.file === PLAYER_IDENTITY_MOBILE.file ? []
+    : wardrobeMaterials.map(material => bindOpeningSurface(material, 'bespoke', false));
   const openingMeshes = [];
   model.traverse(mesh => {
     if (mesh.isSkinnedMesh && resource.id === PLAYER_IDENTITY.id) openingMeshes.push([mesh, mesh.geometry]);
@@ -323,7 +332,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
     count: 1,
     seed: proxySeed,
     coats: [drip.top.color || gear.jacketColor || palette.outfit.top],
-    trousers: [palette.outfit.bottom],
+    trousers: [drip.bottom.color || palette.outfit.bottom],
     skins: [palette.skin.color],
     hairs: [drip.hairColor.color || palette.hairColor.color],
     shoes: [drip.sneakers.color || gear.sneakerColor || palette.outfit.shoes],
@@ -345,6 +354,27 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   hidden.name = 'player-identity-hidden';
   lod.addLevel(hidden, CHARACTER_LOD[2].distance);
 
+  function applyShape(){
+    lod.scale.set(fit.buildScale,fit.heightScale,fit.buildScale);
+    for(const [mesh,source] of openingMeshes){
+      const base=detailSculpt?sculptOpeningPlayer(source):source;
+      const key=base.uuid+':'+fit.muscleDefinition;
+      if(fit.muscleDefinition===.5)mesh.geometry=base;
+      else{
+        if(!ownGeometry.has(key)){
+          const shaped=sculptCasualMuscleDefinition(base,fit.muscleDefinition);
+          if(shaped!==base)ownGeometry.set(key,shaped);
+        }
+        mesh.geometry=ownGeometry.get(key)||base;
+      }
+    }
+    if(ownGeometry.size>12)for(const [key,value] of ownGeometry){
+      if(ownGeometry.size<=12)break;
+      if(openingMeshes.some(([mesh])=>mesh.geometry===value))continue;
+      ownGeometry.delete(key);value.dispose();
+    }
+  }
+
   let disposed = false;
   const figure = {
     lod,
@@ -356,11 +386,32 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
     wearables: wearables.meshes.map(mesh => mesh.name),
     role,
     action,
-    setOpeningDetail(enabled) {
+    get bodySculpt(){
+      return {...fit,wingRetarget:figure.action?.getClip?.().name.includes('wingspan ')===true,
+        muscleGeometry:openingMeshes.some(([mesh])=>[...ownGeometry.values()].includes(mesh.geometry))};
+    },
+    setBodySculpt(config,options={}){
+      const previous=fit;
+      fit=avatarBodyFit(config,options);
+      applyShape();
+      if(previous.wingspanScale!==fit.wingspanScale){
+        const next=actionFor(figure.role);
+        if(next&&next!==figure.action){
+          const time=figure.action?.time||0;
+          figure.action?.stop();
+          next.reset().setEffectiveWeight(1).play();
+          next.time=time;
+          figure.action=next;
+          mixer.update(0);
+        }
+      }
+      return figure.bodySculpt;
+    },
+    setOpeningDetail(enabled, sculpt = enabled) {
+      if (resource.entry?.file === PLAYER_IDENTITY_MOBILE.file) return;
       openingMaterials.forEach(look => look?.setEnabled(enabled));
-      openingMeshes.forEach(([mesh, source]) => {
-        mesh.geometry = enabled ? sculptOpeningPlayer(source) : source;
-      });
+      detailSculpt=!!sculpt;
+      applyShape();
     },
     setRole(nextRole, { fade = 0.28 } = {}) {
       const next = actionFor(nextRole);
@@ -377,8 +428,11 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
       wearables.dispose();
       disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
       wardrobeMaterials.forEach(material => material.dispose());
+      ownGeometry.forEach(geometry=>geometry.dispose());
+      ownGeometry.clear();
     },
   };
+  applyShape();
   return figure;
 }
 

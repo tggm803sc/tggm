@@ -82,7 +82,7 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
         logo: true,
       }),
       shot(2.6, { pos: [0, 2.6, 13.4], target: [0, 1.8, 4] }, {
-        title: 'CHESTER, NORTH CAROLINA',
+        title: 'CHESTER, SOUTH CAROLINA',
         chapter: 'MOVING DAY',
       }),
       shot(2.4, { pos: [-1.4, 2.2, 12.0], target: [0, 1.7, 4] }, {
@@ -109,15 +109,14 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       }),
       push(3.6, { pos: [-7.9, 2.24, -2.2], target: [-6, 0.98, -5.35], fov: 65 },
         { pos: [-7.6, 2.16, -2.65], target: [-6, 0.98, -5.35], fov: 65 }, {
-        line: { speaker: 'Denise', text: 'Six twelve. You said you would be on the road by seven.' },
+        line: { speaker: 'Denise', text: 'Six twelve. You said you’d leave at seven.' },
         stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
       }),
       shot(3.2, { pos: [-4.65, 2.32, -2.15], target: [-6, 0.98, -5.35], fov: 65 }, {
-        line: { speaker: 'You', text: 'Seven. Right.' },
+        line: { speaker: 'You', text: 'I’m up.' },
         stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
       }),
       shot(3.0, { pos: [-4.2, 2.35, -1.5], target: [-6, 1.1, -4.3], fov: 65 }, {
-        line: { speaker: 'Denise', text: 'Coffee is on. Do not make me come up there.' },
         stage: { actor: 'player', x: -6, y: 0.91, z: -4.39, heading: 0, pose: 'lie' },
         motion: 'bed-exit',
         cue: { kind: 'door', pan: -0.2 },
@@ -142,31 +141,28 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(3.4, { pos: [4.4, 1.7, 5.4], target: [5.2, 1.32, 3.4], fov: 52 }, {
         title: 'THE KITCHEN',
         chapter: 'CHESTER · 6:48 AM',
-        line: { speaker: 'Denise', text: 'You packed the speakers?' },
+        line: { speaker: 'Denise', text: 'Speakers packed? Eat before you drive.' },
         expression: { actor: 'denise-stackhouse', value: 'smile' },
       }),
       shot(3.6, { pos: [4.9, 1.55, 5.5], target: [5.2, 1.5, 3.4], fov: 38 }, {
-        line: { speaker: 'Denise', text: 'Then eat something before you drive.' },
         gesture: { actor: 'denise-stackhouse', kind: 'hands' },
         expression: { actor: 'denise-stackhouse', value: 'smile' },
       }),
       shot(3.4, { pos: [-1.2, 1.7, 2.4], target: [-3.2, 1.35, 5.4], fov: 46 }, {
-        line: { speaker: 'Ray', text: 'Charlotte is two hours. Take the spare key and call when you get there.' },
+        line: { speaker: 'Ray', text: 'Spare key. Call me from Charlotte.' },
         gesture: { actor: 'ray-stackhouse', kind: 'nod' },
         expression: { actor: 'ray-stackhouse', value: 'listen' },
       }),
       shot(3.4, { pos: [1.0, 1.55, 3.0], target: [0.4, 1.35, 0.2], fov: 45 }, {
-        line: { speaker: 'Nia', text: 'Send the first one to me before anyone else hears it.' },
+        line: { speaker: 'Nia', text: 'I get the first listen. Deal?' },
         gesture: { actor: 'nia-stackhouse', kind: 'point' },
         expression: { actor: 'nia-stackhouse', value: 'listen' },
       }),
       shot(3.8, { pos: [7.8, 1.8, 5.7], target: [5.0, 1.25, 3.2], fov: 55 }, {
-        line: { speaker: 'You', text: 'I will call when I get there.' },
         title: 'THE GOODBYE',
         chapter: 'CHESTER · 6:52 AM',
       }),
       shot(2.8, { pos: [4.9, 1.6, 5.8], target: [5.2, 1.42, 3.4], fov: 40 }, {
-        line: { speaker: 'Denise', text: 'Go on, then.' },
         gesture: { actor: 'denise-stackhouse', kind: 'wave' },
         expression: { actor: 'denise-stackhouse', value: 'smile' },
         fade: true,
@@ -185,11 +181,11 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(3.2, { pos: [3.2, 1.7, 13.6], target: [-1.0, 1.6, 8.2], fov: 48 }, {
         title: 'CHESTER · 7:04 AM',
         chapter: 'MOVING DAY',
-        line: { speaker: 'Denise', text: 'Drive safe.' },
+        line: { speaker: 'Denise', text: 'Easy out of the driveway.' },
         cue: { kind: 'birds', pan: 0.6 },
       }),
       shot(3.4, { pos: [-2.4, 1.4, 12.8], target: [-5.6, 1.05, 9.6], fov: 44 }, {
-        line: { speaker: 'You', text: 'Two hours. Then Charlotte.' },
+        line: { speaker: 'You', text: 'See you, Mom.' },
         cue: { kind: 'latch' },
       }),
       push(3.0, { pos: [-9.0, 1.8, 12.6], target: [-5.6, 1.1, 9.6], fov: 40 },
@@ -219,11 +215,10 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
         cue: { kind: 'traffic', pan: -0.5 },
       }),
       shot(3.2, { relative: { pos: [-3.6, 2.3, 8.0], target: [0, 1.3, 42] }, fov: 46 }, {
-        line: { speaker: 'Radio', text: 'Rock Hill next. Then the state line. Charlotte after that.' },
+        line: { speaker: 'Radio', text: 'Rock Hill next. Then the state line.' },
         cue: { kind: 'traffic', pan: 0.7 },
       }),
       shot(3.0, { relative: { pos: [0, 1.7, 10.0], target: [0, 1.35, 46] }, fov: 50 }, {
-        line: { speaker: 'You', text: 'Two hours of road and a room I have never seen.' },
         title: 'EXIT 82 · ROCK HILL',
         cue: { kind: 'horn', pan: -0.3 },
       }),
@@ -248,26 +243,23 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(3.2, { pos: [12, 4.5, 26], target: [-6, 1.8, 4], fov: 50 }, {
         title: 'CHARLOTTE, NORTH CAROLINA',
         chapter: '721 EAST APARTMENTS',
-        line: { speaker: 'You', text: 'The building arrives before the exit sign does.' },
+        line: { speaker: 'You', text: '721 East. That’s it.' },
         cue: { kind: 'traffic', pan: 0.4 },
       }),
       shot(3.4, { pos: [-14, 2.2, 16], target: [-7, 1.45, 2], fov: 48 }, {
         title: '721 EAST',
         chapter: 'COURTYARD',
-        line: { speaker: 'You', text: 'Courtyard. Key code. Second floor.' },
         cue: { kind: 'birds', pan: -0.4 },
       }),
       shot(3.2, { pos: [-14.5, 1.95, -6.5], target: [-10, 1.4, -11], fov: 46 }, {
-        line: { speaker: 'You', text: 'Lobby lights are still on.' },
         cue: { kind: 'door', pan: 0.1 },
       }),
       shot(3.0, { pos: [5, 1.8, -8.4], target: [5.2, 1.25, -11], fov: 44 }, {
         title: 'UNIT 2B · FIRST KEY',
         chapter: 'LEASING OFFICE',
-        line: { speaker: 'You', text: 'Leasing office. Unit 2B. My name on a lease.' },
+        line: { speaker: 'You', text: '2B. My name on a lease.' },
       }),
       shot(3.0, { pos: [12, 1.8, -0.6], target: [15.4, 1.2, 4.6], fov: 48 }, {
-        line: { speaker: 'You', text: 'Boxes by the wall. A room with a window. It is mine.' },
         gesture: { actor: 'player', kind: 'stretch' },
         fade: true,
       }),
@@ -285,10 +277,9 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(3.2, { pos: [10.8, 1.7, 0.8], target: [8.8, 1.1, -2.2], fov: 50 }, {
         title: 'UNIT 2B',
         chapter: '721 EAST · FIRST NIGHT',
-        line: { speaker: 'You', text: 'Kitchen on the left. Boxes where the table should be.' },
       }),
       shot(3.2, { pos: [13.4, 1.6, 0.9], target: [14.8, 1.15, -1.4], fov: 50 }, {
-        line: { speaker: 'You', text: 'The recording corner fits. Barely.' },
+        line: { speaker: 'You', text: 'Desk fits. Barely.' },
         cue: { kind: 'keys', pan: 0.2 },
       }),
       // Folded from #310's authoring: the neighbour hears the lift before the
@@ -296,12 +287,11 @@ export const CINEMATIC_SEQUENCES = Object.freeze({
       shot(3.0, { pos: [12.6, 1.62, 0.4], target: [9.4, 1.4, -2.8], fov: 46 }, {
         line: {
           speaker: 'Maya',
-          text: "I heard the lift stop on two. That means you're either the new tenant or a very lost delivery.",
+          text: "You’re in 2B? I’m Maya. These walls carry.",
         },
         cue: { kind: 'door', pan: -0.8 },
       }),
       shot(3.4, { pos: [13.0, 1.65, 2.4], target: [15.4, 1.0, 4.6], fov: 48 }, {
-        line: { speaker: 'You', text: 'Tomorrow the city. Tonight, sleep.' },
         title: 'A ROOM OF YOUR OWN',
         fade: true,
       }),
@@ -324,7 +314,7 @@ export function identSequenceFor(save) {
   const level = profile.level || 1;
   const hometown = origin.hometown
     ? `${origin.hometown}${origin.state ? `, ${origin.state}` : ''}`
-    : 'Chester, NC';
+    : 'Chester, SC';
   const destination = origin.destination || 'Charlotte, NC';
   return {
     ...base,
