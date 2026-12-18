@@ -61,7 +61,7 @@ export function mountMenu(root, {
   const resume = save ? continueDecision(save, { nextMissionId: campaignId }) : null;
   const resumeId = resume?.target || 'free-roam';
 
-  const screen = h('div', { class: 'w-screen w-menu w-menu-2027 w-game-front' });
+  const screen = h('div', { class: 'w-screen w-menu w-menu-2027 w-game-front w-nextgen-front' });
   const cityHost = h('div', { class: 'tgg-city' });
   cityHost.setAttribute('aria-hidden', 'true');
   screen.append(
@@ -98,7 +98,7 @@ export function mountMenu(root, {
 
   /* ----------------------------------------------------------------- nav */
 
-  function navItem({ index, label, sub, onclick, disabled = false, primary = false, ariaLabel = '', tag = '' }) {
+  function navItem({ index, label, sub, onclick, disabled = false, primary = false, ariaLabel = '', tag = '', artwork = '' }) {
     const button = h(
       'button',
       {
@@ -109,6 +109,7 @@ export function mountMenu(root, {
         'aria-disabled': disabled ? 'true' : 'false',
         onclick: disabled ? null : onclick,
       },
+      artwork ? h('span', { class: `tgg-nav-art tgg-nav-art--${artwork}`, 'aria-hidden': 'true' }) : null,
       h(
         'span',
         { class: 'tgg-nav-copy' },
@@ -148,6 +149,8 @@ export function mountMenu(root, {
       sub: 'Start Your Life · create a character',
       primary: !save,
       ariaLabel: 'Start a New Life',
+      tag: 'New Chapter',
+      artwork: 'chapter',
       onclick: () => onNewLife?.(),
     }),
     navItem({
@@ -156,12 +159,14 @@ export function mountMenu(root, {
       sub: save ? `${summary.name} · ${resume?.detail || 'in the city'}` : 'No career on this device',
       disabled: !save,
       primary: !!save,
+      artwork: 'continue',
       onclick: () => onContinue?.(resumeId),
     }),
     navItem({
       index: '03',
       label: 'Load Game',
       sub: save ? `${entry?.vehicle.name || 'Garage ready'} · saved on this device` : 'No saved career yet',
+      artwork: 'load',
       onclick: () => openPanel('load'),
     }),
     navItem({
@@ -208,10 +213,21 @@ export function mountMenu(root, {
     moreItem('Atlas of Echoes', () => onAtlas?.(), { disabled: !save || !onAtlas, tag: mystic?.discovered ? `${mystic.seals}/12` : '' }),
   );
 
+  const cityStreet = h('button', { class: 'tgg-look-btn', type: 'button', 'aria-pressed': 'true', text: 'Street level' });
+  const citySkyline = h('button', { class: 'tgg-look-btn', type: 'button', 'aria-pressed': 'false', text: 'Skyline' });
+  const selectCityLook = (view) => {
+    cityHost.dataset.view = view;
+    cityStreet.setAttribute('aria-pressed', String(view === 'street'));
+    citySkyline.setAttribute('aria-pressed', String(view === 'skyline'));
+  };
+  cityStreet.addEventListener('click', () => selectCityLook('street'));
+  citySkyline.addEventListener('click', () => selectCityLook('skyline'));
+  selectCityLook('street');
+
   const profileStrip = save && entry
     ? h(
         'div',
-        { class: 'tgg-profile' },
+        { class: 'tgg-profile', 'aria-label': 'Saved career summary' },
         h('div', { class: 'w-continue-avatar', html: avatarSvg(save.profile.avatar || defaultAvatarConfig()) }),
         h(
           'div',
@@ -272,6 +288,15 @@ export function mountMenu(root, {
     ),
     h('p', { class: 'tgg-tagline', text: 'Your Life. Your City. Your Legacy.' }),
     nav,
+    onProduction ? h('div', { class: 'tgg-studio-shortcut' },
+      navItem({
+        index: '07',
+        label: 'Studio 2027',
+        sub: 'Open the production workspace in this game',
+        artwork: 'studio',
+        onclick: () => onProduction(),
+      }),
+    ) : null,
     recoveryStrip,
   );
 
@@ -281,6 +306,7 @@ export function mountMenu(root, {
     h('span', { class: 'tgg-side-city', text: 'Meridian' }),
     h('span', { class: 'tgg-side-rule' }),
     h('span', { class: 'tgg-side-meta', text: 'Chester · Rock Hill · Charlotte' }),
+    h('div', { class: 'tgg-city-looks', 'aria-label': 'Meridian live preview', role: 'group' }, cityStreet, citySkyline),
     h('span', { class: 'tgg-side-objective', text: save ? `${summary.career} · ${summary.rank}` : 'New life ready' }),
     h('span', { class: 'tgg-side-meta', text: `${completed.length} missions cleared · ${entry?.vehicle.name || 'no car yet'}` }),
     profileStrip,
@@ -419,6 +445,11 @@ export function mountMenu(root, {
             ? `${summary.career} · ${summary.rank} · LV ${summary.level} · ${fmtMoney(summary.cash)} cash`
             : 'No career has been saved here. Start a new life to fill it.',
         }),
+        save && resume?.detail
+          ? h('div', { class: 'tgg-slot-resume' },
+              h('span', { text: 'Resume point' }),
+              h('span', { text: resume.detail }))
+          : null,
         h(
           'div',
           { class: 'tgg-slot-actions' },
