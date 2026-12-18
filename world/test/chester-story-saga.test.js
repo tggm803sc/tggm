@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHESTER_SAGA, applyChesterSaga, chesterSagaView, sagaPoint, sagaNotesForCue } from '../src/world/chester-story-saga.js';
+import { CHESTER_SAGA, CHESTER_SAGA_OPENING, applyChesterSaga, chesterSagaView, sagaPoint, sagaNotesForCue } from '../src/world/chester-story-saga.js';
 import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
 import { CHESTER_CAREER_STAGES, chesterCareerPoint } from '../src/world/chester-career-route.js';
 import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
@@ -14,7 +14,7 @@ const steps=CHESTER_SAGA.flatMap(row=>row.steps);
 const request=(save,step)=>({id:step.id,choice:step.answer,profileId:save.profile.id});
 const settle=(save,step)=>applyChesterSaga(save,request(save,step),contexts(step));
 
-test('all six episodes serialize on the ordinary career path; checkout charges once and no existing loop state changes',()=>{
+test('all fourteen episodes serialize on the ordinary career path; checkout charges once and no existing loop state changes',()=>{
   let save=seed();
   save.world.chesterCareerRoute={receipts:{sample:{id:'sample'}}};
   save.world.crewHangout={contactId:'maya-osei'};
@@ -30,7 +30,7 @@ test('all six episodes serialize on the ordinary career path; checkout charges o
     assert.equal(save.profile.cash,i>=1?80:120);
   }
   const view=chesterSagaView(save,'scene-family-home');
-  assert.equal(view.completed,6); assert.equal(view.next,null); assert.equal(view.notes.length,8);
+  assert.equal(view.completed,14); assert.equal(view.next,null); assert.equal(view.notes.length,18);
   assert.deepEqual(save.progress,progress);assert.deepEqual(save.world.garage,garage);
   assert.deepEqual(save.world.chesterCareerRoute,chesterCareerRoute);assert.deepEqual(save.world.crewHangout,crewHangout);
   assert.equal(sagaNotesForCue(2).length,4);
@@ -70,8 +70,8 @@ test('each native Chester episode marker stands on real geometry without forcing
   const {buildSurfaceIndex,groundAt,stepFoot}=await import('../src/world/game/foot-physics.js');
   const {installDom}=await import('./fixtures/headless-dom.js');
   const dom=installDom();
-  try{for(const id of ['scene-family-home','scene-neighborhood','scene-chester-second-spin']){
-    const scene=id==='scene-chester-second-spin'?buildChesterArchitectureInterior(id,{}):
+  try{for(const id of ['scene-family-home','scene-neighborhood','scene-chester-second-spin','scene-chester-studio-808-annex']){
+    const scene=id.startsWith('scene-chester-')?buildChesterArchitectureInterior(id,{}):
       buildConnectedChester({settings:{mobile:true,detail:'low',dynamicLights:0},streetFrame:id==='scene-neighborhood'});
     const surfaces=buildSurfaceIndex(scene.grounds);
     for(const row of steps){
@@ -87,9 +87,22 @@ test('each native Chester episode marker stands on real geometry without forcing
 });
 
 test('saga square and park prompts do not shadow the existing Local Set prompts',()=>{
-  for(const [saga,route] of [['square-listen','square-show'],['park-playback','court-relay']]){
+  for(const [saga,route] of [['square-listen','square-show'],['park-playback','court-relay'],['park-a-b','court-relay'],['saluda-invite','saluda-board'],['square-legacy','square-show']]){
     const story=sagaPoint(steps.find(step=>step.id===saga).site,'scene-neighborhood');
     const original=chesterCareerPoint(CHESTER_CAREER_STAGES.find(step=>step.id===route).site,'scene-neighborhood');
     assert.ok(Math.hypot(story.x-original.x,story.z-original.z)>story.radius+original.radius);
   }
+});
+
+test('original v1 Episodes 01–06 receipts unlock Episode 07 without migrating or rewriting the opening',()=>{
+  let old=seed();
+  assert.equal(settle(old,steps[8]).ok,false,'Sequel remains locked');
+  for(const step of CHESTER_SAGA_OPENING.flatMap(ep=>ep.steps))old=settle(old,step).save;
+  const prefix=structuredClone(old.world.chesterStorySaga);
+  assert.equal(prefix.version,1);
+  assert.equal(chesterSagaView(old,'scene-family-home').completed,6);
+  assert.equal(chesterSagaView(old,'scene-family-home').next.id,'annex-level');
+  for(const step of steps.slice(prefix.receipts.length))old=settle(old,step).save;
+  assert.deepEqual(old.world.chesterStorySaga.receipts.slice(0,8),prefix.receipts);
+  assert.equal(old.profile.cash,80);
 });
