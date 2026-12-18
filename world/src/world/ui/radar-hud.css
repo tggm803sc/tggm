@@ -76,7 +76,17 @@
 .w-drive-telemetry[hidden],.w-drive-nitrous[hidden],.w-driving-view .w-drive-telemetry { display:none; }
 #world-root .w-hud--touch .w-drive-telemetry { bottom: max(183px,calc(env(safe-area-inset-bottom) + 175px)); }
 @media (max-width:600px) and (orientation:portrait) {
-  #world-root .w-hud.w-hud--touch .w-minimap-wrap { width: clamp(109px,29vw,136px); }
+  #world-root .w-hud.w-hud--touch .w-minimap-wrap {
+    display:block;
+    width:clamp(109px,29vw,136px);
+    bottom:calc(env(safe-area-inset-bottom) + 260px);
+    left:max(10px,env(safe-area-inset-left));
+  }
+  #world-root .w-hud .w-stat-identity { display:flex; min-width:0; max-width:80px; }
+  #world-root .w-hud .w-stat-identity .w-stat-name { display:none; }
+  #world-root .w-hud .w-stat-identity .w-stat-rank {
+    font-size:9px; letter-spacing:.035em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
   #world-root .w-hud--touch .w-drive-telemetry { bottom:max(193px,calc(env(safe-area-inset-bottom) + 183px)); }
 }
 @media (max-height:520px) and (orientation:landscape) {
