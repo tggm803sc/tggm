@@ -304,6 +304,8 @@ import { DOOR_SOLID_BELOW, advancePassageLeaf, doorPanels } from './door-collisi
 import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, stopById } from '../transport-data.js';
 import { showroomRows, transportSummary } from '../transportation.js';
+import { CHESTER_DRIVER_FARE, regionalDriverRoute, regionalFareReady,
+  moveRegionalRider, blendRegionalRider, regionalRiderStepOffset } from '../regional-driver-fares.js';
 import { RIDE_BOARD_LIMIT, driverFareScene, driverView, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
 import { readRush, rushSummary } from '../city-rush.js';
@@ -1085,6 +1087,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     resetCircuitShow();
     districtCast?.dispose?.();
     districtCast = null;
+    clearLocalDriverDoor();
     ridePassengerFigure?.dispose?.();
     ridePassengerFigure = null;
     ridePassenger = null;
@@ -6076,6 +6079,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    if(typeof pointId==='string'&&pointId.startsWith('local-driver:')){
+      const active=readRide(save).active;
+      const route=regionalDriverRoute(active?.request?.fromId,active?.request?.toId);
+      const stop=active?.phase==='dropoff'?route?.to:route?.from;
+      if(!stop||currentSceneId!==route.sceneId||pointId!=='local-driver:'+stop.id)return false;
+      pinRegionalDriverStop(stop);
+      hud.togglePhone(false);
+      syncPhone();
+      return true;
+    }
     const jobPoint=sideHustleMarkers(save,currentSceneId).find(point=>'side-hustle:'+point.id===pointId);
     if(jobPoint){
       navTarget={...jobPoint,id:pointId};
@@ -6552,6 +6565,138 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return currentSceneId === 'scene-airport' && !currentMissionId && mode === 'vehicle' && playerSeatId === 'driver';
   }
 
+  function driverDispatchScene(){
+    if(currentSceneId===CHESTER_DRIVER_FARE.sceneId&&sceneInfo?.connectedChester&&!inFamilyInterior()&&!currentMissionId)
+      return currentSceneId;
+    return currentSceneId==='scene-district'&&!sceneInfo?.venue ? currentSceneId : 'unavailable';
+  }
+
+  function localDriverSeat(){
+    const seat=seatFor('passenger');
+    // Require a real right-hand door and supported seat; no bike, two-person crew,
+    // or left-side unloading into oncoming traffic.
+    return mode==='vehicle'&&playerSeatId==='driver'&&!seatEntry&&!seatExit&&
+      !cabinRide&&!crewGuest&&seat?.x>0&&seat.door&&vanMesh ? seat : null;
+  }
+
+  function eligibleDriverOffer(id){
+    const request=driverView(save).board.find(row=>row.id===id);
+    const route=regionalDriverRoute(request?.fromId,request?.toId);
+    return !route||driverDispatchScene()===route.sceneId&&!!localDriverSeat()&&!readRush(save).active;
+  }
+
+  function localDriverFareAt(phase){
+    const active=readRide(save).active;
+    const route=regionalDriverRoute(active?.request?.fromId,active?.request?.toId);
+    return !route||(currentSceneId===route.sceneId&&ridePassenger?.fareId===active.request.id&&
+      ridePassenger.phase===(phase==='aboard'?'seated':'gone')&&
+      (phase!=='aboard'||!!localDriverSeat()));
+  }
+
+  function pinRegionalDriverStop(stop){
+    navTarget={x:stop.x,z:stop.z,id:'local-driver:'+stop.id,label:stop.name+' · pull in and stop',radius:1.1};
+    drawMap();
+  }
+
+  const regionalFareDoorBusy=()=>!!ridePassenger?.regional&&
+    ['approaching','seating','stepping-out'].includes(ridePassenger.phase);
+  function clearLocalDriverDoor(){
+    if(ridePassenger?.regional&&ridePassenger.door)closeVehicleDoor(vanMesh,ridePassenger.door);
+    if(navTarget?.id?.startsWith('local-driver:'))navTarget=null;
+  }
+
+  function localDriverAnchors(seat){
+    const config=currentVehicleConfig();
+    const outer=vanMesh.localToWorld(new THREE.Vector3(regionalRiderStepOffset(config.collision,vanMesh.scale.x,FOOT.radius),0,seat.z));
+    const inner=vanMesh.localToWorld(new THREE.Vector3(seat.x,seat.y+(Number(config.seatFit?.bodyY)||0),seat.z));
+    const ground=groundAt(footSurfaces,outer.x,outer.z,{feetY:0});
+    return {outer:{x:outer.x,y:ground?.top||0,z:outer.z,heading:vanState.heading},
+      inner:{x:inner.x,y:inner.y,z:inner.z,heading:vanState.heading},ground};
+  }
+
+  function localDoorPathClear(anchors,stop){
+    if(!anchors?.ground||anchors.ground.top>=.5){ridePassenger.clearance='missing sidewalk';return false;}
+    const obstacles=[...solidColliders({ownVehicle:false}),...trafficObstacleBoxes()];
+    for(let i=0;i<=6;i++){
+      const x=stop.walk.x+(anchors.outer.x-stop.walk.x)*i/6;
+      const z=stop.walk.z+(anchors.outer.z-stop.walk.z)*i/6;
+      const blocked=blockedByCapsule(obstacles,x,z,anchors.outer.y);
+      if(blocked){ridePassenger.clearance=blocked.tag||'obstacle';return false;}
+    }
+    ridePassenger.clearance=null;
+    return true;
+  }
+
+  function setLocalDriverPose(state){
+    Object.assign(ridePassenger,state);
+  }
+
+  function advanceLocalDriverPassenger(delta,active,route){
+    const seat=localDriverSeat();
+    const rider=ridePassenger;
+    const anchors=seat&&localDriverAnchors(seat);
+    switch(rider.phase){
+      case 'waiting':
+        if(seat&&ridePassengerFigure?.ready&&regionalFareReady(vanState,route.from)&&localDoorPathClear(anchors,route.from)){
+          openVehicleDoor(vanMesh,seat.door);
+          setLocalDriverPose({phase:'approaching',door:seat.door});
+        }
+        break;
+      case 'approaching': {
+        if(!anchors)break;
+        const next=moveRegionalRider(rider,anchors.outer,delta);
+        next.y=groundAt(footSurfaces,next.x,next.z,{feetY:0})?.top||0;
+        setLocalDriverPose(next);
+        if(!next.moving)setLocalDriverPose({phase:'seating',age:0,from:{...anchors.outer,heading:next.heading}});
+        break;
+      }
+      case 'seating': {
+        if(!anchors)break;
+        rider.age+=delta;
+        setLocalDriverPose(blendRegionalRider(rider.from,anchors.inner,rider.age/.9));
+        if(rider.age>=.9){
+          closeVehicleDoor(vanMesh,seat.door);
+          setLocalDriverPose({phase:'seated',door:null});
+          const updated=callbacks.onPhone?.('rideArrive',{});
+          if(updated)save=updated;
+          if(readRide(save).active?.phase==='dropoff'){
+            hud.setSave(save);
+            transportRideElapsed=0;
+            pinRegionalDriverStop(route.to);
+          }
+        }
+        break;
+      }
+      case 'seated':
+        if(!anchors)break;
+        setLocalDriverPose({...anchors.inner,moving:false,pitch:vanMesh.rotation.x,roll:vanMesh.rotation.z,
+          fit:{spec:currentVehicleConfig().seatFit,seat,feet:passengerFootTargetsFor(seat,currentVehicleConfig().seatFit),
+            hands:passengerHandTargetsFor(seat,currentVehicleConfig().seatFit),pole:seatKneePole()}});
+        if(active.phase==='dropoff'&&regionalFareReady(vanState,route.to)&&localDoorPathClear(anchors,route.to)){
+          openVehicleDoor(vanMesh,seat.door);
+          setLocalDriverPose({phase:'stepping-out',age:0,from:anchors.inner,door:seat.door,fit:null});
+        }
+        break;
+      case 'stepping-out':
+        if(!anchors)break;
+        rider.age+=delta;
+        setLocalDriverPose(blendRegionalRider(rider.from,anchors.outer,rider.age/.9));
+        if(rider.age>=.9){
+          closeVehicleDoor(vanMesh,seat.door);
+          setLocalDriverPose({phase:'walking',fit:null,door:null,pitch:0,roll:0});
+        }
+        break;
+      case 'walking': {
+        const next=moveRegionalRider(rider,route.to.walk,delta);
+        next.y=groundAt(footSurfaces,next.x,next.z,{feetY:0})?.top||0;
+        setLocalDriverPose(next);
+        if(!next.moving){setLocalDriverPose({phase:'gone'});return 'walkedOff';}
+        break;
+      }
+    }
+    return null;
+  }
+
   /** Everything the TGG RIDE app renders, read from the save in one place. */
   function transportPhoneView(current) {
     const trips=cabinTripOptions().map(({id,label,metres})=>({id,label,metres,
@@ -6560,7 +6705,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       airportHustleReady: canStartAirportHustle() && !readRush(current).active,
       career: transportSummary(current),
       driver: rideSummary(current),
-      offers: driverView(current).board,
+      localDriver:driverDispatchScene()===CHESTER_DRIVER_FARE.sceneId,
+      offers: driverView(current).board.filter(row=>driverFareScene(row)===driverDispatchScene()),
       trips,
       cabinStatus:cabinRide?.phase||null,
       cabinAvailability:cabinEligibility(),
@@ -6589,6 +6735,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!active) {
       transportRideElapsed = 0;
       transportRideCollisions = 0;
+      clearLocalDriverDoor();
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
@@ -6601,6 +6748,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A fare belongs to the street: an interior scene has no road to drive.
     if (sceneInfo?.venue || mode !== 'vehicle' || playerSeatId !== 'driver') return;
     if (ridePassenger && ridePassenger.fareId === active.request.id) return;
+    const regional=regionalDriverRoute(active.request.fromId,active.request.toId);
+    if(regional){
+      const seat=localDriverSeat();
+      if(!seat)return;
+      ridePassengerFigure ||= createRidePassengerFigure({root:sceneInfo.root,seatSupport:true});
+      ridePassengerFigure.ensure();
+      const {from,to}=regional;
+      const anchor=active.phase==='dropoff'?localDriverAnchors(seat).inner:from.walk;
+      const ground=groundAt(footSurfaces,anchor.x,anchor.z,{feetY:0});
+      ridePassenger={...spawnPassenger({fareId:active.request.id,stopId:from.id,
+        x:anchor.x,z:anchor.z,heading:from.heading}),y:anchor.y??ground?.top??0,regional:true,
+        phase:active.phase==='dropoff'?'seated':'waiting'};
+      pinRegionalDriverStop(active.phase==='dropoff'?to:from);
+      return;
+    }
     const spot = stopById(active.request.fromId);
     if (!spot) return;
     const stand = waitingSpot(spot);
@@ -6641,30 +6803,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
-    const step = advancePassenger(ridePassenger, delta);
-    ridePassenger = step.state;
-    const street = !sceneInfo?.venue && mode === 'vehicle' && playerSeatId === 'driver';
-    const near = (stop, radius) =>
-      !!stop && Math.hypot(vanState.x - stop.x, vanState.z - stop.z) <= radius;
-    if (street && ridePassenger.phase === 'waiting' && near(stopById(active.request.fromId), PICKUP_RADIUS)) {
-      ridePassenger = callPassenger(ridePassenger, { x: vanState.x, z: vanState.z });
-    }
-    const dropoff = stopById(active.request.toId);
-    if (street && ridePassenger.phase === 'seated' && near(dropoff, DROPOFF_RADIUS)) {
-      ridePassenger = exitPassenger(ridePassenger, {
-        x: vanState.x,
-        z: vanState.z,
-        toX: dropoff.x,
-        toZ: dropoff.z,
-      });
-    }
-    if (step.done === 'seated') {
-      const updated = callbacks.onPhone?.('rideArrive', {});
-      if (updated) {
-        save = updated;
-        hud.setSave(save);
+    const regional=regionalDriverRoute(active.request.fromId,active.request.toId);
+    const step=regional?{state:ridePassenger,done:advanceLocalDriverPassenger(delta,active,regional)}:
+      advancePassenger(ridePassenger,delta);
+    if(!regional){
+      ridePassenger = step.state;
+      const street = !sceneInfo?.venue && mode === 'vehicle' && playerSeatId === 'driver';
+      const near = (stop, radius) =>
+        !!stop && Math.hypot(vanState.x - stop.x, vanState.z - stop.z) <= radius;
+      if (street && ridePassenger.phase === 'waiting' && near(stopById(active.request.fromId), PICKUP_RADIUS)) {
+        ridePassenger = callPassenger(ridePassenger, { x: vanState.x, z: vanState.z });
       }
-      transportRideElapsed = 0;
+      const dropoff = stopById(active.request.toId);
+      if (street && ridePassenger.phase === 'seated' && near(dropoff, DROPOFF_RADIUS)) {
+        ridePassenger = exitPassenger(ridePassenger, {
+          x: vanState.x,
+          z: vanState.z,
+          toX: dropoff.x,
+          toZ: dropoff.z,
+        });
+      }
+      if (step.done === 'seated') {
+        const updated = callbacks.onPhone?.('rideArrive', {});
+        if (updated) {
+          save = updated;
+          hud.setSave(save);
+        }
+        transportRideElapsed = 0;
+      }
     }
     if (step.done === 'walkedOff') {
       pendingFareSettlement = {rideId:active.request.id, retryAt:elapsed,
@@ -6679,6 +6845,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         transportRideElapsed = 0;
         transportRideCollisions = 0;
         pendingFareSettlement = null;
+        clearLocalDriverDoor();
         ridePassenger = null;
       } else {
         pendingFareSettlement.retryAt = elapsed + 8;
@@ -9041,7 +9208,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
-    const autoStop=vehiclePadExit.stopping;
+    const autoStop=vehiclePadExit.stopping||regionalFareDoorBusy();
     const ready = canDrive && !autoStop && condition>=30 && activeVehicle?.id===activeVehicleType &&
       activeVehicleType===activeVehicleId(save) && activeVehicle?.proTune && proDriveIsFree() && sceneInfo?.connectedChester;
     if (ready) {
@@ -10726,7 +10893,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function exitVehicle() {
-    if (mode !== 'vehicle' || seatExit || seatEntry) return false;
+    if (mode !== 'vehicle' || seatExit || seatEntry || regionalFareDoorBusy() ||
+        (ridePassenger?.regional&&ridePassenger.phase==='seated')) return false;
     vehiclePadExit.cancel();
     // Step out on the kerb side, then resolve against the nearest wall. The
     // local offset is vehicle configuration, so a wider vehicle exits wider.
@@ -13513,6 +13681,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return requestRoomBuild();
     },
     worldRadio:()=>worldRadio.snapshot(),
+    driverDispatchScene,
+    canAcceptDriverFare:eligibleDriverOffer,
+    validateRegionalDriverFare:localDriverFareAt,
     get sceneName() {
       // The attached scene, not the mission it belongs to. This used to be
       // derived from the mission id and answered "airport" while the district
@@ -14576,7 +14747,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         phase: ridePassenger.phase,
         x: Number(ridePassenger.x.toFixed(2)),
         z: Number(ridePassenger.z.toFixed(2)),
-        visible: passengerVisible(ridePassenger),
+        visible:ridePassenger.regional?ridePassengerFigure?.visible===true:passengerVisible(ridePassenger),
+        role:ridePassengerFigure?.role??null,
+        ...(ridePassenger.regional?{clearance:ridePassenger.clearance??null}:{}),
         figure: !!ridePassengerFigure?.ready,
       };
     },

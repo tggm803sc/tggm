@@ -2574,13 +2574,13 @@ function startGame(missionId, options = {}) {
             hud.showToast(`Van painted ${result.paint.label.toLowerCase()}.`, 2.6);
           }
         } else if (action === 'rideOnline') {
-          const result = setRideOnline(save, !!payload.online, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          const result = setRideOnline(save, !!payload.online, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12, sceneId:session.driverDispatchScene?.() });
           if (result.ok) {
             next = result.save;
             hud.showToast(result.line, 3.6);
           }
         } else if (action === 'rideRefresh') {
-          const result = refreshRideBoard(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          const result = refreshRideBoard(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12, sceneId:session.driverDispatchScene?.() });
           if (result.ok) {
             next = result.save;
             hud.showToast(`${result.board.length} request${result.board.length === 1 ? '' : 's'} on the board.`, 2.6);
@@ -2595,7 +2595,11 @@ function startGame(missionId, options = {}) {
           if (result.ok) next = result.save;
           hud.showToast(result.line || result.reason, 4);
         } else if (action === 'rideAccept') {
-          const result = acceptRideRequest(save, payload.id, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
+          const scope=session.driverDispatchScene?.();
+          if(!session.canAcceptDriverFare?.(payload.id)){
+            hud.showToast('Use a car with an open passenger seat on the fare’s street.',3.4);return save;
+          }
+          const result = acceptRideRequest(save, payload.id, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12, sceneId:scope });
           if (result.ok) {
             next = result.save;
             hud.showToast(result.line, 4);
@@ -2611,12 +2615,14 @@ function startGame(missionId, options = {}) {
             hud.showToast(result.reason, 3);
           }
         } else if (action === 'rideArrive') {
+          if(!session.validateRegionalDriverFare?.('aboard'))return save;
           const result = arrivePickup(save);
           if (result.ok) {
             next = result.save;
             hud.showToast(result.line, 4);
           }
         } else if (action === 'rideComplete') {
+          if(!session.validateRegionalDriverFare?.('dropped-off'))return save;
           const elapsedSeconds = Math.max(0, Number(payload.elapsedSeconds) || 0);
           const collisions = Math.max(0, Number(payload.collisions) || 0);
           const result = completeActiveRide(save, { elapsedSeconds,collisions,day:save.world?.day ?? 1 });
@@ -2653,8 +2659,9 @@ function startGame(missionId, options = {}) {
           hud.showToast('TGG Ride complete · $'+result.trip.fare+' paid.',4);
           return RUNTIME.save;
         } else if (action === 'rushStart') {
-          const result = readRide(save).active?.request?.airportHustle
-            ? { ok: false, reason: 'Complete the Airport Hustle fare before starting City Rush.' }
+          const fare=readRide(save).active?.request;
+          const result = fare?.airportHustle || fare?.regionalRouteId
+            ? { ok: false, reason: 'Complete the current fare before starting City Rush.' }
             : startRush(save, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
           if (result.ok) {
             next = result.save;

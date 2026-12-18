@@ -11,6 +11,7 @@
  */
 import { AIRPORT_HUSTLE_STOPS, stopById } from './transport-data.js';
 import { completeRide, cancelRide, readTransport, quoteFare } from './transportation.js';
+import { CHESTER_DRIVER_FARE, regionalDriverRoute } from './regional-driver-fares.js';
 import { generateRequests, passengerRequest, routePlan } from './transport-ai.js';
 
 export const RIDE_BOARD_LIMIT = 3;
@@ -25,6 +26,7 @@ function rideDefaults() {
     day: null,
     hour: null,
     board: [],
+    localPaidDay: null,
     active: null,
     lastRide: null,
     history: [],
@@ -50,8 +52,21 @@ function withRide(save, ride, at = Date.now()) {
   return { ...save, world: { ...(save.world || {}), tggRide: ride }, modified: at };
 }
 
+function boardFor(save,day,hour,sceneId) {
+  const route=CHESTER_DRIVER_FARE;
+  if(sceneId===route.sceneId){
+    if(readRide(save).localPaidDay===day)return [];
+    const quote=quoteFare({fromId:route.from.id,toId:route.to.id,hour});
+    return [{...quote,id:route.id+'-'+day,regionalRouteId:route.id,day,hour,
+      matched:true,passengerId:'chester-park-regular',passengerLabel:'Chester Park regular',
+      line:'The Counter, please. Let the bus clear its stop first.'}];
+  }
+  if(sceneId&&sceneId!=='scene-district')return [];
+  return generateRequests({save,day,hour,count:RIDE_BOARD_LIMIT,salt:'board-'+day+'-'+Math.floor(hour)});
+}
+
 /** Driver online/offline. Going online fills the board immediately. */
-export function setOnline(save, online, { day = 1, hour = 12, at = Date.now() } = {}) {
+export function setOnline(save, online, { day = 1, hour = 12, sceneId = null, at = Date.now() } = {}) {
   const ride = readRide(save);
   if (!online) {
     return {
@@ -60,13 +75,7 @@ export function setOnline(save, online, { day = 1, hour = 12, at = Date.now() } 
       line: 'You are offline. Requests will not come in.',
     };
   }
-  const board = generateRequests({
-    save,
-    day,
-    hour,
-    count: RIDE_BOARD_LIMIT,
-    salt: `board-${day}-${Math.floor(hour)}`,
-  });
+  const board=boardFor(save,day,hour,sceneId);
   return {
     ok: true,
     save: withRide(
@@ -80,26 +89,25 @@ export function setOnline(save, online, { day = 1, hour = 12, at = Date.now() } 
 }
 
 /** Refresh the board for the current city hour, keeping any accepted ride. */
-export function refreshBoard(save, { day = 1, hour = 12, at = Date.now() } = {}) {
+export function refreshBoard(save, { day = 1, hour = 12, sceneId = null, at = Date.now() } = {}) {
   const ride = readRide(save);
   if (!ride.online) return { ok: false, reason: 'Go online first.' };
-  const board = generateRequests({
-    save,
-    day,
-    hour,
-    count: RIDE_BOARD_LIMIT,
-    salt: `board-${day}-${Math.floor(hour)}`,
-  });
+  const board=boardFor(save,day,hour,sceneId);
   return { ok: true, save: withRide(save, { ...ride, day, hour, board }, at), board };
 }
 
 /** Accept one request from the board. Refused while another ride is live. */
-export function acceptRequest(save, requestId, { at = Date.now(), day = null, hour = null } = {}) {
+export function acceptRequest(save, requestId, { at = Date.now(), day = null, hour = null, sceneId = null } = {}) {
   const ride = readRide(save);
   if (!ride.online) return { ok: false, reason: 'Go online before accepting a ride.' };
   if (ride.active) return { ok: false, reason: 'Finish or cancel the current ride first.' };
   const request = ride.board.find((entry) => entry.id === requestId);
   if (!request) return { ok: false, reason: 'That request is no longer on the board.' };
+  const regional=regionalDriverRoute(request.fromId,request.toId);
+  if ((sceneId||regional) && sceneId!==driverFareScene(request))
+    return {ok:false,reason:'Refresh requests on the street in the fare’s district.'};
+  if(regional && (request.day!==(day??ride.day)||ride.localPaidDay===request.day))
+    return {ok:false,reason:'This Chester request has expired. Refresh the board.'};
   const active = {
     request,
     phase: 'pickup',
@@ -107,7 +115,9 @@ export function acceptRequest(save, requestId, { at = Date.now(), day = null, ho
     elapsed: 0,
     collisions: 0,
     satisfaction: null,
-    route: routePlan({ fromId: request.fromId, toId: request.toId, hour: request.hour, classId: request.classId }),
+    route: regional ? {fromId:request.fromId,toId:request.toId,metres:regional.metres,
+      minutes:request.minutes,waypoints:[request.fromId,request.toId]} :
+      routePlan({ fromId: request.fromId, toId: request.toId, hour: request.hour, classId: request.classId }),
   };
   const board = ride.board.filter((entry) => entry.id !== requestId);
   return {
@@ -182,6 +192,9 @@ export function completeActiveRide(
   const ride = readRide(save);
   if (!ride.active) return { ok: false, reason: 'No ride in progress.' };
   const { request } = ride.active;
+  const regional=regionalDriverRoute(request.fromId,request.toId);
+  if (regional && (ride.active.phase!=='dropoff'||ride.localPaidDay===request.day))
+    return {ok:false,reason:'Pick up the Chester rider before completing the fare.'};
   if (request.airportHustle && ride.active.phase !== 'dropoff') {
     return { ok:false, reason:'Pick up the VIP before finishing the fare.' };
   }
@@ -216,6 +229,7 @@ export function completeActiveRide(
     passenger: request.passengerLabel,
     story: request.story,
     ...(request.airportHustle ? { airportHustle:true } : {}),
+    ...(regional ? {regionalRouteId:regional.id} : {}),
   };
   const history = [rideRow, ...ride.history].slice(0, 40);
   const next = {
@@ -224,6 +238,7 @@ export function completeActiveRide(
     lastRide: { ...rideRow, satisfaction },
     history,
     paid: Math.round(ride.paid + paid.total),
+    ...(regional ? {localPaidDay:request.day} : {}),
     board: ride.board.filter((entry) => entry.id !== request.id),
   };
   return {
@@ -341,7 +356,8 @@ export function settleCabinFare(save, receipt, at = Date.now()) {
  */
 export function driverFareScene(request) {
   if (!request) return null;
-  return request.airportHustle ? 'scene-airport' : 'scene-district';
+  return regionalDriverRoute(request.fromId,request.toId)?.sceneId ??
+    (request.airportHustle ? 'scene-airport' : 'scene-district');
 }
 
 /** A driver's own view: what is on the board and what the trip pays. */

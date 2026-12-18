@@ -20,6 +20,7 @@ import {
   vehicleClassById,
   stopById,
 } from './transport-data.js';
+import { regionalDriverRoute, regionalDriverStop } from './regional-driver-fares.js';
 
 const TRANSPORT_HISTORY_LIMIT = 40;
 
@@ -119,6 +120,7 @@ export function classUnlocked(save, classId) {
 
 /** Straight-line map distance in metres, with the road detour factor. */
 export function distanceBetween(fromId, toId) {
+  if (regionalDriverStop(fromId) || regionalDriverStop(toId)) return regionalDriverRoute(fromId,toId)?.metres || 0;
   const from = stopById(fromId);
   const to = stopById(toId);
   if (!from || !to) return 0;
@@ -157,8 +159,9 @@ export function surgeFor(hour) {
  * showed, so the number on the phone is the number that gets paid.
  */
 export function quoteFare({ fromId, toId, classId = 'city-taxi', hour = 12, surge = null } = {}) {
-  const from = stopById(fromId);
-  const to = stopById(toId);
+  const regional=regionalDriverRoute(fromId,toId);
+  const from = regional?.from ?? stopById(fromId);
+  const to = regional?.to ?? stopById(toId);
   if (!from || !to) return { ok: false, reason: 'That address is not on the map.' };
   if (from.id === to.id) return { ok: false, reason: 'You are already there.' };
   const spec = vehicleClassById(classId);

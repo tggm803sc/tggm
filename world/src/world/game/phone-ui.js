@@ -2295,7 +2295,7 @@ function renderRide({ data, act, nav }) {
       h('div',{class:'w-phone-actions'},
         ...[['sedan','Sedan'],['suv','XL SUV']].map(([kind,label])=>h('button',{class:'w-btn',type:'button',
           text:label+' · '+money(trip[kind]),onclick:()=>act('rideshareSummon',{id:trip.id,label:trip.label,kind})})))))));
-  wrap.appendChild(h('strong',{text:'Driver mode · Meridian NPC fares & ratings'}));
+  wrap.appendChild(h('strong',{text:app.localDriver?'Driver mode · Chester local fares':'Driver mode · Meridian NPC fares & ratings'}));
   wrap.appendChild(
     h(
       'div',
@@ -2347,7 +2347,7 @@ function renderRide({ data, act, nav }) {
           { class: 'w-phone-stats' },
           phoneStat('Collect at', request.fromName),
           phoneStat('Take to', request.toName),
-          phoneStat('Trip', `${request.minutes} min`),
+          phoneStat('Trip', request.regionalRouteId?`${Math.round(request.metres)} m`:`${request.minutes} min`),
         ),
         h(
           'div',
@@ -2356,7 +2356,7 @@ function renderRide({ data, act, nav }) {
             class: 'w-btn primary',
             type: 'button',
             text: pickingUp ? 'Route to pick-up' : 'Route to destination',
-            onclick: () => nav(`${request.airportHustle ? 'airport-hustle' : 'venue'}:${pickingUp ? request.fromId : request.toId}`),
+            onclick: () => nav(`${request.regionalRouteId ? 'local-driver' : request.airportHustle ? 'airport-hustle' : 'venue'}:${pickingUp ? request.fromId : request.toId}`),
           }),
           h('button', {
             class: 'w-btn',
@@ -2389,7 +2389,7 @@ function renderRide({ data, act, nav }) {
             { class: 'w-phone-stats' },
             phoneStat('From', request.fromName),
             phoneStat('To', request.toName),
-            phoneStat('Trip', `${request.minutes} min · ×${request.surge}`),
+            phoneStat('Trip', request.regionalRouteId?`${Math.round(request.metres)} m`:`${request.minutes} min · ×${request.surge}`),
           ),
           h(
             'div',
