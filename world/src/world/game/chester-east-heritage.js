@@ -1,4 +1,5 @@
 import {Group} from 'three';
+import {buildChesterPostOffice,CHESTER_POST_OFFICE} from './chester-post-office.js';
 import {buildChesterMainLibrary,CHESTER_MAIN_LIBRARY} from './chester-main-library.js';
 import {buildChesterFireRescue,CHESTER_FIRE_RESCUE} from './chester-fire-rescue.js';
 import {buildChesterMedicalCenter,CHESTER_MEDICAL_CENTER} from './chester-medical-center.js';
@@ -26,6 +27,7 @@ export function buildEastChesterHeritage(settings) {
   entry.push([CHESTER_MEDICAL_CENTER,buildChesterMedicalCenter(settings)]);
   entry.push([CHESTER_FIRE_RESCUE,buildChesterFireRescue(settings)]);
   entry.push([CHESTER_MAIN_LIBRARY,buildChesterMainLibrary()]);
+  entry.push([CHESTER_POST_OFFICE,buildChesterPostOffice()]);
   for(const [,place] of entry)root.add(place.root);
   return {
     root,
