@@ -1,3 +1,4 @@
+import { addExit13Mouths } from './exit13-i85.js';
 import { addI277Connector } from './i277-connector.js';
 import { I277_CORRIDOR_GRADING } from '../data/i277-connector.js';
 import { addCatawbaCrossing, CATAWBA_CHANNEL } from './catawba-crossing.js';
@@ -301,11 +302,13 @@ export function buildCorridor({ settings = {} } = {}) {
   guardRail(root, -0.9, 120, 217);
   guardRail(root, -0.9, 266, 408);
   guardRail(root, -0.9, 510, 691);
-  guardRail(root, -0.9, 855, LENGTH);
+  guardRail(root, -0.9, 855, 875);
+  guardRail(root, -0.9, 892, LENGTH);
   // Two openings on the southbound outer shoulder, no crossing of the median.
   guardRail(root, 32.9, 78, 217);
   guardRail(root, 32.9, 270, 425);
-  guardRail(root, 32.9, 464, LENGTH);
+  guardRail(root, 32.9, 464, 844);
+  guardRail(root, 32.9, 873, LENGTH);
   // Reflect delineators with one instanced, fog-aware draw, not extra lights.
   const studs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.032, 0.32), paintMaterial('#dfd9c1'), 108);
   const studMatrix = new THREE.Matrix4();
@@ -379,6 +382,7 @@ export function buildCorridor({ settings = {} } = {}) {
   signBoard(root, 'EXIT 82\nRock Hill · Fuel →', { x: -4, y: 4.1, z: 465, w: 6.5, h: 2.3, rotation: Math.PI }).name = 'corridor-sign-exit-82-rock-hill';
   signBoard(root, 'I-77 NORTH\nCharlotte ↑', { x: -29, y: 3.6, z: 626, w: 5.6, h: 2.0 });
   const i277Roads = addI277Connector(root,{roadMat,grounds,colliders});
+  const exit13Roads = addExit13Mouths(root,{roadMat,grounds});
   const serviceRoads = [];
   const addServiceRoute = (points, name, label, tag) => {
     for (let i = 1; i < points.length; i += 1) {
@@ -835,7 +839,8 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   // Keep the coarse real terrain (including streamed place layers) below
   // both carriageways, the return apron and the Rock Hill service ramps.
-  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING];
+  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING,
+    { minX:-82,maxX:6,minZ:860,maxZ:897 }, { minX:24,maxX:83,minZ:829,maxZ:901 }];
   const gradedDeck = [
     ...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing,
     { minX: -69, maxX: 37, minZ: -12, maxZ: 964 },
@@ -1041,7 +1046,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { ...OFF_RAMP.join }, to: { x: 0, z: 12 }, width: 8 },
         RETURN_ROAD,
         TURNAROUND,
-        ...serviceRoads, ...i277Roads, oldTown.road, ...colleges.roads,
+        ...serviceRoads, ...i277Roads, ...exit13Roads, oldTown.road, ...colleges.roads,
       ],
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
