@@ -9,6 +9,8 @@
  * persist; this module only builds and validates the value it persists.
  */
 
+import { normalizeDrip } from './drip.js';
+
 export const WARDROBE_SLOTS = 3;
 export const WARDROBE_FORMAT = 'tgg.world.wardrobe.v1';
 
@@ -43,6 +45,7 @@ export const APPEARANCE_FIELDS = Object.freeze([
   'heightScale',
   'buildScale',
   'accent',
+  'drip',
 ]);
 
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -83,6 +86,10 @@ export function captureAppearance(avatar) {
   APPEARANCE_FIELDS.forEach((key) => {
     const value = avatar[key];
     if (value == null) return;
+    if (key === 'drip') {
+      if (isObject(value)) captured.drip = normalizeDrip(value);
+      return;
+    }
     if (key === 'faceRig') {
       if (!isObject(value)) return;
       const rig = {};

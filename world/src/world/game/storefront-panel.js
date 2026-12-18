@@ -19,7 +19,7 @@ export function renderStorefrontPanel({ data, act }) {
   const wrap = node('section', null, 'w-phone-section');
   wrap.setAttribute('aria-label', 'Storefront Empire');
   wrap.append(node('h3', 'Storefront Empire'),
-    node('p', 'Buy vacant Meridian shops with TGG credits. Income posts on the next city day, not in real time.', 'w-fineprint'));
+    node('p', 'Buy shops or an Uptown home with in-game cash. Only businesses earn income.', 'w-fineprint'));
   if (!view) return wrap;
   const status = node('p', null, 'w-fineprint');
   status.setAttribute('role', 'status');
@@ -36,7 +36,8 @@ export function renderStorefrontPanel({ data, act }) {
     if (offer.owned) {
       const business = storefrontBusiness(offer.owned.business);
       card.append(node('p', business.name + ' · Owned'), node('p',
-        `${money(business.income)} / day · ${money(offer.owned.lifetime)} lifetime · ${offer.owned.furnishings} furnishings`, 'w-fineprint'));
+        offer.residence ? `No income · ${offer.owned.furnishings} furnishings`
+          : `${money(business.income)} / day · ${money(offer.owned.lifetime)} lifetime · ${offer.owned.furnishings} furnishings`, 'w-fineprint'));
       if (view.inside === offer.id) {
         card.append(button('Open Build / Buy Pro', () => act('storefront', { kind:'build', id:offer.id })));
       } else {
@@ -44,6 +45,23 @@ export function renderStorefrontPanel({ data, act }) {
         visit.disabled = !view.canVisit;
         card.append(visit);
         if (!view.canVisit) card.append(node('p', 'Visit from the Meridian district while on foot in free roam.', 'w-fineprint'));
+      }
+    } else if (offer.residence) {
+      card.append(node('p', 'Private home · ' + money(offer.price) + ' one-time purchase', 'w-fineprint'));
+      if (offer.locked) {
+        card.append(node('p', 'Collect your Apartment 2B keys to unlock this property.', 'w-fineprint'));
+      } else {
+        const quote = node('div');
+        const review = button('Review penthouse purchase', () => {
+          quote.replaceChildren(node('p', `Buy at ${money(offer.price)}? Your 2B lease and belongings stay as they are.`));
+          const buy = button('Confirm penthouse purchase · ' + money(offer.price), () => {
+            const result = act('storefront', { kind:'purchase', id:offer.id, business:'residence', total:offer.price, confirm:true });
+            status.textContent = result?.line || result?.reason || '';
+          });
+          buy.disabled = Number(view.cash) < offer.price;
+          quote.append(buy, button('Cancel purchase', () => quote.replaceChildren()));
+        });
+        card.append(review, quote);
       }
     } else {
       card.append(node('p', 'Vacant · ' + money(offer.price) + ' before fit-out', 'w-fineprint'));

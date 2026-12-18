@@ -363,11 +363,11 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
   // A low, wide dash with a raised driver binnacle and a centre screen stack.
   addShell(1.82, 0.16, 0.34, 0.04, dash, [0, 0.86, 0.92], [-0.12, 0, 0]);
   addShell(1.7, 0.12, 0.18, 0.03, dash, [0, 0.98, 0.86], [-0.18, 0, 0]);
-  // The instrument pod sits above the rim, not behind it: the display is the
-  // top surface of the dash, so the cockpit eye reads it over the wheel while
-  // the wheel itself stays where the shared arm IK can reach its rim.
-  addShell(0.42, 0.24, 0.2, 0.035, dash, [-0.38, 1.18, 0.86], [-0.06, 0, 0]);
-  addShell(0.46, 0.03, 0.24, 0.012, dash, [-0.38, 1.3, 0.82], [-0.16, 0, 0]);
+  // The family sedan cluster stays below its windshield sight line while
+  // retaining the same wheel/hand pivots. Other sedan bodies are unchanged.
+  const podDrop = horizon ? .08 : 0;
+  addShell(0.42, 0.24, 0.2, 0.035, dash, [-0.38, 1.18-podDrop, 0.86], [-0.06, 0, 0]);
+  addShell(0.46, 0.03, 0.24, 0.012, dash, [-0.38, 1.3-podDrop, 0.82], [-0.16, 0, 0]);
   addShell(1.62, horizon ? 0.044 : 0.02, 0.02, 0.005, aluminium, [0, 0.9, horizon ? 0.737 : 0.79]);
   addShell(horizon ? 0.41 : 0.34, horizon ? 0.17 : 0.26, 0.16, 0.02, piano,
     horizon ? [0.035, 0.965, 0.81] : [0.06, 0.9, 0.84]);
@@ -396,11 +396,11 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
   // The screen is 3 cm nearer the eye than the bezel so the bezel cannot eat
   // into the lit pixels from the seated view.
   const cluster = makeScreen(320, 160, 0.3, 0.14, 'sedan-cluster-screen');
-  cluster.mesh.position.set(-0.38, 1.18, 0.7);
+  cluster.mesh.position.set(-0.38, 1.18-podDrop, 0.7);
   cluster.mesh.rotation.y = Math.PI;
   dashboard.add(cluster.mesh);
   const clusterBezel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.02), piano);
-  clusterBezel.position.set(-0.38, 1.18, 0.715);
+  clusterBezel.position.set(-0.38, 1.18-podDrop, 0.715);
   dashboard.add(clusterBezel);
 
   // Portrait centre screen and its bezel.
@@ -420,9 +420,9 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
   const brakeLampMaterial = new THREE.MeshBasicMaterial({ color: '#3a1312', toneMapped: false });
   const engineLampMaterial = new THREE.MeshBasicMaterial({ color: '#3a2a18', toneMapped: false });
   const brakeLamp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.005), brakeLampMaterial);
-  brakeLamp.position.set(-0.51, 1.12, 0.728);
+  brakeLamp.position.set(-0.51, 1.12-podDrop, 0.728);
   const engineLamp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.005), engineLampMaterial);
-  engineLamp.position.set(-0.25, 1.12, 0.728);
+  engineLamp.position.set(-0.25, 1.12-podDrop, 0.728);
   dashboard.add(brakeLamp, engineLamp);
 
   // Start button and drive selector.
@@ -669,8 +669,8 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
   head.add(rearview);
   [-1, 1].forEach((side) => {
     const visor = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.02, 0.18, 2, 0.008), headliner);
-    visor.position.set(side * 0.36, 1.34, 0.5);
-    visor.rotation.x = -0.3;
+    visor.position.set(side * 0.36, horizon ? 1.363 : 1.34, horizon ? 0.44 : 0.5);
+    visor.rotation.x = horizon ? 0 : -0.3;
     head.add(visor);
   });
 

@@ -18,6 +18,7 @@
  *   TGG_RETURN_RICHBURG=1 TGG_INPUT=touch node scripts/acceptance-continuous.mjs [baseUrl]
  * The optional return trip replaces the Unit 2B/studio epilogue in that run.
  */
+import { crossedLaneJoin, laneOffset } from './lib/road-lane-progress.mjs';
 import { sc9LanePoints } from '../src/world/life/chester-sc9-route.js';
 import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, familyToChester } from '../src/world/life/chester-property-layout.js';
 import { CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
@@ -666,7 +667,7 @@ async function driveToCharlotte() {
   await followRoad('garage:eastbound-alignment',[[outbound.x,outbound.z],[27,eastboundZ],[47,eastboundZ]],{cruise:4.8,tolerance:1.75});
   const aligned=await drive();
   await followRoad('chester:i77-lane-follow',[[aligned.x,aligned.z],[62,eastboundZ],...sc9LanePoints(-2.45).map(p=>[p.x,p.z])],
-    {expectedHandoff:'scene-corridor',cruise:14,tolerance:1.75,maxError:3.5,precision:true,timeout:400000});
+    {expectedHandoff:'scene-corridor',cruise:14,tolerance:1.75,maxError:3.5,precision:true,followJoinedLane:true,timeout:400000});
   await skipCinematic('interstate');
   record('i77:entered',{speed:(await drive()).speed,position:(await pose()).player});
   await captureCheckpoint('interstate');
@@ -779,7 +780,7 @@ async function applyRoadKeys(keys) {
 }
 
 async function followRoad(name, points, { expectedHandoff = null, cruise = 8, tolerance = 2.5,
-  maxError = tolerance + 2.5, precision = false, timeout = 210000 } = {}) {
+  maxError = tolerance + 2.5, precision = false, followJoinedLane = false, timeout = 210000 } = {}) {
   let segment = 0;
   let maxCenterlineError = 0;
   const startScene = await scene();
@@ -793,13 +794,19 @@ async function followRoad(name, points, { expectedHandoff = null, cruise = 8, to
         return;
       }
       if (currentScene !== startScene || !state.canDrive) throw new Error(name + ' lost its driving scene: ' + JSON.stringify({ currentScene, state }));
+      if (followJoinedLane && segment < points.length - 2 &&
+          crossedLaneJoin(points[segment], points[segment + 1], points[segment + 2], state) &&
+          laneOffset(points[segment + 1], points[segment + 2], state) <= maxError) {
+        segment += 1;
+        continue;
+      }
       const [x0, z0] = points[segment];
       const [x1, z1] = points[segment + 1];
       const dx = x1 - x0;
       const dz = z1 - z0;
       const length = Math.hypot(dx, dz);
       const along = ((state.x - x0) * dx + (state.z - z0) * dz) / length;
-      const lateral = Math.abs((state.x - x0) * dz - (state.z - z0) * dx) / length;
+      const lateral = laneOffset(points[segment], points[segment + 1], state);
       const remaining = length - along;
       maxCenterlineError = Math.max(maxCenterlineError, lateral);
       if (lateral > maxError) throw new Error(name + ' left the paved route at segment ' + segment + ': ' + JSON.stringify(state));

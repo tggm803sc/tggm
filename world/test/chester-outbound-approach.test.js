@@ -35,7 +35,8 @@ test('authored outbound asphalt continues to the I-77 ramp preview and matches t
  assert.ok(CHESTER_SC9_POINTS.some(p=>p.z>100),'real bearing changes survived the gameplay scale');
  assert.ok(SC9_REAL_METRES>16000&&SC9_PLAY_SCALE===14);
  assert.equal(town.root.getObjectByName('chester-highway-exit-sign'),undefined);
- assert.equal(town.root.getObjectByName('i77-exit-65-north-gantry'),undefined);
+ const preview=get(town,'i77-exit-65-north-gantry');
+ assert.ok(preview.min.x>gate.edge+35,'the one visible gantry is at the interchange, not in the residential grid');
  get(corridor,'i77-exit-65-north-gantry');
  assert.ok(corridor.grounds.some(s=>s.tag==='sc9'&&s.minX<=gate.spawn.x&&s.maxX>=gate.spawn.x&&s.minZ<=gate.spawn.z&&s.maxZ>=SC9_DECK.maxZ));
 });

@@ -526,6 +526,16 @@ const VARIANTS = [
   },
   {
     id: VEHICLE_TYPES.FAMILY_SEDAN,
+    camera: Object.freeze({
+      ...SEDAN_CONFIG.camera,
+      cockpit: Object.freeze({
+        ...SEDAN_CONFIG.camera.cockpit,
+        portraitEye: SEDAN_CONFIG.camera.cockpit.eye,
+        portraitAim: SEDAN_CONFIG.camera.cockpit.aim,
+        eye: Object.freeze({x:-.38,y:1.30,z:.26}),
+        aim: Object.freeze({x:-.38,y:1.27,z:.26}),
+      }),
+    }),
     name: 'Meridian Horizon',
     body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
     scale: [0.98, 1.04, 1.02],
@@ -625,6 +635,7 @@ function deriveVariant(base, spec) {
     // and differ for the four class-specific shells in `vehicle-bodies.js`.
     bodyId: spec.bodyId || spec.body,
     meshName: spec.id,
+    camera: spec.camera || base.camera,
     paint: spec.paint || base.paint,
     meshScale: Object.freeze({ x: width, y: height, z: length }),
     dimensions: Object.freeze({

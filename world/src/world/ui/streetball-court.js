@@ -1,4 +1,6 @@
-import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS } from '../streetball.js';
+import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
+import { resolveDrip } from '../avatar/drip.js';
+import { withStreetballGearAppearance } from '../streetball-merch.js';
 
 const node = (tag, text, attrs = {}) => {
   const el = document.createElement(tag);
@@ -13,7 +15,7 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, live3d=false }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
@@ -39,6 +41,14 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   let pending = {};
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
   const saved = readStreetball(save);
+  const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
+  const drip = resolveDrip(avatar.drip);
+  const worn = [drip.top, drip.sneakers, drip.chain, drip.hat, drip.hair, drip.hairColor]
+    .filter(item => item.id !== 'none' && item.id !== 'original').map(item => item.label);
+  const topColor = drip.top.color || avatar.streetballGear?.jacketColor || '#f5cb65';
+  const sneakerColor = drip.sneakers.color || avatar.streetballGear?.sneakerColor || '#efecdc';
+  const outfit = node('p', worn.length ? 'Your court fit · ' + worn.join(' · ') : '', { 'data-court-fit': '' });
+  outfit.hidden = worn.length === 0;
   const achievements = node('p', 'Court rep ' + (saved.rep || 0) + ' · Badges: ' +
     (saved.badges?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id).join(', ') || 'none yet'));
   const rules = node('p', 'First to 7 · 100 seconds regulation · 14-second shot clock.');
@@ -46,18 +56,25 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
-  function start(mode) {
-    game = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now() });
-    if (!game) { message('Couldn’t open this matchup.'); return; }
+  function start(mode, paid = false) {
+    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now() });
+    if (!candidate) { message('Couldn’t open this matchup.'); return; }
+    if (paid) {
+      const entry = onStake?.(candidate);
+      if (!entry?.ok) { message(entry?.reason || 'Could not save your game-cash entry.'); return; }
+    }
+    game = candidate;
+    if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
     controls.hidden = false;
-    message(mode + ' pickup started.');
+    message(mode + ' pickup started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
     board.focus({ preventScroll:true });
     draw();
     last = null;
     frame = requestAnimationFrame(tick);
   }
   function draw() {
+    onMatch?.(game);
     board.dataset.possession = game.possession;
     board.dataset.ballOwner = game.ball.ownerId || '';
     board.dataset.dribbleCooldown = game.dribbleCooldown;
@@ -69,7 +86,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
     const dots = game.actors.map(a => {
       const [cx,cy] = toSvg(a.x,a.z);
       const player = a.id === game.playerId;
-      return svg('circle', { cx,cy,r:player?12:9,fill:player?'#f5cb65':a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,'data-team':a.team, 'data-actor':a.id, 'data-x':a.x.toFixed(3), 'data-z':a.z.toFixed(3) });
+      const pos = { 'data-team':a.team, 'data-actor':a.id, 'data-x':a.x.toFixed(3), 'data-z':a.z.toFixed(3) };
+      if (!player) return svg('circle', { cx,cy,r:9,fill:a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,...pos });
+      // Keep the overhead marker accurate on both 2D courts and Chester's
+      // compact live 3D scoreboard, without touching match simulation.
+      const figure = svg('g', { ...pos, transform:`translate(${cx} ${cy})` });
+      figure.append(svg('circle', { cx:0,cy:0,r:14,fill:'#101620',stroke:'#f5cb65','stroke-width':2 }),
+        svg('rect', { x:-7,y:-1,width:14,height:10,rx:4,fill:topColor,'data-court-top':drip.top.id }),
+        svg('path', { d:'M-5 10h3m4 0h3',stroke:sneakerColor,'stroke-width':3,'stroke-linecap':'round','data-court-sneakers':drip.sneakers.id }),
+        svg('circle', { cx:0,cy:-6,r:4,fill:drip.hat.color || drip.hairColor.color || '#4c3229' }));
+      if (drip.chain.color) figure.append(svg('path', { d:'M-2 1q2 3 4 0',fill:'none',stroke:drip.chain.color,'stroke-width':1.2 }));
+      return figure;
     });
     const owner = game.actors.find(a => a.id === game.ball.ownerId);
     const [x,y] = toSvg(owner?.x ?? game.ball.x, owner?.z ?? game.ball.z);
@@ -90,7 +117,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
     settled = true; retry.hidden = true;
     const title = game.score.home > game.score.away ? 'You won.' : game.score.home < game.score.away ? 'Away takes it.' : 'Draw.';
     const unlocks = result.unlocked?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id);
-    message(title + ' Match saved.' + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
+    message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
   }
   function tick(ts) {
     if (closed) return;
@@ -118,7 +145,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   }
   function close() {
     if (closed) return;
-    closed = true; cancelAnimationFrame(frame); dialog.remove(); onClose?.();
+    closed = true; cancelAnimationFrame(frame); dialog.remove(); onMatch?.(null); onClose?.();
   }
   const exit = node('button', 'Leave court', { type:'button' });
   exit.addEventListener('click', close);
@@ -127,6 +154,13 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   for (const mode of ['1v1','3v3']) {
     const b = node('button', 'Play ' + mode, { type:'button', 'data-match-mode':mode });
     b.addEventListener('click',()=>start(mode)); setup.append(b);
+  }
+  if (onStake) {
+    const b = node('button', '3v3 cash game · $' + STREETBALL_ENTRY_CASH,
+      { type:'button', 'data-match-cash':'3v3' });
+    b.addEventListener('click', () => start('3v3', true));
+    setup.append(b, node('small', 'Game cash only. Win $' + (2*STREETBALL_ENTRY_CASH) +
+      ' total, draw returns the entry. Leaving forfeits your entry.'));
   }
   for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Dribble'],['pass','Pass'],['steal','Steal'],['shoot','Hold to shoot']]) {
     const b=node('button',label,{type:'button','data-court-control':action});
@@ -146,7 +180,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   dialog.addEventListener('keyup',key);
   dialog.addEventListener('cancel',event=>{ event.preventDefault(); close(); });
   dialog.addEventListener('close',close,{once:true});
-  dialog.append(achievements,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
+  dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
   document.body.append(dialog); dialog.showModal();
   return { close };
 }

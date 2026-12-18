@@ -77,6 +77,14 @@ function freeDistance(actor,blockers) {
   let clearance=Infinity,blockedBy=null;
   for(const other of blockers){
     if(other.tag===actor.id || own.maxZ+.12<=other.minZ || own.minZ-.12>=other.maxZ) continue;
+    // A perpendicular departure may be stopped exactly at the flank of a
+    // passing car. The player solver already holds the nose outside the
+    // lane. Treat the lateral sensing pad as a warning, not a reason to
+    // freeze an NPC already alongside an otherwise clear lane. Keep the
+    // swept envelope for any real intersection and for cars approaching it.
+    const alongside=other.maxX>own.minX && other.minX<own.maxX;
+    const lateralGap=Math.max(other.minZ-own.maxZ,own.minZ-other.maxZ);
+    if(other.tag==='player-car'&&alongside&&lateralGap>=-1e-7)continue;
     if(actor.dir>0 ? other.maxX<=own.minX : other.minX>=own.maxX) continue;
     // A driver can approach a lane from the driveway after the nose of the
     // bus has passed. If that car is wholly aft of our centre, stopping traps

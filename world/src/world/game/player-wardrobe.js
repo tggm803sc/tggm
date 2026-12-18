@@ -62,36 +62,48 @@ const shaderMap = ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffu
   float stripe = smoothstep(1.296, 1.306, tggRest.y) * (1.0 - smoothstep(1.323, 1.333, tggRest.y));
   vec3 dropTrim = tggJacketTrim * clamp(0.62 + shade * 3.8, 0.62, 1.38);
   sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, dropTrim, backJacket * stripe * tggHasCrew);
+  // A hoodie takes over the front of the same animated cloth; the hand and
+  // collar stay on the original atlas. Do not recolor skin or body materials.
+  float hoodFront = smoothstep(0.94, 1.03, tggRest.y) * (1.0 - smoothstep(1.40, 1.48, tggRest.y))
+    * (1.0 - smoothstep(0.16, 0.25, abs(tggRest.x))) * smoothstep(-0.02, 0.07, tggRest.z);
+  sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, jacketTint, hoodFront * tggHoodie * 0.97);
+  float nape = smoothstep(-0.055, 0.058, tggRest.z);
+  float hairMask = smoothstep(1.675 + nape * 0.065, 1.727 + nape * 0.034, tggRest.y);
+  hairMask *= 1.0 - smoothstep(0.07, 0.17, shade);
+  sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, tggHairTint * clamp(0.43 + shade * 11., 0.45, 1.18), hairMask * tggHasHairTint);
   diffuseColor *= sampledDiffuseColor;
 `);
 
 /** Apply private material overrides; don't allocate new GPU textures or
  * change another figure sharing the asset. Caller owns the returned materials. */
-export function applyStarterWardrobe(model, outfit, gear = {}) {
+export function applyStarterWardrobe(model, outfit, gear = {}, drip = {}) {
   if (!outfit?.top || !outfit?.bottom) return [];
   const privateMaterials = new Map();
-  const jacket = new Color(gear.jacketColor || outfit.top);
+  const jacket = new Color(drip.top?.color || gear.jacketColor || outfit.top);
   const denim = new Color(outfit.bottom);
   function adjust(source) {
     if (!source?.map || !source.isMeshStandardMaterial) return source;
     if (privateMaterials.has(source)) return privateMaterials.get(source);
     const material = source.clone();
     const sourceKey = source.customProgramCacheKey();
-    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v3';
+    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v4';
     material.onBeforeCompile = (shader, renderer) => {
       source.onBeforeCompile.call(material, shader, renderer);
       shader.uniforms.tggJacket={value:jacket};
       shader.uniforms.tggDenim={value:denim};
-      shader.uniforms.tggSneaker={value:new Color(gear.sneakerColor || outfit.shoes || '#202020')};
-      shader.uniforms.tggSole={value:new Color(gear.soleColor || '#eeeeee')};
-      shader.uniforms.tggJacketTrim={value:new Color(gear.jacketTrim || outfit.top)};
-      shader.uniforms.tggHasSneakers={value:gear.sneakerColor ? 1 : 0};
-      shader.uniforms.tggHasCrew={value:gear.jacketColor ? 1 : 0};
+      shader.uniforms.tggSneaker={value:new Color(drip.sneakers?.color || gear.sneakerColor || outfit.shoes || '#202020')};
+      shader.uniforms.tggSole={value:new Color(drip.sneakers?.trim || gear.soleColor || '#eeeeee')};
+      shader.uniforms.tggJacketTrim={value:new Color(drip.top?.trim || gear.jacketTrim || outfit.top)};
+      shader.uniforms.tggHasSneakers={value:drip.sneakers?.color || gear.sneakerColor ? 1 : 0};
+      shader.uniforms.tggHasCrew={value:drip.top?.trim || gear.jacketColor ? 1 : 0};
+      shader.uniforms.tggHairTint={value:new Color(drip.hairColor?.color || '#21191a')};
+      shader.uniforms.tggHasHairTint={value:drip.hairColor?.color ? 1 : 0};
+      shader.uniforms.tggHoodie={value:drip.top?.id?.endsWith('hoodie') ? 1 : 0};
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\ntggRest = position;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;\nuniform vec3 tggJacket;\nuniform vec3 tggDenim;\nuniform vec3 tggSneaker;\nuniform vec3 tggSole;\nuniform vec3 tggJacketTrim;\nuniform float tggHasSneakers;\nuniform float tggHasCrew;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;\nuniform vec3 tggJacket;\nuniform vec3 tggDenim;\nuniform vec3 tggSneaker;\nuniform vec3 tggSole;\nuniform vec3 tggJacketTrim;\nuniform float tggHasSneakers;\nuniform float tggHasCrew;\nuniform vec3 tggHairTint;\nuniform float tggHasHairTint;\nuniform float tggHoodie;')
         .replace('#include <map_fragment>', shaderMap);
     };
     privateMaterials.set(source, material);
