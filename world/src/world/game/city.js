@@ -2666,7 +2666,8 @@ export function buildDistrict({
   );
   mergeStaticProps(root, {
     chunkSize: settings.mobile ? 80 : 260,
-    skip: [venueRing, boothRing, ...signalLenses],
+    // The court's athletes and indicators move; batching them makes frozen copies.
+    skip: [venueRing, boothRing, ...signalLenses, streetballCourt?.life?.dynamicRoot],
     skipMaterials: new Set(roads),
   });
   mergeAdditiveGlow(root);
@@ -2979,6 +2980,7 @@ export function buildDistrict({
     grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? [])],
     roadsideFood: driveThru?.points ?? [],
     streetballVenues,
+    streetballCourtLife: streetballCourt?.life ?? null,
     colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || [])],
     street2026: studioStreet,
     studioRow,

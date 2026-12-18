@@ -11,14 +11,165 @@
 .s4-mode,.s4-controls{display:flex;gap:.45rem;flex-wrap:wrap}
 .s4-mode[hidden],.s4-controls[hidden]{display:none}
 
-/* Chester's world camera renders the actual players; retain a compact keyboard-
-   focusable court map and keep the touch controls below the 3D play area. */
-.s4-court.s4-live-3d{position:fixed;inset:auto 0 max(.3rem,env(safe-area-inset-bottom)) 0;margin:auto;width:min(48rem,97vw);max-height:36dvh;padding:.4rem .7rem;background:#131c25e8;box-shadow:0 6px 32px #0009;font-size:.86rem}
+
+/* The match window owns input, not the centre of the picture. The 3D world
+   stays visible through this transparent viewport with controls at the edges. */
+body.w-on-court .w-game .w-hud,
+body.w-on-court .w-game .w-touch-controls { visibility:hidden; }
+.s4-court.s4-live-3d{
+  position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;
+  max-height:none;padding:0;overflow:hidden;border:0;border-radius:0;
+  background:transparent;box-shadow:none;color:#f4f9ff;
+}
 .s4-court.s4-live-3d::backdrop{background:transparent}
-.s4-live-3d .s4-kicker,.s4-live-3d h2,.s4-live-3d h2~p:not(.s4-score,.s4-readout,[data-streetball-status]){display:none}
-.s4-court.s4-live-3d svg{float:right;width:min(20vw,8rem);max-height:13dvh;margin:0 0 .2rem .45rem}
-.s4-court.s4-live-3d progress{width:66%;height:.62rem;margin:.15rem 0}
-.s4-live-3d .s4-readout,.s4-live-3d [data-streetball-status]{margin:.2rem 0}
-.s4-live-3d .s4-controls{gap:.25rem}
-.s4-court.s4-live-3d button{padding:.25rem .5rem;min-height:36px}
-@media (pointer:coarse){.s4-court.s4-live-3d button{min-height:44px}}
+.s4-live-3d .s4-kicker,.s4-live-3d h2,.s4-live-3d h2~p:not(.s4-readout,[data-streetball-status]),
+.s4-live-3d .s4-meter-label{display:none}
+.s4-live-3d [data-streetball-board],.s4-live-3d .s4-readout,.s4-live-3d progress{
+  position:absolute;left:0;top:0;width:1px;height:1px;padding:0;margin:0;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap;pointer-events:none;
+}
+.s4-score-strip{
+  display:flex;justify-content:center;align-items:center;gap:.7rem;color:#f4f9ff;
+}
+.s4-live-3d .s4-score-strip{
+  position:absolute;z-index:2;top:max(.75rem,env(safe-area-inset-top));left:50%;
+  transform:translateX(-50%);padding:.28rem .8rem;border:1px solid #cbe8ff55;
+  background:#101d2dec;border-radius:999px;white-space:nowrap;
+  font:700 clamp(.72rem,1.9vw,1.02rem)/1.1 system-ui,sans-serif;
+  box-shadow:0 3px 16px #080f1a7a;font-variant-numeric:tabular-nums;
+}
+.s4-live-3d .s4-score{font:inherit;letter-spacing:.025em;margin:.11rem 0}
+.s4-live-clock{padding-left:.55rem;color:#9ee4d7;border-left:1px solid #cbe8ff51}
+.s4-live-3d .s4-court-exit{
+  position:absolute;top:max(.72rem,env(safe-area-inset-top));right:max(.65rem,env(safe-area-inset-right));
+  padding:.3rem .55rem;min-height:36px;font-size:.72rem;
+  background:#111e2deb;border-color:#ecf7ff4f;color:#e7f4ff;
+}
+.s4-live-3d button:not(.s4-court-exit):not([data-court-control]):not([hidden]){
+  position:absolute;bottom:3rem;left:50%;transform:translateX(-50%);
+}
+.s4-live-3d [data-streetball-status],.s4-live-legend{
+  position:absolute;left:50%;transform:translateX(-50%);bottom:max(.7rem,env(safe-area-inset-bottom));
+  max-width:90vw;margin:0;padding:.25rem .45rem;border-radius:4px;background:#070d19d4;
+  font-size:.71rem;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;
+}
+.s4-live-3d [data-streetball-status]{bottom:max(2rem,calc(env(safe-area-inset-bottom) + 1.15rem));color:#cfe0ef}
+.s4-live-3d .s4-controls{display:none;}
+.s4-hand-meter,.s4-shot-feedback{display:none;}
+.s4-live-3d .s4-hand-meter:not([hidden]){
+  display:block;position:absolute;z-index:4;width:36px;height:62px;
+  transform:translate(8px,-60%);pointer-events:none;filter:drop-shadow(0 2px 5px #101420d9);
+}
+.s4-hand-meter svg{width:100%;height:100%;overflow:visible}
+.s4-hand-meter path{fill:none;stroke-linecap:round}
+.s4-meter-rail{stroke:#121c31;stroke-width:9px}
+.s4-meter-sweet{stroke:#7fdf99;stroke-width:7px}
+.s4-meter-charge{stroke:#bae7ff;stroke-width:3.8px}
+.s4-meter-in-window .s4-meter-charge{stroke:#43ff8d;stroke-width:5px}
+.s4-live-3d .s4-shot-feedback:not(:empty){
+  display:block;position:absolute;left:50%;top:max(3.3rem,calc(env(safe-area-inset-top) + 2.6rem));
+  transform:translateX(-50%);min-width:9rem;max-width:78vw;padding:.29rem .67rem;
+  border:1px solid #bcdcff4d;border-radius:7px;background:#101d2de8;text-align:center;
+  color:#f3f7ff;font-size:.82rem;font-weight:750;pointer-events:none;
+}
+.s4-live-3d .s4-shot-feedback.s4-green{color:#99ffab;border-color:#83eea67f;}
+@media (pointer:coarse) {
+  .s4-live-3d .s4-live-legend{display:none}
+  .s4-live-3d [data-streetball-status]{bottom:max(.35rem,env(safe-area-inset-bottom));max-width:45vw;font-size:.65rem;}
+  .s4-live-3d .s4-controls:not([hidden]){display:contents;}
+  .s4-live-3d .s4-controls button{
+    --edge: max(.75rem,env(safe-area-inset-bottom));
+    position:absolute;min-height:42px;min-width:42px;border-radius:50%;padding:.2rem;
+    font-size:.68rem;background:#13253dba;color:#f0f7ff;border:1px solid #bcdcff72;
+    margin:0;touch-action:none;user-select:none;
+  }
+  .s4-live-3d [data-court-control=up]{left:3.7rem;bottom:calc(var(--edge) + 5.3rem)}
+  .s4-live-3d [data-court-control=left]{left:.95rem;bottom:calc(var(--edge) + 2.55rem)}
+  .s4-live-3d [data-court-control=right]{left:6.45rem;bottom:calc(var(--edge) + 2.55rem)}
+  .s4-live-3d [data-court-control=down]{left:3.7rem;bottom:var(--edge)}
+  .s4-live-3d [data-court-control=shoot]{right:.9rem;bottom:calc(var(--edge) + 2.9rem);width:56px;height:56px;font-weight:800;border-color:#a6e5dd}
+  .s4-live-3d [data-court-control=pass]{right:4.65rem;bottom:calc(var(--edge) + 2.45rem)}
+  .s4-live-3d [data-court-control=dribble]{right:.95rem;bottom:var(--edge)}
+  .s4-live-3d [data-court-control=steal]{right:4.0rem;bottom:var(--edge)}
+  .s4-live-3d [data-court-control=special]{right:4.3rem;bottom:calc(var(--edge) + 5.25rem)}
+}
+@media(max-width:520px){
+  .s4-live-3d .s4-court-exit{top:calc(max(.75rem,env(safe-area-inset-top)) + 2.05rem)}
+}
+
+/* Transparent court surface: frame the play, not a window over it. */
+.s4-broadcast{display:none}
+.s4-console-court[data-court-phase=setup]{
+  position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;
+  max-height:none;padding:0;overflow:hidden;border:0;border-radius:0;
+  background:transparent;box-shadow:none;color:#f4f9ff;
+}
+.s4-console-court[data-court-phase=setup]::backdrop{background:transparent}
+.s4-console-court[data-court-phase=setup]>:not(.s4-mode,.s4-court-exit,[data-streetball-status]){display:none}
+.s4-console-court[data-court-phase=setup] .s4-court-exit{
+  position:absolute;top:max(1rem,env(safe-area-inset-top));right:max(1rem,env(safe-area-inset-right));background:#101d2aec;
+}
+.s4-console-court[data-court-phase=setup] [data-streetball-status]{
+  position:absolute;left:max(1rem,env(safe-area-inset-left));bottom:max(13rem,calc(env(safe-area-inset-bottom) + 12rem));
+  color:#fff4df;background:#132030e8;border-radius:.35rem;padding:.28rem .55rem;margin:0;
+}
+.s4-console-court[data-court-phase=setup] [data-streetball-status][data-idle]{display:none}
+.s4-console-court .s4-mode:not([hidden]){
+  position:absolute;left:max(1rem,env(safe-area-inset-left));bottom:max(1rem,env(safe-area-inset-bottom));z-index:2;
+  width:min(27rem,calc(100% - 2rem));display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;align-items:start;
+}
+.s4-console-court .s4-mode-tile{
+  min-height:88px;padding:.55rem .48rem;display:grid;grid-template-rows:1fr auto;justify-items:start;
+  border:1px solid #96b6d458;background:linear-gradient(135deg,#2a425dee,#101a2aef);color:#f0f8ff;border-radius:.3rem;
+  box-shadow:0 4px 18px #0007;transition:border-color 160ms,background 160ms;
+}
+.s4-console-court .s4-mode-tile svg{width:24px;height:24px;color:#9bdacc}
+.s4-console-court .s4-mode-tile[data-match-cash] svg{color:#f6cf8b}
+.s4-tile-copy{display:grid;gap:.12rem;text-align:left}
+.s4-tile-copy strong{font:850 1.3rem/1 system-ui,sans-serif}
+.s4-tile-copy small{font:700 .62rem/1.2 system-ui,sans-serif;letter-spacing:.02em;color:#b7cbdc}
+.s4-console-court .s4-mode-tile:is(:focus-visible,.w-pad-focus){
+  outline:2px solid #f7d17e;outline-offset:1px;border-color:#f7d17e;background:linear-gradient(135deg,#42647eee,#142032f9);
+}
+.s4-cash-rules{grid-column:1/-1;padding:.19rem .45rem;background:#101b28ec;color:#f3d8a8;border-radius:.3rem;font-size:.68rem}
+.s4-console-court .s4-mode:not(:has([data-match-cash]:is(:hover,:focus))) .s4-cash-rules{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;padding:0;
+}
+.s4-mode-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:.4rem;}
+.s4-console-court .s4-practice-btn{background:#142131ef;font-size:.78rem;color:#ccdae6;border-color:#91a9c296;}
+.s4-mode-pad-hint{display:none;background:#101c2ad9;border-radius:.3rem;color:#adf6d5;padding:.34rem .5rem;font:650 .76rem system-ui,sans-serif}
+body.w-controller .s4-mode-pad-hint{display:inline}
+.s4-console-court.s4-live-3d .s4-score-strip{padding:0;overflow:hidden;border-radius:.28rem;background:#101a2ae8;}
+.s4-console-court.s4-live-3d .s4-score-strip>.s4-score,
+.s4-console-court.s4-live-3d .s4-live-clock,
+.s4-console-court.s4-live-3d[data-court-phase=playing] [data-streetball-status]{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;padding:0;margin:0;border:0;
+}
+.s4-console-court .s4-broadcast{display:flex;align-items:stretch;font:800 clamp(.72rem,1.85vw,1rem)/1 system-ui,sans-serif}
+.s4-broadcast-side{display:flex;align-items:center;gap:.55rem;min-width:5rem;padding:.45rem .6rem;}
+.s4-broadcast-side span{font-size:.73em;letter-spacing:.08em;color:#dbe7f5}
+.s4-broadcast-side strong{font-size:1.2em;min-width:1.16em;text-align:center;}
+.s4-broadcast-home{background:#204055;}
+.s4-broadcast-away{background:#553047;}
+.s4-broadcast-clock{display:grid;place-items:center;min-width:2.75rem;padding:.33rem .45rem;color:#b1f7dc;border-inline:1px solid #99c9dc45}
+.s4-broadcast-clock.s4-clock-low{color:#ff9e85}
+.s4-console-court.s4-live-3d .s4-live-legend{display:none}
+.s4-meter-perfect .s4-meter-charge{stroke:#54ff8e;stroke-width:6px;filter:drop-shadow(0 0 4px #36ff8d)}
+body.w-controller .s4-console-court.s4-live-3d .s4-controls{display:none}
+@media(pointer:fine){
+  .s4-console-court.s4-live-3d[data-court-phase=playing] .s4-court-exit{
+    width:42px;min-height:42px;padding:0;display:grid;place-items:center;opacity:.75;font-size:0;
+  }
+  .s4-console-court.s4-live-3d[data-court-phase=playing] .s4-court-exit::before{content:'×';font-size:1.35rem}
+}
+@media(max-width:520px){
+  .s4-console-court.s4-live-3d .s4-court-exit{top:max(.72rem,env(safe-area-inset-top));min-height:33px;padding:.15rem .38rem;font-size:.65rem}
+  .s4-console-court.s4-live-3d .s4-broadcast-side{min-width:0;gap:.28rem;padding:.34rem .4rem}
+  .s4-broadcast-clock{min-width:1.9rem;padding:.25rem .32rem}
+}
+@media(prefers-reduced-motion:reduce){.s4-console-court .s4-mode-tile{transition:none}}
+
+/* Visual meter is a billboarded Three.js mesh; retain the projected marker
+   only for measurement/accessibility, never paint a second meter on top. */
+.s4-console-court.s4-live-3d .s4-hand-meter{opacity:0}
