@@ -11,6 +11,8 @@ import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
 import '../ui/radar-hud.css';
+import '../ui/needs-hud.css';
+import { readNeeds, needMood } from '../life/needs.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
 import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
@@ -88,6 +90,30 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-stat' }, h('span', { text: 'CASH' }), statCash),
     h('div', { class: 'w-stat' }, h('span', { text: 'REP' }), statRep),
   );
+
+  const needHeading=h('strong',{class:'w-needs-mood',text:'Steady'});
+  const needsList=h('div',{class:'w-needs-list'});
+  const needsHud=h('div',{class:'w-needs',role:'group','aria-label':'Needs and mood',hidden:true},
+    h('div',{class:'w-needs-heading'},h('span',{text:'Needs'}),needHeading),needsList);
+  const visibleNeeds=['hunger','energy','hygiene','social','inspiration'].map(id=>{
+    const label=id[0].toUpperCase()+id.slice(1);
+    const meter=h('meter',{min:0,max:100,value:0,'aria-label':label});
+    const value=h('span',{class:'w-needs-value'});
+    needsList.append(h('div',{class:'w-needs-row'},
+      h('span',{class:'w-needs-label',text:label,title:label}),meter,value));
+    return {id,meter,value};
+  });
+  let needsKey='';
+  function showNeeds(save){
+    needsHud.hidden=!save;
+    if(!save)return;
+    const data=readNeeds(save),mood=needMood(data);
+    const vals=visibleNeeds.map(item=>Math.round(data[item.id]));
+    const next=mood+':'+vals.join('/');
+    if(needsKey===next)return;
+    needsKey=next;needHeading.textContent=mood;
+    visibleNeeds.forEach(({meter,value},index)=>{meter.value=vals[index];value.textContent=String(vals[index]);});
+  }
 
   // Bottom-left: minimap.
   const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
@@ -227,7 +253,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
-  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
+  hud.append(objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -1410,6 +1436,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setSave(save) {
       state.save = save;
       setStats(save ? saveSummary(save) : null);
+      showNeeds(save);
     },
     setMissions(missions) {
       state.missions = missions;

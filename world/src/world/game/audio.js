@@ -581,6 +581,32 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       return;
     }
     const level = Math.max(0.05, Math.min(1.5, Number(gain) || 1));
+    if (kind === 'kitchen-sizzle' || kind === 'kitchen-chop' || kind === 'kitchen-rinse') {
+      const panner = spatialNode(pan) || master;
+      const isSizzle=kind==='kitchen-sizzle', isChop=kind==='kitchen-chop';
+      const seconds=isSizzle?.32:isChop?.085:.34;
+      const length=Math.max(1,Math.floor(context.sampleRate*seconds));
+      const buffer=context.createBuffer(1,length,context.sampleRate);
+      const data=buffer.getChannelData(0);
+      for(let i=0,seed=78321;i<length;i++){
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        const t=i/context.sampleRate,white=seed/2147483648-1;
+        const crackle=isSizzle?.22+.78*Math.pow(.5+.5*Math.sin(t*61),6):1;
+        const envelope=isChop?Math.exp(-t*60):Math.sin(Math.PI*i/length)*.75+.25*(1-i/length);
+        data[i]=white*crackle*envelope;
+      }
+      const source=context.createBufferSource();
+      source.buffer=buffer;
+      const filter=context.createBiquadFilter();
+      filter.type='bandpass';
+      filter.frequency.value=isSizzle?3350:isChop?810:1740;
+      filter.Q.value=isSizzle?.65:isChop?1.3:.55;
+      const voice=context.createGain();
+      voice.gain.value=(isSizzle?.095:isChop?.13:.08)*level;
+      source.connect(filter).connect(voice).connect(panner);
+      source.start();
+      return;
+    }
     if (kind === 'engine') {
       startEngine();
       engineSpeed(6, true);
