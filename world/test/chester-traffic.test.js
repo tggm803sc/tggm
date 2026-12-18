@@ -202,3 +202,26 @@ test('a bus clears its tail when the returning family car is wholly behind it',(
   for(let i=0;i<30;i++)advanceChesterTraffic(actors,.1,{vehicle:car});
   assert.ok(bus.x<7,'the bus moves away from the car rather than freezing across the driveway');
 });
+
+test('eastbound traffic clears a starter sedan waiting at the Main Street lane edge', () => {
+  const [traffic] = createChesterTrafficState();
+  const collision = vehicleConfig('family-sedan').collision;
+  const halfLength = collision.halfLength + collision.halfWidth;
+  const nearEdge = traffic.z - traffic.halfWidth;
+  // Same geometry and pose as the keyboard beta stall (home z 23.17).
+  const sedan = {x:12.2,z:nearEdge-halfLength,heading:0,
+    halfWidth:collision.halfWidth,halfLength};
+  traffic.x=sedan.x;
+  traffic.speed=0;
+  for(let i=0;i<38;i++){
+    advanceChesterTraffic([traffic],.05,{vehicle:sedan,signalState:{main:'green',side:'red'}});
+  }
+  assert.ok(traffic.x-traffic.halfLength>sedan.x+sedan.halfWidth,
+    'a car already alongside pulls clear rather than pinning the sedan at the curb');
+  // Real overlap still stops traffic; the departure route gets no ghost lane.
+  traffic.x=sedan.x-1;traffic.speed=0;
+  const intruding = {...sedan,z:sedan.z+.20};
+  advanceChesterTraffic([traffic],.05,{vehicle:intruding,signalState:{main:'green',side:'red'}});
+  assert.equal(traffic.reason,'player-car');
+  assert.equal(traffic.speed,0);
+});
