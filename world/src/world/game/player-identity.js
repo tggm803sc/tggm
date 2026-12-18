@@ -21,6 +21,8 @@ import { resolveCrowdPalette } from './crowd-palette.js';
 import { CHARACTER_LOD } from './character-catalog.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
 import { applyStarterWardrobe } from './player-wardrobe.js';
+import { mountPlayerDrip } from './player-drip-mesh.js';
+import { resolveDrip } from '../avatar/drip.js';
 import { bindOpeningSurface } from './opening-character-pbr.js';
 import { sculptOpeningPlayer } from './opening-player-sculpt.js';
 
@@ -309,7 +311,9 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   // colours when the camera pulls back. The 42 m level is intentionally empty.
   const palette = resolveCrowdPalette(avatar);
   const gear = avatar.streetballGear || {};
-  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit, gear);
+  const drip = resolveDrip(avatar.drip);
+  const wearables = mountPlayerDrip(model, drip);
+  const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit, gear, drip);
   const openingMaterials = wardrobeMaterials.map(material => bindOpeningSurface(material, 'bespoke', false));
   const openingMeshes = [];
   model.traverse(mesh => {
@@ -318,11 +322,11 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   const proxy = createCrowd({
     count: 1,
     seed: proxySeed,
-    coats: [gear.jacketColor || palette.outfit.top],
+    coats: [drip.top.color || gear.jacketColor || palette.outfit.top],
     trousers: [palette.outfit.bottom],
     skins: [palette.skin.color],
-    hairs: [palette.hairColor.color],
-    shoes: [gear.sneakerColor || palette.outfit.shoes],
+    hairs: [drip.hairColor.color || palette.hairColor.color],
+    shoes: [drip.sneakers.color || gear.sneakerColor || palette.outfit.shoes],
   });
   const proxyGroup = new THREE.Group();
   proxyGroup.name = 'player-identity-proxy';
@@ -349,6 +353,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
     mixer,
     identity: resource.id,
     source: 'licensed-asset',
+    wearables: wearables.meshes.map(mesh => mesh.name),
     role,
     action,
     setOpeningDetail(enabled) {
@@ -369,6 +374,7 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
     dispose() {
       if (disposed) return;
       disposed = true;
+      wearables.dispose();
       disposeSkinnedFigure({ lod, model, mixer, proxyMeshes: proxy.meshes });
       wardrobeMaterials.forEach(material => material.dispose());
     },

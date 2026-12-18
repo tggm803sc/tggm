@@ -2538,6 +2538,43 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onWardrobe: (onClose) => openAvatarStudio({
+        avatar: RUNTIME.save?.profile?.avatar,
+        playableOnly: true,
+        wardrobeOnly: true,
+        wardrobe: RUNTIME.save?.profile?.wardrobe,
+        onClose,
+        onWardrobe: (wardrobe) => {
+          const previous = RUNTIME.save;
+          RUNTIME.save = wardrobeToSave(previous, wardrobe);
+          const receipt = persistSave();
+          if (!receipt?.ok) { RUNTIME.save = previous; return receipt; }
+          session.syncSave(RUNTIME.save);
+          hud.setSave(RUNTIME.save);
+          return receipt;
+        },
+        onSave: (avatar) => {
+          const previous = RUNTIME.save;
+          // Only wardrobe fields change; keep the career name and every
+          // previously saved body and identity choice intact.
+          const applied = applyAvatarToSave(previous, {
+            ...avatar, ...previous.profile.avatar, outfit: avatar.outfit, drip: avatar.drip,
+          });
+          if (!applied.ok) return { ok:false, message:applied.errors?.[0] || 'That look could not be saved.' };
+          RUNTIME.save = applied.save;
+          const receipt = persistSave();
+          if (!receipt?.ok) {
+            RUNTIME.save = previous;
+            return { ok:false, message:receipt?.message || 'The wardrobe could not be saved.' };
+          }
+          session.syncSave(RUNTIME.save);
+          session.setAvatar(RUNTIME.save.profile.avatar);
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast('Outfit saved.', 2.4);
+          return receipt;
+        },
+      }),
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
         // Life interactions replace the immutable save. Update the running

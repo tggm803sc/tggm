@@ -43,6 +43,7 @@ import { AVATAR_OUTFITS, avatarOutfitById } from '../game/character-catalog.js';
 import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.js';
 import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, loadPlayableFigure, resolvePlayableIdentity, resolvePlayerIdentity, selectPlayableAvatar } from '../game/identity-library.js';
 import { LOOK_PRESET_NAMES, applyPreset, normaliseAppearance } from '../avatar/appearance.js';
+import { DRIP_CATALOG, DRIP_LABELS, normalizeDrip } from '../avatar/drip.js';
 import {
   activeSlot,
   captureAppearance,
@@ -165,7 +166,7 @@ function createSlider(label, min, max, step, value, onInput, ariaLabel) {
   return h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: label }), input, valueDisplay);
 }
 
-export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false, onSave, onWardrobe = null, onClose = () => {} } = {}) {
+export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false, wardrobeOnly = false, onSave, onWardrobe = null, onClose = () => {} } = {}) {
   const preview = { ...defaultAvatarConfig(), ...(avatar || {}) };
   // Three saved looks ride on the same save as the avatar. They are appearance
   // only: no cash, no reputation, no career state goes into a look slot.
@@ -380,7 +381,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   const overlay = h(
     'div',
-    { class: 'w-avatar-studio', role: 'dialog', 'aria-label': 'Avatar creator' },
+    { class: 'w-avatar-studio' + (wardrobeOnly ? ' is-live-wardrobe' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': wardrobeOnly ? 'Wardrobe / Outfits' : 'Avatar creator' },
     h(
       'div',
       { class: 'w-studio-shell' },
@@ -390,11 +391,11 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
         h(
           'div',
           {},
-          h('span', { class: 'w-kicker', text: 'CHARACTER STUDIO 2026' }),
-          h('h2', { text: 'Build the person Meridian sees' }),
+          h('span', { class: 'w-kicker', text: wardrobeOnly ? 'TGG / STYLE' : 'CHARACTER STUDIO 2026' }),
+          h('h2', { text: wardrobeOnly ? 'Wardrobe / Outfits' : 'Build the person Meridian sees' }),
           h('p', {
             class: 'w-fineprint',
-            text: 'Three licensed bodies plus the editable Studio 2026 body. Licensed faces are fixed; Studio 2026 has a real face rig and saved shape controls.',
+            text: wardrobeOnly ? 'Mix pieces on your live 3D character. Rotate to see the fit from every angle.' : 'Three licensed bodies plus the editable Studio 2026 body. Licensed faces are fixed; Studio 2026 has a real face rig and saved shape controls.',
           }),
         ),
         h(
@@ -406,6 +407,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
             class: 'w-btn',
             type: 'button',
             id: 'studio-builder',
+            hidden: wardrobeOnly,
             text: '3D Builder',
             onclick: () =>
               openWorldBuilder({
@@ -419,6 +421,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
             class: 'w-btn',
             type: 'button',
             id: 'studio-population',
+            hidden: wardrobeOnly,
             text: '👥 Population Batch',
             onclick: () => openPopulationBatch(),
           }),
@@ -451,7 +454,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
             class: 'w-icon-btn',
             type: 'button',
             text: '✕',
-            'aria-label': 'Close avatar creator',
+            'aria-label': wardrobeOnly ? 'Close wardrobe' : 'Close avatar creator',
             onclick: () => close(),
           }),
         ),
@@ -466,7 +469,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
           // The identity switch must stay mounted: Face, Body and Hair only
           // unlock on the Studio 2026 body, and the sidebar builder throws if
           // any section (identity included) is missing.
-          ...buildSidebarSections(h, {
+          ...(wardrobeOnly ? [controlsContainer, errorLine] : buildSidebarSections(h, {
             name: h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
             identity: identitySection(h, { sourceRow, sourceNote }),
             categories: categoryTabs,
@@ -492,7 +495,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
               ),
             ),
             errors: errorLine,
-          }),
+          })),
         ),
       ),
       h(
@@ -500,13 +503,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
         { class: 'w-studio-foot' },
         h('p', {
           class: 'w-fineprint',
-          text: 'Saved with your career. Cash, reputation, bookings, missions and relationships are untouched. Existing saves keep their career and resolve to Casual Man unless you choose another identity or the Studio 2026 body.',
+          text: wardrobeOnly ? 'Your outfit stays with your career when you reload and Continue.' : 'Saved with your career. Cash, reputation, bookings, missions and relationships are untouched. Existing saves keep their career and resolve to Casual Man unless you choose another identity or the Studio 2026 body.',
         }),
         h(
           'div',
           { class: 'w-studio-actions' },
           h('button', { class: 'w-btn', type: 'button', text: 'Cancel', onclick: () => close() }),
-          h('button', { class: 'w-btn primary', type: 'button', id: 'studio-save', text: 'Save look', onclick: () => save() }),
+          h('button', { class: 'w-btn primary', type: 'button', id: 'studio-save', text: wardrobeOnly ? 'Wear & save' : 'Save look', onclick: () => save() }),
         ),
       ),
     ),
@@ -963,6 +966,11 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
    * randomise each threw a ReferenceError after rebuilding the model.
    */
   function renderAllControls() {
+    if (wardrobeOnly) {
+      renderDripControls();
+      renderLooks();
+      return;
+    }
     heightRange.value = String(preview.heightScale);
     buildRange.value = String(preview.buildScale);
     heightValue.textContent = `${Math.round(preview.heightScale * 100)}%`;
@@ -975,6 +983,28 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     renderControls();
     renderLooks();
     syncControlState();
+  }
+
+  function renderDripControls() {
+    const selected = normalizeDrip(preview.drip);
+    controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).map(([slot, items]) =>
+      h('fieldset', { class: 'w-drip-slot' },
+        h('legend', { text: DRIP_LABELS[slot] }),
+        ...items.map(item => h('button', {
+          type: 'button', class: 'w-drip-choice', 'aria-pressed': String(selected[slot] === item.id),
+          'data-drip-id': item.id,
+          onclick: () => {
+            if (selected[slot] === item.id) return;
+            preview.drip = { ...selected, [slot]: item.id };
+            rebuildFigure();
+            renderDripControls();
+            controlsContainer.querySelector(`[data-drip-id="${item.id}"]`)?.focus({ preventScroll: true });
+            saveToHistory();
+          },
+        },
+        item.color ? h('span', { class: 'w-drip-swatch', style: 'background:' + item.color, 'aria-hidden': 'true' }) : null,
+        h('span', { text: item.label }))),
+      )));
   }
 
   function renderFaceControls() {
@@ -1564,6 +1594,14 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
    * undo covers it and the save path is unchanged.
    */
   function applyLookPatch(patch) {
+    if (wardrobeOnly) {
+      if (patch?.outfit) preview.outfit = patch.outfit;
+      preview.drip = normalizeDrip(patch?.drip);
+      rebuildFigure();
+      renderAllControls();
+      saveToHistory();
+      return;
+    }
     // normaliseAppearance is the schema's guard: it clamps, fills and drops
     // anything it does not own. The identity fields are not appearance, so
     // they are carried across by hand instead of being reset by the patch.
@@ -1575,6 +1613,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       faceExpression: preview.faceExpression,
     };
     Object.assign(preview, normaliseAppearance({ ...preview, ...patch }), keep);
+    if (patch?.drip) preview.drip = normalizeDrip(patch.drip);
     preview.faceRig = resolveFaceRig(preview);
     rebuildFigure();
     renderAllControls();
@@ -1584,24 +1623,32 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   function loadSlot(slotId) {
     const look = loadLook(wardrobeState, slotId);
     if (!look) return;
-    wardrobeState = setActiveSlot(wardrobeState, slotId);
-    onWardrobe?.(wardrobeState);
+    if (!writeLookSlots(setActiveSlot(wardrobeState, slotId))) return;
     applyLookPatch(look.appearance);
     renderLooks();
   }
 
   function storeSlot(slotId) {
     const label = wardrobeState.slots.find((slot) => slot.id === slotId)?.label || 'Look';
-    wardrobeState = saveLook(wardrobeState, slotId, captureAppearance(preview), { label });
-    onWardrobe?.(wardrobeState);
+    if (!writeLookSlots(saveLook(wardrobeState, slotId, captureAppearance(preview), { label }))) return;
     renderLooks();
     status.textContent = `${label} saved.`;
   }
 
   function clearSlot(slotId) {
-    wardrobeState = clearLook(wardrobeState, slotId);
-    onWardrobe?.(wardrobeState);
+    if (!writeLookSlots(clearLook(wardrobeState, slotId))) return;
     renderLooks();
+  }
+
+  function writeLookSlots(next) {
+    const result = onWardrobe?.(next);
+    if (result?.ok === false) {
+      errorLine.textContent = result.message || 'The saved looks could not be written.';
+      errorLine.classList.remove('hidden');
+      return false;
+    }
+    wardrobeState = next;
+    return true;
   }
 
   function renderLooks() {
@@ -1618,7 +1665,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       ),
     );
     const presets = h('div', { class: 'w-studio-look-row' });
-    LOOK_PRESET_NAMES.forEach((name) => {
+    if (!wardrobeOnly) LOOK_PRESET_NAMES.forEach((name) => {
       presets.appendChild(
         h('button', {
           type: 'button',
@@ -1628,7 +1675,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
         }),
       );
     });
-    looksDock.appendChild(presets);
+    if (!wardrobeOnly) looksDock.appendChild(presets);
 
     const slots = h('div', { class: 'w-studio-look-row' });
     wardrobeState.slots.forEach((slot) => {
@@ -1686,7 +1733,12 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       errorLine.classList.remove('hidden');
       return;
     }
-    onSave?.({ ...preview, name: String(preview.name).trim() });
+    const result = onSave?.({ ...preview, name: String(preview.name).trim() });
+    if (result?.ok === false) {
+      errorLine.textContent = result.message;
+      errorLine.classList.remove('hidden');
+      return;
+    }
     close();
   }
 
@@ -1765,12 +1817,15 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   // Initial render
   saveToHistory(); // Save initial state
-  renderSource();
-  renderOutfits();
-  renderBody();
-  renderFace();
-  renderClips();
-  renderLooks();
+  if (wardrobeOnly) renderAllControls();
+  else {
+    renderSource();
+    renderOutfits();
+    renderBody();
+    renderFace();
+    renderClips();
+    renderLooks();
+  }
   if (renderer) rebuildFigure();
 
   return { close };
@@ -1779,6 +1834,24 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 // Add category tab styles
 const style = document.createElement('style');
 style.textContent = `
+.w-avatar-studio.is-live-wardrobe .w-studio-shell { background:#0c1120; }
+.is-live-wardrobe .w-studio-sidebar { min-height:0; padding:14px; overflow:auto; }
+.is-live-wardrobe .w-studio-controls-scroll { overflow:visible; padding:0; }
+.is-live-wardrobe #studio-builder,.is-live-wardrobe #studio-population { display:none; }
+.w-drip-slot { display:flex; flex-wrap:wrap; gap:6px; border:0; padding:8px 0 11px; margin:0 0 8px; border-bottom:1px solid #303849; min-width:0; }
+.w-drip-slot legend { font-weight:700; color:#ecdaa4; padding:0; }
+.w-drip-choice { cursor:pointer; display:inline-flex; align-items:center; gap:7px; color:#eeedf3; background:#172232; border:1px solid #414d62; border-radius:8px; padding:7px 9px; min-height:44px; font:inherit; font-size:.86rem; max-width:100%; }
+.w-drip-choice[aria-pressed="true"] { background:#303124; border-color:#dfc679; }
+.w-drip-choice:focus-visible { outline:2px solid #f2d995; outline-offset:1px; }
+.w-drip-swatch { display:inline-block; flex:none; width:13px; height:13px; border-radius:50%; box-shadow:0 0 0 1px #d5cbbb; }
+@media (max-width: 680px) {
+  .w-avatar-studio.is-live-wardrobe .w-studio-body { grid-template-columns:minmax(0,1fr); grid-template-rows:38% minmax(0,1fr); min-height:0; gap:3px; overflow:hidden; }
+  .is-live-wardrobe .w-studio-preview { min-height:0; }
+  .is-live-wardrobe .w-studio-stage { min-height:0; }
+  .is-live-wardrobe .w-studio-head-actions #studio-front { display:none; }
+  .is-live-wardrobe .w-studio-looks { scale:.75; transform-origin:bottom left; }
+  .is-live-wardrobe .w-studio-foot > .w-fineprint { display:none; }
+}
 .w-character-batch-overlay {
   position: fixed;
   inset: 0;
