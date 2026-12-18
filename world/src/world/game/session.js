@@ -4984,7 +4984,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { on: true, colliders: solids.length, surfaces: grounds.length };
   }
 
-  let lastRoadsideOrderAt = -Infinity;
   function roadsideFoodContext() {
     return nearbyRoadsideFood(sceneInfo?.roadsideFood,{
       mode,position:mode==='vehicle'?vanState:player,speed:vanState?.speed,
@@ -5001,8 +5000,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else setPrompt('Stop at the Meridian Diner pickup window to order');
     if(interactPressed){
       interactPressed=false;
-      if(ready&&elapsed-lastRoadsideOrderAt>=1.5){
-        lastRoadsideOrderAt=elapsed;
+      if(ready){
         const result=callbacks.onPurchaseRoadsideFood?.(menu.id);
         if(result?.ok)save=result.save;
         if(result?.message)hud.showToast(result.message,3.4);
