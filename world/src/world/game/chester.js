@@ -44,6 +44,7 @@ import { makeChesterWashStation } from './chester-wash-station.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { buildChesterStateParkTrail } from './chester-state-park-trail.js';
 import { buildChesterConnectedStreets } from './chester-connected-streets.js';
+import { buildEastChesterHeritage } from './chester-east-heritage.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildChesterDowntown, CHESTER_DOWNTOWN_BOUNDS } from '../geo/chester-downtown.js';
@@ -843,6 +844,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
 
   buildStreetGround(root);
   const streetGrounds=buildStreetSurfaces(root,roadMat);
+  const eastChester=buildEastChesterHeritage(settings);
+  root.add(eastChester.root);
   root.add(buildRegionalSky());
   buildFamilyStreetMouth(root);
   const downtown = buildChesterDowntown(roadMat);
@@ -1015,6 +1018,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     if(Number.isFinite(w)&&Number.isFinite(d))
       colliders.push({minX:x-w,maxX:x+w,minZ:z-d,maxZ:z+d,minY:0,maxY:1.94,tag:posed.id});
   }
+  colliders.push(...eastChester.colliders);
   const coverPanels = [
     streetSigns.chartCover,
     ...[-1,1].map(side => ({
@@ -1050,9 +1054,9 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     layers: {
       // Grade intersecting geo triangles below the painted playable roads.
       clearStreetBounds: true,
-      flattenWorld: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...walnut.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
+      flattenWorld: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
-      clearings: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...walnut.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
+      clearings: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
     },
   });
 
@@ -1083,6 +1087,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.triggerX+18, minZ: CHESTER_DOWNTOWN_BOUNDS.minZ, maxZ: 210 },
     exitRoute: TOWN_EXIT,
     milestones:rural.milestones,
+    eastChesterPlaces:eastChester.places,chesterKumlerDoor:eastChester.kumlerDoor,
     roadsideFood:[...(rural.roadsideFood||[]),...bypass.roadsideFood],
     chesterBypass:bypass,downtownShoppers,carWash,parkGate:stateParkLink.gate,
     walnutRailroad:walnut,
@@ -1101,9 +1106,9 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     streetballCourtLife: streetballCourt.life,
     doors: [...(overhead?[market.door,overhead]:[market.door]),...walkIns.map(shop=>shop.door)],
     chesterShops: walkIns.map(shop=>shop.site),
-    weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof)],
-    cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room)],
-    grounds: [...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof),...eastChester.rooms],
+    cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room),...eastChester.rooms],
+    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -1128,7 +1133,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
       buildings: [
         ...houses.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         ...STORES.filter((row) => row !== marketRow).map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
-        market.footprint,
+        market.footprint,...eastChester.buildings,
         ...rural.buildings,...bypass.buildings,...civic.buildings,...heritage.buildings,...(architectureDowntown.buildings||[]),...architectureBypass.buildings,...architectureResidential.buildings,
         { x: PARK.x, z: PARK.z, w: PARK.w, d: PARK.d, label: PARK.label },
       ],
@@ -1140,7 +1145,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...statePark.trail.filter(row=>row.id==='park-trailhead'||row.id==='park-lookout')
           .map(row=>({x:row.x,z:row.z,r:row.radius,label:row.label})),
         {x:chesterFuelBay.x,z:chesterFuelBay.z,r:3,label:chesterFuelBay.label},
-        ...stateParkLink.zones,...civic.zones,...heritage.zones,
+        ...eastChester.zones,...stateParkLink.zones,...civic.zones,...heritage.zones,
         {x:WALNUT_CROSSING.x,z:WALNUT_CROSSING.z,r:3,label:'Walnut Street Railroad Crossing'},
         ...(architectureDowntown.studioDoor?[{...architectureDowntown.studioDoor,r:1.25,label:'Studio 808 · Chester Annex'}]:[]),
         ...bypass.landmarks.map(spot=>({...spot.entrance,r:spot.entrance.radius,label:spot.name})),
