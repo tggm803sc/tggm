@@ -19,7 +19,7 @@ export function renderStorefrontPanel({ data, act }) {
   const wrap = node('section', null, 'w-phone-section');
   wrap.setAttribute('aria-label', 'Storefront Empire');
   wrap.append(node('h3', 'Storefront Empire'),
-    node('p', 'Buy shops or an Uptown home with in-game cash. Only businesses earn income.', 'w-fineprint'));
+    node('p', 'Buy shops or an Uptown home with in-game cash. Home leases are managed in Property Empire.', 'w-fineprint'));
   if (!view) return wrap;
   const status = node('p', null, 'w-fineprint');
   status.setAttribute('role', 'status');
@@ -35,10 +35,12 @@ export function renderStorefrontPanel({ data, act }) {
     card.append(node('h4', offer.name));
     if (offer.owned) {
       const business = storefrontBusiness(offer.owned.business);
+      const tenant = offer.residence && data.propertyEmpire?.properties?.find(row=>row.id===offer.id)?.mode==='rent';
       card.append(node('p', business.name + ' · Owned'), node('p',
-        offer.residence ? `No income · ${offer.owned.furnishings} furnishings`
+        offer.residence ? `See Property Empire for weekly rent · ${offer.owned.furnishings} furnishings`
           : `${money(business.income)} / day · ${money(offer.owned.lifetime)} lifetime · ${offer.owned.furnishings} furnishings`, 'w-fineprint'));
-      if (view.inside === offer.id) {
+      if(tenant) card.append(node('p','Tenant in residence. Manage the lease in Property Empire.','w-fineprint'));
+      else if (view.inside === offer.id) {
         card.append(button('Open Build / Buy Pro', () => act('storefront', { kind:'build', id:offer.id })));
       } else {
         const visit = button('Visit ' + offer.name, () => act('storefront', { kind:'visit', id:offer.id }));

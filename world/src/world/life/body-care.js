@@ -6,7 +6,7 @@ const care=Object.freeze({
   shower:Object.freeze({hygiene:38,mood:3}),
   sleep:Object.freeze({energy:36,stress:-9}),
 });
-const locations=new Set(['chester-family-home','apartment-2b']);
+const locations=new Set(['chester-family-home','apartment-2b','harbor-row-loft','uptown-penthouse']);
 
 export function finishBodyCare(save,{kind,place,day,completed,at=Date.now()}={}){
   if(!save?.profile||!Object.hasOwn(care,kind)||!locations.has(place)||!Number.isSafeInteger(day)||day<1||completed!==true)

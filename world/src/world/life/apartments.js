@@ -7,6 +7,7 @@
  * the rest of the world — a player who never signs a lease keeps free roam.
  */
 import { readSlice, writeSlice } from './life-save.js';
+import { readPropertyDeed } from './property-deeds.js';
 import { readEntry } from '../entry.js';
 
 export const BUILDING = Object.freeze({
@@ -341,6 +342,9 @@ const RENT_RECEIPT_LIMIT = 12;
 
 export function rentStatus(save, { day = null } = {}) {
   const apartment = readApartment(save);
+  if (readPropertyDeed(save,'apartment-2b')) {
+    return { leased: false, owned: true, unit: '2B', due: false, monthly: 0, nextDueDay: null };
+  }
   if (!apartment.lease) return { leased: false, due: false, monthly: 0, nextDueDay: null };
   const currentDay = Number.isFinite(day) ? Math.max(1, Math.trunc(day)) : Math.max(1, Math.trunc(Number(save?.world?.day)) || 1);
   const nextDueDay = Math.trunc(Number(apartment.lease.nextDueDay));

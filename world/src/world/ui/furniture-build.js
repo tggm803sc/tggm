@@ -92,7 +92,7 @@ export function nearestPreviewTile(room,item,colliders){
 export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player}){
  const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
  const {catalogue,index}=scopedCatalog(unit);
- const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
+ const storefront=unit==='harbor-row-loft'?{name:'Harbor Row Loft'}:storefrontDefinition(storefrontIdFromUnit(unit));
  const roomName=storefront?.name || (yard?'Chester Family House · Yard':family?'Chester Family House · Living room':studio?'Studio 808':'Apartment 2B');
  const zones=roomStyles.buildZones?.(unit)||[{...zone,id:'default',label:roomName}];
  let activeZone=zones[0]||zone;
