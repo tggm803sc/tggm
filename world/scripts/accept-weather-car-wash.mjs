@@ -12,6 +12,8 @@ import { weatherAt } from '../src/world/weather.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 
 const [address,out='artifacts/palmetto-car-wash',only]=process.argv.slice(2);
+const lightRenderer=process.env.TGG_QA_LIGHT_RENDERER==='1';
+const captureScreens=process.env.TGG_QA_SKIP_SCREENSHOTS!=='1';
 const url=new URL(address);
 assert.equal(url.protocol,'http:');
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
@@ -37,7 +39,7 @@ async function run(touch,id) {
   save.world.entry.starterGaragePending=false;
   save.world.garage.vehicles=[{id,name:spec.garageDefaults.name,plate:'QA 14',fuel:84,condition:57,
     paint:'#125a9a',finish:{dust:.74,scratches:.56}}];
-  save.settings={...save.settings,profile:touch?'mobile-low':'pc-high',displayProfile:touch?'mobile':'desktop',
+  save.settings={...save.settings,profile:touch?'mobile-low':'pc-high',displayProfile:touch||lightRenderer?'performance':'desktop',
     realisticLighting:!touch,touchControls:touch,reducedMotion:touch};
   const checkpoint={version:1,sceneId:'scene-neighborhood',mode:'vehicle',player:{...parking,y:.06},
     vehicle:{...parking,id},seatId:'driver'};
@@ -81,17 +83,18 @@ async function run(touch,id) {
   try {
     await page.goto(url.href,{waitUntil:'domcontentloaded'});
     await enter();
-    await page.evaluate(({day,hour})=>{
+    await page.evaluate(({day,hour,touch,lightRenderer})=>{
       const s=window.__TGG_WORLD__.session;
+      s.applyDisplayProfile(touch||lightRenderer?'mobile-low':'pc-high',{silent:true});
       s.debugSetDay(day);s.debugSetHour(hour);s.debugSetVehicleCamera('cockpit');
-    },{day,hour});
+    },{day,hour,touch,lightRenderer});
     await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugVehicleWeather()?.wipers?.blades[0]>.38);
     const wet=await read();
     assert.equal(wet.drive.mode,'vehicle');assert.equal(wet.drive.seat,'driver');
     assert.ok(wet.weather.weather.wetness>.50);
     assert.ok(wet.weather.weather.rain>.56);
     assert.equal(wet.weather.wipers.active,true);
-    await page.screenshot({path:out+'/'+mode+'-rain-cockpit.png',timeout:15000});
+    if(captureScreens) await page.screenshot({path:out+'/'+mode+'-rain-cockpit.png',timeout:15000});
     console.log('PALMETTO_WIPERS',mode,id,wet.weather.wipers.blades);
     await page.evaluate(()=>window.__TGG_WORLD__.session.debugSetVehicleCamera('chase'));
     await hold('Hold to accelerate','w',()=>page.waitForFunction(z=>window.__TGG_WORLD__.session.debugDriveState().z>=z,
@@ -105,7 +108,7 @@ async function run(touch,id) {
     assert.equal(parked.weather.weather.wetness,0);
     assert.equal(parked.weather.weather.rain,0);
     assert.equal(parked.weather.wipers.active,false);
-    await page.screenshot({path:out+'/'+mode+'-bay.png'});
+    if(captureScreens) await page.screenshot({path:out+'/'+mode+'-bay.png',timeout:15000});
     if(touch)await prompt.tap();else await page.keyboard.press('e');
     await page.waitForFunction(cash=>window.__TGG_WORLD__.save.profile.cash===cash,parked.cash-PALMETTO_DETAIL_PRICE);
     const restored=await read();
@@ -122,14 +125,14 @@ async function run(touch,id) {
     assert.equal(resumed.drive.mode,'vehicle');
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
     assert.deepEqual(errors,[]);
-    const receipt={mode,id,driver:resumed.drive,weather:{wetness:wet.weather.weather.wetness,parked:parked.weather.weather.wetness},
+    const receipt={mode,id,lightRenderer:touch||lightRenderer,driver:resumed.drive,weather:{wetness:wet.weather.weather.wetness,parked:parked.weather.weather.wetness},
       dirty:parked.weather.finish,clean:resumed.weather.finish,paid:PALMETTO_DETAIL_PRICE,condition:resumed.vehicle.condition,
       originalSaveUnchanged:true,errors};
     await writeFile(out+'/'+mode+'.json',JSON.stringify(receipt,null,2));
     console.log('PALMETTO_PASS',JSON.stringify(receipt));
   }catch(error){
     console.error('PALMETTO_FAILURE',mode,errors,await read().catch(e=>String(e)),await page.locator('.w-prompt').allTextContents().catch(()=>[]));
-    await page.screenshot({path:out+'/'+mode+'-failure.png'}).catch(()=>{});
+    if(captureScreens) await page.screenshot({path:out+'/'+mode+'-failure.png',timeout:15000}).catch(()=>{});
     throw error;
   }finally{await context.close();}
 }

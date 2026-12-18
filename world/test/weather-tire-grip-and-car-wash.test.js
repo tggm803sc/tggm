@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installDom } from './fixtures/headless-dom.js';
+import { createHeadlessSession } from './fixtures/world-session.js';
 import { createVehicleState, resolveVehicleFootprint, stepVehicle, VAN_SPEC } from '../src/world/driving.js';
 import { applyCarDetail, burnFuel, detailQuote, PALMETTO_DETAIL_PRICE, readVehicleFinish,
   recordVehicleFinish } from '../src/world/garage.js';
@@ -130,4 +131,57 @@ test('Palmetto is paved from SC-9 with traversable vehicle clearance and covered
   assert.equal(home.carWash.z,site.z+CHESTER_HOUSE_SETBACK);
   assert.equal(home.carWash.entrance.z,site.entrance.z+CHESTER_HOUSE_SETBACK);
   assert.equal(vehicleWeatherExposure(home,'scene-family-home',home.carWash),false);
+});
+
+test('the real Chester session drives into Palmetto and one held ACT charges once and restores the coat',()=>{
+  const dom=installDom();
+  let save=makeSave();
+  save.world.entry.stage='chester';
+  save.world.entry.starterGaragePending=false;
+  save.world.hour=2.4;
+  row(save).finish={dust:.48,scratches:.36};
+  const initialCash=save.profile.cash;
+  let washes=0;
+  const harness=createHeadlessSession({dom,save,callbacks:{
+    onVehicle({finishVehicleId,meters,roadWetness}) {
+      save=recordVehicleFinish(save,finishVehicleId,{meters,wetness:roadWetness})||save;
+      return save;
+    },
+    onCarDetail() {
+      const access=harness.session.carWashContext();
+      if(!access) return {ok:false};
+      const result=applyCarDetail(save,access.vehicleId);
+      if(result.ok) { washes++; save=result.save; }
+      return result;
+    },
+  }});
+  const {session,hud,prompts}=harness;
+  const tick=()=>session.debugTick(.05);
+  try {
+    const {x,z}=PALMETTO_CAR_WASH;
+    session.start('free-roam');
+    session.enterScene('scene-neighborhood',{spawn:{x:x-1.6,z:z-11,heading:0}});
+    session.debugSetVan(x,z-11,0);
+    session.debugEnterVehicle('driver');
+    session.debugSetHour(2.4);
+    for(let i=0;i<60;i++)tick();
+    assert.ok(session.debugDriveState().canDrive);
+    assert.equal(session.debugVehicleWeather().wipers.active,true);
+    assert.equal(session.carWashContext(),null,'the approach does not offer remote detailing');
+    hud.touchState.y=-1;
+    for(let i=0;i<350&&session.debugDriveState().z<z-2.6;i++)tick();
+    hud.touchState.y=0;hud.touchState.brake=true;
+    for(let i=0;i<35&&session.debugDriveState().speed>.24;i++)tick();
+    hud.touchState.brake=false;
+    for(let i=0;i<35;i++)tick();
+    assert.match(prompts.at(-1),/wash & detail at Palmetto/);
+    assert.equal(session.debugVehicleWeather().wipers.active,false);
+    const oldCoat=session.debugVehicleWeather().clearcoat;
+    hud.touchState.interact=true;
+    for(let i=0;i<16;i++)tick();
+    assert.equal(washes,1);
+    assert.equal(save.profile.cash,initialCash-PALMETTO_DETAIL_PRICE);
+    assert.deepEqual(session.debugVehicleWeather().finish,{dust:0,scratches:0});
+    assert.ok(session.debugVehicleWeather().clearcoat>oldCoat);
+  } finally { session.destroy();dom.restore(); }
 });
