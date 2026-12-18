@@ -1,0 +1,94 @@
+/* Game HUD: short targets and opaque-looking fallback for Mobile Low. */
+#world-root .w-hud .w-minimap-wrap {
+  width: clamp(122px, 15vw, 203px);
+  border: 1px solid #9cb8d670;
+  border-radius: 15px;
+  background: #0d1621;
+  box-shadow: 0 7px 22px #0007;
+}
+#world-root .w-hud .w-minimap { border-radius: 14px; }
+#world-root .w-hud .w-minimap-label {
+  max-width: calc(100% - 16px);
+  padding: 2px 5px;
+  background: #101e2aee;
+  border-radius: 4px 4px 0 0;
+  color: #e7f0fb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#world-root .w-hud .w-stats {
+  border-radius: 14px;
+  border-color: #a5cbe84d;
+  background: linear-gradient(140deg,#172434ec,#0c141dec);
+}
+#world-root .w-hud .w-stat-rank { color: #a8d5ee; }
+#world-root .w-hud .w-stat-value { color: #f6faff; font-variant-numeric: tabular-nums; }
+#world-root .w-hud .w-prompt {
+  border-radius: 999px;
+  border-color: #d9e8fb53;
+  color: #f2f8ff;
+  background: #111e2ced;
+}
+#world-root .w-hud .w-prompt-hint {
+  order: -1;
+  color: #101f31;
+  background: #a8d5ee;
+  border-radius: 7px;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+#world-root .w-hud:not(.w-hud--touch) .w-decorate-house::before {
+  content: 'B';
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  margin-right: 6px;
+}
+.w-drive-telemetry {
+  position: absolute;
+  bottom: max(23px,calc(env(safe-area-inset-bottom) + 17px));
+  right: max(18px,env(safe-area-inset-right));
+  display: grid;
+  gap: 3px;
+  min-width: 112px;
+  padding: 6px 9px;
+  border: 1px solid #b4d9f154;
+  border-radius: 13px;
+  background: #101c2bf2;
+  box-shadow: 0 5px 15px #0007;
+  color: #e9f5ff;
+  text-align: right;
+  pointer-events: none;
+  font: 650 11px/1.12 system-ui,sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.w-drive-primary,.w-drive-secondary { display:flex; align-items:baseline; justify-content:flex-end; gap:6px; }
+.w-drive-speed { font-size: 29px; line-height: 1; letter-spacing: -.075em; min-width:1.15em; }
+.w-drive-unit,.w-drive-fuel { color: #bad0e2; }
+.w-drive-gear { color: #b4e8d6; margin-right:auto; }
+.w-drive-nitrous { display:inline-grid; gap:2px; color:#92d9ff; white-space:nowrap; }
+.w-drive-nitrous meter { width:100%; height:5px; accent-color:currentColor; }
+.w-drive-nitrous[data-active="true"] { color:#f7d681; }
+.w-drive-telemetry[hidden],.w-drive-nitrous[hidden],.w-driving-view .w-drive-telemetry { display:none; }
+#world-root .w-hud--touch .w-drive-telemetry { bottom: max(183px,calc(env(safe-area-inset-bottom) + 175px)); }
+@media (max-width:600px) and (orientation:portrait) {
+  #world-root .w-hud.w-hud--touch .w-minimap-wrap {
+    display:block;
+    width:clamp(109px,29vw,136px);
+    bottom:calc(env(safe-area-inset-bottom) + 260px);
+    left:max(10px,env(safe-area-inset-left));
+  }
+  #world-root .w-hud .w-stat-identity { display:flex; min-width:0; max-width:80px; }
+  #world-root .w-hud .w-stat-identity .w-stat-name { display:none; }
+  #world-root .w-hud .w-stat-identity .w-stat-rank {
+    font-size:9px; letter-spacing:.035em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  #world-root .w-hud--touch .w-drive-telemetry { bottom:max(193px,calc(env(safe-area-inset-bottom) + 183px)); }
+}
+@media (max-height:520px) and (orientation:landscape) {
+  #world-root .w-hud--touch .w-drive-telemetry { bottom:max(112px,calc(env(safe-area-inset-bottom) + 106px)); }
+}

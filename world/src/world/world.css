@@ -6940,3 +6940,34 @@ body[data-world-display="tv"] .w-hud {
 .w-menu-settings[hidden] {
   display: none;
 }
+
+/* Diegetic conversation keeps the same polite live region and subtitle setting. */
+#world-root .w-hud .w-subtitles--cinematic {
+  width: max-content;
+  max-width: min(32rem, 87vw);
+  gap: .38rem;
+  padding: .68rem 1rem .78rem;
+  background: linear-gradient(135deg, rgba(12,16,23,.97), rgba(9,12,17,.93));
+  border: 1px solid rgba(238,229,209,.33);
+  border-left: 2px solid var(--amber);
+  border-radius: 6px;
+  box-shadow: 0 8px 25px rgba(0,0,0,.38);
+  pointer-events: none;
+}
+#world-root .w-hud .w-subtitles--cinematic .w-sub-speaker {
+  color: #f5cb83;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+#world-root .w-hud .w-subtitles--cinematic .w-sub-line {
+  color: #fff8e9;
+  line-height: 1.52;
+}
+@media (prefers-reduced-motion: reduce) {
+  #world-root .w-hud .w-subtitles--cinematic:not(.hidden) { animation: none; }
+}
+#world-root .w-dialogue--cinematic {
+  border-color: rgba(245,203,131,.46);
+  background: linear-gradient(135deg,rgba(12,16,23,.97),rgba(9,12,17,.93));
+  box-shadow: 0 12px 30px rgba(0,0,0,.42);
+}

@@ -63,7 +63,7 @@ export const HOME_ANCHORS = Object.freeze([
   { id: 'pack', label: 'Pack your belongings', prompt: 'Pack the boxes by the window wall', x: -6.0, z: -0.9, radius: 1.5 },
   { id: 'gear', label: 'Pack the music equipment', prompt: 'Unplug and pack the studio gear', x: -3.9, z: -4.6, radius: 1.5 },
   { id: 'family', label: 'Talk to your family', prompt: 'Talk to your mother', x: 5.2, z: 3.4, radius: 1.8 },
-  { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 7.2, z: 3.0, radius: 1.5 },
+  { id: 'breakfast', label: 'Eat breakfast', prompt: 'Eat something from the kitchen table', x: 7.2, z: 3.0, radius: 1.4 },
   { id: 'door', label: 'Leave home', prompt: 'Open the front door', x: 0, z: 6.6, radius: 1.5 },
   // The artifact, where a book would actually be: on the coffee table. It is
   // optional, it is not a mission, and the front door works whether or not you
@@ -76,6 +76,20 @@ const inside = (room, x, z, pad = 0) =>
 
 export function homeRoomAt(x, z) {
   return HOME_ROOMS.find((room) => inside(room, x, z)) || null;
+}
+
+const BREAKFAST_PLATE_X = Object.freeze([5.63, 6.31]);
+const BREAKFAST_PLATE_Z = 4.55;
+const BREAKFAST_REACH = HOME_ANCHORS.find(anchor => anchor.id === 'breakfast').radius;
+const FAMILY_TABLE = Object.freeze({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2 });
+
+export function canReachFamilyBreakfast(x, z) {
+  // Leave the west kitchen aisle to Denise and the north end clear for
+  // approaching a dining chair. Measurement starts at the real tabletop edge.
+  if (homeRoomAt(x, z)?.id !== 'kitchen' || x < FAMILY_TABLE.minX || (x <= 5.8 && z < 3.05)) return false;
+  const dx = Math.max(FAMILY_TABLE.minX - x, 0, x - FAMILY_TABLE.maxX);
+  const dz = Math.max(FAMILY_TABLE.minZ - z, 0, z - FAMILY_TABLE.maxZ);
+  return Math.hypot(dx, dz) <= BREAKFAST_REACH;
 }
 
 function floorSlab(room, y = 0, finish = null) {
@@ -592,7 +606,7 @@ function living(root, colliders, withLight) {
   livingFan(root, withLight);
 }
 
-function kitchen(root, colliders, withLight) {
+function kitchen(root, colliders, withLight, movableDiningChairs) {
   // Separate cabinet panels and a recessed sink, with the original walk envelope.
   const cabinetMat = pbrMaterial('walnut', { color: '#526357' });
   const rail = pbrMaterial('walnut', { color: '#728477' });
@@ -684,7 +698,7 @@ function kitchen(root, colliders, withLight) {
 
   // Table and chairs where breakfast happens.
   const diningWood = pbrMaterial('walnut', { color: '#76533a' });
-  colliders.push({ minX: 5.25, maxX: 6.75, minZ: 4.2, maxZ: 5.2, tag: 'table' });
+  colliders.push({ ...FAMILY_TABLE, tag: 'table' });
   roundedProp(root, 'dining-table-top', [1.5, 0.07, 1], 0.025, diningWood, [6, 0.705, 4.7]);
   for (const x of [5.38, 6.62]) for (const z of [4.34, 5.06]) {
     root.add(box(0.075, 0.67, 0.075, diningWood, [x, 0.335, z]));
@@ -692,9 +706,10 @@ function kitchen(root, colliders, withLight) {
   // Three chairs stay around the table, but the south one sits on the east side:
   // at (5.3, 5.4) its capsule band and the hall wall left a 0.59 m gap, which is
   // narrower than the player, so leaving the kitchen west was impossible.
-  HOME_DINING_SEATS.forEach(({x,z,heading,colliderTag}) => {
+  HOME_DINING_SEATS.forEach(({id,x,z,heading,colliderTag}) => {
     colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, tag: colliderTag });
     const chair = new THREE.Group();
+    chair.name = id;
     chair.position.set(x, 0, z);
     chair.rotation.y = heading;
     root.add(chair);
@@ -704,6 +719,27 @@ function kitchen(root, colliders, withLight) {
     }
     for (const lx of [-0.17, 0.17]) chair.add(box(0.045, 0.48, 0.045, diningWood, [lx, 0.67, -0.18]));
     roundedProp(chair, 'dining-chair-back', [0.37, 0.20, 0.055], 0.02, diningWood, [0, 0.82, -0.18]);
+    // Low-power profiles retain the existing room-wide static batch. Jordan
+    // still moves into the seat and animates; chair translation is PC-only.
+    if(!movableDiningChairs)return;
+    // Keep each movable chair at one draw instead of preserving every leg
+    // and spindle as a separate draw when transacting a meal.
+    const parts=chair.children.map(part=>{
+      part.updateMatrix();
+      const geometry=part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
+      return geometry.applyMatrix4(part.matrix);
+    });
+    const merged=mergeGeometries(parts);
+    parts.forEach(part=>part.dispose());
+    if(merged){
+      const model=new THREE.Mesh(merged,diningWood);
+      model.name='dining-chair-model';
+      model.castShadow=true;model.receiveShadow=true;
+      model.userData.dynamic=true;
+      chair.clear();chair.add(model);
+      chair.userData.mealMovable=true;
+    }
+
   });
   const ceramic = material('#eee2c8', { roughness: 0.51, metalness: 0 });
   const espresso = material('#4b2920', { roughness: 0.55, metalness: 0 });
@@ -713,8 +749,8 @@ function kitchen(root, colliders, withLight) {
     root.add(mesh);
     return mesh;
   };
-  for (const x of [5.63, 6.31]) {
-    addDish(new THREE.CylinderGeometry(0.13, 0.103, 0.022, 20), ceramic, x, 0.751, 4.55);
+  for (const x of BREAKFAST_PLATE_X) {
+    addDish(new THREE.CylinderGeometry(0.13, 0.103, 0.022, 20), ceramic, x, 0.751, BREAKFAST_PLATE_Z);
     addDish(new THREE.CylinderGeometry(0.042, 0.035, 0.10, 16), ceramic, x + 0.18, 0.792, 4.66);
     addDish(new THREE.CircleGeometry(0.033, 16), espresso, x + 0.18, 0.843, 4.66).rotation.x = -Math.PI / 2;
     addDish(new THREE.TorusGeometry(0.029, 0.0075, 6, 14), ceramic, x + 0.229, 0.802, 4.66);
@@ -1288,7 +1324,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   bathroom(root, colliders);
   hall(root, colliders, withPracticals);
   living(root, colliders, withPracticals);
-  kitchen(root, colliders, withPracticals);
+  kitchen(root, colliders, withPracticals, withPracticals&&!settings.mobile&&settings.detail!=='low'&&settings.quality!=='low');
   parentsBedroom(root, colliders);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);

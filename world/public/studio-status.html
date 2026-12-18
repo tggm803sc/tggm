@@ -1,0 +1,127 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TGG Studio Search & Command Hub</title>
+<style>
+  :root { --bg: #0b0f17; --card: #131a26; --border: #233047; --accent: #38bdf8; --green: #22c55e; --amber: #f59e0b; --text: #f1f5f9; --muted: #94a3b8; }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 1.5rem; letter-spacing: 0.5px; }
+  .badge { background: rgba(56,189,248,0.15); color: var(--accent); padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+  .search-bar { width: 100%; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 1rem; margin-bottom: 20px; outline: none; }
+  .search-bar:focus { border-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--accent); }
+  .item { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .item:last-child { border-bottom: none; }
+  .pill { padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
+  .MERGED { background: rgba(34,197,94,0.18); color: var(--green); }
+  .OPEN { background: rgba(245,158,11,0.18); color: var(--amber); }
+  .meta { color: var(--muted); font-size: 0.85rem; }
+  a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>TGG WORLD — STUDIO SEARCH &amp; COMMAND HUB</h1>
+      <div class="meta" id="syncTime">Connecting to live GitHub API...</div>
+    </div>
+    <div>
+      <span class="badge" id="mainCommit">MAIN: LOADING</span>
+      <a href="./world.html" style="margin-left:12px;font-weight:600;">Launch 3D Game &rarr;</a>
+    </div>
+  </header>
+
+  <input id="searchInput" class="search-bar" type="search" placeholder="Search PRs, builders (Bonnie, Superstar, Matrix), features, Unreal .glb vaults, or roadmap phases..." />
+
+  <div class="grid">
+    <div class="card">
+      <h2>Live Builder PRs (Real-Time GitHub Sync)</h2>
+      <div id="prList">Loading builder feed...</div>
+    </div>
+    <div class="card">
+      <h2>Unreal Engine 5.8 &amp; .GLB Bridge</h2>
+      <div id="unrealList">Loading Unreal vaults...</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>TGG World Master Roadmap (Sims &times; GTA &times; NBA 2K &times; Midnight Club &times; Crazy Taxi)</h2>
+    <div id="roadmapList"></div>
+  </div>
+</div>
+
+<script>
+const ROADMAP = [
+  { phase: "Phase 1", status: "MERGED", title: "Chester Family House, 17m Setback, Seamless Door & 5,000-Item Sims Build/Buy (#880)" },
+  { phase: "Phase 1", status: "MERGED", title: "Lancaster Hwy (SC-9), Exit 65 Gantry, Grounded Shadows & TGG Spectrum Fiber (#881, #882)" },
+  { phase: "Phase 1", status: "MERGED", title: "Real TGGWorldReboot Unreal Bridge & Studio 2027 Launchers (#883, #885)" },
+  { phase: "Phase 2", status: "OPEN", title: "Visible 4-Lane I-77 Exit 65 Interchange, Live Traffic & 3v3 Pickup Court (#887 - Superstar)" },
+  { phase: "Phase 2", status: "OPEN", title: "1-Click Export Scene/Car to Unreal .GLB (#886 - Bonnie) & Next-Gen SSR Optics (#879)" },
+  { phase: "Phase 2", status: "OPEN", title: "Movie Over-the-Shoulder Dialogue Camera & Real Sit-Down-and-Eat Animations (#884 - Matrix)" },
+  { phase: "Phase 3", status: "OPEN", title: "Midnight Club x Crazy Taxi Sculpted Cars, LED Headlights, Drift & Nitrous Physics (Bonnie)" },
+  { phase: "Phase 4", status: "OPEN", title: "Living World Ecosystem, Charlotte Uptown, Studio 808 Dynasty & Physical Android 60 FPS" }
+];
+
+let livePrs = [];
+let localModels = [];
+
+function render(q = "") {
+  const term = q.trim().toLowerCase();
+  const prEl = document.getElementById("prList");
+  const filteredPrs = livePrs.filter(p => !term || JSON.stringify(p).toLowerCase().includes(term));
+  prEl.innerHTML = filteredPrs.length ? filteredPrs.map(p => {
+    const st = p.merged_at ? "MERGED" : p.state.toUpperCase();
+    return `<div class="item"><div><a href="${p.html_url}" target="_blank"><strong>#${p.number}</strong> ${p.title}</a><div class="meta">${p.head?.ref || ""}</div></div><span class="pill ${st}">${st}</span></div>`;
+  }).join("") : `<div class="meta">No matching PRs found.</div>`;
+
+  const unEl = document.getElementById("unrealList");
+  unEl.innerHTML = `
+    <div class="item"><div><strong>Master D: Vault (16.93 GB)</strong><div class="meta">D:\\TGG_WORLD_CS00_ISOLATED\\...\\TGGWorldReboot.uproject</div></div><span class="pill MERGED">LINKED</span></div>
+    <div class="item"><div><strong>Exported .GLB Models (${localModels.length})</strong><div class="meta">${localModels.length ? localModels.join(", ") : "Ready for Build/Buy E-key exports"}</div></div><span class="pill OPEN">SYNCED</span></div>
+  `;
+
+  const rmEl = document.getElementById("roadmapList");
+  const filteredRm = ROADMAP.filter(r => !term || JSON.stringify(r).toLowerCase().includes(term));
+  rmEl.innerHTML = filteredRm.map(r =>
+    `<div class="item"><div><strong>${r.phase}:</strong> ${r.title}</div><span class="pill ${r.status}">${r.status}</span></div>`
+  ).join("");
+}
+
+async function loadLive() {
+  try {
+    const [prRes, mainRes] = await Promise.all([
+      fetch("https://github.com"),
+      fetch("https://github.com")
+    ]);
+    if (prRes.ok) livePrs = await prRes.json();
+    if (mainRes.ok) {
+      const m = await mainRes.json();
+      document.getElementById("mainCommit").textContent = "MAIN: " + (m.sha || "").slice(0, 7);
+    }
+    document.getElementById("syncTime").textContent = "Live GitHub API Sync: " + new Date().toLocaleTimeString();
+  } catch (_) {}
+  try {
+    const mRes = await fetch("./models/unreal/manifest.json?t=" + Date.now());
+    if (mRes.ok) {
+      const mData = await mRes.json();
+      localModels = mData.models || [];
+    }
+  } catch (_) {}
+  render(document.getElementById("searchInput").value);
+}
+
+document.getElementById("searchInput").addEventListener("input", e => render(e.target.value));
+render();
+loadLive();
+setInterval(loadLive, 30000);
+</script>
+</body>
+</html>

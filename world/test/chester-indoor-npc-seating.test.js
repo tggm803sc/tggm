@@ -153,3 +153,21 @@ test('sofa TV routine lights the actual screen, acknowledges a nearby player and
  assert.ok(target.equals(userTint),'a manual television input owns the resulting color');
 
 });
+
+test('Ray and Denise can each take a real breakfast chair, eat, and clear the serving',()=>{
+ const scene=buildFamilyHome({settings:{mobile:true}}),npcs=cast(scene),c=createIndoorSeatingController();
+ const finished=new Set(), eating=new Set();
+ run(c,'scene-family-home',scene,npcs,50,{day:1,hour:8.4},()=>{
+  for(const row of c.snapshot()){
+   if(row.meal?.active&&row.meal.bite>0){
+    assert.match(row.seat,/^home-dining-/);
+    eating.add(row.id);
+   }
+   if(row.meal?.cleared)finished.add(row.id);
+  }
+ });
+ assert.deepEqual([...eating].sort(),['denise-stackhouse','ray-stackhouse']);
+ assert.deepEqual([...finished].sort(),['denise-stackhouse','ray-stackhouse']);
+ c.reset();
+ assert.equal(scene.root.getObjectByName('chester-active-meal'),undefined);
+});

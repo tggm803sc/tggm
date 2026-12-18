@@ -126,6 +126,7 @@ import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { buyRestaurantMeal } from './life/restaurant-meals.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -143,7 +144,7 @@ import {
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
 import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
-import { changeRoom } from './life/furniture-room.js';
+import { changeRoom, ownsBuildZone } from './life/furniture-room.js';
 import { useBuiltObject } from './game/tgg-built-object-use.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
@@ -557,7 +558,8 @@ function handleHomeAction(action, context = {}) {
       applyLifeAction(greeted);
       RUNTIME.session?.syncSave?.(RUNTIME.save);
       RUNTIME.session?.syncPhone?.();
-      RUNTIME.hud?.showSubtitle?.(greeted.person.name, greeted.line, 5);
+      if (!RUNTIME.session?.presentConversation?.({npcId:id,speaker:greeted.person.name,line:greeted.line,duration:5}))
+        RUNTIME.hud?.showSubtitle?.(greeted.person.name, greeted.line, 5);
       if (greeted.already && greeted.apartment.studio) {
         const session = RUNTIME.session;
         void RUNTIME.hud?.choose?.({
@@ -763,7 +765,9 @@ function handleHomeAction(action, context = {}) {
         });
     if (!visit) return;
     if (!visit.already) applyLifeAction({ save: visit.save });
-    RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
+    const speakerId = action === 'family' ? FAMILY_MOTHER : action.startsWith('family-talk:') ? action.slice('family-talk:'.length) : null;
+    if (!speakerId || !RUNTIME.session?.presentConversation?.({npcId:speakerId,speaker:visit.speaker,line:visit.line}))
+      RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
     return;
   }
   if (action === 'gear' && RUNTIME.save.world?.entry?.movingDay?.done?.includes('gear')) {
@@ -2529,6 +2533,34 @@ function startGame(missionId, options = {}) {
         if(!persistSave()?.ok){
           RUNTIME.save=old;
           return {ok:false,message:'Could not save the seated activity.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onEatApartmentGrocery: itemId => {
+        const before=RUNTIME.save;
+        if(RUNTIME.session?.sceneName!=='apartments'||!ownsBuildZone(before))
+          return {ok:false,reason:'Use your own Apartment 2B dining table.'};
+        const result=eatChesterGrocery(before,itemId);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:'Your meal was canceled because the game could not save it.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onPurchaseRestaurantMeal: (offerId,context) => {
+        if(RUNTIME.session?.sceneName!==`venue-${context.venueId}`)
+          return {ok:false,message:'Order this plate at the diner.'};
+        const before=RUNTIME.save;
+        const result=buyRestaurantMeal(before,offerId,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,message:'Your order was canceled because the game could not save it.'};
         }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};

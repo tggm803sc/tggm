@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { HOME_DINING_SEATS } from '../src/world/game/furniture-seating.js';
 import { CHAPTER_ONE_KIT, completeMovingDay } from '../src/world/entry.js';
 import { createCareerSave, SAVE_KEY, writeSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
@@ -111,25 +110,51 @@ try {
 
  // Stand at the overlapping table/chair spot. The meal wins while the
  // opening objective is pending; afterward the same chair is still usable.
- const breakfastChair=HOME_DINING_SEATS[1]; // The north-east chair is within the breakfast interaction radius.
- await open(ready,breakfastChair.approachX,breakfastChair.approachZ);
+ await open(completeMovingDay(base,'wake',21).save,4.4,3.6);
+ await page.getByRole('button',{name:/talk to your mother/i}).waitFor({state:'visible',timeout:90000});
+ await page.keyboard.press('e');
+ await waitForState(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('family'));
+ assert.equal((await slot()).world.entry.movingDay.done.includes('breakfast'),false);
+ // Move away naturally so input leaves the conversation before staging the
+ // original overlapping chair/plate QA point in the same career.
+ await page.keyboard.down('d');
+ try{await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugLiveDialogue?.());}
+ finally{await page.keyboard.up('d');}
+ await page.evaluate(()=>window.__TGG_WORLD__.session.debugTeleport(5.30,3.27,0));
  await page.getByText(/Press E to eat something/i).first().waitFor({state:'visible'});
  await page.keyboard.press('e');
  await waitForState(()=>Number.isInteger(window.__TGG_WORLD__.save.world.life?.family?.mealDay));
- assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player),null);
- await page.getByText(/Press E to sit on the .*chair/i).first().waitFor({state:'visible'});
- await page.keyboard.press('e');
- await waitForState(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.bite>=1,null,{timeout:90000});
  const seated=await page.evaluate(()=>window.__TGG_WORLD__.session.debugSeating().player);
- assert.equal(seated.seat,breakfastChair.id);
+ assert.match(seated.seat,/home-dining-/);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true,null,{timeout:90000});
+ assert.equal((await slot()).world.entry.movingDay.done.filter(action=>action==='breakfast').length,1);
  await page.keyboard.down('w');
  try{await waitForState(()=>window.__TGG_WORLD__.session.debugSeating().player===null);}
  finally{await page.keyboard.up('w');}
  console.log('Breakfast priority and dining chair verified');
 
+ // Start just outside meal range but within the dining chair's approach.
+ // Once seated, ACT must eat without standing up or paying twice.
+ await open(ready,5.30,2.98,{mobile:true});
+ await page.getByRole('button',{name:/sit on the dining chair/i}).tap();
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
+ await page.getByRole('button',{name:/eat something/i}).tap();
+ await page.waitForFunction(()=>{
+  const {save,session}=window.__TGG_WORLD__;
+  return save.world.entry.movingDay.done.includes('breakfast') &&
+    Number.isInteger(save.world.life?.family?.mealDay) &&
+    session.debugSeating().player?.phase==='seated';
+ });
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.active===true);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().meal?.cleared===true,null,{timeout:90000});
+ assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
+
  await open(base,-1,4.55);
  await page.keyboard.press('b');
  const dialog=page.getByRole('dialog',{name:/Chester Family House .* Build and Buy/});
+ await dialog.getByRole('button',{name:'2D Floor Plan',exact:true}).click();
  await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('flat-screen-tv');
  const first=dialog.getByRole('button',{name:'Grid -2.25, 6.25',exact:true});
  await first.press('Enter');
@@ -154,8 +179,8 @@ try {
  await page.screenshot({path:out+'/chester-build-motion-preview.png'});
  assert.deepEqual(failures,[]);
  await writeFile(out+'/chester-item-motion.json',JSON.stringify({desktop:true,reducedMotionTouch:true,pickupFrames:active.length,
-  rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,familyMeal:true,unchangedRegularSave:true},null,2));
- console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and breakfast priority/sit/stand');
+  rotationFrames:rotation.length,dragFrames:glide.length,familyChair:seated.seat,standing:true,talkedToDeniseBeforeBreakfast:true,familyMeal:true,seatedTouchMeal:true,unchangedRegularSave:true},null,2));
+ console.log('PASS real E pickup reach/tuck and Continue, reduced-motion touch, and real B/R spring plus gliding preview, and breakfast priority/sit/stand/seated ACT');
 } catch(error) {
  console.error(error);
  console.error(await page?.evaluate(()=>({

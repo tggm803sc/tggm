@@ -10,6 +10,8 @@ import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
+import '../ui/radar-hud.css';
+import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
 import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
@@ -91,6 +93,37 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
   const miniLabel = h('span', { class: 'w-minimap-label', text: 'THE RUNWAY' });
   const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel);
+  const driveSpeed = h('strong', { class:'w-drive-speed', text:'0' });
+  const driveGear = h('span', { class:'w-drive-gear', text:'D' });
+  const driveFuel = h('span', { class:'w-drive-fuel', text:'—' });
+  const driveNitrousTime = h('span', {});
+  const driveNitrousMeter = h('meter', { min:0, max:3, value:0, 'aria-label':'Nitrous seconds remaining' });
+  const driveNitrous = h('span', { class:'w-drive-nitrous', hidden:true, title:'Nitrous time remaining' },
+    driveNitrousTime, driveNitrousMeter);
+  const driveTelemetry = h('div', { class:'w-drive-telemetry', role:'group', 'aria-label':'Driving instruments', hidden:true },
+    h('div',{class:'w-drive-primary'},driveGear,driveSpeed,h('span',{class:'w-drive-unit',text:'MPH'})),
+    h('div',{class:'w-drive-secondary'},driveFuel,driveNitrous));
+  let drivingDataKey = '';
+
+  function updateDrivingData(payload) {
+    if(!payload){
+      if(!driveTelemetry.hidden) driveTelemetry.hidden=true;
+      return;
+    }
+    if(driveTelemetry.hidden) driveTelemetry.hidden=false;
+    const {mph,fuelPct,reverse,boostSeconds,boostActive}=radarDrivingData(payload.speed,payload.fuel,payload.street);
+    const key=[mph,fuelPct,reverse,boostSeconds,boostActive].join('/');
+    if(key===drivingDataKey)return;
+    drivingDataKey=key;
+    driveSpeed.textContent=String(mph);
+    driveGear.textContent=reverse?'R':mph===0?'N':'D';
+    driveFuel.textContent=fuelPct===null?'Fuel —':`Fuel ${fuelPct}%`;
+    driveNitrous.hidden=boostSeconds===null;
+    driveNitrousTime.textContent=boostSeconds===null?'':`N₂O ${boostSeconds.toFixed(1)}s`;
+    driveNitrousMeter.max=Math.max(3,boostSeconds??0);
+    driveNitrousMeter.value=boostSeconds??0;
+    driveNitrous.dataset.active=String(boostActive);
+  }
 
   // Bottom-center: prompt, subtitles, toast.
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
@@ -187,7 +220,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
-  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon, fiberBadge);
+  hud.append(objectives, stats, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -472,6 +505,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   let paused = false;
   let toastTimer = null;
   let subtitleTimer = null;
+  let dialoguePresentation = null;
   let dialogueQueue = [];
   let dialogueIndex = 0;
   let dialogueResolve = null;
@@ -553,6 +587,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     statRep.textContent = String(summary.reputation || 0);
     statName.textContent = summary.name || 'Newcomer';
     statRank.textContent = `${summary.rank || 'Unknown'} · LV ${summary.level || 1}`;
+    stats.title = summary.career ? `${summary.career} · ${statRank.textContent}` : statRank.textContent;
   }
 
   function setMission(mission, run) {
@@ -614,17 +649,21 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
   }
 
-  function showSubtitle(speaker, line, duration = 4) {
+  function showSubtitle(speaker, line, duration = 4, {cinematic=false}={}) {
     if (!state.save?.settings?.subtitles && state.save) return;
     subtitleSpeaker.textContent = speaker || '';
     subtitleSpeaker.classList.toggle('hidden', !speaker);
     subtitleLine.textContent = line;
+    subtitles.classList.toggle('w-subtitles--cinematic',cinematic);
     subtitles.classList.remove('hidden');
     if (subtitleTimer) clearTimeout(subtitleTimer);
-    subtitleTimer = setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
+    // The live dialogue camera owns this card's lifetime. A wall-clock timer
+    // could hide text before a slow renderer has presented the second shot.
+    subtitleTimer = cinematic ? null : setTimeout(() => subtitles.classList.add('hidden'), duration * 1000);
   }
 
-  function hideSubtitle() {
+  function hideSubtitle({ cinematicOnly = false } = {}) {
+    if (cinematicOnly && !subtitles.classList.contains('w-subtitles--cinematic')) return;
     if (subtitleTimer) clearTimeout(subtitleTimer);
     subtitleTimer = null;
     subtitles.classList.add('hidden');
@@ -835,6 +874,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function renderDialogueLine() {
     const line = dialogueQueue[dialogueIndex];
     if (!line) return;
+    dialogueBox.classList.toggle('w-dialogue--cinematic', dialoguePresentation?.(line) === true);
     dialogueSpeaker.textContent = line.speaker;
     dialogueLine.textContent = line.line;
     dialogueChoices.innerHTML = '';
@@ -868,6 +908,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function finishDialogue() {
+    dialoguePresentation?.(null);
+    dialogueBox.classList.remove('w-dialogue--cinematic');
     state.dialogueOpen = false;
     root.classList.remove('in-conversation');
     dialogueOverlay.hidden = true;
@@ -1026,7 +1068,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     const width = canvas.width;
     const height = canvas.height;
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = 'rgba(8,11,16,0.86)';
+    ctx.fillStyle = '#0d1621';
     ctx.fillRect(0, 0, width, height);
     // Bounds derived from the scene, padded.
     let minX = Infinity;
@@ -1060,20 +1102,21 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       minZ = -20;
       maxZ = 20;
     }
-    const pad = 14;
-    const rangeX = Math.max(maxX - minX, 20);
-    const rangeZ = Math.max(maxZ - minZ, 20);
-    const scale = Math.min((width - pad * 2) / rangeX, (height - pad * 2) / rangeZ);
-    const offsetX = (width - rangeX * scale) / 2;
-    const offsetY = (height - rangeZ * scale) / 2;
-    const px = (x) => offsetX + (x - minX) * scale;
-    const py = (z) => offsetY + (z - minZ) * scale;
+    const {scale,px,py}=radarViewport({minX,maxX,minZ,maxZ},player,width,height,!!van);
+    // A local scale makes Chester's mile-long road map useful in a corner.
+    // The phone still shows the whole district for planning.
+    ctx.strokeStyle='#263746';
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    for(let x=18;x<width;x+=36){ctx.moveTo(x,0);ctx.lineTo(x,height);}
+    for(let y=18;y<height;y+=36){ctx.moveTo(0,y);ctx.lineTo(width,y);}
+    ctx.stroke();
 
     if (map.water) {
       ctx.fillStyle = '#122b3a';
       ctx.fillRect(px(map.water.x - map.water.w / 2), py(map.water.z - map.water.d / 2), map.water.w * scale, map.water.d * scale);
     }
-    ctx.fillStyle = '#2b313b';
+    ctx.fillStyle = '#526275';
     (map.roads || []).forEach((road) => {
       ctx.fillRect(px(road.x - road.w / 2), py(road.z - road.d / 2), Math.max(2, road.w * scale), Math.max(2, road.d * scale));
     });
@@ -1090,7 +1133,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       });
       ctx.stroke();
     }
-    ctx.fillStyle = '#3d4854';
+    ctx.fillStyle = '#283748';
     (map.buildings || []).forEach((building) => {
       ctx.fillRect(px(building.x - building.w / 2), py(building.z - building.d / 2), Math.max(2, building.w * scale), Math.max(2, building.d * scale));
       if (building.label && scale > 1.4) {
@@ -1098,7 +1141,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         ctx.font = '9px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(building.label, px(building.x), py(building.z) - 3);
-        ctx.fillStyle = '#3d4854';
+        ctx.fillStyle = '#283748';
       }
     });
     (map.zones || []).forEach((zone) => {
@@ -1108,23 +1151,28 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       ctx.arc(px(zone.x), py(zone.z), Math.max(3, zone.r * scale), 0, Math.PI * 2);
       ctx.stroke();
     });
-    // Discoverable places: a labelled pin, so navigation is not guesswork.
-    markers.forEach((marker) => {
-      const x = px(marker.x);
-      const y = py(marker.z);
-      ctx.fillStyle = marker.color || '#f0a35e';
-      ctx.beginPath();
-      ctx.moveTo(x, y - 5);
-      ctx.lineTo(x + 5, y);
-      ctx.lineTo(x, y + 5);
-      ctx.lineTo(x - 5, y);
-      ctx.closePath();
-      ctx.fill();
-      if (scale > 0.7) {
-        ctx.fillStyle = 'rgba(236,241,246,0.86)';
-        ctx.font = 'bold 8px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(marker.label, x, y - 8);
+    const mapPins = markers.filter(marker=>Number.isFinite(marker.x)&&Number.isFinite(marker.z));
+    const edgePad=18;
+    mapPins.forEach((marker) => {
+      const x0=px(marker.x),y0=py(marker.z);
+      const clipped=x0<edgePad||x0>width-edgePad||y0<edgePad+4||y0>height-edgePad;
+      if(clipped && marker.kind!=='nav' && marker.kind!=='exit')return;
+      const x=Math.max(edgePad,Math.min(width-edgePad,x0));
+      const y=Math.max(edgePad+4,Math.min(height-edgePad,y0));
+      const icon=marker.kind==='court'?'●':marker.kind==='home'?'⌂':marker.kind==='exit'?'65':'◆';
+      ctx.fillStyle='#111924';
+      ctx.fillRect(x-10,y-8,20,16);
+      ctx.strokeStyle=marker.color||'#f0a35e';
+      ctx.lineWidth=1;
+      ctx.strokeRect(x-10+.5,y-8+.5,19,15);
+      ctx.fillStyle=marker.color||'#f0a35e';
+      ctx.textAlign='center';
+      ctx.font='bold 11px sans-serif';
+      ctx.fillText(icon,x,y+4);
+      if(!clipped && scale>0.7 && marker.label){
+        ctx.fillStyle='#f2f6ff';
+        ctx.font='bold 9px sans-serif';
+        ctx.fillText(marker.label,x,y-12);
       }
     });
     if (objective) {
@@ -1324,11 +1372,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     showToast,
     showTutorial,
     playDialogue,
+    setDialoguePresentation(callback) { dialoguePresentation = typeof callback === 'function' ? callback : null; },
     choose,
     cancelDialogue,
     showComplete,
     hideComplete,
     drawMinimap,
+    updateDrivingData,
     togglePhone,
     setPhoneData,
     setPaused,
