@@ -1,0 +1,134 @@
+﻿[
+    {
+        "release":  "The Dark Days",
+        "assetFilename":  "01 - Digital Mindset (432 Hz).mp3",
+        "title":  "Digital Mindset (432 Hz)",
+        "duration":  198,
+        "verseSetup":  "Jordan arrives at Studio 808 with Maya to lay down his first real master under his own name.",
+        "hookChoice":  {
+                           "optionA":  {
+                                           "label":  "Go back to the old spot",
+                                           "nextGig":  "Neighborhood Underground Showcase",
+                                           "id":  "old-spot"
+                                       },
+                           "prompt":  "The Hook Decision: Go back to the old spot for quick safety, or put your name on your own door?",
+                           "optionB":  {
+                                           "label":  "Put your name on your own door",
+                                           "nextGig":  "Uptown Label A\u0026R Call",
+                                           "id":  "own-door"
+                                       }
+                       },
+        "role":  "story-mission",
+        "trackNumber":  1
+    },
+    {
+        "release":  "The Dark Days",
+        "assetFilename":  "02 - Got The Time (432 Hz).mp3",
+        "title":  "Got The Time (432 Hz)",
+        "duration":  170,
+        "verseSetup":  "A tight clock threatens both Tariq\u0027s delivery window and your booked booth hour.",
+        "hookChoice":  {
+                           "optionA":  {
+                                           "label":  "Back the crew first",
+                                           "nextGig":  "TGG Collective Loyalty Boost",
+                                           "id":  "crew-first"
+                                       },
+                           "prompt":  "The Hook Challenge: Keep your word to the crew or take the solo shortcut?",
+                           "optionB":  {
+                                           "label":  "Take the fast solo shortcut",
+                                           "nextGig":  "High-Heat Rush Bonus",
+                                           "id":  "solo-rush"
+                                       }
+                       },
+        "role":  "story-mission",
+        "trackNumber":  2
+    },
+    {
+        "release":  "The Dark Days",
+        "assetFilename":  "03 - Hurt My Soul (432 Hz).mp3",
+        "title":  "Hurt My Soul (432 Hz)",
+        "duration":  155,
+        "verseSetup":  "Static Order tries to block your avenue play and test your resolve.",
+        "hookChoice":  {
+                           "optionA":  {
+                                           "label":  "Channel it into a one-take booth master",
+                                           "nextGig":  "98.7 Charlotte Heat Premiere",
+                                           "id":  "booth-take"
+                                       },
+                           "prompt":  "The Hook Choice: Answer in the Studio 808 booth or step into Cypher Street Plaza?",
+                           "optionB":  {
+                                           "label":  "Settle it live at Cypher Street Plaza",
+                                           "nextGig":  "Cypher Plaza REP Title Match",
+                                           "id":  "cypher-battle"
+                                       }
+                       },
+        "role":  "story-mission",
+        "trackNumber":  3
+    },
+    {
+        "release":  "The Dark Days",
+        "assetFilename":  "04 - What Is L-U-V (432 Hz).mp3",
+        "title":  "What Is L-U-V (432 Hz)",
+        "duration":  152,
+        "verseSetup":  "Family and close circle tensions rise as late nights in the studio pull Jordan away.",
+        "hookChoice":  {
+                           "optionA":  {
+                                           "label":  "Sit down for family dinner",
+                                           "nextGig":  "Grounded Inspiration Bonus",
+                                           "id":  "family-table"
+                                       },
+                           "prompt":  "The Hook Choice: Make time for a real sit-down family meal or double down on the overnight session?",
+                           "optionB":  {
+                                           "label":  "Lock in for the overnight mix",
+                                           "nextGig":  "Early Master Delivery",
+                                           "id":  "all-nighter"
+                                       }
+                       },
+        "role":  "story-mission",
+        "trackNumber":  4
+    },
+    {
+        "release":  "The Dark Days",
+        "assetFilename":  "05 - Heart Racing Demon Chasing (432 Hz).mp3",
+        "title":  "Heart Racing Demon Chasing (432 Hz)",
+        "duration":  164,
+        "verseSetup":  "District Heat spikes on the night run up I-77 and through The Undertow tunnels.",
+        "hookChoice":  {
+                           "optionA":  {
+                                           "label":  "Cut through The Undertow tunnels",
+                                           "nextGig":  "Underground Connector Unlock",
+                                           "id":  "undertow-escape"
+                                       },
+                           "prompt":  "The Hook Challenge: Lose the tail through The Undertow tunnels or outrun them on I-77 North?",
+                           "optionB":  {
+                                           "label":  "Hit 140+ mph up I-77 North",
+                                           "nextGig":  "TGG Gram Viral Highlight",
+                                           "id":  "i77-sprint"
+                                       }
+                       },
+        "role":  "story-mission",
+        "trackNumber":  5
+    },
+    {
+        "release":  "The Dark Days",
+        "assetFilename":  "06 - Goals (32 Hz).mp3",
+        "title":  "Goals (32 Hz)",
+        "duration":  160,
+        "verseSetup":  "With real budget on the table, Jordan has to decide how to launch the project.",
+        "hookChoice":  {
+                           "optionA":  {
+                                           "label":  "Book pro Studio 808 mastering",
+                                           "nextGig":  "Vault Syndicate Distribution Offer",
+                                           "id":  "book-studio"
+                                       },
+                           "prompt":  "The Hook Decision: Book pro Studio 808 time (builds the record) or host a live listening session (builds the audience)?",
+                           "optionB":  {
+                                           "label":  "Host a live listening session",
+                                           "nextGig":  "Sold-Out Club Headline Set",
+                                           "id":  "listening-party"
+                                       }
+                       },
+        "role":  "story-mission",
+        "trackNumber":  6
+    }
+]
