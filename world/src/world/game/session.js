@@ -2,10 +2,12 @@ import { nearPalmettoPump, openPalmettoPump } from './palmetto-pump.js';
 import { createLivingAmbience } from './living-ambience.js';
 import { HEAT_DISTRICTS, heatDistrict, heatStars, heatBlocked, heatSafehouseIngress, readDistrictHeat, stepDistrictHeat, heatWitnessVisible } from '../life/district-heat.js';
 import { UNDERTOW_SCENE, UNDERTOW_EXITS, addUndertowEntrances, buildUndertow, undertowClosed } from './undertow.js';
+import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { createWorldFoley } from './world-foley.js';
 import { createWorldRadio } from './world-radio.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
+import { DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -13,6 +15,8 @@ import { createAct2Director } from '../../act2-director.js';
 import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
 import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
+import { CUSTOM_MUSIC_TRACKS } from '../story/custom-music-catalog.js';
+import { createCustomMusicPlayback, makeCustomMusicControls, linkCatalogToWorldRadio, FAMILY_BOOMBOX } from './custom-music-playback.js';
 import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
 import { openCypherBattlePanel } from '../../act2-cypher-battle.js';
 import { readCypherBattleCareer } from '../../act2-cypher-battle-state.js';
@@ -46,7 +50,7 @@ import { applyRoadPbr } from '../upgrade-2027/threejs-3d-adapter.mjs';
 import { buildAirport } from './airport.js';
 import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
 import { readBatchBConvoy } from '../batch-b-convoy.js';
-import { CLT_SCENE, HUB_SCENE, readWorldTour, worldTourView } from '../world-tour.js';
+import { CLT_SCENE, HUB_SCENE, TOUR_SPOTS, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
 import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
 import { buildConnectedChester } from './connected-chester.js';
@@ -468,10 +472,69 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let closePalmetto = null;
   const livingAmbience = createLivingAmbience(audio);
   let act2Director;
+  let rolloutDirector = null;
+  let musicRouteKey = '';
+  let musicStreetRoute = null;
   let act2Gram;
   const rushDrivingCombo = createRushDrivingCombo();
   let lastSpeedTrendAttempt = -Infinity;
   let act2Radio, cypherCrowd;
+  const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted || save?.settings?.sound === false });
+  // Keep the owner's catalog priority, but claim it synchronously before
+  // HTMLMediaElement.play() instead of waiting for the next speaker poll.
+  const unlinkRadioCatalog = linkCatalogToWorldRadio(catalogPlayer, worldRadio);
+  const stopOffFrequencyCatalog = worldRadio.subscribe(({id})=>{
+    if (id !== DEFAULT_WORLD_RADIO_STATION) catalogPlayer.stop('car');
+  });
+  const catalogHud = hud.el?.querySelector?.('.w-hud-buttons');
+  const catalogControls = catalogHud && makeCustomMusicControls({
+    player: catalogPlayer,
+    onPlay: source => !destroyed && !document.hidden && source === nearbyCatalogSource(),
+  });
+  let catalogSource = null;
+  let catalogSave = null;
+  if (catalogControls) {
+    catalogControls.root.hidden = true;
+    catalogHud.append(catalogControls.root);
+  }
+  function catalogTracksFor(source) {
+    return ['car', 'station', 'stream', 'stage'].includes(source)
+      ? CUSTOM_MUSIC_TRACKS.filter(track => customMusicTrackReleased(save, track.id))
+      : CUSTOM_MUSIC_TRACKS;
+  }
+  function nearbyCatalogSource() {
+    if (!player || !sceneInfo || photoMode || furnitureBuild || streetballPanel || wardrobePanel ||
+        cultureOpen() || radioDialog || hud.paused || hud.phoneOpen || hud.dialogueOpen || cinematicPlayer?.active ||
+        sequencerOpen || studioConsoleOpen || recordingOpen || crownShow || circuitShow ||
+        stadiumDirector || completed || seatEntry || seatExit) return null;
+    if (mode === 'vehicle') return worldRadio.snapshot().id === DEFAULT_WORLD_RADIO_STATION ? 'car' : null;
+    if (mode !== 'foot') return null;
+    const venue = sceneInfo.venue;
+    if ((venue?.id === 'studio-808' && distance(player, venue.activity) <= venue.activity.radius) ||
+        (currentSceneId === 'scene-studio' && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius)) {
+      return 'studio';
+    }
+    if ((venue?.activity && ['set', 'perform', 'residency'].includes(venue.activity.id) &&
+        distance(player, venue.activity) <= venue.activity.radius) ||
+        (currentSceneId === HUB_SCENE && distance(player, TOUR_SPOTS.stage) <= 3)) return 'stage';
+    if (onChesterLot()) {
+      const localZ = familyLocalZ(player.z);
+      const room = homeRoomAt(player.x, localZ);
+      if (room?.id === 'living' && Math.hypot(player.x - FAMILY_BOOMBOX.x, localZ - FAMILY_BOOMBOX.z) <= FAMILY_BOOMBOX.radius) {
+        return 'boombox';
+      }
+    }
+    return null;
+  }
+  function syncCatalogPlayback() {
+    if ((audio.muted || save?.settings?.sound === false || document.hidden) &&
+        ['playing', 'loading'].includes(catalogPlayer.state.state)) catalogPlayer.stop();
+    const source = nearbyCatalogSource();
+    if (source === catalogSource && catalogSave === save) return;
+    catalogSource = source;
+    catalogSave = save;
+    catalogControls?.setSource(source, source ? catalogTracksFor(source) : []);
+  }
   let streetballActiveSeconds = 0;
   const livePickup = createLivePickup();
   const familyMeal = createFamilyMealVisual();
@@ -760,11 +823,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
   }
 
+  listen(document, 'visibilitychange', () => {
+    if (!document.hidden) return;
+    worldRadio.setMix({paused:true});
+    catalogPlayer.stop();
+  });
+
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
     closePalmetto?.();
     closePalmetto=null;
+    worldRadio.setMix({zone:'outside'});
+    catalogPlayer.stop();
+    catalogSource = null;
+    catalogSave = null;
+    catalogControls?.setSource(null);
+    musicStreetRoute = null;
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     homeDetails.reset();
     radioDialog?.close?.();
@@ -2510,6 +2585,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function swapScene(sceneId, next) {
     closePalmetto?.();
     closePalmetto=null;
+    worldRadio.setMix({zone:'outside'});
+    catalogPlayer.stop();
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     if (traffic) {
@@ -2576,6 +2653,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cityHour,
       orbitYaw,
       mealReturn:venue.id==='meridian-diner'?worldPosition():null,
+      musicReturn: CUSTOM_MUSIC_TRACKS.length && customMusicActive(save) ? worldPosition() : null,
     };
     const state = markVenueVisit(readVenueState(save, venueId));
     const updated = callbacks.onVenue?.({ venueId, state });
@@ -4566,6 +4644,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!sceneInfo || destroyed) return undefined;
     if (currentSceneId===UNDERTOW_SCENE)return undertowReturn||undefined;
     if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
+    if (!currentMissionId && sceneInfo.venue && outside?.musicReturn) return outside.musicReturn;
     if(!currentMissionId&&sceneInfo.diningSpot&&outside?.mealReturn)return outside.mealReturn;
     // These venues preserve the outdoor checkpoint captured on entry: Continue
     // never restores a half-played show or leaves the parked car inside the club.
@@ -5160,6 +5239,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       runChapterVenueObjectives(venue);
       return;
     }
+    if (customMusicObjective()) return;
     if (!currentMissionId && sceneInfo.uptown) { uptownClubObjectives(venue,delta); return; }
     if(!currentMissionId&&sceneInfo.diningSpot&&restaurantDiningObjectives(sceneInfo.diningSpot))return;
     if(!currentMissionId&&sceneInfo.buildBuy){
@@ -5313,6 +5393,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function objectivePoint() {
     if (!run) {
       if (pendingWorldMission && navTarget) return navTarget;
+      if (navTarget?.id?.startsWith('custom-music:')) return navTarget;
       if (awaitingStarterGarageDeparture(save)) {
         if (currentSceneId === 'scene-neighborhood' && !vanMesh) {
           return sceneInfo?.homeAnchors?.find(a => a.id === 'home-door') || null;
@@ -5541,6 +5622,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
+        musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
         journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
       garage: garageVehicles(view),
       garageStock: dealershipStock(view),
@@ -5551,6 +5633,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
       profile: { ...profileRows(save), identity: careerIdentity(save) },
+      customMusic: CUSTOM_MUSIC_TRACKS.length ? customMusicView(save) : [],
       settings: save.settings || {},
       unread: { messages, alerts, total: messages + alerts },
     });
@@ -5922,6 +6005,122 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ridePassengerFigure?.apply(ridePassenger, delta);
   }
 
+  function customMusicContext() {
+    return {
+      onFoot: mode === 'foot' && footState.grounded && !furnitureSeat &&
+        !seatEntry && !seatExit && !cinematicPlayer?.active && !photoMode,
+      inMission: Boolean(currentMissionId || pendingWorldMission),
+      sceneId: currentSceneId, x: player.x, z: player.z,
+    };
+  }
+
+  // Keep the step's authored destination through reload and normal road hops.
+  // Do not replace Moving Day, queued story objectives, or ordinary free-roam
+  // navigation when the career is not tracking a rollout.
+  function syncCustomMusicRoute() {
+    const active = !currentMissionId && !pendingWorldMission && !awaitingStarterGarageDeparture(save)
+      ? customMusicActive(save) : null;
+    const key = active ? [active.track.id, active.stage, currentSceneId].join(':') : '';
+    if (key === musicRouteKey) return;
+    musicRouteKey = key;
+    if (navTarget?.id?.startsWith('custom-music:')) navTarget = null;
+    if (!active) return;
+    const label = active.step.label + ' · ' + active.step.venue.name;
+    const route = worldMissionRoute(currentSceneId, active.step.sceneId);
+    const mark = (point, text = label) => {
+      if (point) navTarget = { ...point, id: 'custom-music:' + key, label: text, radius: point.radius || 2.5 };
+    };
+    if (route.kind === 'local') mark(active.step.point);
+    else if (route.kind === 'entrance') mark(active.step.venue.entrance);
+    else if (route.kind === 'exit') {
+      const exit = sceneInfo?.doorExit;
+      const point = sceneInfo?.venue?.exit || sceneInfo?.homeAnchors?.find(anchor => anchor.id === 'home-door') ||
+        (exit?.axis === 'z' ? { x: (exit.minX + exit.maxX) / 2, z: exit.z } :
+          exit?.axis === 'x' ? { x: exit.x, z: (exit.minZ + exit.maxZ) / 2 } : null);
+      mark(point, 'Exit to the street · then ' + active.step.venue.name);
+    } else if (route.kind === 'road') {
+      // This is the same regional guidance graph and real district gates used
+      // by the existing phone map, not a line drawn across unrelated scenes.
+      navigateTo('venue:' + active.step.venue.id);
+    } else {
+      hud.showToast('No authored road route here. Return to Meridian to continue the song rollout.', 5);
+    }
+  }
+
+  function completeCustomMusicStep(active, receipt) {
+    if (destroyed) return false;
+    const next = callbacks.onCustomMusic?.('advance', { id: active.track.id, stage: active.stage, ...receipt },
+      customMusicContext());
+    if (!next) {
+      hud.showToast('This step was not saved. Try again at the same spot.', 4);
+      return false;
+    }
+    save = next;
+    hud.setSave(save);
+    syncCustomMusicRoute();
+    syncPhone();
+    drawMap();
+    hud.showToast(customMusicActive(save) ? active.step.label + ' · saved' : 'Song rollout complete · +$400 and +8 REP', 4);
+    return true;
+  }
+
+  async function runCustomMusicStep(active) {
+    clearCultureInput();
+    if (active.step.id === 'film') {
+      rolloutDirector?.dispose();
+      rolloutDirector = createAct2Director({
+        // The Director is above the HUD stacking context: the Studio preview
+        // chip otherwise intercepts the Keep button in desktop and touch views.
+        root: document.body, engine, getSubject: () => playerMesh || player,
+        getCameraBounds: () => ({ colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])] }),
+        rollout: { title: active.track.title, onKeep: cut => completeCustomMusicStep(active, { cut }),
+          onClose: () => { clearCultureInput(); if (!destroyed) engine.renderer.domElement.focus?.(); } },
+      });
+      rolloutDirector.open();
+      return;
+    }
+    if (active.step.minimum) {
+      recordingOpen = true;
+      try {
+        const live = active.step.id === 'perform';
+        const take = await mountStudioTake({
+          root: hud.overlayRoot || container, audio,
+          rollout: { title: active.track.title, room: active.step.venue.name, label: active.step.label,
+            keepLabel: live ? 'Close and save the live set' : 'Keep this booth take', minimum: active.step.minimum },
+        });
+        if (take) completeCustomMusicStep(active, { take });
+      } finally {
+        recordingOpen = false;
+        clearCultureInput();
+        if (!destroyed) engine.renderer.domElement.focus?.();
+      }
+      return;
+    }
+    const answers = [];
+    for (const [line, ...choices] of active.step.cues) {
+      const answer = await hud.choose({
+        speaker: active.track.title, line,
+        options: [...choices.map((label, i) => ({ id: 'music-' + i, label })), { id: 'leave', label: 'Step away' }],
+      });
+      if (!answer?.startsWith('music-') || !canRunCustomMusicStage(active, customMusicContext()) || destroyed) return;
+      answers.push(Number(answer.slice(6)));
+    }
+    completeCustomMusicStep(active, { answers });
+  }
+
+  function customMusicObjective() {
+    if (!CUSTOM_MUSIC_TRACKS.length || currentMissionId || pendingWorldMission || hud.dialogueOpen ||
+      furnitureSeat || recordingOpen || cultureOpen() || nearestNpc(1.2)) return false;
+    const active = customMusicActive(save);
+    if (!canRunCustomMusicStage(active, customMusicContext())) return false;
+    setPrompt('Press E · ' + active.step.label + ' · ' + active.track.title);
+    if (interactPressed) {
+      interactPressed = false;
+      void runCustomMusicStep(active);
+    }
+    return true;
+  }
+
   // Choosing a connected mission is a GPS destination, not a level load.
   function requestWorldMission(id) {
     if (run && !completed) {
@@ -6099,10 +6298,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function cultureOpen() {
-    return act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio);
+    return rolloutDirector?.isOpen() || act2Director?.isOpen() || act2Gram?.isOpen() || Boolean(act2Radio);
   }
 
   function closeCulture() {
+    rolloutDirector?.close();
     act2Director?.close();
     act2Gram?.close();
     act2Radio?.close();
@@ -6157,6 +6357,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (app==='cypher'&&districtClosed('cypher')){hud.showToast('Cypher closed while district Heat is 3 stars or higher.',3);return false;}
     if (app === 'radio' || app === 'stream' || app === 'cypher') {
+      worldRadio.setMix({paused:true});
       const cityId = spot?.id || save?.world?.act2Radio?.station ||
         (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
       const releases = readMusic(save).tracks.filter(track => track.status === 'released')
@@ -6166,6 +6367,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         mode: app,
         state: save?.world?.act2Radio,
         releases,
+        catalogPlayer,
+        catalogTracks: catalogTracksFor(app === 'stream' ? 'stream' : 'station'),
         onSave: state => writeCulture('act2Radio', state),
         onDuel: app==='cypher'&&spot?()=>enterPlazaDuel(spot):null,
         onClose: () => { act2Radio = null; clearCultureInput(); },
@@ -6248,7 +6451,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         furnitureBuild||wardrobePanel||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
     hud.togglePhone(false);
     clearCultureInput();
-    radioDialog=openWorldRadio({radio:worldRadio,container:hud.overlayRoot||container,onClose:()=>{
+    catalogPlayer.stop();
+    radioDialog=openWorldRadio({radio:worldRadio,catalogPlayer,catalogTracks:catalogTracksFor('station'),
+      container:hud.overlayRoot||container,onClose:()=>{
       radioDialog=null;clearCultureInput();if(!destroyed)engine.renderer.domElement.focus?.();
     }});
     return Boolean(radioDialog);
@@ -6263,7 +6468,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     radioTick=0;
     const source=nearestRadioSpeaker('range');
     const mute=audio.muted===true||save.settings?.sound===false;
-    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel)||courtBoomboxPlaying;
+    const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel)||courtBoomboxPlaying;
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
     const playing=worldRadio.snapshot().audible;
@@ -6339,6 +6544,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.overlayRoot?.querySelector?.('[data-hub-app="build"]')?.focus();
       }
       return;
+    }
+    if (action === 'customMusicTrack') {
+      const next = callbacks.onCustomMusic?.('track', payload.id, customMusicContext());
+      if (!next) {
+        hud.showToast('Track a song rollout while standing on foot in free roam.', 4);
+        return false;
+      }
+      save = next;
+      hud.setSave(save);
+      hud.togglePhone(false);
+      musicRouteKey = '';
+      syncCustomMusicRoute();
+      syncPhone();
+      drawMap();
+      return true;
     }
     if (action === 'openWardrobe') return requestWardrobe();
     if (action === 'act2Culture') return showCulture(payload.app);
@@ -6583,6 +6803,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function drawMap() {
     if (!sceneInfo?.map) return;
+    musicStreetRoute = currentSceneId === 'scene-district' && navTarget?.id?.startsWith('custom-music:')
+      ? customMusicStreetRoute(sceneInfo.navGraph, mode === 'vehicle' ? vanState : player,
+        customMusicActive(save)?.step.venue, mode === 'vehicle', musicStreetRoute) : null;
     const district=currentHeatDistrict();
     hud.setDistrictHeat?.(HEAT_DISTRICTS[district],heatStars(districtHeat[district]));
     if(currentSceneId===UNDERTOW_SCENE){ hud.drawMinimap({ map:sceneInfo.map,scene:'The Undertow',noFix:true });return; }
@@ -6624,7 +6847,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ],
       objective: objectiveMarker(),
       route: homeMarker && !navTarget ? [{ x: (mode==='vehicle'?vanState:player).x, z:(mode==='vehicle'?vanState:player).z }, ...homeLeg.route]
-        : mode === 'vehicle' ? guidance?.routePoints() || null : null,
+        : musicStreetRoute?.points || (mode === 'vehicle' ? guidance?.routePoints() || null : null),
     });
   }
 
@@ -8557,6 +8780,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function updateCamera(delta, immediate = false) {
+    if (rolloutDirector?.isOpen() && rolloutDirector.update(delta)) return;
     if (act2Director?.isOpen() && act2Director.update(delta)) return;
     const showRoadInstruments=mode==='vehicle' && playerSeated && !photoMode && !cinematicFrame && !observePose;
     if (!showRoadInstruments) hud.updateDrivingData?.(null);
@@ -9277,6 +9501,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       player = { ...player, x: resolved.x, z: resolved.z, heading: vanState.heading, speed: 0 };
       footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
       mode = 'foot';
+      catalogPlayer.stop('car');
       audio.stopEngine();
       cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
       setVehicleCamera('chase', { announce: false });
@@ -9299,6 +9524,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       to: { x: exitLocalX, y: seat.y, z: seat.z },
       world: { x: resolved.x, z: resolved.z },
     };
+    catalogPlayer.stop('car');
     audio.door();
     return true;
   }
@@ -9437,6 +9663,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       venueId: inviteDoor.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
     })) {
       setPrompt('Press E to enter Studio 808 · Digital Mindset');
+      if (interactPressed) enterVenue(inviteDoor.id);
+      return;
+    }
+    const musicDestination = CUSTOM_MUSIC_TRACKS.length && !currentMissionId && !pendingWorldMission &&
+      customMusicActive(save)?.step.venue;
+    if (musicDestination && inviteDoor?.id === musicDestination.id) {
+      setPrompt('Press E to enter ' + inviteDoor.name + ' · song rollout');
       if (interactPressed) enterVenue(inviteDoor.id);
       return;
     }
@@ -9982,9 +10215,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (destroyed) return;
     if (approvedOnly && !playerFigure) return;
+    syncCatalogPlayback();
     if (coopPeers.length) guests.update(coopPose(), coopPeers, delta, engineElapsed);
     resumeCompletedMission();
     refreshWorldMissionRoute();
+    if (CUSTOM_MUSIC_TRACKS.length) syncCustomMusicRoute();
     // First real frame: the scene is built and the player is planted, so the
     // overlay can go. Guarded because a scene swap re-enters the loop.
     if (!firstFrameSeen) {
@@ -10371,7 +10606,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
       syncPhone();
     }
-    if (navTarget && distance(player, navTarget) <= (navTarget.radius || 6)) {
+    if (navTarget && !navTarget.id?.startsWith('custom-music:') && distance(player, navTarget) <= (navTarget.radius || 6)) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
       navTarget = null;
       drawMap();
@@ -10575,12 +10810,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
-    radioDialog?.close?.();worldRadio.destroy();foley.reset();
+    radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
     wardrobePanel?.close?.();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
     stopMogulAudio();
     closeCulture();
+    catalogControls?.destroy();
+    catalogPlayer.stop();
+    rolloutDirector?.dispose();
     act2Director?.dispose();
     act2Gram?.dispose();
     streetballPanel?.close();

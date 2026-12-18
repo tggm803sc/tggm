@@ -86,7 +86,7 @@ function makeScore(music, destinationStream = false) {
 
 const labelLens = { wide: 'Wide', standard: 'Normal', portrait: 'Portrait' };
 
-export function createAct2Director({ root = document.body, engine, getSubject, getCameraBounds, onClip } = {}) {
+export function createAct2Director({ root = document.body, engine, getSubject, getCameraBounds, onClip, rollout = null } = {}) {
   if (!engine?.camera || !engine?.scene || !engine?.renderer) throw new TypeError('Director requires a live game engine.');
   const camera = engine.camera;
   const panel = document.createElement('section');
@@ -122,7 +122,7 @@ export function createAct2Director({ root = document.body, engine, getSubject, g
   }
   const title = field('title', 'Take title', document.createElement('input'));
   title.maxLength = 72;
-  title.value = 'Studio 808 Take';
+  title.value = rollout?.title || 'Studio 808 Take';
   const format = select('format', 'Format', DIRECTOR_FORMATS, 'music');
   const music = select('music', 'Backing track', DIRECTOR_BACKING, 'silent');
   const shot = select('shot', 'Camera move', DIRECTOR_SHOTS, 'dolly-in');
@@ -146,7 +146,7 @@ export function createAct2Director({ root = document.body, engine, getSubject, g
   meter.value = 0;
   panel.append(meter);
   const info = document.createElement('p');
-  info.textContent = 'Roll a take to capture your camera and lighting changes. Replay restages them here; video saves the rendered scene.';
+  info.textContent = rollout ? 'Frame the location and roll for at least one second. Keep the cut in this career; nothing is uploaded.' : 'Roll a take to capture your camera and lighting changes. Replay restages them here; video saves the rendered scene.';
   panel.append(info);
   const importer = document.createElement('input');
   importer.type = 'file';
@@ -197,10 +197,13 @@ export function createAct2Director({ root = document.body, engine, getSubject, g
     byName('roll').disabled = locked;
     byName('stop').disabled = !locked;
     for (const name of ['replay', 'replay-file', 'video-file', 'share']) {
-      byName(name).disabled = !lastTake || locked || (name === 'share' && (shared || !onClip));
+      const item = byName(name);
+      if (item) item.disabled = !lastTake || locked || (name === 'share' && (shared || !onClip));
     }
-    byName('import').disabled = locked;
-    title.disabled = format.disabled = music.disabled = locked;
+    const importButton = byName('import');
+    if (importButton) importButton.disabled = locked;
+    if (rollout) byName('keep-rollout').disabled = locked || !lastTake || lastTake.durationMs < 1000;
+    title.disabled = format.disabled = music.disabled = locked || Boolean(rollout);
     for (const el of [shot, lighting, lens, azimuth]) el.disabled = locked && mode !== 'rolling';
     panel.dataset.directorMode = mode;
   }
@@ -260,6 +263,7 @@ export function createAct2Director({ root = document.body, engine, getSubject, g
     }
     previousFocus?.focus?.({ preventScroll: true });
     previousFocus = null;
+    rollout?.onClose?.();
     return true;
   }
 
@@ -408,6 +412,13 @@ export function createAct2Director({ root = document.body, engine, getSubject, g
       note('Camera replay posted to the in-game feed.');
     } catch { note('The feed could not save this take.'); }
   });
+  if (rollout) {
+    for (const name of ['replay-file', 'video-file', 'import', 'share']) byName(name).remove();
+    button('keep-rollout', 'Keep this location cut', () => {
+      if (!lastTake || !rollout.onKeep?.(lastTake)) return note('This cut could not be saved.');
+      close();
+    });
+  }
   importer.addEventListener('change', async () => {
     const file = importer.files?.[0];
     importer.value = '';

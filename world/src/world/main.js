@@ -1,4 +1,5 @@
 import { settleMeteredFuel } from './garage-metered-fuel.js';
+import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { finishChesterCooking } from './life/home-cooking.js';
 import './game/world-radio.css';
 import { worldRadioStation } from './game/world-radio-program.js';
@@ -1562,6 +1563,15 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onCustomMusic: (operation, payload, context) => {
+        const previous = RUNTIME.save;
+        const next = operation === 'track' ? trackCustomMusicRollout(previous, payload, context)
+          : operation === 'advance' ? advanceCustomMusicRollout(previous, payload, context) : null;
+        if (!next || next === previous) return next;
+        RUNTIME.save = next;
+        if (!persistSave().ok) { RUNTIME.save = previous; return null; }
         return RUNTIME.save;
       },
       onVenue: ({ venueId, state, cash = 0, reputation = 0, xp = 0 }) => {
