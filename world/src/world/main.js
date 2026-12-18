@@ -1,11 +1,10 @@
+import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
-import './game/motors-yard-panel.css';
-import { awardLowriderAppeal } from './game/motors-hydraulics.js';
-import { applyMotorsYardAction } from './motors-yard.js';
-import { bankStreetStyle } from './game/street-bundle-controls.js';
+import { applyDarkDays } from './story/dark-days.js';
 import { finishChesterCooking } from './life/home-cooking.js';
 import './game/world-radio.css';
 import { worldRadioStation } from './game/world-radio-program.js';
+import { applyCrewHangout } from './crew-hangouts.js';
 import { addWorldReaction, recordReleasedTracks, recordCypherWin, recordPickupWin, recordI77Milestone } from './life/world-reactions.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
@@ -2046,11 +2045,26 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onCrewHangout: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyCrewHangout(previous,action,payload,context);
+        if(!result.ok) return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt?.message || 'The meetup could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
       onStreetballFinish: (game) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
-        RUNTIME.save = recordPickupWin(result.save, game);
+        const planId=game.crewGuest?.id;
+        const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
+        RUNTIME.save = recordPickupWin(social?.ok ? social.save : result.save, game);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -2088,6 +2102,30 @@ function startGame(missionId, options = {}) {
           return { ok: false, reason: receipt.message || 'The convoy result could not be saved.' };
         }
         return { ...result, save: RUNTIME.save };
+      },
+      onNextAlbums: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyNextAlbums(previous,action,payload,context);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'The chapter could not be saved; nothing changed.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onDarkDays: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyDarkDays(previous,action,payload,context);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'Dark Days could not save; nothing changed.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onWorldTour: (action,payload,context) => {
         const previous=RUNTIME.save;
@@ -2734,31 +2772,6 @@ function startGame(missionId, options = {}) {
         RUNTIME.session?.syncPhone?.();
       },
       onWildTick: (payload) => handleWildTick(payload),
-      onMotorsAppeal: (context) => {
-        const previous=RUNTIME.save;
-        const next=awardLowriderAppeal(previous,context);
-        if(!next)return null;
-        RUNTIME.save=next;
-        if(!persistSave()?.ok){RUNTIME.save=previous;return null;}
-        return RUNTIME.save;
-      },
-      onMotorsYardAction: (request) => {
-        const previous=RUNTIME.save;
-        const result=applyMotorsYardAction(previous,request);
-        if(!result?.ok||result.save===previous)return result;
-        RUNTIME.save=result.save;
-        if(!persistSave()?.ok){RUNTIME.save=previous;return {ok:false,line:'Yard work was not saved.'};}
-        return {...result,save:RUNTIME.save};
-      },
-      onStreetStyle: (receipts,context) => {
-        const previous=RUNTIME.save;
-        const reward=bankStreetStyle(previous,receipts,context);
-        if(!reward)return null;
-        RUNTIME.save=reward.save;
-        const written=persistSave();
-        if(!written?.ok){RUNTIME.save=previous;return null;}
-        return {...reward,save:RUNTIME.save};
-      },
       onVehicle: ({ vehicleId, meters }) => {
         // Moving Day: the first metres on the road finish the chapter.
         if (meters > 0 && !awaitingStarterGarageDeparture(RUNTIME.save)) markMovingDay('leave');
@@ -2903,7 +2916,6 @@ function startGame(missionId, options = {}) {
     phoneRead: (contactId) => session.phoneAction('readThread', { contactId }),
     promptTap: () => session.tapInteract(),
     decorateHouse: () => session.openDecorateHome(),
-    streetAction:id=>session.streetControlAction(id),
     camera: () => session.cycleVehicleCamera(),
     drivingView: (active) => session.setDrivingView(active),
     save: () => {
