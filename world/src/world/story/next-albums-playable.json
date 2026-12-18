@@ -1,0 +1,78 @@
+{
+  "title": "Music Chapters 2 & 3",
+  "source": "provisional-title-inspired-gameplay",
+  "chapters": [
+    {
+      "id": "chapter-2",
+      "title": "Music Chapter 2",
+      "missions": [
+        {
+          "id": "dark-spirits",
+          "title": "Dark Spirits",
+          "verse": { "place": "studio-808", "line": "Jordan opens the session with two possibilities: let the first idea stand, or make room for a tighter second pass.", "options": [["mark-intro", "Mark the opening idea"]] },
+          "hook": { "place": "studio-808", "line": "Keep the first take private, or take it to a small listening room?", "options": [["keep-raw", "Keep the raw take"], ["test-room", "Test the room"]] },
+          "branches": {
+            "keep-raw": { "place": "studio-booth", "line": "Keep the opening loose and commit to a second take before showing anyone.", "stages": [["leaving-space", "Leave space behind the opening"], ["file-take", "File the private rough take"]], "effect": ["private-take", "Private rough take"], "rep": 1 },
+            "test-room": { "place": "crown-records", "line": "Take the rough to the listening room and check how it opens for a first-time listener.", "stages": [["check-intro", "Mark the first entrance"], ["file-feedback", "File the listening room notes"]], "effect": ["listening-notes", "Listening room notes"], "rep": 2 }
+          }
+        },
+        {
+          "id": "demons-never-die",
+          "title": "Demons Never Die",
+          "verse": { "place": "meridian-diner", "line": "At a diner break, Jordan writes down one unresolved idea instead of forcing it into the track.", "options": [["note-idea", "Write down what still pulls at the track"]] },
+          "hook": { "place": "meridian-diner", "line": "Take the notes back to Chester or work through them in the booth?", "options": [["home-reset", "Reset at home"], ["booth-reset", "Work it through in the booth"]] },
+          "branches": {
+            "home-reset": { "place": "chester-home", "line": "At the family table, make a clean plan without charging studio time.", "stages": [["sort-notes", "Sort the notebook"], ["save-home-plan", "Keep the home reset plan"]], "effect": ["home-reset", "Home reset plan"], "rep": 1 },
+            "booth-reset": { "place": "studio-booth", "line": "Use a focused booth revision to turn the unfinished idea into something Jordan can keep.", "stages": [["mark-revision", "Mark the revision cue"], ["book-revision", "Commit to the revision · $30"]], "effect": ["booth-revision", "Booth revision cue sheet"], "cost": 30, "rep": 3 }
+          }
+        },
+        {
+          "id": "turn-your-demons-2-diamonds",
+          "title": "Turn Your Demons 2 Diamonds",
+          "verse": { "place": "studio-808", "line": "Jordan sorts the Chapter 2 material into the pieces worth keeping and the choices worth carrying forward.", "options": [["sort-material", "Pick the strongest material"]] },
+          "hook": { "place": "studio-808", "line": "Spend on an independent production pass, or present a compact showcase cut?", "options": [["polish", "Polish independently"], ["showcase", "Prepare a showcase cut"]] },
+          "branches": {
+            "polish": { "place": "studio-booth", "line": "Compare the draft against the plan and confirm the independent production pass.", "stages": [["check-details", "Check the transitions"], ["confirm-master-plan", "Keep the independent plan · $50"]], "effect": ["independent-plan", "Independent production plan"], "cost": 50, "rep": 4 },
+            "showcase": { "place": "the-crown", "line": "Walk the stage and make a short set plan. This is a rehearsal, not a booked concert.", "stages": [["walk-stage", "Walk the stage marks"], ["keep-showcase-set", "Save the showcase rehearsal plan"]], "effect": ["showcase-plan", "Showcase rehearsal plan"], "rep": 2 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "chapter-3",
+      "title": "Music Chapter 3",
+      "missions": [
+        {
+          "id": "superstar-status",
+          "title": "Superstar Status",
+          "verse": { "place": "crown-records", "line": "Jordan pulls the Chapter 2 result into a fresh set plan. The opening should say what the rest of the set can deliver.", "options": [["write-set", "Start a new set plan"]] },
+          "hook": { "place": "crown-records", "line": "Run a bigger room rehearsal or get one small room’s response first?", "options": [["big-room", "Rehearse the big room"], ["small-room", "Keep the first room small"]] },
+          "branches": {
+            "big-room": { "place": "the-crown", "line": "Test the opening and close before promising a full show.", "stages": [["check-open", "Check the opener"], ["keep-big-set", "Save the big-room rehearsal · $40"]], "effect": ["big-room-set", "Big-room rehearsal notes"], "cost": 40, "rep": 4 },
+            "small-room": { "place": "studio-808", "line": "Use the control room to check the shorter set without buying larger-room time.", "stages": [["check-short-set", "Run the short cue sequence"], ["keep-short-set", "Save the short-room set"]], "effect": ["short-room-set", "Short-room set list"], "rep": 2 }
+          }
+        },
+        {
+          "id": "star-and-money",
+          "title": "Star & Money",
+          "verse": { "place": "meridian-diner", "line": "Jordan uses a table and a notebook to put the work and the money on separate pages.", "options": [["check-budget", "Open the rollout budget"]] },
+          "hook": { "place": "meridian-diner", "line": "Pay for a production pass now or keep the budget lean and collect feedback?", "options": [["reinvest", "Reinvest in production"], ["keep-lean", "Keep the rollout lean"]] },
+          "branches": {
+            "reinvest": { "place": "studio-booth", "line": "Check the plan and confirm the spend only if the career balance can cover it.", "stages": [["review-budget", "Review the production checklist"], ["pay-budget", "Confirm the production spend · $60"]], "effect": ["production-budget", "Funded production checklist"], "cost": 60, "rep": 5 },
+            "keep-lean": { "place": "crown-records", "line": "Carry the draft to the listening room and use the notes instead of extra production time.", "stages": [["listen-first", "Compare the opening and transition"], ["file-lean-plan", "File the no-spend plan"]], "effect": ["lean-rollout", "No-spend rollout notes"], "rep": 2 }
+          }
+        },
+        {
+          "id": "family-ties-2",
+          "title": "Family Ties 2",
+          "verse": { "place": "chester-home", "line": "Jordan comes back to the family table with the chapter’s notes and writes down what’s worth bringing home.", "options": [["write-dedication", "Write a dedication in the notebook"]] },
+          "hook": { "place": "chester-home", "line": "Keep the chapter’s close at home, or carry that dedication into the studio?", "options": [["keep-home", "Close the chapter at home"], ["dedicate-session", "Bring the dedication to Studio 808"]] },
+          "branches": {
+            "keep-home": { "place": "chester-home", "line": "Make the final note at the family table; it stays with this career.", "stages": [["read-dedication", "Read the dedication"], ["save-family-note", "Keep the family notebook entry"]], "effect": ["family-notebook", "Family notebook entry"], "rep": 3 },
+            "dedicate-session": { "place": "studio-808", "line": "Carry the dedication into the control room and leave it with the finished chapter plan.", "stages": [["mark-dedication", "Mark the dedication cue"], ["save-studio-note", "Keep the dedication cue sheet"]], "effect": ["dedication-cue", "Studio dedication cue sheet"], "rep": 3 }
+          }
+        }
+      ]
+    }
+  ]
+}
