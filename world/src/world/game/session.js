@@ -1,3 +1,4 @@
+import { releaseArcsBoard, releaseArcCanInteract, releaseArcScene } from '../story/release-arcs.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
@@ -5477,6 +5478,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : null;
     const view = { ...save, world: { ...save.world, hour: cityHour, day: cityDay } };
     const careerLoop = careerLoopView(save, { hour: cityHour, day: cityDay });
+    const albumChapters = nextAlbumsBoard(save);
     hud.setPhoneData({
       hour: cityHour,
       day: cityDay,
@@ -5501,7 +5503,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       darkDays:darkDaysBoard(save),
-      nextAlbums:nextAlbumsBoard(save),
+      nextAlbums:albumChapters,
+      releaseArcs:releaseArcsBoard(save, albumChapters),
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
         musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
         journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
@@ -6580,16 +6583,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       reachable:Boolean(point&&distance(player,point)<=(point.radius??2))};
   }
 
-  function guideNextAlbums(){
-    const beat=nextAlbumsScene(save);
+  const sequelBridge = { routeId:'next-albums', scene:nextAlbumsScene, allows:nextAlbumsCanInteract, callback:'onNextAlbums' };
+  const releaseBridge = { routeId:'release-arc', scene:releaseArcScene, allows:releaseArcCanInteract, callback:'onReleaseArc' };
+
+  function guideNextAlbums(bridge=sequelBridge){
+    const beat=bridge.scene(save);
     if(!beat||currentMissionId)return false;
     const {target}=beat,point=nextAlbumsPoint(beat);
     if(currentSceneId===target.sceneId&&point){
-      navTarget={id:'next-albums',x:point.x,z:point.z,radius:point.radius??2,label:target.name};
+      navTarget={id:bridge.routeId,x:point.x,z:point.z,radius:point.radius??2,label:target.name};
       hud.togglePhone(false);drawMap();syncPhone();return true;
     }
     if(sceneInfo?.venue){
-      hud.showToast('Step out to the street to route to the next chapter location.',4);
+      hud.showToast('Step out to the street to route to '+target.name+'.',4);
       return false;
     }
     if(target.venue)return navigateTo('venue:'+target.venue);
@@ -6597,8 +6603,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return false;
   }
 
-  function writeNextAlbums(action,payload={}){
-    const result=callbacks.onNextAlbums?.(action,payload,nextAlbumsContext());
+  function writeNextAlbums(action,payload={},bridge=sequelBridge){
+    const result=callbacks[bridge.callback]?.(action,payload,nextAlbumsContext(bridge.scene(save)));
     if(result?.ok&&result.save){save=result.save;hud.setSave(save);syncPhone();}
     if(result?.line||result?.reason)hud.showToast(result.line??result.reason,4);
     return result;
@@ -6608,8 +6614,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(nextAlbumsOverlay){nextAlbumsOverlay();nextAlbumsOverlay=null;keys.clear();}
   }
 
-  function openNextAlbums(beat){
-    if(!hud.overlayRoot||!nextAlbumsCanInteract(beat,nextAlbumsContext(beat)))return;
+  function openNextAlbums(beat,bridge){
+    if(!hud.overlayRoot||!bridge.allows(beat,nextAlbumsContext(beat)))return;
     closeNextAlbums();keys.clear();
     nextAlbumsOverlay=mountDarkDaysScene({
       container:hud.overlayRoot,title:beat.mission.title,
@@ -6618,11 +6624,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       onCancel:closeNextAlbums,
       onSelect(id){
         closeNextAlbums();
-        const current=nextAlbumsScene(save);
+        const current=bridge.scene(save);
         if(current?.mission.id!==beat.mission.id||current.step!==beat.step||current.place!==beat.place)return;
-        if(writeNextAlbums('select',{id})?.ok){
-          if(navTarget?.id==='next-albums')navTarget=null;
-          drawMap();syncPhone();
+        if(writeNextAlbums('select',{id},bridge)?.ok){
+          if(navTarget?.id===bridge.routeId)navTarget=null;
+          // Release arcs refresh the indoor pin automatically when the next
+          // task stays in the room. The phone routes cross-venue objectives.
+          const next=bridge.scene(save);
+          if(bridge===releaseBridge&&next?.target?.sceneId===currentSceneId)guideNextAlbums(bridge);
+          else { drawMap();syncPhone(); }
         }
       },
     });
@@ -6631,18 +6641,26 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function nextAlbumsWorldObjective(){
     if(mode!=='foot'||hud.dialogueOpen||hud.phoneOpen||hud.paused||familyMeal.active||kitchenActive()||furnitureApproach)
       return false;
-    const beat=nextAlbumsScene(save);
-    if(!nextAlbumsCanInteract(beat,nextAlbumsContext(beat)))return false;
+    const sequel = nextAlbumsScene(save);
+    const bridge = sequel ? sequelBridge : releaseBridge;
+    const beat = sequel ?? releaseArcScene(save);
+    if(!bridge.allows(beat,nextAlbumsContext(beat)))return false;
     setPrompt('Press E · '+beat.mission.title+': '+beat.step);
-    if(interactPressed){interactPressed=false;openNextAlbums(beat);}
+    if(interactPressed){interactPressed=false;openNextAlbums(beat,bridge);}
     return true;
   }
 
   function phoneAction(action, payload = {}) {
-    if(action==='nextAlbums'){
-      if(payload.kind==='route')return guideNextAlbums();
+    if(action==='nextAlbums'||action==='releaseArc'){
+      const bridge=action==='nextAlbums'?sequelBridge:releaseBridge;
+      if(payload.kind==='route')return guideNextAlbums(bridge);
+      if(payload.kind==='cancel'&&bridge===releaseBridge){
+        if(!writeNextAlbums('cancel',{id:payload.id},bridge)?.ok)return false;
+        if(navTarget?.id===bridge.routeId)navTarget=null;
+        drawMap();syncPhone();return true;
+      }
       if(payload.kind!=='track')return false;
-      if(writeNextAlbums('track',{id:payload.id})?.ok){guideNextAlbums();return true;}
+      if(writeNextAlbums('track',{id:payload.id},bridge)?.ok){guideNextAlbums(bridge);return true;}
       return false;
     }
     if(action==='planCrewHangout')return applyCrewAction('plan',payload);

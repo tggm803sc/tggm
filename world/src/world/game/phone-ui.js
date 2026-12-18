@@ -970,12 +970,29 @@ function renderCustomMusic(data, act) {
   );
 }
 
-function darkDaysIndex(){
+function darkDaysIndex(board,act){
+  const groups=board?.groups??releaseIndex.groups.map(group=>({name:group.name,rows:group.releases.map(title=>({title,kind:'rotation'}))}));
   const index=h('details',{class:'w-phone-card'},
-    h('summary',{text:'The Dark Days · Release library'}),
-    h('p',{class:'w-phone-sub',text:'Suggested uses for 21 verified release titles. Album/EP metadata is not a playable track list.'}),
-    ...releaseIndex.groups.map(group=>h('section',{},h('h4',{text:group.name}),
-      h('ul',{class:'w-phone-list'},...group.releases.map(title=>h('li',{text:title}))))));
+    h('summary',{text:'Yung Superstar · 21-release library'}),
+    h('p',{class:'w-phone-sub',text:'Original game stories and gigs inspired by release titles, not lyric adaptations. No recordings are included.'}),
+    board?h('h4',{text:'Release story & gigs · '+board.completed+'/'+board.total+' complete'}):null,
+    board&&!board.unlocked?h('p',{class:'w-phone-sub',text:'Finish Music Chapters 2 & 3 to unlock the new release arcs.'}):null,
+    board?.active?h('div',{class:'w-mission-row'},
+      h('strong',{text:board.active.title+' · '+board.active.place}),
+      h('span',{class:'w-phone-sub',text:board.active.label}),
+      h('button',{class:'w-btn',type:'button',text:'Route current release',onclick:()=>act('releaseArc',{kind:'route'})}),
+      h('button',{class:'w-btn',type:'button',text:'Untrack release',onclick:()=>act('releaseArc',{kind:'cancel',id:board.active.id})})):null,
+    ...groups.map(group=>h('section',{},h('h4',{text:group.name}),
+      ...group.rows.map(row=>h('div',{class:'w-mission-row'},
+        h('strong',{text:row.title}),
+        h('span',{class:'w-phone-sub',text:row.kind==='canonical'?'Existing story · '+row.chapter:
+          row.kind==='rotation'?'Radio / boombox listing · no bundled recording':
+          row.receipt?.effect??(row.state==='locked'?'Unlock after '+row.lockedBy:
+            row.state==='active'?'Tracked':row.state==='waiting'?'Finish or untrack the active release':
+            row.kind==='story'?'Release story · Verse → Hook → Consequence':'Side gig · Verse → Hook → Consequence')}),
+        row.state==='available'?h('button',{class:'w-btn',type:'button',text:'Track '+row.title,
+          onclick:()=>act('releaseArc',{kind:'track',id:row.id})}):null)))));
+  index.open=Boolean(board?.active);
   index.append(mountDarkDaysLocalAudio(index.ownerDocument));
   return index;
 }
@@ -1020,7 +1037,7 @@ function renderMissions({ data, act }) {
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
   const music = renderCustomMusic(data, act);
   if (music) wrap.append(music);
-  if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex());
+  if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex(data.releaseArcs,act));
   if(data.nextAlbums)wrap.append(nextAlbumsCard(data.nextAlbums,act));
   if (data.missions.nextStory && !active) {
     wrap.append(h('div', { class: 'w-phone-card' },
