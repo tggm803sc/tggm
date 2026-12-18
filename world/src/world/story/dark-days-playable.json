@@ -1,0 +1,67 @@
+{
+  "id": "the-dark-days",
+  "title": "The Dark Days",
+  "artist": "Yung Superstar",
+  "missions": [
+    {
+      "id": "digital-mindset",
+      "title": "Digital Mindset (432 Hz)",
+      "verse": {"place":"studio", "line":"Meet Maya at Studio 808. Mark your first cue, choose the mix, and save the take under your own name.", "options":[["raw","Mark the first hook · keep the room in the mix"],["clean","Mark the count-in · pull the vocal forward"]]},
+      "hook": {"place":"studio", "line":"The take is saved. Where does your name go next?", "options":[["old-spot","Go back to the old spot"],["own-door","Put your name on your own door"]]},
+      "branches": {
+        "old-spot":{"place":"chester-cypher","line":"Tariq called you back to Chester. Meet him at the old spot to unlock the Crew Delivery gig.","caller":"tariq-vaughn","gig":"Crew Delivery","rep":2,"cash":40},
+        "own-door":{"place":"studio","line":"Maya called with an opening. Take the keys to your own session to unlock the Independent Booth gig.","caller":"maya-osei","gig":"Independent Booth","rep":1,"cash":60}
+      }
+    },
+    {
+      "id": "got-the-time",
+      "title": "Got The Time (432 Hz)",
+      "verse": {"place":"cargo","line":"Meet Tariq's delivery at the airport. Check the freight before the booth window opens.","options":[["check-freight","Check and sign for the delivery"]]},
+      "hook": {"place":"cargo","line":"You have 90 in-game minutes to get to the booth. Who gets your time?","options":[["back-crew","Back the crew · finish the handoff before booth time"],["solo-shortcut","Take the solo shortcut · go straight to the booth"]]},
+      "branches":{
+        "back-crew":{"via":"meridian-diner","place":"studio","line":"Make the crew handoff at Meridian Diner, then check in at Studio 808 before time runs out.","gig":"Crew Night Shift","rep":4,"cash":100},
+        "solo-shortcut":{"place":"studio","line":"Check in at Studio 808 before the booth window closes. The crew will remember you skipped their stop.","gig":"Solo Booth Slot","rep":0,"cash":140}
+      }
+    },
+    {
+      "id":"hurt-my-soul",
+      "title":"Hurt My Soul (432 Hz)",
+      "verse":{"place":"studio","line":"Static Order is putting pressure on the room. Decide what your first line needs to do.","options":[["ground","Write a grounded opening"],["answer","Write a direct answer"]]},
+      "hook":{"place":"studio","line":"You can answer on a clean take, or meet them in the circle.","options":[["vocal-booth","Answer from the Studio 808 vocal booth"],["cypher-plaza","Answer live at Cypher Street Plaza"]]},
+      "branches":{
+        "vocal-booth":{"place":"booth","line":"Cut the response in the booth. Deliver each called cue in order.","pattern":[1,0,2,1,2,0],"gig":"Booth Response","rep":3,"cash":90},
+        "cypher-plaza":{"place":"charlotte-cypher","line":"Face Static Order in the circle. Hit the response cues the crowd calls for.","pattern":[2,1,0,2,0,1,2,0],"gig":"Plaza Response","rep":6,"cash":75}
+      }
+    },
+    {
+      "id":"what-is-l-u-v",
+      "title":"What Is L-U-V (432 Hz)",
+      "verse":{"place":"home","line":"Check in at the family table before you make plans for the night.","options":[["check-in","Hear Denise out"]]},
+      "hook":{"place":"home","line":"You can eat with the family or spend the night making progress at Studio 808.","options":[["family-meal","Sit down with the family"],["overnight-lock-in","Commit to an overnight studio lock-in"]]},
+      "branches":{
+        "family-meal":{"place":"home","line":"Use the regular meal interaction at the table. Once the meal is finished, check back in here.","proof":"meal","gig":"Family Table Check-in","rep":5,"cash":25},
+        "overnight-lock-in":{"place":"booth","line":"Return to the booth after 9 p.m. and finish the overnight cue run before dawn.","proof":"night","pattern":[0,2,1,0,2,1,1,0],"gig":"After-hours Session","rep":2,"cash":125}
+      }
+    },
+    {
+      "id":"heart-racing-demon-chasing",
+      "title":"Heart Racing Demon Chasing (432 Hz)",
+      "verse":{"place":"studio","line":"Check the route sheet before the night run. A clean finish matters more than a fast one.","options":[["inspect-route","Inspect the route and checkpoint order"]]},
+      "hook":{"place":"studio","line":"Choose a night route. Each uses the regular car controls and its own checkpoints.","options":[["undertow","Run The Undertow tunnels"],["i77-north","Run I-77 North"]]},
+      "branches":{
+        "undertow":{"place":"drive","line":"Night only. Use the marked Undertow checkpoints in order.","proof":"drive","gig":"Undertow Night Circuit","rep":5,"cash":165},
+        "i77-north":{"place":"drive","line":"Night only. Follow the I-77 North checkpoints in order.","proof":"drive","gig":"Northbound Night Circuit","rep":4,"cash":140}
+      }
+    },
+    {
+      "id":"goals",
+      "title":"Goals (32 Hz)",
+      "verse":{"place":"studio","line":"You've made it through the chapter. Decide what the next act needs more: a stronger record or a room full of people.","options":[["budget","Review the release budget"]]},
+      "hook":{"place":"studio","line":"Choose a budget. You will only be charged after confirming the actual booking.","options":[["pro-studio","Book pro Studio 808 time · $80"],["listening-session","Host a listening session · $30"]]},
+      "branches":{
+        "pro-studio":{"place":"studio","line":"Confirm the $80 booking at Studio 808. This opens the Record First act path.","cost":80,"gig":"Record First","nextAct":"record-first","rep":2},
+        "listening-session":{"place":"the-current","line":"Confirm a $30 listening session at The Current. This opens the Audience First act path.","cost":30,"gig":"Audience First","nextAct":"audience-first","rep":6}
+      }
+    }
+  ]
+}
