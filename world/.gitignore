@@ -25,3 +25,6 @@ studio-cloud/.env
 
 # Local Studio screenshots and model reports
 /.tgg-studio-qa/
+
+# Private localhost-only recordings, never a deploy or Git input.
+/public/audio/tgg-catalog/

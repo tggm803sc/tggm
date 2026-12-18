@@ -1,0 +1,14 @@
+{
+  "kind": "editorial-release-index",
+  "sources": [
+    "https://music.apple.com/us/artist/yung-superstar/509039237",
+    "https://music.apple.com/us/album/music-and-numbers-ep/1465446711",
+    "https://music.amazon.com/artists/B007IGPXC4/yung-superstar",
+    "https://audiomack.com/yung-superstar/album/turn-your-demons-2-diamonds"
+  ],
+  "groups": [
+    {"name":"Story Missions","releases":["Dark Spirits","Demons Never Die","The Demon Inside","Turn Your Demons 2 Diamonds","Family Ties 2","Free Me"]},
+    {"name":"Side Gigs / Cyphers / Club Shows","releases":["Superstar Status","Star & Money","Music and Numbers","Demon House","Can't Tune Me Out","Party of the Year (feat. Yon Cali & Live Sosa)","Feeling Like a OG (feat. Lord G)"]},
+    {"name":"Radio & Boombox","releases":["The Drug Store","Drugs and Evil Girls","Cloud 9","Let Her Know (feat. Juice)","Ounces","Xmas","Happy Danksgiving","Devils and Demons"]}
+  ]
+}

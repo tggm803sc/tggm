@@ -16,6 +16,7 @@ import { missionAvailable } from './progression.js';
 import { refuelQuote, repairQuote } from './garage.js';
 import { resaleValue } from './dealership.js';
 import { INDUSTRY_HOSTS, relationshipRecord } from './relationships.js';
+import { CREW_HANGOUT_CONTACTS } from './crew-hangouts.js';
 
 export const PHONE_SECTIONS = [
   { id: 'contacts', label: 'Contacts', icon: '☰' },
@@ -45,6 +46,7 @@ export const CONTACT_IDS = [
   'rome-castellanos',
   'ivy-sloane',
   'harlan-voss',
+  ...Object.keys(CREW_HANGOUT_CONTACTS).filter(id=>CREW_HANGOUT_CONTACTS[id].contact),
 ];
 
 const CONTACT_EXTRA = {
@@ -135,6 +137,8 @@ const REPLIES = {
 
 /** Three tap-friendly replies per contact, so a phone can answer without a keyboard. */
 export const QUICK_REPLIES = {
+  'ray-stackhouse': ['Can we meet up?', 'I’ll check in soon.'],
+  'denise-stackhouse': ['Can we meet up?', 'I’ll call you soon.'],
   'tariq-vaughn': ['On my way.', 'Gate 9 or the long way?', 'Crate is loaded.'],
   'maya-osei': ['I have the loop.', 'Give me an hour.', 'What time is the room free?'],
   'zara-kade': ['Put me on the list.', 'Four tracks, no filler.', 'What does the door pay?'],
@@ -197,8 +201,8 @@ export function ensurePhone(save, at = Date.now()) {
 
 export function contactRecords(save = null) {
   return CONTACT_IDS.map((id, index) => {
-    const character = characterById(id);
-    const extra = CONTACT_EXTRA[id] || {};
+    const character = contactById(id);
+    const extra = CONTACT_EXTRA[id] || (Object.hasOwn(CREW_HANGOUT_CONTACTS,id) ? CREW_HANGOUT_CONTACTS[id].contact : null) || {};
     return {
       id,
       name: character?.name || id,
@@ -237,7 +241,7 @@ function replyFor(contactId, count) {
 export function sendMessage(save, contactId, text, at = Date.now()) {
   const phone = readPhone(save);
   const clean = String(text || '').trim().slice(0, 240);
-  if (!clean || !contactById(contactId)) return { save, thread: threadFor(phone, contactId) };
+  if (!clean || contactId==='dante-story' || !contactById(contactId)) return { save, thread: threadFor(phone, contactId) };
   const existing = threadFor(phone, contactId);
   const thread = existing
     ? { ...existing, messages: [...existing.messages] }
@@ -317,13 +321,15 @@ export function logCall(save, contactId, at = Date.now()) {
   const contact = contactById(contactId);
   const phone = readPhone(save);
   if (!contact) return { save, line: null, phone };
-  const line = REPLIES[contactId]?.[(phone.calls.length + 1) % 3] || 'Call me later.';
+  const line = contactId === 'dante-story' ? 'Connected · meetup options available.' : REPLIES[contactId]?.[(phone.calls.length + 1) % 3] ||
+    (Object.hasOwn(CREW_HANGOUT_CONTACTS,contactId) ? 'I’m here. Want to make a plan?' : 'Call me later.');
   const calls = [...phone.calls, { id: `call-${at}`, contactId, at, line }].slice(-30);
   return { save: withPhone(save, { ...phone, calls }), line, phone: { ...phone, calls } };
 }
 
 export function contactById(id) {
-  return CHARACTERS.find((character) => character.id === id) || null;
+  const crew=Object.hasOwn(CREW_HANGOUT_CONTACTS,id) ? CREW_HANGOUT_CONTACTS[id].contact : null;
+  return CHARACTERS.find((character) => character.id === id) || (crew ? {...crew,id} : null);
 }
 
 export function pushAlert(save, { kind = 'event', title, body, section = 'alerts', at = Date.now() }) {
