@@ -1,9 +1,9 @@
 /**
  * Controller support for every surface, not only the walking controls.
  *
- * The session already reads the left stick and A for movement and interaction.
+ * The session reads the left stick and A/X for gameplay, plus B/Y to leave a car.
  * This layer owns everything a console player expects around that: Start for
- * pause, B for back, Y for photo mode, Back for the map, and a focus cursor for
+ * pause, B for menu back, Y for photo mode on foot, Back for the map, and a focus cursor for
  * menus, the phone, settings, the map, cinematics and photo mode.
  *
  * It never invents a game action: a menu press is a click on the focused
@@ -24,6 +24,26 @@ export function connectedGamepad(nav = typeof navigator !== 'undefined' ? naviga
   catch { return null; }
 }
 
+// The DOM menu loop and simulation loop poll independently. When a menu
+// closes on a pad edge, record it before dispatching the click/Escape so that
+// the same held press cannot fall through on a slower rendered frame.
+const menuButtons = new Map();
+
+function consumeMenuButton(pad, button) {
+  let consumed = menuButtons.get(pad.index);
+  if (!consumed) menuButtons.set(pad.index, consumed = new Set());
+  consumed.add(button);
+}
+
+export function menuGamepadButtonHeld(pad, button) {
+  if (!pad) return false;
+  const consumed = menuButtons.get(pad.index);
+  if (!consumed?.has(button)) return false;
+  if (pad.buttons?.[button]?.pressed) return true;
+  consumed.delete(button);
+  return false;
+}
+
 export function gameplayPad(pad, deadzone = 0.16) {
   const axis = index => {
     const value = Number(pad?.axes?.[index]) || 0;
@@ -33,6 +53,9 @@ export function gameplayPad(pad, deadzone = 0.16) {
   return { x: axis(0), y: -axis(1), lookX: axis(2), lookY: axis(3),
     accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
     interact: Boolean(pad?.buttons?.[PAD.A]?.pressed),
+    act: Boolean(pad?.buttons?.[PAD.A]?.pressed || pad?.buttons?.[PAD.X]?.pressed),
+    leaveVehicle: Boolean(pad?.buttons?.[PAD.B]?.pressed || pad?.buttons?.[PAD.Y]?.pressed),
+    vehicleCamera: Boolean(pad?.buttons?.[PAD.RS]?.pressed),
     sprint: Boolean(pad?.buttons?.[PAD.LS]?.pressed),
     handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
 }
@@ -172,6 +195,7 @@ export function installController({
     if (!current) {
       if (connected) {
         connected = false;
+        menuButtons.clear();
         previous = {};
         lastDirection = null;
         doc.body?.classList?.remove?.('w-controller');
@@ -186,6 +210,7 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    [PAD.A, PAD.B, PAD.X].forEach(index => menuGamepadButtonHeld(current, index));
 
     // Start / Back are always available: they are the console's pause and map.
     if (edge(PAD.START)) {
@@ -197,7 +222,10 @@ export function installController({
       rumble(current, 0.2);
       onMap();
     }
-    if (edge(PAD.Y) && onPhoto) {
+    // This camera button reflects the session vehicle state even on TV when
+    // the entire touch layout is visually hidden. Driving Y belongs to exit.
+    const inVehicle = Boolean(doc.querySelector('.w-touch-btn.camera:not(.hidden)'));
+    if (!inVehicle && edge(PAD.Y) && onPhoto) {
       rumble(current, 0.3);
       onPhoto();
     }
@@ -212,17 +240,24 @@ export function installController({
       }
       lastDirection = direction;
       if (edge(PAD.A)) {
+        consumeMenuButton(current, PAD.A);
         edges.a += 1;
         rumble(current, 0.25);
         activate();
       }
       if (edge(PAD.B)) {
+        consumeMenuButton(current, PAD.B);
         edges.b += 1;
         rumble(current, 0.2);
         fireEscape();
       }
-      if (edge(PAD.X)) fireKey('Enter', 'Enter');
-    } else if (menuOpen === false && onInteract && edge(PAD.X)) {
+      if (edge(PAD.X)) {
+        consumeMenuButton(current, PAD.X);
+        fireKey('Enter', 'Enter');
+      }
+    } else if (!doc.querySelector('.w-hud') && onInteract && edge(PAD.X)) {
+      // The mounted game session owns the single on-foot A/X ACT edge.
+      // Dispatching another X here can spend money or open a second prompt.
       onInteract();
     }
 
@@ -236,6 +271,7 @@ export function installController({
   return {
     destroy() {
       win.cancelAnimationFrame(raf);
+      menuButtons.clear();
       doc.body?.classList?.remove?.('w-pad-ready', 'w-controller');
     },
     get connected() {

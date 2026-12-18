@@ -12,9 +12,10 @@ import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
 import '../ui/radar-hud.css';
 import '../ui/needs-hud.css';
-import { readNeeds, needMood } from '../life/needs.js';
+import '../ui/fire-console-hud.css';
+import { createNeedsHud, showWorldTouchHud } from '../ui/console-hud.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
-import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
+import { hudIsFreeRoam, promptInputPresentation, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
 import '../ui/mission-2027.css';
@@ -65,10 +66,22 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     sceneInfo: null,
   };
 
-  const hud = h('div', { class: touch ? 'w-hud w-hud--touch' : 'w-hud' });
+  let touchRequested = touch;
+  const finePointer = window.matchMedia?.('(pointer: fine)');
+  const wideViewport = window.matchMedia?.('(min-width: 900px)');
+  const displayQueries = [finePointer, wideViewport];
+  const touchAllowed = () => showWorldTouchHud({
+    requested: touchRequested,
+    finePointer: finePointer?.matches,
+    wideViewport: wideViewport?.matches ?? window.innerWidth >= 900,
+    television: document.body?.dataset.worldDisplay === 'tv',
+    controller: document.body?.classList.contains('w-controller'),
+  });
+  touch = touchAllowed();
+  const hud = h('div', { class: touch ? 'w-hud w-fire-hud w-hud--touch' : 'w-hud w-fire-hud' });
 
   // Left: mission objectives.
-  const missionTitle = h('strong', { class: 'w-objective-title', text: 'Ready' });
+  const missionTitle = h('strong', { class: 'w-objective-title', text: 'Free Roam' });
   const missionTimer = h('span', { class: 'w-objective-timer', text: '0:00' });
   const objectiveList = h('ul', { class: 'w-objective-list' });
   const objectives = h(
@@ -82,45 +95,25 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const statCash = h('strong', { class: 'w-stat-value', text: '$0' });
   const statRep = h('strong', { class: 'w-stat-value', text: '0' });
   const statName = h('span', { class: 'w-stat-name', text: 'Newcomer' });
-  const statRank = h('span', { class: 'w-stat-rank', text: 'Unknown' });
+  const statRank = h('span', { class: 'w-stat-rank', text: 'LV 1' });
   const stats = h(
     'div',
     { class: 'w-stats' },
     h('div', { class: 'w-stat-identity' }, statName, statRank),
-    h('div', { class: 'w-stat' }, h('span', { text: 'CASH' }), statCash),
-    h('div', { class: 'w-stat' }, h('span', { text: 'REP' }), statRep),
+    h('div', { class: 'w-stat' }, statCash, h('span', { text: 'CASH' })),
+    h('div', { class: 'w-stat' }, statRep, h('span', { text: 'REP' })),
   );
 
-  const needHeading=h('strong',{class:'w-needs-mood',text:'Steady'});
-  const needsList=h('div',{class:'w-needs-list'});
-  const needsHud=h('div',{class:'w-needs',role:'group','aria-label':'Needs and mood',hidden:true},
-    h('div',{class:'w-needs-heading'},h('span',{text:'Needs'}),needHeading),needsList);
-  const visibleNeeds=['hunger','energy','hygiene','social','inspiration'].map(id=>{
-    const label=id[0].toUpperCase()+id.slice(1);
-    const meter=h('meter',{min:0,max:100,value:0,'aria-label':label});
-    const value=h('span',{class:'w-needs-value'});
-    needsList.append(h('div',{class:'w-needs-row'},
-      h('span',{class:'w-needs-label',text:label,title:label}),meter,value));
-    return {id,meter,value};
-  });
-  let needsKey='';
-  function showNeeds(save){
-    needsHud.hidden=!save;
-    if(!save)return;
-    const data=readNeeds(save),mood=needMood(data);
-    const vals=visibleNeeds.map(item=>Math.round(data[item.id]));
-    const next=mood+':'+vals.join('/');
-    if(needsKey===next)return;
-    needsKey=next;needHeading.textContent=mood;
-    visibleNeeds.forEach(({meter,value},index)=>{meter.value=vals[index];value.textContent=String(vals[index]);});
-  }
+  const needs = createNeedsHud();
+  const careerRail = h('div', { class: 'w-career-hud-rail' }, stats, needs.element);
 
-  // Bottom-left: minimap.
-  const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
+  // Bottom-left: a round radar with the district name outside the map face.
+  const miniCanvas = h('canvas', { class: 'w-minimap', width: 288, height: 288, 'aria-label': 'District map' });
   const miniLabel = h('span', { class: 'w-minimap-label', text: 'THE RUNWAY' });
-  const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel);
+  const minimap = h('div', { class: 'w-minimap-wrap' },
+    h('div', { class: 'w-radar-face' }, miniCanvas, h('span', { class: 'w-radar-north', text: 'N', 'aria-hidden': 'true' })), miniLabel);
   const driveSpeed = h('strong', { class:'w-drive-speed', text:'0' });
-  const driveGear = h('span', { class:'w-drive-gear', text:'D' });
+  const driveGear = h('span', { class:'w-drive-gear', text:'N' });
   const driveFuel = h('span', { class:'w-drive-fuel', text:'—' });
   const driveNitrousTime = h('span', {});
   const driveNitrousMeter = h('meter', { min:0, max:3, value:0, 'aria-label':'Nitrous seconds remaining' });
@@ -137,16 +130,17 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     if(driveTelemetry.hidden) driveTelemetry.hidden=false;
-    const {mph,fuelPct,reverse,boostSeconds,boostActive}=radarDrivingData(payload.speed,payload.fuel,payload.street);
-    const key=[mph,fuelPct,reverse,boostSeconds,boostActive].join('/');
+    const {mph,fuelPct,gear,boostSeconds,boostMax,boostActive}=radarDrivingData(payload.speed,payload.fuel,payload.street,payload.direction);
+    const key=[mph,fuelPct,gear,boostSeconds,boostMax,boostActive].join('/');
     if(key===drivingDataKey)return;
     drivingDataKey=key;
     driveSpeed.textContent=String(mph);
-    driveGear.textContent=reverse?'R':mph===0?'N':'D';
+    driveGear.textContent=gear;
     driveFuel.textContent=fuelPct===null?'Fuel —':`Fuel ${fuelPct}%`;
-    driveNitrous.hidden=boostSeconds===null;
-    driveNitrousTime.textContent=boostSeconds===null?'':`N₂O ${boostSeconds.toFixed(1)}s`;
-    driveNitrousMeter.max=Math.max(3,boostSeconds??0);
+    driveNitrous.hidden=false;
+    driveNitrous.title=boostSeconds===null?'No nitrous equipped':'Nitrous time remaining';
+    driveNitrousTime.textContent=boostSeconds===null?'N₂O':`N₂O ${boostSeconds.toFixed(1)}s`;
+    driveNitrousMeter.max=boostMax;
     driveNitrousMeter.value=boostSeconds??0;
     driveNitrous.dataset.active=String(boostActive);
   }
@@ -187,7 +181,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     class: 'w-round-btn w-driving-view-btn hidden',
     type: 'button',
     text: 'FULL VIEW',
-    title: 'Expand the driving camera and hide the HUD',
+    title: 'Expand the driving camera and keep only corner instruments',
     'aria-label': 'Enter full-screen driving camera view',
     'aria-pressed': 'false',
     onclick: () => setDrivingView(!drivingView),
@@ -197,7 +191,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     'aria-label': 'Decorate House: Build / Buy', title: 'TGG Build / Buy (B)',
     onclick: () => state.handlers.decorateHouse?.(),
   });
-  const hudButtons = h('div', { class: 'w-hud-buttons' }, drivingViewBtn, phoneBtn, pauseBtn);
+  let openRadio = null;
+  const radioLabel = h('span', { class: 'w-fire-radio-label', text: 'Radio' });
+  const radioButton = h('button', {
+    class: 'w-round-btn w-fire-radio', type: 'button', 'aria-label': 'World Radio',
+    onclick: () => openRadio?.(),
+  }, h('span', { text: '♫', 'aria-hidden': 'true' }), radioLabel);
+  radioButton.hidden = true;
+  const hudButtons = h('div', { class: 'w-hud-buttons' }, drivingViewBtn, phoneBtn, pauseBtn, radioButton);
   const horizonSpeed = h('strong', { class: 'w-portrait-horizon-speed' });
   const horizonGear = h('strong', { class: 'w-portrait-horizon-gear' });
   const horizonFuel = h('strong', {});
@@ -236,15 +237,36 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   });
   const touchLayer = h(
     'div',
-    { class: 'w-touch-controls' },
+    { class: 'w-touch-controls', hidden: !touch },
     h('div', { class: 'w-touch-left' }, stick),
     h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
   );
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
-  hud.append(objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
-  if (touch) hud.appendChild(touchLayer);
+  const roadLeft = h('div', { class: 'w-fire-road-left' });
+  const roadRight = h('div', { class: 'w-fire-road-right' });
+  const topLeft = h('div', { class: 'w-fire-corner w-fire-top-left' }, objectives, roadLeft);
+  careerRail.append(hudButtons, decorateBtn, fiberBadge);
+  const bottomLeft = h('div', { class: 'w-fire-corner w-fire-bottom-left' }, minimap);
+  const bottomRight = h('div', { class: 'w-fire-corner w-fire-bottom-right' }, roadRight, portraitHorizon, driveTelemetry);
+  hud.append(topLeft, careerRail, bottomLeft, bottomRight, center, touchLayer);
+  let roadLayout = false;
+
+  function setRoadLayout(active) {
+    if (roadLayout === active) return;
+    roadLayout = active;
+    hud.classList.toggle('w-fire-road', active);
+    // Keep the same button, focus and live regions; only their screen corner
+    // changes. No duplicated action/prompt can appear over the windshield.
+    const focused = document.activeElement === prompt;
+    if (active) {
+      tutorial.classList.add('hidden');
+      roadLeft.append(tutorial, subtitles, toast);
+      roadRight.append(prompt);
+    } else center.append(tutorial, prompt, subtitles, toast);
+    if (focused) prompt.focus?.({ preventScroll: true });
+  }
   root.appendChild(hud);
 
   // Overlays live outside the HUD layer so pointer events stay simple.
@@ -609,13 +631,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     statCash.textContent = fmtMoney(summary.cash);
     statRep.textContent = String(summary.reputation || 0);
     statName.textContent = summary.name || 'Newcomer';
-    statRank.textContent = `${summary.rank || 'Unknown'} · LV ${summary.level || 1}`;
-    stats.title = summary.career ? `${summary.career} · ${statRank.textContent}` : statRank.textContent;
+    statRank.textContent = `LV ${summary.level || 1}`;
+    stats.title = [summary.career, summary.rank, statRank.textContent].filter(Boolean).join(' · ');
   }
 
   function setMission(mission, run) {
     objectives.dataset.roam = String(hudIsFreeRoam(mission));
-    missionTitle.textContent = mission ? mission.title : 'Free roam';
+    missionTitle.textContent = hudIsFreeRoam(mission) ? 'Free Roam' : mission.title;
+    missionTitle.title = missionTitle.textContent;
     const list = run?.steps
       ? run.steps.map((step, index) => ({
           id: step.objectiveId,
@@ -647,7 +670,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     missionTimer.classList.toggle('over', par > 0 && seconds > par);
   }
 
-  function setPrompt(text, progress = null) {
+  function setPrompt(text, progress = null, controller = null) {
     if (!text) {
       prompt.classList.add('hidden');
       promptFill.style.width = '0%';
@@ -660,14 +683,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     prompt.classList.remove('hidden');
-    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
-      const kind = promptKind(text, progress);
-      promptLabel.textContent = text;
+    const { kind, label, hint } = promptInputPresentation(text, progress, { controller, touch });
+    if (promptLabel.textContent !== label || prompt.dataset.kind !== kind) {
+      promptLabel.textContent = label;
       prompt.dataset.kind = kind;
-      prompt.setAttribute('aria-label', text);
+      prompt.setAttribute('aria-label', label);
       prompt.tabIndex = kind === 'guide' ? -1 : 0;
-      promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
     }
+    if (promptHint.textContent !== hint) promptHint.textContent = hint;
+    if (promptHint.hidden !== !hint) promptHint.hidden = !hint;
     promptFill.style.width = `${Math.round((progress || 0) * 100)}%`;
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
   }
@@ -1084,7 +1108,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
+  function drawMinimap({ map, player, van, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
     if (!map) return;
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
@@ -1125,7 +1149,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       minZ = -20;
       maxZ = 20;
     }
-    const {scale,px,py}=radarViewport({minX,maxX,minZ,maxZ},player,width,height,!!van);
+    const subject = van || player;
+    const {scale,px,py}=radarViewport({minX,maxX,minZ,maxZ},subject,width,height,!!van);
     // A local scale makes Chester's mile-long road map useful in a corner.
     // The phone still shows the whole district for planning.
     ctx.strokeStyle='#263746';
@@ -1178,10 +1203,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     const edgePad=18;
     mapPins.forEach((marker) => {
       const x0=px(marker.x),y0=py(marker.z);
-      const clipped=x0<edgePad||x0>width-edgePad||y0<edgePad+4||y0>height-edgePad;
+      const dx=x0-width/2, dy=y0-height/2;
+      const length=Math.hypot(dx,dy), limit=width/2-edgePad;
+      const clipped=length>limit;
       if(clipped && marker.kind!=='nav' && marker.kind!=='exit')return;
-      const x=Math.max(edgePad,Math.min(width-edgePad,x0));
-      const y=Math.max(edgePad+4,Math.min(height-edgePad,y0));
+      const factor=clipped?limit/length:1;
+      const x=width/2+factor*dx, y=height/2+factor*dy;
       const icon=marker.kind==='court'?'●':marker.kind==='home'?'⌂':marker.kind==='exit'?'65':'◆';
       ctx.fillStyle='#111924';
       ctx.fillRect(x-10,y-8,20,16);
@@ -1212,9 +1239,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       ctx.arc(px(van.x), py(van.z), 3, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (player) {
+    if (subject) {
       ctx.save();
-      ctx.translate(px(player.x), py(player.z));
+      ctx.translate(px(subject.x), py(subject.z));
       ctx.rotate(-heading);
       ctx.fillStyle = '#7cf6c9';
       ctx.beginPath();
@@ -1226,17 +1253,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       ctx.fill();
       ctx.restore();
     }
-    if (mission) {
-      ctx.fillStyle = 'rgba(240,163,94,0.9)';
-      ctx.font = 'bold 9px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(mission, 8, 13);
-    }
-    if (scene) miniLabel.textContent = scene.toUpperCase();
-    if (!reducedMotion) {
-      // subtle pulse while running, skipped for reduced motion
-      ctx.strokeStyle = 'rgba(124,246,201,0.15)';
-      ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+    if (scene) {
+      miniLabel.textContent = scene.toUpperCase();
+      miniLabel.title = scene;
     }
   }
 
@@ -1344,6 +1363,36 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   brakeBtn.addEventListener('pointerup', releaseBrake);
   brakeBtn.addEventListener('pointercancel', releaseBrake);
 
+  function syncWorldTouchHud() {
+    const visible = touchAllowed();
+    if (visible === touch) return;
+    touch = visible;
+    hud.classList.toggle('w-hud--touch', visible);
+    touchLayer.hidden = !visible;
+    if (!document.body?.classList.contains('w-controller')) {
+      promptHint.textContent = prompt.dataset.kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+    }
+    if (!visible) {
+      // Swapping to a pad while ACT or a pedal is held must not leave a
+      // stuck action/axis after the pointer targets disappear.
+      if (stickPointer != null && stick.hasPointerCapture?.(stickPointer)) {
+        stick.releasePointerCapture(stickPointer);
+      }
+      releaseGas();
+      endStick({ pointerId: stickPointer });
+      releaseInteract();
+      releaseBrake();
+      touchActionPending = false;
+    }
+  }
+  const touchPolicyObserver = typeof MutationObserver === 'function' && document.body
+    ? new MutationObserver(syncWorldTouchHud) : null;
+  touchPolicyObserver?.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-world-display'] });
+  for (const query of displayQueries) {
+    if (query?.addEventListener) query.addEventListener('change', syncWorldTouchHud);
+    else query?.addListener?.(syncWorldTouchHud);
+  }
+
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
     if (!state.dialogueOpen) return;
@@ -1391,6 +1440,17 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     hideComplete,
     drawMinimap,
     updateDrivingData,
+    setRadioAction(action) {
+      openRadio = action;
+      radioButton.hidden = typeof action !== 'function';
+    },
+    setRadioStation(station) {
+      const label = station?.label || 'Radio';
+      if (radioButton.title === label) return;
+      radioButton.title = label;
+      radioButton.setAttribute('aria-label', `World Radio · ${label}`);
+      radioLabel.textContent = label;
+    },
     togglePhone,
     setPhoneData,
     setPaused,
@@ -1417,7 +1477,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setSave(save) {
       state.save = save;
       setStats(save ? saveSummary(save) : null);
-      showNeeds(save);
+      needs.update(save);
     },
     setMissions(missions) {
       state.missions = missions;
@@ -1435,7 +1495,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return state.phoneSection;
     },
     setTouchVisible(visible) {
-      touchLayer.classList.toggle('hidden', !visible);
+      touchRequested = visible;
+      syncWorldTouchHud();
     },
     setPortraitHorizon(instruments) {
       const active = !!instruments?.horizon;
@@ -1452,6 +1513,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     /** Show the mobile camera control only while the player owns a vehicle. */
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
+      setRoadLayout(active);
       cameraBtn.classList.toggle('hidden', !active);
       gasBtn.classList.toggle('hidden', !active);
       if (!active && gasHeld) releaseGas();
@@ -1463,6 +1525,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       cameraBtn.setAttribute('aria-label', `${label} camera · change`);
     },
     destroy() {
+      touchPolicyObserver?.disconnect();
+      for (const query of displayQueries) {
+        if (query?.removeEventListener) query.removeEventListener('change', syncWorldTouchHud);
+        else query?.removeListener?.(syncWorldTouchHud);
+      }
       fullscreenButton.destroy?.();
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
