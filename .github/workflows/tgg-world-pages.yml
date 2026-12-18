@@ -40,6 +40,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Reject tracked private album inputs
+        shell: bash
+        run: |
+          if [[ -n "$(git ls-files -- ':(icase,glob)world/public/music/**' ':(icase,glob)world/dist/music/**')" ]]; then
+            echo "::error::Private album inputs or stale album outputs are tracked. Keep them outside the checkout."
+            exit 1
+          fi
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -140,6 +147,7 @@ jobs:
         run: |
           mkdir -p tgg-game3d/dist/world
           cp -R world/dist/. tgg-game3d/dist/world/
+          node --input-type=module -e 'import { assertNoPrivateBuildAssets } from "./world/scripts/public-build-assets.mjs"; assertNoPrivateBuildAssets("tgg-game3d/dist/world")'
           for entry in index.html universe.html world.html identity.html graphics.html game-studio/index.html tgg-preview-build.json; do
             test -s "tgg-game3d/dist/world/$entry" || { echo "missing or empty: world/$entry"; exit 1; }
           done
