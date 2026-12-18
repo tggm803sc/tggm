@@ -1874,13 +1874,18 @@ body[data-world-display="tv"] .w-hud {
   letter-spacing: 0.02em;
 }
 
+.w-game {
+  --w-safe-left: env(safe-area-inset-left, 0px);
+  --w-safe-right: env(safe-area-inset-right, 0px);
+  --w-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
 .w-touch-controls {
   position: absolute;
   inset: 0;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 0 max(20px, env(safe-area-inset-right)) max(104px, calc(env(safe-area-inset-bottom) + 96px)) max(20px, env(safe-area-inset-left));
+  padding: 0 max(20px, var(--w-safe-right)) max(104px, calc(var(--w-safe-bottom) + 96px)) max(20px, var(--w-safe-left));
   /* Empty space must pass drags through to the canvas so mobile players can
      look/orbit; only the stick and buttons capture pointers. */
   pointer-events: none;
@@ -1893,7 +1898,7 @@ body[data-world-display="tv"] .w-hud {
   /* hud.js publishes the card's measured height, so a multi-line line or a
      branch list lifts the pad instead of growing over it. 232 px stays as the
      floor for the one-line card and for browsers without ResizeObserver. */
-  padding-bottom: max(232px, calc(var(--w-dialogue-clearance, 0px) + 14px));
+  padding-bottom: max(calc(232px + var(--w-safe-bottom)), calc(var(--w-dialogue-clearance, 0px) + 14px));
 }
 
 /* A dialogue card is as wide as a phone screen, so the phone/pause pair has
@@ -2062,8 +2067,8 @@ body[data-world-display="tv"] .w-hud {
    inset from the safe areas instead of shrinking below a thumb. */
 @media (max-width: 430px) and (orientation: portrait) {
   .w-touch-controls {
-    padding-left: max(14px, env(safe-area-inset-left));
-    padding-right: max(14px, env(safe-area-inset-right));
+    padding-left: max(14px, var(--w-safe-left));
+    padding-right: max(14px, var(--w-safe-right));
   }
 
   .w-stick {
@@ -3706,7 +3711,7 @@ body[data-world-display="tv"] .w-hud {
   }
 
   .w-touch-controls {
-    padding: 0 18px max(92px, calc(env(safe-area-inset-bottom) + 84px));
+    padding: 0 max(18px, var(--w-safe-right)) max(92px, calc(var(--w-safe-bottom) + 84px)) max(18px, var(--w-safe-left));
   }
 
   .w-stick {
@@ -6164,7 +6169,7 @@ body[data-world-display="tv"] .w-hud {
   bottom: 0 !important;
   left: 0 !important;
   right: 0 !important;
-  padding: 0 max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)) !important;
+  padding: 0 max(18px, var(--w-safe-right)) max(14px, var(--w-safe-bottom)) max(18px, var(--w-safe-left)) !important;
 }
 
 .w-driving-view .w-touch-controls .w-stick,

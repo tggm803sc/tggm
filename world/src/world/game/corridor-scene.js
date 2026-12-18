@@ -1,3 +1,4 @@
+import { mountSodiumLenses } from './street-sodium.js';
 import { mountYorkExits } from './i77-york-links.js';
 import { YORK_I77_EXITS } from '../data/i77-york-links.js';
 import { mountSouthernMouth } from './i77-southern.js';
@@ -239,7 +240,8 @@ function lightPole(root, x, z, side = 1) {
   root.add(box(0.16, 9.2, 0.16, material('#6f767c', { metalness: 0.4 }), [x, 4.6, z]));
   const arm = box(2.6, 0.14, 0.14, material('#6f767c', { metalness: 0.4 }), [x + side * 1.3, 9.1, z]);
   root.add(arm);
-  root.add(box(0.7, 0.12, 0.34, material('#f3e2b6', { roughness: 0.4 }), [x + side * 2.5, 9.02, z]));
+  const lens=box(0.7,0.12,0.34,material('#f3e2b6',{roughness:.4}),[x+side*2.5,9.02,z]);
+  lens.name='i77-overhead-sodium-lens';root.add(lens);
 }
 
 function trafficCar(color, truck = false) {
@@ -939,6 +941,7 @@ export function buildCorridor({ settings = {} } = {}) {
   // The verges, plantings, mileposts and service dressing are static. Merge
   // them, but never the asphalt: the weather system drives that material
   // through its own handle and the wetness test counts its meshes.
+  const sodium=mountSodiumLenses(root,['i77-overhead-sodium-lens']);
   const batching = batchStaticScene(root, { protectMaterials: [roadMat] });
 
   const nextgenDressing=mountNextgenSceneDressing(root,exit78Dressing({
@@ -995,6 +998,7 @@ export function buildCorridor({ settings = {} } = {}) {
     arrival: { ...CORRIDOR_LANDMARKS.arrival, radius: 18, destination: 'charlotte' },
     fuelStop: { ...FUEL_PULL_IN, radius: 12 },
     update(delta, context = {}) {
+      sodium.update(context.hour);
       const playerVehicle = context.vehicle;
       for (const car of traffic) {
         const lanes = car.direction > 0 ? LANES_N : LANES_S;

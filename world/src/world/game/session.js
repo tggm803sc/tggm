@@ -8416,7 +8416,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function pointerDown(event) {
-    audio.unlock();
     if (event.button !== 0) return;
     dragging = true;
     lastPointer = { x: event.clientX, y: event.clientY };
@@ -8444,6 +8443,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     cameraDistance = Math.min(11, Math.max(2.6, cameraDistance + event.deltaY * 0.004));
   }
 
+  const unlockOnInput = (event) => {
+    if(!event.isTrusted || event.repeat || event.altKey || event.ctrlKey || event.metaKey)return;
+    if(event.type!=='keydown'&&!event.target?.closest?.('.w-game'))return;
+    audio.unlock();
+  };
+  for(const event of ['pointerup','touchend','click','keydown']){
+    listen(window,event,unlockOnInput,{capture:true,passive:true});
+  }
   listen(window, 'keydown', (event) => key(event, true));
   listen(window, 'keyup', (event) => key(event, false));
   listen(window, 'blur', () => {

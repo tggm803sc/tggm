@@ -78,7 +78,7 @@
 #world-root .w-hud--road-corners.w-hud--touch { --road-bottom: calc(env(safe-area-inset-bottom, 0px) + 182px); }
 #world-root .w-hud--road-corners.w-hud--touch .w-road-corner > .w-minimap-wrap { width: min(118px, 100%); }
 #world-root .w-hud--road-corners.w-hud--touch .w-touch-controls {
-  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(10px, var(--w-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 @media (max-width: 570px) and (orientation: portrait) {
   #world-root .w-hud--road-corners { --road-width:38vw; }

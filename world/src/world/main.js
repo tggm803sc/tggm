@@ -1498,7 +1498,10 @@ function startGame(missionId, options = {}) {
   // hand-broken phone block restores exactly the messages the missions earned.
   RUNTIME.save = syncMayaThread(RUNTIME.save);
   applyAccessibility();
-  const audio = createAudio({ enabled: RUNTIME.save.settings?.sound !== false });
+  const audio = createAudio({ enabled: RUNTIME.save.settings?.sound !== false, deferUntilGesture: true });
+  // Start/Continue can carry the active click into this synchronous session.
+  // A stored save or async boot alone never counts as permission to play sound.
+  if (navigator.userActivation?.isActive) audio.unlock();
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
